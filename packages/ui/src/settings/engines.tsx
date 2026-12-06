@@ -10,7 +10,7 @@ import { engineName, type ChatView } from '../state.ts'
 import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF, EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
-import { ModelListsSection } from './models.tsx'
+import { ModelListsSection, SummaryModelRow } from './models.tsx'
 import { Advanced, NavRow, Section, SettingRow } from './rows.tsx'
 import { optionsId } from './extensions.tsx'
 import { ACCOUNT_ROTATION, ANCHORS, settingAnchor } from './search.ts'
@@ -25,7 +25,7 @@ const MODELS_MORE =
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
 
-export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, extensions, chats = [], connected, send, openGetStarted, openPage }: Props) {
+export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, memory, extensions, chats = [], connected, send, openGetStarted, openPage }: Props) {
   // The added agent whose form is open.
   const [editing, setEditing] = useState<string>()
   const check = useCheckAgain(engines, send)
@@ -94,7 +94,14 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
       </Section>
       <Section id={ANCHORS.models} title="Models" hint={MODELS_HINT} more={MODELS_MORE} plain>
         {anyOn ? (
-          <ModelListsSection engines={engines} lists={modelLists} extensions={extensions} connected={connected} send={send} />
+          <ModelListsSection
+            engines={engines}
+            lists={modelLists}
+            extensions={extensions}
+            connected={connected}
+            send={send}
+            after={<SummaryModelRow engines={engines} memory={memory} connected={connected} send={send} />}
+          />
         ) : (
           <p className="text-sm text-muted">Turn on an engine to pick models.</p>
         )}

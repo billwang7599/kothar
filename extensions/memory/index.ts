@@ -11,6 +11,7 @@ import {
   type Rolling,
 } from './rolling.ts'
 import { deleteSummaries, storageView } from './storage.ts'
+import { MEMORY_NAME } from './name.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
   dateOf,
@@ -34,13 +35,13 @@ export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's m
 const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: string, fallback: string) =>
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
-// Its prompts (Settings → Extensions → Memory → Prompts).
+// Its prompts (Settings → Extensions → Memory Tree → Prompts).
 export const PROMPTS = [
   { id: 'rolling', label: 'How to read the memory (Rolling summary)', text: ROLLING_INSTRUCTIONS, where: 'instructions' },
   { id: 'rolling-zoom', label: 'How to zoom (Rolling summary)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree', label: 'How to read the memory (Summary tree)', text: MEMORY_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree-zoom', label: 'How to zoom (Summary tree)', text: ZOOM_INSTRUCTIONS, where: 'instructions' },
-  { id: 'parent-zoom', label: 'Reading the lead’s memory (workers)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
+  { id: 'parent-zoom', label: 'Reading the memory of the chat that started it (subagents)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
   {
     id: 'summarizer-rolling',
     label: 'The summarizer’s instructions (Rolling summary)',
@@ -58,16 +59,24 @@ export const PROMPTS = [
 ] as const satisfies Extension['prompts']
 const defaultOf = (id: (typeof PROMPTS)[number]['id']) => PROMPTS.find((prompt) => prompt.id === id)!.text
 
-const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'tree' ? 'tree' : 'rolling')
 
-// Draws the chat's General tab line again (all chats without one); a host without refresh (a test's) skips it.
+// Summary tree is the default; a saved 'rolling' keeps the rolling summary.
+const modeOf = (values: ExtensionValues): MemoryMode => (values.mode === 'rolling' ? 'rolling' : 'tree')
+// How many summary calls run at once: the setting, a whole number from 1, else SUMMARIES_AT_ONCE.
+export const SUMMARIES_AT_ONCE = 3
+const summariesAtOnce = (values: ExtensionValues) => {
+  const value = values.summariesAtOnce
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.floor(value) : SUMMARIES_AT_ONCE
+}
+
+// Draws the chat's status line (Context's ⋯ More menu) again (all chats without one); a host without refresh (a test's) skips it.
 const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
   if (typeof host?.refresh === 'function') host.refresh(chatId)
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/** The chat's line in its General tab: the mode, and how many messages its summaries cover. */
+/** The chat's status line in Context's ⋯ More menu: the mode, and how many messages its summaries cover. */
 export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
   if (mode === 'rolling') {
     return {
@@ -178,6 +187,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),
       system: () => (mode === 'tree' ? promptOf(host, 'summarizer-tree', COMPACTOR_INSTRUCTIONS) : promptOf(host, 'summarizer-rolling', FOLD_INSTRUCTIONS)),
       onFailure: failing,
+      limit: () => summariesAtOnce(values),
       now: () => host.now().getTime(),
       ...(options.debounceMs !== undefined && { debounceMs: options.debounceMs }),
       ...(options.retryBaseMs !== undefined && { retryBaseMs: options.retryBaseMs }),
@@ -258,7 +268,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       await compactors?.rolling.whenIdle()
     },
     id: 'memory',
-    name: 'Memory',
+    name: MEMORY_NAME,
+    summary: 'Chats remember everything, summarised',
+    docs: 'https://kothar.sh/docs/memory/',
     description:
       'Every chat remembers its whole conversation: older messages as short summaries an agent can zoom back into. ' +
       'Off, a fresh session sees only the latest messages that fit.',
@@ -269,16 +281,28 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'mode',
         label: 'Older messages',
         description:
-          'How a chat remembers what no longer fits in full. Rolling summary (the default): one summary of everything ' +
-          'older than the latest messages, rewritten as they leave; few summary calls. Summary tree: a line per ' +
-          'message and per block, finer toward the present, which agents can zoom into; more detail, many more summary ' +
+          'How a chat remembers what no longer fits in full. Summary tree (the default): a line per message and per ' +
+          'block, finer toward the present, which agents can zoom into; more detail, many more summary calls. Rolling ' +
+          'summary: one summary of everything older than the latest messages, rewritten as they leave; few summary ' +
           'calls.',
         type: 'select',
         options: [
           { value: 'rolling', label: 'Rolling summary' },
           { value: 'tree', label: 'Summary tree (zoomable)' },
+          { value: 'rolling', label: 'Rolling summary' },
         ],
-        default: 'rolling',
+        default: 'tree',
+      },
+      {
+        key: 'summariesAtOnce',
+        label: 'Summaries at once',
+        description: 'How many summary calls run at the same time, each for a different chat or part of a long chat.',
+        hint: 'More catches up sooner but uses your limits faster.',
+        type: 'number',
+        default: SUMMARIES_AT_ONCE,
+        min: 1,
+        max: 8,
+        integer: true,
       },
     ],
     tools: [

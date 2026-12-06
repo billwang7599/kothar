@@ -73,8 +73,11 @@ export function openPrompts({ settings, saveSettings, changed }: PromptsDeps) {
       }
     }
     return [
-      ...declaredPrompts(extension).map(({ id, label, where, text, description }) =>
-        info(id, label, where, text, description ? { description } : {}),
+      ...declaredPrompts(extension).map(({ id, label, where, text, description, setting }) =>
+        info(id, label, where, text, {
+          ...(description && { description }),
+          ...(typeof setting === 'string' && { setting }),
+        }),
       ),
       ...toolsOf(extension).map((tool) =>
         info(TOOL_PROMPT + tool.name, `Tool description: ${tool.name}`, 'tool', tool.description, { tool: tool.name }),

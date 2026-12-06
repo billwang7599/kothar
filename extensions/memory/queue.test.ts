@@ -221,4 +221,105 @@ describe('openJobQueue', () => {
     queue.touch('a')
     expect(clock.pendingCount()).toBe(0)
   })
+
+  describe('with a limit', () => {
+    // A queue whose jobs end only when the test says: each chat has `jobs[chat]` jobs left; finish(chat, outcome) ends
+    // the oldest running job of that chat.
+    function heldQueue(jobs: Record<string, number>, options: { limit: () => number; perChat?: () => number; retryBaseMs?: number }) {
+      const clock = fakeClock()
+      const started: string[] = []
+      const held: { chatId: string; end: (outcome: JobOutcome) => void }[] = []
+      const queue = openJobQueue<string>({
+        find: (chatId) => (jobs[chatId]! - held.filter((h) => h.chatId === chatId).length > 0 ? 'job' : undefined),
+        work(chatId) {
+          started.push(chatId)
+          return new Promise((resolve) =>
+            held.push({
+              chatId,
+              end: (outcome) =>
+                resolve(() => {
+                  if (outcome === 'done') jobs[chatId]!--
+                  return outcome
+                }),
+            }),
+          )
+        },
+        limit: options.limit,
+        ...(options.perChat && { perChat: options.perChat }),
+        debounceMs: 0,
+        retryBaseMs: options.retryBaseMs ?? 1_000,
+        retryMaxMs: 10_000,
+        now: clock.now,
+        timers: clock.timers,
+      })
+      const running = () => held.map((h) => h.chatId)
+      const finish = async (chatId: string, outcome: JobOutcome = 'done') => {
+        const at = held.findIndex((h) => h.chatId === chatId)
+        held.splice(at, 1)[0]!.end(outcome)
+        await clock.advance(0)
+      }
+      return { clock, queue, started, running, finish }
+    }
+
+    it('runs up to the limit at once, the latest touched chats first, and starts the next as one ends', async () => {
+      const { clock, queue, started, running, finish } = heldQueue({ a: 1, b: 1, c: 1, d: 1, e: 1 }, { limit: () => 3 })
+      for (const chat of ['a', 'b', 'c', 'd', 'e']) queue.touch(chat)
+      await clock.advance(0)
+      expect(started).toEqual(['e', 'd', 'c'])
+      await finish('d')
+      expect(running()).toEqual(['e', 'c', 'b'])
+      await finish('e')
+      await finish('c')
+      expect(started).toEqual(['e', 'd', 'c', 'b', 'a'])
+      await finish('b')
+      await finish('a')
+      await queue.whenIdle()
+    })
+
+    it("runs one job per chat at a time: a chat's next job waits for its last", async () => {
+      const { clock, queue, started, running, finish } = heldQueue({ a: 3, b: 1 }, { limit: () => 3 })
+      queue.touch('a')
+      queue.touch('b')
+      await clock.advance(0)
+      expect(running()).toEqual(['b', 'a'])
+      await finish('a')
+      expect(running()).toEqual(['b', 'a'])
+      expect(started).toEqual(['b', 'a', 'a'])
+    })
+
+    it('gives a chat more than one slot only up to perChat, after every other chat with work has one', async () => {
+      const { clock, queue, running, finish } = heldQueue({ a: 5, b: 1 }, { limit: () => 3, perChat: () => 3 })
+      queue.touch('b')
+      queue.touch('a')
+      await clock.advance(0)
+      expect(running()).toEqual(['a', 'b', 'a'])
+      await finish('b')
+      expect(running()).toEqual(['a', 'a', 'a'])
+    })
+
+    it('backs a failing chat off while the others run, and retries it before they end', async () => {
+      const { clock, queue, started, running, finish } = heldQueue({ a: 1, b: 1 }, { limit: () => 2, retryBaseMs: 500 })
+      queue.touch('b')
+      queue.touch('a')
+      await clock.advance(0)
+      await finish('a', { failed: 'down' })
+      expect(running()).toEqual(['b'])
+      await clock.advance(499)
+      expect(started).toEqual(['a', 'b'])
+      await clock.advance(1)
+      expect(started).toEqual(['a', 'b', 'a'])
+      expect(running()).toEqual(['b', 'a'])
+    })
+
+    it('applies a new limit from the next job on', async () => {
+      let limit = 1
+      const { clock, queue, running, finish } = heldQueue({ a: 1, b: 1, c: 1, d: 1 }, { limit: () => limit })
+      for (const chat of ['a', 'b', 'c', 'd']) queue.touch(chat)
+      await clock.advance(0)
+      expect(running()).toEqual(['d'])
+      limit = 3
+      await finish('d')
+      expect(running()).toEqual(['c', 'b', 'a'])
+    })
+  })
 })

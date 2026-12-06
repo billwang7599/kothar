@@ -45,7 +45,7 @@ describe('Memory’s line in the General tab', () => {
 
   it('reads a rolling summary’s reach from the chat’s file', () => {
     const messages = messagesOf(40)
-    const { files, context } = hostWith(messages)
+    const { files, context } = hostWith(messages, { mode: 'rolling' })
     files.set(ROLLING_FILE, JSON.stringify({ upTo: 32, at: at(31), text: 'Earlier' }))
     expect(createMemoryExtension().statusLine!(chat, context)?.text).toBe('Rolling summary · 32 older messages summarized')
   })
@@ -100,7 +100,7 @@ describe('Memory’s line in the General tab', () => {
 
   it('draws the line again when a summary is written', async () => {
     const memory = createMemoryExtension({ debounceMs: 0, minChars: 0 })
-    const { files, refreshed, context } = hostWith(messagesOf(300))
+    const { files, refreshed, context } = hostWith(messagesOf(300), { mode: 'rolling' })
     await memory.onStart!(context)
     await memory.whenIdle()
     expect(files.get(ROLLING_FILE)).toBeDefined()

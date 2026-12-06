@@ -5,7 +5,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { AlertDialog } from 'radix-ui'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
-import { Button, ErrorText, GROUP, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
+import { Button, ErrorText, GROUP, Hint, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, NavRow, SettingRow } from './rows.tsx'
@@ -285,28 +285,113 @@ function ExtensionPage({ extension, connected, send }: SetupProps) {
       </SettingRow>
       {uses && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} />} />}
       {enabled && extension.setup && <ExtensionSetupRow extension={extension} connected={connected} send={send} />}
-      {enabled && extension.settings.map((setting) => (
-        <ExtensionSettingRow
-          key={setting.key}
-          id={settingAnchor('extension', extension.id, setting.key)}
-          setting={setting}
-          value={extension.values[setting.key]}
-          disabled={!connected || extension.blockedSettings?.[setting.key] !== undefined}
-          blocked={extension.blockedSettings?.[setting.key]}
-          save={(value) => send({ type: 'extension.setValue', extensionId: extension.id, key: setting.key, value })}
-        />
-      ))}
+      {enabled && extension.settings.filter((setting) => !belongsUnder(extension, setting)).map((setting) => {
+        const save = (key: string) => (value: string | number | boolean) =>
+          send({ type: 'extension.setValue', extensionId: extension.id, key, value })
+        const disabled = !connected || extension.blockedSettings?.[setting.key] !== undefined
+        return (
+          <ExtensionSettingRow
+            key={setting.key}
+            id={settingAnchor('extension', extension.id, setting.key)}
+            setting={setting}
+            value={extension.values[setting.key]}
+            disabled={disabled}
+            blocked={extension.blockedSettings?.[setting.key]}
+            save={save(setting.key)}
+            below={
+              hasBelonging(extension, setting) && <BelongingTo
+                extension={extension}
+                setting={setting}
+                disabled={disabled}
+                save={save}
+                savePrompt={(id, text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: id, ...(text !== undefined && { text }) })}
+              />
+            }
+          />
+        )
+      })}
       {extension.settingsView && <ExtensionSettingsView extension={extension} connected={connected} send={send} />}
       {!enabled && !shownOff && hasSettings(extension) && (
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
     </div>
-    {extension.prompts?.length ? (
+    {extension.prompts?.some((prompt) => !promptUnder(extension, prompt)) ? (
       <Advanced page={`extension:${extension.id}`}>
         <PromptsSection extension={extension} connected={connected} send={send} />
       </Advanced>
     ) : null}
     </>
+  )
+}
+
+// A boolean setting drawn as a checkbox in another boolean's row (ExtensionSetting.under), and a prompt drawn under its
+// setting (ExtensionPrompt.setting); either naming a setting that isn't there is drawn as usual instead.
+const ownerOf = (extension: ExtensionInfo, key: string | undefined) => (key === undefined ? undefined : extension.settings.find((s) => s.key === key))
+const belongsUnder = (extension: ExtensionInfo, setting: ExtensionSetting) =>
+  setting.type === 'boolean' && ownerOf(extension, setting.under)?.type === 'boolean'
+const promptUnder = (extension: ExtensionInfo, prompt: PromptInfo) => !!ownerOf(extension, prompt.setting)
+
+type BelongingProps = {
+  extension: ExtensionInfo
+  setting: ExtensionSetting
+  disabled: boolean
+  save: (key: string) => (value: string | number | boolean) => void
+  savePrompt: (id: string, text?: string) => void
+}
+
+// What sits inside a setting's row: its checkboxes and its prompts, under a boolean only while it's on, such as Memory's
+// Notice rules with the kinds it looks for and what counts as a rule.
+const checksOf = (extension: ExtensionInfo, setting: ExtensionSetting) =>
+  extension.settings.filter((s) => s.under === setting.key && belongsUnder(extension, s))
+const promptsOf = (extension: ExtensionInfo, setting: ExtensionSetting) =>
+  (extension.prompts ?? []).filter((prompt) => prompt.setting === setting.key)
+const hasBelonging = (extension: ExtensionInfo, setting: ExtensionSetting) =>
+  !(setting.type === 'boolean' && extension.values[setting.key] !== true) &&
+  (checksOf(extension, setting).length > 0 || promptsOf(extension, setting).length > 0)
+
+function BelongingTo({ extension, setting, disabled, save, savePrompt }: BelongingProps) {
+  const checks = checksOf(extension, setting)
+  const prompts = promptsOf(extension, setting)
+  return (
+    <div className="flex flex-col gap-4 pt-4">
+      {checks.length > 0 && (
+        <fieldset className="flex flex-wrap gap-x-16 gap-y-6" aria-label={`${setting.label}: what it looks for`}>
+          {checks.map((check) => (
+            <label
+              key={check.key}
+              id={settingAnchor('extension', extension.id, check.key)}
+              className="flex scroll-mt-12 items-center gap-6 text-sm"
+            >
+              <input
+                type="checkbox"
+                checked={extension.values[check.key] === true}
+                disabled={disabled}
+                onChange={(e) => save(check.key)(e.target.checked)}
+              />
+              {check.hint ? (
+                <Hint text={check.hint}>
+                  <span tabIndex={0}>{check.label}</span>
+                </Hint>
+              ) : (
+                check.label
+              )}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {checks.length > 0 && checks.every((check) => extension.values[check.key] !== true) && (
+        <span className="text-sm text-amber">Nothing is ticked, so nothing is noticed.</span>
+      )}
+      {prompts.map((prompt) => (
+        <PromptRow
+          key={prompt.id}
+          prompt={prompt}
+          anchor={promptAnchor(extension.id, prompt.id)}
+          disabled={disabled}
+          save={(text) => savePrompt(prompt.id, text)}
+        />
+      ))}
+    </div>
   )
 }
 
@@ -330,7 +415,7 @@ function PromptsSection({ extension, connected, send }: SetupProps) {
       {extension.fixedInstructions && (
         <p className="pb-4 text-sm text-faint">It also adds instructions it doesn’t name as prompts, so they can’t be edited.</p>
       )}
-      {extension.prompts!.map((prompt) => (
+      {extension.prompts!.filter((prompt) => !promptUnder(extension, prompt)).map((prompt) => (
         <PromptRow
           key={prompt.id}
           prompt={prompt}
@@ -411,6 +496,8 @@ type ExtensionSettingProps = {
   // Why it's greyed out: an extension it needs is off (ExtensionSetting.requires).
   blocked?: string
   save: (value: string | number | boolean) => void
+  // Drawn inside the row, under it, such as a switch's checkboxes and prompt.
+  below?: ReactNode
 }
 
 const HAS_LINK = /https:\/\//
@@ -447,7 +534,7 @@ export function firstSentence(text?: string): [string | undefined, string | unde
 }
 const HINT_SHORT = 90
 
-export function ExtensionSettingRow({ id, setting, value, disabled, blocked, save }: ExtensionSettingProps) {
+export function ExtensionSettingRow({ id, setting, value, disabled, blocked, save, below: belowRow }: ExtensionSettingProps) {
   const [draft, setDraft] = useState(shown(setting, value))
   const [was, setWas] = useState(value)
   if (value !== was) {
@@ -472,7 +559,7 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, sav
           </>
         )
       }
-      below={below}
+      below={below || belowRow ? <>{below}{belowRow}</> : undefined}
     >
       {control}
     </SettingRow>

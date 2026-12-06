@@ -443,6 +443,32 @@ describe('openCompactor', () => {
     expect(model.maxActive()).toBe(1)
   })
 
+  it('with a limit, summarizes up to that many chats at once', async () => {
+    const chats = Object.fromEntries(
+      ['a', 'b', 'c', 'd'].map((id) => [id, { messages: longChat(20, `chat-${id}`), summaries: store() }]),
+    )
+    const model = summarizer()
+    const compactor = openCompactor({ chat: (id) => chats[id], complete: model.complete, debounceMs: 0, minChars: 0, limit: () => 3 })
+    for (const id of Object.keys(chats)) compactor.touch(id)
+    await until(() => Object.values(chats).every((c) => pendingOf(c.messages, c.summaries).length === 0))
+    compactor.close()
+    expect(model.maxActive()).toBe(3)
+  })
+
+  it("splits one chat's ready items across calls at once, never sending an item twice", async () => {
+    const messages = longChat(300)
+    const summaries = store()
+    const model = summarizer()
+    const compactor = openCompactor({ chat: () => ({ messages, summaries }), complete: model.complete, debounceMs: 0, minChars: 0, limit: () => 3 })
+    compactor.touch('a')
+    await until(() => pendingOf(messages, summaries).length === 0)
+    compactor.close()
+    expect(model.maxActive()).toBe(3)
+    const sent = model.requests.flatMap(keysOf)
+    expect(new Set(sent).size).toBe(sent.length)
+    expect(summaries.get(0, 256)?.text).toMatch(/^summary of 0\+256 \.+$/)
+  })
+
   it('waits until touches stop for the debounce time', async () => {
     const messages = longChat(10)
     const summaries = store()
