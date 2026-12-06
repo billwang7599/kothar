@@ -127,7 +127,7 @@ Kothar, so this needs no other extension:
   `checkout: 'own'` gives it a worktree of each on a branch of its own, made from the space's checkout (or the
   folder's last commit, for a folder edited in place), and its changes
   wait in its report for review (merge, squash, discard or keep); `checkout: 'shared'` has it work in the space's
-  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Agents → Subagents → Own copy per
+  checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Agents → Subagents → Own worktree per
   subagent** (on by default).
 - It sees its parent's memory as it was at launch.
 - It runs on the model list named by `role`: `chat`, `workers` (the default), or a role an extension that's on declares

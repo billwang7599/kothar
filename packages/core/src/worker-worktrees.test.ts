@@ -105,7 +105,7 @@ describe("subagents' own worktrees", () => {
     // setup.txt and fix.txt, both uncommitted.
     expect(branch.changes).toEqual([{ folder: repo, files: 2, added: 0, removed: 0, uncommitted: 2, commits: 0, from: branch.repos[0]!.base }])
     expect(report.changes).toEqual([expect.stringContaining(`- ${repo}: 2 files changed`)])
-    expect(report.summary).toEqual(['Changed 2 files in its own copy, 2 not committed yet.'])
+    expect(report.summary).toEqual(['Changed 2 files in its own worktree, 2 not committed yet.'])
     // The space's own checkout never saw the worker's edit.
     expect(existsSync(join(t.chat(spaceId)!.worktrees![repo]!.path, 'fix.txt'))).toBe(false)
   })
