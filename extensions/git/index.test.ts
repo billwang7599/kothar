@@ -128,6 +128,7 @@ async function start(work: (cwd: string) => void = () => {}, gh: Gh = noGh, cloc
 function textOf(view: ExtensionView): string[] {
   switch (view.type) {
     case 'stack':
+      return [...(view.group ? [view.group] : []), ...view.children.flatMap(textOf)]
     case 'row':
       return view.children.flatMap(textOf)
     case 'card':
@@ -871,6 +872,7 @@ describe('branches as stacks in the tab', () => {
     const id = t.create('Repo', [dir])
     const view = await t.panel(id)
     expect(textOf(view)).toEqual([
+      'Folder',
       basename(dir),
       'No changes',
       'Branches',
