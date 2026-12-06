@@ -8,7 +8,10 @@ import type { ChatDetail, ChatSummary, Extension, ExtensionHost, ExtensionPrompt
 export const ROLE = 'review'
 export const TOOL = 'second_opinion'
 export const COMMAND = 'second-opinion'
+// Before reviewers were marked in their own chat folders: the list of them, in the extension's own storage.
 const REVIEWERS = 'reviewers.json'
+// The mark in a reviewer's chat folder.
+const REVIEWER_MARK = 'second-opinion/reviewer.json'
 const NAME = 'Second opinion'
 
 export const LAST_TURN = 'the last turn in this chat: the user’s latest message and the reply to it, with any changes it made'
@@ -45,9 +48,11 @@ export function reviewTask(template: string, what: string, focus?: string): stri
   return template.replaceAll('{what}', what.trim()).replaceAll('{focus}', about)
 }
 
-// The reviewer chats this extension started, so their turns stay read only (kept in a file, through restarts).
+// The reviewer chats this extension started, so their turns stay read only: a mark in each reviewer's own chat folder
+// (host.chatStorage), which goes with the chat. Reviewers marked before that are in the extension's own REVIEWERS list,
+// read until they're gone.
 const reviewers = (host: ExtensionHost) => {
-  const read = (): string[] => {
+  const legacy = (): string[] => {
     try {
       const ids = JSON.parse(host.storage.read(REVIEWERS) ?? '[]') as unknown
       return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
@@ -55,11 +60,23 @@ const reviewers = (host: ExtensionHost) => {
       return []
     }
   }
-  const write = (ids: string[]) => (ids.length ? host.storage.write(REVIEWERS, JSON.stringify(ids)) : host.storage.remove(REVIEWERS))
+  const marked = (id: string) => {
+    try {
+      return host.chatStorage(id).read(REVIEWER_MARK) !== undefined
+    } catch {
+      return false
+    }
+  }
   return {
-    has: (id: string) => read().includes(id),
-    add: (id: string) => write([...new Set([...read(), id])]),
-    drop: (id: string) => read().includes(id) && write(read().filter((known) => known !== id)),
+    has: (id: string) => marked(id) || legacy().includes(id),
+    add: (id: string) => host.chatStorage(id).write(REVIEWER_MARK, '{}\n'),
+    drop(id: string) {
+      const ids = legacy()
+      if (!ids.includes(id)) return
+      const rest = ids.filter((known) => known !== id)
+      if (rest.length) host.storage.write(REVIEWERS, JSON.stringify(rest))
+      else host.storage.remove(REVIEWERS)
+    },
   }
 }
 

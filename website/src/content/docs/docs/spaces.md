@@ -44,6 +44,9 @@ own space.
   waiting for you, with a count when it's more than one.
 - **Archive** in a space's **⋯** menu moves it to the **Archived** fold at the bottom of the sidebar. Opening an
   archived space, from search for example, opens the fold.
+- Everything a space keeps (its chats, uploads, pictures, artifacts, research and process logs) is stored together,
+  in its own folder in Kothar's main folder. Renaming a space moves nothing, two spaces can share a name, and
+  deleting a space deletes all of it. Only what you share across spaces, such as notes and skills, is kept apart.
 
 ## Search and commands
 

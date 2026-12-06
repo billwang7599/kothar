@@ -146,6 +146,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   Settings. The check fails closed on anything it can't read.
 - **Every engine tool can be switched off, but core tools default on** (`engine-tools.ts`): engines' models are trained
   on them, and Kothar already sees every call. Tools Kothar replaces or can't see default off.
+- **A space's files live in its own folder**, `chats/<space id>/` in the main folder: its chats' logs, uploads,
+  pictures, artifacts and every extension's per-space data (`host.chatStorage(spaceId)`, under a subfolder named for
+  the extension, such as `artifacts/` or `processes/`). Folders are keyed by id, never name, so renaming a space breaks
+  nothing and names needn't be unique, and deleting a space deletes everything it owned. Only data shared across spaces
+  (notes, skills, MCP servers, sort choices) lives in the extension's own `extensions/<id>/`. Processes and Research
+  moved their per-space files in once on startup, keeping the old folders under `moved-to-space-folders/`.
 - **Usage lives in `usage.jsonl`, not the log**, so deleting messages never drops what they cost. Costs are the
   engines' own figures; Kothar keeps no price list.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.

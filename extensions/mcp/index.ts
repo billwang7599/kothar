@@ -468,6 +468,14 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
       unfolded.delete(chat.id)
       searched.delete(chat.id)
     },
+    // A server's own setting names the spaces it's on in; a deleted space leaves those lists. (Its off file went with
+    // its folder.)
+    onSpaceRemoved(space, context) {
+      open(context)
+      for (const server of store!.servers()) {
+        if (server.spaces !== 'all' && server.spaces.includes(space.id)) store!.put({ ...server, spaces: server.spaces.filter((id) => id !== space.id) })
+      }
+    },
 
     // Tools from the servers on for this chat, as each last listed them. A server never listed yet starts now, in
     // the background, so its tools are there from the chat's next message; not while Kothar is only listing them.
