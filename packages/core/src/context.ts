@@ -48,6 +48,13 @@ export class AgentsChanged extends Error {
   }
 }
 
+/**
+ * Whether a chat works in copies of its own of the space's git folders: a subagent started with its own checkouts, in
+ * a space (not an extension's chat). Edited in place or not, its work then waits for review.
+ */
+export const ownsCopies = (chat: Pick<Chat, 'info'>, space?: Pick<Chat, 'info'>) =>
+  !!chat.info.worker && chat.info.checkout === 'own' && !space?.info.extension
+
 export function openContext(deps: ContextDeps) {
   const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
   const globalAgentsFile = join(garage, 'AGENTS.md')
@@ -100,8 +107,9 @@ export function openContext(deps: ContextDeps) {
   }
 
   // A folder's place: a git repo checked out (worktree), or its mode and why Kothar refuses it, if it does. A git repo
-  // edited in place is a folder with mode 'edit'. A repo with no commits yet has nothing to check out, so it's a plain
-  // folder with its mode until its first commit.
+  // edited in place is a folder with mode 'edit', except for a subagent with copies of its own: it gets a checkout of
+  // its own of it (core.ts checkoutOf), so its work comes back for review. A repo with no commits yet has nothing to
+  // check out, so it's a plain folder with its mode until its first commit.
   const folderOf = (chat: Chat, path: string) => {
     const repo = existsSync(join(path, '.git'))
     const unborn = repo && hasNoCommits(path)
@@ -109,6 +117,7 @@ export function openContext(deps: ContextDeps) {
     const gitMode = repo && !unborn ? gitModeOf(nearestFirst, path, settings.gitMode) : undefined
     if (gitMode === 'worktree') return { git: true as const, gitMode }
     const blocked = blockedWhy(path, garage, home)
+    if (gitMode && !blocked && ownsCopies(chat, chainOf(chat)[0])) return { git: true as const, gitMode }
     if (gitMode) return { gitMode, mode: blocked ? ('readOnly' as const) : ('edit' as const), ...(blocked && { blocked }) }
     const mode = modeOf(nearestFirst, path)
     const copy = mode === 'copy' ? copies.savedCopy(chainOf(chat)[0]!, path)?.path : undefined

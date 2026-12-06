@@ -124,7 +124,8 @@ Kothar, so this needs no other extension:
 
 - It's listed under its parent, and it's view only: you can watch it and stop it, not write to it.
 - It works in its space's work folder, so it takes no `folders` or `files` of its own. In a space with git folders,
-  `checkout: 'own'` gives it a worktree of each on a branch of its own, made from the space's checkout, and its changes
+  `checkout: 'own'` gives it a worktree of each on a branch of its own, made from the space's checkout (or the
+  folder's last commit, for a folder edited in place), and its changes
   wait in its report for review (merge, squash, discard or keep); `checkout: 'shared'` has it work in the space's
   checkouts. Without `checkout`, a quiet child shares and any other follows **Settings → Agents → Subagents → Own copy per
   subagent** (on by default).

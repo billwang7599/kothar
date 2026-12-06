@@ -150,7 +150,7 @@ describe('subagent checkouts', () => {
     await workers.settle(space, 'w1')
 
     const result = await workers.merge(space, 'w1', 'merge')
-    expect(result).toEqual({ merged: [repo], conflicts: [], unchanged: [] })
+    expect(result).toEqual({ merged: [repo], conflicts: [], unchanged: [], into: [spaceTree.branch] })
     expect(readFileSync(join(spaceTree.path, 'a.txt'), 'utf8')).toBe('a\n')
     expect(readFileSync(join(spaceTree.path, 'b.txt'), 'utf8')).toBe('b\n')
     expect(git(spaceTree.path, 'log', '-1', '--format=%s')).toBe('Merge subagent "Fix the bug"')

@@ -104,7 +104,8 @@ A **tool** is something an agent calls. Never call an extension a tool.
    reads `os.homedir()`, `process.env` or `Date.now()`.
 10. **Checkouts are made in code**, never by agent instructions: for a git folder set to **On a separate branch**
     (Settings → General → Where agents edit, or the folder's own pick), the core makes a worktree in the space's work
-    folder before the session starts. A folder edited **In the folder** gets none; the core says so, not the agent.
+    folder before the session starts. A folder edited **In the folder** gets none for its lead, but a subagent with its
+    own copy gets a worktree made from the folder's last commit. The core says which, not the agent.
 
 ## Decisions
 
@@ -123,7 +124,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
 - **Git folders are edited in place on a new install** (`gitMode`, folder-modes.ts), as Claude Code does; worktrees
   are a setting, since a separate branch per space is a workflow some people want and others don't. Existing installs
-  keep worktrees. In place, subagents share the folder and have nothing to review.
+  keep worktrees. In place, the lead works in the folder but each subagent still gets its own worktree from the
+  folder's last commit, merged back into whatever branch the folder has checked out, because subagents sharing the
+  user's folder clashed with each other and with the user. The merge never touches the user's own uncommitted edits:
+  it refuses while any are staged or in a file the subagent changed.
 - **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-worker/<space>/<id>-<task>`, in folders on a
   separate branch, because shared checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.

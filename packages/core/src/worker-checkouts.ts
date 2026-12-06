@@ -44,7 +44,8 @@ export const isReviewAction = (value: unknown): value is ReviewAction => REVIEW_
 type Space = { info: ChatInfo }
 type Worker = { info: Pick<ChatInfo, 'id' | 'name'> }
 
-export type MergeResult = { merged: string[]; conflicts: { folder: string; files: string[] }[]; unchanged: string[] }
+// into: the branches it merged into, which for a folder edited in place is the one the folder has checked out then.
+export type MergeResult = { merged: string[]; conflicts: { folder: string; files: string[] }[]; unchanged: string[]; into?: string[] }
 
 const slugOf = (text: string, fallback: string) =>
   text.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, SLUG_MAX_CHARS).replace(/^-|-$/g, '') || fallback
@@ -248,9 +249,17 @@ export function openWorkerCheckouts<S extends Space>(deps: {
   return {
     /**
      * The worker's own worktree of folder, made now from the space checkout's current commit if it has none.
-     * made: whether it was made just now (so the space's setup script runs in it).
+     * made: whether it was made just now (so the space's setup script runs in it). inPlace: the space's checkout is
+     * the folder itself (edited in place), so the copy starts from its last commit and merges back into it.
      */
-    async checkoutOf(space: S, worker: Worker, folder: string, spaceCheckout: Worktree, workDir: string): Promise<{ worktree: Worktree; made: boolean }> {
+    async checkoutOf(
+      space: S,
+      worker: Worker,
+      folder: string,
+      spaceCheckout: Worktree,
+      workDir: string,
+      inPlace = false,
+    ): Promise<{ worktree: Worktree; made: boolean }> {
       const id = worker.info.id
       const entry: WorkerBranch = branchesOf(space)[id] ?? {
         name: worker.info.name,
@@ -277,7 +286,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
           const path = freeName(join(workDir, basename(folder)), (p) => taken.includes(p) || existsSync(p))
           mkdirSync(workDir, { recursive: true })
           await run(folder, ['worktree', 'add', '--no-track', '-b', branch, path, base])
-          repo = { folder, path, branch, base, into: spaceCheckout.branch }
+          repo = { folder, path, branch, base, into: spaceCheckout.branch, ...(inPlace && { inPlace: true as const }) }
         }
         save(space, id, { ...entry, state: 'working', repos: [...entry.repos.filter((r) => r.folder !== folder), repo] })
         return { worktree: { path: repo.path, branch: repo.branch, from: repo.into }, made: !saved }
@@ -329,33 +338,48 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     },
 
     /**
-     * Merges the worker's branches into the space's, each in the space's checkout of that folder. What the worker
-     * left uncommitted is committed first. A repo that conflicts is left as it was (the merge undone) and reported;
-     * the others merge, and their worktree and branch go.
+     * Merges the worker's branches into the space's, each in the space's checkout of that folder, or for a folder
+     * edited in place in the folder itself, on the branch it has checked out now. What the worker left uncommitted is
+     * committed first. A repo that conflicts is left as it was (the merge undone) and reported; the others merge, and
+     * their worktree and branch go. In a folder edited in place the user's own uncommitted edits stay, but nothing is
+     * merged while any are staged or touch a file the worker changed.
      */
     async merge(space: S, workerId: string, how: MergeHow): Promise<MergeResult> {
       const entry = branchesOf(space)[workerId]
       if (!entry) throw new Error('That subagent has no changes waiting')
       if (entry.state === 'working') throw new Error('That subagent is still running. Stop it first, or wait for its report')
       // Every repo is checked before any is merged, so a refusal leaves them all as they were.
+      const targets = new Map<WorkerRepo, { path: string; branch: string }>()
       for (const repo of entry.repos) {
-        const target = space.info.worktrees?.[repo.folder]
+        const name = basename(repo.folder)
+        const target = repo.inPlace ? { path: repo.folder } : space.info.worktrees?.[repo.folder]
         if (!target || !existsSync(target.path)) {
-          throw new Error(`The space's checkout of ${repo.folder} is gone. Send the space a message to check it out again, then merge`)
-        }
-        const on = await tryRun(target.path, ['symbolic-ref', '--short', '-q', 'HEAD'])
-        if (on !== repo.into) {
           throw new Error(
-            `The space's checkout of ${basename(repo.folder)} isn't on its branch ${repo.into} (it's on ${on ?? 'no branch'}), so nothing was merged`,
+            repo.inPlace
+              ? `${repo.folder} is gone, so nothing was merged. Subagent "${entry.name}"'s branch ${repo.branch} is kept`
+              : `The space's checkout of ${repo.folder} is gone. Send the space a message to check it out again, then merge`,
           )
         }
-        if (await run(target.path, ['status', '--porcelain', '--untracked-files=no'])) {
+        const on = await tryRun(target.path, ['symbolic-ref', '--short', '-q', 'HEAD'])
+        if (repo.inPlace && !on) {
+          throw new Error(`${name} isn't on a branch, so nothing was merged. Check out a branch there, then merge`)
+        }
+        if (!repo.inPlace && on !== repo.into) {
+          throw new Error(
+            `The space's checkout of ${name} isn't on its branch ${repo.into} (it's on ${on ?? 'no branch'}), so nothing was merged`,
+          )
+        }
+        if (repo.inPlace) {
+          if (await run(target.path, ['diff', '--cached', '--name-only'])) {
+            throw new Error(`${name} has staged changes, so nothing was merged. Commit or unstage them first`)
+          }
+        } else if (await run(target.path, ['status', '--porcelain', '--untracked-files=no'])) {
           throw new Error(`The space's checkout of ${repo.folder} (${target.path}) has uncommitted changes. Commit or stash them first`)
         }
         const work = await workOf(repo)
         if (work.moved) {
           throw new Error(
-            `Subagent "${entry.name}" sent its work in ${basename(repo.folder)} for review on a branch of its own, so it goes in through that review, ` +
+            `Subagent "${entry.name}" sent its work in ${name} for review on a branch of its own, so it goes in through that review, ` +
               'not a merge here. Nothing was merged. Use "Done" to remove its copy, or Keep',
           )
         }
@@ -365,15 +389,29 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         const others = incoming.filter((commit) => !own.has(commit)).length
         if (others) {
           throw new Error(
-            `Subagent "${entry.name}"'s branch in ${basename(repo.folder)} also holds ${others} commit${others === 1 ? '' : 's'} that aren't its own, ` +
-              'so merging it would bring those in too. Nothing was merged. Keep it, or Discard it',
+            `Subagent "${entry.name}"'s branch in ${name} also holds ${others} commit${others === 1 ? '' : 's'} that aren't ${repo.inPlace ? `on ${on}` : 'its own'}, ` +
+              `so merging it would bring those in too. Nothing was merged. ${repo.inPlace ? `Switch ${name} back to ${repo.into}, Keep it, or Discard it` : 'Keep it, or Discard it'}`,
           )
         }
+        if (repo.inPlace) {
+          // The user's own edits in the folder: never touched, so a merge that would write over one doesn't start.
+          const lines = async (...args: string[]) => (await run(target.path, args)).split('\n').filter(Boolean)
+          const theirs = new Set([...(await lines('diff', '--name-only')), ...(await lines('ls-files', '--others', '--exclude-standard'))])
+          const clash = (await lines('diff', '--name-only', `HEAD...${repo.branch}`)).filter((file) => theirs.has(file))
+          if (clash.length) {
+            const shown = clash.slice(0, 3).join(', ') + (clash.length > 3 ? ` and ${clash.length - 3} more` : '')
+            throw new Error(
+              `${name} has uncommitted edits to ${shown}, which subagent "${entry.name}" changed too, so nothing was merged. ` +
+                'Commit or stash them first. Its branch is kept',
+            )
+          }
+        }
+        targets.set(repo, { path: target.path, branch: on ?? repo.into })
       }
-      const result: MergeResult = { merged: [], conflicts: [], unchanged: [] }
+      const result: MergeResult = { merged: [], conflicts: [], unchanged: [], into: [] }
       const left: WorkerRepo[] = []
       for (const repo of entry.repos) {
-        const target = space.info.worktrees![repo.folder]!
+        const target = targets.get(repo)!
         const ahead = Number(await run(target.path, ['rev-list', '--count', `HEAD..${repo.branch}`])) || 0
         if (!ahead) {
           result.unchanged.push(repo.folder)
@@ -389,6 +427,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
             await run(target.path, [...ids, 'merge', '--no-ff', '--no-edit', '-m', `Merge subagent "${entry.name}"`, repo.branch])
           }
           result.merged.push(repo.folder)
+          result.into!.push(target.branch)
           await removeWorktree(repo, true)
         } catch (error) {
           const files = ((await tryRun(target.path, ['diff', '--name-only', '--diff-filter=U'])) ?? '').split('\n').filter(Boolean)

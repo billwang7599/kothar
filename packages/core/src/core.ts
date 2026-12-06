@@ -13,7 +13,7 @@ import { openKotharMcp, summaryOf } from './kothar-mcp.ts'
 import { openToolFrames } from './tool-frames.ts'
 import { agentStartsWorkers, openWorkers, workerInstructionsFor } from './workers.ts'
 import { openEngineTools, type Provided } from './engine-tools.ts'
-import type { ToolCapability, ToolCost } from './shared.ts'
+import type { ToolCapability, ToolCost, Worktree } from './shared.ts'
 import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from './core-prompts.ts'
 import { toolCostOf } from './tool-cost.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
@@ -1214,14 +1214,23 @@ function assembleCore(options: {
     return at && at !== chat && !at.info.extension ? at : undefined
   }
 
+  // The folder itself as the space's checkout, for a git folder edited in place: the branch it has checked out now.
+  const inPlaceCheckout = async (folder: string): Promise<Worktree> => {
+    const { code, stdout } = await machine.run('git', ['-C', folder, 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: folder })
+    const branch = code === 0 ? stdout.trim() : 'HEAD'
+    return { path: folder, branch }
+  }
+
   // A git folder checked out for a turn: the space's checkout, or for a worker with its own checkouts a worktree of
-  // its own made from it, with the space's setup script run in it once it's made. Its sandbox may not move the branch
-  // of the space's checkout or any other worker's.
+  // its own made from it, with the space's setup script run in it once it's made. In a folder edited in place the
+  // worker's is made from the folder itself (its last commit), and nothing is checked out for the space. Its sandbox
+  // may not move the branch of the space's checkout (or the folder's) or any other worker's.
   const checkoutOf = async (space: Chat, folder: string, workDir: string, sandboxed: boolean, chat?: Chat): Promise<Checkout> => {
     if (!chat || !ownsCheckouts(chat) || space.info.extension) return spaceCheckoutOf(space, folder, workDir, sandboxed)
-    const shared = await spaceCheckoutOf(space, folder, workDir, false)
+    const inPlace = gitModeOf(chainOf(chat).map((c) => c.info).reverse(), folder, settings.gitMode) === 'folder'
+    const from = inPlace ? await inPlaceCheckout(folder) : (await spaceCheckoutOf(space, folder, workDir, false)).worktree
     const own = workerWorkDirOf(workDir, chat.info.id)
-    const { worktree, made } = await workerCheckouts.checkoutOf(space, chat, folder, shared.worktree, own)
+    const { worktree, made } = await workerCheckouts.checkoutOf(space, chat, folder, from, own, inPlace)
     const script = space.info.setupScript?.trim()
     if (made && script) {
       append(chat, { at: now().toISOString(), type: 'extension.note', text: `Running the space's setup script in ${worktree.path}…` })
@@ -1276,7 +1285,7 @@ function assembleCore(options: {
       else if (action === 'discard') await workerCheckouts.discard(space, workerId)
       else if (action === 'done') await workerCheckouts.done(space, workerId)
       else workerCheckouts.keep(space, workerId)
-      const text = reviewText(entry.name, action, into, result)
+      const text = reviewText(entry.name, action, result?.into?.length ? result.into : into, result)
       append(space, { at: now().toISOString(), type: 'extension.note', text })
       return text
     } finally {

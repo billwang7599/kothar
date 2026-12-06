@@ -26,12 +26,13 @@ export const CHECKOUT_RULES =
 // these are (folder-modes.ts), the agent only reads where to write.
 export const IN_PLACE_RULES =
   'You edit these git folders in place: write and commit in the folder itself, on the branch it has checked out. ' +
-  "The user may have work of their own there that isn't committed, and other agents in this space may be editing " +
-  "it too, so never discard, stash, reset or switch branches unless they ask. Kothar doesn't make branches or " +
-  'checkouts of these:'
+  'Subagents you start each work in a copy of their own (unless the user turned that off), and their changes come ' +
+  "back for review. The user may have work of their own there that isn't committed, so never discard, stash, reset " +
+  "or switch branches unless they ask. Kothar doesn't make branches or checkouts of these for you:"
 
 export const WORKER_CHECKOUT_RULES =
-  'These checkouts are your own, made for this task from the space\'s branch: no other chat edits them, and your ' +
+  "These checkouts are your own, made for this task from the last commit of the space's branch (or of the folder, " +
+  'when the space edits it in place): no other chat edits them, and your ' +
   "changes aren't in the space's branch until they're reviewed and merged after your report. Commit your work there " +
   "with clear messages; anything left uncommitted is committed for you when it's merged."
 

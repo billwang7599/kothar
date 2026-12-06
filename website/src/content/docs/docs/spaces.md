@@ -24,8 +24,9 @@ own space.
 - Each space has its own folder inside your work folder, for the agents' scratch files. Where they edit a git
   folder is your choice, in **Settings → General → Where agents edit**:
   - **In the folder** (the default on a new install): agents edit and commit in the folder itself, on whatever branch
-    it has checked out, as Claude Code does. Subagents share it too, so there's nothing of theirs to merge: their
-    changes are already in the folder, and the **Git** tab shows them.
+    it has checked out, as Claude Code does. Each subagent gets a copy of its own, made from the last commit (so
+    edits you haven't committed aren't in it), and you review its changes before they go into the folder
+    ([subagents](/docs/workers/)).
   - **On a separate branch**: Kothar checks the folder out in the space's work folder as a git worktree, on a
     `kothar/<space>` branch, so your own checkout stays untouched until you merge. Subagents can each get their own
     branch, reviewed before it's merged ([subagents](/docs/workers/)). Installs from before this setting keep this.
