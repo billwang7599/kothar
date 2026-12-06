@@ -115,7 +115,7 @@ What you typed stays in the message box, with its files, so you can fix the prob
 When the agent wants to do something that needs your OK, such as running a command, its row reads **Waiting for
 approval** and a card shows under it. The card's first line says what the agent wants to do and where, such as "Run
 `ls -R` in storefront", and the line under it says why it asks. The space's dot in the sidebar turns amber, and the
-Inbox button at the top right counts it.
+Inbox row at the top of the left sidebar counts it.
 
 Click **Approve** to let it run, or **Deny** to refuse. As **Only this once** under the buttons says, **Approve**
 allows just this request. From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card and

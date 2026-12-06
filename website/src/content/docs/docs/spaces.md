@@ -58,8 +58,8 @@ own space.
 
 ## Sidebar navigation
 
-The left sidebar starts with **Home**, then the launchers, such as **Artifacts**, **Research** and **Notes**, each
-opening its popup, then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory Tree**.
+The left sidebar starts with the launchers: **Inbox** first, then **Artifacts**, **Research** and **Notes**, each
+opening its popup. A line separates them from **Home** (the space over all your spaces), then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory Tree**.
 
 - **Settings → Appearance → Sidebar navigation** picks how each sidebar shows them: **List** (a row per item, named,
   with its keys) or **Icons** (a compact row of icons, names and keys on hover). The left starts as a list and the
@@ -89,9 +89,9 @@ opening its popup, then your spaces. The right sidebar's tabs are the panels ext
 The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every subagent:
 permission requests, questions, and bars an extension shows while it waits for you (such as a plan to approve).
 
-- Open it with the Inbox button in the top bar, just left of the right sidebar's button, or **⌘⇧I** (**Alt+Shift+I**
-  on Windows and Linux). Its badge, and its name for screen readers, say how many cards wait. The button is in every
-  chat's top bar (spaces, Home and subagents) and with no chat open.
+- Open it with the **Inbox** row, the first row at the top of the left sidebar (above Artifacts, Research and Notes),
+  or **⌘⇧I** (**Alt+Shift+I** on Windows and Linux). The row shows how many cards wait, and so does its name for screen
+  readers. It's there with or without a chat open, and it can't be hidden.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
 - Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › subagent**), how long

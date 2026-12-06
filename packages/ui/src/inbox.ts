@@ -159,7 +159,7 @@ export const NOTHING_WAITS = 'Nothing needs you.'
 let waitingNow = 0
 const waitingListeners = new Set<() => void>()
 
-/** The Inbox's count, for its button in the top bar (inbox-badge.tsx). */
+/** The Inbox's count, for its row at the top of the left sidebar (inbox-badge.tsx). */
 export function setWaiting(count: number) {
   if (count === waitingNow) return
   waitingNow = count

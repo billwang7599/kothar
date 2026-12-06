@@ -23,7 +23,8 @@ export const ICON_DEFAULTS: Record<string, boolean> = {
 }
 
 /** Icons that are the only way into their view, so they always show: Spaces (the chat list). */
-export const ALWAYS_SHOWN = new Set<string>([FIXED.left])
+// Spaces, and the Inbox (inbox-badge.tsx, INBOX_ID), where every chat that needs you shows.
+export const ALWAYS_SHOWN = new Set<string>([FIXED.left, 'inbox'])
 
 type Choices = Record<string, boolean>
 const KEY = 'kothar.iconsShown'

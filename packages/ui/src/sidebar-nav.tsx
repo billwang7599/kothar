@@ -116,7 +116,7 @@ export function NavRows({ side, entries, active, choose, hide }: Required<Pick<S
             role={launcher ? undefined : 'tab'}
             aria-selected={launcher ? undefined : selected}
             aria-haspopup={launcher ? 'dialog' : undefined}
-            aria-label={entry.label}
+            aria-label={entry.name ?? entry.label}
             data-nav-row={entry.id}
             data-launcher={launcher ? entry.id : undefined}
             {...GLIDE_ROW}
@@ -128,8 +128,8 @@ export function NavRows({ side, entries, active, choose, hide }: Required<Pick<S
               {entry.label}
             </span>
             {!!entry.badge && (
-              <span className="rounded-full bg-amber/15 px-6 text-xs text-amber" data-badge>
-                {entry.badge}
+              <span aria-hidden="true" className="shrink-0 rounded-full bg-amber/15 px-6 text-xs text-amber tabular-nums" data-badge>
+                {entry.badge > 99 ? '99+' : entry.badge}
               </span>
             )}
             {entry.keys && <kbd className="shrink-0 font-mono text-xs text-faint">{formatBinding(entry.keys)}</kbd>}

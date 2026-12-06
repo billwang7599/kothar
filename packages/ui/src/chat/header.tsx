@@ -1,9 +1,8 @@
 // The bar across the top of a chat: the panel toggles, its name and its folders button (space-folders.tsx), a sandbox warning, what its engines used
-// and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
+// and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), and extensions' header buttons (header-panels.tsx). The Inbox is the left sidebar's first row.
 import { allowsAll, editsAnywhere, type AccountLimits, type ClientMessage, type ContextItem, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
 import { memo } from 'react'
 import { Hint, PanelToggle } from '../controls.tsx'
-import { InboxButton } from '../inbox-badge.tsx'
 import { useNow } from '../inbox.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
@@ -157,7 +156,6 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
           send={send}
         />
       ))}
-      <InboxButton />
       <PanelToggle
         side="right"
         label="Right sidebar"

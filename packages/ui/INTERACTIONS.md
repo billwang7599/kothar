@@ -321,7 +321,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | `AnimatePresence mode="popLayout"` around an `m.span` keyed by the value; direction from the previous value kept in a ref and compared during render |
 | **Reduced motion** | The number changes at once |
 | **Avoid** | Rolling every digit of a big number (only the changed digits move); ticking while the window is unfocused (it catches up on focus, once) |
-| **Today** | The Inbox badge (inbox-badge.tsx) changes at once; it uses `tabular-nums` ✓ |
+| **Today** | The Inbox row's count (sidebar-nav.tsx) changes at once; it uses `tabular-nums` ✓ |
 
 #### [21] Rows leaving and undo
 
