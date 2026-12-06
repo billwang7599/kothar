@@ -1,7 +1,7 @@
 // Pictures in a chat's replies: `![caption](path)` shows the file inline when it's in the chat's places (the core
 // serves it, GET /chats/<id>/image, and refuses anything else), and a click opens it full size. A picture on the web
 // never loads by itself, since loading it tells the site the user read the reply; a click loads it.
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage } from '@kothar/core/shared'
@@ -43,15 +43,96 @@ export const keepImageSrc =
   (url: string, key: string): string =>
     key === 'src' ? url : fallback(url)
 
-type Failure = 'missing' | 'too-big' | 'not-image' | 'failed'
+// Why a picture isn't shown, from the core's answer (server.ts REFUSED_STATUS): outside is any path beyond the chat's
+// places, whether or not a file is there; cleaned-up is one in a subagent's copy that's since been removed.
+type Failure = 'missing' | 'outside' | 'cleaned-up' | 'too-big' | 'not-image' | 'failed'
 const FAILURES: Record<Failure, string> = {
   missing: 'Image not found',
+  outside: "Kothar only shows pictures from this space's folders",
+  'cleaned-up': "This picture was in a subagent's copy that's been cleaned up",
   'too-big': 'Image too big to show (over 25 MB)',
   'not-image': 'Not an image',
   failed: "Couldn't load image",
 }
-const failureOf = (status: number): Failure =>
-  status === 404 ? 'missing' : status === 413 ? 'too-big' : status === 415 ? 'not-image' : 'failed'
+const STATUSES: Record<number, Failure> = { 403: 'outside', 404: 'missing', 410: 'cleaned-up', 413: 'too-big', 415: 'not-image' }
+const failureOf = (status: number): Failure => STATUSES[status] ?? 'failed'
+// An <img> error carries no status, so a quick HEAD says why.
+const whyFailed = (url: string): Promise<Failure> =>
+  fetch(url, { method: 'HEAD', cache: 'no-store' }).then(
+    (response) => (response.ok ? 'failed' : failureOf(response.status)),
+    () => 'failed' as const,
+  )
+
+// Each time the window is shown again (focused, or visible after being hidden), a picture that wasn't there is quietly
+// tried again, so one an agent has written since appears without reopening the chat.
+let shownAgain = 0
+const watchers = new Set<() => void>()
+const bump = () => {
+  if (document.visibilityState !== 'visible') return
+  shownAgain++
+  for (const watcher of watchers) watcher()
+}
+function watchShown(watcher: () => void) {
+  if (!watchers.size) {
+    window.addEventListener('focus', bump)
+    document.addEventListener('visibilitychange', bump)
+  }
+  watchers.add(watcher)
+  return () => {
+    watchers.delete(watcher)
+    if (watchers.size) return
+    window.removeEventListener('focus', bump)
+    document.removeEventListener('visibilitychange', bump)
+  }
+}
+const useShownAgain = () => useSyncExternalStore(watchShown, () => shownAgain)
+// Only these may come right by themselves; the rest stay as they are until the reply is opened again.
+const RETRIED = new Set<Failure>(['missing', 'failed'])
+
+type Failed = { why: Failure; at: number }
+
+/**
+ * Why a picture isn't shown, with Show in Finder for one outside the chat's places (only on click). While the reason
+ * may pass, a hidden probe tries it again each time the window is shown, and clears the note once it loads.
+ */
+function FailureNote({ failed, label, path, url, onLoaded, onFailed }: {
+  failed: Failed
+  label: string
+  path: string
+  url: string
+  onLoaded: () => void
+  onFailed: (failed: Failed) => void
+}) {
+  const scope = useContext(ChatImages)
+  const again = useShownAgain()
+  const retry = RETRIED.has(failed.why) && again !== failed.at
+  return (
+    <span className={NOTE} role="note" data-image-failure={failed.why}>
+      <span className="min-w-0 wrap-break-word">
+        {FAILURES[failed.why]}: {label}
+      </span>
+      {failed.why === 'outside' && scope && (
+        <Button
+          size="small"
+          className="shrink-0"
+          disabled={!scope.connected}
+          onClick={() => scope.send({ type: 'image.reveal', chatId: scope.chatId, path })}
+        >
+          {isMac() ? 'Show in Finder' : 'Show in folder'}
+        </Button>
+      )}
+      {retry && (
+        <img
+          hidden
+          alt=""
+          src={`${url}&again=${again}`}
+          onLoad={onLoaded}
+          onError={() => onFailed({ why: failed.why, at: again })}
+        />
+      )}
+    </span>
+  )
+}
 
 const NOTE = 'flex max-w-full items-center gap-8 rounded-lg border bg-raised px-10 py-6 text-sm text-muted'
 const IMAGE = 'block max-h-480 max-w-full rounded-lg border object-contain'
@@ -75,26 +156,28 @@ function Figure({ alt, children }: { alt: string; children: ReactNode }) {
 
 function LocalImage({ path, alt }: { path: string; alt: string }) {
   const scope = useContext(ChatImages)
-  const [failure, setFailure] = useState<Failure>()
+  const [failure, setFailure] = useState<Failed>()
   const [loaded, setLoaded] = useState(false)
   const [open, setOpen] = useState(false)
+  const again = useShownAgain()
   if (!scope) return <span className={NOTE}>Image: {path}</span>
   const url = windowChatImageUrl(scope.chatId, path)
   if (failure) {
     return (
-      <span className={NOTE} role="note" data-image-failure={failure}>
-        <span className="min-w-0 wrap-break-word">
-          {FAILURES[failure]}: {path}
-        </span>
-      </span>
+      <FailureNote
+        failed={failure}
+        label={path}
+        path={path}
+        url={url}
+        onLoaded={() => {
+          setLoaded(false)
+          setFailure(undefined)
+        }}
+        onFailed={setFailure}
+      />
     )
   }
-  // An <img> error carries no status, so a quick HEAD says why (missing, too big, not a picture).
-  const failed = () =>
-    void fetch(url, { method: 'HEAD' }).then(
-      (response) => setFailure(response.ok ? 'failed' : failureOf(response.status)),
-      () => setFailure('failed'),
-    )
+  const failed = () => void whyFailed(url).then((why) => setFailure({ why, at: again }))
   return (
     <Figure alt={alt}>
       <button
@@ -166,11 +249,14 @@ export function ToolImages({ paths }: { paths: string[] }) {
 function ToolThumbnail({ path }: { path: string }) {
   const scope = useContext(ChatImages)
   const [open, setOpen] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<Failed>()
+  const again = useShownAgain()
   if (!scope) return null
   const name = path.split('/').at(-1) ?? path
-  if (failed) return <span className={NOTE}>Image not found: {name}</span>
   const url = windowChatImageUrl(scope.chatId, path)
+  if (failure) {
+    return <FailureNote failed={failure} label={name} path={path} url={url} onLoaded={() => setFailure(undefined)} onFailed={setFailure} />
+  }
   return (
     <>
       <button
@@ -184,7 +270,7 @@ function ToolThumbnail({ path }: { path: string }) {
           alt={name}
           decoding="async"
           className="block h-64 max-w-160 rounded-lg border bg-raised object-cover"
-          onError={() => setFailed(true)}
+          onError={() => void whyFailed(url).then((why) => setFailure({ why, at: again }))}
         />
       </button>
       <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={name} path={path} />

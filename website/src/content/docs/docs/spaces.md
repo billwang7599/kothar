@@ -204,7 +204,10 @@ Its role prompt is editable in **Settings → Agents → Advanced → Prompts**,
   itself, marked **No changes**, with **Open in editor**. Otherwise click opens it in your editor (**Settings →
   General → Open files with**). ⌘-click (Ctrl-click on Windows and Linux) shows it in Finder; right-click lists the
   rest: Changes, your editor, Terminal, Finder and **Copy path**.
-- Images an agent writes as `![caption](path)` show inline.
+- Images an agent writes as `![caption](path)` show inline, from the space's folders (Home: its scratch folder). A
+  picture anywhere else says **Kothar only shows pictures from this space's folders**, with **Show in Finder**. One
+  that isn't there yet is tried again when you come back to the window. Pictures a subagent's report shows from its
+  own copy are kept in the space's work folder, so they still show after that copy is cleaned up.
 - Replies render math with KaTeX, bundled so nothing loads from the web.
 - A table, code block or formula wider than the chat scrolls sideways inside itself, and its edge fades while there's
   more to see. A code block with a line too long to fit has **Wrap lines** next to **Copy code**.

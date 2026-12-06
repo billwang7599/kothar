@@ -3,17 +3,19 @@
 // work folder and files, and its folder in the garage (attachments). Anything else is refused, checked through
 // symlinks, so a link can't point the user's apps anywhere else.
 import { existsSync, statSync } from 'node:fs'
-import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Chat } from './chat.ts'
 import { editorLaunch, type FileSpot } from './editors.ts'
 import { realOr } from './folder-access.ts'
 import type { Machine } from './shared.ts'
 import { within } from './util.ts'
+import { WORKERS_DIR } from './worker-checkouts.ts'
 
 // How long a check's answer is kept: files come and go while agents work, but a transcript asks about the same paths
-// every time it renders.
+// every time it renders. A miss is kept only briefly, so a file an agent has just written shows on the next look.
 const CHECK_TTL_MS = 10_000
+const MISS_TTL_MS = 2_000
 // The most paths one check answers, and the longest path it looks at.
 export const MAX_CHECKED = 200
 const MAX_PATH = 1024
@@ -38,8 +40,12 @@ export const MAX_CHAT_IMAGE_BYTES = 25 * 1024 * 1024
 export const CHAT_FILE_TYPES: Record<string, string> = { '.pdf': 'application/pdf' }
 export const MAX_CHAT_FILE_BYTES = 500 * 1024 * 1024
 
-/** Why a chat's image wasn't served: each becomes its own HTTP status, which the window turns into a message. */
-export type ChatImageRefusal = 'not-found' | 'not-image' | 'too-big'
+/**
+ * Why a chat's image wasn't served: each becomes its own HTTP status, which the window turns into a message.
+ * outside: an absolute path outside the chat's places, said of every such path whether or not a file is there, so the
+ * answer never tells what exists elsewhere. cleaned-up: inside a subagent's own copy that has since been removed.
+ */
+export type ChatImageRefusal = 'not-found' | 'not-image' | 'too-big' | 'outside' | 'cleaned-up'
 export type ChatImage = { path: string; mimeType: string; size: number } | { error: ChatImageRefusal }
 
 export type FileLinkDeps = {
@@ -50,7 +56,11 @@ export type FileLinkDeps = {
   chainOf: (chat: Chat) => Chat[]
   // A chat's folders, its space's work folder and the checkouts (folder-access.ts).
   terminalRoots: (chat: Chat) => string[]
+  // The scratch folder an extension's own chat (Home) works in, <work>/home: its only place besides its garage folder.
+  extensionWorkDir?: () => string
   openTerminalAt: (dir: string) => Promise<void>
+  // Selects a file in Finder, unchecked (folder-access.ts showInFinder).
+  showInFinder?: (path: string) => Promise<void>
   // settings.json's editor and its custom command, read each time.
   editor: () => { choice?: string; command?: string }
   exists?: (path: string) => boolean
@@ -60,6 +70,8 @@ export function openFileLinks(deps: FileLinkDeps) {
   const { home, platform = process.platform, exists = existsSync } = deps
   const cache = new Map<string, { path: string | null; at: number }>()
 
+  // An extension's own chat (Home) works in <work>/home, which no chat's info names.
+  const scratch = (chat: Chat) => (deps.chainOf(chat)[0]?.info.extension && deps.extensionWorkDir ? [deps.extensionWorkDir()] : [])
   // Where a relative path may be, in the order it's looked for: checkouts first, where agents edit, then the work
   // folder, the folders themselves and the chat's own folder in the garage.
   const bases = (chat: Chat) => {
@@ -67,12 +79,14 @@ export function openFileLinks(deps: FileLinkDeps) {
     return [
       ...chain.flatMap(({ info }) => Object.values(info.worktrees ?? {}).map((w) => w.path)),
       ...chain.flatMap(({ info }) => (info.workDir ? [info.workDir] : [])),
+      ...scratch(chat),
       ...chain.flatMap(({ info }) => (info.extension ? [] : info.folders)),
       ...chain.map((c) => c.dir),
     ]
   }
   const roots = (chat: Chat) => [
     ...deps.terminalRoots(chat),
+    ...scratch(chat),
     ...deps.chainOf(chat).flatMap((c) => [c.dir, ...(c.info.extension ? [] : c.info.files)]),
   ]
   const inRoots = (chat: Chat, path: string) => {
@@ -98,7 +112,7 @@ export function openFileLinks(deps: FileLinkDeps) {
     for (const path of paths.slice(0, MAX_CHECKED)) {
       const key = `${chat.info.id}\0${path}`
       const cached = cache.get(key)
-      if (cached && now - cached.at < CHECK_TTL_MS) {
+      if (cached && now - cached.at < (cached.path === null ? MISS_TTL_MS : CHECK_TTL_MS)) {
         found[path] = cached.path
         continue
       }
@@ -149,7 +163,7 @@ export function openFileLinks(deps: FileLinkDeps) {
   // A file the window shows from the chat's places: an absolute path, ~/…, file://… or a path relative to the chat's
   // places, found as a file link is. Only inside the chat's places, through symlinks, and only the given types (by the
   // real file's name too, so a link named .png can't serve another kind of file). Outside the chat's places reads as
-  // not found, so the answer doesn't tell what exists elsewhere.
+  // outside for every absolute path there, so the answer doesn't tell what exists elsewhere.
   const served = (chat: Chat, rawPath: unknown, types: Record<string, string>, maxBytes: number): ChatImage => {
     let path = typeof rawPath === 'string' ? rawPath.trim() : ''
     if (/^file:\/\//i.test(path)) {
@@ -162,7 +176,7 @@ export function openFileLinks(deps: FileLinkDeps) {
     const mimeType = types[extname(path).toLowerCase()]
     if (!mimeType) return { error: 'not-image' }
     const found = find(chat, path)
-    if (!found) return { error: 'not-found' }
+    if (!found) return { error: missing(chat, path) }
     const real = realOr(found)
     if (types[extname(real).toLowerCase()] !== mimeType) return { error: 'not-image' }
     let stat
@@ -175,10 +189,46 @@ export function openFileLinks(deps: FileLinkDeps) {
     if (stat.size > maxBytes) return { error: 'too-big' }
     return { path: real, mimeType, size: stat.size }
   }
+  // Why a path wasn't found: outside the chat's places, in a subagent's copy that's gone, or just not there.
+  const missing = (chat: Chat, raw: string): ChatImageRefusal => {
+    const path = expand(raw)
+    if (!isAbsolute(path) || path.length > MAX_PATH || path.includes('\0')) return 'not-found'
+    if (!inRoots(chat, path)) return 'outside'
+    for (const { info } of deps.chainOf(chat)) {
+      if (!info.workDir) continue
+      for (const workers of new Set([join(info.workDir, WORKERS_DIR), join(realOr(info.workDir), WORKERS_DIR)])) {
+        const inside = relative(workers, resolve(path))
+        const worker = inside.split(sep)[0]
+        if (worker && worker !== '..' && !isAbsolute(inside) && inside !== worker && !exists(join(workers, worker))) return 'cleaned-up'
+      }
+    }
+    return 'not-found'
+  }
+
   // A picture a reply shows inline.
   const image = (chat: Chat, rawPath: unknown) => served(chat, rawPath, CHAT_IMAGE_TYPES, MAX_CHAT_IMAGE_BYTES)
   // A file an extension's file view shows (a PDF); 'not-image' then means not a kind it shows.
   const file = (chat: Chat, rawPath: unknown) => served(chat, rawPath, CHAT_FILE_TYPES, MAX_CHAT_FILE_BYTES)
 
-  return { checkPaths, checked, openFile, openTerminalAtFile, image, file }
+  // Show in Finder for a picture a reply links that the window won't show, outside the chat's places: asked for only by
+  // the user's click on that picture's note. Only picture files; Finder selects it and opens nothing, and the window
+  // learns nothing but an error if it isn't there.
+  const revealPicture = async (rawPath: unknown) => {
+    let path = typeof rawPath === 'string' ? expand(rawPath.trim()) : ''
+    if (/^file:\/\//i.test(path)) path = fileURLToPath(path)
+    if (!isAbsolute(path) || path.includes('\0') || !CHAT_IMAGE_TYPES[extname(path).toLowerCase()]) {
+      throw new Error(`${path || 'That'} isn't a picture`)
+    }
+    const real = realOr(path)
+    if (!CHAT_IMAGE_TYPES[extname(real).toLowerCase()]) throw new Error(`${path} isn't a picture`)
+    let isFile = false
+    try {
+      isFile = statSync(real).isFile()
+    } catch {}
+    if (!isFile) throw new Error(`${path} doesn't exist`)
+    if (!deps.showInFinder) throw new Error("Kothar can't show files in Finder here")
+    await deps.showInFinder(real)
+  }
+
+  return { checkPaths, checked, openFile, openTerminalAtFile, image, file, revealPicture }
 }

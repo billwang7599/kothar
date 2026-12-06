@@ -28,7 +28,7 @@ const ATTACHMENT_PATH = /^\/chats\/([^/]+)\/attachments\/([^/]+)$/
 const CHAT_IMAGE_PATH = /^\/chats\/([^/]+)\/image$/
 const CHAT_FILE_PATH = /^\/chats\/([^/]+)\/file$/
 // Why a chat's image wasn't served, as the status the window reads (file-links.ts ChatImageRefusal).
-const REFUSED_STATUS = { 'not-found': 404, 'not-image': 415, 'too-big': 413 } as const
+const REFUSED_STATUS = { 'not-found': 404, 'not-image': 415, 'too-big': 413, outside: 403, 'cleaned-up': 410 } as const
 const EXTENSION_FILE_PATH = /^\/extensions\/([a-z0-9-]+)\/files$/
 // Files streamed ahead of their message (uploads.ts): POST /uploads, DELETE /uploads/<id>.
 const UPLOADS_PATH = /^\/uploads(?:\/([0-9a-f]{32}))?$/
@@ -130,8 +130,9 @@ export async function startServer(options: {
         found = core.chatImage(decodeURIComponent(chatImage[1]!), url.searchParams.get('path') ?? '')
       } catch {}
       const cors = { 'access-control-allow-origin': uiOrigin }
-      if (!found) return response.writeHead(404, cors).end()
-      if ('error' in found) return response.writeHead(REFUSED_STATUS[found.error], cors).end()
+      // Never kept by the window: a picture that wasn't there may be by the next time it's shown.
+      if (!found) return response.writeHead(404, { ...cors, 'cache-control': 'no-store' }).end()
+      if ('error' in found) return response.writeHead(REFUSED_STATUS[found.error], { ...cors, 'cache-control': 'no-store' }).end()
       response.writeHead(200, {
         'content-type': found.mimeType,
         'content-length': String(found.size),
@@ -156,7 +157,8 @@ export async function startServer(options: {
       } catch {}
       const cors = { 'access-control-allow-origin': uiOrigin }
       if (!found) return response.writeHead(404, cors).end()
-      if ('error' in found) return response.writeHead(REFUSED_STATUS[found.error], cors).end()
+      // The file view says nothing finer than not found, so outside and cleaned-up stay 404 here.
+      if ('error' in found) return response.writeHead(found.error === 'outside' || found.error === 'cleaned-up' ? 404 : REFUSED_STATUS[found.error], cors).end()
       response.writeHead(200, {
         'content-type': found.mimeType,
         'content-length': String(found.size),

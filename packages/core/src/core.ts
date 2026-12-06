@@ -60,6 +60,7 @@ import { reaches } from './reach.ts'
 import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
+import { keepReportPictures, REPORT_PICTURES_DIR } from './report-pictures.ts'
 import { openFileLinks } from './file-links.ts'
 import { openCheckouts, type Checkout } from './checkouts.ts'
 import {
@@ -792,7 +793,7 @@ function assembleCore(options: {
     for (const extension of watchersOf(hook)) callExtension(extension, () => run(extension, contextOf(extension)))
   }
 
-  const { terminalRoots, openTerminalAt, terminalFor, reveal } = openFolderAccess({
+  const { terminalRoots, openTerminalAt, terminalFor, reveal, showInFinder } = openFolderAccess({
     garage,
     home,
     machine,
@@ -809,7 +810,9 @@ function assembleCore(options: {
     now,
     chainOf,
     terminalRoots,
+    extensionWorkDir: () => join(chosenWorkFolder(), 'home'),
     openTerminalAt,
+    showInFinder,
     editor: () => ({ choice: settings.editor, command: settings.editorCommand }),
   })
 
@@ -910,6 +913,7 @@ function assembleCore(options: {
     attachmentLimit: () => attachmentLimitOf(settings),
     checkoutOf: (space, folder, workDir, sandboxed, chat) => checkoutOf(space, folder, workDir, sandboxed, chat),
     workerChanges: (chat) => workerChanges(chat),
+    keepReportPictures: (chat, text) => keepPicturesOf(chat, text),
     copyOf: (space, folder, workDir) =>
       copies.copyOf(space, folder, workDir).finally(() => broadcastContext(space)),
     viewOf,
@@ -1270,6 +1274,16 @@ function assembleCore(options: {
     return workerCheckouts
       .summarize(space, chat.info.id)
       .then((entry) => (entry && hasChanges(entry.changes) ? { changes: changesText(entry), summary: changesSummary(entry.changes) } : undefined))
+  }
+
+  // A worker's report keeps the pictures it links in its own copy, which goes after review (report-pictures.ts): copied
+  // into its space's work folder, where the lead's chat shows them.
+  const keepPicturesOf = (chat: Chat, text: string) => {
+    const space = ownsCheckouts(chat) ? spaceOfWorker(chat) : undefined
+    const repos = space?.info.workerBranches?.[chat.info.id]?.repos ?? []
+    if (!space?.info.workDir || !repos.length) return text
+    const into = join(space.info.workDir, REPORT_PICTURES_DIR, chat.info.id)
+    return keepReportPictures(text, { copies: repos.map((repo) => repo.path), into, home })
   }
 
   // Review of a worker's changes once it's gone: Merge or Squash into the space's branches, Discard, or Keep. The note

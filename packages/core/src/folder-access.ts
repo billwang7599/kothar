@@ -76,10 +76,16 @@ export function openFolderAccess(deps: FolderAccessDeps) {
       throw new Error(`${path || 'That'} isn't in Kothar's main folder, the work folder or a space's folders`)
     }
     if (!existsSync(real)) throw new Error(`${path} doesn't exist`)
-    if (deps.reveal) return deps.reveal(real)
-    const { code, stderr } = await deps.machine.run('open', ['-R', real], { cwd: '/', timeoutMs: REVEAL_TIMEOUT_MS })
-    if (code !== 0) throw new Error(stderr.trim() || `Couldn't show ${path} in Finder`)
+    await showInFinder(real)
   }
 
-  return { terminalRoots, openTerminalAt, terminalFor, reveal }
+  // Selects a file in Finder, with no check of where it is: only for callers that have checked (file-links.ts's
+  // revealPicture, a picture the user clicked Show in Finder on). Finder only shows it; nothing opens or runs.
+  const showInFinder = async (real: string) => {
+    if (deps.reveal) return deps.reveal(real)
+    const { code, stderr } = await deps.machine.run('open', ['-R', real], { cwd: '/', timeoutMs: REVEAL_TIMEOUT_MS })
+    if (code !== 0) throw new Error(stderr.trim() || `Couldn't show ${real} in Finder`)
+  }
+
+  return { terminalRoots, openTerminalAt, terminalFor, reveal, showInFinder }
 }

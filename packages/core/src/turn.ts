@@ -134,6 +134,8 @@ export type TurnDeps = {
   // promise) for a worker with no checkouts of its own, whose report then goes at once.
   workerChanges?: (chat: Chat) => Promise<Pick<WorkerReport, 'changes' | 'summary'> | undefined> | undefined
   copyOf: (space: Chat, folder: string, workDir: string) => Promise<{ path: string }>
+  // A worker's report text with the pictures it links in its own copy kept where they outlive it (report-pictures.ts).
+  keepReportPictures?: (chat: Chat, text: string) => string
 
   // What a session is told
   viewOf: (chat: Chat, messages: MemoryMessage[], tools: boolean) => string
@@ -469,7 +471,11 @@ export function openTurns(deps: TurnDeps) {
   const reportOf = (chat: Chat, error?: string, changes?: Pick<WorkerReport, 'changes' | 'summary'>) => {
     const asked = chat.entries.findLastIndex((e) => e.type === 'user.message')
     const reply = chat.entries.slice(asked + 1).findLast((e) => e.type === 'text.completed')
-    const text = reply?.type === 'text.completed' ? reply.text : ''
+    const said = reply?.type === 'text.completed' ? reply.text : ''
+    let text = said
+    try {
+      text = deps.keepReportPictures?.(chat, said) ?? said
+    } catch {}
     const { changes: lines, summary } = changes ?? {}
     return {
       text,

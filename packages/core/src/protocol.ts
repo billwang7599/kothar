@@ -587,6 +587,10 @@ export function openProtocol(deps: ProtocolDeps) {
     // Show in Finder, from an extension's view (a text with reveal). Refused paths come back as an error.
     reveal: (message, reply) =>
       void deps.reveal(message.path).catch((error) => reply({ type: 'error', message: messageOf(error) })),
+    'image.reveal': (message, reply) => {
+      chatFor(message.chatId)
+      return void deps.fileLinks.revealPicture(message.path).catch((error) => reply({ type: 'error', message: messageOf(error) }))
+    },
     'terminal.open': (message, reply) => {
       const chat = chatFor(message.chatId)
       const path = String(message.path ?? '')

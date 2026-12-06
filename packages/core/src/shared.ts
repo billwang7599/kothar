@@ -1447,6 +1447,9 @@ export type ClientMessage =
   | { type: 'gitMode.dismissNotice' }
   // Show in Finder, for an extension view's text with reveal: only inside Kothar's own folders (host.reveal's rule).
   | { type: 'reveal'; path: string }
+  // Show in Finder for a picture a chat's reply links outside the chat's places, which the window won't show: only on
+  // the user's click, only picture files. Errors come back as an error.
+  | { type: 'image.reveal'; chatId: string; path: string }
   // Which of the paths a chat's messages mention exist in its folders, checkouts, work folder or garage folder, as
   // written (relative or absolute, without :line). Replies files.checked.
   | { type: 'files.check'; chatId: string; paths: string[] }
