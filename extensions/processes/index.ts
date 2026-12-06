@@ -875,6 +875,8 @@ export function createProcessesExtension(
   const extension: Extension = {
     id: 'processes',
     name: 'Processes',
+    summary: 'Dev servers and other long-running commands',
+    docs: 'https://kothar.sh/docs/extensions/processes/',
     description:
       'Lets agents run dev servers, watchers and other long-running commands that keep going between messages. ' +
       'They belong to the space, not the chat that started them, and stop when you or an agent stops them, the ' +

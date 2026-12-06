@@ -1,7 +1,9 @@
 # Contributing
 
 How to run, test and change Kothar. What it does for users is in [README.md](README.md); the website's design system
-is in [website/DESIGN.md](website/DESIGN.md).
+is in [website/DESIGN.md](website/DESIGN.md). The app's look and taste are in
+[packages/ui/DESIGN.md](packages/ui/DESIGN.md), and how its views are laid out, with the checklist every UI PR runs, in
+[packages/ui/PATTERNS.md](packages/ui/PATTERNS.md).
 
 ## Running from source
 
