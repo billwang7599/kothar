@@ -5,6 +5,7 @@ import type { ExtensionMarketKind, ExtensionTone, ExtensionUse } from '@kothar/e
 import {
   changesUrl,
   EXTENSION_USES,
+  STOCK_USE_TEXT,
   previewOf,
   type CatalogKind,
   type ClientMessage,
@@ -254,14 +255,16 @@ function useThenApply(market: Market) {
 // Uses that reach beyond Kothar itself: shown in amber.
 const REACHING: ExtensionUse[] = ['run', 'setup', 'mcpServers', 'permissions', 'sendMessages', 'accounts']
 
-// What a community extension says it uses through the extension API, in plain words.
-export function UsesList({ uses }: { uses: readonly ExtensionUse[] }) {
+// What an extension uses through the extension API, in plain words. stock: a stock extension's id, whose own words
+// for a use (STOCK_USE_TEXT) replace the general ones and aren't amber.
+export function UsesList({ uses, stock }: { uses: readonly ExtensionUse[]; stock?: string }) {
   if (!uses.length) return <span className="text-sm text-muted">Uses nothing through the extension API</span>
+  const own = stock === undefined ? undefined : STOCK_USE_TEXT[stock]
   return (
     <ul className="flex flex-wrap gap-x-12 gap-y-2 text-sm" aria-label="Uses">
       {uses.map((use) => (
-        <li key={use} className={REACHING.includes(use) ? 'text-amber' : 'text-muted'}>
-          {EXTENSION_USES[use]}
+        <li key={use} className={REACHING.includes(use) && !own?.[use] ? 'text-amber' : 'text-muted'}>
+          {own?.[use] ?? EXTENSION_USES[use]}
         </li>
       ))}
     </ul>

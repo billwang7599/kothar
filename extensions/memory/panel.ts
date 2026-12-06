@@ -54,7 +54,7 @@ export type PanelDeps = {
 }
 
 // The tab's two groups: what every session gets, and the log the agent can zoom into.
-export const GROUP_EVERY = { text: 'In every message', about: 'Rules, pins and the latest messages, in full.' }
+export const GROUP_EVERY = { text: 'In every message', about: 'Learned and the latest messages, in full.' }
 // The row under Learned saying how many of the latest messages go in full; it belongs to the chat's history.
 export const RECENT_LABEL = 'Latest messages'
 export const GROUP_HISTORY = { text: 'In the full history', about: 'The whole log. Agents zoom into it when they need more.' }
@@ -101,8 +101,15 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 export const formatChars = (chars: number) =>
   chars < 1000 ? `${chars}` : chars < 1_000_000 ? `${(chars / 1000).toFixed(chars < 10_000 ? 1 : 0)}k` : `${(chars / 1_000_000).toFixed(1)}M`
 export const rangeText = (from: number, to: number) => (to - from === 1 ? `#${from}` : `#${from}–${to - 1}`)
+// Show token counts (Settings → Appearance), off by default: the host gives an estimate for any text while it's on and
+// undefined while it's off. While off, the panels show no ≈tokens and no character counts; a host without
+// estimateTokens (a test's) counts as off.
+const countsShown = (context: ExtensionContext) =>
+  typeof context.host?.estimateTokens === 'function' && context.host.estimateTokens('') !== undefined
+const tokensText = (chars: number) => `≈${formatChars(approxTokens(chars))} tokens`
+// A part's size, only while counts show: "12.6M chars, sent as ≈8.1k tokens".
 const sizeText = (chars: number, sent: number) =>
-  sent ? `${formatChars(chars)} chars → ${formatChars(sent)} sent (~${formatChars(approxTokens(sent))} tokens)` : `${formatChars(chars)} chars, not sent`
+  sent ? `${formatChars(chars)} chars, sent as ${tokensText(sent)}` : `${formatChars(chars)} chars, not sent`
 
 // The strip: the whole log left to right, by message, coloured by how each run is sent. Drawn in a frame of its own
 // (html view, theme: true), so its colours are the palette's, written out for light and dark. mark: a range to
@@ -147,13 +154,9 @@ export function totalsOf(map: MemoryMap) {
   return ORDER.flatMap((kind) => (totals.has(kind) ? [{ kind, ...totals.get(kind)! }] : []))
 }
 
-const totalLine = (map: MemoryMap): ExtensionView => ({
-  type: 'text',
-  small: true,
-  tone: 'muted',
-  text: `Next session: ~${formatChars(approxTokens(map.sent))} tokens of memory (${formatChars(map.sent)} of ${formatChars(map.chars)} chars)`,
-  hint: STATS_HINT.total,
-})
+// What the chat's history adds to the next session, only while counts show.
+const totalLine = (map: MemoryMap, shown: boolean): ExtensionView[] =>
+  shown ? [{ type: 'text', small: true, tone: 'muted', text: `Next session: ${tokensText(map.sent)} of memory`, hint: STATS_HINT.total }] : []
 
 const wholeLine: ExtensionView = { type: 'text', text: 'This chat fits in full: nothing is summarized.', tone: 'muted' }
 // Under the strip when the summary tree has no summaries yet, so an all-amber strip isn't read as something broken.
@@ -270,12 +273,13 @@ export function createMemoryPanels(deps: PanelDeps) {
 
   const logView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
       const { mode, messages, summaries, map } = mapOf(context, chat)
+      const shown = countsShown(context)
       if (!messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
       const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => ({
         key: kind,
         label: PART_LABEL[kind],
         detail: plural(count, 'message'),
-        description: sizeText(chars, sent),
+        ...(shown && { description: sizeText(chars, sent) }),
         dot: PART_TONE[kind],
         hint: PART_HINT[kind],
         popup: MAP_ID,
@@ -308,7 +312,7 @@ export function createMemoryPanels(deps: PanelDeps) {
             type: 'stack',
             gap: 'tight',
             children: [
-              totalLine(map),
+              ...totalLine(map, shown),
               ...(waiting
                 ? [{ type: 'text' as const, small: true, tone: 'warning' as const, text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting }]
                 : []),
@@ -344,19 +348,19 @@ export function createMemoryPanels(deps: PanelDeps) {
     'own words': { badge: 'Own words', tone: 'muted', line: 'Short enough to need no summary: the message’s own words.' },
   }
 
-  const messageView = (message: MemoryMessage): ExtensionView[] => {
+  const messageView = (message: MemoryMessage, shown: boolean): ExtensionView[] => {
     const cut = message.text.length > MESSAGE_SHOWN_CHARS
     return [
-      { type: 'text', small: true, tone: 'muted', text: `${message.kind} · ${message.at} · ${formatChars(message.text.length)} chars` },
+      { type: 'text', small: true, tone: 'muted', text: `${message.kind} · ${message.at}${shown ? ` · ${formatChars(message.text.length)} chars` : ''}` },
       { type: 'markdown', text: cut ? message.text.slice(0, MESSAGE_SHOWN_CHARS) : message.text },
       ...(cut
-        ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: `Cut at ${MESSAGE_SHOWN_CHARS.toLocaleString('en-US')} of ${message.text.length.toLocaleString('en-US')} chars.` }]
+        ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Cut short here. Agents can zoom into the whole message.' }]
         : []),
     ]
   }
 
   // The originals of messages from..to, a page at a time: each one's start, picked to read it whole.
-  const originals = (messages: MemoryMessage[], from: number, to: number, shown: number): ExtensionView[] => {
+  const originals = (messages: MemoryMessage[], from: number, to: number, shown: number, counts: boolean): ExtensionView[] => {
     const end = Math.min(to, from + shown)
     const items: ExtensionListItem[] = []
     for (let id = from; id < end; id++) {
@@ -364,7 +368,7 @@ export function createMemoryPanels(deps: PanelDeps) {
       items.push({
         key: `m${id}`,
         label: `#${id} ${message.kind}`,
-        detail: `${formatChars(message.text.length)} chars`,
+        ...(counts && { detail: `${formatChars(message.text.length)} chars` }),
         description: oneLine(message.text).slice(0, 300),
         action: { name: 'pick', value: keyOf(id, 1) },
       })
@@ -386,7 +390,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   }
 
   // Under the chart: what the picked cell holds.
-  const treeDetail = (messages: MemoryMessage[], chart: Chart, state: ChatState): ExtensionView[] => {
+  const treeDetail = (messages: MemoryMessage[], chart: Chart, state: ChatState, counts: boolean): ExtensionView[] => {
     const picked = state.picked
     const run = picked ? parseFullKey(picked) : undefined
     if (run && run.to <= messages.length) {
@@ -394,7 +398,7 @@ export function createMemoryPanels(deps: PanelDeps) {
         { type: 'heading', text: `In full ${rangeText(run.from, run.to)}` },
         { type: 'row', children: [{ type: 'badge', text: STATE_LABEL.full, tone: 'accent' }, { type: 'badge', text: plural(run.to - run.from, 'message') }] },
         { type: 'text', small: true, tone: 'muted', text: 'The latest messages: the next session gets them word for word, after the summaries.' },
-        ...originals(messages, run.from, run.to, state.shown),
+        ...originals(messages, run.from, run.to, state.shown, counts),
       ]
     }
     const node = picked ? parseKey(picked) : undefined
@@ -414,7 +418,9 @@ export function createMemoryPanels(deps: PanelDeps) {
         children: [
           { type: 'badge', text: STATE_LABEL[cell], tone: STATE_TONE[cell] ?? 'normal', hint: STATE_HINT[cell] },
           { type: 'badge', text: plural(n, 'message') },
-          { type: 'text', small: true, tone: 'muted', text: `${formatChars(chars)} chars${written ? ` → ${formatChars(text.length)} in its summary (~${formatChars(approxTokens(text.length))} tokens)` : ''}` },
+          ...(counts
+            ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: `${formatChars(chars)} chars${written ? `, summarized in ${tokensText(text.length)}` : ''}` }]
+            : []),
         ],
       },
       ...(cell === 'full' ? [] : [{ type: 'text' as const, text }]),
@@ -447,12 +453,12 @@ export function createMemoryPanels(deps: PanelDeps) {
           { type: 'text', tone: 'muted', small: true, text: `Agents open it with zoom(${id}, ${n})` },
         ],
       },
-      ...(n === 1 ? [{ type: 'divider' as const }, ...messageView(messages[id]!)] : []),
-      ...(reading && n > 1 ? [{ type: 'divider' as const }, ...originals(messages, id, id + n, state.shown)] : []),
+      ...(n === 1 ? [{ type: 'divider' as const }, ...messageView(messages[id]!, counts)] : []),
+      ...(reading && n > 1 ? [{ type: 'divider' as const }, ...originals(messages, id, id + n, state.shown, counts)] : []),
     ]
   }
 
-  const treePopup = (map: MemoryMap, messages: MemoryMessage[], summaries: Summaries, state: ChatState): ExtensionView => {
+  const treePopup = (map: MemoryMap, messages: MemoryMessage[], summaries: Summaries, state: ChatState, counts: boolean): ExtensionView => {
     const count = messages.length
     if (!isFrame(count, state.frame)) state.frame = undefined
     const chart = treeChart(messages, summaries, state.frame)
@@ -474,7 +480,7 @@ export function createMemoryPanels(deps: PanelDeps) {
               type: 'heading',
               text: state.frame ? `Summary tree · ${rangeText(chart.from, chart.to)}` : 'Summary tree',
             },
-            { type: 'text', small: true, tone: 'muted', text: `${plural(count, 'message')} · next session ~${formatChars(approxTokens(map.sent))} tokens` },
+            { type: 'text', small: true, tone: 'muted', text: counts ? `${plural(count, 'message')} · next session ${tokensText(map.sent)}` : plural(count, 'message') },
           ],
         },
         { type: 'text', small: true, tone: 'muted', text: 'Each two summaries merge into the one above. The next session gets the bottom row.' },
@@ -499,7 +505,7 @@ export function createMemoryPanels(deps: PanelDeps) {
         },
         waitingLine(messages, summaries),
         { type: 'divider' },
-        ...treeDetail(messages, chart, state),
+        ...treeDetail(messages, chart, state, counts),
       ].filter((view): view is ExtensionView => !!view),
     }
   }
@@ -509,7 +515,7 @@ export function createMemoryPanels(deps: PanelDeps) {
     return waiting ? { type: 'text', small: true, tone: 'warning', text: `${plural(waiting, 'summary', 'summaries')} still to write`, hint: STATS_HINT.waiting } : undefined
   }
 
-  const overview = (map: MemoryMap, mode: Mode): ExtensionView => ({
+  const overview = (map: MemoryMap, mode: Mode, counts: boolean): ExtensionView => ({
     type: 'stack',
     gap: 'normal',
     children: [
@@ -521,14 +527,14 @@ export function createMemoryPanels(deps: PanelDeps) {
         items: map.parts.map((part) => ({
           key: `${part.kind}:${part.from}`,
           label: `${PART_LABEL[part.kind]} ${rangeText(part.from, part.to)}`,
-          detail: part.sent ? `${formatChars(part.sent)} sent` : 'Not sent',
-          description: `${plural(part.to - part.from, 'message')} · ${sizeText(part.chars, part.sent)}`,
+          detail: part.sent ? (counts ? tokensText(part.sent) : 'Sent') : 'Not sent',
+          description: counts ? `${plural(part.to - part.from, 'message')} · ${sizeText(part.chars, part.sent)}` : plural(part.to - part.from, 'message'),
           dot: PART_TONE[part.kind],
           hint: PART_HINT[part.kind],
           action: { name: 'pick', value: pickOfPart(mode, part) },
         })),
       },
-      totalLine(map),
+      ...totalLine(map, counts),
     ],
   })
 
@@ -562,7 +568,7 @@ export function createMemoryPanels(deps: PanelDeps) {
     }
   }
 
-  const rollingMain = (map: MemoryMap, messages: MemoryMessage[], rolling: Rolling | undefined, picked: Picked): ExtensionView => {
+  const rollingMain = (map: MemoryMap, messages: MemoryMessage[], rolling: Rolling | undefined, picked: Picked, counts: boolean): ExtensionView => {
     const { summary, from, omitted, start } = rollingParts(messages, rolling, ZOOMABLE)
     if (picked === 'summary' && summary) {
       return {
@@ -575,7 +581,7 @@ export function createMemoryPanels(deps: PanelDeps) {
             type: 'text',
             small: true,
             tone: 'muted',
-            text: `Covers ${plural(summary.upTo, 'message')}, up to ${summary.at}. ${formatChars(summary.text.length)} chars (~${formatChars(approxTokens(summary.text.length))} tokens).`,
+            text: `Covers ${plural(summary.upTo, 'message')}, up to ${summary.at}.${counts ? ` ${formatChars(summary.text.length)} chars (${tokensText(summary.text.length)}).` : ''}`,
           },
           { type: 'text', text: summary.text },
         ],
@@ -605,11 +611,11 @@ export function createMemoryPanels(deps: PanelDeps) {
           { type: 'row', children: [{ type: 'badge', text: full ? 'In full' : 'One line', tone: full ? 'accent' : 'muted' }] },
           ...(full ? [] : [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Sent as one line until the next fold takes it into the summary.' }]),
           { type: 'divider' },
-          ...messageView(messages[id]!),
+          ...messageView(messages[id]!, counts),
         ],
       }
     }
-    return overview(map, 'rolling')
+    return overview(map, 'rolling', counts)
   }
 
   const map: ExtensionPanel = {
@@ -620,9 +626,10 @@ export function createMemoryPanels(deps: PanelDeps) {
     render(chat, context) {
       const view = mapOf(context, chat)
       const state = stateOf(chat.id)
+      const counts = countsShown(context)
       if (!view.messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
       if (view.map.whole && view.mode === 'rolling') {
-        return { type: 'stack', gap: 'normal', children: [strip(view.map), wholeLine, totalLine(view.map)] }
+        return { type: 'stack', gap: 'normal', children: [strip(view.map), wholeLine, ...totalLine(view.map, counts)] }
       }
       if (view.summaries) {
         if (view.map.whole) {
@@ -632,10 +639,10 @@ export function createMemoryPanels(deps: PanelDeps) {
             text: 'This chat fits in full: the next session gets every message word for word. The summary tree starts once the chat outgrows that.',
           }
         }
-        return treePopup(view.map, view.messages, view.summaries, state)
+        return treePopup(view.map, view.messages, view.summaries, state, counts)
       }
       const side = rollingSide(view.messages, view.rolling, state.picked)
-      const main = rollingMain(view.map, view.messages, view.rolling, state.picked)
+      const main = rollingMain(view.map, view.messages, view.rolling, state.picked, counts)
       return { type: 'split', side, main, open: state.picked !== undefined, back: { name: 'back' } }
     },
     onAction(action, chat, context) {

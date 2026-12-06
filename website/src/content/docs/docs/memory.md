@@ -47,9 +47,11 @@ The block starts with the chat's mode (**Summary tree** or **Rolling summary**) 
 Under that, a strip runs across the whole log, from `#0` on the left to the latest message on the right, coloured by
 how each part reaches the next session. Each part's width is its share of the messages, not of the text.
 
-Then one row per kind of part, such as **Summaries: 12,240 messages, 12.6M chars → 32k sent (~8.1k tokens)**. That
-reads: those messages hold 12.6 million characters as written, and the next session gets 32 thousand characters of
-them, about 8.1 thousand tokens. Tokens here are a rough count, characters divided by four, not an engine's tokenizer.
+Then one row per kind of part, such as **Summaries: 12,240 messages**. With **Show token counts** on (Settings →
+Appearance; off by default), each row also gives its size, such as **12.6M chars, sent as ≈8.1k tokens**: those
+messages hold 12.6 million characters as written, and the next session gets about 8.1 thousand tokens of them. Tokens
+here are a rough count, characters divided by four, not an engine's tokenizer. While the setting is off, the tab and
+the larger window show no token or character counts.
 
 | Row | What the session gets |
 |---|---|
@@ -59,8 +61,8 @@ them, about 8.1 thousand tokens. Tokens here are a rough count, characters divid
 | **Not summarized yet** | Blocks whose summary isn't written yet. Until it is, the session gets a clipped stand-in built from the start of what's inside, marked *not summarized yet: zoom it*, so the agent knows to open it if it matters. |
 | **Left out** | Rolling summary only: messages newer than the summary but too far back for the one-line list. The agent sees only that they exist and can zoom them by number. |
 
-**Next session: ~18k tokens of memory (72k of 12.7M chars)** is the sum of those rows: what this chat's history adds to
-the next message, before your instructions, Learned and tools. A short chat that fits says **This chat fits in full**
+**Next session: ≈18k tokens of memory** (with Show token counts on) is the sum of those rows: what this chat's history
+adds to the next message, before your instructions, Learned and tools. A short chat that fits says **This chat fits in full**
 instead.
 
 **8 summaries still to write** (Summary tree only) counts the blocks of the tree, at every size, that have no line yet. It's a queue, not

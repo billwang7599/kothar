@@ -289,7 +289,7 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
           onChange={(on) => send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: on })}
         />}
       </SettingRow>
-      {uses && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} />} />}
+      {uses && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} {...(!community && { stock: extension.id })} />} />}
       {enabled && extension.market && openMarketplace && (
         <SettingRow
           name={`Your ${TAB_NAMES[extension.market.kind].toLowerCase()}`}
