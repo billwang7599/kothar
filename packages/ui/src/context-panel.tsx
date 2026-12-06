@@ -136,21 +136,9 @@ const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
 }
 // Where agents edit a git folder (Settings → General → Where agents edit, and each folder's own pick).
 export const GIT_MODE_UI: Record<GitMode, { label: string; about: string }> = {
-  folder: {
-    label: 'In the folder',
-    about:
-      'Agents edit and commit in this folder itself, as Claude Code does. Each subagent works in a copy of its own, ' +
-      'made from the last commit (so edits you haven’t committed aren’t in it), and you review its changes.',
-  },
-  worktree: {
-    label: 'On a separate branch',
-    about:
-      'Kothar checks this folder out in the work folder on a branch of its own (a git worktree), and agents work ' +
-      'there. Your folder isn’t touched until you merge. Subagents can each get their own branch, reviewed before ' +
-      'it’s merged.',
-  },
+  folder: { label: 'In the folder', about: 'Agents edit here; subagents each get a copy.' },
+  worktree: { label: 'On a separate branch', about: 'Agents edit a copy on a branch you merge.' },
 }
-const GIT_MODE_HINT = 'A pick here is for this chat and the subagents it starts. From the chat’s next message.'
 export const EDIT_IN_PLACE_WARNING = 'No git here, so edits can’t be undone.'
 const FOLDER_MODE_HINT ='A pick here is for this chat and the subagents it starts. From the chat’s next message.'
 const PREVIEW = 'scroll-inset scroll-inset-tight max-h-160 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted'
@@ -639,7 +627,7 @@ export function GitModeRow({ item, mode, chatId, disabled, send }: {
         label={`Where agents edit ${item.path}`}
         value={mode}
         disabled={disabled}
-        hint={`${GIT_MODE_UI[mode].about} ${GIT_MODE_HINT}`}
+        hint={GIT_MODE_UI[mode].about}
         options={GIT_MODES.map((value) => ({ value, label: GIT_MODE_UI[value].label }))}
         onChange={(value) => send({ type: 'context.gitMode', chatId, path: item.path, mode: value as GitMode })}
       />
