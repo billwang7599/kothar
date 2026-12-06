@@ -9,8 +9,8 @@ const menuLabels = (view: Parameters<typeof viewsIn>[0]) =>
   viewsIn(view).flatMap((v) => (v.type === 'actions' && v.label === 'Note actions' ? v.items.map((i) => ('label' in i ? i.label : '—')) : []))
 
 it('reads tag: and path: filters, and a lone #tag, out of a search', () => {
-  expect(parseQuery('refund tag:Checkout path:Daily/ #ops')).toEqual({ text: 'refund', tags: ['checkout', 'ops'], paths: ['daily/'] })
-  expect(parseQuery('issue #12')).toEqual({ text: 'issue #12', tags: [], paths: [] })
+  expect(parseQuery('refund tag:Checkout path:Daily/ #ops')).toEqual({ text: 'refund', tags: ['checkout', 'ops'], paths: ['daily/'], spaces: [] })
+  expect(parseQuery('issue #12')).toEqual({ text: 'issue #12', tags: [], paths: [], spaces: [] })
   const note = { file: 'Daily/2026-11-29.md' } as Note
   expect(passesFilters(note, ['work/ops'], parseQuery('tag:work'))).toBe(true)
   expect(passesFilters(note, ['work'], parseQuery('tag:work/ops'))).toBe(false)

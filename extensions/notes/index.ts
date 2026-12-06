@@ -31,6 +31,7 @@ import {
   type Note,
   type NoteScope,
   type NoteSort,
+  spaceSlug,
   type NoteSpaces,
   migrateSpaceNotes,
   notesFor,
@@ -77,28 +78,19 @@ const MAX_HIT_NOTES = 20
 // outside Kothar from one the editor already has.
 const KNOWN_VERSIONS = 8
 const PREFS = '.prefs.json'
-// The orders the popup's list can be in: by name or a date, or grouped under each tag or each space that sees a note.
-// Last changed is the default. The values are the ones saved before, so an order picked then still applies.
-const NOTE_SORTS = [
-  byNameSort('title', 'Name'),
-  byDate('created', 'Created'),
-  byDate('edited', 'Last changed'),
-  byNameSort('tags', 'Tags'),
-  byNameSort('spaces', 'Spaces'),
-]
-// The sorts that group the list under headings.
-const GROUPED = ['tags', 'spaces']
+// The orders the popup's list can be in: by name or a date, Last changed by default. Tags and spaces narrow the list
+// from the search box (#tag, in:space) instead. The values are the ones saved before, so an order picked then still
+// applies; one saved that's gone (Tags, Spaces) reads as the default.
+const NOTE_SORTS = [byNameSort('title', 'Name'), byDate('created', 'Created'), byDate('edited', 'Last changed')]
 // A new note's name while it has none of its own; its first line names it as the user types.
 const UNTITLED = 'Untitled'
 const MAX_TITLE = 60
-// How many tags show above the list before the rest fold behind "+N more".
-const MAX_TAGS = 6
 // Actions that work on the open note: once the user takes one, the note is no longer one the popup opened by itself.
 const NOTE_ACTIONS = ['today', 'template', 'write', 'keep', 'jump', 'picture', 'link-mention', 'rename', 'cancel', 'renamed', 'pin', 'sharing', 'share', 'shared', 'context', 'reveal']
 // Actions the editor sends by itself, such as a save as it closes, which aren't the user moving on.
 const EDITOR_SENT = ['write', 'keep', 'picture']
 // Actions that only change what the list shows, which leave the Undo line and the notice in place.
-const LOOKING = ['search', 'tag', 'tags', 'sort-notes', 'rows']
+const LOOKING = ['search', 'tag', 'sort-notes', 'rows']
 // How many notes a list section draws before a Show all button, so a big folder opens at once; search reaches the rest.
 export const MAX_LISTED = 200
 // A note with this many headings gets an outline to jump by.
@@ -178,7 +170,6 @@ type PopupState = {
   open?: string
   doc?: string
   query: string
-  tag?: string
   renaming?: { error?: string }
   // The open note was made here and is still named Untitled: its first line names it.
   auto?: string
@@ -191,11 +182,10 @@ type PopupState = {
   quiet?: boolean
   // A heading picked in the outline, for the editor to jump to: a new key per pick.
   jump?: { key: string; line: number }
-  // Every tag shows, not just the most used.
-  allTags?: boolean
   // Each list section draws every note, not just the first MAX_LISTED.
   allRows?: boolean
-  // How many times the popup was opened from its launcher or keys, so each opening's search box starts empty.
+  // How many times the popup was opened from its launcher or keys, or the search was set from outside the box (a tag
+  // clicked), so the box starts over at the query.
   opens?: number
   // The open note's "Shared with" list shows in place of its text, by the note's key.
   sharing?: string
@@ -219,6 +209,21 @@ export function whereLabel(host: ExtensionHost, note: Note): string {
   if (note.spaces === 'all') return 'All spaces'
   const names = liveSpacesOf(host, note).map((space) => space.name)
   return names.length ? names.join(' · ') : 'Not shared'
+}
+
+// Where a note shows, as the search's in: filter reads it: all, each live space's name as a slug, or none.
+const whereKeys = (host: ExtensionHost, note: Note): string[] => {
+  if (note.spaces === 'all') return ['all']
+  const slugs = liveSpacesOf(host, note).map((space) => spaceSlug(space.name))
+  return slugs.length ? slugs : ['none']
+}
+
+/**
+ * Whether a note shows where every in: filter says: in:all, the notes shared with every space; in:none, those shared
+ * with none still there; in:<space>, those that show in it (shared with it, or with every space).
+ */
+export function inSpaces(keys: string[], spaces: string[]): boolean {
+  return spaces.every((space) => (space === 'all' || space === 'none' ? keys.includes(space) : keys.includes(space) || keys.includes('all')))
 }
 
 // Where a note shows, as the popup says it: All spaces, This space (the chat's own), the one space's name, Shared with
@@ -251,15 +256,6 @@ export function deletedLine(name: string, linkedFrom: string[]) {
   if (!quoted.length) return `Deleted “${name}”`
   const who = quoted.length <= 2 ? quoted.join(' and ') : `${quoted.slice(0, 2).join(', ')} and ${quoted.length - 2} more`
   return `Deleted “${name}”. ${who} still ${quoted.length === 1 ? 'links' : 'link'} to it`
-}
-
-// The tags shown above the list: all of them when there are few, else the most used (and the one picked), A to Z.
-export function shownTags(counts: Map<string, number>, picked: string | undefined, all: boolean): string[] {
-  const tags = [...counts.keys()].sort((a, b) => a.localeCompare(b))
-  if (all || tags.length <= MAX_TAGS + 1) return tags
-  const top = [...tags].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b)).slice(0, MAX_TAGS)
-  if (picked && counts.has(picked) && !top.includes(picked)) top.push(picked)
-  return top.sort((a, b) => a.localeCompare(b))
 }
 
 // A note's title from its first line, as Apple Notes and Bear name a note: its text without Markdown marks.
@@ -328,11 +324,67 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const before = sortOf(host)
     return orderOf(host, 'notes', NOTE_SORTS, { by: before, direction: before === 'title' ? 'asc' : 'desc' })
   }
-  // Notes in the order picked, by name where it ties. A grouped order keeps each group's notes last changed first.
+  // Notes in the order picked, by name where it ties.
   const ordered = (notes: Note[], order: Order) =>
-    GROUPED.includes(order.by)
-      ? sortNotes(notes, 'edited')
-      : sortRows(sortNotes(notes, 'title'), order, { edited: (n) => n.edited || undefined, created: (n) => n.created || undefined, title: (n) => n.name })
+    sortRows(sortNotes(notes, 'title'), order, { edited: (n) => n.edited || undefined, created: (n) => n.created || undefined, title: (n) => n.name })
+
+  // Each note's text, tags and where it shows, read once per draw, and the notes a search matches: its words in a
+  // note's name, text, tags or spaces' names, then its #tag and in:space filters, best matches first.
+  const lookup = (host: ExtensionHost, notes: Note[]) => {
+    const bodies = new Map(notes.map((note) => [note.key, safeBody(note)]))
+    const tagged = new Map(
+      notes.map((note) => {
+        let extra: string[] | undefined
+        try {
+          extra = parsedAt(note.path, note.file).extra
+        } catch {
+          // Gone meanwhile.
+        }
+        return [note.key, [...new Set([...frontMatterTags(extra), ...tagsIn(bodies.get(note.key)!)])]]
+      }),
+    )
+    const where = new Map(notes.map((note) => [note.key, whereKeys(host, note)]))
+    const names = new Map(notes.map((note) => [note.key, note.spaces === 'all' ? 'All spaces' : liveSpacesOf(host, note).map((space) => space.name).join('\n')]))
+    const matching = (query: string) => {
+      const parsed = parseQuery(query)
+      const searchable = (note: Note) => [bodies.get(note.key)!, ...tagged.get(note.key)!.map((tag) => `#${tag}`), names.get(note.key)!].join('\n')
+      const matched = searchNotes(notes, parsed.text, searchable, true).filter(
+        (note) => passesFilters(note, tagged.get(note.key)!, parsed) && inSpaces(where.get(note.key)!, parsed.spaces),
+      )
+      return { parsed, matched }
+    }
+    return { bodies, tagged, where, matching }
+  }
+
+  // What typing # or in: in the search offers: every tag, most used first, and every place a note shows (All spaces,
+  // each space a note is shared with, by name, Not shared), each with how many notes it'd leave.
+  const suggestions = (host: ExtensionHost, notes: Note[], tagged: Map<string, string[]>, where: Map<string, string[]>) => {
+    const tagCounts = new Map<string, number>()
+    for (const tags of tagged.values()) for (const tag of tags) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1)
+    const spaces = spacesOf(host)
+      .map((space) => ({ value: spaceSlug(space.name), label: space.name }))
+      .filter((space, i, all) => all.findIndex((s) => s.value === space.value) === i)
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true }))
+    // A space shows once a note is shared with it by name; its count takes in the notes for every space too.
+    const named = new Set([...where.values()].flat())
+    const count = (slug: string) => (slug === 'all' || slug === 'none' || named.has(slug) ? notes.filter((note) => inSpaces(where.get(note.key)!, [slug])).length : 0)
+    return [
+      {
+        prefix: '#',
+        options: [...tagCounts]
+          .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+          .map(([tag, n]) => ({ value: tag, count: n })),
+      },
+      {
+        prefix: 'in:',
+        options: [
+          { value: 'all', label: 'All spaces', count: count('all') },
+          ...spaces.map((space) => ({ ...space, count: count(space.value) })),
+          { value: 'none', label: 'Not shared', count: count('none') },
+        ].filter((option) => option.count),
+      },
+    ]
+  }
 
   // The spaces a note can be shared with.
   const spacesOf = (host: ExtensionHost) => spacesWithNotes(host).filter((space) => !space.archived)
@@ -373,73 +425,16 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     }
   }
 
-  // The list's groups under the Tags or Spaces order: a heading per tag (A to Z, Untagged last) or per space that sees a
-  // note (All spaces first, then each space by name, Not shared last). A note shows under each of its tags or spaces;
-  // a group with no notes isn't drawn. direction flips the named groups only.
-  const groupsOf = (host: ExtensionHost, notes: Note[], by: string, direction: 'asc' | 'desc', tagsOfNote: (note: Note) => string[]) => {
-    const named = new Map<string, { label: string; notes: Note[] }>()
-    const first: Note[] = []
-    const last: Note[] = []
-    const add = (key: string, label: string, note: Note) => {
-      const group = named.get(key) ?? { label, notes: [] }
-      group.notes.push(note)
-      named.set(key, group)
-    }
-    for (const note of notes) {
-      if (by === 'tags') {
-        const tags = tagsOfNote(note)
-        if (!tags.length) last.push(note)
-        for (const tag of tags) add(tag, `#${tag}`, note)
-      } else if (note.spaces === 'all') first.push(note)
-      else {
-        const spaces = liveSpacesOf(host, note)
-        if (!spaces.length) last.push(note)
-        for (const space of spaces) add(space.id, space.name, note)
-      }
-    }
-    const sign = direction === 'asc' ? 1 : -1
-    const sorted = [...named.entries()]
-      .sort(([, a], [, b]) => sign * a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true }))
-      .map(([key, group]) => ({ key, ...group }))
-    return [
-      ...(first.length ? [{ key: 'all', label: 'All spaces', notes: first }] : []),
-      ...sorted,
-      ...(last.length ? [{ key: 'none', label: by === 'tags' ? 'Untagged' : 'Not shared', notes: last }] : []),
-    ]
-  }
-
-  // The popup's left side: New note and Today, the search and the order, the tags, then every note: pinned ones on
-  // top, then the rest in the order picked, or under a heading per tag or per space.
+  // The popup's left side: New note and Today, the search and the order, then every note: pinned ones on top, then the
+  // rest in the order picked. The search narrows by words, #tag and in:space.
   const side = (chat: ChatDetail, host: ExtensionHost, notes: Note[], state: PopupState): ExtensionView => {
     const own = ownOf(host, chat)
     const spaceNotes = !!own
     const order = noteOrder(host)
     const sort = order.by as NoteSort
-    const grouped = GROUPED.includes(order.by)
-    const bodies = new Map(notes.map((note) => [note.key, safeBody(note)]))
-    const tagged = new Map(
-      notes.map((note) => {
-        let extra: string[] | undefined
-        try {
-          extra = parsedAt(note.path, note.file).extra
-        } catch {
-          // Gone meanwhile.
-        }
-        return [note.key, [...new Set([...frontMatterTags(extra), ...tagsIn(bodies.get(note.key)!)])]]
-      }),
-    )
-    const counts = new Map<string, number>()
-    for (const tags of tagged.values()) for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
-    const tags = [...counts.keys()].sort((a, b) => a.localeCompare(b))
-    // A tag no note has any more stops filtering.
-    if (state.tag && !counts.has(state.tag)) delete state.tag
-    const visibleTags = shownTags(counts, state.tag, !!state.allTags)
-    const folded = tags.length - visibleTags.length
-    const parsed = parseQuery(state.query)
+    const { bodies, tagged, where, matching } = lookup(host, notes)
+    const { parsed, matched } = matching(state.query)
     const searching = !!parsed.text
-    const matched = searchNotes(notes, parsed.text, (note) => bodies.get(note.key)!, true).filter(
-      (note) => (!state.tag || tagged.get(note.key)!.includes(state.tag)) && passesFilters(note, tagged.get(note.key)!, parsed),
-    )
     // While searching, best matches first; otherwise the order picked.
     const shown = searching ? matched : ordered(matched, order)
     // The line of text a search matched, for a note whose name doesn't hold every word.
@@ -449,46 +444,23 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       if (words.every((w) => note.name.toLowerCase().includes(w))) return undefined
       return snippetOf(bodies.get(note.key)!, parsed.text)
     }
-    const filtered = searching || !!state.tag || !!parsed.tags.length || !!parsed.paths.length
+    const filtered = searching || !!parsed.tags.length || !!parsed.paths.length || !!parsed.spaces.length
     const pinned = filtered ? [] : shown.filter((note) => note.pinned)
     const rest = shown.filter((note) => !pinned.includes(note))
     // Each row says where its note shows, then (in a date order) when it was changed or made; the name always wins room.
-    const rowOf = (note: Note, sortedBy: NoteSort = sort) => {
-      const item = row(note, state.open, sortedBy, snippet(note), parsed.text)
+    const rowOf = (note: Note) => {
+      const item = row(note, state.open, sort, snippet(note), parsed.text)
       return { ...item, detail: [whereLabel(host, note), item.detail].filter(Boolean).join(' · ') }
     }
-    // A list of at most MAX_LISTED rows until Show all; search reaches the rest.
-    let cut = 0
-    let total = 0
-    const listOf = (label: string, list: Note[], sortedBy?: NoteSort): ExtensionView => {
-      const drawn = state.allRows ? list : list.slice(0, MAX_LISTED)
-      cut += list.length - drawn.length
-      total += list.length
-      return { type: 'list', label, items: drawn.map((note) => rowOf(note, sortedBy)), ...(filtered && { empty: 'Nothing matches' }) }
-    }
-    // A group's heading: a quiet label with its count, not a folder to open.
-    const heading = (label: string, count: number): ExtensionView => ({
-      type: 'row',
-      justify: 'between',
-      children: [
-        { type: 'text', text: label, tone: 'muted', small: true },
-        { type: 'text', text: count.toLocaleString('en-US'), tone: 'muted', small: true },
-      ],
-    })
-    const listing: ExtensionView[] =
-      grouped && !searching
-        ? groupsOf(host, rest, order.by, order.direction, (note) => tagged.get(note.key) ?? []).flatMap((group) => [
-            heading(group.label, group.notes.length),
-            listOf(group.label, group.notes, 'edited'),
-          ])
-        : [listOf('Notes', rest)]
-    // Nothing in a filtered grouped list still says so.
-    if (grouped && !searching && !listing.length && filtered) listing.push({ type: 'list', label: 'Notes', items: [], empty: 'Nothing matches' })
+    // At most MAX_LISTED rows until Show all; search reaches the rest.
+    const drawn = state.allRows ? rest : rest.slice(0, MAX_LISTED)
+    const cut = rest.length - drawn.length
+    const listing: ExtensionView = { type: 'list', label: 'Notes', items: drawn.map(rowOf), ...(filtered && { empty: 'Nothing matches' }) }
     const showAll: ExtensionView[] = cut
       ? [
           {
             type: 'row',
-            children: [{ type: 'button', label: `Show all ${total.toLocaleString('en-US')}`, variant: 'ghost', action: { name: 'rows', value: true }, hint: 'Or search to find one' }],
+            children: [{ type: 'button', label: `Show all ${rest.length.toLocaleString('en-US')}`, variant: 'ghost', action: { name: 'rows', value: true }, hint: 'Or search to find one' }],
           },
         ]
       : []
@@ -553,11 +525,12 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               type: 'search',
               key: `${chat.id}:${state.opens ?? 0}`,
               value: state.query,
-              placeholder: 'Search notes, tag:x, path:x, or make a note',
+              placeholder: 'Search, #tag, in:space',
               action: 'search',
               submit: 'go',
               // Opening the popup goes to the search box, unless a note was opened for typing (a link, a new note).
               autofocus: !state.open || !!state.quiet,
+              suggest: suggestions(host, notes, tagged, where),
             },
             // While searching, the best matches lead, so there's no order to pick.
             ...(searching ? [] : [sortView(NOTE_SORTS, order, 'sort-notes')]),
@@ -587,39 +560,13 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             ]
           : []),
         ...(state.notice ? [{ type: 'text' as const, text: state.notice.text, tone: state.notice.tone, small: true }] : []),
-        ...(tags.length
-          ? [
-              {
-                type: 'segmented' as const,
-                label: 'Show notes tagged',
-                value: state.tag ?? '',
-                action: 'tag',
-                options: [
-                  { value: '', label: 'All' },
-                  ...visibleTags.map((tag) => ({ value: tag, label: `#${tag}`, hint: `${counts.get(tag)} ${counts.get(tag) === 1 ? 'note' : 'notes'}` })),
-                ],
-              },
-              ...(folded || state.allTags
-                ? [
-                    {
-                      type: 'row' as const,
-                      children: [
-                        state.allTags
-                          ? { type: 'button' as const, label: 'Fewer tags', variant: 'ghost' as const, action: { name: 'tags', value: false }, hint: 'Show only the most used tags' }
-                          : { type: 'button' as const, label: `+${folded} more`, variant: 'ghost' as const, action: { name: 'tags', value: true }, hint: `Show all ${tags.length} tags` },
-                      ],
-                    },
-                  ]
-                : []),
-            ]
-          : []),
         ...(pinned.length
           ? [
               { type: 'heading' as const, text: 'Pinned', hint: 'Pinned notes stay on top' },
               { type: 'list' as const, label: 'Pinned', items: pinned.map((note) => rowOf(note)) },
             ]
           : []),
-        ...listing,
+        listing,
         ...showAll,
       ],
     }
@@ -1097,7 +1044,6 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           delete state.notice
           delete state.renaming
           delete state.importing
-          delete state.allTags
           delete state.allRows
           delete state.sharing
           if (state.open) state.quiet = true
@@ -1132,10 +1078,9 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               const query = oneLine(action.value)
               state.query = String(action.value ?? '')
               if (!query) return
-              const parsed = parseQuery(query)
-              const best = searchNotes(notes, parsed.text, safeBody, true).find(
-                (note) => (!state.tag || tagsOf(note).includes(state.tag)) && passesFilters(note, tagsOf(note), parsed),
-              )
+              const { parsed, matched } = lookup(host, notes).matching(query)
+              // The first row the list shows: the best match, or with filters alone, the first in the order picked.
+              const best = (parsed.text ? matched : ordered(matched, noteOrder(host)))[0]
               if (best) {
                 openNote(state, best.key)
                 return
@@ -1170,7 +1115,6 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               const made = saveNote(host, as, { name, body: fillTemplate(safeBody(template), name, now()), scope }, undefined, 'refuse', true)
               openNote(state, made.key)
               state.query = ''
-              delete state.tag
               break
             }
             case 'new':
@@ -1183,7 +1127,6 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               // An Untitled note takes its name from its first line.
               if (action.name === 'new') state.auto = made.key
               state.query = ''
-              delete state.tag
               break
             }
             case 'write': {
@@ -1312,14 +1255,17 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             case 'context':
               host.addContextFile(chat.id, noteOf(action.value).path)
               return
-            case 'tag':
-              if (action.value) state.tag = String(action.value).replace(/^#/, '')
-              else delete state.tag
+            // A #tag clicked in a note: the search narrows to it, joining what's there. In a narrow popup the list
+            // shows, with the note still open behind it.
+            case 'tag': {
+              const tag = String(action.value ?? '').trim().replace(/^#/, '')
+              if (!tag || /\s/.test(tag)) return
+              const words = state.query.split(/\s+/).filter(Boolean)
+              if (!parseQuery(state.query).tags.includes(tag.toLowerCase())) state.query = [`#${tag}`, ...words].join(' ')
+              state.opens = (state.opens ?? 0) + 1
+              state.quiet = true
               return
-            case 'tags':
-              if (action.value) state.allTags = true
-              else delete state.allTags
-              return
+            }
             case 'rows':
               state.allRows = !!action.value
               return

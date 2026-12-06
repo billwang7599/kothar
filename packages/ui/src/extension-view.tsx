@@ -9,6 +9,7 @@ import { HtmlFrame } from './html-frame.tsx'
 import { Icicle } from './extension-icicle.tsx'
 import { Breadcrumb } from './extension-breadcrumb.tsx'
 import { SortControl } from './extension-sort.tsx'
+import { Search } from './extension-search.tsx'
 import { Markdown } from './markdown.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
 import { windowChatFileUrl, windowExtensionFileUrl } from './connection.ts'
@@ -53,7 +54,7 @@ const gapOf = (gap: string | undefined) => GAPS[gap ?? 'normal'] ?? GAPS.normal
 const JUSTIFY = { start: 'justify-start', between: 'justify-between', end: 'justify-end' }
 const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
-export const SEARCH_VIEW_MS = 150
+export { SEARCH_VIEW_MS } from './extension-search.tsx'
 
 type Act = (action: ExtensionAction) => void
 // Saves one of the extension's space settings, for a panel's switches and pickers.
@@ -910,59 +911,6 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   )
 }
 
-type SearchNode = Extract<ExtensionView, { type: 'search' }>
-
-// What's typed stays as the panel draws again (with what matches); a new key starts over at value.
-function Search({ node, act }: { node: SearchNode; act: Act }) {
-  const start = node.key ?? ''
-  const [typed, setTyped] = useState({ start, text: node.value ?? '' })
-  const text = typed.start === start ? typed.text : (node.value ?? '')
-  const sent = useRef(text)
-  const latest = useRef(act)
-  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
-  latest.current = act
-  useEffect(() => {
-    if (text === sent.current) return
-    const timer = setTimeout(() => {
-      sent.current = text
-      latest.current({ name: node.action, value: text })
-    }, SEARCH_VIEW_MS)
-    return () => clearTimeout(timer)
-  }, [text, node.action])
-  return (
-    <input
-      type="search"
-      // The popup that draws it focuses it as it opens (extension-popups.tsx).
-      data-autofocus={node.autofocus || undefined}
-      className="min-w-0 text-sm"
-      aria-label={node.label ?? node.placeholder ?? 'Search'}
-      placeholder={node.placeholder}
-      spellCheck={false}
-      value={text}
-      onChange={(e) => setTyped({ start, text: e.target.value })}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && node.submit) {
-          e.preventDefault()
-          // What's typed goes first, so the panel searches the same text it's asked to act on.
-          if (text !== sent.current) {
-            sent.current = text
-            latest.current({ name: node.action, value: text })
-          }
-          latest.current({ name: node.submit, value: text })
-        } else if (e.key === 'ArrowDown') {
-          // To the first list row after the box, in the same column.
-          const column = e.currentTarget.closest('[data-split-side]') ?? e.currentTarget.parentElement
-          const first = column?.querySelector<HTMLButtonElement>('ul li button[data-row]')
-          if (first) {
-            e.preventDefault()
-            first.focus()
-          }
-        }
-      }}
-    />
-  )
-}
-
 type SplitNode = Extract<ExtensionView, { type: 'split' }>
 
 // Side by side once there's room; when narrow, one pane at a time if open is set, else the side above main.
@@ -1228,7 +1176,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
     case 'row':
       return (
         // A search box in a row (beside a sort) takes the room the rest leave.
-        <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>input[type=search]]:min-w-160 [&>input[type=search]]:flex-1`}>
+        <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>[data-search]]:min-w-160 [&>[data-search]]:flex-1`}>
           {node.children.map((child, i) => (
             <Node key={i} node={child} act={act} />
           ))}

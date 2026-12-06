@@ -803,15 +803,22 @@ export function mentionsOf(notes: Note[], to: Note, body: (note: Note) => string
   })
 }
 
-export type NoteQuery = { text: string; tags: string[]; paths: string[] }
+export type NoteQuery = { text: string; tags: string[]; paths: string[]; spaces: string[] }
 
-/** A search split into its words and its filters: tag:x (or #x) and path:x, as Obsidian's search reads them. */
+/** A space's name as an in: filter writes it: lower case, its spaces as dashes ("My site" is in:my-site). */
+export const spaceSlug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-')
+
+/**
+ * A search split into its words and its filters: #x (or tag:x) for a tag, in:x for a space (in:all for the notes
+ * shared with every space, in:none for those shared with none), and path:x, as Obsidian's search reads them.
+ */
 export function parseQuery(query: string): NoteQuery {
-  const parsed: NoteQuery = { text: '', tags: [], paths: [] }
+  const parsed: NoteQuery = { text: '', tags: [], paths: [], spaces: [] }
   const words: string[] = []
   for (const word of query.split(/\s+/).filter(Boolean)) {
-    const filter = /^(tag|path):(.+)$/i.exec(word)
-    if (filter) (filter[1]!.toLowerCase() === 'tag' ? parsed.tags : parsed.paths).push(filter[2]!.replace(/^#/, '').toLowerCase())
+    const filter = /^(tag|path|in):(.+)$/i.exec(word)
+    const kind = filter?.[1]!.toLowerCase()
+    if (filter) (kind === 'tag' ? parsed.tags : kind === 'in' ? parsed.spaces : parsed.paths).push(filter[2]!.replace(/^#/, '').toLowerCase())
     else if (/^#[\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*$/u.test(word)) parsed.tags.push(word.slice(1).toLowerCase())
     else words.push(word)
   }

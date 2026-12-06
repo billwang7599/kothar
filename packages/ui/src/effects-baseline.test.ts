@@ -29,7 +29,7 @@ const GRANDFATHERED: Record<string, number> = {
   'extension-breadcrumb.tsx': 1,
   'extension-dock.tsx': 4,
   'extension-popups.tsx': 5,
-  'extension-view.tsx': 7,
+  'extension-view.tsx': 6,
   'file-links.tsx': 1,
   'folder-copies.tsx': 1,
   'get-started.tsx': 1,
