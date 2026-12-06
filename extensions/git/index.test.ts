@@ -601,12 +601,12 @@ describe("subagents' own checkouts", () => {
     const pr = { number: 977, title: 'T', state: 'OPEN', url: 'https://github.com/o/r/pull/977' }
     // Commits ahead, though none counted as its own since its start: how many, and its pull request below.
     const ahead = checkoutSection({ target, branch: 'b', base: 'origin/main', aheadOfBase: 3, ...none, pr })
-    expect(textOf(ahead)).toEqual(['3 commits ahead of main', 'Pull request #977 · open'])
+    expect(textOf(ahead)).toEqual(['r', '3 commits ahead of main', 'Pull request #977 · open'])
     expect(statusLine({ target, branch: 'b', base: 'main', aheadOfBase: 1, ...none })).toBe('1 commit ahead of main')
     // Nothing ahead but a pull request: only the pull request's line.
-    expect(textOf(checkoutSection({ target, branch: 'b', ...none, pr }))).toEqual(['Pull request #977 · open'])
+    expect(textOf(checkoutSection({ target, branch: 'b', ...none, pr }))).toEqual(['r', 'Pull request #977 · open'])
     // Nothing at all: No changes, as before.
-    expect(textOf(checkoutSection({ target, branch: 'b', ...none }))).toEqual(['No changes'])
+    expect(textOf(checkoutSection({ target, branch: 'b', ...none }))).toEqual(['r', 'No changes'])
     // The pop-out's head says the same.
     const head = viewsIn(stackOf(checkoutHead({ target, branch: 'b', base: 'main', aheadOfBase: 3, ...none, pr })))
     expect(head.some((v) => v.type === 'text' && v.text === '3 commits ahead of main')).toBe(true)
@@ -912,7 +912,7 @@ describe('the stack pop-out', () => {
     expect(five.open).toBe(true)
     expect(rows(five.side).find((r) => r.selected)).toMatchObject({ label: 'Stack step 5: change part 5', description: 'ux/stack-5' })
     expect(textOf(five.main)).toEqual(
-      expect.arrayContaining(['Stack step 5: change part 5', 'Ready', '1 file · +1 −0 · 1 commit', 'ux/stack-5', '1 commit on ux/stack-4 · pushed, same as origin · checked out here', 'Files changed', '0 of 1 read', 'stack/part-5.txt']),
+      expect.arrayContaining(['Stack step 5: change part 5', 'Ready', '1 file · +1 −0 · 1 commit', 'ux/stack-5', '1 commit ahead of ux/stack-4 · pushed, same as origin · checked out here', 'Files changed', '0 of 1 read', 'stack/part-5.txt']),
     )
     expect(viewsIn(five.main)).toContainEqual(expect.objectContaining({ type: 'segmented', value: 'overview', options: [expect.objectContaining({ label: 'Overview' }), expect.objectContaining({ label: 'Files 1' }), expect.objectContaining({ label: 'Commits 1' })] }))
     // Whole stack again, then the folded middle opens.

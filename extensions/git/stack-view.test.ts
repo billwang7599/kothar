@@ -84,7 +84,7 @@ describe('the stack pop-out’s parts', () => {
   it('says where a branch stands in one plain line', () => {
     const at = { baseName: 'main' }
     expect(standsText(branch(), at)).toBe('2 commits ahead of main · pushed, same as origin')
-    expect(standsText(branch({ parent: 'ux/z', ahead: 1, behind: 3 }), at)).toBe('2 commits on ux/z · 1 commit not pushed · 3 commits on origin not here yet')
+    expect(standsText(branch({ parent: 'ux/z', ahead: 1, behind: 3 }), at)).toBe('2 commits ahead of ux/z · 1 commit not pushed · 3 commits on origin not here yet')
     expect(standsText(branch({ pushed: false, here: true }), at)).toBe('2 commits ahead of main · not pushed · checked out here')
     expect(standsText(branch({ local: false, worktree: '/w/copy' }), at)).toBe('2 commits ahead of main · not on this Mac yet · open in copy')
     expect(standsText(branch({ merged: true, adds: 0 }), at)).toBe('Already in main · pushed, same as origin')
