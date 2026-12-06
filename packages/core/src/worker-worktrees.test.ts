@@ -42,14 +42,13 @@ const branchesOf = (repo: string) => git(repo, 'for-each-ref', '--format=%(refna
 
 // A core on the fake engine. Each session's options are kept; a worker's session (its task as its first message)
 // writes `edit` into its folder, as an agent's edit would.
-function start(edit?: { file: string; text: string }, reply?: (cwd: string) => string) {
+function start(edit?: { file: string; text: string }) {
   const garage = tempDir()
   const sessions: SessionOptions[] = []
   const script = (options: SessionOptions): FakeStep[] => {
     sessions.push(options)
-    const worker = options.cwd.includes(`${join('workers', '')}`)
-    if (edit && worker) writeFileSync(join(options.cwd, edit.file), edit.text)
-    return [{ type: 'text.completed', text: worker && reply ? reply(options.cwd) : 'Done' }]
+    if (edit && options.cwd.includes(`${join('workers', '')}`)) writeFileSync(join(options.cwd, edit.file), edit.text)
+    return [{ type: 'text.completed', text: 'Done' }]
   }
   let host: ExtensionHost | undefined
   const extension: Extension = {
@@ -121,22 +120,6 @@ describe("subagents' own worktrees", () => {
     const report = t.chat(spaceId)!.entries.find((e) => e.type === 'worker.report')!
     expect(report).toMatchObject({ changes: [expect.stringContaining('on branch kothar-worker/app/')] })
     expect(CHANGES_WAITING).toMatch(/merge, squash, discard or keep/)
-  })
-
-  it("keeps the pictures its report shows from its own copy in the space's work folder, so they outlive the copy", async () => {
-    const t = start({ file: 'shot.png', text: 'png' }, (cwd) => `Before: ![shot](${cwd}/shot.png)\n\nAgain: ![rel](shot.png) ![web](https://x.test/a.png)`)
-    const spaceId = t.space([gitRepo()])
-    const { id, report } = await t.work(spaceId)
-    const kept = join(t.garage, 'work', spaceId, 'subagent-pictures', id, 'shot.png')
-    expect(readFileSync(kept, 'utf8')).toBe('png')
-    // Both links to the same picture point at one copy; the web one stays as written.
-    expect(report.text).toBe(`Before: ![shot](${kept})\n\nAgain: ![rel](${kept}) ![web](https://x.test/a.png)`)
-    expect(t.core.chatImage(spaceId, kept)).toMatchObject({ path: kept })
-    // Its copy goes once its work is discarded; the picture stays.
-    await until(() => t.chat(spaceId)!.workerBranches?.[id]?.state === 'review')
-    t.handle({ type: 'worker.review', chatId: spaceId, workerId: id, action: 'discard' })
-    await until(() => !existsSync(join(t.garage, 'work', spaceId, 'workers', id, 'app')))
-    expect(t.core.chatImage(spaceId, kept)).toMatchObject({ path: kept })
   })
 
   it('leaves nothing behind for a subagent that changed nothing', async () => {

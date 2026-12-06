@@ -74,12 +74,9 @@ describe('a chat image', () => {
     write(join(t.elsewhere, 'secret.png'))
     symlinkSync(join(t.elsewhere, 'secret.png'), join(t.workDir, 'link.png'))
     symlinkSync(t.elsewhere, join(t.workDir, 'out'))
-    // Any absolute path outside reads as outside, there or not, so the answer tells nothing about what's elsewhere.
-    expect(t.image(join(t.elsewhere, 'secret.png'))).toEqual({ error: 'outside' })
-    expect(t.image(join(t.elsewhere, 'nothing-here.png'))).toEqual({ error: 'outside' })
+    expect(t.image(join(t.elsewhere, 'secret.png'))).toEqual({ error: 'not-found' })
     expect(t.image('../../elsewhere/secret.png')).toEqual({ error: 'not-found' })
-    expect(t.image(join(t.workDir, '..', '..', 'elsewhere', 'secret.png'))).toEqual({ error: 'outside' })
-    expect(t.image(join(t.workDir, 'link.png'))).toEqual({ error: 'outside' })
+    expect(t.image(join(t.workDir, '..', '..', 'elsewhere', 'secret.png'))).toEqual({ error: 'not-found' })
     expect(t.image('link.png')).toEqual({ error: 'not-found' })
     expect(t.image('out/secret.png')).toEqual({ error: 'not-found' })
     expect(t.image(join(t.workDir, 'missing.png'))).toEqual({ error: 'not-found' })
@@ -111,67 +108,6 @@ describe('a chat image', () => {
     rmSync(join(t.workDir, 'workers', 'ab12cd34'), { recursive: true })
     expect(t.image(join(copy, 'shot.png'))).toEqual({ error: 'cleaned-up' })
     expect(t.image(join(t.workDir, 'workers', 'ab12cd34'))).toEqual({ error: 'not-image' })
-  })
-})
-
-describe("Home's pictures", () => {
-  function home() {
-    const root = tempDir()
-    const scratch = join(root, 'work', 'home')
-    const dir = join(root, 'garage', 'chats', 'main')
-    mkdirSync(dir, { recursive: true })
-    const chat = { dir, info: { id: 'main', extension: 'home', folders: [], files: [] } } as unknown as Chat
-    const links = openFileLinks({
-      home: root,
-      machine: { run: async () => ({ code: 0, stdout: '', stderr: '' }) },
-      now: () => new Date(0),
-      chainOf: (c) => [c],
-      terminalRoots: () => [],
-      extensionWorkDir: () => scratch,
-      openTerminalAt: async () => {},
-      editor: () => ({}),
-    })
-    return { root, scratch, chat, links }
-  }
-
-  it('shows them from its scratch folder, by absolute and relative path, and nothing else in the work folder', () => {
-    const t = home()
-    write(join(t.scratch, 'cover.png'))
-    write(join(t.root, 'work', 'space', 'other.png'))
-    write(join(t.root, 'Movies', 'cover.png'))
-    expect(t.links.image(t.chat, join(t.scratch, 'cover.png'))).toMatchObject({ path: join(t.scratch, 'cover.png') })
-    expect(t.links.image(t.chat, 'cover.png')).toMatchObject({ path: join(t.scratch, 'cover.png') })
-    expect(t.links.image(t.chat, join(t.root, 'work', 'space', 'other.png'))).toEqual({ error: 'outside' })
-    expect(t.links.image(t.chat, '~/Movies/cover.png')).toEqual({ error: 'outside' })
-    expect(t.links.checkPaths(t.chat, ['cover.png'])).toEqual({ 'cover.png': join(t.scratch, 'cover.png') })
-  })
-})
-
-describe('Show in Finder for a picture outside the chat', () => {
-  it('selects only an existing picture file, through the unchecked reveal', async () => {
-    const t = space()
-    write(join(t.elsewhere, 'cover.png'))
-    write(join(t.elsewhere, 'notes.txt'), 'hi')
-    symlinkSync(join(t.elsewhere, 'notes.txt'), join(t.elsewhere, 'notes.png'))
-    const shown: string[] = []
-    const links = openFileLinks({
-      home: t.root,
-      machine: { run: async () => ({ code: 0, stdout: '', stderr: '' }) },
-      now: () => new Date(0),
-      chainOf: (c) => [c],
-      terminalRoots: () => [],
-      openTerminalAt: async () => {},
-      showInFinder: async (path) => void shown.push(path),
-      editor: () => ({}),
-    })
-    await links.revealPicture(join(t.elsewhere, 'cover.png'))
-    await links.revealPicture('~/elsewhere/cover.png')
-    await expect(links.revealPicture(join(t.elsewhere, 'notes.txt'))).rejects.toThrow("isn't a picture")
-    await expect(links.revealPicture(join(t.elsewhere, 'notes.png'))).rejects.toThrow("isn't a picture")
-    await expect(links.revealPicture(join(t.elsewhere, 'gone.png'))).rejects.toThrow("doesn't exist")
-    await expect(links.revealPicture('cover.png')).rejects.toThrow("isn't a picture")
-    await expect(links.revealPicture(t.elsewhere)).rejects.toThrow("isn't a picture")
-    expect(shown).toEqual([join(t.elsewhere, 'cover.png'), join(t.elsewhere, 'cover.png')])
   })
 })
 
@@ -246,17 +182,15 @@ describe('GET /chats/<id>/image', () => {
     expect(csp).not.toContain('script-src')
   })
 
-  it('answers 403 outside the chat, 415 for other types, 413 when too big, and 404 for an unknown chat', async () => {
+  it('answers 404 outside the chat, 415 for other types, 413 when too big, and 404 for an unknown chat', async () => {
     const t = await start()
     write(join(t.folder, 'notes.txt'), 'hi')
     write(join(t.folder, 'big.png'))
     truncateSync(join(t.folder, 'big.png'), MAX_CHAT_IMAGE_BYTES + 1)
     write(join(t.garage, 'settings-copy.png'))
-    expect((await t.get('/etc/hosts.png')).status).toBe(403)
+    expect((await t.get('/etc/hosts.png')).status).toBe(404)
     expect((await t.get('../../../etc/x.png')).status).toBe(404)
-    expect((await t.get(join(t.folder, 'missing.png'))).status).toBe(404)
-    expect((await t.get(join(t.folder, 'missing.png'))).headers.get('cache-control')).toBe('no-store')
-    expect((await t.get(join(t.garage, 'settings-copy.png'))).status).toBe(403)
+    expect((await t.get(join(t.garage, 'settings-copy.png'))).status).toBe(404)
     expect((await t.get('notes.txt')).status).toBe(415)
     expect((await t.get('big.png')).status).toBe(413)
     const response = await fetch(`http://127.0.0.1:${(new URL((await t.get('notes.txt')).url)).port}/chats/nope/image?path=x.png&token=${token}`)

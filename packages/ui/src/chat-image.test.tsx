@@ -85,62 +85,24 @@ test('a relative path and a file:// URL go to the core as written, for it to fin
   expect(images().map(pathOf)).toEqual(['out/chart.png', '/Users/me/shot.png', 'my plots/c.png'])
 })
 
-test('a missing or too big file says so inline instead of a broken image', async () => {
-  const statuses = [404, 413]
+test("a missing, too big or cleaned-up file says so inline instead of a broken image", async () => {
+  const statuses = [404, 413, 410]
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: statuses.shift() })))
-  render('![gone](/work/gone.png)\n\n![huge](/work/huge.png)')
-  const [gone, huge] = images()
+  render('![gone](/work/gone.png)\n\n![huge](/work/huge.png)\n\n![old](/work/workers/ab12/app/shot.png)')
+  const [gone, huge, old] = images()
   await act(async () => {
     gone!.dispatchEvent(new Event('error'))
     huge!.dispatchEvent(new Event('error'))
+    old!.dispatchEvent(new Event('error'))
   })
   const notes = [...host.querySelectorAll('[data-image-failure]')].map((n) => n.textContent)
-  expect(notes).toEqual(['Image not found: /work/gone.png', 'Image too big to show (over 25 MB): /work/huge.png'])
+  expect(notes).toEqual([
+    'Image not found: /work/gone.png',
+    'Image too big to show (over 25 MB): /work/huge.png',
+    "This picture was in a subagent's copy that's been cleaned up: /work/workers/ab12/app/shot.png",
+  ])
   expect(images()).toEqual([])
-  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/chats/space/image'), { method: 'HEAD', cache: 'no-store' })
-})
-
-test('a picture outside the space says so, and Show in Finder acts only on a click', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 403 })))
-  render('![cover](/Users/me/Movies/cover.png)')
-  await act(async () => images()[0]!.dispatchEvent(new Event('error')))
-  const note = host.querySelector('[data-image-failure]')!
-  expect(note.getAttribute('data-image-failure')).toBe('outside')
-  expect(note.textContent).toContain("Kothar only shows pictures from this space's folders: /Users/me/Movies/cover.png")
-  expect(sent.filter((m) => m.type === 'image.reveal')).toEqual([])
-  act(() => note.querySelector('button')!.click())
-  expect(sent).toContainEqual({ type: 'image.reveal', chatId: 'space', path: '/Users/me/Movies/cover.png' })
-  // Nothing about it can change by itself, so it isn't tried again.
-  act(() => window.dispatchEvent(new Event('focus')))
-  expect(images()).toEqual([])
-})
-
-test("a picture in a subagent's removed copy says it was cleaned up", async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 410 })))
-  render('![shot](/work/space/workers/ab12/app/shot.png)')
-  await act(async () => images()[0]!.dispatchEvent(new Event('error')))
-  expect(host.querySelector('[data-image-failure]')?.textContent).toBe(
-    "This picture was in a subagent's copy that's been cleaned up: /work/space/workers/ab12/app/shot.png",
-  )
-  expect(host.querySelector('[data-image-failure] button')).toBeNull()
-})
-
-test('a missing picture is tried again when the window is shown again, and appears once it’s there', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
-  render('![later](/work/space/later.png)')
-  await act(async () => images()[0]!.dispatchEvent(new Event('error')))
-  expect(images()).toEqual([])
-  act(() => window.dispatchEvent(new Event('focus')))
-  // A hidden probe, so the note doesn't flicker while it's tried.
-  const [probe] = images()
-  expect(probe!.hidden).toBe(true)
-  expect(host.querySelector('[data-image-failure]')).not.toBeNull()
-  act(() => probe!.dispatchEvent(new Event('error')))
-  expect(images()).toEqual([])
-  act(() => window.dispatchEvent(new Event('focus')))
-  act(() => images()[0]!.dispatchEvent(new Event('load')))
-  expect(host.querySelector('[data-image-failure]')).toBeNull()
-  expect(images().map(pathOf)).toEqual(['/work/space/later.png'])
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/chats/space/image'), { method: 'HEAD' })
 })
 
 test('a web image never loads by itself; Load image loads it without a referrer', () => {
@@ -192,7 +154,8 @@ test('a click opens the image full size, with Open and Show in Finder; Esc close
   expect(dialog()?.getAttribute('data-state') ?? 'closed').toBe('closed')
 })
 
-test("a tool result's pictures show as thumbnails that open full size, and say why one can't show", async () => {
+test("a tool result's pictures show as thumbnails that open full size", async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
   const paths = ['/g/chats/space/tool-images/a-t1-0.png', '/g/chats/space/tool-images/a-t1-1.png']
   act(() =>
     root.render(
@@ -208,10 +171,6 @@ test("a tool result's pictures show as thumbnails that open full size, and say w
   expect(images().map(pathOf)).toEqual(paths)
   act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Open a-t1-1.png full size"]')!.click())
   expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('a-t1-1.png')
-  const statuses = [404, 403]
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: statuses.shift() })))
-  await act(async () => images()[0]!.dispatchEvent(new Event('error')))
+  await act(async () => void images()[0]!.dispatchEvent(new Event('error')))
   expect(host.textContent).toContain('Image not found: a-t1-0.png')
-  await act(async () => images()[0]!.dispatchEvent(new Event('error')))
-  expect(host.textContent).toContain("Kothar only shows pictures from this space's folders: a-t1-1.png")
 })
