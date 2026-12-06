@@ -48,6 +48,7 @@ import { receiveCopyChanges } from './folder-copies.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
 import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
+import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
 import './styles.css'
 
@@ -84,6 +85,8 @@ declare global {
       onOpenChat?(listener: (chatId: string) => void): () => void
       /** The number on the app's Dock icon; 0 clears it. */
       setBadge?(count: number): void
+      /** Full Disk Access, only in the packaged Mac app (settings/full-disk-access.tsx). */
+      fullDiskAccess?: FullDiskAccessBridge
       /** The updater, only in the packaged app (updates.ts). */
       updates?: UpdatesBridge
       /** The Mac's version, such as "15.5"; absent off macOS. */

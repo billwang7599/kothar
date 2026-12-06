@@ -567,6 +567,14 @@
   }
 }
 
+/* The panel's colour, solid even in a see-through theme (Glass): for a heading that stays put while rows scroll under
+   it, such as a long menu's group names, which a see-through panel would let the rows show through. The panel tint
+   sits on the theme's solid backdrop; other themes' panels are solid already. */
+@utility bg-panel-solid {
+  background-color: var(--glass-base, var(--panel));
+  background-image: linear-gradient(var(--panel), var(--panel));
+}
+
 /* The website's mono label (.k on kothar.sh): section kickers, group headings, tags in brackets. */
 @utility label-k {
   font: 600 var(--text-xs) / 1.3 var(--mono);

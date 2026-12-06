@@ -11,7 +11,7 @@ import {
   type ThinkingLevel,
 } from '@kothar/core/shared'
 import { Button, GROUP, Select } from '../controls.tsx'
-import { engineName, engineProblem, modelChoices, modelKey, fromModelKey, modelRolesOf } from '../state.ts'
+import { engineName, engineProblem, MODEL_SEARCH, modelChoices, modelKey, fromModelKey, modelRolesOf } from '../state.ts'
 import { SettingRow } from './rows.tsx'
 import { settingAnchor } from './search.ts'
 
@@ -130,7 +130,8 @@ export function ModelListsSection({ engines, lists, extensions, connected, send,
                 value=""
                 placeholder="Add model…"
                 disabled={!connected || !addable.length}
-                options={addable.map((c) => ({ value: modelKey(c), label: c.label, group: c.group }))}
+                options={addable.map((c) => ({ value: modelKey(c), label: c.label, rowLabel: c.name, group: c.group }))}
+                search={MODEL_SEARCH}
                 onChange={add}
               />
             </SettingRow>

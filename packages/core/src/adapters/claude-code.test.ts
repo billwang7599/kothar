@@ -807,7 +807,7 @@ describe('claudeCode accounts', () => {
   function startLogin() {
     const fake = fakeMachine()
     const events: LoginEvent[] = []
-    const flow = claudeCode.accounts!.login(fake.machine, dir, (e) => events.push(e))
+    const flow = claudeCode.accounts!.login!(fake.machine, dir, (e) => events.push(e))
     return { fake, events, flow }
   }
 

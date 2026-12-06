@@ -341,9 +341,13 @@ describe('appearance', () => {
     chooseAppearance({ theme: 'glass' })
     expect(browser.attrs.get('data-glass')).toBe('blur')
     expect(browser.props.get('background')).toContain('gradient')
+    // The solid base is there for headings over scrolling rows (bg-panel-solid); the dialog tint is the window's only.
+    expect(browser.props.get('--glass-base')).toBe(THEMES.glass.backdrop.dark.at(-1))
+    expect(browser.props.has('--glass-dialog')).toBe(false)
     chooseAppearance({ theme: 'default' })
     expect(browser.attrs.has('data-glass')).toBe(false)
     expect(browser.props.has('background')).toBe(false)
+    expect(browser.props.has('--glass-base')).toBe(false)
 
     const desktop = fakePage({ desktop: true })
     startAppearance()

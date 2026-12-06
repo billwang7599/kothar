@@ -8,6 +8,8 @@ export type EngineErrors = {
   // The engine's own words for a dropped connection or an overloaded service.
   network?: RegExp
   overloaded?: RegExp
+  // The engine's own words for a usage limit or a used-up quota.
+  limit?: RegExp
   // Words that would read as a usage limit, or as the connection, but aren't.
   notLimit?: RegExp
   notNetwork?: RegExp
@@ -35,7 +37,7 @@ const OVERLOADED =
 export function errorKindOf(error: string, engine: EngineErrors = {}): TurnErrorKind {
   if (error === 'Interrupted') return 'interrupted'
   if (engine.notNetwork?.test(error)) return 'other'
-  if (LIMIT.test(error) && !engine.notLimit?.test(error)) return 'rate_limit'
+  if ((LIMIT.test(error) || engine.limit?.test(error)) && !engine.notLimit?.test(error)) return 'rate_limit'
   if (NETWORK.test(error) || engine.network?.test(error)) return 'network'
   if (OVERLOADED.test(error) || engine.overloaded?.test(error)) return 'overloaded'
   return 'other'

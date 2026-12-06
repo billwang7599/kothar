@@ -91,7 +91,7 @@ export function EngineAccountsSection({ accounts, engineName = accounts.engine, 
         ))}
         {!login && accounts.providers ? (
           <ProviderAccountForm accounts={accounts} connected={connected} send={send} />
-        ) : !login ? (
+        ) : !login && accounts.keysOnly ? null : !login ? (
           <SettingRow name="Add account">
             <form ref={nameRef} className="flex min-w-0 gap-6" onSubmit={startLogin}>
               <input

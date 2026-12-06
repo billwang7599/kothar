@@ -293,7 +293,8 @@ export interface Adapter {
   tools?: EngineToolSpec[]
   accounts?: {
     status(machine: Machine, accountDir?: string): Promise<AccountStatus>
-    login(machine: Machine, accountDir: string, emit: (event: LoginEvent) => void, choice?: AccountChoice): LoginFlow
+    // Without it, new accounts can only be API keys (an engine whose sign-in Kothar can't run, such as Antigravity CLI's).
+    login?(machine: Machine, accountDir: string, emit: (event: LoginEvent) => void, choice?: AccountChoice): LoginFlow
     logout(machine: Machine, accountDir: string): Promise<void>
     apiKeys?: boolean
     // The providers an account can be for. Adding one then takes a provider and one of its methods.
@@ -319,6 +320,8 @@ export type EngineAccounts = {
   engine: string
   active: string
   apiKeys: boolean
+  // New accounts can't sign in through Kothar, only add API keys (Adapter.accounts without login).
+  keysOnly?: true
   accounts: Account[]
   // instructions: what the sign-in page asks for, such as a device code. adding: a key being saved, with no link.
   login?: { name: string; url?: string; noCode?: boolean; instructions?: string; error?: string; adding?: boolean }
