@@ -1,6 +1,6 @@
 // The bar across the top of a chat: the panel toggles, its name and its folders button (space-folders.tsx), a sandbox warning, what its engines used
 // and the account's usage-limit ring (usage-meter.tsx), the account menu (account-menu.tsx), extensions' header buttons (header-panels.tsx) and the Inbox.
-import { allowsAll, editsAnywhere, type AccountLimits, type ClientMessage, type ContextItem, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
+import { allowsAll, editsAnywhere, type ClientMessage, type ContextItem, type EngineAccounts, type PanelTab, type WorkFolder } from '@kothar/core/shared'
 import { Hint, PanelToggle } from '../controls.tsx'
 import { InboxButton } from '../inbox-badge.tsx'
 import type { SettingsPage } from '../settings.tsx'

@@ -9,7 +9,7 @@ import { hasNoCommits } from './checkouts.ts'
 import { withTokens } from './instructions.ts'
 import type { Settings } from './chat-store.ts'
 import type { openFolderCopies } from './folder-copies.ts'
-import { blockedWhy, checkGitMode, checkMode, gitModeOf, modeOf } from './folder-modes.ts'
+import { blockedWhy, checkMode, modeOf } from './folder-modes.ts'
 import {
   FOLDER_INSTRUCTION_FILES,
   GLOBAL_CONTEXT,
@@ -185,16 +185,6 @@ export function openContext(deps: ContextDeps) {
     broadcast({ type: 'context.file', path, text })
   }
 
-  // One line at the end of the global AGENTS.md (an extension's host.addInstruction, at the user's click). A space keeps
-  // no instructions of its own, so there's no other file to add it to.
-  const addInstruction = (rawText: unknown) => {
-    const text = String(rawText ?? '').replace(/\s+/g, ' ').trim()
-    if (!text) throw new Error('There is nothing to add')
-    const path = globalAgentsFile
-    const current = readBytes(path).toString('utf8')
-    const line = text.startsWith('- ') ? text : `- ${text}`
-    writeAgentsFile(path, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`)
-  }
 
   const setContextDefault = (section: ContextSection, enabled: boolean) => {
     settings.context = { ...settings.context, [section]: enabled }

@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
+import { type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { moveWorkersSettings, type SavedWorkers } from './workers.ts'
 
@@ -50,7 +50,6 @@ export type Settings = PermissionSwitches &
 /** The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved. */
 export function openSettings(garage: string) {
   const file = join(garage, 'settings.json')
-  const existed = existsSync(file)
   // context: Settings' "Context from above" defaults, gone with the per-chat switches; dropped with the next save.
   const { context: _defaults, ...saved } = readJson(file)
   const settings: Settings = { engines: {}, ...saved }

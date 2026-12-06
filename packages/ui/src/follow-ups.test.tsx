@@ -220,7 +220,6 @@ describe('the right sidebar', () => {
   }
   const sub: ChatView = { ...base, id: 'sub', name: 'Sub', parentId: 'space', worker: true }
   const app: ContextItem = { section: 'folders', path: '/code/app', from: 'space', enabled: true, text: '' }
-  const agents = (from: string): ContextItem => ({ section: 'agents', path: `/garage/chats/${from}/AGENTS.md`, from, enabled: true, text: '' })
   const panel = (tab: string, chatId = 'space', items: ContextItem[] = [app], hide?: () => void) => {
     localStorage.setItem('kothar.panelTab', tab)
     // Folder rows start closed; open them, as a click would, so their checkout shows.

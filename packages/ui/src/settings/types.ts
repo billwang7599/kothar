@@ -53,6 +53,11 @@ export type PageProps = {
   chats?: ChatView[]
   // Opens the Marketplace window over Settings, showing one kind first.
   openMarketplace?: () => void
+  // The global AGENTS.md (About you and your rules), from Kothar's snapshot; absent until it's connected.
+  aboutYou?: ContextItem
+  // Instruction files linked from other apps by Import from your setup, every chat gets them; from the open chat's
+  // context items.
+  linked?: ContextItem[]
   /** Another Settings page, as in a kothar:settings/<page>#<anchor> link. */
   openPage?: (page: string) => void
 }

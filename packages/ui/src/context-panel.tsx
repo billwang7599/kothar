@@ -15,7 +15,6 @@ import {
   type ClientMessage,
   type ContextItem,
   type FolderMode,
-  type PanelTab as ExtensionTab,
   type PermissionSwitch,
   type PermissionSwitches,
   type WorkFolder,
@@ -135,7 +134,6 @@ const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
 }
 export const EDIT_IN_PLACE_WARNING = 'Agents write in this folder itself, and with no git history an edit can’t be undone.'
 const FOLDER_MODE_HINT ='A pick here is for this chat and the workers it starts. From the chat’s next message.'
-const COLLAPSED_KEY = 'kothar.contextCollapsed'
 const PREVIEW = 'scroll-inset scroll-inset-tight max-h-160 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted'
 
 type ItemProps = {
@@ -518,11 +516,8 @@ export function PathRow({
       )}
       {folder && <TerminalError chatId={chatId} path={item.path} errors={terminalErrors} />}
       <CardBody collapsed={!open} className="relative gap-8 pt-8 pl-16">
-        {folder && item.gitMode && !item.blocked && (
-          <GitModeRow item={item} mode={item.gitMode} chatId={chatId} disabled={readOnly} send={send} />
-        )}
         {folder && item.mode && !item.blocked && !item.gitMode && (
-          <FolderModeRow item={item} mode={item.mode} chatId={chatId} disabled={readOnly} send={send} warn={false} />
+          <FolderModeRow item={item} mode={item.mode} chatId={chatId} disabled={readOnly} send={send} />
         )}
         {folder && item.unborn && (
           <span className={`text-xs text-muted ${dim}`}>Git repo with no commits yet: checked out from the first message after its first commit</span>
@@ -572,14 +567,12 @@ export function PathRow({
 }
 
 /** How agents may write in a folder that isn't a git repo: its mode, or why Kothar keeps it read only. */
-export function FolderModeRow({ item, mode, chatId, disabled, send, warn = true }: {
+export function FolderModeRow({ item, mode, chatId, disabled, send }: {
   item: ContextItem
   mode: FolderMode
   chatId: string
   disabled: boolean
   send: (m: ClientMessage) => void
-  // Whether it says editing in place can't be undone; the folder's row says it already.
-  warn?: boolean
 }) {
   return (
     <div className={`flex flex-wrap items-center gap-x-8 gap-y-4 text-sm ${item.enabled ? '' : 'opacity-55'}`}>

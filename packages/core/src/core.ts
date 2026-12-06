@@ -13,9 +13,8 @@ import { openKotharMcp, summaryOf } from './kothar-mcp.ts'
 import { openToolFrames } from './tool-frames.ts'
 import { agentStartsWorkers, openWorkers, workerInstructionsFor } from './workers.ts'
 import { openEngineTools, type Provided } from './engine-tools.ts'
-import type { ToolCapability, ToolCost } from './shared.ts'
+import type { ToolCapability } from './shared.ts'
 import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from './core-prompts.ts'
-import { toolCostOf } from './tool-cost.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { windowView } from './memory.ts'
 import { type Fetch, openMarketplace } from './marketplace.ts'
@@ -88,8 +87,6 @@ import { openAcpAgents } from './acp-agents.ts'
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
 
 export const STOP_GRACE_MS = 60_000
-// How long gh may take to say which pull request a worker's branch is up for.
-const GH_TIMEOUT_MS = 15_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
 const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
@@ -834,7 +831,6 @@ function assembleCore(options: {
     askQuestions,
     startWaitingWorkers,
     resumeQueues,
-    previewSections,
   } = openTurns({
     frameOf: (chat, toolId) => toolFrames.take(chat.info.id, toolId),
     liveRole: modelRoles.live,
@@ -1123,8 +1119,6 @@ function assembleCore(options: {
     copyChanges,
     copyBack,
     broadcastContext,
-    writeContext,
-    setContextDefault,
     writeInstructions,
   } = openContext({
     garage,
@@ -1416,70 +1410,6 @@ function assembleCore(options: {
     checkActive,
     askUser: (chat, request, requestId) => requestPermission(chat, request, true, { userOnly: true, requestId }),
     note: (chat, text) => append(chat, { at: now().toISOString(), type: 'extension.note', text }),
-  })
-
-  // Settings → Tools and context (tool-cost.ts): what a chat's sessions get before its first message, with ≈tokens.
-  // Without a chat: the space with the newest activity, else Home. Lists tools without starting anything for them.
-  const toolCost = (chatId?: string): ToolCost => {
-    const spaces = shownChats().filter((c) => !c.info.parentId && !c.info.worker && !c.info.archived && !extensionChatOf(c))
-    const newest = spaces.sort((a, b) => (b.info.doneAt ?? b.info.createdAt).localeCompare(a.info.doneAt ?? a.info.createdAt))[0]
-    const chat = (chatId === undefined ? undefined : chats.get(chatId)) ?? newest ?? shownChats().find((c) => !!extensionChatOf(c))
-    const nameOf = (id: string) => extensions.find((e) => e.id === id)?.name ?? id
-    const declaredOf = (extension: Extension) =>
-      (chat && isOnFor(extension, chat) ? toolsOf(extension, chat, true) : (extension.tools ?? [])).map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        schema: tool.inputSchema,
-      }))
-    const declared = extensions.map((extension) => ({ id: extension.id, tools: declaredOf(extension) }))
-    if (!chat) return toolCostOf({ instructions: [], tools: [], pending: {}, extensionName: nameOf, declared })
-    const engine = chat.info.engine
-    const pending: Record<string, string[]> = {}
-    for (const extension of extensions) {
-      if (!extension.toolsPending || !isOnFor(extension, chat) || !takesMcp(engine)) continue
-      try {
-        const names = extension.toolsPending(summaryOf(chat.info), contextOf(extension))
-        if (Array.isArray(names) && names.length) pending[extension.id] = names.map(String)
-      } catch (error) {
-        extensionError(extension, error)
-      }
-    }
-    const { tools: engineOn, noTools } = engineTools.sessionFor(engine, providedFor(chat))
-    return toolCostOf({
-      chat: { id: chat.info.id, name: chat.info.name, engine, engineName: adapterFor(engine)?.name ?? engine },
-      instructions: previewSections(chat),
-      tools: takesMcp(engine) ? mcp.toolsFor(chat.info.id, { listing: true, aliases: true }) : [],
-      pending,
-      ...(engineOn && !noTools && { engineTools: engineOn.on }),
-      extensionName: nameOf,
-      declared,
-    })
-  }
-
-  // Import projects: where the engines worked lately, offered as new spaces, and what the engines and the apps extensions
-  // know (Extension.findSetup) have set up.
-  const importProjects = openImportProjects({
-    adapters: () => adapters,
-    machine,
-    home,
-    kothar: () => [garage, settings.workFolder],
-    spaceFolders: () => [...chats.values()].filter((c) => !c.info.parentId && !c.info.worker).flatMap((c) => c.info.folders),
-    found: () => watchersOf('findSetup').map((extension) => () => extension.findSetup!(contextOf(extension))),
-  })
-
-  // Import from your setup: the picks applied in one go (import-setup.ts).
-  const contextChangedEverywhere = () => [...chats.values()].filter((c) => !c.info.parentId && shown(c)).forEach((c) => broadcastContext(c))
-  const importSetup = openImportSetup({
-    createChat,
-    linkInstructions,
-    appendInstructions,
-    importers: () =>
-      watchersOf('importSetup').map((extension) => ({ name: extension.name, run: (picked) => extension.importSetup!(picked, contextOf(extension)) })),
-    contextChanged: contextChangedEverywhere,
-    projectCommands: async (folders) => {
-      const found = await Promise.all(adapters.map((adapter) => adapter.commandsIn?.(machine, folders).catch(() => []) ?? []))
-      return found.flat()
-    },
   })
 
   const handle = openProtocol({
