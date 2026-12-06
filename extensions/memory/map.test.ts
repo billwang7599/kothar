@@ -1,7 +1,7 @@
 import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
-import { isNode, keyOf, parseKey, pendingCount, rollingMap, treeMap, treeOutline } from './map.ts'
-import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, NO_SUMMARIES_TEXT, RECENT_LABEL, STATS_HINT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
+import { isNode, keyOf, parseKey, rollingMap, treeMap, treeOutline } from './map.ts'
+import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, NO_SUMMARIES_TEXT, RECENT_LABEL, STATS_HINT, WAITING_TEXT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
 import { rollingView, type Rolling } from './rolling.ts'
 import { memoryView, openSummaries, type Summary } from './tree.ts'
 
@@ -128,7 +128,6 @@ describe('treeOutline', () => {
     expect(pending).toContain(keyOf(0, 1))
     expect(rows.find((row) => row.key === keyOf(2, 2))!.state).toBe('summary')
     expect(rows.find((row) => row.key === keyOf(0, 1))!.text).toContain('message 0')
-    expect(pendingCount(messages, summaries).pending).toBe(2)
   })
 
   it('stays quick on a 10,000-message chat, walking only what is open', () => {
@@ -168,8 +167,7 @@ describe('the panels', () => {
   }
   const json = (view: unknown) => JSON.stringify(view)
 
-  it('the stats around the rows explain themselves on hover: the mode, the message count, Next session, summaries still to write', async () => {
-    // Messages 0 and 1 have no summary yet (setup skips them), so some are still to write.
+  it('the stats around the rows explain themselves on hover: the mode, the message count, Next session', async () => {
     const { tab, chat: c, context } = setup('tree', chat(200), undefined, true)
     const text = json(await tab.render(c, context))
     const hinted = (pattern: RegExp, hint: string) => {
@@ -181,12 +179,11 @@ describe('the panels', () => {
     hinted(/^Summary tree$/, STATS_HINT.mode.tree)
     hinted(/^200 messages$/, STATS_HINT.messages)
     hinted(/^Next session: ≈[\d.k]+ tokens of memory$/, STATS_HINT.total)
-    hinted(/summar(y|ies) still to write$/, STATS_HINT.waiting)
 
     const rolling = setup('rolling', chat(200))
     expect(json(await rolling.tab.render(rolling.chat, rolling.context))).toContain(JSON.stringify(STATS_HINT.mode.rolling))
     // A few words each, as every tooltip.
-    for (const hint of [STATS_HINT.mode.tree, STATS_HINT.mode.rolling, STATS_HINT.messages, STATS_HINT.total, STATS_HINT.waiting]) {
+    for (const hint of [STATS_HINT.mode.tree, STATS_HINT.mode.rolling, STATS_HINT.messages, STATS_HINT.total]) {
       expect(hint.split(/\s+/).length).toBeLessThanOrEqual(8)
     }
   })
@@ -259,6 +256,32 @@ describe('the panels', () => {
     expect(json(await none.panels[0]!.render({ id: 'c1' } as ChatDetail, {} as ExtensionContext))).toContain(NO_SUMMARIES_TEXT)
     const { tab, chat: c, context } = setup('tree', messages)
     expect(json(await tab.render(c, context))).not.toContain(NO_SUMMARIES_TEXT)
+  })
+
+  it('says older messages wait for summaries in plain words, never as a count of the whole tree', async () => {
+    // 80 long messages: the tree has 158 blocks (80 + 40 + 20 + … + 1), which once read "158 summaries still to write".
+    const messages = chat(80)
+    const render = async (summaries: ReturnType<typeof summariesOf>) => {
+      const panels = createMemoryPanels({ mode: () => 'tree', messages: () => messages, tree: () => summaries, rolling: () => undefined })
+      const chatOf = { id: 'c1' } as ChatDetail
+      const context = { host: { estimateTokens: () => undefined } } as unknown as ExtensionContext
+      return {
+        tab: json(await panels.panels[0]!.render(chatOf, context)),
+        all: json(await panels.panels[0]!.render(chatOf, context)) + json(await panels.panels[1]!.render(chatOf, context)),
+      }
+    }
+    // None written: the tab says only the no-summaries line, not both (the larger window has only the plain one).
+    const none = await render(summariesOf())
+    expect(none.tab).toContain(NO_SUMMARIES_TEXT)
+    expect(none.tab).not.toContain(WAITING_TEXT)
+    // The oldest third unwritten: the next session gets stand-ins for them, so the plain line shows.
+    const some = (await render(fullTree(messages, (id) => id < 32))).all
+    expect(some).toContain(WAITING_TEXT)
+    expect(some).not.toContain(NO_SUMMARIES_TEXT)
+    // Every block the next session reads is written: nothing to say, even with blocks it doesn't read still unwritten.
+    const done = (await render(fullTree(messages, (id, n) => n === 1 && id < 2))).all
+    expect(done).not.toContain(WAITING_TEXT)
+    for (const text of [none.all, some, done]) expect(text).not.toMatch(/still to write|\d+ summaries/)
   })
 
   it('says an empty chat has nothing, and a short one fits in full', async () => {
