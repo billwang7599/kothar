@@ -29,6 +29,8 @@ export type PageState = {
   // at: what the message is about (a server's id, 'add', 'paste' or 'pasteDetails'), so it shows beside that action.
   message?: { tone: ExtensionTone; text: string; at: string }
   busy?: string
+  // A local server's first turn-on, waiting for the user to say it may run on their Mac: in every space, or in one.
+  trust?: { id: string; space?: string }
 }
 
 export type PageDeps = {
@@ -44,10 +46,16 @@ export type PageDeps = {
   detect?: (server: ServerConfig) => Promise<Detected>
   // Servers set up in Claude Desktop, Claude Code and Cursor, and whether the user said "Don't ask again" (imports.ts).
   imports?: { find: () => Found[]; dismissed: () => boolean; dismiss: () => void }
+  // The servers a space switched off for itself (its lead chat's off file), so turning a server from on in every space
+  // to off by default can keep it in the spaces using it.
+  spaceOff?: (spaceId: string) => string[]
+  // Whether a server is on in a space, and turning it on or off there (the same as the space's MCP tab does).
+  onForSpace?: (server: ServerConfig, spaceId: string) => boolean
+  setForSpace?: (spaceId: string, serverId: string, on: boolean) => void
 }
 
 const TONES: Record<State, ExtensionTone> = { connected: 'success', starting: 'accent', stopped: 'faint', failed: 'error', 'needs-sign-in': 'warning' }
-const WORDS: Record<State, string> = { connected: 'Running', starting: 'Starting', stopped: 'Starts when needed', failed: 'Failed', 'needs-sign-in': 'Needs sign-in' }
+const WORDS: Record<State, string> = { connected: 'Running', starting: 'Starting', stopped: 'Stopped', failed: 'Failed', 'needs-sign-in': 'Needs sign-in' }
 const APPROVALS: { value: Approval; label: string; hint: string }[] = [
   { value: 'ask', label: 'Every call', hint: 'Each call asks in the chat' },
   { value: 'reads', label: 'All but read-only', hint: 'Read-only tools don’t ask' },
@@ -74,13 +82,13 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
       'Changes count from a chat’s next message; a tool switched off is refused at once.',
   })
 
-  const on = servers.filter((server) => server.enabled)
+  const on = servers.filter((server) => server.enabled && (server.spaces === 'all' || server.spaces.length > 0))
   const tools = on.reduce((sum, server) => sum + clients.tools(server.id).length, 0)
   if (tools > MANY_TOOLS) {
     children.push({
       type: 'text',
       tone: 'warning',
-      text: `${tools} tools from ${on.length} servers are offered to every chat that has them, and each tool's description is sent with every message. Switch off servers a space doesn't need, or limit them to some spaces, to save tokens.`,
+      text: `${tools} tools from ${on.length} servers are offered to every chat that has them, and each tool's description is sent with every message. To save tokens, switch a server off in every space and on only in the spaces that need it (in its options or the space's MCP tab).`,
     })
   }
 
@@ -90,18 +98,17 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
     empty: 'None yet. Add one from the catalog below.',
     items: servers.map((server): ExtensionListItem => {
       const status = clients.status(server.id)
-      const count = clients.tools(server.id).length
-      const scope = server.spaces === 'all' ? 'all spaces' : `${server.spaces.length} space${server.spaces.length === 1 ? '' : 's'}`
       const need = needOf(server, deps)
+      const everywhere = server.enabled && server.spaces === 'all'
       return {
         key: server.id,
         label: server.name,
-        dot: need ? 'warning' : server.enabled ? TONES[status.state] : 'faint',
-        detail: need ? need.text : server.enabled ? `${wordOf(server, status.state)} · ${count} tools · ${scope}` : `Off · ${count} tools`,
-        badges: [{ text: server.official ? 'Official' : 'Community', tone: server.official ? 'success' : 'warning' }],
+        dot: need ? 'warning' : status.state === 'failed' ? 'error' : !isOn(server) ? 'faint' : status.state === 'stopped' ? 'faint' : TONES[status.state],
+        description: need ? need.text : summaryOf(server, deps),
         selected: state.open === server.id,
         action: act(state.open === server.id ? 'close' : 'open', server.id),
-        ...(need?.button && { button: need.button }),
+        // What it needs first (Sign in, Install) takes the switch's place until it's done.
+        button: need?.button ?? { label: `${server.name} on in every space`, hint: 'On in every space', switch: true, pressed: everywhere, action: act('every', { server: server.id, on: !everywhere }) },
         ...(need?.link && { link: need.link }),
       }
     }),
@@ -141,7 +148,43 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
 const wordOf = (server: ServerConfig, state: State) =>
   server.transport === 'stdio' ? WORDS[state] : state === 'connected' ? 'Connected' : state === 'failed' ? 'Can’t connect' : WORDS[state]
 
-// What a server needs before it can work, for its row: its runtime (Node.js, uv, Docker), or a sign-in.
+// On anywhere: on in every space, or in some.
+const isOn = (server: ServerConfig) => server.enabled && (server.spaces === 'all' || server.spaces.length > 0)
+
+// The keys a server was set up with but that have no value saved yet.
+export const missingKeys = (server: ServerConfig, store: Pick<Store, 'secrets'>) => {
+  const names = [...(server.secretEnv ?? []), ...(server.secretHeaders ?? [])]
+  if (!names.length) return []
+  const saved = store.secrets(server.id)
+  return names.filter((name) => !(saved.env?.[name] ?? saved.headers?.[name])?.trim())
+}
+
+const names = (list: string[]) => (list.length <= 2 ? list.join(' and ') : `${list.length} spaces`)
+
+// The line under a server's name: where it's on, then its tool count. A failure says so first.
+function summaryOf(server: ServerConfig, deps: PageDeps) {
+  const status = deps.clients.status(server.id)
+  const count = deps.clients.tools(server.id).length
+  const spaces = spacesOf(deps.host)
+  let where: string
+  if (!server.enabled) where = 'Off'
+  else if (server.spaces === 'all') {
+    const off = spaces.filter((space) => (deps.spaceOff?.(space.id) ?? []).includes(server.id)).map((space) => space.name)
+    where = off.length ? `On in every space but ${names(off)}` : 'On in every space'
+  } else {
+    const listed = server.spaces
+    const using = spaces.filter((space) => listed.includes(space.id)).map((space) => space.name)
+    where = using.length ? `On in ${names(using)}` : 'Off'
+  }
+  const parts = [
+    ...(status.state === 'failed' ? [wordOf(server, status.state)] : []),
+    where,
+    ...(count ? [`${count} tool${count === 1 ? '' : 's'}`] : []),
+  ]
+  return parts.join(' · ')
+}
+
+// What a server needs before it can work, for its row: its runtime (Node.js, uv, Docker), a sign-in, or its keys.
 function needOf(server: ServerConfig, deps: PageDeps): { text: string; button?: { label: string; action: ExtensionAction }; link?: { text: string; url: string } } | undefined {
   const runtime = deps.runtimes?.status(server)
   if (runtime && server.command && (runtime.state === 'missing' || runtime.state === 'installing')) {
@@ -155,6 +198,7 @@ function needOf(server: ServerConfig, deps: PageDeps): { text: string; button?: 
   if (server.transport !== 'stdio' && server.auth === 'oauth' && deps.oauth && !deps.oauth.signedIn(server.id) && !deps.oauth.signingIn(server.id)) {
     return { text: 'Needs sign-in', button: { label: 'Sign in', action: act('signin', server.id) } }
   }
+  if (server.auth !== 'oauth' && missingKeys(server, deps.store).length) return { text: 'Needs keys' }
   return undefined
 }
 
@@ -348,25 +392,49 @@ function runtimeViews(server: ServerConfig, deps: PageDeps): ExtensionView[] {
   ]
 }
 
-export function serverCard(server: ServerConfig, state: PageState, deps: PageDeps): ExtensionView {
-  const { clients, store, host } = deps
+// A server's options. withSwitch: the card stands alone (the Tools tab's pane, with no row above it), so it carries
+// the On in every space switch itself.
+export function serverCard(server: ServerConfig, state: PageState, deps: PageDeps, withSwitch = false): ExtensionView {
+  const { clients, store } = deps
   const status = clients.status(server.id)
   const tools = clients.tools(server.id)
   const local = server.transport === 'stdio'
   const what = clients.describe(server)
   const secrets = store.secrets(server.id)
   const busy = state.busy === server.id
+  const everywhere = server.enabled && server.spaces === 'all'
   const children: ExtensionView[] = [
-    {
-      type: 'row',
-      children: [
-        { type: 'badge', text: `${server.publisher ?? 'Unknown'} · ${server.official ? 'official' : 'community'}`, tone: server.official ? 'success' : 'warning' },
-        { type: 'badge', text: server.enabled ? wordOf(server, status.state) : 'Off', tone: server.enabled ? TONES[status.state] : 'faint' },
-      ],
-    },
+    ...(withSwitch
+      ? [
+          {
+            type: 'row' as const,
+            children: [
+              { type: 'text' as const, text: 'On in every space' },
+              { type: 'button' as const, label: `${server.name} on in every space`, switch: true, pressed: everywhere, action: act('every', { server: server.id, on: !everywhere }) },
+            ],
+          },
+        ]
+      : []),
     { type: 'text', text: local ? 'Runs on your Mac, as you:' : 'Reaches:', small: true, tone: 'muted' },
     { type: 'code', text: what, maxLines: 4 },
   ]
+  // Its first turn-on, for a local server: asked here, in the card, since a row's switch can't ask.
+  if (state.trust?.id === server.id) {
+    children.push(
+      {
+        type: 'text',
+        tone: 'warning',
+        text: `Run ${server.name} on your Mac? Kothar runs the command above, as you, whenever an agent uses one of its tools. ${server.official ? `It’s from ${server.publisher ?? 'its maker'}.` : 'Its maker hasn’t checked it.'} Only turn on servers you trust.`,
+      },
+      {
+        type: 'row',
+        children: [
+          { type: 'button', label: 'Turn on', variant: 'primary', action: act('trust', server.id) },
+          { type: 'button', label: 'Cancel', variant: 'ghost', action: act('trustCancel', server.id) },
+        ],
+      },
+    )
+  }
   // A Test connection result shows by its button; the same error isn't said twice.
   const tested = state.message?.at === server.id && state.message.text === status.error
   children.push(...runtimeViews(server, deps))
@@ -393,25 +461,9 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
           },
     )
   }
-  const toggle: ExtensionView = server.enabled
-    ? { type: 'button', label: 'Turn off', action: act('disable', server.id) }
-    : {
-        type: 'button',
-        label: 'Turn on',
-        variant: 'primary',
-        action: act('enable', server.id),
-        ...(local && {
-          confirm: {
-            text: `Run ${server.name} on your Mac?`,
-            body: `Kothar will run this, as you, whenever an agent uses one of its tools:\n\n${what}\n\nPublisher: ${server.publisher ?? 'unknown'} (${server.official ? 'official' : 'community: not checked by its maker'}). Only turn on servers you trust.`,
-            ok: 'Turn on',
-          },
-        }),
-      }
   children.push({
     type: 'row',
     children: [
-      toggle,
       { type: 'button', label: busy ? 'Testing…' : 'Test connection', disabled: busy, action: act('test', server.id) },
       ...(oauth && pending ? [{ type: 'button' as const, label: 'Cancel sign-in', variant: 'ghost' as const, action: act('cancelSignin', server.id) }] : []),
       ...(oauth && !pending
@@ -434,7 +486,7 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
       },
     ],
   })
-  children.push(...messageAt(state, server.id), ...pickers(server, host, tools.some((tool) => !!tool.ui?.resourceUri)))
+  children.push(...messageAt(state, server.id), ...pickers(server, deps, tools.some((tool) => !!tool.ui?.resourceUri)))
   const secretNames = [...(server.secretEnv ?? []), ...(server.secretHeaders ?? [])]
   if (secretNames.length) {
     children.push({
@@ -482,10 +534,9 @@ function toolBadges(tool: CachedTool) {
   ]
 }
 
-// Who may call the server's tools without asking, and which spaces get it.
-function pickers(server: ServerConfig, host: ExtensionHost, hasApps: boolean): ExtensionView[] {
-  const spaces = spacesOf(host)
-  const chosen = server.spaces === 'all' ? [] : server.spaces
+// Who may call the server's tools without asking, whether its apps show, and each space with its own switch (the row's
+// switch is the default: on in every space). A space can switch it in its MCP tab too.
+function pickers(server: ServerConfig, deps: PageDeps, hasApps: boolean): ExtensionView[] {
   const views: ExtensionView[] = [
     { type: 'text', text: 'Ask before calls', small: true, tone: 'muted' },
     {
@@ -510,35 +561,22 @@ function pickers(server: ServerConfig, host: ExtensionHost, hasApps: boolean): E
           },
         ] satisfies ExtensionView[])
       : []),
-    { type: 'text', text: 'Spaces', small: true, tone: 'muted' },
-    {
-      type: 'segmented',
-      label: `Spaces that get ${server.name}`,
-      value: server.spaces === 'all' ? 'all' : 'some',
-      action: `spaces:${server.id}`,
-      options: [
-        { value: 'all', label: 'All spaces', hint: 'Every space, including ones made later' },
-        { value: 'some', label: 'Chosen spaces', hint: 'Only the spaces picked below' },
-      ],
-    },
   ]
-  if (server.spaces !== 'all') {
+  const spaces = spacesOf(deps.host)
+  if (spaces.length) {
+    views.push({ type: 'text', text: 'Spaces', small: true, tone: 'muted' })
     views.push({
       type: 'list',
-      label: `Spaces that get ${server.name}`,
-      empty: 'No spaces yet.',
+      label: 'Spaces',
       items: spaces.map((space): ExtensionListItem => {
-        const on = chosen.includes(space.id)
+        const on = server.enabled && (deps.onForSpace?.(server, space.id) ?? false)
         return {
-          key: space.id,
+          key: `space-${space.id}`,
           label: space.name,
-          dot: on ? 'success' : 'faint',
-          detail: on ? 'Gets it' : 'Doesn’t',
-          button: { label: on ? 'Leave out' : 'Add', action: act('scope', { id: server.id, space: space.id }) },
+          button: { label: `${server.name} in ${space.name}`, switch: true, pressed: on, action: act('space', { server: server.id, space: space.id, on: !on }) },
         }
       }),
     })
-    if (!chosen.length) views.push({ type: 'text', small: true, tone: 'warning', text: 'No space gets it yet. Add one above.' })
   }
   return views
 }
@@ -611,6 +649,33 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
     if (clients.running(server.id)) await clients.reset(server.id)
   }
   const named = (key: string | undefined) => (key ? store.server(key) : undefined)
+  // Turns a server on in every space, or in one. A local server's runtime is looked for first; one never turned on is
+  // tested once, so its tools are known.
+  const turnOn = async (server: ServerConfig, space?: string) => {
+    const runtime = server.transport === 'stdio' ? await deps.runtimes?.check(server) : undefined
+    if (runtime && runtime.state !== 'present') {
+      const info = runtimeOf(server.command!)
+      state.open = server.id
+      state.message = { tone: 'warning', at: server.id, text: runtime.state === 'installing' ? `${info.label} is still installing.` : `It needs ${info.label} first. Install it, then turn it on.` }
+      return
+    }
+    const first = !server.enabled
+    if (space === undefined) await change(server, { enabled: true, spaces: 'all' })
+    else {
+      // Never on before: on in this space alone.
+      if (first) store.put({ ...server, enabled: true, spaces: [] })
+      deps.setForSpace?.(space, server.id, true)
+    }
+    const now = store.server(server.id) ?? server
+    if (first && !clients.tools(server.id).length && server.auth !== 'oauth') await test(now)
+  }
+  // A local server's first turn-on waits for the user to say it may run on their Mac (the card asks).
+  const gated = (server: ServerConfig, space?: string) => {
+    if (server.transport !== 'stdio' || server.enabled) return false
+    state.trust = { id: server.id, ...(space !== undefined && { space }) }
+    state.open = server.id
+    return true
+  }
   // After a server is added: a local one's runtime is looked for, an own remote one is asked what it wants (nothing,
   // a sign-in or a token), and one that wants nothing is tested. The outcome is the server's message.
   const settle = async (server: ServerConfig, added: string) => {
@@ -792,21 +857,41 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       }
       return
     }
-    case 'enable':
-    case 'disable': {
-      const server = named(id)
+    // The row's switch: on in every space, or off in every space (each space can still turn it on for itself).
+    case 'every': {
+      const server = named(String(record.server ?? ''))
       if (!server) return
-      // A local server whose runtime is missing stays off, and says what it needs.
-      const runtime = action.name === 'enable' ? await deps.runtimes?.check(server) : undefined
-      if (runtime && runtime.state !== 'present') {
-        const info = runtimeOf(server.command!)
-        state.message = { tone: 'warning', at: server.id, text: runtime.state === 'installing' ? `${info.label} is still installing.` : `It needs ${info.label} first. Install it, then turn it on.` }
+      if (record.on !== true) {
+        await change(server, { spaces: [] })
         return
       }
-      await change(server, { enabled: action.name === 'enable' })
-      if (action.name === 'enable' && !clients.tools(server.id).length && server.auth !== 'oauth') await test({ ...server, enabled: true })
+      if (gated(server)) return
+      await turnOn(server)
       return
     }
+    // A space's switch in the server's options.
+    case 'space': {
+      const server = named(String(record.server ?? ''))
+      const space = String(record.space ?? '')
+      if (!server || !space) return
+      if (record.on !== true) {
+        if (server.enabled) deps.setForSpace?.(space, server.id, false)
+        return
+      }
+      if (gated(server, space)) return
+      await turnOn(server, space)
+      return
+    }
+    case 'trust': {
+      const server = named(id)
+      const pending = state.trust
+      state.trust = undefined
+      if (server && pending?.id === server.id) await turnOn(server, pending.space)
+      return
+    }
+    case 'trustCancel':
+      state.trust = undefined
+      return
     case 'test': {
       const server = named(id)
       if (!server) return
@@ -890,13 +975,6 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       if (action.name.startsWith('apps:')) {
         const server = named(action.name.slice('apps:'.length))
         if (server && (value === 'show' || value === 'hide')) store.put({ ...server, apps: value === 'show' })
-        return
-      }
-      if (action.name.startsWith('spaces:')) {
-        const server = named(action.name.slice('spaces:'.length))
-        if (!server) return
-        if (value === 'all') store.put({ ...server, spaces: 'all' })
-        else if (value === 'some' && server.spaces === 'all') store.put({ ...server, spaces: spacesOf(host).map((space) => space.id) })
         return
       }
       if (action.name.startsWith('secrets:')) {

@@ -101,7 +101,7 @@ To add a server that isn't in the catalog, use **Add your own server**, the firs
 
 Kothar shows what it will add, named from the snippet, the package or the address, and **Edit details** changes the
 name, environment or headers. Values whose names hold KEY, TOKEN or SECRET, and an `Authorization` header, go in the
-secrets file, not your settings. A server you add starts off until you turn it on.
+secrets file, not your settings. A server you add starts off until you turn it on with its switch.
 
 After adding a remote server, Kothar asks it what it needs. If it wants you to sign in, its row shows **Sign in**,
 which opens its own sign-in page in your browser. If it wants a token, paste it under **Authorization**. If it can't be
@@ -111,6 +111,41 @@ A server that runs on your Mac needs its runtime: Node.js for `npx`, uv for `uvx
 when you add the server and when you turn it on. If the runtime is missing, the row says **Needs Node.js** (or uv, or
 Docker) and Kothar won't start the server. **Install** sets up Node.js or uv with Homebrew if you have it, or with
 their official installers otherwise. For Docker, the row links to its download.
+
+### Which spaces get a server
+
+In Settings, each server is one row: its name, a line under it, and one switch, **On in every space**. The line says
+where it's on (**On in every space**, **On in every space but Docs**, **On in Docs and Site**, or **Off**) and how
+many tools it has. When the server can't work yet it says what it needs instead: **Needs keys** (type them in its
+options), **Needs sign-in** (with **Sign in** in place of the switch), or **Needs Node.js** (with **Install**).
+
+- **Switch on**: every space gets it, including ones you make later, except a space that turned it off for itself.
+- **Switch off**: no space gets it, until one turns it on for itself.
+
+The first time you turn on a server that runs on your Mac, its options open and ask whether it may run there, with
+what it runs.
+
+Click a row to open its options: what it runs or reaches, **Test connection**, **Ask before calls**, its keys, its
+tools, and **Spaces**, every space with its own switch. Those switches are the same as each space's own, below, so a
+space can have a server the row's switch has off, or skip one it has on.
+
+Each space then decides for itself in the **MCP servers** tab of its sidebar. It lists every server that's on in
+Settings, in the same order, one row each: the server's name, a short line under it, and a switch that turns it on or
+off for the whole space. The line says how many tools it has and where it's on: **every space** (its default) or
+**this space only** (this space turned it on). It says **Off** when it's off here, and what went wrong (such as
+**Needs sign-in**) when it can't run, with **Fix in Settings** in place of the switch. Right after you flip a switch,
+the line reads **From your next message** until you send one. Only the switch turns a server on or off.
+
+Click a server's row to unfold its tools in place, with **Open in Settings** under them. With 7 or more servers, a
+**Search servers** box sits at the top: it filters the rows by name as you type, Down arrow moves into them, and Enter
+unfolds the first match. With no servers at all, the tab says so, with **Add servers in Settings**.
+
+You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns
+one on or off for the space. Turning one on shows a permission card first, since it adds tools and may use keys;
+turning one off doesn't ask. Changes count from the next message.
+
+A subagent gets the servers its space has. Its MCP servers tab switches them off for that subagent alone (each line
+says **on in this space**), and it can't change the space's servers.
 
 ### Import from apps you already use
 

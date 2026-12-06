@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ActivityEvent, ActivityInput, Extension, SentTurn } from '@kothar/extension-api'
+import type { ActivityEvent, ActivityInput, Extension, ExtensionContext, ExtensionView, SentTurn } from '@kothar/extension-api'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
@@ -192,6 +192,14 @@ async function kotharWith(servers: ServerConfig[], secrets: Record<string, Recor
     },
   }
   const mcp = createMcpExtension({ shell: '' })
+  // Its own context, as the core starts it, for drawing its Settings page.
+  let started: ExtensionContext | undefined
+  const start = mcp.onStart
+  mcp.onStart = (context) => {
+    started = context
+    return start?.call(mcp, context)
+  }
+  const settingsPage = () => mcp.settingsView!.render(started!) as ExtensionView
   const activity: ActivityEvent[] = []
   const sent: SentTurn[] = []
   const watcher: Extension = {
@@ -242,7 +250,7 @@ async function kotharWith(servers: ServerConfig[], secrets: Record<string, Recor
   }
   const names = async () => ((await rpc('tools/list')).tools as { name: string }[]).map((t) => t.name).filter((n) => n.includes('__')).sort()
   const card = (name: string) => chat().entries.findLast((e) => e.type === 'permission.requested' && e.name === name)
-  return { kothar, mcp, store: store!, chatId, chat, handle, rpc, turn, names, card, activity, sent, sessions }
+  return { kothar, mcp, store: store!, chatId, chat, handle, rpc, turn, names, card, activity, sent, sessions, settingsPage }
 }
 
 describe('relayed through Kothar’s MCP server', () => {
@@ -386,17 +394,238 @@ describe('remote servers', () => {
 })
 
 describe('the MCP tab', () => {
-  it('says on a second line what failed, with Fix in Settings in place of the switch', async () => {
+  type Row = { key: string; label: string; excerpt: { text: string }; dot: string; selected?: boolean; link?: { text: string; url: string }; button?: { label: string; pressed: boolean; switch: boolean; action: { name: string; value: string } } }
+  type View = { type: string; items?: Row[]; children?: View[]; text?: string; url?: string }
+  const draw = (t: Awaited<ReturnType<typeof kotharWith>>, chat: unknown = t.chat()) => t.mcp.panels![0]!.render(chat as never, {} as never) as View
+  // The tab's server rows, as a space's lead chat (or a subagent's, given) draws them: every list labelled for them.
+  const rows = (t: Awaited<ReturnType<typeof kotharWith>>, chat?: unknown) =>
+    draw(t, chat).children!.filter((c) => c.type === 'list').flatMap((c) => c.items!)
+  const act = async (t: Awaited<ReturnType<typeof kotharWith>>, name: string, value: string) => {
+    const before = JSON.stringify(draw(t))
+    t.handle({ type: 'extension.panel.action', chatId: t.chatId, extension: 'mcp', panel: 'servers', action: { name, value } })
+    await until(() => JSON.stringify(draw(t)) !== before)
+  }
+
+  it('says under the name what failed, with Fix in Settings in place of the switch', async () => {
     const broken = fakeServer({ id: 'broken', name: 'Broken', args: ['-e', 'console.error("missing API key"); process.exit(1)'] })
     const t = await kotharWith([fakeServer(), broken])
     await t.mcp.state().clients!.test(fakeServer())
     await expect(t.mcp.state().clients!.test(broken)).rejects.toThrow()
-    const view = t.mcp.panels![0]!.render(t.chat() as never, {} as never) as { children: { type: string; items?: Record<string, unknown>[] }[] }
-    const items = view.children.find((c) => c.type === 'list')!.items!
+    const items = rows(t)
     const failing = items.find((i) => i.key === 'broken')!
-    expect(failing).toMatchObject({ dot: 'error', description: expect.stringMatching(/^Failed: .*missing API key/), link: { text: 'Fix in Settings', url: 'kothar:settings/extension:mcp' } })
+    expect(failing).toMatchObject({ dot: 'error', excerpt: { text: expect.stringMatching(/^Failed: .*missing API key/) }, link: { text: 'Fix in Settings', url: 'kothar:settings/extension:mcp' } })
     expect(failing).not.toHaveProperty('button')
-    expect(items.find((i) => i.key === 'fake')).toMatchObject({ button: { label: 'Turn off here' } })
-    expect(items.find((i) => i.key === 'fake')).not.toHaveProperty('description')
+    expect(items.find((i) => i.key === 'fake')).toMatchObject({ dot: 'success', excerpt: { text: expect.stringMatching(/^\d+ tools · every space$/) }, button: { switch: true, pressed: true } })
+  })
+
+  it('draws each server as a row with a switch, says where it is on, and drops the old note', async () => {
+    const t = await kotharWith([fakeServer(), fakeServer({ id: 'other', name: 'Other', spaces: ['not-this-space'] }), fakeServer({ id: 'idle', name: 'Idle', enabled: false })])
+    const view = draw(t)
+    expect(JSON.stringify(view)).not.toMatch(/Counts from your next message|Turn on here|Turn off here/)
+    expect(view.children!.at(-1)).toMatchObject({ type: 'link', text: 'Add servers in Settings' })
+    const items = rows(t)
+    expect(items.map((i) => i.key)).toEqual(['fake', 'other'])
+    expect(items[0]).toMatchObject({ label: 'Fake', excerpt: { text: 'Starts when first used · every space' }, action: { name: 'open', value: 'fake' }, button: { label: 'Fake', pressed: true, action: { name: 'off' } } })
+    expect(items[1]).toMatchObject({ dot: 'faint', excerpt: { text: 'Off' }, button: { pressed: false, action: { name: 'on' } } })
+  })
+
+  it('lists every server on in Settings in a space, switches it for the space, and says so until the next message', async () => {
+    const t = await kotharWith([
+      fakeServer(),
+      fakeServer({ id: 'other', name: 'Other', spaces: ['not-this-space'] }),
+      fakeServer({ id: 'idle', name: 'Idle', enabled: false }),
+    ])
+    // Turning on an off-by-default server adds the space to its list, which Kothar 0.4.1 reads the same way.
+    await act(t, 'on', 'other')
+    expect(t.store.server('other')!.spaces).toEqual(['not-this-space', t.chatId])
+    expect(rows(t)[1]!.excerpt.text).toBe('From your next message')
+    // Turning off an on-by-default server goes in the space's off file.
+    await act(t, 'off', 'fake')
+    expect(t.store.server('fake')!.spaces).toBe('all')
+    // Switched back before a message: nothing changed, so it says what it is again.
+    await act(t, 'on', 'fake')
+    expect(rows(t)[0]!.excerpt.text).toMatch(/every space$/)
+    await act(t, 'off', 'fake')
+    await t.turn()
+    expect((await t.names()).some((n) => n.startsWith('fake__'))).toBe(false)
+    // The message sent, each row says what it gives again.
+    expect(rows(t).map((i) => i.excerpt.text)).toEqual(['Off', expect.stringMatching(/this space only$/)])
+    // And back: off by default comes out of the list, on by default out of the off file.
+    await act(t, 'off', 'other')
+    await act(t, 'on', 'fake')
+    expect(t.store.server('other')!.spaces).toEqual(['not-this-space'])
+    expect(rows(t).map((i) => i.button!.pressed)).toEqual([true, false])
+  })
+
+  it('gives a subagent the servers on in its space, each with a switch for it alone', async () => {
+    const t = await kotharWith([fakeServer(), fakeServer({ id: 'other', name: 'Other', spaces: [] })])
+    const sub = { id: 'sub-1', parentId: t.chatId, name: 'Sub', worker: true }
+    expect(rows(t, sub).map((i) => i.key)).toEqual(['fake'])
+    expect(rows(t, sub)[0]!.excerpt.text).toMatch(/on in this space$/)
+    await act(t, 'on', 'other')
+    expect(rows(t, sub).map((i) => i.key)).toEqual(['fake', 'other'])
+    // The lead switching one off takes it from its subagents too.
+    await act(t, 'off', 'fake')
+    expect(rows(t, sub).map((i) => i.key)).toEqual(['other'])
+  })
+
+  it('shows where to add servers when there are none', async () => {
+    const t = await kotharWith([])
+    expect(t.mcp.panels![0]!.shown!(t.chat() as never, {} as never)).toBe(true)
+    expect(draw(t).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers in Settings', url: 'kothar:settings/extension:mcp' }])
+  })
+})
+
+describe('Settings: one switch, On in every space, and a switch for each space in its options', () => {
+  // A switch in Settings, as the window sends it: the row's (every) or a space's in the server's options (space).
+  const flip = async (t: Awaited<ReturnType<typeof kotharWith>>, name: 'every' | 'space', value: { server: string; on: boolean; space?: string }) => {
+    t.handle({ type: 'extension.settingsView.action', extensionId: 'mcp', action: { name, value } })
+    await until(() =>
+      name === 'space'
+        ? on(t, value.space!, value.server) === value.on
+        : value.on
+          ? t.store.server(value.server)!.spaces === 'all'
+          : (t.store.server(value.server)!.spaces as string[]).length === 0,
+    )
+  }
+  const space = async (t: Awaited<ReturnType<typeof kotharWith>>, name: string) => {
+    t.handle({ type: 'chat.create', name })
+    await until(() => t.kothar.core.chats().some((c) => c.name === name))
+    return t.kothar.core.chats().findLast((c) => c.name === name)!.id
+  }
+  // Whether the server is on in a chat, as its MCP tab shows it.
+  const on = (t: Awaited<ReturnType<typeof kotharWith>>, chat: string | object, id = 'fake') => {
+    const summary = typeof chat === 'string' ? t.kothar.core.chats().find((c) => c.id === chat)! : chat
+    const view = t.mcp.panels![0]!.render(summary as never, {} as never) as { children: { type: string; items?: { key: string; button?: { pressed: boolean } }[] }[] }
+    const row = view.children.filter((c) => c.type === 'list').flatMap((c) => c.items!).find((i) => i.key === id)
+    return !!row?.button?.pressed
+  }
+  // Settings' page, and the row of a server in it.
+  const page = (t: Awaited<ReturnType<typeof kotharWith>>) => t.settingsPage()
+  const lists = (view: ExtensionView): { label?: string; items: { key: string; label: string; description?: string; badges?: unknown; detail?: string; button?: { switch?: boolean; pressed?: boolean } }[] }[] => {
+    const out: never[] = []
+    const walk = (v: ExtensionView) => {
+      if (v.type === 'list') out.push(v as never)
+      for (const child of 'children' in v && Array.isArray(v.children) ? (v.children as ExtensionView[]) : []) walk(child)
+    }
+    walk(view)
+    return out
+  }
+
+  it('draws each server as one row: its name, where it is on under it, and one switch; no badges or right-hand detail', async () => {
+    const t = await kotharWith([fakeServer(), fakeServer({ id: 'other', name: 'Other', spaces: [] })], { fake: { FAKE_TOKEN: 'tok-1' }, other: { FAKE_TOKEN: 'tok-2' } })
+    const turnedOff = await space(t, 'Turned off')
+    t.mcp.setChatOff(turnedOff, ['fake'])
+    const rows = lists(page(t))[0]!.items
+    expect(rows.map((r) => [r.label, r.description, r.button?.switch, r.button?.pressed])).toEqual([
+      ['Fake', 'On in every space but Turned off', true, true],
+      ['Other', 'Off', true, false],
+    ])
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('badges')
+      expect(row).not.toHaveProperty('detail')
+    }
+    expect(JSON.stringify(page(t))).not.toMatch(/Starts when needed|community|Unknown/)
+  })
+
+  it('off takes it from every space; on gives it to every space but those that turned it off for themselves', async () => {
+    const t = await kotharWith([fakeServer()], { fake: { FAKE_TOKEN: 'tok-1' } })
+    const using = await space(t, 'Using')
+    const turnedOff = await space(t, 'Turned off')
+    t.mcp.setChatOff(turnedOff, ['fake'])
+    expect([on(t, t.chatId), on(t, using), on(t, turnedOff)]).toEqual([true, true, false])
+    await flip(t, 'every', { server: 'fake', on: false })
+    expect(t.store.server('fake')).toMatchObject({ enabled: true, spaces: [] })
+    expect([on(t, t.chatId), on(t, using), on(t, turnedOff)]).toEqual([false, false, false])
+    // A space can still turn it on for itself, in the server's options.
+    await flip(t, 'space', { server: 'fake', space: using, on: true })
+    expect([on(t, t.chatId), on(t, using), on(t, turnedOff)]).toEqual([false, true, false])
+    expect(lists(page(t))[0]!.items[0]!.description).toBe('On in Using')
+    // A space made now doesn't get it.
+    const later = await space(t, 'Later')
+    expect(on(t, later)).toBe(false)
+    // On in every space again: every space, the one that turned it off for itself aside.
+    await flip(t, 'every', { server: 'fake', on: true })
+    expect(t.store.server('fake')!.spaces).toBe('all')
+    expect([on(t, t.chatId), on(t, using), on(t, turnedOff), on(t, later)]).toEqual([true, true, false, true])
+    // Subagents follow their space, as before.
+    expect(on(t, { id: 'sub-1', parentId: using, name: 'Sub', worker: true })).toBe(true)
+    expect(on(t, { id: 'sub-2', parentId: turnedOff, name: 'Sub', worker: true })).toBe(false)
+  })
+
+  it('lists each space in the server’s options with its own switch, the same one as the space’s MCP tab', async () => {
+    const t = await kotharWith([fakeServer()])
+    const using = await space(t, 'Using')
+    await flip(t, 'space', { server: 'fake', space: using, on: false })
+    expect(on(t, using)).toBe(false)
+    expect(t.store.server('fake')!.spaces).toBe('all')
+    t.handle({ type: 'extension.settingsView.action', extensionId: 'mcp', action: { name: 'open', value: 'fake' } })
+    await until(() => lists(page(t)).some((l) => l.label === 'Spaces'))
+    const spaces = lists(page(t)).find((l) => l.label === 'Spaces')!.items
+    expect(spaces.find((i) => i.label === 'Using')!.button).toMatchObject({ switch: true, pressed: false })
+    await flip(t, 'space', { server: 'fake', space: using, on: true })
+    expect(on(t, using)).toBe(true)
+  })
+
+  it('keeps what every space has from servers saved before the switch: nothing is rewritten', async () => {
+    const t = await kotharWith([fakeServer({ id: 'listed', name: 'Listed', spaces: [] }), fakeServer({ id: 'idle', name: 'Idle', enabled: false })], { listed: { FAKE_TOKEN: 'tok-1' }, idle: { FAKE_TOKEN: 'tok-2' } })
+    const using = await space(t, 'Using')
+    t.store.put({ ...t.store.server('listed')!, spaces: [using] })
+    const before = JSON.stringify(t.store.servers())
+    expect(lists(page(t))[0]!.items.map((r) => [r.label, r.description, r.button?.pressed])).toEqual([
+      ['Listed', 'On in Using', false],
+      ['Idle', 'Off', false],
+    ])
+    expect([on(t, using, 'listed'), on(t, t.chatId, 'listed'), on(t, using, 'idle')]).toEqual([true, false, false])
+    expect(JSON.stringify(t.store.servers())).toBe(before)
+  })
+})
+
+describe('the mcp_servers tool', () => {
+  const text = (result: { content?: { text?: string }[]; rpcError?: unknown }) => JSON.stringify(result.content?.map((c) => c.text) ?? result.rpcError)
+
+  it('lists each server and whether it is on here, turns one on after the user allows it, and one off without asking', async () => {
+    const t = await kotharWith([
+      fakeServer(),
+      fakeServer({ id: 'other', name: 'Other', spaces: [] }),
+      fakeServer({ id: 'idle', name: 'Idle', enabled: false }),
+    ])
+    await t.mcp.state().clients!.test(fakeServer())
+    await t.turn()
+    const listed = text(await t.rpc('tools/call', { name: 'mcp_servers', arguments: { action: 'list' } }))
+    expect(listed).toContain('fake (Fake): on in this space (on in every space by default), 5 tools')
+    expect(listed).toContain('other (Other): off in this space (off unless a space turns it on), 0 tools')
+    expect(listed).toContain('idle (Idle): off in Settings (only the user can turn it on there)')
+    // On asks first; denied, nothing changes.
+    let call = t.rpc('tools/call', { name: 'mcp_servers', arguments: { action: 'set', server: 'other', on: true } })
+    await until(() => t.card('Turn on MCP server other') !== undefined)
+    let card = t.card('Turn on MCP server other')!
+    if (card.type !== 'permission.requested') throw new Error('no card')
+    t.handle({ type: 'permission.respond', chatId: t.chatId, requestId: card.requestId, allow: false })
+    expect(text(await call)).toContain("didn't allow")
+    expect(t.store.server('other')!.spaces).toEqual([])
+    // Allowed, the space is added to its list.
+    call = t.rpc('tools/call', { name: 'mcp_servers', arguments: { action: 'set', server: 'other', on: true } })
+    await until(() => t.chat().entries.filter((e) => e.type === 'permission.requested' && e.name === 'Turn on MCP server other').length === 2)
+    card = t.card('Turn on MCP server other')!
+    if (card.type !== 'permission.requested') throw new Error('no card')
+    t.handle({ type: 'permission.respond', chatId: t.chatId, requestId: card.requestId, allow: true })
+    expect(text(await call)).toContain('Other is on in this space from the next message')
+    expect(t.store.server('other')!.spaces).toEqual([t.chatId])
+    // Off needs no card.
+    expect(text(await t.rpc('tools/call', { name: 'mcp_servers', arguments: { action: 'set', server: 'fake', on: false } }))).toContain('Fake is off')
+    expect((await t.names()).some((n) => n.startsWith('fake__'))).toBe(false)
+    // A server off in Settings stays the user's to turn on.
+    expect(text(await t.rpc('tools/call', { name: 'mcp_servers', arguments: { action: 'set', server: 'idle', on: true } }))).toContain('off in Settings')
+  })
+
+  it('refuses a subagent', async () => {
+    const t = await kotharWith([fakeServer()])
+    const tool = t.mcp.tools!.find((x) => x.name === 'mcp_servers')!
+    const sub = { id: 'sub-1', parentId: t.chatId, name: 'Sub', worker: true }
+    await expect(tool.run({ action: 'set', server: 'fake', on: false }, { caller: sub as never, values: {}, host: {} as never })).rejects.toThrow(
+      "A subagent can't change its space's MCP servers",
+    )
+    expect(await tool.run({ action: 'list' }, { caller: sub as never, values: {}, host: {} as never })).toContain('fake (Fake): on in this space')
   })
 })

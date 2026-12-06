@@ -19,7 +19,7 @@ type SshHostsProps = {
   // In a chat: the hosts it also trusts from above (its space, Settings), each with where it's set. They're listed
   // read only, since a chat's list adds to them and can't take one away; they're changed where they're set.
   inherited?: { entry: SshHost; from: string }[]
-  // Shown under the label where there's no How this works to hold it (Settings).
+  // Shown under the label in Settings, where the editor stands alone.
   about?: string
 }
 

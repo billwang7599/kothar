@@ -82,25 +82,29 @@ it('shows an Add error under its form, and says beside Add that a new server sta
   expect(shown.match(/It stays off until you turn it on\./g)?.length).toBe(2)
 })
 
-it('has two pickers on each server, Ask before calls and Spaces, and keeps only Remove in ⋯', async () => {
+it('has one picker on each server, Ask before calls, then its spaces each with a switch, and keeps only Remove in ⋯', async () => {
   const p = page()
   p.store.put(server())
   await p.act('open', 'broken')
   const card = flat(p.view()).find((v) => v.view.type === 'card' && v.view.title === 'Broken')!.view
-  const pickers = flat(card).filter((v) => v.view.type === 'segmented').map((v) => v.view as { label: string; action: string; value: string })
-  expect(pickers.map((s) => [s.label, s.value])).toEqual([
-    ['Ask before Broken\'s calls', 'ask'],
-    ['Spaces that get Broken', 'all'],
-  ])
+  const pickers = flat(card).filter((v) => v.view.type === 'segmented').map((v) => v.view as { label: string; value: string })
+  expect(pickers.map((s) => [s.label, s.value])).toEqual([['Ask before Broken\'s calls', 'ask']])
+  const spaces = flat(card).find((v) => v.view.type === 'list' && (v.view as { label?: string }).label === 'Spaces')!.view as { items: { label: string; button: { switch?: boolean } }[] }
+  expect(spaces.items.map((i) => [i.label, i.button.switch])).toEqual([['Game', true], ['Site', true]])
+  // No Turn on or off in the card: the row's switch does that. No publisher or status chips either.
+  const shown = JSON.stringify(card)
+  for (const gone of ['"label":"Turn on"', '"label":"Turn off"', '"type":"badge"', 'Starts when needed']) expect(shown).not.toContain(gone)
   const menu = flat(card).find((v) => v.view.type === 'menu')!.view as { items: { label?: string }[] }
   expect(menu.items.map((i) => i.label)).toEqual(['Remove'])
   await p.act('approval:broken', 'reads')
   expect(p.store.server('broken')!.approval).toBe('reads')
-  await p.act('spaces:broken', 'some')
-  expect(p.store.server('broken')!.spaces).toEqual(['s1', 's2'])
-  await p.act('scope', { id: 'broken', space: 's2' })
-  expect(p.store.server('broken')!.spaces).toEqual(['s1'])
-  expect(JSON.stringify(p.view())).toContain('"label":"Site","dot":"faint","detail":"Doesn’t"')
-  await p.act('spaces:broken', 'all')
-  expect(p.store.server('broken')!.spaces).toBe('all')
+})
+
+it('says "Needs keys" under a server whose keys aren’t saved yet, and stops once they are', async () => {
+  const p = page()
+  p.store.put(server({ id: 'keyed', name: 'Keyed', enabled: false, secretEnv: ['KEYED_TOKEN'], auth: 'token' }))
+  const row = () => flat(p.view()).filter((v) => v.view.type === 'list').flatMap((v) => (v.view as { items: { key: string; description?: string; dot?: string }[] }).items).find((i) => i.key === 'keyed')!
+  expect(row()).toMatchObject({ description: 'Needs keys', dot: 'warning' })
+  await p.act('secrets:keyed', { KEYED_TOKEN: 'tok-1234567' })
+  expect(row()).toMatchObject({ description: 'Off', dot: 'faint' })
 })
