@@ -122,7 +122,7 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
   const file = join(dir, 'chat.json')
   const raw = readJson(file)
   // context: the per-chat on/off switches of the Context tab, gone with it; everything is on, and chat.json is written
-  // again without them (docs/decisions.md).
+  // again without them.
   const { context, title, parentId, extension, ...saved } = raw
   const info: ChatInfo = {
     ...fallback,
