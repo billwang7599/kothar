@@ -49,7 +49,7 @@ export class AgentsChanged extends Error {
 }
 
 export function openContext(deps: ContextDeps) {
-  const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
+  const { garage, home, settings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
   const globalAgentsFile = join(garage, 'AGENTS.md')
   // Every item is on: there are no per-chat switches any more.
   const enabled = true

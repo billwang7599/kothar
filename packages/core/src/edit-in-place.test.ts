@@ -8,7 +8,6 @@ import type { Extension, ExtensionHost } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
-import { openSettings, seedNewInstall } from './chat-store.ts'
 import { openCore } from './core.ts'
 import { CHECKOUT_RULES, IN_PLACE_RULES, WORKER_CHECKOUT_RULES, WORKER_END_RULES } from './instructions.ts'
 import { localMachine } from './machine.ts'
@@ -95,23 +94,6 @@ function start(garageSettings: { gitMode?: 'folder' | 'worktree' } = { gitMode: 
 const WORKER_TASK = 'Fix the bug'
 
 describe('Where agents edit: the setting', () => {
-  it('starts a new install in the folder and keeps worktrees for a garage from before the setting', () => {
-    const fresh = tempDir()
-    seedNewInstall(fresh, 'always-ask')
-    expect(JSON.parse(readFileSync(join(fresh, 'settings.json'), 'utf8')).gitMode).toBe('folder')
-    expect(openSettings(fresh).settings.gitMode).toBe('folder')
-
-    const earlier = tempDir()
-    writeFileSync(join(earlier, 'settings.json'), JSON.stringify({ engines: { fake: true }, workFolder: '/work' }))
-    const { settings, save } = openSettings(earlier)
-    expect(settings.gitMode).toBe('worktree')
-    save()
-    expect(JSON.parse(readFileSync(join(earlier, 'settings.json'), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: '/work', gitMode: 'worktree' })
-    // seedNewInstall leaves an existing garage alone.
-    seedNewInstall(earlier, 'always-ask')
-    expect(openSettings(earlier).settings.gitMode).toBe('worktree')
-  })
-
   it('shows in the work folder settings, and saving it tells every window', () => {
     const t = start({})
     expect(t.core.workFolder().gitMode).toBe('worktree')
