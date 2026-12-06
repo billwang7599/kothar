@@ -244,6 +244,9 @@ const canRun = (engine: EngineInfo | undefined, model?: string) =>
 export { snapLevel }
 const fallbackLevel = defaultLevel
 
+const summaryModelOf = (engine?: EngineInfo) =>
+  SUMMARY_MODELS.map((id) => engine?.models?.find((m) => m.id === id || m.id.endsWith(`/${id}`))?.id).find(Boolean)
+
 const isRow = (row: unknown): row is ModelRow => {
   if (typeof row !== 'object' || row === null) return false
   const { engine, model, thinking } = row as Record<string, unknown>

@@ -43,6 +43,7 @@ import {
   workerRequests,
 } from './state.ts'
 import { localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
+import { ANCHORS, settingAnchor } from './settings/search.ts'
 import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'

@@ -77,6 +77,28 @@ export function usePermissionMenuAsks() {
 }
 
 /**
+ * A permission row to bring into view in General (its switch's name, or 'first' for the first row), set by the Context
+ * summary's Change…, and cleared by the row once it has focused itself.
+ */
+let permissionShown: string | null = null
+const permissionListeners = new Set<() => void>()
+
+export function showPermission(name: string | null) {
+  permissionShown = name
+  for (const listener of permissionListeners) listener()
+}
+
+export function usePermissionShown() {
+  return useSyncExternalStore(
+    (listener) => {
+      permissionListeners.add(listener)
+      return () => permissionListeners.delete(listener)
+    },
+    () => permissionShown,
+  )
+}
+
+/**
  * The extension popup that's open (ExtensionPanel.placement 'popup'), by extensionTabId, or null. Shared so a shortcut,
  * a sidebar launcher or a note in the chat can open one. Not kept across reloads.
  */

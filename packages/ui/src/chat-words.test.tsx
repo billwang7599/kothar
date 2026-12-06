@@ -174,9 +174,8 @@ test('each tab folds its notes under a chevron, and the General tab names its fo
   showPanel([docs], 'general')
   const folds = [...host.querySelectorAll('details')].filter((d) => d.querySelector(':scope > summary'))
   const titles = folds.map((d) => d.querySelector(':scope > summary')!.textContent)
-  expect(titles).not.toContain('How setups work')
-  expect(titles).not.toContain('About permissions')
-  expect(titles).not.toContain('Advanced')
+  expect(titles).toContain('How setups work')
+  expect(titles).toContain('About permissions')
   for (const fold of folds) {
     const summary = fold.querySelector(':scope > summary')!
     expect(summary.className).toContain('list-none')

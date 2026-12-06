@@ -26,6 +26,7 @@ import {
   type NewChat,
   type QueuedMessage,
   type Setup,
+  type Upload,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'

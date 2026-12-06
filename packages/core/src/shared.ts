@@ -560,6 +560,9 @@ export type WorkFolder = PermissionSwitches & {
   editors?: { id: string; name: string }[]
   // The largest attachment in bytes, 0 for no limit; absent, DEFAULT_ATTACHMENT_LIMIT (attachmentLimitOf).
   attachmentLimit?: number
+  // The user's own permission profiles (Settings → Permissions → Profiles), and the one a new space starts on.
+  profiles?: PermissionProfile[]
+  defaultProfile?: string
 }
 
 // Layers nearest first: a chat, the chats above it, then the work folder's defaults.
