@@ -198,3 +198,27 @@ test("a card's long title wraps instead of being cut short, and its badges wrap 
   expect(shown.className).not.toContain('truncate')
   expect(shown.parentElement!.parentElement!.className).toContain('flex-wrap')
 })
+
+// Draws the view, keeping every action it sends.
+const showActing = (view: ExtensionView) => {
+  const sent: { name: string; value?: unknown }[] = []
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <ExtensionViewer view={view} act={(a) => void sent.push(a)} />
+      </Tooltip.Provider>,
+    ),
+  )
+  return sent
+}
+
+test('a stack with maxHeight scrolls inside past it, with the up-and-down edge fade; without, it grows', () => {
+  showActing({ type: 'stack', children: [{ type: 'stack', maxHeight: 240, children: [{ type: 'text', text: 'One' }, { type: 'text', text: 'Two' }] }] })
+  const capped = host.querySelector('[data-max-height]') as HTMLElement
+  expect(capped.style.maxHeight).toBe('240px')
+  expect(capped.className).toContain('overflow-y-auto')
+  expect(capped.className).toContain('edge-fade-y')
+  expect(capped.textContent).toBe('OneTwo')
+  showActing({ type: 'stack', children: [{ type: 'text', text: 'One' }] })
+  expect(host.querySelector('[data-max-height]')).toBeNull()
+})

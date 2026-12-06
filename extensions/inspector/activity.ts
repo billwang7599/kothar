@@ -86,9 +86,19 @@ export const KIND_LABELS: Record<ActivityKind, string> = {
   tool: 'Tool call',
   retry: 'Carried on',
   account: 'Account',
-  browser: 'Browser',
   other: 'Other',
 }
+
+// An event as the Activity shows it: one stored before labels, with the old kind 'browser', reads as the Browser
+// extension's 'other' event it is now.
+export const shownEvent = <E extends { kind: string; label?: string }>(event: E): E =>
+  event.kind === 'browser' ? { ...event, kind: 'other', label: event.label ?? 'Browser' } : event
+// What the Kind filter groups by and calls it: an event's own label, else its kind's.
+export const filterOf = (event: { kind: string; label?: string }) => {
+  const shown = shownEvent(event)
+  return shown.label ? `label:${shown.label}` : shown.kind
+}
+const filterLabel = (filter: string) => (filter.startsWith('label:') ? filter.slice('label:'.length) : (KIND_LABELS[filter as ActivityKind] ?? filter))
 
 const short = (chars: number) => {
   const tokens = Math.ceil(chars / 4)
@@ -98,7 +108,7 @@ const short = (chars: number) => {
 export function eventView(event: StoredEvent, text: (hash: string) => string, where?: string, now = Date.now()): ExtensionView {
   const children: ExtensionView[] = []
   const line = (value: string, tone: 'muted' | 'normal' | 'warning' = 'muted') => children.push({ type: 'text', text: value, small: true, tone })
-  line([KIND_LABELS[event.kind] ?? event.kind, ...(where ? [`in ${where}`] : []), localTime(event.at, { now }).full].join(' · '))
+  line([filterLabel(filterOf(event)), ...(where ? [`in ${where}`] : []), localTime(event.at, { now }).full].join(' · '))
   if (event.rule) line(`Decided by: ${event.rule}`, 'normal')
   if (event.model) line(`Model: ${event.model}`)
   if (event.detail) children.push({ type: 'code', text: event.detail, maxLines: 8 })
@@ -146,12 +156,12 @@ export const SCOPES: { scope: Scope; label: string; hint: string }[] = [
 export function activityView(
   events: { event: StoredEvent; text: (hash: string) => string; where?: string }[],
   scope: Scope,
-  kind: ActivityKind | 'all',
+  kind: string,
   now = Date.now(),
 ): ExtensionView {
-  const filtered = events.filter(({ event }) => kind === 'all' || event.kind === kind)
+  const filtered = events.filter(({ event }) => kind === 'all' || filterOf(event) === kind)
   const shown = filtered.slice(-SHOWN_EVENTS).reverse()
-  const kinds = [...new Set(events.map(({ event }) => event.kind))]
+  const kinds = [...new Set(events.map(({ event }) => filterOf(event)))]
   return {
     type: 'stack',
     gap: 'normal',
@@ -171,7 +181,7 @@ export function activityView(
               label: 'Kind of activity',
               value: kind,
               action: 'kind',
-              options: [{ value: 'all', label: 'All' }, ...kinds.map((k) => ({ value: k, label: KIND_LABELS[k] ?? k }))],
+              options: [{ value: 'all', label: 'All' }, ...kinds.map((k) => ({ value: k, label: filterLabel(k) }))],
             },
           ]
         : []),

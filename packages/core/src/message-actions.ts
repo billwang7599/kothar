@@ -1,10 +1,10 @@
 // Extensions' buttons on transcript messages (Extension.messageActions): which log entries are messages, and what the
 // UI gets of an extension's buttons for a chat, with the messages each marks.
-import type { ExtensionMessage, ExtensionMessageAction, ExtensionMessageDetail } from '@kothar/extension-api'
+import type { Extension, ExtensionMessage, ExtensionMessageAction, ExtensionMessageDetail } from '@kothar/extension-api'
+import { iconRef } from './icons.ts'
 import type { ChatEntry, MessageActionInfo, MessageDetailInfo } from './shared.ts'
 
 const KINDS: readonly ExtensionMessage['kind'][] = ['user', 'work', 'talk']
-const ICONS: readonly ExtensionMessageAction['icon'][] = ['pin', 'bookmark', 'star', 'eye']
 // More marks than this in one chat are left off, so a runaway list can't swamp the UI.
 export const MAX_MARKS = 1000
 
@@ -22,18 +22,27 @@ export function messageAt(entries: readonly ChatEntry[], entry: number): Extensi
   return undefined
 }
 
-/** What the UI gets of one message action: its labels, icon and kinds checked, and the entries it marks. */
-export function messageActionInfo(extension: string, action: ExtensionMessageAction, marked: unknown): MessageActionInfo {
-  const { id, label, activeLabel, icon, hint, activeHint, kinds } = action
+/**
+ * What the UI gets of one message action: its labels, icon and kinds checked, and the entries it marks. Its icon is any
+ * of Kothar's or one of the extension's own (given the extension rather than its id).
+ */
+export function messageActionInfo(
+  extension: string | Pick<Extension, 'id' | 'icons'>,
+  action: ExtensionMessageAction,
+  marked: unknown,
+): MessageActionInfo {
+  const owner = typeof extension === 'string' ? { id: extension } : extension
+  const { id, label, activeLabel, hint, activeHint, kinds } = action
   if (typeof id !== 'string' || !id || typeof label !== 'string' || !label) {
     throw new Error('A message action needs an id and a label')
   }
-  if (!ICONS.includes(icon)) throw new Error(`A message action's icon is one of ${ICONS.join(', ')}`)
+  const icon = iconRef(owner, action.icon)
+  if (!icon) throw new Error(`A message action's icon "${action.icon}" is neither Kothar's nor one of the extension's own`)
   const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
   const offered = Array.isArray(kinds) ? KINDS.filter((k) => kinds.includes(k)) : [...KINDS]
   const entries = Array.isArray(marked) ? marked.filter((n): n is number => Number.isInteger(n) && n >= 0) : []
   return {
-    extension,
+    extension: owner.id,
     id,
     label,
     icon,

@@ -217,6 +217,22 @@ export const extensionPages = (extensions: ExtensionInfo[], communityExtensions:
       body: ({ connected, send }: PageProps) => <ExtensionPage extension={extension} connected={connected} send={send} />,
     }))
 
+// Learn more: the extension's docs page (Extension.docs), opened in the browser: a new tab, or the desktop app's default browser.
+export function DocsLink({ extension }: { extension: ExtensionInfo }) {
+  return (
+    <a
+      className="text-accent underline-offset-2 hover:underline"
+      href={extension.docs}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Learn more about ${extension.name}, opens in your browser`}
+      data-testid="extension-docs"
+    >
+      Learn more ↗
+    </a>
+  )
+}
+
 function ExtensionPage({ extension, connected, send }: SetupProps) {
   const { enabled, community, alwaysOn } = extension
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
@@ -237,6 +253,12 @@ function ExtensionPage({ extension, connected, send }: SetupProps) {
                 : alwaysOn
                   ? 'Part of Kothar'
                   : 'Built-in extension'}
+              {extension.docs && (
+                <>
+                  {' · '}
+                  <DocsLink extension={extension} />
+                </>
+              )}
             </span>
             {extension.blocked && <BlockedLine text={extension.blocked} />}
           </>

@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Hint } from './controls.tsx'
 import { useAppearance } from './themes.tsx'
 import { FRAME_ADDONS } from './frame/addons.ts'
 import { FRAME_ERROR_KEY } from './frame/report.ts'
+import { followLook, pageTokens, postTokens, tokensStyle } from './page-style.ts'
 /**
  * An extension's HTML, such as an artifact an agent made, drawn so its scripts can run but reach nothing of Kothar's.
  *
@@ -34,17 +35,22 @@ export const FRAME_LIBRARIES = ['react', 'mermaid', 'tailwind'] as const
 export type FrameLibrary = (typeof FRAME_LIBRARIES)[number]
 
 const libraryUrl = (name: string) => new URL(`/frame/${name}.js`, location.origin).href
+// The page kit (frame/kit.ts): Kothar's fonts, base styles and ready-made pieces, which every themed page loads first.
+const KIT = 'kothar'
 // React's add-ons, allowed with React, since its runtime loads them when a component imports one.
 const addonUrls = (libraries: readonly FrameLibrary[]) => (libraries.includes('react') ? Object.values(FRAME_ADDONS).map(libraryUrl) : [])
 const librariesOf = (names: readonly string[] = []) => FRAME_LIBRARIES.filter((name) => names.includes(name))
 
 /**
  * The frame's policy: inline only, or (web) loads from https: too, still with nothing that connects. libraries: the
- * exact URLs of those Kothar serves are allowed as scripts too, and no other path of Kothar's.
+ * exact URLs of those Kothar serves are allowed as scripts too, and no other path of Kothar's. kit: a themed page's
+ * kit is allowed the same way, by its one exact URL; its fonts are data: URLs, which font-src already allows.
  */
-export function frameCsp(web = false, libraries: readonly FrameLibrary[] = []) {
+export function frameCsp(web = false, libraries: readonly FrameLibrary[] = [], kit = false) {
   const from = web ? ' https:' : ''
-  const own = [...librariesOf(libraries).map(libraryUrl), ...addonUrls(librariesOf(libraries))].map((url) => ` ${url}`).join('')
+  const own = [...(kit ? [libraryUrl(KIT)] : []), ...librariesOf(libraries).map(libraryUrl), ...addonUrls(librariesOf(libraries))]
+    .map((url) => ` ${url}`)
+    .join('')
   return [
     ...BASE_POLICY,
     `script-src 'unsafe-inline'${own}${from}`,
@@ -124,24 +130,48 @@ const LINK_KEY = 'kotharLink'
 // up; javascript: and #fragment links are left to the page.
 const LINK_GUARD = `<script>addEventListener('click',(e)=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;const h=(a.getAttribute('href')||'').trim();if(!h||h[0]==='#'||/^javascript:/i.test(h))return;e.preventDefault();if(!e.isTrusted)return;try{const u=new URL(h,document.baseURI);if(u.protocol==='http:'||u.protocol==='https:')parent.postMessage({${LINK_KEY}:u.href},'*')}catch(x){}},true)</script>`
 
-// policy: a whole policy of the caller's own (appCsp) in place of frameCsp's.
-type FrameOptions = { web?: boolean; errors?: boolean; send?: boolean; theme?: boolean; libraries?: readonly FrameLibrary[]; policy?: string }
+// Tailwind's theme on a themed page: Kothar's tokens as its colours, fonts, sizes, radii and shadows, beside its own
+// palette, so bg-panel, text-muted, border-border, rounded-kothar and shadow-raised draw in the app's look.
+const TAILWIND_THEME = `<style type="text/tailwindcss">@theme inline {
+${['bg', 'panel', 'raised', 'hover', 'border', 'text', 'muted', 'faint', 'accent', 'on-accent', 'green', 'amber', 'red'].map((name) => `--color-${name}: var(--k-${name});`).join(' ')}
+--font-sans: var(--k-font); --font-mono: var(--k-mono);
+--text-xs: var(--k-text-xs); --text-sm: var(--k-text-sm); --text-ui: var(--k-text-ui); --text-body: var(--k-text-body);
+--radius-kothar: var(--k-radius); --radius-kothar-lg: var(--k-radius-lg);
+--shadow-sunken: var(--k-shadow-sunken); --shadow-raised: var(--k-shadow-raised); --shadow-floating: var(--k-shadow-floating); --shadow-overlay: var(--k-shadow-overlay);
+}</style>`
+
+// policy: a whole policy of the caller's own (appCsp) in place of frameCsp's. tokens: a themed page's tokens
+// (pageTokens), the app's current ones by default.
+type FrameOptions = {
+  web?: boolean
+  errors?: boolean
+  send?: boolean
+  theme?: boolean
+  libraries?: readonly FrameLibrary[]
+  policy?: string
+  tokens?: string
+}
 
 /**
  * The page with the policy as its first element: right after any doctype, before its own <html> or <head>. errors: the
- * error reporter runs next, before the page's own scripts. theme: the page says it draws in light and dark, so its
- * default colours follow Kothar's.
+ * error reporter runs next, before the page's own scripts. theme: the page draws as part of Kothar: it says it draws
+ * in light and dark, so its default colours follow Kothar's, and it gets Kothar's look (page-style.ts): the theme's
+ * tokens, then the page kit with its fonts, base styles and pieces, all before the page's own styles, which win. A page
+ * with a policy of its own (an MCP App) only follows the scheme: it styles itself as its spec says.
  */
 export function sandboxedDocument(html: string, options: boolean | FrameOptions = {}) {
-  const { web = false, errors = false, send = false, theme = false, libraries = [], policy } = typeof options === 'boolean' ? { web: options } : options
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(policy ?? frameCsp(web, libraries))}">`
+  const { web = false, errors = false, send = false, theme = false, libraries = [], policy, tokens } = typeof options === 'boolean' ? { web: options } : options
+  const look = theme && policy === undefined
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(policy ?? frameCsp(web, libraries, look))}">`
+  const kit = look ? `<script src="${escapeAttribute(libraryUrl(KIT))}"></script>` : ''
   // After the reporter, so a library that fails to start is reported; before the page, so it can use them.
   const scripts = librariesOf(libraries)
     .map((name) => `<script src="${escapeAttribute(libraryUrl(name))}"></script>`)
     .join('')
-  const scheme = theme ? '<meta name="color-scheme" content="light dark">' : ''
+  const scheme = theme ? `<meta name="color-scheme" content="light dark">${look ? tokensStyle(tokens ?? pageTokens()) : ''}` : ''
+  const tailwind = look && libraries.includes('tailwind') ? TAILWIND_THEME : ''
   const lead = LEAD.exec(html)?.[0] ?? ''
-  return `${lead}${meta}${scheme}${errors ? ERROR_REPORTER : ''}${send ? SEND_BRIDGE : ''}${LINK_GUARD}${scripts}${html.slice(lead.length)}`
+  return `${lead}${meta}${scheme}${errors ? ERROR_REPORTER : ''}${send ? SEND_BRIDGE : ''}${LINK_GUARD}${kit}${tailwind}${scripts}${html.slice(lead.length)}`
 }
 
 /** The error a message from a frame carries, cut to size, or undefined if it isn't one from the reporter. */
@@ -177,15 +207,28 @@ type HtmlFrameProps = {
   onError?: (error: string) => void
   // Called with what the page asked to send (kothar.send), once the user clicks Send under the frame.
   onSend?: (text: string) => void
-  // The page follows Kothar's light or dark scheme: no white sheet behind it, and prefers-color-scheme inside matches.
+  // The page draws as part of Kothar: no white sheet behind it, prefers-color-scheme inside matches, and it gets
+  // Kothar's look (tokens, fonts, base styles and pieces), kept in step as the user changes theme or font.
   theme?: boolean
   // Libraries Kothar serves itself that the page loads first, such as React.
   libraries?: readonly FrameLibrary[]
 }
 
 export function HtmlFrame({ html, label, web, height, onError, onSend, theme, libraries }: HtmlFrameProps) {
-  const csp = frameCsp(web, libraries)
-  const frame = useRef<HTMLIFrameElement>(null)
+  const csp = frameCsp(web, libraries, theme)
+  const frame = useRef<HTMLIFrameElement | null>(null)
+  // A themed page's tokens as it's made: read again only for a new page, so a change of theme never reloads one (the
+  // page gets the new tokens posted instead, followLook).
+  const [made, setMade] = useState(() => ({ html, tokens: theme ? pageTokens() : undefined }))
+  if (made.html !== html || !made.tokens !== !theme) setMade({ html, tokens: theme ? pageTokens() : undefined })
+  // The frame, kept for its messages; a themed one follows the app's look while it's on screen.
+  const frameRef = useCallback(
+    (element: HTMLIFrameElement | null) => {
+      frame.current = element
+      return element && theme ? followLook(element) : undefined
+    },
+    [theme],
+  )
   const dark = useAppearance().dark
   const report = useRef(onError)
   useLayoutEffect(() => {
@@ -198,7 +241,7 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
   // Bumped when the frame loads a second time, so a page that navigated itself away is drawn again.
   const [restored, setRestored] = useState(0)
   const loads = useRef(0)
-  const doc = sandboxedDocument(html, { web, errors, send, theme, ...(libraries && { libraries }) })
+  const doc = sandboxedDocument(html, { web, errors, send, theme, ...(libraries && { libraries }), ...(made.tokens && { tokens: made.tokens }) })
   const asked = request?.doc === doc ? request.text : undefined
   const linked = link?.doc === doc ? link.url : undefined
   useEffect(() => {
@@ -223,11 +266,13 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
     loads.current = 0
   }, [doc, csp, restored])
   const onLoad = () => {
+    // The look may have changed since the page was made.
+    if (theme && frame.current) postTokens(frame.current)
     if (++loads.current > 1) setRestored((n) => n + 1)
   }
   const iframe = (
     <iframe
-      ref={frame}
+      ref={frameRef}
       // A frame's csp attribute is read when it's made, so a new policy needs a new frame; restored: a fresh page.
       key={`${csp}#${restored}`}
       onLoad={onLoad}

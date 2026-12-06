@@ -55,7 +55,7 @@ A `ExtensionPanel` has:
 |---|---|
 | `id` | The panel's id, unique within the extension. |
 | `title` | The tab's name: its tooltip and accessible name, and the heading at the top of the panel while it's open. |
-| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): one of `'sliders'`, `'book'`, `'pulse'`, `'checklist'`, `'diff'`, `'layers'`, `'search'`, `'terminal'`, `'plug'`, `'pin'`, `'note'`, `'globe'`, `'sparkle'`, `'bolt'`, `'folder'`, `'file'`, `'chat'`, `'clock'`, `'star'` or `'gauge'` (Kothar draws them). Without one, or with a name Kothar doesn't know, the tab shows the title's first letter. |
+| `icon` | Optional. The panel's icon in the sidebars' rows of icons (a tab's, or a launcher's): any [icon](#icons), Kothar's or the extension's own. Without one, or with a name that's neither, the tab shows the title's first letter. |
 | `shown(chat, context)` | Optional. Whether this chat gets the tab. Without it, every chat does. |
 | `render(chat, context)` | Returns the panel's view, or a promise of one. If it throws, the panel says **Couldn't show** and its title, with the error folded under **Details** and a **Retry** button. |
 | `onAction(action, chat, context)` | Optional. Called when the user clicks something with an `action` in the panel. If it throws for a form's submit, the error shows in that form ([Forms](#forms)); otherwise it shows as a notice. |
@@ -129,10 +129,11 @@ A view is one of these, nested with `stack`, `row` and `card`:
 
 | `type` | Fields | What it draws |
 |---|---|---|
-| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'loose'` | Children one under another. |
+| `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'relaxed' \| 'loose'`, `maxHeight?`, `header?` | Children one under another, 4, 8, 12 or 20 px apart (`normal` when unset): `relaxed` between groups inside a section, `loose` between sections. With `maxHeight` (px), it's at most that tall: past it the children scroll inside, and the top and bottom edges fade where there's more to see. Use it for a list that can grow long in a narrow panel, such as a section's rules. `header`, on the stack a tab's `render` returns, holds buttons and menus drawn on the tab's title line, right-aligned; a button with an `icon` shows only the icon. Use it for actions about the whole tab, such as Refresh. |
 | `row` | `children`, `justify?: 'start' \| 'between' \| 'end'` | Children side by side. |
 | `card` | `title`, `children`, `badges?`, `open?` | A titled card that folds. `open` says how it starts. |
 | `heading` | `text`, `hint?` | A section heading. |
+| `section` | `title`, `children`, `hint?`, `badges?`, `buttons?`, `open?`, `fold?`, `key?`, `goTo?`, `action?`, `popup?` | A flat part of a narrow panel, with a thin line above it: its title (with `hint` on hover) and `badges`, `buttons` at the end of its title line, then its children. It folds; `open` says how it starts, and a redraw that changes `open` folds or unfolds it, such as for a **Collapse all** button. With `fold`, the user folding or unfolding it sends that action with `value: { key, open }` (`key` defaults to the title), so you can keep `open` in step and know whether any is open. `goTo` scrolls the section's title to the top of the area it scrolls in, once per new value, such as a file picked from a list above a long run of diffs; send the same value again to leave it where the user scrolled. With `action`, the whole section is one button instead, a summary card: clicking anywhere on it (or Enter or Space once it has focus) sends the action, then opens the extension's popup panel `popup` if given, as a list row's `popup` does. It doesn't fold, its title wraps rather than being cut, and a › at the end of the title line says it opens something. Its children are drawn inside the button, so keep them to `text`, `badge` and `elapsed`; their own hints are dropped (put what they'd say in the section's `hint`), and `buttons` is ignored. The Git extension's Changes tab draws a card a checkout this way. |
 | `text` | `text`, `tone?`, `mono?`, `small?`, `hint?`, `copy?`, `reveal?` | A line of text. With `copy`, a button beside it copies the text, such as a path. With `reveal`, a **Show in Finder** button shows the path the text is, by [`host.reveal`](host.md#reveal)'s rule: a path outside Kothar's folders shows an error when clicked. |
 | `badge` | `text`, `tone?`, `hint?` | A small label. |
 | `elapsed` | `since` (epoch ms), `tone?`, `mono?`, `small?`, `hint?` | A live time since that moment, such as an uptime. Kothar ticks it, so you needn't redraw. |
@@ -150,7 +151,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. |
 | `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?` | A Markdown editor with live preview. See below. |
-| `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. See below. |
+| `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?`, `theme?`, `libraries?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. `theme` gives it Kothar's look. See below. |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
@@ -460,6 +461,106 @@ const picker = `<button onclick="kothar.send('Use the blue theme')">Blue</button
 const themes: ExtensionView = { type: 'html', html: picker, label: 'Theme picker', height: 120, send: 'pick' }
 ```
 
+#### Make a custom page look native
+
+Most of the time you don't need a page: Kothar's own views (rows, buttons, switches, tabs, icons) already look right,
+and you only say what goes where. When you do want a page of your own, `theme: true` makes it look like the rest of
+Kothar for free, so you can spend your time on what it does:
+
+- **Kothar's look, live.** The page gets the user's theme as CSS variables: colours (`--k-bg`, `--k-panel`,
+  `--k-raised`, `--k-hover`, `--k-border`, `--k-text`, `--k-muted`, `--k-faint`, `--k-accent`, `--k-on-accent`,
+  `--k-green`, `--k-amber`, `--k-red`), fonts (`--k-font`, `--k-mono`), sizes (`--k-text-xs`, `--k-text-sm`,
+  `--k-text-ui`, `--k-text-body`), radii (`--k-radius-sm`, `--k-radius`, `--k-radius-lg`, `--k-radius-xl`), shadows
+  (`--k-shadow-sunken`, `--k-shadow-raised`, `--k-shadow-floating`, `--k-shadow-overlay`), motion (`--k-ease`,
+  `--k-fast`, `--k-base`), control height (`--k-control`), spacing (`--k-space-1` to `--k-space-6`: 4, 8, 12, 16, 20
+  and 24 px) and weights (`--k-weight-regular`, `-medium`, `-semibold`, `-bold`, `-heavy`, which follow the user's
+  font weight). They change with the
+  user's theme, scheme and font while the page stays open; it isn't reloaded.
+- **Plain HTML already looks native.** Text, headings, links, buttons, fields, checkboxes, tables, code, rules,
+  scrollbars and focus rings are drawn in Kothar's style, in its fonts, which load offline.
+- **Ready-made pieces.** A few classes match Kothar's own components:
+
+| Class | What it draws |
+|---|---|
+| `k-primary`, `k-ghost`, `k-danger` | Button variants (a plain `<button>` is Kothar's default button) |
+| `k-small`, `k-icon-button` | A small button, a square one for an icon alone (give it an `aria-label`) |
+| `k-button` | A link (`<a>`) drawn as a button |
+| `k-switch` | On an `<input type="checkbox" role="switch">`: Kothar's switch |
+| `k-card` | A group of rows or any content, as a Settings group |
+| `k-row`, `k-row-text`, `k-row-title`, `k-row-subtitle` | A row: a title with a muted subtitle, and anything at its end |
+| `k-badge`, with `k-accent`, `k-green`, `k-amber` or `k-red` | A short word beside a name, in mono capitals |
+| `k-empty` | An empty state: an icon, a `<strong>` title and a `<p>` under it |
+| `k-label` | A section label, Kothar's mono kicker |
+| `k-icon` with `data-icon="<name>"` | Any of [Kothar's icons](#icons), in the text's colour |
+
+- **React pages** (`libraries: ['react']`) can import the same pieces: `import { Badge, Button, Card, Empty, Icon,
+  Label, Row, Switch } from 'kothar'`. `Button` takes `variant` (`default`, `primary`, `ghost`, `danger`), `size`
+  (`normal`, `small`, `icon`), `icon` and `label`; `Row` takes `title`, `subtitle` and `icon`, with its children at its
+  end; `Switch` takes `checked`, `onChange(checked)` and `label`; `Badge` takes `tone`; `Empty` takes `icon` and
+  `title`; `Icon` takes `name`, `size` and `label`. Every one passes `className` and other props through.
+- **Tailwind pages** (`libraries: ['tailwind']`) get the tokens as Tailwind's theme, beside its own palette:
+  `bg-panel`, `text-muted`, `border-border`, `bg-accent`, `text-on-accent`, `font-sans`, `font-mono`, `text-ui`,
+  `rounded-kothar`, `shadow-raised` and so on. A plain `<button>` still looks like Kothar's; utilities win over it.
+- **Your CSS always wins.** Kothar's styles sit in a cascade layer of their own and add no specificity, so any rule of
+  yours beats them, however simple. Tune a piece with your own class or `style`, or set a variable (such as
+  `--k-accent`) on `:root` or on one element. What you can't do is restyle Kothar outside your page.
+
+Without `theme`, a page draws on white, like a page in a browser, and gets none of this. Leave it off for a page with a
+design of its own that shouldn't follow the theme, such as a mockup of another app.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const page = `<span class="k-label">Deploys</span>
+<div class="k-card">
+  <div class="k-row">
+    <span class="k-icon" data-icon="globe"></span>
+    <div class="k-row-text">
+      <span class="k-row-title">Production</span>
+      <span class="k-row-subtitle">Deployed 12 minutes ago</span>
+    </div>
+    <span class="k-badge k-green">Live</span>
+  </div>
+  <div class="k-row">
+    <div class="k-row-text">
+      <span class="k-row-title">Deploy on every merge</span>
+      <span class="k-row-subtitle">Runs after the checks pass</span>
+    </div>
+    <input type="checkbox" role="switch" class="k-switch" aria-label="Deploy on every merge" checked>
+  </div>
+</div>
+<p><button class="k-primary" onclick="kothar.send('Deploy main now')">Deploy now</button> <button class="k-ghost">Logs</button></p>
+<style>.k-card { max-width: 480px }</style>`
+
+const deploys: ExtensionView = { type: 'html', html: page, label: 'Deploys', theme: true, send: 'deploy' }
+```
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const component = `<div id="root"></div>
+<script type="text/jsx">
+import { useState } from 'react'
+import { Button, Card, Row, Switch } from 'kothar'
+
+export default function Settings() {
+  const [on, setOn] = useState(true)
+  return (
+    <Card>
+      <Row title="Deploy on every merge" subtitle="Runs after the checks pass">
+        <Switch checked={on} onChange={setOn} label="Deploy on every merge" />
+      </Row>
+      <Row title="Production" icon="globe">
+        <Button size="small" icon="bolt">Redeploy</Button>
+      </Row>
+    </Card>
+  )
+}
+</script>`
+
+const settings: ExtensionView = { type: 'html', html: component, label: 'Deploy settings', theme: true, libraries: ['react'] }
+```
+
 ### Switches and pickers
 
 A `switch` or `picker` shows one of the extension's [settings per space](settings.md#settings-per-space) for the panel's
@@ -518,6 +619,31 @@ const steps: ExtensionView = {
   label: 'Steps',
   items: [{ key: '1', label: 'Move the settings page into its own file, and keep its tests passing', wrap: true }],
 }
+```
+
+## A header button
+
+`placement: 'header'` puts a panel behind one icon-only button in the chat's header, beside the Inbox. A click opens
+the panel in a small popover under the button (about 380 px wide), and Esc or a click outside closes it. Use it for a
+short list about the open chat that the user reaches for now and then, such as the built-in Bookmarks.
+
+- Give it an `icon`: the button is only the icon, and its `title` is its name for screen readers and on hover.
+- It has no tab, launcher or keys of its own (`shortcut` and `launcher` are ignored), and no command in ⌘K.
+- It asks for the view each time it opens, and redraws on `host.refresh` while open, as a tab does.
+- A row that jumps to a message (its action calls [`host.openChat(chatId, { entry })`](host.md), or a `message` view
+  is clicked) closes the popover, so the message shows.
+- [`host.showPanel`](host.md) and `host.closePanel` leave it alone: only the user opens it.
+
+```ts
+panels: [
+  {
+    id: 'list',
+    title: 'Bookmarks',
+    icon: 'bookmark',
+    placement: 'header',
+    render: () => ({ type: 'list', label: 'Bookmarks', items: [] }),
+  },
+],
 ```
 
 ## Opening file links
@@ -743,7 +869,7 @@ const pinMessages: Extension = {
 |---|---|
 | `id` | Unique within the extension. |
 | `label`, `activeLabel?` | The button's name, and its name on a marked message (defaults to `label`). |
-| `icon` | `pin`, `bookmark`, `star` or `eye`. |
+| `icon` | Any [icon](#icons). One of Kothar's is drawn filled on a marked message; an extension's own is drawn as it is, in the accent colour. |
 | `hint?`, `activeHint?` | Shown on hover, unmarked and marked. |
 | `kinds?` | Which messages get it: `user`, `work` (a worker's report), `talk` (a reply). All three without it. |
 | `shown(chat, context)` | Optional. Whether this chat gets the action. |
@@ -910,7 +1036,7 @@ const terse: Extension = {
 |---|---|
 | `id` | Unique within the extension. Another extension may use the same id. |
 | `label` | Short; shown in the picker and on it while picked. |
-| `icon?` | One of `search`, `globe`, `book`, `sparkle` or `bolt`. A fixed set keeps every mode in the same style and lets no extension inject markup into the composer. Without one, the label shows alone. |
+| `icon?` | Any [icon](#icons). Without one, the label shows alone. |
 | `hint?` | One line under the label in the menu, saying what the mode does. |
 | `activeHint?` | Shown on hover over the picker while the mode is picked. Defaults to `hint`, then `label`. |
 | `prefix?` | Text put before the message the mode is sent with. The log keeps what the user typed. |
@@ -925,3 +1051,44 @@ take it.
 
 List `commands` in the manifest's `uses` for `composerToggles`, `host.toggled` and `host.setToggle`. A hook such as
 `transformMessage` needs its own `uses` entry as usual.
+
+## Icons
+
+Every icon field (a panel's, a message action's, a composer mode's, a list row's button, a header action) takes the
+same names: one of Kothar's own, or one of the extension's own. A composer mode or message action whose icon is neither
+stops loading, naming it; a panel's tab shows its title's first letter instead.
+
+| Kind | Names |
+|---|---|
+| Kothar's own | `sliders`, `book`, `pulse`, `checklist`, `diff`, `layers`, `search`, `terminal`, `plug`, `pin`, `bookmark`, `note`, `globe`, `sparkle`, `bolt`, `folder`, `file`, `chat`, `clock`, `star`, `gauge` and `eye` |
+| The extension's own | Any name in its `icons` |
+
+`icons` (on the extension) adds icons of its own, by name, like Obsidian's `addIcon`:
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  id: 'rockets',
+  name: 'Rockets',
+  description: 'Launches things.',
+  enabledByDefault: false,
+  icons: {
+    rocket:
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5c2 1.5 3 3.5 3 6l-1.5 2h-3L5 8.5c0-2.5 1-4.5 3-6zM6.5 10.5L5 13.5M9.5 10.5l1.5 3"/></svg>',
+  },
+  panels: [{ id: 'launch', title: 'Launch', icon: 'rocket', render: () => ({ type: 'text', text: 'Ready.' }) }],
+} satisfies Extension
+```
+
+- **SVG markup only:** it starts with `<svg`, ends with `</svg>`, has a `viewBox`, and is at most 16 KB. A name is
+  lowercase letters, digits and dashes. A bad one stops the extension loading, with the reason in Settings.
+- **It takes the theme's colours.** Kothar draws your SVG's outline filled with the text's colour, whatever colours
+  the SVG has, so it matches light, dark and Glass and turns the accent colour where Kothar's own do. Nothing in it
+  runs. Kothar sizes it to fit beside its neighbours.
+- **Your name wins in your extension.** An own icon named like one of Kothar's replaces it, in your extension only,
+  so a later Kothar adding a name never changes your icons.
+- **Make it look like Kothar's.** Nothing checks the style, so draw it as Kothar draws its own: thin lines (1.4 on a
+  16 × 16 grid) with round ends, nothing filled, centred with about 2 of space around it. Kothar trusts you to match,
+  as Obsidian trusts plugins to match Lucide. Your extension's code already runs with full access, so an icon adds no
+  risk of its own.

@@ -411,8 +411,9 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         const chat = chatFor(String(chatId))
         const found = extension.panels?.find((p) => p.id === panel)
         if (!found) throw new Error(`${extension.name} has no panel "${panel}"`)
-        // A popup would take over the window, so only a dock or a tab opens this way.
-        if (found.placement === 'popup' || !deps.isOn(extension)) return
+        // A popup would take over the window, so only a dock or a tab opens this way. A header popover opens only from
+        // its button.
+        if (found.placement === 'popup' || found.placement === 'header' || !deps.isOn(extension)) return
         deps.broadcast({
           type: 'extension.panel.show',
           chatId: chat.info.id,

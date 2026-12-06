@@ -15,6 +15,7 @@ names the CSS variable and the file it lives in. If you change one, change the o
 | `src/panel-tabs.tsx` | The side panel's tabs (`TAB_CLASS`) |
 | `src/sidebar.tsx` | Sidebar rows (`ROW_SELECTED`, `ROW_HOVER`) |
 | `src/settings/rows.tsx` | Settings sections and rows |
+| `src/page-style.ts`, `src/frame/kit-css.ts`, `src/frame/kit-react.ts` | The look a themed custom page gets: the tokens it's sent (`--k-*`), its base styles and pieces (`k-*` classes), and the same pieces as React components |
 
 ## Colour
 
@@ -78,6 +79,11 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
 - **The open chat** in the sidebar has a 2 px accent edge on its left (`ROW_SELECTED`).
 - **Panel tabs** are mono capitals; the open one is underlined in the accent (like the website's nav).
 - **Approval cards** keep the amber left edge on a panel barely tinted amber (`--color-permission-bg`, 4%).
+- **Icons** are one set, drawn by one renderer (`Icon` in panel-icons.tsx): 16 × 16 outlines, 1.4 px lines with round
+  ends, in `currentColor`; 16 px in tabs and beside text, 14 px in the composer and on messages. Any extension may use
+  any of them anywhere. An extension's own SVG (`Extension.icons`) is drawn as a mask filled with the text's colour, so
+  it follows the theme, hover and accent like the rest. Nothing checks its style: like Obsidian, Kothar trusts the
+  developer to match, and its code already runs with full access, so an icon adds no risk of its own.
 
 ## Motion
 
@@ -94,6 +100,31 @@ written in capitals in the source; `uppercase` does it, so screen readers and te
   lift and scale; shimmer and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
 - **No overscroll:** `overscroll-behavior: none` on `html` and `body`.
 - Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars.
+
+## Custom pages
+
+An extension's page (an html view with `theme`) is part of the app, so it gets the app's look for free rather than
+copying it by hand. Extension design has three layers, and this is the third:
+
+1. **Ready-made views** Kothar draws (rows, buttons, switches, tabs, icons): the extension only says what goes where.
+2. **Options** on them (variants, sizes, icons, its own SVG icons).
+3. **A page of its own**, for anything else. With `theme` it gets:
+   - **The tokens**, as `--k-*` custom properties: the palette, `--sans` (as `--k-font`) and `--mono`, the type
+     sizes, radii, shadows, motion and control height, read from the app's root (`pageTokens`). They go into the page
+     as it's made and are posted to it whenever the root's style changes (theme, scheme, font, size), so the page
+     follows without reloading. Spacing (`--k-space-1`…`6`: 4–24 px) is fixed; the weights (`--k-weight-*`) are
+     worked out from the user's weight (`--k-weight`) as the app's are. Both are in kit-css.ts.
+   - **Base styles** that draw plain HTML as the app does (text, headings as in `.markdown`, links, `<button>` as the
+     default `Button`, fields, tables, code, focus rings, scrollbars), and **pieces** matching the app's components:
+     `k-primary` / `k-ghost` / `k-danger` / `k-small` / `k-icon-button` buttons, `k-switch`, `k-card` (`GROUP`),
+     `k-row`, `k-badge`, `k-empty`, `k-label` (`label-k`) and `k-icon` (the same paths as `Icon`, from icon-paths.ts).
+     A React page imports them from `'kothar'`.
+   - **The fonts**, Latin Archivo and IBM Plex Mono written into the kit's script as `data:` URLs, so the sandbox
+     loads nothing.
+
+The page's own CSS always wins: the kit sits in the `kothar` cascade layer (declared between Tailwind's `base` and
+`components`) inside `:where()`. Tuning goes through the page's own CSS or the variables, never by restyling the app
+outside the frame. A component here that changes look changes its `k-*` class in kit-css.ts in the same PR.
 
 ## Width
 

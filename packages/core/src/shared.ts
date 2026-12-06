@@ -18,7 +18,7 @@ import type {
   ExtensionValues,
   ExtensionView,
   ExtensionWait,
-  PanelIcon,
+  BuiltinIcon,
   Usage,
   UsageTotals,
 } from '@kothar/extension-api'
@@ -42,6 +42,7 @@ export type {
   UsageRecord,
   UsageTotals,
   ChatUsage,
+  BuiltinIcon,
   PanelIcon,
 } from '@kothar/extension-api'
 
@@ -57,8 +58,8 @@ export type ToolFramePage = {
   border?: boolean
 }
 
-// Every icon a panel can wear (ExtensionPanel.icon); the UI draws each one.
-export const PANEL_ICONS = [
+// Kothar's own icons (BuiltinIcon), one list for every icon field; the UI draws each one.
+export const ICONS = [
   'sliders',
   'book',
   'pulse',
@@ -69,6 +70,7 @@ export const PANEL_ICONS = [
   'terminal',
   'plug',
   'pin',
+  'bookmark',
   'note',
   'globe',
   'sparkle',
@@ -79,10 +81,14 @@ export const PANEL_ICONS = [
   'clock',
   'star',
   'gauge',
-] as const satisfies readonly PanelIcon[]
+  'eye',
+] as const satisfies readonly BuiltinIcon[]
 // And the list misses none of them.
-const _everyPanelIcon: readonly (typeof PANEL_ICONS)[number][] = [] as PanelIcon[]
-void _everyPanelIcon
+const _everyIcon: readonly (typeof ICONS)[number][] = [] as BuiltinIcon[]
+void _everyIcon
+// What the UI gets for an icon field: a built-in name, or an extension's own icon (Extension.icons) as an SVG data URL,
+// which it draws as a mask in the text's colour.
+export type IconRef = BuiltinIcon | `data:image/svg+xml,${string}`
 
 export interface EngineProcess {
   // The process group the machine started it in (its leader's pid), where the machine knows one (the local machine).
@@ -565,6 +571,10 @@ export type ExtensionInfo = {
   id: string
   name: string
   description: string
+  // Its one short line for its row in Settings → Extensions (Extension.summary); left out when it sets none.
+  summary?: string
+  // Its docs page (Extension.docs), an http(s) address; left out when it sets none or something else.
+  docs?: string
   enabled: boolean
   settings: ExtensionSetting[]
   values: ExtensionValues
@@ -779,9 +789,9 @@ export type PanelTab = {
   extension: string
   id: string
   title: string
-  // One of PANEL_ICONS; without it the tab shows the title's first letter.
-  icon?: PanelIcon
-  placement?: 'tab' | 'popup' | 'dock'
+  // Without one the tab shows the title's first letter.
+  icon?: IconRef
+  placement?: 'tab' | 'popup' | 'dock' | 'header'
   shortcut?: string
   launcher?: boolean
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).
@@ -801,7 +811,7 @@ export type MessageActionInfo = {
   id: string
   label: string
   activeLabel?: string
-  icon: 'pin' | 'bookmark' | 'star' | 'eye'
+  icon: IconRef
   hint?: string
   activeHint?: string
   kinds: ('user' | 'work' | 'talk')[]
@@ -823,7 +833,7 @@ export type ComposerToggleInfo = {
   id: string
   label: string
   on: boolean
-  icon?: 'search' | 'globe' | 'book' | 'sparkle' | 'bolt'
+  icon?: IconRef
   hint?: string
   activeHint?: string
 }

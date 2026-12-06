@@ -3,7 +3,7 @@
  * bundled offline. The page's component is in <script type="text/jsx"> (or text/babel, text/tsx): this turns its JSX
  * and TypeScript into plain JS with Sucrase, runs it as an inline script (the frame's policy allows inline scripts but
  * not eval), and draws its default export into #root. It imports react, react-dom and the add-ons in FRAME_ADDONS,
- * whose scripts it loads first; anything else throws a clear error. Its errors go to Kothar's window by postFrameError.
+ * whose scripts it loads first, and kothar, the page kit's components; anything else throws a clear error. Its errors go to Kothar's window by postFrameError.
  */
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
@@ -11,6 +11,7 @@ import * as ReactDOMClient from 'react-dom/client'
 import * as JsxRuntime from 'react/jsx-runtime'
 import { transform } from 'sucrase'
 import { addonsIn, FRAME_ADDONS, type FrameAddon } from './addons.ts'
+import { KIT_COMPONENTS } from './kit-react.ts'
 import { postFrameError } from './report.ts'
 
 const MODULES: Record<string, unknown> = {
@@ -18,11 +19,13 @@ const MODULES: Record<string, unknown> = {
   'react-dom': ReactDOM,
   'react-dom/client': ReactDOMClient,
   'react/jsx-runtime': JsxRuntime,
+  // The page kit's pieces (kit-react.ts), drawn in the kit's classes, which a themed page has.
+  kothar: KIT_COMPONENTS,
 }
 
 const SOURCES = 'script[type="text/jsx"], script[type="text/babel"], script[type="text/tsx"]'
 
-const IMPORTABLE = ['react', 'react-dom', ...Object.keys(FRAME_ADDONS)].join(', ')
+const IMPORTABLE = ['react', 'react-dom', 'kothar', ...Object.keys(FRAME_ADDONS)].join(', ')
 
 // Where this script came from: the add-ons sit beside it.
 const BASE = (document.currentScript as HTMLScriptElement | null)?.src ?? location.href

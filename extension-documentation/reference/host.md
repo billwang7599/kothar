@@ -320,9 +320,10 @@ own `usage.jsonl` without one) and reaches [`onUsage`](events.md#onusage) under 
 
 ## Activity
 
-`activity({ kind, title, chatId?, detail?, sections?, result?, error? })` lists something your extension did on its own
+`activity({ kind, title, label?, chatId?, detail?, sections?, result?, error? })` lists something your extension did on its own
 in the chat's **Activity** (the Inspector), labelled with your extension's name: it opened a tab, handed one to the
-user, checked a source. `kind` is one of the [`ActivityKind`s](events.md#onactivity), usually `browser` or `other`.
+user, checked a source. `kind` is one of the [`ActivityKind`s](events.md#onactivity), usually `other`, with a short `label` (up to 40
+characters, such as `Browser`) that the Activity shows in place of the kind and filters by.
 Kothar already lists your model calls, the messages you send (`send`, `continue`, `retry`), the chats you start, account
 switches and `callTool` calls, so don't repeat those. Any extension may call it.
 
@@ -330,7 +331,7 @@ switches and `callTool` calls, so don't repeat those. Any extension may call it.
 import type { ExtensionHost } from '@kothar/extension-api'
 
 function handedOver(host: ExtensionHost, chatId: string) {
-  host.activity({ kind: 'browser', chatId, title: 'Asked you to take over in Chrome', detail: 'Why: Sign in to GitHub' })
+  host.activity({ kind: 'other', label: 'Browser', chatId, title: 'Asked you to take over in Chrome', detail: 'Why: Sign in to GitHub' })
 }
 
 export { handedOver }

@@ -384,13 +384,25 @@ function Lifted({ drag }: { drag: Drag }) {
  * so it scrolls with the content like any other heading there. It never shares the icons' row, so it never takes their
  * room; on an extremely narrow panel it truncates (the full name in a tooltip). The body's gap-18 is tightened under it.
  */
-export function PanelHeading({ title }: { title: string }) {
-  return (
+export function PanelHeading({ title, actions }: { title: string; actions?: ReactNode }) {
+  const heading = (
     <h2 className={`${SECTION_LABEL} -mb-10 shrink-0 pr-12`}>
       <Hint text={title} whenCut>
         <span className="min-w-0 truncate">{title}</span>
       </Hint>
     </h2>
+  )
+  if (!actions) return heading
+  // A tab's own actions (a stack's header) on its title line, right-aligned.
+  return (
+    <div className="-mb-10 flex shrink-0 items-center justify-between gap-8 pr-12" data-panel-heading>
+      <h2 className={`${SECTION_LABEL} min-w-0`}>
+        <Hint text={title} whenCut>
+          <span className="min-w-0 truncate">{title}</span>
+        </Hint>
+      </h2>
+      <div className="-my-4 flex shrink-0 items-center gap-2">{actions}</div>
+    </div>
   )
 }
 

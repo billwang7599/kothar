@@ -629,6 +629,29 @@ test('an extension with nothing to set gets no page; one with settings gets the 
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'plain', enabled: false }])
 })
 
+test('an extension with docs links to them beside its kind on its page, never on its row', () => {
+  const docs = 'https://kothar.sh/docs/memory/'
+  const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
+  const paged: ExtensionInfo = { id: 'paged', name: 'Paged', description: 'Has a page.', docs, enabled: true, settings: [setting], values: { n: 1 } }
+  renderExtensions([paged], 'extension:paged')
+  const link = dialog().querySelector('[data-testid="extension-kind"] a') as HTMLAnchorElement
+  expect(link.textContent).toBe('Learn more ↗')
+  expect(link.href).toBe(docs)
+  expect(link.target).toBe('_blank')
+  expect(link.rel).toBe('noopener noreferrer')
+  expect(link.getAttribute('aria-label')).toBe('Learn more about Paged, opens in your browser')
+  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Built-in extension · Learn more ↗')
+
+  // On the list, one with a page shows it only on its page.
+  renderExtensions([paged], 'extensions')
+  expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
+
+  // None set, no link.
+  renderExtensions([{ ...paged, docs: undefined }], 'extension:paged')
+  expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
+  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Built-in extension')
+})
+
 test('a setting that needs an extension that is off is greyed out and says which; so is an extension that requires one', () => {
   const shown = { key: 'shown', label: 'Show as workers', type: 'boolean', default: false, requires: 'workers' } satisfies ExtensionSetting
   const depth = { key: 'depth', label: 'Depth', type: 'number', default: 1 } satisfies ExtensionSetting

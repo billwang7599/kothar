@@ -14,6 +14,7 @@ import type {
 } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
 import { panelTabOf } from './extensions.ts'
+import { withOwnIcons } from './icons.ts'
 import { isToggled, toggleInfo, toggleOf, withOnly } from './composer-toggles.ts'
 import { messageActionInfo, messageAt, messageDetailInfo } from './message-actions.ts'
 import type {
@@ -167,7 +168,7 @@ export function openPanels(deps: PanelDeps) {
     const on = extensions.filter((extension) => isOnFor(extension, chat))
     const panels = on.flatMap((extension) =>
       (extension.panels ?? []).flatMap((p): PanelTab[] =>
-        offeredBy(extension, p, chat) ? [panelTabOf(extension.id, p)] : [],
+        offeredBy(extension, p, chat) ? [panelTabOf(extension, p)] : [],
       ),
     )
     const commands = on.flatMap((extension) =>
@@ -190,7 +191,7 @@ export function openPanels(deps: PanelDeps) {
       (extension.messageActions ?? []).flatMap((a): MessageActionInfo[] => {
         if (!offeredBy(extension, a, chat)) return []
         try {
-          return [messageActionInfo(extension.id, a, a.marked?.(detailOf(chat), contextOf(extension)))]
+          return [messageActionInfo(extension, a, a.marked?.(detailOf(chat), contextOf(extension)))]
         } catch (error) {
           extensionError(extension, error)
           return []
@@ -212,7 +213,7 @@ export function openPanels(deps: PanelDeps) {
       (extension.composerToggles ?? []).flatMap((t): ComposerToggleInfo[] => {
         if (!offeredBy(extension, t, chat)) return []
         try {
-          return [toggleInfo(extension.id, t, isToggled(chat.info, extension, t))]
+          return [toggleInfo(extension, t, isToggled(chat.info, extension, t))]
         } catch (error) {
           extensionError(extension, error)
           return []
@@ -277,7 +278,7 @@ export function openPanels(deps: PanelDeps) {
     const base = { type: 'extension.panel' as const, chatId: chat.info.id, extension: extension.id, panel: panel.id }
     let shownView: Extract<CoreMessage, { type: 'extension.panel' }>
     try {
-      let view = withControls(extension, chat, await panel.render(detailOf(chat), contextOf(extension)))
+      let view = withOwnIcons(extension, withControls(extension, chat, await panel.render(detailOf(chat), contextOf(extension))))
       if (failed) {
         const shown = withFormError(view, failed)
         if (shown.placed) view = shown.view
@@ -398,7 +399,7 @@ export function openPanels(deps: PanelDeps) {
       const message = messageAt(chat.entries, Number(entry))
       if (!message) throw new Error('That message isn’t in the chat')
       if (detail.kinds && !detail.kinds.includes(message.kind)) throw new Error(`${detail.label} isn’t offered on that message`)
-      return { ...base, view: withControls(extension, chat, await detail.render(message, detailOf(chat), contextOf(extension))) }
+      return { ...base, view: withOwnIcons(extension, withControls(extension, chat, await detail.render(message, detailOf(chat), contextOf(extension)))) }
     } catch (error) {
       return { ...base, error: messageOf(error) }
     }
@@ -416,7 +417,7 @@ export function openPanels(deps: PanelDeps) {
     const base = { type: 'extension.noteView' as const, chatId: chat.info.id, extension: String(extensionId), noteView: String(viewId), key: String(key) }
     try {
       const { extension, view } = noteViewOf(chat, extensionId, viewId)
-      return { ...base, view: withControls(extension, chat, await view.render(String(key), detailOf(chat), contextOf(extension))) }
+      return { ...base, view: withOwnIcons(extension, withControls(extension, chat, await view.render(String(key), detailOf(chat), contextOf(extension)))) }
     } catch (error) {
       return { ...base, error: messageOf(error) }
     }

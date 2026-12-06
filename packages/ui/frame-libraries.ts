@@ -8,17 +8,20 @@
  * - tailwind: Tailwind's browser build, which styles the page's utility classes as they appear.
  *
  * Beside them, React's add-ons (src/frame/addons.ts): /frame/recharts.js and /frame/lucide.js, which the React runtime
- * loads only when a component imports them, sharing its React.
+ * loads only when a component imports them, sharing its React; and the page kit (src/frame/kit.ts), /frame/kothar.js,
+ * which every themed page loads first: Kothar's fonts, base styles and ready-made pieces.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { build, type Plugin as RolldownPlugin } from 'rolldown'
 import type { Plugin } from 'vite'
 import { FRAME_ADDONS, type FrameAddon } from './src/frame/addons.ts'
 
 export const FRAME_LIBRARIES = ['react', 'mermaid', 'tailwind'] as const
 export type FrameLibrary = (typeof FRAME_LIBRARIES)[number]
+// The page kit's file name: not a library a page asks for, but loaded by every themed page.
+export const FRAME_KIT = 'kothar'
 
 const here = import.meta.dirname
 const resolve = createRequire(join(here, 'package.json')).resolve
@@ -33,13 +36,13 @@ const sharedReact: RolldownPlugin = {
   load: (id) => (id.startsWith(VIRTUAL) ? `module.exports = window.__kothar.require(${JSON.stringify(id.slice(VIRTUAL.length))})` : null),
 }
 
-async function bundle(entry: string, plugins: RolldownPlugin[] = []) {
+async function bundle(entry: string, plugins: RolldownPlugin[] = [], define: Record<string, string> = {}) {
   const { output } = await build({
     input: join(here, 'src/frame', entry),
     write: false,
     platform: 'browser',
     plugins,
-    transform: { define: { 'process.env.NODE_ENV': '"production"' } },
+    transform: { define: { 'process.env.NODE_ENV': '"production"', ...define } },
     output: { format: 'iife', minify: true },
   })
   return output[0].code
@@ -56,6 +59,36 @@ export async function frameLibrary(name: FrameLibrary): Promise<string> {
   }
 }
 
+// The app's fonts (styles.css), Latin only, upright: Archivo's variable face and IBM Plex Mono 400, 500 and 600.
+const FONT_FACES = [
+  { css: '@fontsource-variable/archivo/wdth.css', file: /latin-wdth-normal\.woff2$/ },
+  ...[400, 500, 600].map((weight) => ({ css: `@fontsource/ibm-plex-mono/${weight}.css`, file: new RegExp(`-latin-${weight}-normal\\.woff2$`) })),
+]
+
+/**
+ * The fonts' @font-face rules with each file written in as a data: URL, which the frame's policy allows (font-src
+ * data:), so a page draws in Kothar's fonts with nothing loaded from anywhere.
+ */
+export function frameFonts() {
+  return FONT_FACES.map(({ css, file }) => {
+    const path = resolve(css)
+    return readFileSync(path, 'utf8')
+      .split('@font-face')
+      .slice(1)
+      .map((block) => `@font-face${block.slice(0, block.indexOf('}') + 1)}`)
+      .flatMap((face) => {
+        const name = [...face.matchAll(/url\(([^)]+)\)/g)].map(([, url]) => url!.replace(/['"]/g, '')).find((url) => file.test(url))
+        if (!name) return []
+        const data = readFileSync(join(dirname(path), name)).toString('base64')
+        return [face.replace(/src:[^;]+;/, `src: url(data:font/woff2;base64,${data}) format('woff2');`)]
+      })
+      .join('\n')
+  }).join('\n')
+}
+
+/** The page kit's script: its styles, with the fonts written in. */
+export const frameKit = () => bundle('kit.ts', [], { __KOTHAR_FONTS__: JSON.stringify(frameFonts()) })
+
 /** An add-on's script: its library, with React taken from the runtime. */
 export const frameAddon = (name: FrameAddon) => bundle(`${FRAME_ADDONS[name]}-addon.ts`, [sharedReact])
 
@@ -69,10 +102,10 @@ export function frameLibraries(): Plugin {
   // A library's or an add-on's script, by its file name.
   const get = (file: string) => {
     const addon = ADDON_FILES.get(file)
-    if (!built.has(file)) built.set(file, addon ? frameAddon(addon) : frameLibrary(file as FrameLibrary))
+    if (!built.has(file)) built.set(file, addon ? frameAddon(addon) : file === FRAME_KIT ? frameKit() : frameLibrary(file as FrameLibrary))
     return built.get(file)!
   }
-  const files = [...FRAME_LIBRARIES, ...ADDON_FILES.keys()]
+  const files = [...FRAME_LIBRARIES, ...ADDON_FILES.keys(), FRAME_KIT]
   return {
     name: 'kothar-frame-libraries',
     configureServer(server) {

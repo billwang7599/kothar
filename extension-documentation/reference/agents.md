@@ -178,6 +178,31 @@ export default {
 - The [Inspector](../using-extensions.md#inspector) shows what each turn was sent, with your text labelled by your
   extension.
 
+### Context instructions
+
+`contextInstructions(session, context)` returns blocks to keep in front of every session among the chat's context
+items, such as a short list of house rules ("always run the tests"), or nothing to add none. Each block has a `title` and
+its `text`:
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  contextInstructions: ({ chat }) => (chat.worker ? undefined : [{ title: 'House rules', text: 'House rules:\n- Run the tests before you finish.' }]),
+} satisfies Partial<Extension>
+```
+
+- `place`, optional: `'after-agents'` (the default) puts the block right after the user's instructions (About you and
+  files linked from other apps), before the space's folders and files, so the user's own instructions come first.
+  `'before-agents'` puts it before the first context item.
+- `counted`, optional: `'context'` (the default) counts the block among the chat's context
+  instructions. `'own'` says a panel of your own shows it too; Settings then lists it by its title under **In every
+  message**.
+- Blocks go in the order the extensions load, and yours in the order you return them. Each is trimmed, and an empty
+  one is dropped. If the hook throws or returns something else, its error shows and nothing is added.
+- The [Inspector](../using-extensions.md#inspector) labels each block with its title and your extension. The built-in
+  Memory Tree returns **Learned** this way (`counted: 'own'`).
+
 ## Memory
 
 Each message starts a fresh session, so the chat's history has to be sent again. `memory` decides how. The first

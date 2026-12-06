@@ -7,6 +7,7 @@ import type { Approval } from './approvals.ts'
 import type { Chat } from './chat.ts'
 import type { Settings } from './chat-store.ts'
 import { type CommunityEntry, usesOf, valuesOf } from './extensions.ts'
+import { withOwnIcons } from './icons.ts'
 import { settingProblem, type ChatInfo, type CoreMessage, type ExtensionInfo, type Machine, type PromptInfo, type SetupState } from './shared.ts'
 import { messageOf } from './util.ts'
 
@@ -82,6 +83,8 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     const settingsError = [settingsErrors.get(id), deps.modelRoles.problems.get(id)].filter(Boolean).join('. ')
     const modelRoles = deps.isOn(extension) ? deps.modelRoles.of(extension) : []
     const view = settingsViewOf(extension)
+    const docs = docsOf(extension)
+    const summary = extensionSummary(extension)
     const market = marketOf(extension)
     const prompts = deps.promptsOf(extension)
     const fixedInstructions =
@@ -98,6 +101,8 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       id,
       name,
       description,
+      ...(summary && { summary }),
+      ...(docs && { docs }),
       enabled,
       settings: declared,
       values,
@@ -145,7 +150,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     try {
       const view = extension.settingsView.render(contextOf(extension))
       if (view instanceof Promise) throw new Error('A settings view renders synchronously')
-      return { view }
+      return { view: withOwnIcons(extension, view) }
     } catch (error) {
       return { error: messageOf(error) }
     }
@@ -175,7 +180,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
   const marketView = async (extension: Extension, item: string) => {
     const base = { type: 'extension.marketView' as const, extensionId: extension.id, item }
     try {
-      return { ...base, view: await marketSection(extension).render(item, contextOf(extension)) }
+      return { ...base, view: withOwnIcons(extension, await marketSection(extension).render(item, contextOf(extension))) }
     } catch (error) {
       return { ...base, error: messageOf(error) }
     }
@@ -360,5 +365,22 @@ export function migrateExtensionSettings(deps: {
       deps.settingsErrors.set(extension.id, `Its saved settings couldn't be updated: ${messageOf(error)}`)
       deps.extensionError(extension, error)
     }
+  }
+}
+
+// An extension's docs page, only as an http(s) address, so a link in Settings can't run script (javascript:) or open a
+// file.
+/** An extension's one short line for its Settings row (Extension.summary), trimmed; undefined without real text. */
+export function extensionSummary(extension: { summary?: unknown }): string | undefined {
+  return typeof extension.summary === 'string' && extension.summary.trim() ? extension.summary.trim() : undefined
+}
+
+export function docsOf(extension: { docs?: unknown }): string | undefined {
+  if (typeof extension.docs !== 'string') return undefined
+  try {
+    const url = new URL(extension.docs)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined
+  } catch {
+    return undefined
   }
 }

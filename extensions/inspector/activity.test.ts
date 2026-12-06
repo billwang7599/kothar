@@ -8,7 +8,7 @@ import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import type { Adapter, ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
-import { ACTIVITY_FILE, ACTIVITY_TEXT_DIR, keptOf, MAX_EVENTS, parseEvents, type StoredEvent } from './activity.ts'
+import { ACTIVITY_FILE, ACTIVITY_TEXT_DIR, activityView, filterOf, keptOf, MAX_EVENTS, parseEvents, type StoredEvent } from './activity.ts'
 import { createInspectorExtension } from './index.ts'
 
 // The first model the core picks for summaries (SUMMARY_MODELS in the core's models.ts).
@@ -211,18 +211,22 @@ describe('Activity', () => {
     host.send(worker.id, 'Find the facts.')
     await until(() => t.events(id).length === 2)
     expect(await host.callTool(id, 'echo_back', { text: 'hi' })).toBe('echo: hi')
-    host.activity({ kind: 'browser', chatId: id, title: 'Launched the browser', detail: 'On Kothar’s Chromium' })
+    host.activity({ kind: 'other', label: 'Browser', chatId: id, title: 'Launched the browser', detail: 'On Kothar’s Chromium' })
     host.continue(id, 'Carry on, please.')
     await t.idle(id)
     expect(t.events(id).map((e) => [e.kind, e.title])).toEqual([
       ['worker', 'Started a quiet worker: Researcher'],
       ['worker', 'Sent Researcher a message'],
       ['tool', 'Called its own tool echo_back'],
-      ['browser', 'Launched the browser'],
+      ['other', 'Launched the browser'],
       ['retry', 'Carried the turn on'],
     ])
     expect(t.events(id)[2]!.result).toBeDefined()
+    expect(t.events(id)[3]!.label).toBe('Browser')
     expect(() => host.activity({ kind: 'nope' as ActivityEvent['kind'], chatId: id, title: 'x' })).toThrow('Unknown activity kind')
+    // 'browser' is no kind of Kothar's own: an extension labels its 'other' events instead.
+    expect(() => host.activity({ kind: 'browser' as ActivityEvent['kind'], chatId: id, title: 'x' })).toThrow('Unknown activity kind')
+    expect(() => host.activity({ kind: 'other', label: '  ', chatId: id, title: 'x' })).toThrow('label')
 
     // The Activity tab: this chat, then the whole space with the worker's, labelled with where it happened.
     t.handle({ type: 'extension.panel.get', chatId: id, extension: 'inspector', panel: 'activity' })
@@ -299,5 +303,20 @@ describe('Activity', () => {
     await t.host().complete({ system: 'S', prompt: 'P', timeoutMs: 5000, chatId: other })
     await t.send(other, 'hello')
     expect(t.events(other)).toEqual([])
+  })
+})
+
+describe('labels', () => {
+  const event = (kind: string, title: string, label?: string) =>
+    ({ id: title, at: '2026-12-03T10:00:00.000Z', kind, title, by: { name: 'X' }, ...(label && { label }) }) as unknown as Parameters<typeof filterOf>[0] & ActivityEvent
+  it("shows and filters an 'other' event by its label, and one stored as 'browser' before labels as Browser", () => {
+    expect(filterOf(event('other', 'a', 'Browser'))).toBe('label:Browser')
+    expect(filterOf(event('browser', 'b'))).toBe('label:Browser')
+    expect(filterOf(event('model', 'c'))).toBe('model')
+    const events = [event('other', 'a', 'Browser'), event('browser', 'b'), event('model', 'c')].map((e) => ({ event: e as never, text: () => '' }))
+    const json = JSON.stringify(activityView(events, 'chat', 'label:Browser'))
+    expect(json).toContain('"label":"Browser"')
+    expect(json).toContain('Browser · ')
+    expect(json).not.toContain('Model call · ')
   })
 })

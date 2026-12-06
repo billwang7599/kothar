@@ -4,7 +4,8 @@ import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionHost, ExtensionManifest, ExtensionPanel, ExtensionUse, ExtensionValues } from '@kothar/extension-api'
 import { type CommunityInstall, installedExtensions, EXTENSION_MAIN } from './marketplace.ts'
 import { approvalsFor, logHistory, reviewOf } from './approvals.ts'
-import { EXTENSION_USES, type InstalledItem, PANEL_ICONS, type PanelTab, settingProblem, sortUses } from './shared.ts'
+import { checkIcons, iconRef } from './icons.ts'
+import { EXTENSION_USES, type InstalledItem, type PanelTab, settingProblem, sortUses } from './shared.ts'
 
 const MISSING_PACKAGE = /^Cannot find (?:package|module) '((?:@[^/']+\/)?[^/'.:][^/':]*)(?:\/[^']*)?'/
 
@@ -30,6 +31,7 @@ export async function loadExtensions(dir: string) {
       if (!extension) throw new Error('it has no default export')
       if (extension.id !== id) throw new Error(`its id "${extension.id}" is not its folder's name`)
       if (extension.settings?.some((s) => s.key === 'enabled')) throw new Error('"enabled" is not a setting key')
+      checkIcons(extension)
       extensions.push(extension)
     } catch (error) {
       console.error(`Skipped the extension in ${join(dir, id)}: ${error instanceof Error ? error.message : error}`)
@@ -107,18 +109,22 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
 ]
 
 // What the UI gets of a panel: where it shows, its keys and whether it has a launcher in the left sidebar. Anything else an
-// extension put there is dropped, and a placement, shortcut or launcher of the wrong kind is left out.
-export function panelTabOf(extension: string, panel: ExtensionPanel): PanelTab {
-  const { id, title, icon, placement, shortcut, launcher, tab } = panel
+// extension put there is dropped, and a placement, shortcut or launcher of the wrong kind is left out. Its icon is any
+// of Kothar's or one of the extension's own (given the extension rather than its id).
+export function panelTabOf(extension: string | Pick<Extension, 'id' | 'icons'>, panel: ExtensionPanel): PanelTab {
+  const owner = typeof extension === 'string' ? { id: extension } : extension
+  const { id, title, placement, shortcut, launcher, tab } = panel
+  // An icon that's neither Kothar's nor the extension's is dropped, so the tab falls back to a letter rather than a blank.
+  const icon = iconRef(owner, panel.icon)
   return {
-    extension,
+    extension: owner.id,
     id,
     title,
-    // An icon Kothar doesn't draw is dropped, so the tab falls back to a letter rather than a blank.
-    ...((PANEL_ICONS as readonly unknown[]).includes(icon) && { icon }),
-    ...((placement === 'popup' || placement === 'dock') && { placement }),
-    ...(typeof shortcut === 'string' && shortcut.trim() && { shortcut: shortcut.trim() }),
-    ...(launcher === true && { launcher }),
+    ...(icon && { icon }),
+    ...((placement === 'popup' || placement === 'dock' || placement === 'header') && { placement }),
+    // A header button has no keys or launcher: it's in view in the chat's header.
+    ...(placement !== 'header' && typeof shortcut === 'string' && shortcut.trim() && { shortcut: shortcut.trim() }),
+    ...(placement !== 'header' && launcher === true && { launcher }),
     ...(placement === 'dock' && tab === false && { tab: false as const }),
   }
 }
@@ -334,6 +340,7 @@ export async function loadCommunityExtensions(
       if (!extension || typeof extension !== 'object') throw new Error('main.mjs has no default export')
       if (extension.id !== manifest.id) throw new Error(`its id "${extension.id}" is not its manifest's "${manifest.id}"`)
       if (extension.settings?.some((s) => s.key === 'enabled')) throw new Error('"enabled" is not a setting key')
+      checkIcons(extension)
       const unlisted = usesOf(extension).filter((use) => !manifest.uses.includes(use))
       if (unlisted.length) {
         throw new Error(`it uses ${unlisted.map((use) => `"${use}"`).join(', ')} without listing it in its manifest`)

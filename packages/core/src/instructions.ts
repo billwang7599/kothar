@@ -46,6 +46,15 @@ export const FILE_RULES =
 // own: a worker's own worktree (worker-checkouts.ts), not the space's.
 export type InstructionCheckout = { folder: string; path: string; branch: string; own?: boolean }
 
+// One extension's block among the context items (ExtensionContextInstruction), as the core checked it.
+export type ContextBlock = {
+  extension: string
+  title: string
+  text: string
+  place: 'before-agents' | 'after-agents'
+  counted: 'context' | 'own'
+}
+
 export type InstructionParts = {
   // An extension's own chat (Home) gets its extension's role instructions first.
   role?: string
@@ -63,6 +72,9 @@ export type InstructionParts = {
   workers?: string
   // The memory extension's instructions, already trimmed.
   memory: string[]
+  // What extensions keep among the context items (Extension.contextInstructions), already checked and trimmed, in
+  // extension order.
+  blocks?: ContextBlock[]
   // A worker's view of its parent's memory, frozen at launch.
   parentView?: string
   // A chat below another, for one task.
@@ -93,6 +105,9 @@ export type InstructionSection = {
   extension?: string
   // Where the user edits this core text: a Settings page, with #anchor (kothar:settings/<this>).
   settings?: string
+  // An extension's block among the context items (Extension.contextInstructions): its title and where it's counted,
+  // Settings → Tools and context ('context') or a panel of the extension's own too ('own').
+  block?: { title: string; counted: 'context' | 'own' }
 }
 
 export const instructionSections = (parts: InstructionParts): InstructionSection[] => {
