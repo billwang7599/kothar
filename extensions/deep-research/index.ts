@@ -12,7 +12,7 @@ import type {
 import { limitsFor, openResearch, planFromText, PROMPT_IDS, TEXT, type Investigation, type Outcome, type Ports } from './run.ts'
 import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type Order } from './list-sort.ts'
 import { titleOf } from './title.ts'
-import { ACTIVE, DEPTHS, DEPTH_LIMITS, openStore, type Depth, type Phase, type Run, type RunSummary, type StartedBy, type Store } from './store.ts'
+import { ACTIVE, DEPTHS, DEPTH_LIMITS, moveToSpaceFolders, openStore, placesOf, type Depth, type Phase, type Run, type RunSummary, type StartedBy, type Store } from './store.ts'
 
 export * from './report.ts'
 export * from './run.ts'
@@ -258,7 +258,9 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
   const ensure = (h: ExtensionHost) => {
     host = h
     if (research) return research
-    store = openStore(h.storage)
+    const places = placesOf(h)
+    moveToSpaceFolders(places)
+    store = openStore(places)
     const s = store
     research = openResearch({
       host: h,

@@ -97,7 +97,7 @@ function setup(options: Options = {}) {
       return name === 'create_artifact' ? { id: 'research-q', title: input.title } : { saved: { name: input.name } }
     },
   } as unknown as ExtensionHost
-  const store = openStore(storageAt(join(dir, 'ext'), 'storage'))
+  const store = openStore({ own: storageAt(join(dir, 'ext'), 'storage'), space: () => storageAt(chatDir, 'chat'), every: () => [] })
   const complete = async (request: CompletionRequest) => {
     requests.push(request)
     if (request.schema === PLAN_SCHEMA) return JSON.stringify({ subQuestions: options.plan ?? ['Sub A?', 'Sub B?', 'Sub C?'], sources: ['encyclopedias'] })
