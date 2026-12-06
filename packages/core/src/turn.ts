@@ -57,6 +57,7 @@ import {
   type SessionOptions,
   type SshHost,
   type Usage,
+  type UsageWindow,
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
 import { messageOf } from './util.ts'
