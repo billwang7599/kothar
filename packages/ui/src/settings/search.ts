@@ -26,6 +26,7 @@ export const ANCHORS = {
   workFolder: 'setting-work-folder',
   editor: 'setting-open-files-with',
   terminal: 'setting-terminal',
+  gitMode: 'setting-where-agents-edit',
   attachments: 'setting-largest-attachment',
   notifications: 'section-notifications',
   updates: 'section-updates',
@@ -77,6 +78,7 @@ export const engineToolAnchor = (engine: string, tool: string) => settingAnchor(
 const fixedEntries = (): SettingEntry[] => [
   // General
   { page: 'general', anchor: ANCHORS.workFolder, section: 'Work folder', label: 'Work folder', text: 'where agents and subagents work folder path' },
+  { page: 'general', anchor: ANCHORS.gitMode, section: 'Work folder', label: 'Where agents edit', aliases: ['Worktrees', 'Edit in place'], text: 'git folder in the folder separate branch worktree checkout in place' },
   { page: 'general', anchor: ANCHORS.editor, section: 'Work folder', label: 'Open files with', text: 'editor file links click vscode cursor command' },
   { page: 'general', anchor: ANCHORS.terminal, section: 'Work folder', label: 'Terminal', text: 'Open in Terminal iterm ghostty warp' },
   { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now download restart release' },

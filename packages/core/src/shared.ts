@@ -83,6 +83,12 @@ export const ICONS = [
   'clock',
   'star',
   'gauge',
+  'tree',
+  'brain',
+  'refresh',
+  'check',
+  'collapse',
+  'expand',
   'eye',
 ] as const satisfies readonly BuiltinIcon[]
 // And the list misses none of them.
@@ -531,6 +537,9 @@ export type ChatInfo = PermissionSwitches & {
   // The mode the user picked for a folder that isn't a git repo, by path: a folder of this chat's or one it inherits.
   // A folder without one takes the nearest chat above's, else DEFAULT_FOLDER_MODE (folder-modes.ts).
   folderModes?: Record<string, FolderMode>
+  // Where agents edit a git folder, by path, when this chat picked it: a folder of its own or one it inherits. A folder
+  // without one takes the nearest chat above's, else Settings → General (gitModeOf, folder-modes.ts).
+  gitModes?: Record<string, GitMode>
   // When its last turn ended, and when the user last saw it (core clock, ISO). Unread: a turn ended since it was seen.
   doneAt?: string
   readAt?: string
@@ -581,9 +590,55 @@ export type Worktree = { path: string; branch: string; from?: string }
 // A worker's own checkout of one git folder (worker-checkouts.ts): its worktree and branch, the commit the branch was
 // made from, and the space's branch it merges into.
 export type WorkerRepo = { folder: string; path: string; branch: string; base: string; into: string }
-// What a worker changed in one repo since its branch was made: files and lines against the base (committed and not),
-// its commits, and how many paths are uncommitted.
-export type WorkerRepoChanges = { folder: string; files: number; added: number; removed: number; uncommitted: number; commits: number }
+// What a worker changed in one repo, its own work only: files and lines (committed and not), its own commits (ones no
+// other branch holds), and how many paths are uncommitted. A worker may move its worktree off its own branch, onto a
+// branch it sends for review (a pull request), so the count is taken where its worktree really is:
+// head: that branch (or the commit, when detached), only when it isn't the worker's own branch. Merge and Squash don't
+//   apply then: its work goes in through that branch's review, and "done" removes its copy.
+// from: the commit the count starts from: the parent of its oldest own commit, or with gh, where the branch leaves its
+//   pull request's base. under: how many other branches, not yet in the space's branch, its work sits on top of.
+// title: what it was sent as (the pull request's title, else its newest own commit's subject). pr: that pull
+//   request's number. unpushed: own commits on no remote yet (moved worktrees only).
+export type WorkerRepoChanges = {
+  folder: string
+  files: number
+  added: number
+  removed: number
+  uncommitted: number
+  commits: number
+  head?: string
+  from?: string
+  under?: number
+  title?: string
+  pr?: number
+  unpushed?: number
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+const earlier = (n: number) => `${n} earlier change${n === 1 ? '' : 's'}`
+
+/**
+ * What a worker changed in one repo, in plain words, as the user reads it under its report: no commits, branches or
+ * folders' paths.
+ */
+export function changeSummary(c: WorkerRepoChanges) {
+  const lines = c.added || c.removed ? ` (+${c.added} −${c.removed})` : ''
+  const changed = c.files ? `Changed ${plural(c.files, 'file')}${lines}` : 'Changed nothing'
+  const loose = c.uncommitted ? `, ${c.uncommitted} not committed yet` : ''
+  if (c.head !== undefined) {
+    const as = c.title ? ` as “${c.title}”` : ''
+    const on = c.under ? `, on top of ${earlier(c.under)} still waiting` : ''
+    const unsent = c.unpushed ? ' Some of it isn’t sent yet.' : ''
+    return `${changed}${loose}. Sent for review${as}${on}.${unsent}`
+  }
+  if (c.under) return `${changed} in its own copy${loose}, on top of ${earlier(c.under)} that aren’t its own, so it can’t be merged here.`
+  return `${changed} in its own copy${loose}.`
+}
+
+/** changeSummary for each repo, by its folder's name when there's more than one. */
+export const changesSummary = (changes: WorkerRepoChanges[] = []) =>
+  changes.map((c) => (changes.length > 1 ? `${c.folder.split('/').at(-1)}: ${changeSummary(c)}` : changeSummary(c)))
+
 // A worker's branches, kept on its space (ChatInfo.workerBranches) since the worker goes once it reports. working: the
 // worker runs; review: it's gone and its changes wait for Merge, Squash, Discard or Keep; kept: the user left them.
 export type WorkerBranchState = 'working' | 'review' | 'kept'
@@ -628,6 +683,9 @@ export type WorkFolder = PermissionSwitches & {
   // The user's own permission profiles (Settings → Permissions → Profiles), and the one a new space starts on.
   profiles?: PermissionProfile[]
   defaultProfile?: string
+  // Settings → General → Where agents edit: the default for every git folder (GitMode). Absent from an older core,
+  // which always checks git folders out.
+  gitMode?: GitMode
   // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
   showTokens?: true
 }
@@ -846,8 +904,11 @@ export type ContextItem = {
   enabled: boolean
   text: string
   binary?: boolean
-  // Folders only: a git repo, checked out in the work folder whatever its mode.
+  // Folders only: a git repo checked out in the work folder (gitMode 'worktree').
   git?: true
+  // Folders only: a git repo with commits, and where agents edit it. 'worktree' also sets git (checked out); 'folder'
+  // makes it a folder agents edit in place, with mode 'edit' like any other.
+  gitMode?: GitMode
   // Folders only: a git repo with no commits yet. It isn't checked out (git isn't set): it has a mode like any folder
   // until its first commit.
   unborn?: true
@@ -888,6 +949,17 @@ export type FolderInstruction = {
 
 /** A file the agents changed in a folder's copy. conflict: the original changed since the copy was made. */
 export type CopyChange = { path: string; kind: 'added' | 'changed' | 'deleted'; conflict?: true }
+
+/**
+ * Where agents edit a git folder. folder: in the folder itself, on whatever branch it's on, like Claude Code; a space's
+ * subagents share it. worktree: on a kothar/<space> branch checked out in the work folder (design rule 10), each
+ * subagent on its own branch when Settings → Subagents says so, merged back after review.
+ */
+export const GIT_MODES = ['folder', 'worktree'] as const
+export type GitMode = (typeof GIT_MODES)[number]
+// A new install edits in place; a garage from before the setting keeps worktrees (chat-store.ts writes it).
+export const NEW_INSTALL_GIT_MODE: GitMode = 'folder'
+export const EARLIER_GIT_MODE: GitMode = 'worktree'
 
 /**
  * How agents may write in an attached folder that isn't a git repo. edit: in the folder itself, inside the sandbox.
@@ -950,7 +1022,9 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 // report of its own background work instead (ExtensionHost.report), by the extension's id, which chatId is then too.
 // changes: one line per repo for a worker with its own checkouts that changed something (worker-checkouts.ts
 // changesText), so the lead knows there's work to review.
-export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[] }
+// summary: the same in plain words for the user (changeSummary), one line per repo, shown under the report once its
+// review card is gone (its copy removed, its work sent for review).
+export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[]; summary?: string[] }
 
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back.
@@ -1101,7 +1175,8 @@ export type ClientMessage =
   | { type: 'chat.setProfile'; chatId: string; profile: string }
   | { type: 'chat.dismissProfileNotice'; chatId: string }
   // A worker's changes waiting on its space (ChatInfo.workerBranches): chatId is the space, workerId the worker's.
-  | { type: 'worker.review'; chatId: string; workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' }
+  // done: it sent its work for review on a branch of its own; its copy goes (worker-checkouts.ts done).
+  | { type: 'worker.review'; chatId: string; workerId: string; action: 'merge' | 'squash' | 'discard' | 'keep' | 'done' }
   // A space's setup script for its workers' own worktrees; empty or absent: none.
   | { type: 'chat.setSetupScript'; chatId: string; script?: string }
   // steer: hand it to the running turn if its engine can steer; otherwise, or without it, it waits for the turn to end.
@@ -1149,6 +1224,8 @@ export type ClientMessage =
   | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string; restore?: ContextRestore }
   | { type: 'context.remove'; chatId: string; section: 'folders' | 'files'; path: string }
   | { type: 'context.folderMode'; chatId: string; path: string; mode: FolderMode }
+  // A git folder's Where agents edit for this chat and its subagents; mode absent goes back to the inherited one.
+  | { type: 'context.gitMode'; chatId: string; path: string; mode?: GitMode }
   // A folder set to Work on a copy: what changed in its copy (replies context.copyChanges), and copying the picked
   // files back into the folder (replies context.copyChanges again, or with error). overwrite: the user confirmed
   // overwriting originals that changed since the copy was made.
@@ -1228,6 +1305,7 @@ export type ClientMessage =
   | { type: 'terminal.open'; chatId: string; path: string }
   // 'auto' for the system's default terminal, or one of WorkFolder.terminals by id.
   | { type: 'terminal.set'; terminal: string }
+  | { type: 'gitMode.set'; mode: GitMode }
   // Show in Finder, for an extension view's text with reveal: only inside Kothar's own folders (host.reveal's rule).
   | { type: 'reveal'; path: string }
   // Which of the paths a chat's messages mention exist in its folders, checkouts, work folder or garage folder, as

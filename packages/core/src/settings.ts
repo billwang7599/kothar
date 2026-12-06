@@ -5,11 +5,12 @@ import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { Settings } from './chat-store.ts'
 import type { openModels } from './models.ts'
-import { DEFAULT_ATTACHMENT_LIMIT, PERMISSION_SWITCHES, type Adapter, type CoreMessage, type EngineInfo, type PermissionSwitch, type WorkFolder } from './shared.ts'
+import { DEFAULT_ATTACHMENT_LIMIT, EARLIER_GIT_MODE, PERMISSION_SWITCHES, type Adapter, type CoreMessage, type EngineInfo, type PermissionSwitch, type WorkFolder } from './shared.ts'
 import { AUTOMATIC, MAC_TERMINALS } from './terminal.ts'
 import { CUSTOM_EDITOR, EDITORS, installedEditors, splitCommand, SYSTEM_EDITOR } from './editors.ts'
 import { within } from './util.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
+import { checkGitMode } from './folder-modes.ts'
 
 export type SettingsDeps = {
   garage: string
@@ -54,6 +55,7 @@ export function openAppSettings(deps: SettingsDeps) {
     ...(settings.attachmentLimit !== undefined && { attachmentLimit: settings.attachmentLimit }),
     ...(settings.permissionProfiles?.length && { profiles: settings.permissionProfiles }),
     ...(settings.defaultProfile && { defaultProfile: settings.defaultProfile }),
+    gitMode: settings.gitMode ?? EARLIER_GIT_MODE,
     ...(settings.showTokens === true && { showTokens: true as const }),
   })
   const setEngineEnabled = (engine: string, enabled: boolean) => {
@@ -122,6 +124,13 @@ export function openAppSettings(deps: SettingsDeps) {
     broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
   }
 
+  // Where agents edit git folders, for every space that didn't pick for a folder; from each chat's next message.
+  const setGitMode = (rawMode: unknown) => {
+    settings.gitMode = checkGitMode(rawMode)
+    saveSettings()
+    broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
+  }
+
   // The editor file links open with; a custom command is kept even while another is picked, to switch back to.
   const setEditor = (rawEditor: unknown, rawCommand?: unknown) => {
     const editor = String(rawEditor ?? '')
@@ -171,6 +180,7 @@ export function openAppSettings(deps: SettingsDeps) {
     setPermissionDefault,
     setSshHostsDefault,
     setTerminal,
+    setGitMode,
     setEditor,
     setAttachmentLimit,
   }

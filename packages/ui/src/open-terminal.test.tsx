@@ -30,7 +30,7 @@ const space: ChatView = {
   worktrees: { '/code/app': { path: '/work/space/app', branch: 'kothar/app' } },
 }
 const sub: ChatView = { ...base, id: 'sub', name: 'Sub', parentId: 'space', worker: true }
-const folder: ContextItem = { section: 'folders', path: '/code/app', from: 'space', enabled: true, text: '' }
+const folder: ContextItem = { section: 'folders', path: '/code/app', from: 'space', enabled: true, text: '', git: true, gitMode: 'worktree' }
 
 let root: Root
 let host: HTMLDivElement
@@ -74,6 +74,16 @@ function render(chatId = 'space', terminalErrors: State['terminalErrors'] = {}) 
 }
 
 const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
+
+test('a folder card opens the terminal at the folder, and at its checkout', () => {
+  render()
+  act(() => button('Open /code/app in Terminal')!.click())
+  act(() => button('Open the checkout /work/space/app in Terminal')!.click())
+  expect(sent).toEqual([
+    { type: 'terminal.open', chatId: 'space', path: '/code/app' },
+    { type: 'terminal.open', chatId: 'space', path: '/work/space/app' },
+  ])
+})
 
 test('the folders panel opens the space’s work folder, from a subagent too', () => {
   render('sub')

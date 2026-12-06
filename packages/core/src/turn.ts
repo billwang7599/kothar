@@ -58,6 +58,7 @@ import {
   type SshHost,
   type Usage,
   type UsageWindow,
+  type WorkerReport,
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
 import { messageOf } from './util.ts'
@@ -131,7 +132,7 @@ export type TurnDeps = {
   checkoutOf: (space: Chat, folder: string, workDir: string, sandboxed: boolean, chat: Chat) => Promise<Checkout>
   // A worker with its own checkouts is reporting: its changes as lines for the lead, if it made any. Undefined (not a
   // promise) for a worker with no checkouts of its own, whose report then goes at once.
-  workerChanges?: (chat: Chat) => Promise<string[] | undefined> | undefined
+  workerChanges?: (chat: Chat) => Promise<Pick<WorkerReport, 'changes' | 'summary'> | undefined> | undefined
   copyOf: (space: Chat, folder: string, workDir: string) => Promise<{ path: string }>
 
   // What a session is told
@@ -225,7 +226,8 @@ export function sessionPlaceOf(
 ) {
   const { workDir, parts, attachmentsDir, folders, repos, sandbox } = plan
   const places = plan.places.map((place) => (place.mode === 'copy' ? { ...place, where: copies[place.path] } : place))
-  const cwd = checkouts[0]?.worktree.path ?? workDir
+  // A git folder edited in place is where the session starts, as a checkout would be (Where agents edit: In the folder).
+  const cwd = checkouts[0]?.worktree.path ?? places.find((place) => place.repo)?.path ?? workDir
   const sections = instructionSections({
     ...parts,
     ...(sandbox && { workDir }),
@@ -236,7 +238,7 @@ export function sessionPlaceOf(
   const extraDirs = [
     ...(cwd === workDir ? [] : [workDir]),
     ...checkouts.slice(1).map((c) => c.worktree.path),
-    ...folders.filter((folder) => !repos.includes(folder) && copies[folder] === undefined),
+    ...folders.filter((folder) => !repos.includes(folder) && copies[folder] === undefined && folder !== cwd),
     ...(existsSync(attachmentsDir) ? [attachmentsDir] : []),
   ]
   const readOnly = [...(sandbox?.readOnly ?? []), ...checkouts.flatMap((c) => c.readOnly)]
@@ -406,7 +408,7 @@ export function openTurns(deps: TurnDeps) {
     )
   }
 
-  const finishWith = (chat: Chat, error?: string, changes?: string[]) => {
+  const finishWith = (chat: Chat, error?: string, changes?: Pick<WorkerReport, 'changes' | 'summary'>) => {
     // Deleted while its changes were summed up: it's gone, as a worker deleted mid-turn is.
     if (!chats.has(chat.info.id) || isQuitting()) return
     const parent = chat.info.worker && !chat.info.quiet ? parentOf(chat) : undefined
@@ -464,11 +466,15 @@ export function openTurns(deps: TurnDeps) {
     reportErrors(() => append(parent, { at: now().toISOString(), type: 'worker.report', text, ...report, quiet: true }))
   }
 
-  const reportOf = (chat: Chat, error?: string, changes?: string[]) => {
+  const reportOf = (chat: Chat, error?: string, changes?: Pick<WorkerReport, 'changes' | 'summary'>) => {
     const asked = chat.entries.findLastIndex((e) => e.type === 'user.message')
     const reply = chat.entries.slice(asked + 1).findLast((e) => e.type === 'text.completed')
     const text = reply?.type === 'text.completed' ? reply.text : ''
-    return { text, report: { chatId: chat.info.id, name: chat.info.name, ...(error && { error }), ...(changes?.length && { changes }) } }
+    const { changes: lines, summary } = changes ?? {}
+    return {
+      text,
+      report: { chatId: chat.info.id, name: chat.info.name, ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
+    }
   }
 
   const limitWatchers = () => extensions.filter((extension) => isOn(extension) && extension.onLimitReached)

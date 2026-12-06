@@ -122,6 +122,23 @@ test("an extension's panel is a tab in the right sidebar, and asks the core for 
   expect(host.querySelector('[role="tabpanel"]')!.textContent).toContain('Loading…')
 })
 
+test("a tab's header actions sit on its title line as icons, and send their actions", () => {
+  localStorage.setItem('kothar.panelTab', 'extension:git/changes')
+  const withHeader: ExtensionView = {
+    type: 'stack',
+    header: [{ type: 'button', label: 'Refresh', icon: 'refresh', variant: 'ghost', action: { name: 'refresh' } }],
+    children: [{ type: 'text', text: 'Nothing yet' }],
+  }
+  render({ [panelKey('space', 'git', 'changes')]: { view: withHeader } })
+  const heading = host.querySelector('[data-panel-heading]')!
+  expect(heading.querySelector('h2')!.textContent).toBe('Changes')
+  const refresh = heading.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')!
+  expect(refresh.querySelector('svg')).not.toBeNull()
+  sent = []
+  act(() => refresh.click())
+  expect(sent).toEqual([{ type: 'extension.panel.action', chatId: 'space', extension: 'git', panel: 'changes', action: { name: 'refresh' } }])
+})
+
 test('the view is drawn with Kothar controls, and its actions go back to the extension', () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
   render({ [panelKey('space', 'git', 'changes')]: { view } })

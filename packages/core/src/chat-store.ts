@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import { type AcpAgent, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
+import { EARLIER_GIT_MODE, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type ContextSection, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { moveWorkersSettings, type SavedWorkers } from './workers.ts'
 
@@ -40,6 +40,8 @@ export type Settings = PermissionSwitches &
     // Settings → Permissions → Profiles (profiles.ts): the user's own, and the one new spaces start on.
     permissionProfiles?: PermissionProfile[]
     defaultProfile?: string
+    // Settings → General → Where agents edit git folders. Absent only before the first open (openSettings).
+    gitMode?: GitMode
     // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
     // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
     showTokens?: boolean
@@ -48,10 +50,14 @@ export type Settings = PermissionSwitches &
 /** The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved. */
 export function openSettings(garage: string) {
   const file = join(garage, 'settings.json')
+  const existed = existsSync(file)
   // context: Settings' "Context from above" defaults, gone with the per-chat switches; dropped with the next save.
   const { context: _defaults, ...saved } = readJson(file)
   const settings: Settings = { engines: {}, ...saved }
   const save = () => writeFileSync(file, JSON.stringify(settings, null, 2) + '\n')
+  // A garage from before Where agents edit keeps worktrees, so nobody's setup changes under them. Written with the
+  // next save; until then the core reads an absent one the same way.
+  if (existed && settings.gitMode === undefined) settings.gitMode = EARLIER_GIT_MODE
   if (moveWorkersSettings(settings)) save()
   return { settings, save }
 }

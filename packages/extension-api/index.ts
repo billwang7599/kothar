@@ -173,7 +173,9 @@ export type Checkout = { folder: string; path: string; branch: string; from?: st
 // A worker's own checkout of a git folder (Settings → Workers → Own worktree per worker): its worktree and branch, and
 // the space's branch it merges into as `from`. worker: the worker's id (gone once it reported), with its name and
 // whether it still runs ('working') or its changes wait for review ('review', or 'kept' by the user).
-export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; state: 'working' | 'review' | 'kept' }
+// countFrom: the commit its own work is counted from, once Kothar has counted it (the worker may have moved its worktree
+// onto a branch above others still waiting for review, which aren't its work); count from `from` without it.
+export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; state: 'working' | 'review' | 'kept'; countFrom?: string }
 
 // The space a chat belongs to: its work folder (absent until its first message picks one), its folders (git: has a
 // .git) and its checkouts, then its workers' own checkouts. Kothar makes and removes those; an extension's cleanup
@@ -200,7 +202,8 @@ export type ChatEntry = { at: string } & (
   // quiet: a quiet child's report, logged for the user (NewChatSpec.showReport); it didn't start a turn.
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a worker with its own checkouts changed something there, one line per repo; it waits for review.
-  | { type: 'worker.report'; text: string; chatId: string; name: string; error?: string; quiet?: true; from?: string; changes?: string[] }
+  // summary: the same in plain words, as the user reads it (its own work only, and where it went).
+  | { type: 'worker.report'; text: string; chatId: string; name: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[] }
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.
@@ -992,8 +995,12 @@ export type ExtensionListItem = {
   marks?: [number, number][]
   // A quieter line under the label, such as the line of text a search matched, with its own highlighted ranges.
   excerpt?: { text: string; marks?: [number, number][] }
-  // A small button at the end of the row, apart from its action, such as "Link" on a mention.
-  button?: { label: string; action: ExtensionAction; hint?: string }
+  // A small button at the end of the row, apart from its action, such as "Link" on a mention. icon: drawn as that icon
+  // alone, label its name for screen readers. pressed: a toggle, on or off, such as a file's Read tick; it says so to
+  // screen readers (aria-pressed), and an icon toggle is drawn faint when off and in the accent colour when on.
+  // switch: drawn as the standard on/off switch instead, as on a button view (pressed is on); the row's own click (its
+  // action) stays apart, such as opening the thing's options, so only the switch toggles.
+  button?: { label: string; action: ExtensionAction; hint?: string; icon?: ExtensionIconName; pressed?: boolean; switch?: boolean }
 }
 
 // An entry of a menu view: acts as a button does (confirm and pick too; an entry whose pick has no picker, in a
@@ -1046,9 +1053,20 @@ export type ExtensionView =
   | { type: 'elapsed'; since: number; tone?: ExtensionTone; mono?: boolean; small?: boolean; hint?: string }
   | {
       type: 'button'
+      // With icon, the button's name for screen readers and its tooltip when it has no hint.
       label: string
       action: ExtensionAction
       variant?: 'normal' | 'primary' | 'ghost'
+      // Draws the button as this icon alone, a small square ghost button, such as 'refresh' for a Refresh button.
+      icon?: ExtensionIconName
+      // A toggle, on or off, such as a file's Read tick: screen readers hear it as pressed or not (aria-pressed), and an
+      // icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does.
+      pressed?: boolean
+      // Draws it as the standard on/off switch, the one Settings uses: pressed is on (absent: off), label its name for
+      // screen readers, hint its tooltip, and a click (or Space) sends action, after confirm if given. For an on/off
+      // at the end of a row or a section's header, where clicking the row itself does something else (opens its
+      // options, folds it): only the switch toggles. icon, variant, pick and popup are ignored.
+      switch?: boolean
       disabled?: boolean
       hint?: string
       // Asks first, in Kothar's own dialog: text is the question, body what follows it (such as what's lost), ok the
@@ -1087,10 +1105,16 @@ export type ExtensionView =
   | { type: 'markdown'; text: string }
   // A card with a title that folds; open says how it starts.
   | { type: 'card'; title: string; badges?: ExtensionListItem['badges']; open?: boolean; children: ExtensionView[] }
-  // A flat part of a narrow panel, with no border of its own: a header row (its title, cut short with the whole on
-  // hover, and buttons at its end), the badges under it, then the children, with a thin line above the next section.
+  // A flat part of a narrow panel, with no border of its own: a header row (its title, which wraps onto more lines
+  // rather than being cut, and buttons at its end), the badges beside or under it, then the children, with a thin line
+  // above the next section.
   // It folds as a card does; open says how it starts. Uses the panel's full width, where cards each take a border and
   // padding.
+  // action: the whole section is one button instead, a summary card the user clicks anywhere (or focuses and presses
+  // Enter or Space) to send this action, then opens popup if given, as a list row's popup does. It doesn't fold, and a
+  // › at the end of its title line says it opens. For a tab that sums up things the user reads in a popup, such as a
+  // checkout's changes. Keep its children to text, badges and elapsed times: they're drawn inside the button, without
+  // their own hints, and buttons is ignored. Its hint shows on its title alone, such as the whole of a shortened name.
   | {
       type: 'section'
       title: string
@@ -1098,7 +1122,16 @@ export type ExtensionView =
       badges?: ExtensionListItem['badges']
       // Small views at the end of the header row, such as a button or a link.
       buttons?: ExtensionView[]
+      // open: how it starts, and, when a redraw changes it, what it becomes (such as after a Collapse all). fold: the
+      // user folding or unfolding it sends this action with value { key, open }, so the extension can keep open in step.
       open?: boolean
+      fold?: string
+      // Scrolls the section's header to the top of the area it scrolls in, such as a file picked from a list above a
+      // long run of diffs; each new value does it once. Give the same value again to leave it where the user scrolled.
+      goTo?: string
+      key?: string
+      action?: ExtensionAction
+      popup?: string
       children: ExtensionView[]
     }
   // A unified diff (git diff's text), its lines coloured and numbered from its hunk headers, wrapping instead of
@@ -1389,6 +1422,12 @@ export type BuiltinIcon =
   | 'clock'
   | 'star'
   | 'gauge'
+  | 'tree'
+  | 'brain'
+  | 'refresh'
+  | 'check'
+  | 'collapse'
+  | 'expand'
   | 'eye'
 
 // The older name for BuiltinIcon, from when only panels had this list; it stays so extensions keep compiling.
@@ -1400,7 +1439,7 @@ export type PanelIcon = BuiltinIcon
 // and a composer mode or message action fails to load, naming the icon.
 export type ExtensionIconName = BuiltinIcon | (string & {})
 
-// A tab beside General and Context in the right sidebar, or a popup over the chat.
+// A tab in the right sidebar, a popup over the chat, a dock beside it, or a button in the chat's header.
 export type ExtensionPanel = {
   id: string
   // The heading of a popup or dock that has no tab or launcher, such as 'Branches'. A tab, a
