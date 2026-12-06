@@ -63,6 +63,7 @@ import { streamingNow } from './connection.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
+import { needsSignIn } from './sign-in-again.tsx'
 import { announcement, focusCard, WAITING_CARD, waitingCard } from './chat/waiting-card.ts'
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
@@ -76,6 +77,7 @@ function useFailedTurn(
   accounts: EngineAccounts | undefined,
   limitResets: EngineInfo['limitResets'],
   canRetry: boolean,
+  connected: boolean,
   send: (m: ClientMessage) => void,
   openSettings: (page?: SettingsPage) => void,
 ): FailedTurnActions | undefined {
@@ -86,7 +88,13 @@ function useFailedTurn(
   }, [chat.entries, chat.from])
   const end = turn?.end
   const several = accounts?.engine === chat.engine && accounts.accounts.length > 1
-  const limited = chat.items.some((i) => i.kind === 'error' && i.entry === end && errorReason(i.text, i.errorKind) === 'rate_limit')
+  const reason = chat.items.find((i) => i.kind === 'error' && i.entry === end)
+  const why = reason?.kind === 'error' ? errorReason(reason.text, reason.errorKind) : undefined
+  const limited = why === 'rate_limit'
+  // A turn that failed for its login, while the engine's active account is signed out: Sign in again right here.
+  const own = accounts?.engine === chat.engine ? accounts : undefined
+  const active = own?.accounts.find((a) => a.id === own.active)
+  const signedOut = why === 'signIn' && needsSignIn(own, active) ? active : undefined
   // One object while nothing it offers changes, so the transcript's rows (memoized) aren't redrawn for it.
   // By value: the turn is found again on every new entry, though it's the same turn.
   const resetsAt = turn?.resetsAt
@@ -102,8 +110,9 @@ function useFailedTurn(
       ...(canRetry && sentFor !== end && { retry }),
       ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
       ...(limitResets && limited && { useReset: () => void openLimitReset(limitResets) }),
+      ...(own && signedOut && { signIn: { accounts: own, account: signedOut, connected, send } }),
     }
-  }, [end, resetsAt, canRetry, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings])
+  }, [end, resetsAt, canRetry, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, connected])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -906,7 +915,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // A dock that fills the pane stops above the bars waiting on the user, so an approval is never covered.
   const bottomRef = useRef<HTMLDivElement>(null)
   const bottomPx = useHeight(bottomRef, asking || waits.length > 0)
-  const failed = useFailedTurn(chat, accounts, offers?.limitResets, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, send, openSettings)
+  const failed = useFailedTurn(chat, accounts, offers?.limitResets, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, connected, send, openSettings)
   // The transcript's rows are memoized (transcript-items.tsx, sameRow), so what they're given stays the same object
   // until it changes: chat names and which chats exist (not every streamed chunk), and a panel opener that's always
   // this render's.

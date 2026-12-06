@@ -1923,6 +1923,40 @@ describe('Try again', () => {
     expect(button('Use a reset')).toBeUndefined()
   })
 
+  test('an expired login offers Sign in again for that account right in the chat, then Try again once it is back', () => {
+    const sent: ClientMessage[] = []
+    const expired = 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login`'
+    const work = { id: 'work', name: 'Work', kind: 'login', signedIn: false, expired: true } as const
+    const accounts: EngineAccounts = { engine: 'fake', active: 'work', apiKeys: false, accounts: [{ id: 'default', name: 'Default', kind: 'login' }, work] }
+    const chat = failedChat(expired, { errorKind: 'auth' })
+    render(chat, (m) => sent.push(m), { accounts })
+    expect(container.textContent).toContain('sign-in expired or was refused')
+    // The engine's own advice (a terminal command) stays folded under Details.
+    expect(container.querySelector('.text-red')!.textContent).not.toContain('claude auth login')
+    expect(button('Try again')).toBeUndefined()
+    act(() => button('Sign in again')!.click())
+    expect(sent.at(-1)).toEqual({ type: 'account.signInAgain', engine: 'fake', accountId: 'work' })
+
+    render(chat, (m) => sent.push(m), { accounts: { ...accounts, login: { name: 'Work', accountId: 'work', url: 'https://example.com/sign-in' } } })
+    expect(container.querySelector('a[href="https://example.com/sign-in"]')).not.toBeNull()
+    expect(button('Sign in again')).toBeUndefined()
+    act(() => button('Cancel')!.click())
+    expect(sent.at(-1)).toEqual({ type: 'account.cancelLogin', engine: 'fake' })
+
+    render(chat, () => {}, { accounts: { ...accounts, accounts: [accounts.accounts[0]!, { ...work, signedIn: true, expired: undefined }] } })
+    expect(button('Sign in again')).toBeUndefined()
+    expect(button('Try again')).toBeDefined()
+  })
+
+  test('no Sign in again for an API key, or another engine’s accounts', () => {
+    const key = { id: 'k', name: 'Key', kind: 'apiKey', signedIn: false } as const
+    render(failedChat('Invalid API key', { errorKind: 'auth' }), () => {}, { accounts: { engine: 'fake', active: 'k', apiKeys: true, accounts: [key] } })
+    expect(button('Sign in again')).toBeUndefined()
+    const other: EngineAccounts = { engine: 'other', active: 'w', apiKeys: false, accounts: [{ id: 'w', name: 'W', kind: 'login', signedIn: false }] }
+    render(failedChat('Invalid API key', { errorKind: 'auth' }), () => {}, { accounts: other })
+    expect(button('Sign in again')).toBeUndefined()
+  })
+
   test('the box says Queue while a held chat waits, even on an engine that steers', () => {
     render({ status: 'waiting', items: [USER] }, () => {}, { steering: true })
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter queues it')

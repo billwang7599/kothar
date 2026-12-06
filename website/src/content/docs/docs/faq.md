@@ -68,6 +68,12 @@ Code (`claude`) or Codex (`codex`), and sign in to it once in a terminal. **Sett
 status. Or add an account in **Settings → Engines → Accounts**. **Get started**, at the top of **Settings → Engines**,
 walks you through both.
 
+### A message failed because the sign-in expired
+
+Click **Sign in again** under the message, finish in the browser, then click **Try again**. The account keeps its name
+and history; there's no need to remove it and add it again. See [Engines → When a sign-in
+expires](/docs/engines/#when-a-sign-in-expires).
+
 ### "Engine … is off. Turn it on in Settings."
 
 Every engine starts off. Turn the chat's engine on in **Settings → Engines**, or pick another engine in the message box.
