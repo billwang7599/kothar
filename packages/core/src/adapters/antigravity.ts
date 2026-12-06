@@ -10,7 +10,6 @@ import {
   type AcpToolCall,
 } from './acp.ts'
 import type { EngineErrors } from './error-kind.ts'
-import { jsonOf, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 
 // Antigravity CLI (`agy`, antigravity.google/docs/cli) is Google's coding agent for the terminal, which replaces Gemini
@@ -225,28 +224,6 @@ export function createAntigravity(user: UserEnv = processUserEnv()): Adapter {
     install: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
     imageInput: true,
     kotharMcp: true,
-
-    // No history to read folders from; its MCP servers (agy's config/mcp_config.json and Gemini CLI's settings.json,
-    // where url is SSE and httpUrl streamable HTTP), skills folder and global GEMINI.md and AGENTS.md, all in ~/.gemini.
-    userSetup: async (machine) => {
-      const dir = join(user.home, '.gemini')
-      const agy = join(dir, 'config', 'mcp_config.json')
-      const gemini = join(dir, 'settings.json')
-      const files = await readSetupFiles(machine, {
-        configs: [agy, gemini],
-        instructions: [join(dir, 'GEMINI.md'), join(dir, 'AGENTS.md')],
-        skills: [join(dir, 'skills')],
-      })
-      const mapOf = (file: string) => {
-        const json = jsonOf(files.configs.get(file))
-        return json && typeof json === 'object' && 'mcpServers' in json ? json.mcpServers : undefined
-      }
-      return {
-        mcpServers: [...serversFromMap(mapOf(agy), agy, 'gemini'), ...serversFromMap(mapOf(gemini), gemini, 'gemini', 'Gemini CLI')],
-        skills: files.skills,
-        instructions: files.instructions,
-      }
-    },
 
     async detect(machine): Promise<EngineStatus> {
       const version = await machine.run('agy', ['--version'], { cwd: '/' }).catch(() => null)

@@ -1503,37 +1503,6 @@ test("the composer offers every engine's models, grouped, and picking one on ano
   expect(sent.at(-1)).toEqual({ type: 'chat.setModel', chatId: 'c1', engine: 'pi', model: 'p/one', thinking: 'high' })
 })
 
-test("the Model chip names the thinking level only when it isn't the model's default, and never cuts its text", () => {
-  const engines: EngineInfo[] = [
-    { id: 'cc', name: 'Claude Code', enabled: true, installed: true, signedIn: true, thinking: ['low', 'high'], defaultThinking: 'high', models: [{ id: 'opus', label: 'Opus' }] },
-  ]
-  render({ engine: 'cc', run: { engine: 'cc', model: 'opus', thinking: 'high' } }, () => {}, { engines })
-  const chip = () => container.querySelector<HTMLButtonElement>('button[aria-label="Model"]')!
-  expect(chip().textContent).toBe('Opus')
-  expect(chip().querySelector('.truncate')).toBeNull()
-  render({ engine: 'cc', run: { engine: 'cc', model: 'opus', thinking: 'low' } }, () => {}, { engines })
-  expect(chip().textContent).toBe('Opus · Low')
-})
-
-test("the composer's Model chip searches a long list of models (model-search.test.tsx has the rest)", () => {
-  Element.prototype.scrollIntoView = vi.fn()
-  const models = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, label: `Model ${i}` }))
-  const engines: EngineInfo[] = [{ id: 'cc', name: 'Claude Code', enabled: true, installed: true, signedIn: true, models }]
-  const sent: ClientMessage[] = []
-  render({ engine: 'cc', run: { engine: 'cc', model: 'm0' } }, (m) => sent.push(m), { engines })
-  const chip = container.querySelector<HTMLButtonElement>('button[aria-label="Model"]')!
-  act(() => chip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  const box = document.querySelector<HTMLInputElement>('input[aria-label="Search models"]')!
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-  act(() => {
-    set.call(box, '11')
-    box.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual(['Model 11'])
-  act(() => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
-  expect(sent.at(-1)).toMatchObject({ type: 'chat.setModel', chatId: 'c1', engine: 'cc', model: 'm11' })
-})
-
 test("a chat whose own model can't run says so and offers to go back to Settings' models", () => {
   const engines: EngineInfo[] = [
     { id: 'cc', enabled: true, installed: true, signedIn: true, models: [{ id: 'opus', label: 'Opus' }] },

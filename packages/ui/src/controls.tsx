@@ -352,7 +352,9 @@ const SELECT_TRIGGERS = {
 const SEARCH_MAX_H = 'max-h-[min(304px,var(--radix-select-content-available-height))]'
 
 // group: options with one sit under its heading, in the order the groups first appear.
-export type SelectOption = { value: string; label: string; disabled?: boolean; group?: string }
+// rowLabel: what its row says under that heading, where the heading names the rest (a model's name without its
+// engine). label is still what the trigger shows once it's picked, and what a search matches.
+export type SelectOption = { value: string; label: string; rowLabel?: string; disabled?: boolean; group?: string }
 
 type SelectProps = {
   label: string
@@ -365,6 +367,18 @@ type SelectProps = {
   variant?: keyof typeof SELECT_TRIGGERS
   /** Extra classes on the trigger, such as how it shrinks in a row. */
   className?: string
+  /**
+   * For a list that can grow long (models): the menu's height is capped so its rows scroll, and past SEARCH_AFTER
+   * options a search box tops it. `label` names the box; `empty` is what shows when nothing matches.
+   */
+  search?: { label: string; empty: string }
+  /** Called as the menu opens, such as to fetch rows only once someone looks (the installed fonts). */
+  onOpen?: () => void
+  /**
+   * Controls under the rows, outside their scroll, so they stay in view (the model menu's thinking level). Tab moves
+   * between the rows (or search box) and the footer; inside it, its own keys work.
+   */
+  footer?: ReactNode
 }
 
 /** A searchable Select shows its search box only with more options than this; a short list stays as it is. */
@@ -457,7 +471,11 @@ export function Select(props: SelectProps) {
             className={`flex min-w-0 items-center whitespace-nowrap transition-[background-color,border-color,color,box-shadow] data-placeholder:text-muted ${SELECT_TRIGGERS[variant]} ${className}`}
           >
             <span className="min-w-0 truncate">
-              <SelectPrimitive.Value placeholder={placeholder} />
+              {/* A search can hide the checked row, which would take its text off the trigger, so it's given here; so is
+                  the full label when the row shows a shorter one. */}
+              <SelectPrimitive.Value placeholder={placeholder}>
+                {search || options.some((o) => o.rowLabel) ? options.find((o) => o.value === value)?.label : undefined}
+              </SelectPrimitive.Value>
             </span>
             <SelectPrimitive.Icon className="shrink-0 text-faint">
               <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" aria-hidden="true">
