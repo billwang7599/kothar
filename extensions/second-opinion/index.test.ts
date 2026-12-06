@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -50,7 +50,7 @@ async function start(review: { engine: string; model: string }[]) {
   const space = core.chats().findLast((c) => c.name === 'Space')!.id
   const detail = (id: string) => host!.chat(id) as ChatDetail
   const entries = (id: string) => host!.read(id) as unknown as ChatEntry[]
-  return { core, handle, host: () => host!, space, detail, entries, sessions, extension }
+  return { core, garage, handle, host: () => host!, space, detail, entries, sessions, extension }
 }
 
 describe('Second opinion', () => {
@@ -93,6 +93,9 @@ describe('Second opinion', () => {
     expect(t.detail(reviewer.id).model).toBe('fake-large')
     expect(said).toContain(`(${reviewer.id}) on beta · fake-large`)
     expect(said).not.toContain('same engine')
+    // It's marked as a reviewer in its own chat folder, which goes with it, not in a list of the extension's.
+    expect(existsSync(join(t.garage, 'chats', reviewer.id, 'second-opinion', 'reviewer.json'))).toBe(true)
+    expect(existsSync(join(t.garage, 'extensions', 'second-opinion', 'reviewers.json'))).toBe(false)
 
     // Its task names what to review; its turn is read only, on beta.
     await until(() => t.sessions.some((s) => s.engine === 'beta'))

@@ -42,7 +42,8 @@ was. A tool that throws sends the error to the agent as a failed tool call.
 ## Can I keep data between restarts?
 
 Yes. Use [`host.storage`](reference/host.md#storage). Files go in `extensions/<id>/` in Kothar's main folder and stay even
-when the extension is uninstalled.
+when the extension is uninstalled. Data that belongs to one space goes in the space's own folder instead, with
+`host.chatStorage(spaceId)`, so it's deleted with the space.
 
 ## Can my extension use npm packages?
 

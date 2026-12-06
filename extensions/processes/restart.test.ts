@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { ExtensionHost, ExtensionListItem, ExtensionNoteOptions, ExtensionView } from '@kothar/extension-api'
-import { createProcessesExtension, LIST_FILE, MAX_RUNNING, OUTPUT, PANEL } from './index.ts'
+import { createProcessesExtension, LIST_FILE, MAX_RUNNING, MOVED_BACKUP, OUTPUT, PANEL, SPACE_DIR } from './index.ts'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
@@ -36,6 +36,7 @@ function run(dir: string, store: string, space: object, notes: { text: string; o
       }
     },
     storage: { dir: store },
+    chatStorage: (id: string) => ({ dir: join(dir, 'chats', id) }),
     chats: () => [space],
     chat: () => space,
     refresh: () => {},
@@ -205,15 +206,40 @@ it('links a failure note to its row, and says so when that process is no longer 
   expect(texts(await first.render())).toContain('That process is no longer listed.')
 })
 
-it('keeps the list in the extension’s storage beside the logs, and drops logs left with no list', async () => {
+it('keeps the list in the space’s own folder beside the logs, and drops logs left with no list', async () => {
   const g = garage()
-  mkdirSync(join(g.store, 's1'), { recursive: true })
-  writeFileSync(join(g.store, 's1', 'p1.log'), 'from an old run\n')
+  const at = join(g.dir, 'chats', 's1', SPACE_DIR)
+  mkdirSync(at, { recursive: true })
+  writeFileSync(join(at, 'p1.log'), 'from an old run\n')
   const first = g.run()
   await first.extension.onStart!(first.context)
-  expect(existsSync(join(g.store, 's1', 'p1.log'))).toBe(false)
+  expect(existsSync(join(at, 'p1.log'))).toBe(false)
   await first.tool('start_process', { command: 'npm run dev', name: 'web' })
-  const saved = JSON.parse(readFileSync(join(g.store, 's1', LIST_FILE), 'utf8'))
+  const saved = JSON.parse(readFileSync(join(at, LIST_FILE), 'utf8'))
   expect(saved).toMatchObject({ next: 1, processes: [{ id: 'p1', name: 'web', command: 'npm run dev', status: 'running' }] })
   expect(saved.processes[0].lines).toBeUndefined()
+  expect(existsSync(join(g.store, 's1'))).toBe(false)
+})
+
+it('moves a space’s list and logs from the extension’s storage into the space’s folder once, keeping a backup', async () => {
+  const g = garage()
+  mkdirSync(join(g.store, 's1'), { recursive: true })
+  const list = { next: 1, processes: [{ id: 'p1', name: 'web', command: 'npm run dev', cwd: g.dir, status: 'exited', code: 0, startedAt: 1, endedAt: 2 }] }
+  writeFileSync(join(g.store, 's1', LIST_FILE), JSON.stringify(list))
+  writeFileSync(join(g.store, 's1', 'p1.log'), 'ready\n')
+  // A space Kothar no longer has is left alone.
+  mkdirSync(join(g.store, 'gone'), { recursive: true })
+  writeFileSync(join(g.store, 'gone', 'p1.log'), 'kept\n')
+  const first = g.run()
+  await first.extension.onStart!(first.context)
+  const at = join(g.dir, 'chats', 's1', SPACE_DIR)
+  expect(readFileSync(join(at, 'p1.log'), 'utf8')).toBe('ready\n')
+  expect(first.processes('s1')).toMatchObject([{ id: 'p1', name: 'web', status: 'exited' }])
+  expect(existsSync(join(g.store, 's1'))).toBe(false)
+  expect(readFileSync(join(g.store, MOVED_BACKUP, 's1', 'p1.log'), 'utf8')).toBe('ready\n')
+  expect(readFileSync(join(g.store, 'gone', 'p1.log'), 'utf8')).toBe('kept\n')
+  // A second start moves nothing again.
+  const second = g.run()
+  await second.extension.onStart!(second.context)
+  expect(readFileSync(join(at, 'p1.log'), 'utf8')).toBe('ready\n')
 })

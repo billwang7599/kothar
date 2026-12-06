@@ -1,10 +1,12 @@
-// Each research run's record, kept so its evidence can be checked later: runs/<space id>/<run id>.json holds the
-// question, the plan, every worker's findings (dropped ones too, with why), the sources and where the report went;
-// <run id>.md is the report. A space's runs go when the space is deleted. index.json keeps a short summary of every run
-// in every space (RunSummary), so the list of all research reads one small file, not each run's findings.
-import { readdirSync, rmSync } from 'node:fs'
+// Each research run's record, kept so its evidence can be checked later, in its space's own folder
+// (<garage>/chats/<space id>/deep-research/, host.chatStorage): <run id>.json holds the question, the plan, every
+// worker's findings (dropped ones too, with why), the sources and where the report went; <run id>.md is the report. A
+// space's runs go with its folder when the space is deleted. index.json, in the extension's own storage, keeps a short
+// summary of every run in every space (RunSummary), so the list of all research reads one small file, not each run's
+// findings; it's only a summary, rebuilt from the runs' files.
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ExtensionStorage } from '@kothar/extension-api'
+import type { ExtensionHost, ExtensionStorage } from '@kothar/extension-api'
 import type { Finding, Source } from './report.ts'
 
 export type Depth = 'quick' | 'standard' | 'thorough'
@@ -85,13 +87,64 @@ export const summaryOf = (run: Run): RunSummary => ({
 
 const sameSummary = (a: RunSummary | undefined, b: RunSummary) => a !== undefined && JSON.stringify(a) === JSON.stringify(b)
 
-const folderOf = (spaceId: string) => `runs/${spaceId}`
-const fileOf = (spaceId: string, runId: string) => `${folderOf(spaceId)}/${runId}.json`
-const reportFileOf = (spaceId: string, runId: string) => `${folderOf(spaceId)}/${runId}.md`
+// The folder in a space's own storage that holds its runs.
+export const RUNS_DIR = 'deep-research'
+// Where runs from before they moved into each space's folder are kept, once copied there, in the extension's storage.
+export const MOVED_BACKUP = 'moved-to-space-folders'
+const fileOf = (runId: string) => `${RUNS_DIR}/${runId}.json`
+const reportFileOf = (runId: string) => `${RUNS_DIR}/${runId}.md`
 
-export function openStore(storage: ExtensionStorage) {
+// Where the store keeps things: the extension's own storage (the index), each space's storage (its runs; undefined
+// once the space is gone) and every chat's, for finding every space with runs.
+export type StorePlaces = {
+  own: ExtensionStorage
+  space(spaceId: string): ExtensionStorage | undefined
+  every(): { chatId: string; storage: ExtensionStorage }[]
+}
+
+/** The store's places on a host: runs in each space's chat storage, the index in the extension's own. */
+export const placesOf = (host: Pick<ExtensionHost, 'storage' | 'chatStorage' | 'everyChatStorage'>): StorePlaces => ({
+  own: host.storage,
+  space(spaceId) {
+    try {
+      return host.chatStorage(spaceId)
+    } catch {
+      return undefined
+    }
+  },
+  every: () => host.everyChatStorage(),
+})
+
+// Once: runs kept per space in the extension's own storage (runs/<space id>/, before every space kept its own files in
+// its folder) are copied into the space's folder, and the old folder moves under MOVED_BACKUP rather than being
+// deleted. A space that already has runs there, or that Kothar no longer has, is left as it is.
+export function moveToSpaceFolders(places: StorePlaces) {
+  const old = join(places.own.dir, 'runs')
+  let names: string[]
+  try {
+    names = readdirSync(old, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? [entry.name] : []))
+  } catch {
+    return
+  }
+  for (const spaceId of names) {
+    const storage = places.space(spaceId)
+    if (!storage) continue
+    try {
+      const to = join(storage.dir, RUNS_DIR)
+      if (existsSync(to)) continue
+      cpSync(join(old, spaceId), to, { recursive: true, errorOnExist: true, force: false })
+      mkdirSync(join(places.own.dir, MOVED_BACKUP), { recursive: true })
+      renameSync(join(old, spaceId), join(places.own.dir, MOVED_BACKUP, spaceId))
+    } catch {
+      // Left where it was, to try again next start.
+    }
+  }
+}
+
+export function openStore(places: StorePlaces) {
+  const storage = places.own
   const read = (spaceId: string, runId: string): Run | undefined => {
-    const text = storage.read(fileOf(spaceId, runId))
+    const text = places.space(spaceId)?.read(fileOf(runId))
     if (!text) return undefined
     try {
       return JSON.parse(text) as Run
@@ -99,14 +152,9 @@ export function openStore(storage: ExtensionStorage) {
       return undefined
     }
   }
-  const spaces = (): string[] => {
-    try {
-      // Folders aren't listed by storage.list, so the runs folder is read through its path.
-      return readdirSync(join(storage.dir, 'runs'))
-    } catch {
-      return []
-    }
-  }
+  const runFiles = (space: ExtensionStorage | undefined) => (space?.list(RUNS_DIR) ?? []).filter((f) => f.name.endsWith('.json'))
+  // The spaces with a run, by the files in their folders.
+  const spaces = (): string[] => places.every().flatMap(({ chatId, storage }) => (runFiles(storage).length ? [chatId] : []))
   // The index by "<space id>/<run id>", read once and kept; written only when a summary changes.
   let index: Record<string, RunSummary> | undefined
   const loadIndex = (): Record<string, RunSummary> => {
@@ -123,7 +171,7 @@ export function openStore(storage: ExtensionStorage) {
   const keyOf = (spaceId: string, runId: string) => `${spaceId}/${runId}`
   return {
     save(run: Run) {
-      storage.write(fileOf(run.spaceId, run.id), JSON.stringify(run, null, 2))
+      places.space(run.spaceId)?.write(fileOf(run.id), JSON.stringify(run, null, 2))
       const all = loadIndex()
       const summary = summaryOf(run)
       const key = keyOf(run.spaceId, run.id)
@@ -134,14 +182,12 @@ export function openStore(storage: ExtensionStorage) {
     read,
     // The space's runs, newest first.
     list(spaceId: string): Run[] {
-      return storage
-        .list(folderOf(spaceId))
-        .filter((f) => f.name.endsWith('.json'))
+      return runFiles(places.space(spaceId))
         .flatMap((f) => read(spaceId, f.name.slice(0, -'.json'.length)) ?? [])
         .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     },
     // Whether the space has any run, without reading them: for whether its Research tab shows.
-    has: (spaceId: string) => storage.list(folderOf(spaceId)).some((f) => f.name.endsWith('.json')),
+    has: (spaceId: string) => runFiles(places.space(spaceId)).length > 0,
     // Every space's runs, for finding runs Kothar quit in the middle of.
     spaces,
     /**
@@ -152,9 +198,8 @@ export function openStore(storage: ExtensionStorage) {
       const all = loadIndex()
       const present = new Set<string>()
       let changed = false
-      for (const spaceId of spaces()) {
-        for (const f of storage.list(folderOf(spaceId))) {
-          if (!f.name.endsWith('.json')) continue
+      for (const { chatId: spaceId, storage: space } of places.every()) {
+        for (const f of runFiles(space)) {
           const runId = f.name.slice(0, -'.json'.length)
           const key = keyOf(spaceId, runId)
           present.add(key)
@@ -173,18 +218,19 @@ export function openStore(storage: ExtensionStorage) {
       if (changed) writeIndex()
       return Object.values(all).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     },
-    saveReport: (run: Run, markdown: string) => storage.write(reportFileOf(run.spaceId, run.id), markdown),
-    readReport: (spaceId: string, runId: string) => storage.read(reportFileOf(spaceId, runId)),
+    saveReport: (run: Run, markdown: string) => places.space(run.spaceId)?.write(reportFileOf(run.id), markdown),
+    readReport: (spaceId: string, runId: string) => places.space(spaceId)?.read(reportFileOf(runId)),
     remove(spaceId: string, runId: string) {
-      storage.remove(fileOf(spaceId, runId))
-      storage.remove(reportFileOf(spaceId, runId))
+      const space = places.space(spaceId)
+      space?.remove(fileOf(runId))
+      space?.remove(reportFileOf(runId))
       const all = loadIndex()
       if (!all[keyOf(spaceId, runId)]) return
       delete all[keyOf(spaceId, runId)]
       writeIndex()
     },
+    // The space's runs went with its folder; this drops them from the index.
     removeSpace(spaceId: string) {
-      rmSync(join(storage.dir, folderOf(spaceId)), { recursive: true, force: true })
       const all = loadIndex()
       const keys = Object.keys(all).filter((key) => all[key]!.spaceId === spaceId)
       for (const key of keys) delete all[key]
