@@ -617,8 +617,8 @@ export function changeSummary(c: WorkerRepoChanges) {
     const unsent = c.unpushed ? ' Some of it isn’t sent yet.' : ''
     return `${changed}${loose}. Sent for review${as}${on}.${unsent}`
   }
-  if (c.under) return `${changed} in its own copy${loose}, on top of ${earlier(c.under)} that aren’t its own, so it can’t be merged here.`
-  return `${changed} in its own copy${loose}.`
+  if (c.under) return `${changed} in its own worktree${loose}, on top of ${earlier(c.under)} that aren’t its own, so it can’t be merged here.`
+  return `${changed} in its own worktree${loose}.`
 }
 
 /** changeSummary for each repo, by its folder's name when there's more than one. */

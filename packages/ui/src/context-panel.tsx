@@ -857,7 +857,7 @@ export function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   )
 }
 
-export const SETUP_SCRIPT_ABOUT = "Runs in each new subagent's copy of a git folder before its first message, such as npm ci."
+export const SETUP_SCRIPT_ABOUT = "Runs in each new subagent's worktree of a git folder before its first message, such as npm ci."
 
 // A space's install command for its subagents' own copies (worktrees): a quiet row showing it (or None) that opens its
 // box on a click. Saved when the box loses focus.

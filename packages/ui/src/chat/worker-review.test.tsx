@@ -68,7 +68,7 @@ test("shows a subagent's changes under its report and sends Merge, Squash and Ke
   const sent: ClientMessage[] = []
   render(chatOf({ w1: branch() }), (m) => sent.push(m))
   expect(bar()!.getAttribute('aria-label')).toBe('Fix the bug’s changes, waiting for your review')
-  expect(bar()!.textContent).toContain('Waiting for your review: Changed 3 files (+12 −4) in its own copy, 1 not committed yet.')
+  expect(bar()!.textContent).toContain('Waiting for your review: Changed 3 files (+12 −4) in its own worktree, 1 not committed yet.')
   // No commits, branches or paths: what the user reads is plain.
   expect(bar()!.textContent).not.toMatch(/commits?\b|kothar-worker|\/repo/)
   act(() => button('Squash')!.click())
@@ -108,17 +108,17 @@ test('says where work sent for review went, in plain words', () => {
   // It goes in through that review: Done, not Merge or Squash.
   expect(button('Merge')).toBeUndefined()
   expect(button('Squash')).toBeUndefined()
-  expect(button('Done, remove its copy')!.disabled).toBe(false)
+  expect(button('Done, remove its worktree')!.disabled).toBe(false)
 })
 
 test('Done waits while its copy holds work found nowhere else, and Done is what it sends', () => {
   const sent: ClientMessage[] = []
   const change = { folder: '/repo', files: 1, added: 1, removed: 0, commits: 1, head: 'ux/mine' }
   render(chatOf({ w1: branch({ changes: [{ ...change, uncommitted: 0, unpushed: 1 }] }) }), (m) => sent.push(m))
-  expect(button('Done, remove its copy')!.disabled).toBe(true)
+  expect(button('Done, remove its worktree')!.disabled).toBe(true)
   expect(bar()!.textContent).toContain('Some of it isn’t sent yet.')
   render(chatOf({ w1: branch({ changes: [{ ...change, uncommitted: 0, unpushed: 0 }] }) }), (m) => sent.push(m))
-  act(() => button('Done, remove its copy')!.click())
+  act(() => button('Done, remove its worktree')!.click())
   expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'done' }])
 })
 

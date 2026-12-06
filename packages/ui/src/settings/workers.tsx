@@ -25,7 +25,7 @@ const LIMIT = {
 } as const
 
 export const LIMIT_HINT = 'More at once uses more disk space and more of your usage limits. New installs start at 2.'
-const LIMIT_MORE = 'Each subagent may get its own copy of the repo on disk, and runs its own session on your login.'
+const LIMIT_MORE = 'Each subagent may get its own worktree of the repo on disk, and runs its own session on your login.'
 
 export const ABOUT_YOU_HINT = `${ABOUT_YOU}: what every agent in every chat is told first.`
 const ABOUT_YOU_MORE = 'Kept in the global AGENTS.md, and edited only here.'
@@ -51,12 +51,12 @@ function WorkersSection({ workers, connected, send }: Props) {
       </SettingRow>
       <SettingRow
         id={settingAnchor('workers', 'worktree')}
-        name="Own copy per subagent"
-        hint="Each subagent gets its own branch and copy of each git folder, so subagents never clash."
-        more="Its changes wait in its report to be merged or discarded. Its copy starts from the last commit, so edits you haven’t committed aren’t in it. Off: subagents work where the agent does, in the folder or the space’s branch."
+        name="Own worktree per subagent"
+        hint="Each subagent gets its own branch and worktree of each git folder, so subagents never clash."
+        more="Its changes wait in its report to be merged or discarded. Its worktree starts from the last commit, so edits you haven’t committed aren’t in it. Off: subagents work where the agent does, in the folder or the space’s branch."
       >
         <Switch
-          label="Own copy per subagent"
+          label="Own worktree per subagent"
           checked={workers.ownCheckouts}
           disabled={!connected}
           onChange={(ownCheckouts) => send({ type: 'workers.set', ownCheckouts })}
