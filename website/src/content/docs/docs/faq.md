@@ -5,7 +5,7 @@ description: Common questions about Kothar.
 
 ## Does Kothar include a model or an engine?
 
-No. You bring the engines: Claude Code, Codex, OpenCode, pi or any ACP agent, each signed in with your own account.
+No. You bring the engines: Claude Code, Codex, OpenCode, Antigravity or any ACP agent, each signed in with your own account.
 Kothar drives them.
 
 ## Does it run on Windows or Linux?

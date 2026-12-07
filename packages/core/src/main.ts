@@ -23,7 +23,10 @@ export const NEW_INSTALL_PROFILE = 'always-ask'
 
 export { ALREADY_RUNNING } from './garage-lock.ts'
 
-const ENGINES: Adapter[] = [claudeCode, pi, codex, opencode, antigravity]
+const ENGINES: Adapter[] = [claudeCode, codex, opencode, antigravity]
+// Engines Kothar keeps the code and tests for but doesn't offer. pi is hidden for now (docs/decisions.md): to bring it
+// back, put it in ENGINES again; its chats and settings already moved to Claude Code (retired-engines.ts) stay there.
+export const HIDDEN_ENGINES: Adapter[] = [pi]
 const STOCK_EXTENSIONS_DIR = fileURLToPath(new URL('../../../extensions/', import.meta.url))
 
 export function envVar(env: Record<string, string | undefined>, name: string): string | undefined {

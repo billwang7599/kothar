@@ -93,7 +93,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'engines', anchor: ANCHORS.getStarted, label: 'Get started', text: 'install sign in first space onboarding' },
   { page: 'engines', anchor: ANCHORS.accountRotation, section: 'Accounts', label: 'Usage limits', aliases: ['Account rotation'], text: 'switch account rotate limit reached usage next model engine fallback' },
   { page: 'usage', anchor: ANCHORS.usage, label: 'Usage', aliases: ['Usage limits', 'Rate limits', 'Limit resets'], text: 'how much used left remaining reset resets weekly session 5-hour five hour quota plan claude codex' },
-  { page: 'engines', anchor: ANCHORS.engines, section: 'Engines', label: 'Engines', text: 'turn on harness claude code pi codex opencode google gemini antigravity agy' },
+  { page: 'engines', anchor: ANCHORS.engines, section: 'Engines', label: 'Engines', text: 'turn on harness claude code codex opencode google gemini antigravity agy' },
   { page: 'engines', anchor: 'add-acp-agent', section: 'Engines', label: 'Add ACP agent', text: 'agent client protocol gemini custom engine' },
   { page: 'engines', anchor: ANCHORS.accounts, section: 'Accounts', label: 'Accounts', aliases: ['Sign in', 'API key'], text: 'sign in log in api key active account login' },
   { page: 'engines', anchor: ANCHORS.models, section: 'Models', label: 'Models', aliases: ['Default model'], text: 'model list thinking level order' },

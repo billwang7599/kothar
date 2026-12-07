@@ -6,8 +6,8 @@
   runs.
 - Did you restart Kothar? Extensions load when Kothar starts. The row says **Starts when Kothar restarts** until you do.
 - Does the extension's row show **Couldn't load**? It says why. See below.
-- Is your hook in the right place? For example, `tools` only reach engines that take MCP servers (Claude Code, pi, Codex and OpenCode),
-  and `onPermissionRequested` never fires for pi, which doesn't ask.
+- Is your hook in the right place? For example, `tools` only reach engines that take MCP servers (Claude Code, Codex and OpenCode),
+  and `onPermissionRequested` never fires for an engine that doesn't ask.
 
 ## "Couldn't load" errors
 

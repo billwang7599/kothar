@@ -55,7 +55,7 @@ packages/
     src/core.ts          wires the core together from the modules beside it
     src/shared.ts        what core and UI share: adapter interface, UI protocol, common types
     src/machine.ts       runs processes, locally and sandboxed
-    src/adapters/        one file per engine (claude-code, codex, opencode, pi, acp-agent, fake) and helpers
+    src/adapters/        one file per engine (claude-code, codex, opencode, pi (hidden), acp-agent, fake) and helpers
     src/kothar-mcp.ts    the MCP server every agent gets (zoom, date, spawn_subagent, ...)
   ui/              React app (Tailwind, Radix, Motion) over a WebSocket (@kothar/ui)
   desktop/         Electron shell: runs the core, serves the built UI (@kothar/desktop)
@@ -74,7 +74,7 @@ changes need a restart; on/off and settings apply from the next message.
 
 | Word | Meaning |
 |---|---|
-| Engine | A coding-agent CLI Kothar drives: Claude Code, Codex, OpenCode, pi, or an ACP agent. |
+| Engine | A coding-agent CLI Kothar drives: Claude Code, Codex, OpenCode, Antigravity, or an ACP agent. |
 | Adapter | Translates one engine's headless protocol into Kothar's common events. |
 | Session | One run of an engine. Every message starts a fresh one; nothing resumes. |
 | Chat | An endless conversation owned by Kothar, backed by a series of sessions. |
@@ -154,6 +154,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   moved their per-space files in once on startup, keeping the old folders under `moved-to-space-folders/`.
 - **Usage lives in `usage.jsonl`, not the log**, so deleting messages never drops what they cost. Costs are the
   engines' own figures; Kothar keeps no price list.
+- **pi is hidden for now** (`HIDDEN_ENGINES` in `main.ts`): it can't say who's signed in, and Claude Code, Codex and
+  OpenCode cover its models. Its adapter and tests stay so it can come back in one line; its chats and settings moved to
+  Claude Code (`retired-engines.ts`).
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google

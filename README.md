@@ -5,7 +5,7 @@
 <h1 align="center">Kothar</h1>
 
 <p align="center"><strong>One desktop app for every coding agent.</strong><br>
-Run Claude Code, Codex, OpenCode and pi side by side, with extensions you write once that work on all of them.</p>
+Run Claude Code, Codex, OpenCode and Antigravity side by side, with extensions you write once that work on all of them.</p>
 
 <p align="center">
   <a href="https://github.com/billwang7599/kothar/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/billwang7599/kothar?label=release"></a>
@@ -30,7 +30,7 @@ Every coding agent has its own app, its own settings and its own plugins, and a 
 others. Kothar puts them in one window. You bring the engines you already use and pay for, and Kothar gives them the
 same chats, memory, permissions, subagents and extensions.
 
-- **One place for all of them.** Switch a chat from Claude Code to pi without losing its history.
+- **One place for all of them.** Switch a chat from Claude Code to Codex without losing its history.
 - **Agents in parallel.** A lead agent edits your folder in place, as Claude Code does, and hands tasks to subagents.
   Each subagent works on a git worktree of its own, and you review its changes with Merge, Squash, Keep or Discard.
 - **Extensions that work on every engine.** Notes, Artifacts, Research, a browser in your own Chrome, MCP servers
@@ -40,7 +40,7 @@ If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
 
 ## What it does
 
-- **Engines:** Claude Code, Codex, OpenCode and pi, with saved accounts for each, plus any agent that speaks the
+- **Engines:** Claude Code, Codex, OpenCode and Antigravity, with saved accounts for each, plus any agent that speaks the
   [Agent Client Protocol](https://agentclientprotocol.com), added in Settings → Engines.
 - **Spaces:** a space is a chat with its own folders, files and `AGENTS.md`; a folder is optional. Its lead agent
   streams replies, tool calls and permission requests. Chats survive a restart, and quitting or crashing loses no
@@ -54,7 +54,7 @@ If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
 - **Permissions and sandboxing (macOS):** agents work in a sandboxed work folder. Switches decide what runs without
   asking, per space or everywhere, including trusted SSH hosts. Each attached folder can be edited in place, worked on
   as a copy, or kept read only.
-- **Engine tools:** every built-in tool of Claude Code, pi and OpenCode has a switch in Settings.
+- **Engine tools:** every built-in tool of Claude Code and OpenCode has a switch in Settings.
 - **Usage:** tokens and cost per turn, as each engine reports them, totalled in the chat header.
 - **In the chat:** clickable file paths that open in your editor, inline images, and LaTeX math.
 - **Themes:** Default and Glass, with more in the Marketplace.

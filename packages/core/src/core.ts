@@ -5,6 +5,7 @@ import type { Readable } from 'node:stream'
 import type { ChatDetail, ChatUsage, Extension, ExtensionContext, SentTurn, SpaceDetail, Usage, UsageRecord } from '@kothar/extension-api'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { openAccounts } from './accounts.ts'
+import { retireChat, retireSettings } from './retired-engines.ts'
 import { openGroupActions, openGroups } from './groups.ts'
 import { openChatLifecycle } from './chat-lifecycle.ts'
 import { openActivity } from './activity.ts'
@@ -323,6 +324,8 @@ function assembleCore(options: {
   // Model roles: Kothar's own and the ones extensions declare (Extension.modelRoles).
   const modelRoles = openModelRoles(extensions, isOn)
   for (const [id, problem] of modelRoles.problems) console.error(`Extension ${id}: ${problem}`)
+  // Settings that name an engine Kothar no longer offers fall back first (retired-engines.ts).
+  if (retireSettings(settings, new Set(adapters.map((a) => a.id)))) saveSettings()
   const models = openModels({ settings, save: saveSettings, engines: engineInfos, defaultEngine, broadcast, roles: modelRoles, now: () => now().getTime() })
   const offersModel = (engine: string, model?: string) => detected.get(engine)?.models?.some((m) => m.id === model) === true
   const checkEnabled = (engine: string) => {
@@ -1026,6 +1029,14 @@ function assembleCore(options: {
     chat.info = Object.fromEntries(merged) as ChatInfo
     saveChat(chat)
     broadcast({ type: 'chat.updated', chat: withRun(chat) })
+  }
+  // A chat on an engine Kothar no longer offers moves to the one that replaces it, with one quiet note.
+  for (const chat of chats.values()) {
+    retireChat(chat, new Set(adapters.map((a) => a.id)), {
+      update: (change) => updateChat(chat, change),
+      append: (entry) => append(chat, entry),
+      at: now().toISOString(),
+    })
   }
 
   const profiles = openProfiles({

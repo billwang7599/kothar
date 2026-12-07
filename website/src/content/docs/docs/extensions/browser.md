@@ -21,4 +21,4 @@ with a link to set it up.
 
 **Settings → Extensions → Browser**:
 
-- **Ask before each browser action:** each browser tool call waits for your approval. Off by default. pi never asks.
+- **Ask before each browser action:** each browser tool call waits for your approval. Off by default.

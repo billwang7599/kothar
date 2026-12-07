@@ -106,5 +106,4 @@ export const engineSources = (home: string, env: Record<string, string | undefin
   { id: 'claude', label: 'Claude Code', dir: join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'skills') },
   { id: 'codex', label: 'Codex', dir: join(env.CODEX_HOME || join(home, '.codex'), 'skills') },
   { id: 'agents', label: 'Shared agents', dir: join(home, '.agents', 'skills') },
-  { id: 'pi', label: 'pi', dir: join(env.PI_CODING_AGENT_DIR || join(home, '.pi', 'agent'), 'skills') },
 ]
