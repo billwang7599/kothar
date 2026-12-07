@@ -197,6 +197,7 @@ describe("what the top bar's meter shows", () => {
   test('each limit as one short line: its name, how much, and when it resets', () => {
     expect(meterLine({ kind: 'weekly', usedFraction: 0.86, resetsAt: at(3) }, NOW)).toMatch(/^Weekly, all models: 86% · resets 3:00\s?pm$/i)
     expect(meterLine({ kind: 'short', status: 'reached', resetsAt: at(3) }, NOW)).toMatch(/^Current session: reached · resets 3:00\s?pm$/i)
+    expect(meterLine({ kind: 'weekly', status: 'warning', resetsAt: at(72) }, NOW)).toMatch(/^Weekly, all models: getting close · resets \w+day 2:00\s?pm$/i)
     expect(meterLine({ kind: 'short', status: 'ok' }, NOW)).toBe('Current session')
   })
 })

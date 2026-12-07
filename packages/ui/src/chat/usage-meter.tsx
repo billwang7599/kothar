@@ -56,7 +56,7 @@ export function UsageMeter({ accounts, open, now }: Props) {
   const reset = level === 'close' || level === 'reached' ? shortReset(window, now) : undefined
   const lines = (red ? reasons : [window]).map((w) => meterLine(w, now))
   return (
-    <Hint text={lines.map((line) => <span key={line} className="block">{line}</span>)}>
+    <Hint text={lines.map((line) => <span key={line} className="block whitespace-nowrap">{line}</span>)}>
       <button
         type="button"
         aria-label={lines.join('; ')}

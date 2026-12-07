@@ -102,7 +102,7 @@ export function meterLine(window: UsageWindow, now: Date): string {
   const amount = fraction !== undefined ? percentOf(fraction) : level === 'fine' ? undefined : LEVEL_WORDS[level].toLowerCase()
   const reset = shortReset(window, now)
   const name = window.label ?? WINDOW_NAMES[window.kind]
-  return [`${name}${amount ? `: ${amount}` : ''}`, reset && reset[0]!.toLowerCase() + reset.slice(1)].filter(Boolean).join(' · ')
+  return [`${name}${amount ? `: ${amount}` : ''}`, reset?.replace(/^Resets (on )?/, 'resets ')].filter(Boolean).join(' · ')
 }
 
 /** When a window resets, as a sentence: "Resets at 3:40 pm", "Resets tomorrow at 9:00 am"; none if unknown or past. */
