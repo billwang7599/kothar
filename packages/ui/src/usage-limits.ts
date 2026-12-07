@@ -94,7 +94,8 @@ export function meterState(limits: AccountLimits | undefined, now: Date): MeterS
 
 /**
  * One window as a short line for the meter's hover: "Weekly, all models: 86% · resets Fri 3:00 pm", "Current session:
- * reached · resets 4:10 pm". The amount is the percent when the engine says one, else how close in words.
+ * reached · resets 4:10 pm". The amount is the percent when the engine says one, else how close in words. The reset
+ * keeps together (no-break spaces), so a wrapped line never splits "3:00 / pm".
  */
 export function meterLine(window: UsageWindow, now: Date): string {
   const fraction = fractionOf(window, now)
@@ -102,7 +103,7 @@ export function meterLine(window: UsageWindow, now: Date): string {
   const amount = fraction !== undefined ? percentOf(fraction) : level === 'fine' ? undefined : LEVEL_WORDS[level].toLowerCase()
   const reset = shortReset(window, now)
   const name = window.label ?? WINDOW_NAMES[window.kind]
-  return [`${name}${amount ? `: ${amount}` : ''}`, reset?.replace(/^Resets (on )?/, 'resets ')].filter(Boolean).join(' · ')
+  return [`${name}${amount ? `: ${amount}` : ''}`, reset?.replace(/^Resets (on )?/, 'resets ').replace(/ /g, '\u00a0')].filter(Boolean).join(' · ')
 }
 
 /** When a window resets, as a sentence: "Resets at 3:40 pm", "Resets tomorrow at 9:00 am"; none if unknown or past. */
