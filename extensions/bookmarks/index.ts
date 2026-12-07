@@ -82,7 +82,8 @@ export function rowsOf(host: ExtensionHost, chatId: string) {
 }
 
 // The tab's list, one line a bookmark: its label and when, in the user's order. A click jumps there; the filled
-// bookmark at its end takes it away; the grip at its start (or ⌥↑ ⌥↓) moves it; a double-click (or F2) renames it.
+// bookmark at its end takes it away; the grip at its start (or ⌥↑ ⌥↓) moves it; the pencil over its time on hover (or a
+// right-click, or F2) renames it.
 function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
   const host = context.host
   const now = host.now()

@@ -93,6 +93,7 @@ export const ICONS = [
   'expand',
   'eye',
   'grip',
+  'pencil',
 ] as const satisfies readonly BuiltinIcon[]
 // And the list misses none of them.
 const _everyIcon: readonly (typeof ICONS)[number][] = [] as BuiltinIcon[]
