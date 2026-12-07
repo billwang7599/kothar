@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 // Settings → Usage: each engine that reports limits, each account's windows with a bar (Codex, which says how much is
 // used) or a word (Claude Code, which says only how close), when each resets, and a plain empty state. And the logic
-// the meter shares: which window binds an account first, and which one the top bar's meter shows.
+// the meter shares: which window binds an account first, and what the top bar's meter shows.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AccountLimits, EngineAccounts, EngineInfo, UsageWindow } from '@kothar/core/shared'
 import { ConfirmDialog } from '../controls.tsx'
-import { bindingWindow, levelOf, meterWindow, openLimitReset, resetQuestion, shortReset } from '../usage-limits.ts'
+import { bindingWindow, levelOf, meterLine, meterState, openLimitReset, resetQuestion, shortReset } from '../usage-limits.ts'
 import { NO_LIMIT_ENGINES, USAGE_EMPTY, UsagePage } from './usage.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -160,41 +160,44 @@ describe('which window binds first', () => {
   })
 })
 
-describe("which window the top bar's meter shows", () => {
+describe("what the top bar's meter shows", () => {
   const session = { kind: 'short' as const, usedFraction: 0.3, resetsAt: at(2) }
   const limits = (...windows: UsageWindow[]) => ({ at: at(0), windows })
 
-  test('the current session, even when a weekly limit is more used but still fine', () => {
+  test('fills for the current session and stays its normal colour while every limit is fine', () => {
     const weekly = { kind: 'weekly' as const, usedFraction: 0.7, resetsAt: at(90) }
     expect(bindingWindow(limits(session, weekly), NOW)).toBe(weekly)
-    expect(meterWindow(limits(weekly, session), NOW)).toBe(session)
+    expect(meterState(limits(weekly, session), NOW)).toEqual({ window: session, red: false, reasons: [] })
   })
 
-  test('another limit takes its place once it is getting close or reached', () => {
-    const close = { kind: 'weekly' as const, status: 'warning' as const, resetsAt: at(50) }
-    expect(meterWindow(limits(session, close), NOW)).toBe(close)
-    const closeByPercent = { kind: 'spend' as const, usedFraction: 0.85 }
-    expect(meterWindow(limits(session, closeByPercent), NOW)).toBe(closeByPercent)
+  test('a weekly limit that is close or reached turns it red, named as the reason, and the session keeps the fill', () => {
+    const close = { kind: 'weekly' as const, usedFraction: 0.86, resetsAt: at(50) }
+    expect(meterState(limits(session, close), NOW)).toEqual({ window: session, red: true, reasons: [close] })
     const reached = { kind: 'weeklyOpus' as const, status: 'reached' as const, resetsAt: at(10) }
-    expect(meterWindow(limits(session, close, reached), NOW)).toBe(reached)
-    // Of two reached limits, the one that lifts last, as bindingWindow orders them.
-    const later = { kind: 'weekly' as const, status: 'reached' as const, resetsAt: at(40) }
-    expect(meterWindow(limits(session, reached, later), NOW)).toBe(later)
+    expect(meterState(limits(reached, close, session), NOW)).toEqual({ window: session, red: true, reasons: [close, reached] })
   })
 
-  test('a session that is itself reached stays shown over a weekly limit that is only close', () => {
+  test('the session itself close or reached turns it red; extra usage alone does not', () => {
     const full = { kind: 'short' as const, status: 'reached' as const, resetsAt: at(2) }
-    const close = { kind: 'weekly' as const, status: 'warning' as const, resetsAt: at(50) }
-    expect(meterWindow(limits(close, full), NOW)).toBe(full)
+    expect(meterState(limits(full), NOW)).toEqual({ window: full, red: true, reasons: [full] })
+    const spend = { kind: 'spend' as const, usedFraction: 0.95 }
+    expect(meterState(limits(session, spend), NOW)?.red).toBe(false)
   })
 
-  test('with no session window, or one that has reset, whatever binds first; nothing without limits', () => {
+  test('with no session window, or one that has reset, whatever binds first, with the same red rule', () => {
     const weekly = { kind: 'weekly' as const, usedFraction: 0.4, resetsAt: at(90) }
-    expect(meterWindow(limits(weekly), NOW)).toBe(weekly)
+    expect(meterState(limits(weekly), NOW)).toEqual({ window: weekly, red: false, reasons: [] })
     const sessionReset = { kind: 'short' as const, status: 'reached' as const, resetsAt: at(-1) }
-    expect(meterWindow(limits(sessionReset, weekly), NOW)).toBe(weekly)
-    expect(meterWindow(limits(sessionReset), NOW)).toBeUndefined()
-    expect(meterWindow(undefined, NOW)).toBeUndefined()
+    const close = { kind: 'weekly' as const, status: 'warning' as const, resetsAt: at(90) }
+    expect(meterState(limits(sessionReset, close), NOW)).toEqual({ window: close, red: true, reasons: [close] })
+    expect(meterState(limits(sessionReset), NOW)).toBeUndefined()
+    expect(meterState(undefined, NOW)).toBeUndefined()
+  })
+
+  test('each limit as one short line: its name, how much, and when it resets', () => {
+    expect(meterLine({ kind: 'weekly', usedFraction: 0.86, resetsAt: at(3) }, NOW)).toMatch(/^Weekly, all models: 86% · resets 3:00\s?pm$/i)
+    expect(meterLine({ kind: 'short', status: 'reached', resetsAt: at(3) }, NOW)).toMatch(/^Current session: reached · resets 3:00\s?pm$/i)
+    expect(meterLine({ kind: 'short', status: 'ok' }, NOW)).toBe('Current session')
   })
 })
 

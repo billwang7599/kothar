@@ -2001,8 +2001,9 @@ describe('the usage meter in the top bar, beside the cost', () => {
     const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) }, { kind: 'weekly' as const, usedFraction: 0.6, resetsAt: hours(90) }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(limits), openSettings: (p) => opened.push(p) })
     expect(meter()!.dataset.usageMeter).toBe('fine')
-    expect(meter()!.getAttribute('aria-label')).toBe('30% used, current session')
+    expect(meter()!.getAttribute('aria-label')).toMatch(/^Current session: 30% · resets /)
     expect(meter()!.textContent).toBe('')
+    expect(meter()!.querySelector('svg')!.getAttribute('class')).toContain('text-accent')
     // It's in the top bar only, not the message box, and stays at every width (the cost beside it hides when narrow).
     expect(container.querySelector('[data-composer-right] [data-usage-meter]')).toBeNull()
     expect(meter()!.className).not.toContain('hidden')
@@ -2010,36 +2011,53 @@ describe('the usage meter in the top bar, beside the cost', () => {
     expect(opened).toEqual(['usage'])
   })
 
-  test('says when it resets, in words, once a limit is close or reached', () => {
+  test('the session close or reached turns it red and says when it resets, in words', () => {
     const close = { at: hours(0), windows: [{ kind: 'short' as const, status: 'warning' as const, resetsAt: hours(2) }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(close) })
-    expect(meter()!.dataset.usageMeter).toBe('close')
+    expect(meter()!.dataset.usageMeter).toBe('red')
     expect(meter()!.textContent).toMatch(/^Resets /)
     const reached = { at: hours(0), windows: [{ kind: 'short' as const, status: 'reached' as const, resetsAt: hours(2) }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(reached) })
-    expect(meter()!.dataset.usageMeter).toBe('reached')
-    expect(meter()!.getAttribute('aria-label')).toMatch(/^Reached, current session, resets /)
+    expect(meter()!.querySelector('svg')!.getAttribute('class')).toContain('text-red')
+    expect(meter()!.getAttribute('aria-label')).toMatch(/^Current session: reached · resets /)
   })
 
-  test("a weekly limit that is getting close takes the session's place, named in words beside the ring", () => {
-    const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) }, { kind: 'weekly' as const, usedFraction: 0.85, resetsAt: hours(50) }] }
+  test("a weekly limit that's close turns the session's ring red, and the hover names it", async () => {
+    const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) }, { kind: 'weekly' as const, usedFraction: 0.86, resetsAt: hours(50) }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(limits) })
-    expect(meter()!.dataset.usageMeter).toBe('close')
-    expect(meter()!.textContent).toMatch(/^Weekly· Resets /)
-    expect(meter()!.getAttribute('aria-label')).toMatch(/^85% used, weekly, all models, resets /)
+    expect(meter()!.dataset.usageMeter).toBe('red')
+    expect(meter()!.textContent).toBe('')
+    expect(await hintOf(meter()!)).toMatch(/^Weekly, all models: 86% · resets /)
+    act(() => meter()!.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true })))
   })
 
-  test('hovering the ring says how much is used, in a tooltip, and the same to VoiceOver', async () => {
+  test("only the account the chat runs on now counts: another account's weekly warning never colours it", () => {
+    const warned = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.2, resetsAt: hours(2) }, { kind: 'weekly' as const, status: 'warning' as const, resetsAt: hours(50) }] }
+    const fine = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.4, resetsAt: hours(3) }, { kind: 'weekly' as const, usedFraction: 0.1, resetsAt: hours(80) }] }
+    const two = (active: string): EngineAccounts => ({
+      engine: 'fake',
+      active,
+      apiKeys: false,
+      accounts: [{ id: 'a', name: 'A', kind: 'login', limits: warned }, { id: 'b', name: 'B', kind: 'login', limits: fine }],
+    })
+    render({ items: [USER] }, () => {}, { accounts: two('a') })
+    expect(meter()!.dataset.usageMeter).toBe('red')
+    render({ items: [USER] }, () => {}, { accounts: two('b') })
+    expect(meter()!.dataset.usageMeter).toBe('fine')
+    expect(meter()!.getAttribute('aria-label')).toMatch(/^Current session: 40% · /)
+  })
+
+  test('hovering the ring says how much of the session is used, in a tooltip, and the same to VoiceOver', async () => {
     const used = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.62, resetsAt: hours(2) }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(used) })
     expect(meter()!.hasAttribute('data-hint')).toBe(true)
-    expect(await hintOf(meter()!)).toBe('62% used · Current session')
-    expect(meter()!.getAttribute('aria-label')).toBe('62% used, current session')
+    expect(await hintOf(meter()!)).toMatch(/^Current session: 62% · resets /)
+    expect(meter()!.getAttribute('aria-label')).toMatch(/^Current session: 62% · resets /)
     act(() => meter()!.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true })))
-    // Claude Code says only a status: a fine account has no percent to give, so it says so.
-    const fine = { at: hours(0), windows: [{ kind: 'short' as const, status: 'ok' as const, resetsAt: hours(2) }] }
+    // Claude Code says only a status: a fine session has no percent to give, so the line just names it.
+    const fine = { at: hours(0), windows: [{ kind: 'short' as const, status: 'ok' as const }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(fine) })
-    expect(meter()!.getAttribute('aria-label')).toBe('Usage unknown, current session')
+    expect(meter()!.getAttribute('aria-label')).toBe('Current session')
   })
 
   test("a limit whose reset has passed shows no meter, and another engine's accounts aren't used", () => {
