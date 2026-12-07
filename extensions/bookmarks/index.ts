@@ -4,7 +4,7 @@
 // instructions, no context, no tools. Built only on the public extension API.
 import type { ChatDetail, Extension, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 import { askedOf, labelsOf, sharedOpenings, TITLE_MAX_CHARS } from './excerpt.ts'
-import { messageEntries, migratePins, readBookmarks, toggleBookmark, writeBookmarks, type Bookmark } from './store.ts'
+import { messageEntries, migratePins, orderBookmarks, readBookmarks, toggleBookmark, writeBookmarks, type Bookmark } from './store.ts'
 
 // Chats whose old pins were looked at this run, by host (one per Kothar), so it's done once per chat.
 const migrated = new WeakMap<ExtensionHost, Set<string>>()
@@ -27,7 +27,7 @@ export function storageOf(host: ExtensionHost, chatId: string) {
   return storage
 }
 
-/** The chat's bookmarks, in chat order. */
+/** The chat's bookmarks, in the user's order (new ones at the end). */
 export function bookmarksOf(host: ExtensionHost, chatId: string): Bookmark[] {
   try {
     return readBookmarks(storageOf(host, chatId)) ?? []
@@ -60,7 +60,8 @@ export function whenOf(at: string, now: Date): string {
 }
 
 // The tab's list, one line a bookmark: what was asked (a reply's question, or its own words once a row above says that
-// question) and when, in chat order. A click jumps there; the filled bookmark at its end takes it away.
+// question) and when, in the user's order. A click jumps there; the filled bookmark at its end takes it away; the grip
+// at its start (or ⌥↑ ⌥↓) moves it.
 function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
   const host = context.host
   const now = host.now()
@@ -88,8 +89,11 @@ function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
       button: { label: 'Remove bookmark', icon: 'bookmark', pressed: true, action: { name: 'remove', value: message.entry } },
     }),
   )
-  return { type: 'list', label: 'Bookmarks', items }
+  return { type: 'list', label: 'Bookmarks', items, reorder: REORDER }
 }
+
+const REORDER = 'reorder'
+const entryOfKey = (key: unknown) => (typeof key === 'string' && /^e\d+$/.test(key) ? Number(key.slice(1)) : undefined)
 
 const extension: Extension = {
   id: 'bookmarks',
@@ -110,6 +114,20 @@ const extension: Extension = {
       render,
       onAction(action, chat, context) {
         const host = context.host
+        if (action.name === REORDER) {
+          // The list's new order, its rows' keys top first; saved for this chat, in its own folder.
+          if (!Array.isArray(action.value)) return
+          const entries = action.value.flatMap((key) => {
+            const entry = entryOfKey(key)
+            return entry === undefined ? [] : [entry]
+          })
+          const storage = storageOf(host, chat.id)
+          const bookmarks = readBookmarks(storage) ?? []
+          const ordered = orderBookmarks(bookmarks, entries)
+          if (ordered.some((b, i) => b.entry !== bookmarks[i]!.entry)) writeBookmarks(storage, ordered)
+          redraw(host, chat.id)
+          return
+        }
         const entry = Number(action.value)
         if (!Number.isInteger(entry)) return
         if (action.name === 'go') {

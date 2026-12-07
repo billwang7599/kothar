@@ -8,7 +8,7 @@ import type { Adapter, CoreMessage, EngineEvent, SessionOptions } from '@kothar/
 import type { Extension } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import bookmarks, { BOOKMARKS_SHORTCUT, EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS, whenOf } from './index.ts'
-import { BOOKMARKS_FILE, LEGACY_PINS_FILE, legacyPinEntries, pinnedIds, PINNED_FILE, readBookmarks, toggleBookmark } from './store.ts'
+import { BOOKMARKS_FILE, LEGACY_PINS_FILE, legacyPinEntries, moveBookmark, orderBookmarks, pinnedIds, PINNED_FILE, readBookmarks, toggleBookmark } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -113,11 +113,12 @@ describe('bookmarking messages', () => {
     const reply = t.entryOf(chatId, 'text.completed', 'Noted, thanks')
     await t.toggle(chatId, reply)
     await t.toggle(chatId, mine)
-    // In chat order, by log entry, with when; nothing of the messages' words is copied out.
-    expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([mine, reply])
+    // In the order they were bookmarked, a new one at the end, by log entry, with when; nothing of the messages' words
+    // is copied out.
+    expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply, mine])
     expect(t.file(chatId, BOOKMARKS_FILE)).not.toContain('staging')
     expect(t.saved(chatId)!.every((b) => !Number.isNaN(Date.parse(b.at)))).toBe(true)
-    expect(t.action(chatId)!.marked).toEqual([mine, reply])
+    expect(t.action(chatId)!.marked).toEqual([reply, mine])
     await t.toggle(chatId, mine)
     expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply])
     expect(t.action(chatId)!.marked).toEqual([reply])
@@ -229,20 +230,40 @@ describe('never sent to agents', () => {
 })
 
 describe('the bookmarks file', () => {
-  it('reads a broken or odd file safely, in chat order, without repeats', () => {
+  it('reads a broken or odd file safely, in its saved order, without repeats', () => {
     const storage = (text?: string) => ({ dir: '', read: () => text, write() {}, append() {}, remove() {}, list: () => [] })
     expect(readBookmarks(storage())).toBeUndefined()
     expect(readBookmarks(storage('{nope'))).toEqual([])
     expect(readBookmarks(storage('{"entry":1}'))).toEqual([])
     expect(readBookmarks(storage('[{"entry":9,"at":"t"},{"entry":2},{"entry":9},{"entry":-3},null]'))).toEqual([
-      { entry: 2, at: '' },
       { entry: 9, at: 't' },
+      { entry: 2, at: '' },
     ])
+    // A file from before reordering was written in chat order, and reads in it.
+    expect(readBookmarks(storage('[{"entry":2,"at":"a"},{"entry":5,"at":"b"},{"entry":9,"at":"c"}]'))!.map((b) => b.entry)).toEqual([2, 5, 9])
+    // A new bookmark goes at the end, wherever its message is.
     expect(toggleBookmark([{ entry: 4, at: 'a' }], 1, 'b')).toEqual([
-      { entry: 1, at: 'b' },
       { entry: 4, at: 'a' },
+      { entry: 1, at: 'b' },
     ])
     expect(toggleBookmark([{ entry: 4, at: 'a' }], 4, 'b')).toEqual([])
+  })
+
+  it('moves a bookmark up, down and past either end, clamped', () => {
+    const list = [2, 5, 9].map((entry) => ({ entry, at: '' }))
+    const order = (l: { entry: number }[]) => l.map((b) => b.entry)
+    expect(order(moveBookmark(list, 5, 0))).toEqual([5, 2, 9])
+    expect(order(moveBookmark(list, 5, 2))).toEqual([2, 9, 5])
+    expect(order(moveBookmark(list, 2, -1))).toEqual([2, 5, 9])
+    expect(order(moveBookmark(list, 9, 7))).toEqual([2, 5, 9])
+    expect(moveBookmark(list, 4, 0)).toBe(list)
+  })
+
+  it('takes a whole order from the list, keeping ones it left out and ignoring ones that are gone', () => {
+    const list = [2, 5, 9].map((entry) => ({ entry, at: String(entry) }))
+    expect(orderBookmarks(list, [9, 2, 5])).toEqual([list[2], list[0], list[1]])
+    expect(orderBookmarks(list, [9, 40, 9]).map((b) => b.entry)).toEqual([9, 2, 5])
+    expect(orderBookmarks(list, [])).toEqual(list)
   })
 })
 
@@ -283,14 +304,14 @@ describe('the list in the right sidebar', () => {
     expect(await view(t, chatId)).toEqual({ type: 'empty', title: EMPTY_TITLE, text: EMPTY_TEXT })
   })
 
-  it("lists each bookmark in chat order by its message's first words, who and when, each with a filled bookmark to remove it", async () => {
+  it("lists each bookmark in the order bookmarked by its message's first words, who and when, each with a filled bookmark to remove it", async () => {
     const t = await start()
     const chatId = t.space()
     t.send(chatId, '## Release plan\nShip on Friday').end(`Sure. ${'word '.repeat(40)}`)
     const mine = t.entryOf(chatId, 'user.message', '## Release plan\nShip on Friday')
     const reply = t.entryOf(chatId, 'text.completed', `Sure. ${'word '.repeat(40)}`)
-    await t.toggle(chatId, reply)
     await t.toggle(chatId, mine)
+    await t.toggle(chatId, reply)
     const { items } = await view(t, chatId)
     // The user's message says itself; the reply to it, with that question already shown above, says its own words.
     expect(items!.map((i) => i.label)).toEqual(['Release plan Ship on Friday', expect.stringMatching(/^Sure\. word( word)+…$/)])
@@ -302,6 +323,23 @@ describe('the list in the right sidebar', () => {
     await act(t, chatId, { name: 'remove', value: mine })
     expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply])
     expect((await view(t, chatId)).items!.map((i) => i.key)).toEqual([`e${reply}`])
+  })
+
+  it('saves the order the list sends, keeps it after a reload, and puts a new bookmark at the end', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'first').end('one')
+    t.send(chatId, 'second').end('two')
+    t.send(chatId, 'third').end('three')
+    const [a, b, c] = ['first', 'second', 'third'].map((text) => t.entryOf(chatId, 'user.message', text))
+    for (const e of [a!, b!]) await t.toggle(chatId, e)
+    expect((await view(t, chatId) as { reorder?: string }).reorder).toBe('reorder')
+    t.handle({ type: 'extension.panel.action', chatId, extension: 'bookmarks', panel: 'list', action: { name: 'reorder', value: [`e${b}`, `e${a}`, 'e999', 'nope'] } } as never)
+    await tick()
+    expect(t.saved(chatId)!.map((x) => x.entry)).toEqual([b, a])
+    expect((await view(t, chatId)).items!.map((i) => i.key)).toEqual([`e${b}`, `e${a}`])
+    await t.toggle(chatId, c!)
+    expect((await view(t, chatId)).items!.map((i) => i.key)).toEqual([`e${b}`, `e${a}`, `e${c}`])
   })
 
   it('a click opens the chat at the message, however far back, for the window to load and flash it', async () => {

@@ -138,3 +138,37 @@ test('a one-line row cuts its label after its last whole word and keeps its deta
   expect(details[0]!.className).toContain('shrink-0')
   expect(details[0]!.className).not.toMatch(/hidden|truncate/)
 })
+
+test('a reorderable list shows a grip on every row, and ⌥↓ moves the focused row, keeps focus on it and says where it went', () => {
+  const acted: ExtensionAction[] = []
+  const view: ExtensionView = {
+    type: 'list',
+    label: 'Bookmarks',
+    reorder: 'reorder',
+    items: ['a', 'b', 'c'].map((key) => ({ key, label: `Row ${key}`, oneLine: true, action: { name: 'go', value: key } })),
+  }
+  act(() => root.render(<Tooltip.Provider><ExtensionViewer view={view} act={(a) => acted.push(a)} /></Tooltip.Provider>))
+  const grips = [...host.querySelectorAll('[data-grip]')]
+  expect(grips.map((g) => g.getAttribute('aria-label'))).toEqual(['Move Row a', 'Move Row b', 'Move Row c'])
+  const rows = () => [...host.querySelectorAll<HTMLButtonElement>('button[data-row]')]
+  const first = rows()[0]!
+  act(() => first.focus())
+  act(() => first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true })))
+  expect(acted).toEqual([{ name: 'reorder', value: ['b', 'a', 'c'] }])
+  expect(rows().map((r) => r.textContent)).toEqual(['Row b', 'Row a', 'Row c'])
+  expect(document.activeElement).toBe(first)
+  expect(host.querySelector('[data-reorder-said]')!.textContent).toBe('Moved to 2 of 3')
+  // At the top already, ⌥↑ on the first row does nothing; a plain ↓ still just moves focus.
+  act(() => rows()[0]!.focus())
+  act(() => rows()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true })))
+  expect(acted).toHaveLength(1)
+  act(() => rows()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
+  expect(document.activeElement!.textContent).toBe('Row a')
+  expect(acted).toHaveLength(1)
+})
+
+test('a list without reorder has no grips', () => {
+  const view: ExtensionView = { type: 'list', items: [{ key: 'a', label: 'A', action: { name: 'go' } }] }
+  act(() => root.render(<Tooltip.Provider><ExtensionViewer view={view} act={() => {}} /></Tooltip.Provider>))
+  expect(host.querySelector('[data-grip]')).toBeNull()
+})
