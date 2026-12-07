@@ -680,6 +680,11 @@ export const learned: ExtensionView = {
 
 ### List rows
 
+A `list` with `reorder` (an action name) lets the user move its rows. Each row gets a grip at its start to drag it
+by, and the other rows slide out of the way; ⌥↑ / ⌥↓ (Alt elsewhere) move the focused row. When a row lands somewhere
+new, the panel gets that action with `value` the rows' keys in their new order, top first. Save it and draw the list
+in that order, as the built-in Bookmarks does.
+
 Each item in a `list` has:
 
 | Field | What it is |
@@ -1180,7 +1185,7 @@ stops loading, naming it; a panel's tab shows its title's first letter instead.
 
 | Kind | Names |
 |---|---|
-| Kothar's own | `sliders`, `book`, `pulse`, `checklist`, `diff`, `layers`, `search`, `terminal`, `plug`, `pin`, `bookmark`, `note`, `globe`, `sparkle`, `bolt`, `folder`, `file`, `chat`, `clock`, `star`, `gauge`, `tree`, `brain`, `refresh`, `check`, `collapse`, `expand` and `eye` |
+| Kothar's own | `sliders`, `book`, `pulse`, `checklist`, `diff`, `layers`, `search`, `terminal`, `plug`, `pin`, `bookmark`, `note`, `globe`, `sparkle`, `bolt`, `folder`, `file`, `chat`, `clock`, `star`, `gauge`, `tree`, `brain`, `refresh`, `check`, `collapse`, `expand`, `eye` and `grip` |
 | The extension's own | Any name in its `icons` |
 
 `icons` (on the extension) adds icons of its own, by name, like Obsidian's `addIcon`:
