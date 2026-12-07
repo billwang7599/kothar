@@ -40,4 +40,6 @@ export const ICON_PATHS: Record<BuiltinIcon, string> = {
   collapse: 'M5 3l3 3 3-3M5 13l3-3 3 3',
   expand: 'M5 6l3-3 3 3M5 10l3 3 3-3',
   eye: 'M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z',
+  // Three short lines, the grip a row is dragged by (a list's reorder).
+  grip: 'M4.5 5.5h7M4.5 8h7M4.5 10.5h7',
 }

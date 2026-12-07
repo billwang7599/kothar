@@ -21,6 +21,7 @@ import { PanelIcon } from './panel-icons.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
 import { ActionsView } from './actions-list.tsx'
 import { WordClamp } from './word-clamp.tsx'
+import { useReorder } from './reorder.ts'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -680,10 +681,16 @@ export function Marked({ text, marks }: { text: string; marks?: [number, number]
 
 function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; act: Act }) {
   const extension = useContext(ExtensionIdContext)
+  const reorder = useReorder(
+    node.items.map((item) => item.key),
+    (order) => node.reorder && act({ name: node.reorder, value: order }),
+  )
   if (!node.items.length) return node.empty ? <p className="text-sm text-faint">{node.empty}</p> : null
-  return (
-    <ul className="@container flex flex-col" aria-label={node.label} onKeyDown={moveAlong}>
-      {node.items.map((item) => {
+  const byKey = new Map(node.items.map((item) => [item.key, item]))
+  const items = node.reorder ? reorder.order.flatMap((key) => (byKey.has(key) ? [byKey.get(key)!] : [])) : node.items
+  const list = (
+    <ul className="@container flex flex-col" aria-label={node.label} onKeyDown={moveAlong} ref={node.reorder ? reorder.list : undefined}>
+      {items.map((item, place) => {
         // Label and badges share the first line (the badges wrap under it when the row is narrow); the excerpt and the
         // description sit below. Nothing in a row keeps its width, so a long text is cut or wrapped, never pushed past
         // the row's end over the buttons after it.
@@ -755,8 +762,26 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
           // A prose row in a narrow list puts its actions under the text instead of beside it, so the text keeps the width.
           <li
             key={item.key}
-            className={`flex min-w-0 items-start gap-8 ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''}`}
+            className={`flex min-w-0 items-start gap-8 ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''} ${reorder.dragging === item.key ? 'rounded bg-raised shadow-raised' : ''}`}
+            style={node.reorder ? reorder.style(item.key, place) : undefined}
+            onKeyDown={node.reorder ? reorder.onKeyDown(item.key) : undefined}
+            data-dragging={reorder.dragging === item.key || undefined}
           >
+            {node.reorder && (
+              // The grip it's dragged by, always shown so the rows read as movable; quiet until it's pointed at. Out of
+              // the tab order: the row's own ⌥↑ / ⌥↓ move it from the keyboard.
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={`Move ${item.label}`}
+                className="-mr-4 flex min-h-[calc(1lh+8px)] w-16 shrink-0 cursor-grab touch-none items-center justify-center text-faint hover:text-muted active:cursor-grabbing"
+                data-grip
+                onKeyDown={reorder.onKeyDown(item.key)}
+                {...reorder.grip(item.key)}
+              >
+                <PanelIcon icon="grip" title="Move" />
+              </button>
+            )}
             <div className="flex min-w-0 flex-1 flex-col">
               {/* The hint goes on the row itself, so a row with one still takes the full width. */}
               <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
@@ -766,6 +791,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                     className={`${row} ${ROW_PRESSABLE}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
+                    aria-keyshortcuts={node.reorder ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
                     onClick={() => {
                       act(item.action!)
                       if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
@@ -790,6 +816,16 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
         )
       })}
     </ul>
+  )
+  if (!node.reorder) return list
+  return (
+    <>
+      {list}
+      {/* Where a moved row landed, said once to a screen reader. */}
+      <span className="sr-only" aria-live="polite" data-reorder-said>
+        {reorder.said}
+      </span>
+    </>
   )
 }
 
