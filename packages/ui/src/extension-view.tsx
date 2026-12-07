@@ -768,7 +768,9 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
               </RowHint>
             </div>
             {actions && (
-              <span className="flex shrink-0 items-center gap-8 pt-2 @max-[360px]:pt-0" data-row-actions>
+              // As tall as the row's first line with its padding (py-4), and centred in it, so a switch or button lines
+              // up with the name's first line at any text size, however many lines the name wraps to.
+              <span className="flex min-h-[calc(1lh+8px)] shrink-0 items-center gap-8" data-row-actions>
                 {item.button && <RowButton button={item.button} act={act} />}
                 {item.link && <Link text={item.link.text} url={item.link.url} small />}
               </span>

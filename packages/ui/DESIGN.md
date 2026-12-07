@@ -411,6 +411,14 @@ the pane's edge. Density is for when the user wants to see many items at once an
 
 - **Padding never collapses.** Under 360 px a pane's padding steps from 16 to 12; nothing goes under 12, so text
   never touches an edge.
+- **A scrollbar gutter is not padding.** Overlay scrollbars (macOS) take no room, so a scrolling pane is padded on the
+  right like the left; a switch at a row's end never touches the edge or gets cut by the pane's clip.
+- **The chat header narrows by its own width** (a container, `@container/header`), not the window's: with both
+  sidebars open the column is narrow in a wide window. The cost goes first, then the folders button, then the reset
+  time beside the usage ring (`chat/header-gives-way.ts`); the name keeps 16 characters, and nothing is pushed past
+  the column's edge over the right sidebar.
+- **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
+  (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
 - Gaps between sections stay 20. What gives way is the layout: toolbars wrap or move into Actions, side-by-side
   columns stack, shortcuts shown inline hide ([PATTERNS.md](PATTERNS.md#narrow-widths)).
 
