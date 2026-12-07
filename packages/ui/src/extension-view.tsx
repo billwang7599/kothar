@@ -685,9 +685,19 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
     node.items.map((item) => item.key),
     (order) => node.reorder && act({ name: node.reorder, value: order }),
   )
+  const [renaming, setRenaming] = useState<string | undefined>(undefined)
+  // The row whose field just closed: its button takes focus back as it's drawn again.
+  const refocus = useRef<string | undefined>(undefined)
+  const endRename = (key: string, text?: string) => {
+    refocus.current = key
+    setRenaming(undefined)
+    if (text !== undefined && node.rename) act({ name: node.rename, value: { key, text: text.trim() } })
+  }
   if (!node.items.length) return node.empty ? <p className="text-sm text-faint">{node.empty}</p> : null
   const byKey = new Map(node.items.map((item) => [item.key, item]))
   const items = node.reorder ? reorder.order.flatMap((key) => (byKey.has(key) ? [byKey.get(key)!] : [])) : node.items
+  // A row renamed in place (list.rename): its key while its field is open.
+  const canRename = (item: ExtensionListItem) => !!node.rename && !!item.rename
   const list = (
     <ul className="@container flex flex-col" aria-label={node.label} onKeyDown={moveAlong} ref={node.reorder ? reorder.list : undefined}>
       {items.map((item, place) => {
@@ -784,6 +794,9 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             )}
             <div className="flex min-w-0 flex-1 flex-col">
               {/* The hint goes on the row itself, so a row with one still takes the full width. */}
+              {renaming === item.key && canRename(item) ? (
+                <RenameField item={item} end={(text) => endRename(item.key, text)} />
+              ) : (
               <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
                 {item.action ? (
                   <button
@@ -791,11 +804,26 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                     className={`${row} ${ROW_PRESSABLE}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
-                    aria-keyshortcuts={node.reorder ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+                    aria-keyshortcuts={[node.reorder && 'Alt+ArrowUp Alt+ArrowDown', canRename(item) && 'F2'].filter(Boolean).join(' ') || undefined}
+                    ref={(el) => {
+                      if (!el || refocus.current !== item.key) return
+                      refocus.current = undefined
+                      el.focus({ preventScroll: true })
+                    }}
                     onClick={() => {
                       act(item.action!)
                       if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
                     }}
+                    onDoubleClick={canRename(item) ? () => setRenaming(item.key) : undefined}
+                    onKeyDown={
+                      canRename(item)
+                        ? (e) => {
+                            if (e.key !== 'F2') return
+                            e.preventDefault()
+                            setRenaming(item.key)
+                          }
+                        : undefined
+                    }
                   >
                     {body}
                   </button>
@@ -803,6 +831,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                   <div className={fresh(item.hint, item.label, item.description, item.detail) ? `${row} cursor-help` : row}>{body}</div>
                 )}
               </RowHint>
+              )}
             </div>
             {actions && (
               // As tall as the row's first line with its padding (py-4), and centred in it, so a switch or button lines
@@ -826,6 +855,56 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
         {reorder.said}
       </span>
     </>
+  )
+}
+
+/**
+ * A list row's label as a text field, renaming it in place (ExtensionListItem.rename): focused with its text selected,
+ * the row's own words greyed in it while empty. Enter, or clicking away, saves what's typed ('' goes back to the row's
+ * own words); Esc puts the row back unchanged. Its keys stay in it: they never move the row or jump to it.
+ */
+function RenameField({ item, end }: { item: ExtensionListItem; end: (text?: string) => void }) {
+  // Closed once: Enter or Esc unmounts the field, and the blur that follows mustn't act again.
+  const done = useRef(false)
+  const finish = (text?: string) => {
+    if (done.current) return
+    done.current = true
+    end(text)
+  }
+  return (
+    <div className="flex w-full min-w-0 items-center gap-8 px-2 py-2" data-row-rename>
+      <input
+        type="text"
+        aria-label={`Rename ${item.label}`}
+        defaultValue={item.rename?.value ?? ''}
+        placeholder={item.rename?.placeholder}
+        spellCheck={false}
+        autoComplete="off"
+        maxLength={200}
+        className="field-in h-24 min-w-0 flex-1 rounded px-4 text-sm focus:border-accent"
+        ref={(el) => {
+          if (!el || el === document.activeElement) return
+          el.focus({ preventScroll: true })
+          el.select()
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            finish(e.currentTarget.value)
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            finish()
+          }
+        }}
+        onBlur={(e) => finish(e.currentTarget.value)}
+      />
+      {item.detail && (
+        <span className="shrink-0 whitespace-nowrap text-xs text-faint tabular-nums" data-detail>
+          {item.detail}
+        </span>
+      )}
+    </div>
   )
 }
 

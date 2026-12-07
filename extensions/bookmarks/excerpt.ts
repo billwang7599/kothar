@@ -99,14 +99,26 @@ export function askedOf<M extends Message>(message: M, messageAt: (entry: number
 /**
  * Each bookmark's one-line label, in the order the list shows them. A row says what was asked: a reply by the user
  * message it answered, a user message by itself. Once a row above already says that message, a reply says its own
- * first words instead, so rows from one turn stay apart; so does a reply that answered no one, and a report.
+ * first words instead, so rows from one turn stay apart; so does a reply that answered no one, and a report. A row the
+ * user named (label) says its name instead.
  */
-export function labelsOf(rows: { message: Message; asked?: Message }[], shared: ReadonlySet<string> = new Set()): string[] {
+export function labelsOf(rows: { message: Message; asked?: Message; label?: string }[], shared: ReadonlySet<string> = new Set()): string[] {
   const said = new Set<number>()
-  return rows.map(({ message, asked }) => {
+  return rows.map(({ message, asked, label: own }) => {
+    // A name the user gave it wins, and leaves the question it answers for the rows below to say.
+    if (own?.trim()) return own.trim()
     const question = message.kind === 'user' ? message : asked
     const label = question && !said.has(question.entry) ? excerptOf(question.text, shared, TITLE_MAX_CHARS) : excerptOf(message.text, shared, TITLE_MAX_CHARS)
     if (question) said.add(question.entry)
     return label || 'A message with no text'
   })
+}
+
+/**
+ * What each row would say without a name of its own, the words clearing its name brings back (and its field's
+ * placeholder): an unnamed row's label, and for a named row, labelsOf with only its name taken away.
+ */
+export function autoLabelsOf(rows: { message: Message; asked?: Message; label?: string }[], shared: ReadonlySet<string> = new Set()): string[] {
+  const labels = labelsOf(rows, shared)
+  return rows.map((row, i) => (row.label?.trim() ? labelsOf(rows.slice(0, i + 1).map((r, j) => (j === i ? { message: r.message, asked: r.asked } : r)), shared)[i]! : labels[i]!))
 }

@@ -685,6 +685,12 @@ by, and the other rows slide out of the way; ⌥↑ / ⌥↓ (Alt elsewhere) mov
 new, the panel gets that action with `value` the rows' keys in their new order, top first. Save it and draw the list
 in that order, as the built-in Bookmarks does.
 
+A `list` with `rename` (an action name) lets the user rename the rows that have a `rename` field. Double-clicking a
+row, or F2 on it, turns its label into a text field in place, starting with `rename.value` (the name the user gave it,
+`''` for none), with `rename.placeholder` greyed in it while it's empty. Enter, or clicking away, sends the action with
+`value` `{ key, text }`, `text` trimmed (`''` when the user cleared it: go back to the row's own words); Esc puts the
+row back unchanged. Keys typed in the field never move or open the row. Lists without `rename` never offer it.
+
 Each item in a `list` has:
 
 | Field | What it is |
@@ -700,6 +706,7 @@ Each item in a `list` has:
 | `dot` | A status dot before the label, in a tone. |
 | `link` | `{ text, url }`: a link at the end of the row, apart from its action. |
 | `button` | `{ label, action, hint?, icon?, pressed?, switch? }`: a small button at the end of the row, apart from its action. `icon`, `pressed` and `switch` work as on a `button` view: an icon alone, a toggle that's faint when off and accent when on, or the standard on/off switch. |
+| `rename` | `{ value, placeholder? }`: the row can be renamed in place, in a list with `rename` (see above). `value` is the name the user gave it (`''` for none), `placeholder` what the row says without one. |
 | `selected` | Show the row as the open one: raised, with an accent edge on its left. Hovered rows only get a lighter wash. |
 | `action` | Clicking the row sends this action. |
 | `hint` | Shown on hover. When the row's label, detail or description is cut short, its tooltip starts with them, whole, with or without a hint. |
@@ -1001,6 +1008,7 @@ const pinMessages: Extension = {
 | `shown(chat, context)` | Optional. Whether this chat gets the action. |
 | `marked(chat, context)` | Optional. The entries of the chat's messages to mark. Asked when the chat's extensions draw: on opening it, after a run and on [`host.refresh`](host.md#refresh). Keep it quick. |
 | `run(message, chat, context)` | Runs on a click, with the message as an `ExtensionMessage`. Then the chat's marks and open panels draw again. |
+| `naming?` | `{ label, placeholder?(message, chat, context), save(message, text, chat, context) }`: an optional name for what `run` just marked, such as a bookmark's. When a run leaves the message marked, a small field opens beside the button, focused, with `placeholder`'s words greyed in it. Enter with words in it calls `save` with them, trimmed; Enter with nothing typed, Esc or clicking away close it and call nothing. `label` names the field for screen readers. |
 
 An `ExtensionMessage` is `{ entry, kind, at, text }`. `entry` is where the message is in the chat's log (its index in
 [`host.read`](host.md#reading-chats)), which never changes, since the log only grows (a message the user deletes

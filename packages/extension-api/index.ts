@@ -271,6 +271,16 @@ export type ExtensionMessageAction = {
   marked?(chat: ChatDetail, context: ExtensionContext): number[]
   // Then the chat's extensions draw again (marks and open panels), as on host.refresh(chat.id).
   run(message: ExtensionMessage, chat: ChatDetail, context: ExtensionContext): void | Promise<void>
+  // An optional name for what run just marked, such as a bookmark's label. When a run leaves the message marked, a
+  // small text field opens beside the button, focused, with placeholder's words greyed in it (what shows without a
+  // name). Enter with words in it sends them to save, trimmed; Enter with nothing typed, Esc or clicking away closes it
+  // and sends nothing, so the mark stands as it is. Run has already saved the mark, so the field never holds it up.
+  // label: the field's name for screen readers, such as "Bookmark name".
+  naming?: {
+    label: string
+    placeholder?(message: ExtensionMessage, chat: ChatDetail, context: ExtensionContext): string
+    save(message: ExtensionMessage, text: string, chat: ChatDetail, context: ExtensionContext): void | Promise<void>
+  }
 }
 
 // A folded row under messages in the transcript, such as the Inspector's "What was sent": folded, it shows only its
@@ -1050,6 +1060,10 @@ export type ExtensionListItem = {
   // switch: drawn as the standard on/off switch instead, as on a button view (pressed is on); the row's own click (its
   // action) stays apart, such as opening the thing's options, so only the switch toggles.
   button?: { label: string; action: ExtensionAction; hint?: string; icon?: ExtensionIconName; pressed?: boolean; switch?: boolean }
+  // The user can rename the row, in a list with rename set: double-click it, or F2 on it, and its label becomes a text
+  // field in place, starting with value (the name the user gave it, '' for none) and placeholder greyed in it while
+  // empty (what the row says without a name). Enter sends the list's rename action; Esc puts the row back unchanged.
+  rename?: { value: string; placeholder?: string }
 }
 
 // An entry of a menu view: acts as a button does (confirm and pick too; an entry whose pick has no picker, in a
@@ -1143,7 +1157,9 @@ export type ExtensionView =
   // reorder: the user can move the rows: each gets a grip at its start to drag it by (the other rows slide out of the
   // way), and ⌥↑ / ⌥↓ (Alt elsewhere) move the focused row. When a row lands somewhere new, the panel gets this action
   // with value the rows' keys in their new order, top first; save it and draw the list in that order.
-  | { type: 'list'; items: ExtensionListItem[]; empty?: string; label?: string; reorder?: string }
+  // rename: rows with rename can be renamed in place (ExtensionListItem.rename); Enter sends this action with value
+  // { key, text }, text as typed, trimmed ('' when the user cleared it: go back to the row's own label).
+  | { type: 'list'; items: ExtensionListItem[]; empty?: string; label?: string; reorder?: string; rename?: string }
   // language 'diff' colours added and removed lines; javascript (js, mjs, cjs), jsx, typescript (ts, mts, cts), tsx,
   // html (htm, svg, xml), css, scss, sass, json, python (py, pyi), go and yaml (yml) get syntax colours in the theme's;
   // others are shown plain. follow: for output that
