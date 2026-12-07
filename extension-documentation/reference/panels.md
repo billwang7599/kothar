@@ -687,6 +687,7 @@ Each item in a `list` has:
 | `key` | Unique within the list. |
 | `label` | The row's main text. It's cut to one line when the row is short of room, whole on hover. |
 | `wrap` | The label wraps onto as many lines as it needs instead, for rows that are prose, such as a plan's steps. |
+| `oneLine` | One line, for a short list of places such as bookmarks: the label is cut with … after the last whole word that fits (whole on hover), and `detail` stays whole beside it at any width. |
 | `detail` | A second, quieter column, for something short such as a count. The label wins: the detail takes at most about a third of the row, and in a row under about 360 px it goes under the label instead. |
 | `since` | A live time since this moment (epoch ms), shown in place of `detail`, such as `5s`, `2m 5s` or `1h 2m`. |
 | `mono` | Show the label in a monospace font. |
