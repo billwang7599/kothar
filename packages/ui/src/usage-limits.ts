@@ -66,28 +66,43 @@ export function bindingWindow(limits: AccountLimits | undefined, now: Date): Usa
   })[0]
 }
 
-/**
- * The window the top bar's meter shows: the current session, which is what a user runs into from hour to hour. Another
- * window (weekly, weekly Opus or Sonnet, extra usage) takes its place only once it's getting close or reached, since
- * then it's what will stop the account; of those, the one bindingWindow puts first. With no session window that still
- * holds (an engine that reports only weekly, or a session that has reset), whatever binds first. Settings → Usage lists
- * every window.
- */
-export function meterWindow(limits: AccountLimits | undefined, now: Date): UsageWindow | undefined {
-  const binding = bindingWindow(limits, now)
-  if (!binding) return undefined
-  const level = levelOf(binding, now)
-  if (binding.kind !== 'short' && (level === 'close' || level === 'reached')) return binding
-  return (limits?.windows ?? []).find((w) => w.kind === 'short' && levelOf(w, now) !== 'reset') ?? binding
+/** The windows whose getting close turns the top bar's meter red: the session and the weekly ones, not extra usage. */
+const WARNS: ReadonlySet<UsageWindow['kind']> = new Set(['short', 'weekly', 'weeklyOpus', 'weeklySonnet'])
+
+export type MeterState = {
+  /** The window the ring fills for: the current session, or with none that still holds, whatever binds first. */
+  window: UsageWindow
+  /** Whether the session or a weekly window is getting close or reached. */
+  red: boolean
+  /** Those windows, in the order Settings lists them: what the hover names as the reason for the red. */
+  reasons: UsageWindow[]
 }
 
-/** Each window's name as short as the top bar shows it, beside the meter, when it isn't the current session. */
-export const METER_NAMES: Record<UsageWindow['kind'], string> = {
-  short: 'Session',
-  weekly: 'Weekly',
-  weeklyOpus: 'Weekly Opus',
-  weeklySonnet: 'Weekly Sonnet',
-  spend: 'Extra usage',
+/**
+ * What the top bar's meter shows for one account's limits. The ring always fills for the current session, the limit a
+ * user runs into from hour to hour (with no session window that still holds, such as an engine that reports only
+ * weekly, for what binds first). It turns red when the session or any weekly window is getting close or reached, so a
+ * weekly limit shows without taking the session's place. Undefined when no limit still holds.
+ */
+export function meterState(limits: AccountLimits | undefined, now: Date): MeterState | undefined {
+  const live = (limits?.windows ?? []).filter((w) => levelOf(w, now) !== 'reset')
+  const window = live.find((w) => w.kind === 'short') ?? bindingWindow(limits, now)
+  if (!window) return undefined
+  const reasons = sortedWindows(live.filter((w) => WARNS.has(w.kind) && ['close', 'reached'].includes(levelOf(w, now))))
+  return { window, red: reasons.length > 0, reasons }
+}
+
+/**
+ * One window as a short line for the meter's hover: "Weekly, all models: 86% · resets Fri 3:00 pm", "Current session:
+ * reached · resets 4:10 pm". The amount is the percent when the engine says one, else how close in words.
+ */
+export function meterLine(window: UsageWindow, now: Date): string {
+  const fraction = fractionOf(window, now)
+  const level = levelOf(window, now)
+  const amount = fraction !== undefined ? percentOf(fraction) : level === 'fine' ? undefined : LEVEL_WORDS[level].toLowerCase()
+  const reset = shortReset(window, now)
+  const name = window.label ?? WINDOW_NAMES[window.kind]
+  return [`${name}${amount ? `: ${amount}` : ''}`, reset && reset[0]!.toLowerCase() + reset.slice(1)].filter(Boolean).join(' · ')
 }
 
 /** When a window resets, as a sentence: "Resets at 3:40 pm", "Resets tomorrow at 9:00 am"; none if unknown or past. */
