@@ -95,6 +95,9 @@ export function settingsLinkOf(error: string): ExtensionView | undefined {
 type Caps = { workers: number; sources: number }
 // A run being read, by its space and id: its report, or its evidence instead.
 type Reading = { space: string; run: string; evidence: boolean }
+
+// The 'podcast' capability as Research uses it (Podcast provides it); typed here, never imported from its files.
+type PodcastMaker = { make(request: { chatId: string; title: string; text: string; source?: { kind: 'research'; ref: string } }): { id: string } }
 // What the Research popup shows for a space: its search, whether it lists only that space, the New research form, and
 // the run being read; picked: the user chose it, so a narrow popup shows the report rather than the list.
 // folder: the space whose research the list shows (a space opens on its own); none is All, every space as a folder.
@@ -529,6 +532,10 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
                   { type: 'download' as const, text: report, filename: `research-${run.id}.md`, label: 'Download', mimeType: 'text/markdown' },
                 ]
               : []),
+            // While an extension makes podcasts (the 'podcast' capability, such as Podcast's): the report as an episode.
+            ...(report && !evidence && host?.use<PodcastMaker>('podcast')
+              ? [{ type: 'button' as const, label: 'Make podcast', variant: 'ghost' as const, action: { name: 'podcast', value: run.id }, hint: 'Two hosts talk the report through, recorded on this Mac' }]
+              : []),
             { type: 'button', label: evidence ? 'Report' : 'Evidence', variant: 'ghost', action: { name: evidence ? 'report' : 'evidence', value: run.id } },
           ],
         },
@@ -546,6 +553,17 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
       link: { text: new URL(f.url).hostname, url: f.url },
     }))
     return { type: 'stack', children: [top, ...headOf(run.question), { type: 'list', label: 'Findings', items, empty: 'No findings.' }] }
+  }
+
+  // Hands a run's report to whichever extension makes podcasts; its card shows in the run's space.
+  const makePodcast = (h: ExtensionHost, runId: unknown) => {
+    const run = store!.all().find((r) => r.id === runId)
+    const report = run && store!.readReport(run.spaceId, run.id)
+    const podcast = h.use<PodcastMaker>('podcast')
+    if (!run || !report) throw new Error('This research has no report')
+    if (!podcast) throw new Error('Turn on Podcast in Settings → Extensions first')
+    podcast.make({ chatId: run.spaceId, title: run.question, text: bodyOf(report), source: { kind: 'research', ref: run.id } })
+    return run
   }
 
   const deleteRun = (h: ExtensionHost, chatId: string, spaceId: string, runId: string) => {
@@ -870,6 +888,11 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     enabledByDefault: true,
     // Its own model list in Settings → Models, which research workers run on unless Workers use says another. The id
     // predates declared roles: users' saved Searching lists are under it.
+    // Podcast (or any extension providing 'podcast'): a Make podcast button on each report.
+    optionalDependencies: ['podcast'],
+    onDependencyChanged(_change, context) {
+      context.host.refresh()
+    },
     modelRoles: [{ id: 'searching', label: 'Searching', description: 'Research subagents, and subagents started to search.' }],
     prompts: [
       {
@@ -1171,6 +1194,7 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
         onAction(action, chat, context) {
           ensure(context.host)
           const shown = docked.get(spaceOf(context.host, chat.id))
+          if (action.name === 'podcast') makePodcast(context.host, action.value)
           if (shown && (action.name === 'report' || action.name === 'evidence') && action.value === shown.run) shown.evidence = action.name === 'evidence'
         },
       },
@@ -1241,6 +1265,13 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
                 if (run) shelf.read = { space: run.spaceId, run: run.id, evidence: action.name === 'evidence' }
               }
               return
+            case 'podcast': {
+              // The popup closes so the episode's card shows, in the run's space.
+              const run = makePodcast(h, action.value)
+              h.closePanel(chat.id, HISTORY)
+              if (run.spaceId !== spaceId) h.openChat(run.spaceId)
+              return
+            }
             case 'beside':
               if (!at) return
               shelf.picked = false

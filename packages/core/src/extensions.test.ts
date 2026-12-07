@@ -128,9 +128,10 @@ describe('panelTabOf', () => {
     const ids = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'node_modules').map((d) => d.name)
     let checked = 0
     for (const id of ids) {
-      const extension: { panels?: ExtensionPanel[] } | undefined = (await import(new URL(`${id}/index.ts`, root).href)).default
+      const extension: { panels?: ExtensionPanel[]; icons?: Record<string, string> } | undefined = (await import(new URL(`${id}/index.ts`, root).href)).default
       for (const panel of extension?.panels ?? []) {
-        expect(panelTabOf(id, panel, id).icon, `${id}/${panel.id}`).toBeDefined()
+        // Its own icons (Extension.icons) count, as Kothar draws them.
+        expect(panelTabOf({ id, ...(extension?.icons && { icons: extension.icons }) }, panel, id).icon, `${id}/${panel.id}`).toBeDefined()
         checked++
       }
     }
