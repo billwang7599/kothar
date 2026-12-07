@@ -99,7 +99,6 @@ it("lists each engine's skills folder with how many skills it has, and Link or U
     ['Claude Code', '~/.claude/skills · 2 skills', 'Link'],
     ['Codex', '~/.codex/skills · 1 skill', 'Link'],
     ['Shared agents', '~/.agents/skills · no skills yet', 'Link'],
-    ['pi', 'No skills folder at ~/.pi/agent/skills', undefined],
   ])
   await p.marketAct(ADD_ITEM, 'link', join(p.home, '.claude', 'skills'))
   expect((await rows())[0]).toEqual(['Claude Code', '~/.claude/skills · 2 skills · linked', 'Unlink'])

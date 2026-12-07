@@ -42,7 +42,7 @@ fills in from the folder; change it if you like. Click **Create**. Agents edit a
 does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
 ([spaces](/docs/spaces/)).
 
-Coming from Claude Code, Codex, Antigravity, pi or Cursor? If Kothar finds their setup on this Mac, the step says what it
+Coming from Claude Code, Codex, Antigravity or Cursor? If Kothar finds their setup on this Mac, the step says what it
 found, such as **Found 3 projects, 2 MCP servers and your CLAUDE.md from your other agent apps**, and offers **Import
 from your setup…** first. The dialog has a ticked group for each kind of thing it found; a group with nothing in it
 doesn't show:
@@ -68,7 +68,7 @@ doesn't show:
   you gave none. **Also the commands in the projects you import** adds each imported project's `.claude/commands`,
   read only when you click Import.
 - **Bring what your old agent knows**: always there, even when nothing else is found. **Copy prompt** copies a short
-  prompt; paste it into the agent you used before (Claude Code, Codex, Cursor, pi, Antigravity or any other) and it
+  prompt; paste it into the agent you used before (Claude Code, Codex, Cursor, Antigravity or any other) and it
   writes out what it knows under fixed headings: **About me**, **Rules**, **Permissions** and **Projects**. Paste its
   answer into the box and click **Read answer**. Kothar reads it on this Mac by those headings, with no model call, so
   nothing leaves the machine. What it found comes back ticked: **About you** and **Rules** lines are added to the end

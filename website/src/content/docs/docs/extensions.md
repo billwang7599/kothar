@@ -120,7 +120,7 @@ their folder and any linked folders, and has an **Open Skills** button that take
 - **+ Add skill**, at the top of the list, opens a pane with every other way in:
   - **Write a new skill**: a name, one line on when to use it, and the instructions in Markdown. It's saved as a
     `SKILL.md` in the Agent Skills format, turned on, and picked in the list.
-  - **Link a folder**: Claude Code's, Codex's, `~/.agents/skills` or pi's skills folder with one click, or any other
+  - **Link a folder**: Claude Code's, Codex's or `~/.agents/skills` skills folder with one click, or any other
     folder (desktop app), or type one. Its skills are used where they are, read again for each message and each time
     an agent reads one, so if something else keeps the folder up to date (by hand or with an automation), agents get
     the latest with no import. Linked skills work on every engine, not only the one whose folder it is. Nothing from

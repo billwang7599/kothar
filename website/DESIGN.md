@@ -171,7 +171,8 @@ There is no separate Features page; `/features/` sends readers to `#features`.
 
 ### Engine cards (`components/cards/`)
 
-The hero has five cards, one per engine: Claude Code, Codex, OpenCode, pi and any ACP agent. Each plays a short clip
+The hero has four cards, one per engine: Claude Code, Codex, OpenCode and any ACP agent (pi's card is retired while pi is
+hidden; its clip stays in `assets/cards/`). Each plays a short clip
 of a chat in the real app on a demo project (`cards.ts`), each a different moment: Claude Code stops at an approval
 card and the user approves; Codex says what it plans and is steered away from it mid-turn; OpenCode edits docs; the user queues a follow-up for pi with ⌥↩, and it
 runs when the turn ends; an ACP agent's write outside its space is refused (Denied). The engine behind the demo is scripted; the names are the real ones.

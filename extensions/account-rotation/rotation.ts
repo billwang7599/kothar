@@ -6,7 +6,7 @@ import type { ExtensionAccount, ExtensionAccounts, ExtensionHost, ExtensionView 
 export const ROTATION_FILE = 'rotation.json'
 const ACCOUNTS_LINK = 'kothar:settings/engines#section-accounts'
 // Engines with saved accounts that ship with Kothar; any other comes from the chats that run on it.
-const STOCK_ENGINES = ['claude-code', 'codex', 'opencode', 'pi']
+const STOCK_ENGINES = ['claude-code', 'codex', 'opencode']
 const ENGINE_NAMES: Record<string, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',

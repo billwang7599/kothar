@@ -1,5 +1,5 @@
 ---
-// The specimen homepage, the site's one page. A blue field with the hero, five engine cards playing short clips of the
+// The specimen homepage, the site's one page. A blue field with the hero, four engine cards playing short clips of the
 // app and the KOTHAR wordmark; the features as six numbered sections; the builder's story on ink. See DESIGN.md.
 import Site from '../layouts/Site.astro'
 import Spec, { type SpecItem } from '../components/Spec.astro'
@@ -17,7 +17,7 @@ import usage from '../assets/home/usage.webp'
 
 const release = latestRelease()
 const facts =
-  'Claude Code, Codex, pi, OpenCode and any ACP agent in one Mac app. Switch engines mid-chat and keep your history, extensions and settings.'
+  'Claude Code, Codex, OpenCode, Antigravity and any ACP agent in one Mac app. Switch engines mid-chat and keep your history, extensions and settings.'
 
 const specs: SpecItem[] = [
   {
@@ -25,7 +25,7 @@ const specs: SpecItem[] = [
     tag: 'ENG',
     n: '01',
     label: 'Engines',
-    title: 'Claude Code, Codex, OpenCode and pi, each signed in with your own account.',
+    title: 'Claude Code, Codex, OpenCode and Antigravity, each signed in with your own account.',
     body: 'Kothar drives every engine headless through its own protocol, so your subscription or API key pays for the work. Any agent that speaks the Agent Client Protocol can be added. The chat’s history lives in Kothar, not in the engine, so the next message can go to a different one.',
     link: { href: '/docs/engines/', label: 'How engines work' },
     img: engineSwitch,
@@ -275,7 +275,7 @@ const specs: SpecItem[] = [
     margin: 0 0 calc(-1 * clamp(20px, 3.6vw, 56px));
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: clamp(10px, 2.4vw, 40px);
     counter-reset: card;
   }
@@ -367,9 +367,8 @@ const specs: SpecItem[] = [
     .cards {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    /* Three cards fit: Claude Code, Codex and pi. */
-    .card:nth-child(3),
-    .card:nth-child(5) {
+    /* Three cards fit: Claude Code, Codex and OpenCode. */
+    .card:nth-child(4) {
       display: none;
     }
   }

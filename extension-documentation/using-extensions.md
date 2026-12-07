@@ -268,7 +268,7 @@ with their status, and opens each one's card.
 
 - **Kothar is the only MCP client.** Kothar starts or reaches each server itself, and offers its tools to the chat's
   agent through Kothar's own MCP server, named `<server>__<tool>` (such as `github__create_issue`). Claude Code,
-  Codex, OpenCode and pi all get them the same way, and none of them is handed the server or its keys.
+  Codex and OpenCode all get them the same way, and none of them is handed the server or its keys.
 - **Off until you turn it on.** A server runs nothing until you switch it on: **Add** says so beside it. A server that runs on your Mac shows the
   exact command and who publishes it (**official**, or **community** for one its maker didn't publish) and asks before
   it's turned on.

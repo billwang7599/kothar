@@ -294,18 +294,17 @@ it("links an engine's skills folder, following a linked skill folder and leaving
   write(join(elsewhere, 'linked', 'SKILL.md'), skillMd('linked'))
   write(join(home, '.claude', 'skills', 'mine', 'SKILL.md'), skillMd('mine'))
   symlinkSync(join(elsewhere, 'linked'), join(home, '.claude', 'skills', 'linked'))
-  write(join(home, '.codex', 'skills', '.system', 'sys', 'SKILL.md'), skillMd('sys'))
-  write(join(home, 'pi-dir', 'skills', 'pi-skill', 'SKILL.md'), skillMd('pi-skill'))
-  const sources = engineSources(home, { PI_CODING_AGENT_DIR: join(home, 'pi-dir') })
-  expect(sources.map((s) => s.dir.replace(home, '~'))).toEqual(['~/.claude/skills', '~/.codex/skills', '~/.agents/skills', '~/pi-dir/skills'])
+  write(join(home, 'codex-dir', 'skills', '.system', 'sys', 'SKILL.md'), skillMd('sys'))
+  write(join(home, 'codex-dir', 'skills', 'codex-skill', 'SKILL.md'), skillMd('codex-skill'))
+  const sources = engineSources(home, { CODEX_HOME: join(home, 'codex-dir') })
+  expect(sources.map((s) => s.dir.replace(home, '~'))).toEqual(['~/.claude/skills', '~/codex-dir/skills', '~/.agents/skills'])
   const library = libraryIn()
   library.link(sources[0]!.dir)
   library.link(sources[1]!.dir)
-  library.link(sources[3]!.dir)
   expect(library.list().map((s) => [s.id, s.linked?.replace(home, '~')])).toEqual([
     ['linked', '~/.claude/skills'],
     ['mine', '~/.claude/skills'],
-    ['pi-skill', '~/pi-dir/skills'],
+    ['codex-skill', '~/codex-dir/skills'],
   ])
   // Nothing is copied into the library.
   expect(existsSync(library.root)).toBe(false)

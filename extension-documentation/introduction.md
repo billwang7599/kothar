@@ -4,7 +4,7 @@
 
 Most coding agents have extensions of their own. Those only work with that one agent, and they often break when
 another program runs the agent in the background. Kothar moves extensions up a layer. An extension is written once,
-against Kothar's extension API, and works with every engine Kothar drives: Claude Code, pi, and any engine added later.
+against Kothar's extension API, and works with every engine Kothar drives: Claude Code, Codex, and any engine added later.
 
 An extension is one JavaScript object. Kothar reads its fields and calls its hooks. Here is a whole extension that adds
 a command to every chat:
@@ -54,7 +54,7 @@ them only through their headless mode. That limit is what lets one extension wor
 
 | Word | Meaning |
 |---|---|
-| **Engine** | A coding agent Kothar drives, such as Claude Code, pi, Codex or OpenCode. |
+| **Engine** | A coding agent Kothar drives, such as Claude Code, Codex or OpenCode. |
 | **Chat** | A conversation in Kothar. Each message starts a fresh engine session, and Kothar gives it the chat's memory. |
 | **Space** | A top-level chat with its own context: folders, files and instructions. Its agent works in the space's own work folder. |
 | **Lead** | The agent behind a space. It plans, does small tasks itself and hands bigger ones to subagents. |

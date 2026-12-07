@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
-import { defaultGarage, envVar, registeredAdapters, startCore } from './main.ts'
+import { defaultGarage, envVar, HIDDEN_ENGINES, registeredAdapters, startCore } from './main.ts'
 import { BAD_TOKEN_CLOSE_CODE, type Adapter, type CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
 
@@ -47,6 +47,11 @@ it('offers the fake engine only in development and tests', () => {
   expect(ids({})).not.toContain('fake')
   expect(ids({ KOTHAR_DEV: '1' })).toContain('fake')
   expect(ids({ KOTHAR_ENGINE: 'fake' })).toContain('fake')
+})
+
+it('hides pi but keeps its adapter', () => {
+  expect(registeredAdapters({}).map((a) => a.id)).not.toContain('pi')
+  expect(HIDDEN_ENGINES.map((a) => a.id)).toEqual(['pi'])
 })
 
 it('keeps the garage in Application Support/Kothar', () => {

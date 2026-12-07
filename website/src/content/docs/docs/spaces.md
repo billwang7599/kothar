@@ -14,8 +14,8 @@ own space.
 - **Import from your setup…** makes several spaces at once, one per folder, and brings over your other agent apps'
   MCP servers, skills folders and global instruction files (Cursor's included) in the same click, plus what your old
   agent knows about you from a prompt you paste into it (see
-  [Getting started](/docs/getting-started/#3-make-a-space-for-your-project)). It lists the folders Claude Code, Codex
-  and pi worked in lately (from their own history: only each session's folder and time), newest first, with git repos
+  [Getting started](/docs/getting-started/#3-make-a-space-for-your-project)). It lists the folders Claude Code and Codex
+  worked in lately (from their own history: only each session's folder and time), newest first, with git repos
   ticked. **Add folder…** adds others. Find it in the **New space** dialog, on the screen with no space open, and in
   the command palette (⌘P). A folder in Documents, Desktop or Downloads isn't looked inside until you import it, so
   macOS doesn't ask for access just to show the list.
@@ -125,7 +125,7 @@ messages are saved and sent when Kothar starts again.
 - **⌘Enter** (**Ctrl+Enter** on Windows and Linux) interrupts the turn and sends your message. With nothing
   typed or queued it does nothing.
 - Each waiting message has a **×**: a queued one can always be removed, and a steered one can be taken back until
-  the engine reads it (Claude Code only; on pi and Codex a steered message can't be taken back).
+  the engine reads it (Claude Code only; on Codex a steered message can't be taken back).
 - **Stop** (or **Esc**) asks the engine to stop. While it stops, the button blinks **Stopping…**; click it again to
   force the stop.
 - The shield chip beside the model picks the chat's permission profile: **Always ask**, **Read only**, **Allow
