@@ -119,7 +119,9 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean })
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 ${props.wide ? 'pl-20' : 'pl-12'}`}
+        // Padded on the right too: a scrollbar gutter is no padding, as overlay scrollbars (macOS) take no room, so the
+        // switches and buttons at a row's end would touch the edge and be cut by the overflow clip.
+        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 pr-12 ${props.wide ? 'pl-20' : 'pl-12'}`}
         role="tabpanel"
         aria-label={panelTitle}
         {...whileStale(panelView?.stale || extensionUi?.stale)}

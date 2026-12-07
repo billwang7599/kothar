@@ -1,6 +1,7 @@
 // Usage in the chat's header: a quiet total of what its engines reported (tokens, and cost where the engine says it),
 // for a space with its workers' added in, and the breakdown on hover.
 import type { AccountLimits, UsageTotals } from '@kothar/core/shared'
+import { HEADER_GIVES_WAY } from './chat/header-gives-way.ts'
 import { Hint } from './controls.tsx'
 import type { ChatView } from './state.ts'
 import { fractionOf, LEVEL_WORDS, levelOf, percentOf, shortReset, sortedWindows, WINDOW_NAMES } from './usage-limits.ts'
@@ -162,7 +163,7 @@ export function UsageTotal(props: { usage?: ReturnType<typeof usageFor>; limits?
       <span
         tabIndex={0}
         aria-label={`Usage: ${usageLabel(usage.total)}`}
-        className="shrink-0 cursor-default font-mono text-xs text-faint tabular-nums outline-none focus-visible:text-muted max-[650px]:hidden"
+        className={`shrink-0 cursor-default font-mono text-xs text-faint tabular-nums outline-none focus-visible:text-muted ${HEADER_GIVES_WAY.cost}`}
       >
         {usageLabel(usage.total)}
       </span>
