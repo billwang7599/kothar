@@ -157,6 +157,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **pi is hidden for now** (`HIDDEN_ENGINES` in `main.ts`): it can't say who's signed in, and Claude Code, Codex and
   OpenCode cover its models. Its adapter and tests stay so it can come back in one line; its chats and settings moved to
   Claude Code (`retired-engines.ts`).
+- **Podcast's voices are installed on first use, not shipped** (`extensions/podcast/voices.ts`): Kokoro needs ONNX
+  Runtime's native code, which the app would have to sign and notarize, so it's installed with npm into the extension's
+  folder (about 330 MB with the model); without npm, the Mac's own `say` reads the episode. Gaps it hit in the
+  extension API: no audio view (the player is an html view holding the sound as a data: URL), `host.complete` always
+  runs on the summaries model, and no progress bar view.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google

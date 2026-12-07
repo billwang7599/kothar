@@ -64,6 +64,7 @@ export default defineConfig({
                 'docs/extensions/inspector',
                 'docs/extensions/notes',
                 'docs/extensions/plan',
+                'docs/extensions/podcast',
                 'docs/extensions/processes',
                 'docs/extensions/reconnect',
                 'docs/extensions/research',

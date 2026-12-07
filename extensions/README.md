@@ -18,6 +18,7 @@ on its page in Settings; switches and settings apply from the next message.
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what it learned (Learned) in every session | Yes |
 | `notes` | Notes | Markdown notes, each shared with every space, some or none, in a popup (⌘⇧N) with search, pins, tags and `[[links]]`; agents use them only through tools | Yes |
 | `plan` | Plan | A Plan first mode: the agent can only read until you approve its plan, then the Plan tab shows its progress and opens the full plan in a popup | Yes |
+| `podcast` | Podcast | A research report as a short podcast of two hosts talking it through: your engine writes the script, a voice on your Mac reads it (Kokoro, downloaded the first time, or the Mac's own), and it plays beside the chat with its transcript | No |
 | `processes` | Processes | Dev servers, watchers and other long-running commands that keep going between messages | Yes |
 | `reconnect` | Reconnect | When a turn ends because the connection dropped or the service was down, waits and carries the turn on | Yes |
 | `skills` | Skills | Agent Skills (a folder with a `SKILL.md`) on every engine | Yes |
