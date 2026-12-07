@@ -299,7 +299,7 @@ type SearchProps = { query: string; setQuery: (q: string) => void; first?: Setti
 function SearchBox({ query, setQuery, first, go }: SearchProps) {
   const ref = useEscCancels<HTMLInputElement>(() => setQuery(''), { active: query !== '' })
   return (
-    <div className="shrink-0 px-8 pt-12 pb-4 max-[600px]:pr-44">
+    <div className="shrink-0 px-8 pt-12 pb-4">
       <input
         ref={ref}
         type="search"

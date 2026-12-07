@@ -289,9 +289,11 @@ the row's name gives up its width to the text beside it.
   `min-w-0 flex-1 basis-0 truncate`. Basis 0 means it gets only the room left after the name, so it is cut off,
   drops to its own line (`basis-full` in a `flex-wrap` row) or disappears, before the name loses a single character
   of width.
-- **Check:** `scripts/check-squeeze.mjs` renders the main views with very long names at 1280, 900 and 650 px and fails
-  on any word split across lines, any text under about 6 characters wide that runs past 2 lines, and any wrapped
-  name squeezed beside a wider cut-off sibling.
+- **Check:** `scripts/check-squeeze.mjs` renders the main views with very long names at 1280, 900, 650 and 375 px and
+  fails on any word split across lines, any text under about 6 characters wide that runs past 2 lines, any wrapped
+  name squeezed beside a wider cut-off sibling, any text cut to under about 20 characters beside a wider pill or label
+  that won't shrink, and any two pieces of text or icons drawn on top of each other. Mark something meant to overlap
+  (a badge on an icon) `data-squeeze-ok`.
 
 **Example** (the maintainer's screenshot, 2026-12-04): a folded research report in the chat. The name, *"Research:
 Design philosophy research for Kothar, a macOS desktop app for driving coding…"*, had `min-w-0` with

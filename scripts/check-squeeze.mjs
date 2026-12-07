@@ -2,7 +2,8 @@
 //
 // Runs the core with the fake engine and a garage full of very long names (spaces, subagents, reports, context items),
 // opens the main views in headless Chromium at several widths, and fails when a visible text element is narrower than
-// about six characters while spanning more than two lines, or when a word is split across two lines.
+// about six characters while spanning more than two lines, when a word is split across two lines, when text is cut to a
+// few characters while a pill or label beside it keeps its full width, or when two pieces of text or icons overlap.
 //
 // Playwright isn't a dependency of the repo, so this runs where it's installed (kothar-ci):
 //   (cd packages/ui && npx vite build --outDir /tmp/squeeze-ui)
@@ -33,6 +34,7 @@ const PARA =
   'Every finding names its source and how sure it is, and anything the sources do not back is written up as taste, ' +
   'so that a report like this one has a first paragraph far longer than any row it could be previewed in.'
 
+const CMD = 'kubectl --context=staging-us-east-1-payments-platform-cluster apply -f deploy/payments/overlays/staging/kustomization.yaml'
 const garage = `/tmp/squeeze-${port}`
 rmSync(garage, { recursive: true, force: true })
 const at = (i) => new Date(Date.UTC(2026, 10, 1) + i * 60_000).toISOString()
@@ -62,6 +64,11 @@ const spaceDir = chat(space, { name: `${LONG} (space)` }, [
     error: 'Claude Code exited with code 143 while running a very long command in the background',
   },
   { at: at(7), type: 'turn.started' },
+  // A step with a long command that Kothar allowed by itself: its pill mustn't squeeze the command to a few letters.
+  { at: at(7), type: 'tool.started', toolId: 't1', name: 'Bash', kind: 'shell', summary: CMD, input: { command: CMD } },
+  { at: at(7), type: 'permission.requested', requestId: 'p1', toolId: 't1', name: 'Bash', kind: 'shell', summary: CMD, command: CMD, input: { command: CMD } },
+  { at: at(7), type: 'permission.resolved', requestId: 'p1', allow: true, auto: true },
+  { at: at(7), type: 'tool.completed', toolId: 't1', output: 'applied' },
   { at: at(8), type: 'text.completed', text: 'Both reports are in.' },
   { at: at(9), type: 'turn.completed' },
 ])
@@ -133,6 +140,71 @@ function findSqueezed() {
   return problems
 }
 
+// Runs in the page: text cut to a few characters beside a sibling that keeps its full width, and text or icons drawn on
+// top of each other. Things under a popup or dialog are left out: the topmost element at their centre is unrelated.
+function findOverlaps() {
+  const problems = []
+  const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  const name = (n) => `"${(n.textContent ?? '').trim().slice(0, 30) || (n.getAttribute?.('aria-label') ?? n.nodeName.toLowerCase())}"`
+  // The part of a box really on screen: cut by every ancestor that clips or scrolls.
+  const visible = (el, r) => {
+    let [l, t, rt, b] = [r.left, r.top, r.right, r.bottom]
+    for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+      const s = getComputedStyle(p)
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue
+      const c = p.getBoundingClientRect()
+      if (s.overflowX !== 'visible') [l, rt] = [Math.max(l, c.left), Math.min(rt, c.right)]
+      if (s.overflowY !== 'visible') [t, b] = [Math.max(t, c.top), Math.min(b, c.bottom)]
+    }
+    return { left: l, top: t, right: rt, bottom: b, width: rt - l, height: b - t }
+  }
+  const atoms = []
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement
+    if (!node.textContent?.trim() || !el || el.closest('[aria-hidden="true"], [data-squeeze-ok]') || !shown(el)) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    atoms.push({ node, el, v: visible(el, range.getBoundingClientRect()) })
+  }
+  for (const svg of document.querySelectorAll('svg')) {
+    if (svg.closest('[data-squeeze-ok]') || !shown(svg)) continue
+    atoms.push({ node: svg, el: svg, v: visible(svg.parentElement, svg.getBoundingClientRect()) })
+  }
+  const top = atoms.filter(({ el, v }) => {
+    if (v.width < 2 || v.height < 2 || v.bottom < 0 || v.top > innerHeight || v.right < 0 || v.left > innerWidth) return false
+    const hit = document.elementFromPoint(v.left + v.width / 2, v.top + v.height / 2)
+    if (!hit) return false
+    if (hit === el || el.contains(hit) || hit.contains(el)) return true
+    const h = hit.getBoundingClientRect()
+    return h.width * h.height < 6 * v.width * v.height
+  })
+  for (let i = 0; i < top.length; i++)
+    for (let j = i + 1; j < top.length; j++) {
+      const [a, b] = [top[i], top[j]]
+      if (a.el === b.el || a.node.contains(b.node) || b.node.contains(a.node)) continue
+      const w = Math.min(a.v.right, b.v.right) - Math.max(a.v.left, b.v.left)
+      const h = Math.min(a.v.bottom, b.v.bottom) - Math.max(a.v.top, b.v.top)
+      if (w > 2 && h > 2) problems.push(`overlap: ${name(a.node)} and ${name(b.node)}`)
+    }
+  // Cut under about 20 characters beside a wider sibling that won't shrink: the cut text is the main thing, the sibling
+  // a pill or label that should give way first.
+  for (const el of document.querySelectorAll('*')) {
+    const style = getComputedStyle(el)
+    if (style.textOverflow !== 'ellipsis' || el.scrollWidth <= el.clientWidth + 1 || !shown(el) || el.closest('[data-squeeze-ok]')) continue
+    const box = el.getBoundingClientRect()
+    if (box.bottom < 0 || box.top > innerHeight || box.width >= parseFloat(style.fontSize) * 0.55 * 20) continue
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    const row = el.parentElement
+    if (!hit || !row || !row.contains(hit) || !getComputedStyle(row).display.includes('flex')) continue
+    const keeper = [...row.children].find(
+      (sib) => sib !== el && getComputedStyle(sib).flexShrink === '0' && (sib.textContent ?? '').trim().length > 6 && sib.getBoundingClientRect().width > box.width,
+    )
+    if (keeper) problems.push(`cut to ${Math.round(box.width)}px beside ${name(keeper)}: ${name(el)}`)
+  }
+  return [...new Set(problems)]
+}
+
 // Reports start unfolded; folded, each shows its one-line preview beside its name, where the squeeze happened.
 async function foldReports(page) {
   for (const button of await page.getByRole('button', { name: 'Fold report' }).all()) await button.click()
@@ -148,7 +220,7 @@ async function panelTab(page, name) {
 
 const browser = await chromium.launch()
 const failures = []
-const WIDTHS = [1280, 900, 650]
+const WIDTHS = [1280, 900, 650, 375]
 // Each view: how to get there from a freshly loaded space. Missing controls are skipped (a view an extension hides).
 const VIEWS = [
   { name: 'transcript', open: async (page) => foldReports(page) },
@@ -156,9 +228,19 @@ const VIEWS = [
   { name: 'context', open: async (page) => panelTab(page, /^Context/) },
   { name: 'changes', open: async (page) => panelTab(page, /^Changes/) },
   { name: 'memory', open: async (page) => panelTab(page, /^Memory/) },
-  { name: 'settings', open: async (page) => page.getByRole('button', { name: 'Settings' }).last().click({ timeout: 3000 }) },
-  { name: 'research-popup', open: async (page) => page.getByRole('button', { name: /^Research/ }).first().click({ timeout: 3000 }) },
+  { name: 'settings', open: async (page) => (await leftSidebar(page), await page.getByRole('button', { name: 'Settings' }).last().click({ timeout: 3000 })) },
+  { name: 'research-popup', open: async (page) => (await leftSidebar(page), await page.getByRole('button', { name: /^Research/ }).first().click({ timeout: 3000 })) },
+  { name: 'new-space', open: async (page) => newSpace(page) },
 ]
+async function leftSidebar(page) {
+  if ((await page.getByRole('button', { name: 'New space', exact: true }).count()) === 0)
+    await page.getByRole('button', { name: 'Left sidebar' }).first().click({ timeout: 3000 })
+}
+async function newSpace(page) {
+  await leftSidebar(page)
+  await page.getByRole('button', { name: 'New space', exact: true }).click({ timeout: 3000 })
+  await page.keyboard.type(LONG)
+}
 try {
   for (const width of WIDTHS) {
     for (const view of VIEWS) {
@@ -166,6 +248,8 @@ try {
       await page.addInitScript(() => localStorage.setItem('kothar.getStarted.dismissed', 'true'))
       await page.goto(`http://127.0.0.1:${port}/#token=sq`)
       await page.getByRole('textbox').first().waitFor({ timeout: 20000 })
+      // A narrow window hides the sidebar until it's opened; picking a space closes it again.
+      await leftSidebar(page).catch(() => {})
       const row = page.getByText(`${LONG} (space)`).first()
       await row.click({ timeout: 5000 }).catch(() => {})
       await page.waitForTimeout(800)
@@ -178,7 +262,7 @@ try {
       }
       await page.waitForTimeout(700)
       if (shots) await page.screenshot({ path: join(shots, `${view.name}-${width}.png`) })
-      const problems = await page.evaluate(findSqueezed)
+      const problems = [...(await page.evaluate(findSqueezed)), ...(await page.evaluate(findOverlaps))]
       for (const p of problems) failures.push(`${view.name} @${width}px: ${p}`)
       console.log(`${problems.length ? 'FAIL' : 'ok  '} ${view.name} @${width}px${problems.length ? `: ${problems.length} problem(s)` : ''}`)
       await page.close()
@@ -189,8 +273,8 @@ try {
   await kothar.close?.()
 }
 if (failures.length) {
-  console.error(`\n${failures.length} squeezed or split text element(s):\n` + failures.map((f) => `  ${f}`).join('\n'))
+  console.error(`\n${failures.length} squeezed, split, cut or overlapping element(s):\n` + failures.map((f) => `  ${f}`).join('\n'))
   process.exit(1)
 }
-console.log('\nNo squeezed text and no split words.')
+console.log('\nNo squeezed, split, cut or overlapping text.')
 process.exit(0)

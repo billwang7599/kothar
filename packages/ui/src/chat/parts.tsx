@@ -41,7 +41,7 @@ export function Row({ summary, quiet, closed, fold, children }: RowProps) {
   return (
     <div className={`rounded border ${plain ? 'border-transparent text-muted' : 'bg-panel shadow-raised'}`} data-quiet={plain || undefined}>
       <button
-        className={`group flex h-28 w-full items-center gap-8 rounded pr-10 pl-8 text-left transition-colors hover:bg-raised ${plain ? 'text-sm' : 'text-ui'}`}
+        className={`group @container/step flex h-28 w-full items-center gap-8 rounded pr-10 pl-8 text-left transition-colors hover:bg-raised ${plain ? 'text-sm' : 'text-ui'}`}
         aria-expanded={open}
         data-open={open || undefined}
         onClick={() => setOpen(!open)}
