@@ -1126,3 +1126,17 @@
     transform: translateY(4px);
   }
 }
+
+/* A small field that opens in place, such as naming a new bookmark or renaming a list row: it appears at once, with at
+   most an 80 ms fade (DESIGN.md, Motion: things done many times a day), and nothing under Reduce Motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .field-in {
+    animation: field-in 80ms var(--ease);
+  }
+}
+
+@keyframes field-in {
+  from {
+    opacity: 0;
+  }
+}

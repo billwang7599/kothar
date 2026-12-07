@@ -1,8 +1,10 @@
 // Bookmarks' file: the messages the user bookmarked in a chat, in the chat's bookmarks.json, as a plain list of
 // { entry, at }: entry is where the message is in the chat's log (host.read's index, which never changes), at when it
 // was bookmarked. The list's order is the order the user sees: a new bookmark goes at the end, and dragging rows
-// reorders it. Files from before reordering were kept in chat order, so they read as they always showed. Labels aren't kept: they're read from the log as the list draws, so they never go stale and nothing
-// of a message is copied out. Nothing here is ever sent to an agent.
+// reorders it. Files from before reordering were kept in chat order, so they read as they always showed. A bookmark's
+// own label is kept only when the user named it ({ entry, at, label }); otherwise its words are read from the log as
+// the list draws, so they never go stale and nothing of a message is copied out. Files from before labels read as
+// they always did, and older Kothars read the new ones (they skip the label). Nothing here is ever sent to an agent.
 //
 // Pins from before Bookmarks become bookmarks once per chat (migrate): Pinned's pinned.md ("- text (you pinned N)", N a
 // memory id) and the older Pins extension's pins.json (by log entry). Those files are left as they are.
@@ -13,7 +15,27 @@ export const BOOKMARKS_FILE = 'bookmarks.json'
 export const PINNED_FILE = 'pinned.md'
 export const LEGACY_PINS_FILE = 'pins.json'
 
-export type Bookmark = { entry: number; at: string }
+export type Bookmark = { entry: number; at: string; label?: string }
+
+/** The longest label kept; past it the rest is dropped. */
+export const LABEL_MAX = 200
+
+/** A label as kept: trimmed, its runs of spaces and line breaks one space, cut to LABEL_MAX; undefined when empty. */
+export function cleanLabel(text: unknown): string | undefined {
+  if (typeof text !== 'string') return undefined
+  const words = text.replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX).trim()
+  return words || undefined
+}
+
+/** The bookmark at entry named text; empty (or only spaces) takes its name away, back to its own words. */
+export function labelBookmark(bookmarks: Bookmark[], entry: number, text: unknown): Bookmark[] {
+  const label = cleanLabel(text)
+  return bookmarks.map((b) => {
+    if (b.entry !== entry) return b
+    const { label: _, ...rest } = b
+    return label ? { ...rest, label } : rest
+  })
+}
 
 const isEntry = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
 
@@ -27,10 +49,11 @@ export function readBookmarks(storage: ExtensionStorage): Bookmark[] | undefined
     const seen = new Set<number>()
     return parsed
       .flatMap((item): Bookmark[] => {
-        const { entry, at } = (item ?? {}) as { entry?: unknown; at?: unknown }
+        const { entry, at, label } = (item ?? {}) as { entry?: unknown; at?: unknown; label?: unknown }
         if (!isEntry(entry) || seen.has(entry)) return []
         seen.add(entry)
-        return [{ entry, at: typeof at === 'string' ? at : '' }]
+        const named = cleanLabel(label)
+        return [{ entry, at: typeof at === 'string' ? at : '', ...(named && { label: named }) }]
       })
   } catch {
     return []

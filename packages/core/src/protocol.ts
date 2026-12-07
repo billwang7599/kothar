@@ -129,7 +129,8 @@ export type ProtocolDeps = {
   panelAction: (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => Promise<void>
   setSpaceValue: (extension: Extension, chat: Chat, key: string, value: unknown) => void
   runCommand: (chat: Chat, extensionId: unknown, commandId: unknown) => void
-  runMessageAction: (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => Promise<void>
+  runMessageAction: (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => Promise<Extract<CoreMessage, { type: 'extension.message.naming' }> | undefined>
+  nameMessage: (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown, text: unknown) => Promise<void>
   renderDetail: (chat: Chat, extensionId: unknown, detailId: unknown, entry: unknown) => Promise<Extract<CoreMessage, { type: 'extension.detail' }>>
   toolFrames: Pick<ToolFrames, 'page' | 'request'>
   renderNoteView: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown) => Promise<Extract<CoreMessage, { type: 'extension.noteView' }>>
@@ -390,8 +391,12 @@ export function openProtocol(deps: ProtocolDeps) {
         message.value,
       ),
     'extension.command': (message) => deps.runCommand(chatFor(message.chatId), message.extension, message.command),
-    'extension.message.action': (message) =>
-      deps.runMessageAction(chatFor(message.chatId), message.extension, message.action, message.entry),
+    'extension.message.action': async (message, reply) => {
+      const naming = await deps.runMessageAction(chatFor(message.chatId), message.extension, message.action, message.entry)
+      if (naming) reply(naming)
+    },
+    'extension.message.name': (message) =>
+      deps.nameMessage(chatFor(message.chatId), message.extension, message.action, message.entry, message.text),
     'extension.detail.get': async (message, reply) =>
       reply(await deps.renderDetail(chatFor(message.chatId), message.extension, message.detail, message.entry)),
     'toolFrame.get': (message, reply) => {

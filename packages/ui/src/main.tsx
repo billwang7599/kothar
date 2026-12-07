@@ -53,6 +53,7 @@ import { receiveCopyChanges } from './folder-copies.tsx'
 import { ImportSetupDialog, receiveImported, receiveSuggestions } from './import-projects.tsx'
 import { receiveCarryover } from './carryover.tsx'
 import { receiveToolCost } from './settings/tool-cost.tsx'
+import { receiveNaming } from './chat/message-actions.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
 import { followWindowFocus } from './window-focus.ts'
 import { useSheetEscape } from './sheet.ts'
@@ -197,6 +198,7 @@ function App() {
       if (action.type === 'setup.imported') return receiveImported(action)
       if (action.type === 'carryover.parsed') return receiveCarryover(action)
       if (action.type === 'toolCost') return receiveToolCost(action)
+      if (action.type === 'extension.message.naming') return receiveNaming(action)
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = seenRef.current
         if (!showsFor(chats, selectedId, action.chatId)) return
