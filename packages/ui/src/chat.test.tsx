@@ -2021,7 +2021,7 @@ describe('the usage meter in the top bar, beside the cost', () => {
     expect(meter()!.getAttribute('aria-label')).toMatch(/^Reached, current session, resets /)
   })
 
-  test('a weekly limit that is getting close takes the session's place, named in words beside the ring', () => {
+  test("a weekly limit that is getting close takes the session's place, named in words beside the ring", () => {
     const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) }, { kind: 'weekly' as const, usedFraction: 0.85, resetsAt: hours(50) }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(limits) })
     expect(meter()!.dataset.usageMeter).toBe('close')
