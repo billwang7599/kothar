@@ -872,7 +872,7 @@ function RenameField({ item, end }: { item: ExtensionListItem; end: (text?: stri
     end(text)
   }
   return (
-    <div className="flex w-full min-w-0 items-center gap-8 px-2 py-2" data-row-rename>
+    <div className="flex w-full min-w-0 items-center gap-8 py-2 pr-6 pl-2" data-row-rename>
       <input
         type="text"
         aria-label={`Rename ${item.label}`}
