@@ -685,8 +685,9 @@ by, and the other rows slide out of the way; ⌥↑ / ⌥↓ (Alt elsewhere) mov
 new, the panel gets that action with `value` the rows' keys in their new order, top first. Save it and draw the list
 in that order, as the built-in Bookmarks does.
 
-A `list` with `rename` (an action name) lets the user rename the rows that have a `rename` field. Double-clicking a
-row, or F2 on it, turns its label into a text field in place, starting with `rename.value` (the name the user gave it,
+A `list` with `rename` (an action name) lets the user rename the rows that have a `rename` field. A pencil over the
+row's end (shown in place of its `detail` on hover or keyboard focus, so it takes no width), Rename on a right-click,
+or F2 on the row turns its label into a text field in place, starting with `rename.value` (the name the user gave it,
 `''` for none), with `rename.placeholder` greyed in it while it's empty. Enter, or clicking away, sends the action with
 `value` `{ key, text }`, `text` trimmed (`''` when the user cleared it: go back to the row's own words); Esc puts the
 row back unchanged. Keys typed in the field never move or open the row. Lists without `rename` never offer it.

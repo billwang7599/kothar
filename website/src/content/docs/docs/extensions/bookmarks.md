@@ -28,8 +28,8 @@ end of a row removes it. You can change the keys in Settings → Shortcuts.
 To reorder, drag a row by the grip at its start; the other rows slide out of the way. From the keyboard, focus a row
 and press ⌥↑ or ⌥↓ (Alt+↑ or Alt+↓ off macOS). The order is kept for each chat.
 
-To rename one, double-click it, or focus it and press F2. Its name becomes a text field in place, the time still
-beside it: Enter or clicking away saves, Esc leaves it as it was. Clear the name to go back to the words it showed
+To rename one, point at it and click the pencil that takes the place of its time, or right-click it and choose
+Rename, or focus it and press F2. Its name becomes a text field in place, the time still beside it: Enter or clicking away saves, Esc leaves it as it was. Clear the name to go back to the words it showed
 before. A name you give always shows, in place of what was asked.
 
 Each chat, and each subagent's chat, has its own bookmarks.

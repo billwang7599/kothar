@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
-import { DropdownMenu } from 'radix-ui'
+import { ContextMenu, DropdownMenu } from 'radix-ui'
 import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
@@ -752,12 +752,12 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             ) : (
               item.detail &&
               (item.oneLine ? (
-                <span className="shrink-0 whitespace-nowrap text-xs text-faint tabular-nums" data-detail>
+                <span className={`shrink-0 whitespace-nowrap text-xs text-faint tabular-nums ${canRename(item) ? UNDER_PENCIL : ''}`} data-detail>
                   {item.detail}
                 </span>
               ) : (
                 <span
-                  className="min-w-0 max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden"
+                  className={`min-w-0 max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden ${canRename(item) ? UNDER_PENCIL : ''}`}
                   data-detail
                 >
                   {item.detail}
@@ -768,11 +768,12 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
         )
         const row = 'flex w-full min-w-0 items-center gap-8 rounded px-6 py-4 text-left'
         const actions = item.button || item.link
-        return (
+        const renameable = canRename(item)
+        const li = (
           // A prose row in a narrow list puts its actions under the text instead of beside it, so the text keeps the width.
           <li
             key={item.key}
-            className={`flex min-w-0 items-start gap-8 ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''} ${reorder.dragging === item.key ? 'rounded bg-raised shadow-raised' : ''}`}
+            className={`flex min-w-0 items-start gap-8 ${renameable ? 'group/listrow' : ''} ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''} ${reorder.dragging === item.key ? 'rounded bg-raised shadow-raised' : ''}`}
             style={node.reorder ? reorder.style(item.key, place) : undefined}
             onKeyDown={node.reorder ? reorder.onKeyDown(item.key) : undefined}
             data-dragging={reorder.dragging === item.key || undefined}
@@ -792,19 +793,19 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 <PanelIcon icon="grip" title="Move" />
               </button>
             )}
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className={`flex min-w-0 flex-1 flex-col ${renameable ? 'relative' : ''}`}>
               {/* The hint goes on the row itself, so a row with one still takes the full width. */}
-              {renaming === item.key && canRename(item) ? (
+              {renaming === item.key && renameable ? (
                 <RenameField item={item} end={(text) => endRename(item.key, text)} />
               ) : (
               <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
                 {item.action ? (
                   <button
                     data-row
-                    className={`${row} ${ROW_PRESSABLE}`}
+                    className={`${row} ${ROW_PRESSABLE} ${renameable ? ROW_WASH_WITH_PENCIL : ''}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
-                    aria-keyshortcuts={[node.reorder && 'Alt+ArrowUp Alt+ArrowDown', canRename(item) && 'F2'].filter(Boolean).join(' ') || undefined}
+                    aria-keyshortcuts={[node.reorder && 'Alt+ArrowUp Alt+ArrowDown', renameable && 'F2'].filter(Boolean).join(' ') || undefined}
                     ref={(el) => {
                       if (!el || refocus.current !== item.key) return
                       refocus.current = undefined
@@ -814,9 +815,8 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                       act(item.action!)
                       if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
                     }}
-                    onDoubleClick={canRename(item) ? () => setRenaming(item.key) : undefined}
                     onKeyDown={
-                      canRename(item)
+                      renameable
                         ? (e) => {
                             if (e.key !== 'F2') return
                             e.preventDefault()
@@ -832,6 +832,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 )}
               </RowHint>
               )}
+              {renameable && renaming !== item.key && <Pencil label={item.label} rename={() => setRenaming(item.key)} />}
             </div>
             {actions && (
               // As tall as the row's first line with its padding (py-4), and centred in it, so a switch or button lines
@@ -842,6 +843,13 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
               </span>
             )}
           </li>
+        )
+        return renameable ? (
+          <RowMenu key={item.key} rename={() => setRenaming(item.key)}>
+            {li}
+          </RowMenu>
+        ) : (
+          li
         )
       })}
     </ul>
@@ -855,6 +863,62 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
         {reorder.said}
       </span>
     </>
+  )
+}
+
+// A renameable row (list.rename) shows its Rename pencil where its time is, on hover and on keyboard focus, so the pencil
+// takes no width of its own: the time fades out under it, and back when the pointer leaves. Keyboard focus only
+// (:focus-visible), as a sidebar row's ⋯, so a clicked row doesn't keep it up.
+const PENCIL_SHOWN = 'group-hover/listrow:opacity-100 group-has-[:focus-visible]/listrow:opacity-100'
+const UNDER_PENCIL = 'transition-opacity duration-120 ease-out motion-reduce:transition-none group-hover/listrow:opacity-0 group-has-[:focus-visible]/listrow:opacity-0'
+// The row keeps its hover wash while the pointer is on its pencil, which sits over the row but isn't part of its button.
+const ROW_WASH_WITH_PENCIL = 'group-hover/listrow:not-aria-pressed:bg-raised/50'
+
+/** A row's Rename pencil, over its time at the row's end; it opens the row's field and never jumps to the row. */
+function Pencil({ label, rename }: { label: string; rename: () => void }) {
+  return (
+    <span className="pointer-events-none absolute top-0 right-2 flex h-[calc(1lh+8px)] items-center" data-row-pencil>
+      <Hint text="Rename">
+        <Button
+          size="icon"
+          variant="ghost"
+          className={`pointer-events-auto text-faint opacity-0 transition-opacity duration-120 ease-out hover:text-text focus-visible:opacity-100 motion-reduce:transition-none ${PENCIL_SHOWN}`}
+          aria-label={`Rename ${label}`}
+          onClick={rename}
+        >
+          <PanelIcon icon="pencil" title="Rename" />
+        </Button>
+      </Hint>
+    </span>
+  )
+}
+
+/** A right-click on a renameable row: Rename, which opens its field as the pencil does. */
+function RowMenu({ rename, children }: { rename: () => void; children: ReactElement }) {
+  return (
+    <ContextMenu.Root modal={false}>
+      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        {/* The field takes focus as it opens, so the closing menu mustn't hand focus back to the row. */}
+        <ContextMenu.Content asChild onCloseAutoFocus={(e) => e.preventDefault()}>
+          <m.div
+            aria-label="Row"
+            className="z-50 flex min-w-140 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
+            initial={MOTION.menu.initial}
+            animate={MOTION.menu.animate}
+            transition={MOTION.menu.transition}
+            data-row-menu
+          >
+            <ContextMenu.Item
+              onSelect={rename}
+              className="flex h-26 items-center rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-highlighted:bg-raised"
+            >
+              Rename
+            </ContextMenu.Item>
+          </m.div>
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
   )
 }
 

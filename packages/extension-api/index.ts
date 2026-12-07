@@ -1060,7 +1060,8 @@ export type ExtensionListItem = {
   // switch: drawn as the standard on/off switch instead, as on a button view (pressed is on); the row's own click (its
   // action) stays apart, such as opening the thing's options, so only the switch toggles.
   button?: { label: string; action: ExtensionAction; hint?: string; icon?: ExtensionIconName; pressed?: boolean; switch?: boolean }
-  // The user can rename the row, in a list with rename set: double-click it, or F2 on it, and its label becomes a text
+  // The user can rename the row, in a list with rename set: its pencil (shown over its time on hover or keyboard focus),
+  // Rename on a right-click, or F2 on it, and its label becomes a text
   // field in place, starting with value (the name the user gave it, '' for none) and placeholder greyed in it while
   // empty (what the row says without a name). Enter sends the list's rename action; Esc puts the row back unchanged.
   rename?: { value: string; placeholder?: string }
@@ -1535,6 +1536,7 @@ export type BuiltinIcon =
   | 'expand'
   | 'eye'
   | 'grip'
+  | 'pencil'
 
 // The older name for BuiltinIcon, from when only panels had this list; it stays so extensions keep compiling.
 export type PanelIcon = BuiltinIcon

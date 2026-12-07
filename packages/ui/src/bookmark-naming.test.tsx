@@ -126,11 +126,17 @@ test('F2 on a row renames it in place; Enter sends the new name, and its keys ne
   expect(document.activeElement).toBe(rowOf('Deploy steps'))
 })
 
-test('a double-click renames too; Esc puts the row back unchanged and sends nothing', () => {
+test('the pencil renames without jumping to the row; Esc puts the row back unchanged and sends nothing', () => {
   const acted: ExtensionAction[] = []
   drawList(list('rename'), acted)
-  act(() => rowOf('Or push a tag.').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  const pencil = host.querySelector<HTMLButtonElement>('button[aria-label="Rename Or push a tag."]')!
+  // It sits over the time, in the row's own slot, so it takes no width; hidden until the row is pointed at or focused.
+  expect(pencil.closest('[data-row-pencil]')).not.toBeNull()
+  expect(pencil.className).toContain('opacity-0')
+  expect(pencil.className).toContain('group-hover/listrow:opacity-100')
+  act(() => pencil.click())
   const field = host.querySelector<HTMLInputElement>('[data-row-rename] input')!
+  expect(document.activeElement).toBe(field)
   expect(field.value).toBe('')
   type(field, 'something')
   press(field, 'Escape')
@@ -138,8 +144,51 @@ test('a double-click renames too; Esc puts the row back unchanged and sends noth
   expect(acted).toEqual([])
 })
 
-test('a list without rename never opens a field', () => {
+test('the pencil opens the field and Enter saves it, with no jump first', () => {
+  const acted: ExtensionAction[] = []
+  drawList(list('rename'), acted)
+  act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Rename Deploy steps"]')!.click())
+  const field = host.querySelector<HTMLInputElement>('[data-row-rename] input')!
+  type(field, 'Ship it')
+  press(field, 'Enter')
+  expect(acted).toEqual([{ name: 'rename', value: { key: 'e1', text: 'Ship it' } }])
+})
+
+test('Tab goes from a row to its pencil, which keyboard focus shows; the arrows still skip it', () => {
+  drawList(list('rename'), [])
+  const row = rowOf('Deploy steps')
+  const pencil = host.querySelector<HTMLButtonElement>('button[aria-label="Rename Deploy steps"]')!
+  // Next in the tab order after its row: a plain button, not taken out of it.
+  const focusable = [...host.querySelectorAll<HTMLElement>('button:not([tabindex="-1"])')]
+  expect(focusable[focusable.indexOf(row) + 1]).toBe(pencil)
+  expect(pencil.className).toContain('focus-visible:opacity-100')
+  expect(pencil.hasAttribute('data-row')).toBe(false)
+  row.focus()
+  press(row, 'ArrowDown')
+  expect(document.activeElement).toBe(rowOf('Or push a tag.'))
+})
+
+test('a double-click no longer renames: a click jumps, so the second would open a field after the jump', () => {
+  const acted: ExtensionAction[] = []
+  drawList(list('rename'), acted)
+  act(() => rowOf('Deploy steps').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  expect(host.querySelector('[data-row-rename]')).toBeNull()
+})
+
+test('a right-click on a row offers Rename, which opens its field', async () => {
+  drawList(list('rename'), [])
+  const li = rowOf('Deploy steps').closest('li')!
+  act(() => li.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })))
+  const item = [...document.querySelectorAll<HTMLElement>('[data-row-menu] [role=menuitem]')].find((el) => el.textContent === 'Rename')!
+  expect(item).toBeDefined()
+  act(() => item.click())
+  await act(async () => {})
+  expect(host.querySelector('[data-row-rename] input')).not.toBeNull()
+})
+
+test('a list without rename never opens a field, and has no pencil', () => {
   drawList(list(), [])
+  expect(host.querySelector('[data-row-pencil]')).toBeNull()
   const row = rowOf('Deploy steps')
   row.focus()
   press(row, 'F2')
