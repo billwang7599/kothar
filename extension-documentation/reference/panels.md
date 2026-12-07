@@ -1194,7 +1194,7 @@ stops loading, naming it; a panel's tab shows its title's first letter instead.
 
 | Kind | Names |
 |---|---|
-| Kothar's own | `sliders`, `book`, `pulse`, `checklist`, `diff`, `layers`, `search`, `terminal`, `plug`, `pin`, `bookmark`, `note`, `globe`, `sparkle`, `bolt`, `folder`, `file`, `chat`, `clock`, `star`, `gauge`, `tree`, `brain`, `refresh`, `check`, `collapse`, `expand`, `eye` and `grip` |
+| Kothar's own | `sliders`, `book`, `pulse`, `checklist`, `diff`, `layers`, `search`, `terminal`, `plug`, `pin`, `bookmark`, `note`, `globe`, `sparkle`, `bolt`, `folder`, `file`, `chat`, `clock`, `star`, `gauge`, `tree`, `brain`, `refresh`, `check`, `collapse`, `expand`, `eye`, `grip` and `pencil` |
 | The extension's own | Any name in its `icons` |
 
 `icons` (on the extension) adds icons of its own, by name, like Obsidian's `addIcon`:
