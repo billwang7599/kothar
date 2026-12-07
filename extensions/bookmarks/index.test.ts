@@ -361,3 +361,69 @@ describe('the list in the right sidebar', () => {
     expect(whenOf('nope', now)).toBe('')
   })
 })
+
+describe('naming a bookmark', () => {
+  const view = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
+    t.handle({ type: 'extension.panel.get', chatId, extension: 'bookmarks', panel: 'list' } as never)
+    await tick()
+    const shown = [...t.messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && (m as { extension?: string }).extension === 'bookmarks')
+    return (shown as unknown as { view: { rename?: string; items: { key: string; label: string; rename?: { value: string; placeholder?: string } }[] } }).view
+  }
+  const bookmark = async (t: Awaited<ReturnType<typeof start>>, chatId: string, entry: number) => {
+    const replies: CoreMessage[] = []
+    t.handle({ type: 'extension.message.action', chatId, extension: 'bookmarks', action: 'bookmark', entry }, (m) => replies.push(m))
+    await tick()
+    return replies.find((m) => m.type === 'extension.message.naming') as Extract<CoreMessage, { type: 'extension.message.naming' }> | undefined
+  }
+
+  it('offers a name field after bookmarking, its placeholder the words the row says, and none after unbookmarking', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'How do I deploy?').end('Run the deploy script.')
+    const reply = t.entryOf(chatId, 'text.completed', 'Run the deploy script.')
+    const naming = await bookmark(t, chatId, reply)
+    expect(naming).toEqual({ type: 'extension.message.naming', chatId, extension: 'bookmarks', action: 'bookmark', entry: reply, label: 'Bookmark name', placeholder: 'How do I deploy?' })
+    // Saved before anything is typed: the field never holds the bookmark up.
+    expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply])
+    expect(await bookmark(t, chatId, reply)).toBeUndefined()
+  })
+
+  it('saves what is typed, and nothing typed keeps the words it says', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'How do I deploy?').end('Run the deploy script.')
+    const reply = t.entryOf(chatId, 'text.completed', 'Run the deploy script.')
+    await bookmark(t, chatId, reply)
+    t.handle({ type: 'extension.message.name', chatId, extension: 'bookmarks', action: 'bookmark', entry: reply, text: '   ' })
+    await tick()
+    expect(t.saved(chatId)).toEqual([{ entry: reply, at: expect.any(String) }])
+    t.handle({ type: 'extension.message.name', chatId, extension: 'bookmarks', action: 'bookmark', entry: reply, text: ' Deploy steps ' })
+    await tick()
+    expect(t.saved(chatId)).toEqual([{ entry: reply, at: expect.any(String), label: 'Deploy steps' }])
+    const shown = await view(t, chatId)
+    expect(shown.rename).toBe('rename')
+    expect(shown.items[0]).toMatchObject({ label: 'Deploy steps', rename: { value: 'Deploy steps', placeholder: 'How do I deploy?' } })
+  })
+
+  it('renames a row from the list, and clearing the name brings its own words back', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'How do I deploy?').end('Run the deploy script.')
+    const reply = t.entryOf(chatId, 'text.completed', 'Run the deploy script.')
+    await bookmark(t, chatId, reply)
+    const rename = async (text: string) => {
+      t.handle({ type: 'extension.panel.action', chatId, extension: 'bookmarks', panel: 'list', action: { name: 'rename', value: { key: `e${reply}`, text } } } as never)
+      await tick()
+    }
+    await rename('Deploy')
+    expect((await view(t, chatId)).items[0]!.label).toBe('Deploy')
+    await rename('')
+    expect((await view(t, chatId)).items[0]).toMatchObject({ label: 'How do I deploy?', rename: { value: '' } })
+    expect(t.saved(chatId)![0]).not.toHaveProperty('label')
+    // A name for a message that isn't bookmarked is ignored.
+    t.handle({ type: 'extension.panel.action', chatId, extension: 'bookmarks', panel: 'list', action: { name: 'rename', value: { key: 'e999', text: 'x' } } } as never)
+    await tick()
+    expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply])
+  })
+})
+

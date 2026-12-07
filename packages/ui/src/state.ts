@@ -980,6 +980,8 @@ function reduceAll(state: State, action: Action): State {
     }
     // Shown by the notifier (notifications.ts), not kept in state.
     case 'notify':
+    // A new mark's name field (chat/message-actions.tsx), not kept in state.
+    case 'extension.message.naming':
     // Open or close a dock, a tab or a popup (main.tsx), not kept in state.
     case 'extension.panel.show':
     case 'extension.panel.close':

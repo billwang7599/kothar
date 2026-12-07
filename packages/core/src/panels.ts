@@ -384,9 +384,8 @@ export function openPanels(deps: PanelDeps) {
     if (!command || !offeredBy(extension, command, chat)) throw new Error(`${extension.name} has no command "${commandId}" here`)
     callExtension(extension, () => command.run(detailOf(chat), contextOf(extension)))
   }
-  // Runs one of an extension's message actions on a message, then draws the chat's extensions again (its marks and
-  // open panels).
-  const runMessageAction = async (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => {
+  // One of an extension's message actions and the message it's for, checked.
+  const messageActionOf = (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => {
     const extension = extensionFor(String(extensionId))
     if (!isOn(extension)) throw new Error(`${extension.name} is off`)
     const action = extension.messageActions?.find((a) => a.id === actionId)
@@ -394,8 +393,47 @@ export function openPanels(deps: PanelDeps) {
     const message = messageAt(chat.entries, Number(entry))
     if (!message) throw new Error('That message isn’t in the chat')
     if (action.kinds && !action.kinds.includes(message.kind)) throw new Error(`${action.label} isn’t offered on that message`)
+    return { extension, action, message }
+  }
+  // Runs one of an extension's message actions on a message, then draws the chat's extensions again (its marks and
+  // open panels). When the action names what it marks (naming) and the run left the message marked, returns what the
+  // asking window needs to open the name field.
+  const runMessageAction = async (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => {
+    const { extension, action, message } = messageActionOf(chat, extensionId, actionId, entry)
     try {
       await action.run(message, detailOf(chat), contextOf(extension))
+    } catch (error) {
+      extensionError(extension, error)
+      return undefined
+    }
+    if (chats.has(chat.info.id)) refreshExtension(extension, chat.info.id)
+    const naming = action.naming
+    if (!naming || typeof naming.save !== 'function' || !chats.has(chat.info.id)) return undefined
+    try {
+      const marked = action.marked?.(detailOf(chat), contextOf(extension))
+      if (!Array.isArray(marked) || !marked.includes(message.entry)) return undefined
+      const placeholder = naming.placeholder?.(message, detailOf(chat), contextOf(extension))
+      return {
+        type: 'extension.message.naming' as const,
+        chatId: chat.info.id,
+        extension: extension.id,
+        action: action.id,
+        entry: message.entry,
+        label: typeof naming.label === 'string' && naming.label ? naming.label : action.label,
+        placeholder: typeof placeholder === 'string' ? placeholder : '',
+      }
+    } catch (error) {
+      extensionError(extension, error)
+      return undefined
+    }
+  }
+  // Saves the name the user typed in a message action's field (naming), then draws the chat's extensions again.
+  const nameMessage = async (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown, text: unknown) => {
+    const { extension, action, message } = messageActionOf(chat, extensionId, actionId, entry)
+    const words = typeof text === 'string' ? text.trim() : ''
+    if (!action.naming || !words) return
+    try {
+      await action.naming.save(message, words, detailOf(chat), contextOf(extension))
     } catch (error) {
       extensionError(extension, error)
     }
@@ -497,6 +535,7 @@ export function openPanels(deps: PanelDeps) {
   return {
     extensionsOf,
     runMessageAction,
+    nameMessage,
     renderDetail,
     renderNoteView,
     noteViewAction,
