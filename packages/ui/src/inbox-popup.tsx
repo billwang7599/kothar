@@ -123,7 +123,7 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
             <div className="mx-auto flex w-full max-w-column flex-col gap-20">
               {groups.map((group) => (
                 <section key={group.space.id} aria-label={group.space.name} className="flex min-w-0 flex-col gap-10">
-                  <h3 className="label-k truncate text-faint">{group.space.name}</h3>
+                  <h3 className="label-k wrap-break-word text-pretty text-faint">{group.space.name}</h3>
                   <ul className="flex flex-col gap-16">
                     {group.entries.map((entry) =>
                       words.has(entry.key) ? (
