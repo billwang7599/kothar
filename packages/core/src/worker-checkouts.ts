@@ -24,7 +24,7 @@ const GIT_TIMEOUT_MS = 120_000
 export const SETUP_TIMEOUT_MS = 15 * 60_000
 // How much of a setup script's output its note keeps: the end, where errors are.
 const SETUP_OUTPUT_MAX_CHARS = 4000
-const WORKERS_DIR = 'workers'
+export const WORKERS_DIR = 'workers'
 const SLUG_MAX_CHARS = 30
 // Who commits a worker's leftovers when the repo names nobody.
 const FALLBACK_IDENTITY = ['-c', 'user.name=Kothar', '-c', 'user.email=kothar@localhost']
