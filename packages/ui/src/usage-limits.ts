@@ -66,6 +66,30 @@ export function bindingWindow(limits: AccountLimits | undefined, now: Date): Usa
   })[0]
 }
 
+/**
+ * The window the top bar's meter shows: the current session, which is what a user runs into from hour to hour. Another
+ * window (weekly, weekly Opus or Sonnet, extra usage) takes its place only once it's getting close or reached, since
+ * then it's what will stop the account; of those, the one bindingWindow puts first. With no session window that still
+ * holds (an engine that reports only weekly, or a session that has reset), whatever binds first. Settings → Usage lists
+ * every window.
+ */
+export function meterWindow(limits: AccountLimits | undefined, now: Date): UsageWindow | undefined {
+  const binding = bindingWindow(limits, now)
+  if (!binding) return undefined
+  const level = levelOf(binding, now)
+  if (binding.kind !== 'short' && (level === 'close' || level === 'reached')) return binding
+  return (limits?.windows ?? []).find((w) => w.kind === 'short' && levelOf(w, now) !== 'reset') ?? binding
+}
+
+/** Each window's name as short as the top bar shows it, beside the meter, when it isn't the current session. */
+export const METER_NAMES: Record<UsageWindow['kind'], string> = {
+  short: 'Session',
+  weekly: 'Weekly',
+  weeklyOpus: 'Weekly Opus',
+  weeklySonnet: 'Weekly Sonnet',
+  spend: 'Extra usage',
+}
+
 /** When a window resets, as a sentence: "Resets at 3:40 pm", "Resets tomorrow at 9:00 am"; none if unknown or past. */
 export function resetSentence(window: UsageWindow, now: Date): string | undefined {
   if (!window.resetsAt) return undefined
