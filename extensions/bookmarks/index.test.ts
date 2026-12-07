@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import type { Extension } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import bookmarks, { BOOKMARKS_SHORTCUT, EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS, labelOf, whenOf } from './index.ts'
+import bookmarks, { BOOKMARKS_SHORTCUT, EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS, whenOf } from './index.ts'
 import { BOOKMARKS_FILE, LEGACY_PINS_FILE, legacyPinEntries, pinnedIds, PINNED_FILE, readBookmarks, toggleBookmark } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -247,7 +247,7 @@ describe('the bookmarks file', () => {
 })
 
 describe('the list in the right sidebar', () => {
-  type Item = { key: string; label: string; detail?: string; action: { name: string; value: number }; button: { label: string; icon: string; pressed: boolean } }
+  type Item = { key: string; label: string; detail?: string; oneLine?: boolean; action: { name: string; value: number }; button: { label: string; icon: string; pressed: boolean } }
   const view = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
     t.handle({ type: 'extension.panel.get', chatId, extension: 'bookmarks', panel: 'list' } as never)
     await tick()
@@ -292,9 +292,10 @@ describe('the list in the right sidebar', () => {
     await t.toggle(chatId, reply)
     await t.toggle(chatId, mine)
     const { items } = await view(t, chatId)
-    expect(items!.map((i) => i.label)).toEqual(['Release plan', expect.stringMatching(/^Sure\. word( word)+…$/)])
+    // The user's message says itself; the reply to it, with that question already shown above, says its own words.
+    expect(items!.map((i) => i.label)).toEqual(['Release plan Ship on Friday', expect.stringMatching(/^Sure\. word( word)+…$/)])
     expect(items![1]!.label.length).toBeLessThanOrEqual(LABEL_MAX_CHARS)
-    expect(items!.map((i) => i.detail!.split(' · ')[0])).toEqual(['You', 'Agent'])
+    expect(items!.every((i) => i.oneLine && /\d/.test(i.detail!))).toBe(true)
     expect(items![0]!.action).toEqual({ name: 'go', value: mine })
     expect(items![0]!.button).toMatchObject({ label: 'Remove bookmark', icon: 'bookmark', pressed: true })
 
@@ -314,11 +315,7 @@ describe('the list in the right sidebar', () => {
     expect(t.messages.filter((m) => m.type === 'extension.chat.open')).toEqual([{ type: 'extension.chat.open', chatId, extension: 'bookmarks', entry: old }])
   })
 
-  it('cuts a label only at a word, and says when in short', () => {
-    expect(labelOf('one two three')).toBe('one two three')
-    const long = labelOf(`${'alpha '.repeat(30)}`)
-    expect(long.endsWith('alpha…')).toBe(true)
-    expect(labelOf('\n\n> **Quoted** text\nmore')).toBe('Quoted text')
+  it('says when in short', () => {
     const now = new Date('2026-12-04T15:00:00')
     expect(whenOf('2026-12-04T09:05:00', now)).toMatch(/9:05/)
     expect(whenOf('2026-11-02T09:05:00', now)).toMatch(/Nov|11/)

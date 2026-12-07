@@ -20,6 +20,7 @@ import { PathLabel } from './path-label.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
 import { ActionsView } from './actions-list.tsx'
+import { WordClamp } from './word-clamp.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -241,8 +242,8 @@ function RowHint({ hint, children }: { hint?: string; children: ReactElement }) 
   const [cut, setCut] = useState<string[]>([])
   const measure = (e: { currentTarget: Element }) => {
     const parts = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row-label], [data-path], [data-detail], [data-detail-under], [data-description]')]
-      .filter((el) => el.offsetParent !== null && [el, ...el.querySelectorAll('[data-path-dir], [data-path-name]')].some(overflows))
-      .map((el) => (el.textContent ?? '').replaceAll('\u200e', ''))
+      .filter((el) => el.offsetParent !== null && (el.dataset.full !== undefined || [el, ...el.querySelectorAll('[data-path-dir], [data-path-name]')].some(overflows)))
+      .map((el) => (el.dataset.full ?? el.textContent ?? '').replaceAll('\u200e', ''))
     if (parts.join('\n') !== cut.join('\n')) setCut(parts)
   }
   const text = cut.length ? (
@@ -691,9 +692,14 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             {item.dot && <span className={`size-7 shrink-0 self-start mt-7 rounded-full ${DOTS[item.dot]}`} data-tone={item.dot} />}
             <span className="flex min-w-0 flex-1 flex-col gap-2">
               {/* A path's row stays one line, its folders giving way, unless the list is narrow: then its badges wrap under it. */}
-              <span className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.path ? '@max-[360px]:flex-wrap' : 'flex-wrap'}`} data-row-head>
+              <span
+                className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.oneLine ? '' : item.path ? '@max-[360px]:flex-wrap' : 'flex-wrap'}`}
+                data-row-head
+              >
                 {item.path ? (
                   <PathLabel path={item.label} className="max-w-full" />
+                ) : item.oneLine ? (
+                  <WordClamp text={item.label} />
                 ) : (
                   <span
                     className={`min-w-0 max-w-full ${item.mono ? 'font-mono text-xs wrap-anywhere' : 'wrap-break-word'}`}
@@ -708,7 +714,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                   </span>
                 ) : null}
               </span>
-              {item.detail && item.since === undefined && (
+              {item.detail && item.since === undefined && !item.oneLine && (
                 <span className="hidden min-w-0 truncate text-xs text-faint @max-[360px]:block" data-detail-under>
                   {item.detail}
                 </span>
@@ -727,14 +733,19 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             {item.since !== undefined ? (
               <Elapsed since={item.since} className="shrink-0 self-start mt-2 font-mono text-xs text-faint" />
             ) : (
-              item.detail && (
+              item.detail &&
+              (item.oneLine ? (
+                <span className="shrink-0 whitespace-nowrap text-xs text-faint tabular-nums" data-detail>
+                  {item.detail}
+                </span>
+              ) : (
                 <span
                   className="min-w-0 max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden"
                   data-detail
                 >
                   {item.detail}
                 </span>
-              )
+              ))
             )}
           </>
         )

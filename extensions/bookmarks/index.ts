@@ -2,7 +2,8 @@
 // transcript draws (yours, the agent's, a subagent's report), and the Bookmarks tab in the right sidebar (⌘⇧B) lists
 // them: a click jumps to the message, loading it if it's far back. Nothing about bookmarks is ever sent to an agent: no
 // instructions, no context, no tools. Built only on the public extension API.
-import type { ChatDetail, Extension, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionMessage, ExtensionView } from '@kothar/extension-api'
+import type { ChatDetail, Extension, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
+import { askedOf, labelsOf, sharedOpenings, TITLE_MAX_CHARS } from './excerpt.ts'
 import { messageEntries, migratePins, readBookmarks, toggleBookmark, writeBookmarks, type Bookmark } from './store.ts'
 
 // Chats whose old pins were looked at this run, by host (one per Kothar), so it's done once per chat.
@@ -42,20 +43,12 @@ const redraw = (host: ExtensionHost, chatId?: string) => {
 export const BOOKMARKS_PANEL_ID = 'list'
 /** Shows the Bookmarks tab in the right sidebar, opening the sidebar if it's closed. ⌘⇧B on macOS, Ctrl+Shift+B elsewhere. */
 export const BOOKMARKS_SHORTCUT = 'Mod+Shift+B'
-/** How long a bookmark's label gets, cut at a word, with …; the whole message is a click away. */
-export const LABEL_MAX_CHARS = 90
+/** How long a bookmark's excerpt gets, cut at a word, with …; the whole message is a click away. */
+export const LABEL_MAX_CHARS = TITLE_MAX_CHARS
 export const EMPTY_TITLE = 'No bookmarks yet'
 export const EMPTY_TEXT = 'Click the bookmark beside a message’s Copy to come back to it here.'
-const WHO: Record<ExtensionMessage['kind'], string> = { user: 'You', talk: 'Agent', work: 'Subagent' }
-
-/** A message's first line with words, cut at a word boundary to LABEL_MAX_CHARS. */
-export function labelOf(text: string): string {
-  const line = text.split('\n').map((l) => l.replace(/[#>*_`]+/g, ' ').replace(/\s+/g, ' ').trim()).find(Boolean) ?? ''
-  if (line.length <= LABEL_MAX_CHARS) return line
-  const cut = line.slice(0, LABEL_MAX_CHARS - 1)
-  const space = cut.lastIndexOf(' ')
-  return `${(space > LABEL_MAX_CHARS / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:–—-]+$/, '')}…`
-}
+// How many of the chat's latest log entries show which opening lines its messages share (a fixed greeting, say).
+const OPENINGS_FROM = 400
 
 /** When a message was sent, short: the time today, else the day. */
 export function whenOf(at: string, now: Date): string {
@@ -66,26 +59,35 @@ export function whenOf(at: string, now: Date): string {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
 }
 
-// The tab's list: each bookmark by its message's first words, who sent it and when, in chat order. A click jumps
-// there; the filled bookmark at its end takes it away.
+// The tab's list, one line a bookmark: what was asked (a reply's question, or its own words once a row above says that
+// question) and when, in chat order. A click jumps there; the filled bookmark at its end takes it away.
 function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
   const host = context.host
   const now = host.now()
-  const items = bookmarksOf(host, chat.id).flatMap((bookmark): ExtensionListItem[] => {
-    const message = host.message(chat.id, bookmark.entry)
-    if (!message) return []
-    const when = whenOf(message.at, now)
-    return [
-      {
-        key: `e${bookmark.entry}`,
-        label: labelOf(message.text) || 'A message with no text',
-        detail: when ? `${WHO[message.kind]} · ${when}` : WHO[message.kind],
-        action: { name: 'go', value: bookmark.entry },
-        button: { label: 'Remove bookmark', icon: 'bookmark', pressed: true, action: { name: 'remove', value: bookmark.entry } },
-      },
-    ]
+  const messageAt = (entry: number) => host.message(chat.id, entry)
+  const marked = bookmarksOf(host, chat.id).flatMap((bookmark) => {
+    const message = messageAt(bookmark.entry)
+    return message ? [message] : []
   })
-  if (!items.length) return { type: 'empty', title: EMPTY_TITLE, text: EMPTY_TEXT }
+  if (!marked.length) return { type: 'empty', title: EMPTY_TITLE, text: EMPTY_TEXT }
+  const recent = host.read(chat.id, { last: OPENINGS_FROM }).flatMap((entry) =>
+    entry.type === 'text.completed' || entry.type === 'user.message' || entry.type === 'worker.report' ? [(entry as { text: string }).text] : [],
+  )
+  const shared = sharedOpenings([...new Set([...recent, ...marked.map((m) => m.text)])])
+  const labels = labelsOf(
+    marked.map((message) => ({ message, asked: askedOf(message, messageAt) })),
+    shared,
+  )
+  const items = marked.map(
+    (message, i): ExtensionListItem => ({
+      key: `e${message.entry}`,
+      label: labels[i]!,
+      detail: whenOf(message.at, now) || undefined,
+      oneLine: true,
+      action: { name: 'go', value: message.entry },
+      button: { label: 'Remove bookmark', icon: 'bookmark', pressed: true, action: { name: 'remove', value: message.entry } },
+    }),
+  )
   return { type: 'list', label: 'Bookmarks', items }
 }
 

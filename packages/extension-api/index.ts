@@ -1011,6 +1011,10 @@ export type ExtensionListItem = {
   // For rows that are prose, such as a plan's steps: in a narrow list (under about 360 px) the row's button and link go
   // under the label instead of beside it.
   wrap?: boolean
+  // One line, for a short list of places such as bookmarks: the label is cut with … after the last word that fits
+  // instead of wrapping (the whole label shows on hover, only when it's cut), and the detail stays whole beside it at
+  // any width.
+  oneLine?: boolean
   // A second, quieter column at the end of the row, for something short such as a count or a status. The label wins:
   // the detail takes at most about a third of the row, and in a narrow row (under about 360 px) it goes under the label
   // instead. Long text is cut (whole on hover); use description for a sentence.

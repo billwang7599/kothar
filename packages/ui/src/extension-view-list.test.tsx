@@ -124,3 +124,17 @@ test('a prose row puts its button under the text in a narrow list; a one-line ro
   expect(pin!.className).not.toContain('flex-col')
   expect(rule!.lastElementChild!.textContent).toBe('#12')
 })
+
+test('a one-line row cuts its label after its last whole word and keeps its detail whole beside it, at any width', () => {
+  const view: ExtensionView = {
+    type: 'list',
+    items: [{ key: 'a', label: 'should we make a podcast extension', detail: '3:35 PM', oneLine: true, action: { name: 'go', value: 1 } }],
+  }
+  act(() => root.render(<Tooltip.Provider><ExtensionViewer view={view} act={() => {}} /></Tooltip.Provider>))
+  expect(host.querySelector('[data-row-label]')!.className).toContain('whitespace-nowrap')
+  expect(host.querySelector('[data-row-head]')!.className).not.toContain('flex-wrap')
+  const details = host.querySelectorAll('[data-detail], [data-detail-under]')
+  expect(details).toHaveLength(1)
+  expect(details[0]!.className).toContain('shrink-0')
+  expect(details[0]!.className).not.toMatch(/hidden|truncate/)
+})
