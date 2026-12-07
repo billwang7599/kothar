@@ -1,6 +1,7 @@
 // Bookmarks' file: the messages the user bookmarked in a chat, in the chat's bookmarks.json, as a plain list of
 // { entry, at }: entry is where the message is in the chat's log (host.read's index, which never changes), at when it
-// was bookmarked. Labels aren't kept: they're read from the log as the list draws, so they never go stale and nothing
+// was bookmarked. The list's order is the order the user sees: a new bookmark goes at the end, and dragging rows
+// reorders it. Files from before reordering were kept in chat order, so they read as they always showed. Labels aren't kept: they're read from the log as the list draws, so they never go stale and nothing
 // of a message is copied out. Nothing here is ever sent to an agent.
 //
 // Pins from before Bookmarks become bookmarks once per chat (migrate): Pinned's pinned.md ("- text (you pinned N)", N a
@@ -15,9 +16,8 @@ export const LEGACY_PINS_FILE = 'pins.json'
 export type Bookmark = { entry: number; at: string }
 
 const isEntry = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
-const byEntry = (a: Bookmark, b: Bookmark) => a.entry - b.entry
 
-/** The chat's bookmarks in chat order, or undefined while it has no bookmarks.json. A broken file reads as none. */
+/** The chat's bookmarks in the user's order, or undefined while it has no bookmarks.json. A broken file reads as none. */
 export function readBookmarks(storage: ExtensionStorage): Bookmark[] | undefined {
   const text = storage.read(BOOKMARKS_FILE)
   if (text === undefined) return undefined
@@ -32,18 +32,37 @@ export function readBookmarks(storage: ExtensionStorage): Bookmark[] | undefined
         seen.add(entry)
         return [{ entry, at: typeof at === 'string' ? at : '' }]
       })
-      .sort(byEntry)
   } catch {
     return []
   }
 }
 
 export const writeBookmarks = (storage: ExtensionStorage, bookmarks: Bookmark[]) =>
-  storage.write(BOOKMARKS_FILE, JSON.stringify([...bookmarks].sort(byEntry), null, 2) + '\n')
+  storage.write(BOOKMARKS_FILE, JSON.stringify(bookmarks, null, 2) + '\n')
 
-/** Bookmarks the message at entry, or takes its bookmark away. */
+/** Bookmarks the message at entry, at the end of the list, or takes its bookmark away. */
 export function toggleBookmark(bookmarks: Bookmark[], entry: number, at: string): Bookmark[] {
-  return bookmarks.some((b) => b.entry === entry) ? bookmarks.filter((b) => b.entry !== entry) : [...bookmarks, { entry, at }].sort(byEntry)
+  return bookmarks.some((b) => b.entry === entry) ? bookmarks.filter((b) => b.entry !== entry) : [...bookmarks, { entry, at }]
+}
+
+/** Moves the bookmark at entry to place `to` (from 0, clamped to the list); one that isn't there leaves it as it is. */
+export function moveBookmark(bookmarks: Bookmark[], entry: number, to: number): Bookmark[] {
+  const from = bookmarks.findIndex((b) => b.entry === entry)
+  if (from < 0) return bookmarks
+  const rest = bookmarks.filter((_, i) => i !== from)
+  const at = Math.max(0, Math.min(rest.length, Math.trunc(to)))
+  return [...rest.slice(0, at), bookmarks[from]!, ...rest.slice(at)]
+}
+
+/**
+ * The bookmarks in the order a list sent (entries, top first): ones it doesn't name keep their places after it, in
+ * their own order, and entries that aren't bookmarks are ignored, so a list drawn a moment ago can't lose or invent one.
+ */
+export function orderBookmarks(bookmarks: Bookmark[], entries: readonly number[]): Bookmark[] {
+  const byId = new Map(bookmarks.map((b) => [b.entry, b]))
+  const named = [...new Set(entries)].flatMap((entry) => (byId.has(entry) ? [byId.get(entry)!] : []))
+  const placed = new Set(named.map((b) => b.entry))
+  return [...named, ...bookmarks.filter((b) => !placed.has(b.entry))]
 }
 
 /** Where each memory message is in the chat's log (the core's numbering, memory.ts): message id → entry. */
@@ -108,7 +127,7 @@ export function migratePins(
   if (!entries.length) return false
   writeBookmarks(
     storage,
-    entries.map((entry) => ({ entry, at })),
+    entries.sort((a, b) => a - b).map((entry) => ({ entry, at })),
   )
   return true
 }

@@ -1140,7 +1140,10 @@ export type ExtensionView =
       popup?: string
     }
   | { type: 'link'; text: string; url: string }
-  | { type: 'list'; items: ExtensionListItem[]; empty?: string; label?: string }
+  // reorder: the user can move the rows: each gets a grip at its start to drag it by (the other rows slide out of the
+  // way), and ⌥↑ / ⌥↓ (Alt elsewhere) move the focused row. When a row lands somewhere new, the panel gets this action
+  // with value the rows' keys in their new order, top first; save it and draw the list in that order.
+  | { type: 'list'; items: ExtensionListItem[]; empty?: string; label?: string; reorder?: string }
   // language 'diff' colours added and removed lines; javascript (js, mjs, cjs), jsx, typescript (ts, mts, cts), tsx,
   // html (htm, svg, xml), css, scss, sass, json, python (py, pyi), go and yaml (yml) get syntax colours in the theme's;
   // others are shown plain. follow: for output that
@@ -1515,6 +1518,7 @@ export type BuiltinIcon =
   | 'collapse'
   | 'expand'
   | 'eye'
+  | 'grip'
 
 // The older name for BuiltinIcon, from when only panels had this list; it stays so extensions keep compiling.
 export type PanelIcon = BuiltinIcon
