@@ -71,6 +71,10 @@ opening its popup. A line separates them from **Home** (the space over all your 
   usually Spaces, so it has none; drag a tab from the right onto the left sidebar and its bar shows, with **Spaces**
   first.
 - Drag an icon to reorder it, or onto the other sidebar. A launcher moved to the right sidebar sits among its tabs.
+- Each space remembers which tab each sidebar had open, so a coding space comes back to **Git** and a research space
+  to **Memory Tree**. A new space opens on the tab you used last. A subagent's chat shows its space's tabs. If a
+  space's tab belongs to an extension you've turned off, the sidebar shows its first tab until you turn it back on.
+  Where you've moved icons is the same in every space.
 
 - To hide icons you don't use, right-click one and choose **Hide icon**, or use **Settings → Appearance → Icons**,
   which lists every icon with a switch. **Show all** brings them all back.

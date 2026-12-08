@@ -35,7 +35,7 @@ import { inboxEntries, openNotice, setWaiting, toggleInbox } from './inbox.ts'
 import { waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
-import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, setSideOpener, showPanelTab, showsFor, useDock } from './panel-tab.ts'
+import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, pruneSpaceTabs, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
 import type { PanelTab } from '@kothar/core/shared'
 import { changesText, RestartButton } from './restart.tsx'
@@ -241,6 +241,7 @@ function App() {
   useEffect(() => {
     if (!state.loaded) return
     pruneDrafts(listed.map((c) => c.id))
+    pruneSpaceTabs(listed.filter((c) => c.parentId === undefined).map((c) => c.id))
     letGo(prunePending(listed.map((c) => c.id)), true)
   }, [state.loaded, listed])
   const [nameRequest, setNameRequest] = useState<NameRequest | null>(null)
@@ -309,6 +310,9 @@ function App() {
   // over everything instead, as before.
   const selectedId = state.selectedId
   useLayoutEffect(() => selectDockChat(selectedId), [selectedId])
+  // Tabs chosen from outside a sidebar (a shortcut, a note in the chat) are this space's. Read only when one is chosen,
+  // so it's set while drawing, never as an effect.
+  selectTabSpace(selectedId ? spaceOf(listed, selectedId) : undefined)
   const openPanels = (state.extensionUi?.chatId === selectedId && state.extensionUi.panels) || NO_PANELS
   const hasDock = useOpenDock(openPanels, selectedId) !== undefined
   const panelInFront = useDock(selectedId).panel
