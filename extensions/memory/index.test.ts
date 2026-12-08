@@ -102,7 +102,7 @@ async function start(
         // One shell call and its output, as an engine streams them.
         tool(command, output) {
           const toolId = `t${Math.random()}`
-          emit({ type: 'tool.started', toolId, name: 'Bash', kind: 'shell', summary: command, input: { command }, command })
+          emit({ type: 'tool.started', toolId, name: 'Bash', kind: 'shell', summary: command, input: { command } })
           emit({ type: 'tool.completed', toolId, output, isError: false })
         },
       }

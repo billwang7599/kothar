@@ -41,9 +41,22 @@ The **Memory Tree** tab in the right sidebar shows what the next session will ge
   many older ones go as summaries or one line.
 - **In the full history**: the whole log and how each part reaches the next session.
 
+### What memory holds: the conversation
+
+With **Summary tree**, memory is the conversation: your messages, the agent's replies, subagents' reports and notes
+such as a turn that ended early. The agent's tool calls and their output (every command, file read and edit) are
+saved, but they're never summarized and never sent with a new message, not even the latest turn's. In a busy chat
+that's about three of every four entries, so the counts here are much smaller than the log, and summaries cost about
+a quarter of what they would.
+
+When the agent needs an exact command, path or output from an earlier turn, it zooms into that reply with
+`tools: true` (see [Zoom, date and search](#zoom-date-and-search)). Messages keep their numbers, so the tool calls show
+as gaps between them. Summaries written before this change still apply, so nothing is summarized again.
+
 ### Reading In the full history
 
-The block starts with the chat's mode (**Summary tree** or **Rolling summary**) and how many messages its log holds.
+The block starts with the chat's mode (**Summary tree** or **Rolling summary**) and how many messages of the
+conversation it holds (tool calls aren't counted).
 Under that, a strip runs across the whole log, from `#0` on the left to the latest message on the right: an estimate,
 with one band per way of sending, oldest first, each as wide as its share of the messages (not of the text). Recent
 messages are sharp, older ones fade into broader summaries. It's drawn from a few totals, so it costs the same for any
@@ -209,12 +222,15 @@ the agent (it notes it in Learned) or put it in the space's instructions.
 
 Agents get three memory tools:
 
-- `zoom` opens a summary line back up, down to a whole message.
+- `zoom` opens a summary line back up, down to a whole message. A reply comes back on its own; with `tools: true`
+  it comes with its turn's tool calls and their output, each cut at 2,000 characters (zoom the call's own number for
+  all of it), paged like any long message.
 - `date` gives the date and time of a message.
 - `search` finds exact words in the chat's whole history: every saved message, tool output included, and every
   summary line. All the words must match, in any case; words in "quotes" must appear together as written. It lists
   the best matches, newest first among equals, each with its message number, date and a short excerpt, so the agent
-  can `zoom` straight to it. It can narrow to a range of messages.
+  can `zoom` straight to it. A match inside a tool call or its output names the reply it belongs to, with the `zoom`
+  call (`tools: true`) that shows it. It can narrow to a range of messages.
 
 To find a specific detail, such as a name, an error or a decision, the agent searches first and then zooms into what
 it found. If nothing matches, it tries other words, then walks down the summary tree. For broad questions, such as
