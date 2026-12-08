@@ -5,6 +5,7 @@ import electronUpdater from 'electron-updater'
 import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
 import { fixPath } from './shell-path.ts'
 import { leavesSrcdoc } from './frame-guard.ts'
+import { editMenu } from './context-menu.ts'
 import { createUpdates, type Updates } from './updates.ts'
 import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
 
@@ -92,6 +93,8 @@ async function start() {
       nodeIntegration: false,
       sandbox: true,
       plugins: true,
+      // Words are checked as you type in text fields; a right-click on one offers fixes (editMenu below).
+      spellcheck: true,
       // Tells the preload to offer the updater (window.kothar.updates), which only the packaged app runs.
       // --kothar-full-disk-access offers Settings' Full Disk Access row: only the packaged Mac app is the app macOS
       // asks about (run from the repo, it's Electron or the terminal that started it).
@@ -102,6 +105,20 @@ async function start() {
     },
   })
   window.once('ready-to-show', () => window.show())
+  // macOS checks with the system's own speller and languages. Elsewhere, if Electron picked none, use the system's.
+  const spelling = window.webContents.session
+  if (process.platform !== 'darwin' && !spelling.getSpellCheckerLanguages().length) {
+    const known = new Set(spelling.availableSpellCheckerLanguages)
+    const wanted = app.getPreferredSystemLanguages().filter((l) => known.has(l))
+    if (wanted.length) spelling.setSpellCheckerLanguages(wanted)
+  }
+  window.webContents.on('context-menu', (_event, params) => {
+    const items = editMenu(params, {
+      replace: (word) => window.webContents.replaceMisspelling(word),
+      learn: (word) => spelling.addWordToSpellCheckerDictionary(word),
+    })
+    if (items) Menu.buildFromTemplate(items).popup({ window })
+  })
   let lastReloadMs = 0
   window.webContents.on('render-process-gone', (_event, { reason }) => {
     if (reason === 'clean-exit' || Date.now() - lastReloadMs < RELOAD_COOLDOWN_MS) return
