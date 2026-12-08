@@ -1,5 +1,6 @@
 import type { ClientMessage, RestartChange, RestartState } from '@kothar/core/shared'
 import { Button, confirm } from './controls.tsx'
+import { Callout } from './banners.tsx'
 
 const VERBS: Record<RestartChange['change'], string> = { start: 'starts', update: 'updates', stop: 'stops' }
 
@@ -41,14 +42,8 @@ export function RestartNotice(props: Props) {
   const { changes } = props.restart
   if (!changes.length) return null
   return (
-    <div
-      role="status"
-      className="mb-12 flex flex-wrap items-center gap-x-12 gap-y-6 rounded-lg border bg-warning-bg py-8 pr-8 pl-12 text-sm"
-    >
-      <span className="min-w-0 flex-1 text-amber">
-        Restart Kothar to apply: <span className="text-text">{changesText(changes)}</span>
-      </span>
-      <RestartButton {...props} />
-    </div>
+    <Callout tone="warning" className="mb-12" action={<RestartButton {...props} />}>
+      Restart Kothar to apply: {changesText(changes)}
+    </Callout>
   )
 }

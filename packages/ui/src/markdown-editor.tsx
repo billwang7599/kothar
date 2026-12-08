@@ -15,6 +15,7 @@ import { defineLanguageFacet, Language, syntaxTree } from '@codemirror/language'
 import { GFM, type MarkdownConfig, parser as baseParser } from '@lezer/markdown'
 import katex from 'katex'
 import { Button } from './controls.tsx'
+import { Callout } from './banners.tsx'
 import { highlightRanges } from './highlight.ts'
 import { formattingKeys } from './markdown-keys.ts'
 import { KATEX_OPTIONS, type KeptRanges, type MathSpan, mathSpans } from './math.ts'
@@ -1092,17 +1093,22 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
   return (
     <div ref={wrap} className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-8">
       {conflict !== undefined && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-8 rounded border border-amber/40 bg-amber/10 px-10 py-6 text-sm">
-          <span>This note changed somewhere else while you were typing. Nothing is saved until you pick.</span>
-          <span className="flex gap-6">
-            <Button size="small" variant="ghost" onClick={useTheirs}>
-              Use the other version
-            </Button>
-            <Button size="small" variant="primary" onClick={keepMine}>
-              Keep mine
-            </Button>
-          </span>
-        </div>
+        <Callout
+          tone="warning"
+          urgent
+          action={
+            <>
+              <Button size="small" variant="ghost" onClick={useTheirs}>
+                Use the other version
+              </Button>
+              <Button size="small" variant="primary" onClick={keepMine}>
+                Keep mine
+              </Button>
+            </>
+          }
+        >
+          This note changed somewhere else while you were typing. Nothing is saved until you pick.
+        </Callout>
       )}
       <div ref={host} className="markdown-editor min-h-0 min-w-0 flex-1" data-width={width} data-size={size} />
       {suggest && (
