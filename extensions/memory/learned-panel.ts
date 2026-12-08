@@ -132,7 +132,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
           {
             type: 'stack',
             gap: 'tight',
-            group: 'instructions',
+            group: 'Leaving Learned',
             children: [
               {
                 type: 'list',
