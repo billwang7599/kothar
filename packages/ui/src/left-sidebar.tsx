@@ -6,7 +6,7 @@ import { sideEntries } from './extension-popups.tsx'
 import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, FIXED, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { useInboxEntry } from './inbox-badge.tsx'
-import { chooseSideTab, useSideTab } from './panel-tab.ts'
+import { chooseSideTab, spaceOf, useSideTab } from './panel-tab.ts'
 import type { TabEntry } from './panel-tabs.tsx'
 import { SidebarNav, SidebarTabBar, useTabBarShown } from './sidebar-nav.tsx'
 import { useBindings } from './shortcuts.ts'
@@ -35,7 +35,9 @@ type LeftSidebarProps = {
  * the bar would hold one icon, so it's hidden. The Inbox is always the first launcher, with or without a chat open.
  */
 export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProps) {
-  const tab = useSideTab('left')
+  // Each space keeps its own tab (panel-tab.ts); a subagent's chat, its space's.
+  const space = body && spaceOf(body.chats, body.chatId)
+  const tab = useSideTab('left', space)
   const items = sideItems(panels, !!body)
   const arranged = arrange(items, useSides())
   const keys = useBindings()
@@ -48,7 +50,7 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
   const tabs: TabEntry[] = rowEntries([{ id: FIXED.left, label: SPACES, icon: 'chat' }, ...entries.filter((e) => !e.open)], shown, choices)
   const inbox = useInboxEntry()
   const launchers = [inbox, ...rowEntries(entries.filter((e) => e.open), '', choices)]
-  const movable = useRowItems(items)
+  const movable = useRowItems(items, space)
   const move = (id: string, side: 'left' | 'right', index: number) => movePanel(movable, id, side, index)
   const bar = useTabBarShown('left', tabs)
   return (
@@ -59,7 +61,7 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
           bar={bar}
           tabs={tabs}
           active={shown}
-          choose={(id) => chooseSideTab('left', id)}
+          choose={(id) => chooseSideTab('left', id, space)}
           move={move}
           hide={(id) => showIcon(id, false)}
           toggle={hide && <PanelToggle side="left" label="Left sidebar" noun="sidebar" open toggle={hide} action="toggleSidebar" />}
