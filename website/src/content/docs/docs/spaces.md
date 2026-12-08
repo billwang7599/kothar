@@ -70,11 +70,17 @@ opening its popup. A line separates them from **Home** (the space over all your 
 - A sidebar shows its tab bar only when there are two tabs or more to pick from. The left sidebar's only tab is
   usually Spaces, so it has none; drag a tab from the right onto the left sidebar and its bar shows, with **Spaces**
   first.
-- Drag an icon to reorder it, or onto the other sidebar. A launcher moved to the right sidebar sits among its tabs.
+- Put the rows in any order: drag one (it lifts and the others slide aside), press **⌥↑** / **⌥↓** on a focused row,
+  or right-click it and choose **Move up** or **Move down**. This works for the left sidebar's **Inbox**, **Artifacts**,
+  **Research** and **Notes** and for the right sidebar's tabs, as a list or as icons (**⌥←** / **⌥→** there). Each
+  item's shortcut goes with it. Once you've changed the order, the right-click menu also has **Reset order**.
+- Drag an icon onto the other sidebar to move it there. A launcher moved to the right sidebar sits among its tabs. The
+  Inbox stays on the left.
 - Each space remembers which tab each sidebar had open, so a coding space comes back to **Git** and a research space
   to **Memory Tree**. A new space opens on the tab you used last. A subagent's chat shows its space's tabs. If a
   space's tab belongs to an extension you've turned off, the sidebar shows its first tab until you turn it back on.
-  Where you've moved icons is the same in every space.
+  Where you've moved icons, and their order, is the same in every space. A new extension's tab shows where it would
+  out of the box, and an extension you turn off and on again comes back to its place.
 
 - To hide icons you don't use, right-click one and choose **Hide icon**, or use **Settings → Appearance → Icons**,
   which lists every icon with a switch. **Show all** brings them all back.

@@ -9,7 +9,7 @@ import type { Pickers } from './context-panel.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { iconShown, rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
-import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
+import { arrange, movePanel, resetSide, sideItems, sideReordered, useSides } from './panel-sides.ts'
 import { chooseSideTab, extensionTabId, spaceOf, usePanelTab } from './panel-tab.ts'
 import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
@@ -61,7 +61,8 @@ export function RightSidebar(props: SidebarProps) {
   const panels = extensionUi?.panels ?? []
   // The icons that sit on this side (panel-sides.ts), as the user arranged them.
   const items = sideItems(panels, !!chat)
-  const arranged = arrange(items, useSides())
+  const saved = useSides()
+  const arranged = arrange(items, saved)
   const keys = useBindings()
   const here = arranged.right.filter((i) => i.kind === 'tab').map((i) => i.id)
   // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
@@ -87,6 +88,7 @@ export function RightSidebar(props: SidebarProps) {
         active={shown}
         choose={(id) => chooseSideTab('right', id, space)}
         move={(id, side, index) => movePanel(movable, id, side, index)}
+        order={{ reordered: sideReordered(items, 'right', saved), reset: () => resetSide(items, 'right') }}
         hide={(id) => showIcon(id, false)}
         toggle={hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}
       />
