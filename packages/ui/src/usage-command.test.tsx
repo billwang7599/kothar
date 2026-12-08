@@ -142,15 +142,20 @@ test('a limit at 0% draws no fill; a little use still shows a sliver', () => {
   expect(barFill(0.006)).toBe(MIN_BAR_FILL) // reads 1%
   expect(barFill(0.3)).toBe(0.3)
   expect(barFill(1.4)).toBe(1)
-  card({
-    report: {
-      limits: [
-        { label: 'Current week (Fable)', usedFraction: 0 },
-        { label: 'Current session', usedFraction: 0.3 },
-      ],
-      text: '',
-    },
-  })
+  // Reduce Motion lands each bar on its fill at once, so what's checked is where it ends up.
+  const limits = [
+    { label: 'Current week (Fable)', usedFraction: 0 },
+    { label: 'Current session', usedFraction: 0.3 },
+  ]
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig reducedMotion="always">
+          <UsageCard item={{ kind: 'usage', engine: 'fake', report: { limits, text: '' } }} />
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
   const fill = (row: Element) => (row.querySelector('[aria-hidden] > div') as HTMLElement).style.transform
   expect(fill(limitRows()[0]!)).toMatch(/scaleX\(0\)/)
   expect(fill(limitRows()[1]!)).toMatch(/scaleX\(0\.3\)/)

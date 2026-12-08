@@ -119,6 +119,7 @@ test("Codex's windows get a bar with the percent used, and its section no note",
   render()
   const meter = card('codex', 'default').querySelector('[role="meter"]')!
   expect(meter.getAttribute('aria-valuenow')).toBe('42')
+  expect((meter.querySelector('span') as HTMLElement).style.transform).toMatch(/scaleX\(0\.42\)/)
   expect(card('codex', 'default').textContent).toContain('42%')
   expect(card('codex', 'default').textContent).toContain('Updated 2 hr ago')
   expect(container.querySelector('#usage-codex')!.textContent).not.toContain('not how much is used')
