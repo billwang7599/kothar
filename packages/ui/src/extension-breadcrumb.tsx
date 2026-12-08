@@ -13,15 +13,15 @@ function inField(target: EventTarget | null) {
   return target instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'color'].includes(target.type)
 }
 
-/** Backspace, or ⌘↑ (Ctrl+↑ off a Mac), with no other modifier: one level up, as in Finder. */
+/** Backspace, Esc, or ⌘↑ (Ctrl+↑ off a Mac), with no other modifier: one level up, as in Finder and Raycast. */
 export function goesUp(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>, mac = isMac()) {
   if (e.altKey || e.shiftKey) return false
-  if (e.key === 'Backspace') return !e.metaKey && !e.ctrlKey
+  if (e.key === 'Backspace' || e.key === 'Escape') return !e.metaKey && !e.ctrlKey
   return e.key === 'ArrowUp' && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)
 }
 
-// A folder path, top first, the last item where the view is now. In a popup, Backspace or ⌘↑ go up while the keyboard
-// isn't in a field. The window hears it first (capture), so ⌘↑ goes up here instead of to the previous space.
+// A folder path, top first, the last item where the view is now. In a popup, Backspace, Esc or ⌘↑ go up while the
+// keyboard isn't in a field; at the top (no up) Esc is left to the popup, which closes. The window hears it first (capture), so ⌘↑ goes up here instead of to the previous space.
 export function Breadcrumb({ node, act }: { node: BreadcrumbNode; act: Act }) {
   const nav = useRef<HTMLElement>(null)
   const up = node.up
@@ -42,7 +42,7 @@ export function Breadcrumb({ node, act }: { node: BreadcrumbNode; act: Act }) {
   return (
     <nav ref={nav} aria-label={node.label} className="flex min-w-0 items-center gap-2 text-sm" data-breadcrumb>
       {up && (
-        <Hint text={`Up a level (${isMac() ? '⌘↑' : 'Ctrl+↑'} or Backspace)`}>
+        <Hint text={`Up a level (Esc, ${isMac() ? '⌘↑' : 'Ctrl+↑'} or Backspace)`}>
           <button
             type="button"
             aria-label="Up a level"

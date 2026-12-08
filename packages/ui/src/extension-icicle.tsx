@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import type { ExtensionAction, ExtensionIcicleCell, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { Hint } from './controls.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
@@ -76,8 +76,26 @@ function moveInList(e: KeyboardEvent<HTMLElement>) {
   all[at + (e.key === 'ArrowDown' ? 1 : -1)]?.focus()
 }
 
+// After a click, Enter or drag the chart is often drawn anew, and the focused cell with it, which leaves the keyboard
+// nowhere (on the page's body). The cell that takes Tab then takes it back, so arrows and Enter keep working; it never
+// takes focus from anything else.
+function reclaim(el: HTMLElement | null) {
+  if (!el || !el.closest('[role="dialog"]')) return
+  const active = document.activeElement
+  if (!active || active === document.body) el.focus({ preventScroll: true })
+}
+
 /** An icicle view: rows of cells over one axis, or a list of them when narrow (see the type in @kothar/extension-api). */
 export function Icicle({ node, act }: { node: IcicleNode; act: Act }) {
+  // A drag across a row (node.range): the row, and the cells it was pressed on and is over now.
+  const [drag, setDrag] = useState<{ row: number; start: ExtensionIcicleCell; over: ExtensionIcicleCell }>()
+  const dragged = drag && { from: Math.min(drag.start.from, drag.over.from), to: Math.max(drag.start.to, drag.over.to) }
+  const endDrag = () => {
+    if (drag && dragged && node.range && drag.start.key !== drag.over.key) {
+      act({ name: node.range, value: `${Math.max(node.from, dragged.from)}-${Math.min(node.to, dragged.to)}` })
+    }
+    setDrag(undefined)
+  }
   const span = Math.max(1, node.to - node.from)
   const marked = new Set(node.marked ?? [])
   const pick = (cell: ExtensionIcicleCell) => act({ name: node.action, value: cell.key })
@@ -86,15 +104,20 @@ export function Icicle({ node, act }: { node: IcicleNode; act: Act }) {
   const tabbable = all.some((cell) => cell.key === node.selected) ? node.selected : all[0]?.key
   const chart = useRef<HTMLDivElement>(null)
 
-  const cellButton = (cell: ExtensionIcicleCell) => {
+  const cellButton = (cell: ExtensionIcicleCell, row: number) => {
     const from = Math.max(node.from, cell.from)
     const to = Math.min(node.to, cell.to)
     if (to <= from) return null
     const selected = cell.key === node.selected
+    const inDrag = !!dragged && drag!.row === row && drag!.start.key !== drag!.over.key && cell.from >= dragged.from && cell.to <= dragged.to
     const button = (
       <button
         type="button"
+        ref={cell.key === tabbable ? reclaim : undefined}
         data-icicle-cell
+        data-dragged={inDrag || undefined}
+        onPointerDown={node.range ? (e) => e.button === 0 && e.isPrimary !== false && setDrag({ row, start: cell, over: cell }) : undefined}
+        onPointerEnter={drag && drag.row === row ? () => setDrag({ ...drag, over: cell }) : undefined}
         data-from={from}
         data-to={to}
         data-tone={cell.tone}
@@ -105,7 +128,7 @@ export function Icicle({ node, act }: { node: IcicleNode; act: Act }) {
         onClick={() => pick(cell)}
         className={`@container absolute inset-y-0 flex min-w-[3px] flex-col items-start gap-2 overflow-hidden rounded-sm border-l-2 px-4 py-2 text-left hover:brightness-110 ${
           cell.tone ? FILL[cell.tone] : PLAIN
-        } ${selected ? 'z-10 outline-2 -outline-offset-2 outline-text' : marked.has(cell.key) ? 'outline-1 -outline-offset-1 outline-accent' : ''}`}
+        } ${selected ? 'z-10 outline-2 -outline-offset-2 outline-text' : inDrag ? 'outline-2 -outline-offset-2 outline-accent brightness-110' : marked.has(cell.key) ? 'outline-1 -outline-offset-1 outline-accent' : ''} transition-[filter,outline-color] duration-150`}
         style={{ left: `calc(${((from - node.from) / span) * 100}% + 1px)`, width: `calc(${((to - from) / span) * 100}% - 2px)` }}
       >
         <span className="max-w-full shrink-0 truncate font-mono text-xs leading-none text-muted @max-[27px]:hidden">{cell.label}</span>
@@ -148,11 +171,20 @@ export function Icicle({ node, act }: { node: IcicleNode; act: Act }) {
 
   return (
     <div className="@container flex min-w-0 flex-col gap-8" data-icicle>
-      <div ref={chart} role="group" aria-label={node.label} className="flex min-w-0 flex-col gap-2 @max-[419px]:hidden" onKeyDown={moveBetween} data-icicle-chart>
+      <div
+        ref={chart}
+        role="group"
+        aria-label={node.label}
+        className={`flex min-w-0 flex-col gap-2 @max-[419px]:hidden ${node.range ? 'select-none' : ''}`}
+        onKeyDown={moveBetween}
+        onPointerUp={drag ? endDrag : undefined}
+        onPointerLeave={drag ? () => setDrag(undefined) : undefined}
+        data-icicle-chart
+      >
         {node.rows.map((row, i) => (
           <div key={i} className="flex min-w-0 items-stretch gap-8" data-icicle-row>
             <span className="w-56 shrink-0 self-center text-right text-xs leading-tight text-faint">{row.label}</span>
-            <div className="relative h-68 min-w-0 flex-1">{row.cells.map(cellButton)}</div>
+            <div className="relative h-68 min-w-0 flex-1">{row.cells.map((cell) => cellButton(cell, i))}</div>
           </div>
         ))}
         {node.ends && (
@@ -172,6 +204,7 @@ export function Icicle({ node, act }: { node: IcicleNode; act: Act }) {
                   <li key={cell.key}>
                     <button
                       type="button"
+                      ref={cell.key === tabbable ? reclaim : undefined}
                       data-icicle-item
                       aria-pressed={cell.key === node.selected}
                       onClick={() => pick(cell)}
