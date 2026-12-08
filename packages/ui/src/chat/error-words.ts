@@ -1,5 +1,5 @@
 import type { TurnErrorKind } from '@kothar/extension-api'
-import { resetWords as sharedResetWords } from '@kothar/core/shared'
+import { resetWords } from '@kothar/core/shared'
 
 /** Why a turn failed, as the transcript says it: the engine's kinds, plus two it doesn't tell apart. */
 export type ErrorReason = Exclude<TurnErrorKind, 'other' | 'auth'> | 'signIn' | 'tooLong' | 'other'
@@ -33,9 +33,6 @@ const SENTENCES: Record<Exclude<ErrorReason, 'other' | 'interrupted'>, string> =
 const UNKNOWN = 'The engine stopped with an error.'
 // An unknown error this short, and not JSON, reads well enough as it is.
 const PLAIN_ENOUGH = 160
-
-/** When a usage limit lifts, as the sentence ends: "at 6:00 PM", "tomorrow at 9:30 AM", "on Monday at 6:00 PM". */
-export const resetWords = (resetsAt: Date, now: Date): string => sharedResetWords(resetsAt, now)
 
 /**
  * What the transcript leads with for a turn's error, and whether the engine's own words fold away under it. resetsAt:

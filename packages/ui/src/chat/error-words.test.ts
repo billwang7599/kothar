@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { errorReason, errorWords, resetWords } from './error-words.ts'
+import { resetWords } from '@kothar/core/shared'
+import { errorReason, errorWords } from './error-words.ts'
 
 test('the logged errorKind comes first; the text is read only for old logs that lack it', () => {
   expect(errorReason('401 Unauthorized while rate limited', 'rate_limit')).toBe('rate_limit')

@@ -3,7 +3,7 @@
 // card in a chat's top bar all draw from here.
 import type { Account, AccountLimits, UsageWindow } from '@kothar/core/shared'
 import { resetWords } from '@kothar/core/shared'
-import { confirm } from './controls.tsx'
+import { confirm, type MeterTone } from './controls.tsx'
 
 /** Each kind's name, as Claude's own usage page names them, in the order Settings → Usage lists them. */
 export const WINDOW_NAMES: Record<UsageWindow['kind'], string> = {
@@ -27,10 +27,22 @@ export type Level = 'fine' | 'close' | 'reached' | 'reset'
 
 export function levelOf(window: UsageWindow, now: Date): Level {
   if (window.resetsAt && Date.parse(window.resetsAt) <= now.getTime()) return 'reset'
-  if (window.status === 'reached' || (window.usedFraction ?? 0) >= 1) return 'reached'
-  if (window.status === 'warning' || (window.usedFraction ?? 0) >= CLOSE_FRACTION) return 'close'
+  return limitLevel(window.usedFraction, window.status)
+}
+
+/**
+ * The one rule for how close a limit is, wherever usage shows (Settings → Usage, the /usage card): reached once the
+ * engine says so or it's all used, getting close from CLOSE_FRACTION on (or when the engine warns), fine otherwise.
+ */
+export function limitLevel(fraction: number | undefined, status?: UsageWindow['status']): Exclude<Level, 'reset'> {
+  if (status === 'reached' || (fraction ?? 0) >= 1) return 'reached'
+  if (status === 'warning' || (fraction ?? 0) >= CLOSE_FRACTION) return 'close'
   return 'fine'
 }
+
+/** A level's colour, for its bar (the shared Meter) and its percent: amber when getting close, red only once reached. */
+export const LEVEL_TONE: Record<Level, MeterTone> = { fine: 'accent', close: 'amber', reached: 'red', reset: 'faint' }
+export const LEVEL_TEXT: Record<Level, string> = { fine: 'text-muted', close: 'text-amber', reached: 'text-red', reset: 'text-muted' }
 
 export const LEVEL_WORDS: Record<Level, string> = {
   fine: 'Fine',

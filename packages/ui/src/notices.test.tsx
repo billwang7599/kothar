@@ -58,7 +58,7 @@ test('flush drops the box for a row edged above and below; dot={false} drops the
 })
 
 test('the notices built on it paste no notice classes of their own', () => {
-  for (const file of ['upgrade-notice.tsx', 'git-mode-notice.tsx', 'restart.tsx', 'markdown-editor.tsx', 'diff-view.tsx']) {
+  for (const file of ['update-notice.tsx', 'upgrade-notice.tsx', 'git-mode-notice.tsx', 'restart.tsx', 'markdown-editor.tsx', 'diff-view.tsx']) {
     const source = readFileSync(join(import.meta.dirname, file), 'utf8')
     expect(source, file).not.toMatch(/before:rounded-full|bg-warning-bg|bg-amber\/|border-amber\//)
   }
