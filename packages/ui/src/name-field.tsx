@@ -1,5 +1,6 @@
 // Kothar's one way to rename something in place (PATTERNS.md → Renaming), as Finder does: the row's name turns into
-// this field where it stood. Spaces and groups in the sidebar and every extension list row with `rename` use it.
+// this field where it stood. Spaces and groups in the sidebar, every extension list row with `rename` and every
+// extension heading with `rename` (a popup's open note or artifact) use it.
 //
 // - It starts from the ⋯'s or right-click's Rename, F2 on the row, or a double-click on a space (renameKeys).
 // - It opens focused with its text selected, so typing replaces the name.
@@ -8,7 +9,14 @@
 // - Enter while an input method is composing (Japanese, Chinese) finishes the composition, not the rename.
 // - Its keys stay in it: they never move the row, jump to it or close the popup around it.
 import type { KeyboardEvent, MouseEvent } from 'react'
-import { useRef } from 'react'
+import { createContext, useRef } from 'react'
+
+/**
+ * A panel's renamable headings (ExtensionView 'heading' with rename): which one's field is open, by its rename action,
+ * and how a menu or Actions entry with that rename (ExtensionMenuItem) opens it. Given around each extension view.
+ */
+export type HeadingRename = { open?: string; start: (action: string) => void; stop: () => void }
+export const HeadingRenameContext = createContext<HeadingRename | undefined>(undefined)
 
 /** The longest name any renamable thing takes. */
 export const NAME_MAX = 200

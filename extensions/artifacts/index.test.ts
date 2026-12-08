@@ -290,14 +290,19 @@ it('steps through versions, shows the code and what changed, restores one, and r
   await panel(app, { name: 'list', value: false })
   expect(nodeOf(await panel(app), 'html')!.web).toBe(true)
 
-  view = await panel(app, { name: 'renaming', value: true })
-  expect(nodeOf(view, 'form')!.fields[0]).toMatchObject({ name: 'title', value: 'Mock' })
-  view = await panel(app, { name: 'rename', value: { title: 'Final mock' } })
+  // The open artifact's title renames in place: its heading says so, Rename in its Actions opens that field, and
+  // there's no form. Saving sends the new title; an empty or unchanged one changes nothing.
+  expect(nodeOf(view, 'heading')).toMatchObject({ text: 'Mock', rename: 'rename' })
+  const actions = nodeOf(view, 'actions')!
+  expect(actions.items).toContainEqual({ label: 'Rename', rename: 'rename' })
+  expect(nodes(view).some((n) => n.type === 'form')).toBe(false)
+  view = await panel(app, { name: 'rename', value: ' Final mock ' })
   expect(nodeOf(view, 'heading')!.text).toBe('Final mock')
-  expect(nodes(view).some((n) => n.type === 'form' && n.fields[0]?.name === 'title')).toBe(false)
-  // A refused action shows its error, and the panel stays as it was.
-  expect(nodeOf(await panel(app, { name: 'rename', value: { title: ' ' } }), 'heading')!.text).toBe('Final mock')
-  expect(JSON.stringify(messages)).toContain('An artifact needs a title')
+  expect(JSON.parse(readFileSync(join(dir, 'artifact.json'), 'utf8')).title).toBe('Final mock')
+  expect(nodeOf(await panel(app, { name: 'rename', value: ' ' }), 'heading')!.text).toBe('Final mock')
+  // A refused title shows its error, and the panel stays as it was.
+  expect(nodeOf(await panel(app, { name: 'rename', value: 'x'.repeat(500) }), 'heading')!.text).toBe('Final mock')
+  expect(JSON.stringify(messages)).toMatch(/title/i)
 
   // Its row in the list renames in place too: the list says so, and a new title is saved; an empty one isn't.
   await panel(app, { name: 'rename-row', value: { key: `${app}/mock`, text: ' Launch mock ' } })

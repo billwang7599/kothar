@@ -338,25 +338,25 @@ it('never lets one note overwrite another whose name makes the same file', async
   expect(clash.text).toContain('"C tests"')
   expect(readFileSync(join(dir, 'c-tests.md'), 'utf8')).toContain('make test')
 
-  // From the popup: renaming a note to the clashing name keeps the form open with the reason, and writes nothing.
+  // From the popup: renaming the open note in place to the clashing name shows the reason under its heading, and
+  // writes nothing.
   await panel(app, { name: 'new', value: 'space' })
   await panel(app, { name: 'write', value: 'ctest' })
   expect(readFileSync(join(dir, 'ctest.md'), 'utf8')).toContain('name: ctest')
-  const refused = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'C++ tests', description: '' } }))
-  expect(refused).toContain('"type":"form"')
+  const refused = JSON.stringify(await panel(app, { name: 'rename-open', value: 'C++ tests' }))
+  expect(refused).toContain('"rename":"rename-open"')
   expect(refused).toContain('share the file c-tests.md with the note \\"C tests\\"')
   expect(readFileSync(join(dir, 'c-tests.md'), 'utf8')).toContain('make test')
   // Renaming to an existing note's exact name is refused too, rather than replacing it; both notes stay.
-  const same = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'C tests', description: '' } }))
+  const same = JSON.stringify(await panel(app, { name: 'rename-open', value: 'C tests' }))
   expect(same).toContain('A note named \\"C tests\\" already exists in this space')
   expect(readFileSync(join(dir, 'c-tests.md'), 'utf8')).toContain('make test')
   expect(readFileSync(join(dir, 'ctest.md'), 'utf8')).toContain('ctest')
-  await panel(app, { name: 'cancel' })
+  // The reason goes with the next action.
+  expect(JSON.stringify(await panel(app, { name: 'search', value: '' }))).not.toContain('already exists')
 
   // Renaming to its own name in other letter case still renames it.
-  await panel(app, { name: 'rename' })
-  const kept = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'CTEST', description: '' } }))
-  expect(kept).not.toContain('"type":"form"')
+  await panel(app, { name: 'rename-open', value: 'CTEST' })
   expect(readFileSync(join(dir, 'ctest.md'), 'utf8')).toContain('name: CTEST')
 })
 

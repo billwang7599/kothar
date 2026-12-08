@@ -21,7 +21,7 @@ import { ActionsView } from './actions-list.tsx'
 import { WordClamp } from './word-clamp.tsx'
 import { useReorder } from './reorder.ts'
 import { ContextMenu, MoreMenu } from './menu.tsx'
-import { NameField, renameKeys } from './name-field.tsx'
+import { HeadingRenameContext, NameField, renameKeys } from './name-field.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -1214,12 +1214,69 @@ function Segmented({ node, act }: { node: SegmentedNode; act: Act }) {
   )
 }
 
+/**
+ * A heading; with rename, the name of what the panel shows, renamed in place (INTERACTIONS.md [30]): F2 on it, a
+ * double-click (its click does nothing else), or a menu entry with its rename turns it into the shared NameField, as
+ * big and bold as the heading. Enter or Esc puts focus back on the heading; clicking away leaves it where it went.
+ */
+function Heading({ node, act }: { node: Extract<ExtensionView, { type: 'heading' }>; act: Act }) {
+  const panel = useContext(HeadingRenameContext)
+  const refocus = useRef(false)
+  const action = node.rename
+  if (!action || !panel) {
+    return (
+      <Hinted hint={node.hint}>
+        <h3 className="font-semibold">{node.text}</h3>
+      </Hinted>
+    )
+  }
+  if (panel.open === action) {
+    // Enter and Esc close the field while it still has focus; a click away has already moved it.
+    const end = (name?: string) => {
+      refocus.current = document.activeElement?.hasAttribute('data-name-field') ?? false
+      panel.stop()
+      if (name !== undefined) act({ name: action, value: name })
+    }
+    return (
+      <h3 className="flex min-w-0 flex-1 font-semibold" data-heading-rename>
+        <NameField
+          label={`Rename ${node.text}`}
+          initial={node.text}
+          className="-mx-4 h-[calc(1lh+4px)] text-[length:inherit] font-semibold"
+          done={(name) => end(name)}
+          cancel={() => end()}
+        />
+      </h3>
+    )
+  }
+  return (
+    <Hinted hint={node.hint}>
+      <h3
+        tabIndex={0}
+        aria-keyshortcuts="F2"
+        className="cursor-default rounded-sm font-semibold"
+        data-heading-renamable
+        ref={(el) => {
+          if (!el || !refocus.current) return
+          refocus.current = false
+          el.focus({ preventScroll: true })
+        }}
+        {...renameKeys<HTMLHeadingElement>(() => panel.start(action), undefined, true)}
+      >
+        {node.text}
+      </h3>
+    </Hinted>
+  )
+}
+
 // A ⋯ and its entries, in the shared searchable Actions list (menu.tsx MoreMenu): each entry acts as a button does,
 // asking first or picking a path where it says to.
 function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }>; act: Act }) {
+  const headings = useContext(HeadingRenameContext)
   const entries = node.items.filter((item): item is Exclude<ExtensionMenuItem, { type: 'divider' }> => !('type' in item))
   if (!entries.length) return null
   const run = async (item: (typeof entries)[number]) => {
+    if (item.rename !== undefined) return headings?.start(item.rename)
     if (item.confirm && !(await confirm(item.confirm))) return
     if (!item.pick) return act(item.action)
     const path = await pickerFor(item.pick.kind)?.(item.pick.title)
@@ -1235,6 +1292,8 @@ function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }
         return {
           label: item.label,
           run: () => void run(item),
+          // Rename opens a field in place, so the closing list leaves focus there.
+          ...(item.rename !== undefined && { focuses: true }),
           ...(item.danger && { danger: true }),
           ...(ticks && { checked: !!item.checked }),
           ...(!picks ? { disabled: NEEDS_DESKTOP } : item.disabled ? { disabled: fresh(item.hint, item.label) ?? true } : {}),
@@ -1322,11 +1381,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
         </div>
       )
     case 'heading':
-      return (
-        <Hinted hint={node.hint}>
-          <h3 className="font-semibold">{node.text}</h3>
-        </Hinted>
-      )
+      return <Heading node={node} act={act} />
     case 'text': {
       const text = (
         <Hinted hint={node.hint}>
@@ -1616,9 +1671,12 @@ function Failed({ name, error, retry }: { name?: string; error: string; retry?: 
 export const whileStale = (stale: boolean | undefined) => (stale ? { inert: true, 'aria-busy': true } : {})
 
 export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry }: ViewerProps) {
+  // Which renamable heading's field is open (HeadingRenameContext), by its rename action.
+  const [renaming, setRenaming] = useState<string | undefined>(undefined)
   if (error) return <Failed name={name} error={error} retry={retry} />
   if (!view) return <Loading />
   return (
+    <HeadingRenameContext.Provider value={{ open: renaming, start: setRenaming, stop: () => setRenaming(undefined) }}>
     <SetValueContext.Provider value={set}>
       <RevealContext.Provider value={reveal}>
         <ExtensionIdContext.Provider value={extension}>
@@ -1628,5 +1686,6 @@ export function ExtensionViewer({ view, error, act, set, reveal, extension, show
         </ExtensionIdContext.Provider>
       </RevealContext.Provider>
     </SetValueContext.Provider>
+    </HeadingRenameContext.Provider>
   )
 }
