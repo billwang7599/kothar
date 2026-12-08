@@ -255,7 +255,7 @@ Run it on every PR that changes what the user sees, and say in the PR which item
   passes.
 - [ ] No raw paths, ids, slugs or Markdown source shown; full values in a `Hint` or Copy.
 - [ ] Explanations longer than one line moved to a `Hint`, the options page or the wiki.
-- [ ] Shared pieces used: `Button`, `Switch`, `Select`, `SortControl`, `Hint`, `Chevron`, `PathLabel`, row states,
+- [ ] Shared pieces used: `Button`, `Switch`, `Select`, `Meter`, `SortControl`, `Hint`, `Chevron`, `PathLabel`, row states,
       `PopupFrame`. No new one-off control where one exists.
 - [ ] Toggle rows: row opens, only the switch toggles.
 - [ ] Spacing on the scale (2, 4, 6, 8, 12, 16, 20, 32, 48); 20 between sections; pane padding 16, never under 12

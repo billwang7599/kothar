@@ -17,7 +17,7 @@ import {
   type ThemeFile,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, MOTION, Select, type ConfirmRequest } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, Meter, MOTION, Select, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -1330,8 +1330,6 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
 // An install has no steps to count, so the bar only says it's under way.
 function Progress({ label }: { label: string }) {
   return (
-    <div role="progressbar" aria-label={label} className="h-3 w-full max-w-240 overflow-hidden rounded-full bg-hover">
-      <div className="indeterminate h-full w-1/3 rounded-full bg-accent" />
-    </div>
+    <Meter role="progressbar" label={label} size="small" className="w-full max-w-240" />
   )
 }

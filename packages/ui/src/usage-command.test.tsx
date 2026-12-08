@@ -176,7 +176,7 @@ test('a limit at 0% draws no fill; a little use still shows a sliver', async () 
     ),
   )
   await act(() => new Promise((done) => setTimeout(done, 100)))
-  const fill = (row: Element) => (row.querySelector('[aria-hidden] > div') as HTMLElement).style.transform
+  const fill = (row: Element) => (row.querySelector('[data-meter] > span') as HTMLElement).style.transform
   expect(fill(limitRows()[0]!)).toMatch(/scaleX\(0\)/)
   expect(fill(limitRows()[1]!)).toMatch(/scaleX\(0\.3\)/)
 })

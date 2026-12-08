@@ -6,11 +6,11 @@
 import { useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { UsageLimit, UsageTotals } from '@kothar/core/shared'
-import { CopyButton, MOTION } from '../controls.tsx'
+import { CopyButton, Meter, MOTION } from '../controls.tsx'
 import { Dots } from './parts.tsx'
 import { useNow } from '../elapsed.ts'
 import type { Item } from '../state.ts'
-import { barFill, CLOSE_FRACTION, percentOf } from '../usage-limits.ts'
+import { CLOSE_FRACTION, percentOf } from '../usage-limits.ts'
 import { resetWords } from './error-words.ts'
 import { formatCost, formatTokens, tokensIn } from '../usage.tsx'
 
@@ -38,14 +38,7 @@ function LimitRow({ limit, now }: { limit: UsageLimit; now: Date }) {
         )}
       </div>
       {fraction !== undefined && (
-        <div className="h-4 overflow-hidden rounded-full bg-raised" aria-hidden>
-          <m.div
-            className={`h-full origin-left rounded-full ${close ? 'bg-red' : 'bg-accent'}`}
-            initial={{ scaleX: 0 }}
-            animate={{ scaleX: barFill(fraction) }}
-            transition={{ type: 'spring', bounce: 0, visualDuration: 0.5 }}
-          />
-        </div>
+        <Meter value={fraction} tone={close ? 'red' : 'accent'} size="small" />
       )}
       {reset && <span className="text-xs text-faint">{reset}</span>}
     </li>
