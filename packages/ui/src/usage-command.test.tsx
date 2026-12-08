@@ -134,7 +134,7 @@ test('the card says it is checking, says why it failed, or shows the text when n
   expect(container.textContent).toContain('You are currently using an API key.')
 })
 
-test('a limit at 0% draws no fill; a little use still shows a sliver', () => {
+test('a limit at 0% draws no fill; a little use still shows a sliver', async () => {
   expect(barFill(0)).toBe(0)
   expect(barFill(0.004)).toBe(0) // reads 0%, so the bar agrees
   expect(barFill(-0.1)).toBe(0)
@@ -156,6 +156,7 @@ test('a limit at 0% draws no fill; a little use still shows a sliver', () => {
       </LazyMotion>,
     ),
   )
+  await act(() => new Promise((done) => setTimeout(done, 100)))
   const fill = (row: Element) => (row.querySelector('[aria-hidden] > div') as HTMLElement).style.transform
   expect(fill(limitRows()[0]!)).toMatch(/scaleX\(0\)/)
   expect(fill(limitRows()[1]!)).toMatch(/scaleX\(0\.3\)/)

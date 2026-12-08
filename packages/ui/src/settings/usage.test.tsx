@@ -115,8 +115,9 @@ test("Claude Code's windows show how close they are in words, in order, with the
   expect(card('claude-code', 'default').querySelector('[role="meter"]')).toBeNull()
 })
 
-test("Codex's windows get a bar with the percent used, and its section no note", () => {
+test("Codex's windows get a bar with the percent used, and its section no note", async () => {
   render()
+  await act(() => new Promise((done) => setTimeout(done, 100)))
   const meter = card('codex', 'default').querySelector('[role="meter"]')!
   expect(meter.getAttribute('aria-valuenow')).toBe('42')
   expect((meter.querySelector('span') as HTMLElement).style.transform).toMatch(/scaleX\(0\.42\)/)
@@ -125,11 +126,12 @@ test("Codex's windows get a bar with the percent used, and its section no note",
   expect(container.querySelector('#usage-codex')!.textContent).not.toContain('not how much is used')
 })
 
-test('a window at 0% shows an empty bar, with no sliver', () => {
+test('a window at 0% shows an empty bar, with no sliver', async () => {
   const zero: EngineAccounts[] = [
     { engine: 'codex', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', label: 'me@codex.test', signedIn: true, limits: { at: at(-2), windows: [{ kind: 'weekly', usedFraction: 0, resetsAt: at(90) }] } }] },
   ]
   render(ENGINES, zero)
+  await act(() => new Promise((done) => setTimeout(done, 100)))
   const fill = card('codex', 'default').querySelector('[role="meter"] > span') as HTMLElement
   expect(fill.style.transform).toMatch(/scaleX\(0\)/)
   expect(card('codex', 'default').textContent).toContain('0%')
