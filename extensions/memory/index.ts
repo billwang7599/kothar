@@ -63,8 +63,7 @@ import {
 
 export type MemoryMode = 'tree' | 'rolling'
 
-export const PARENT_ZOOM_INSTRUCTIONS =
-  "zoom, date and search read your parent chat's memory, as it was when it started you, with parent: true."
+export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's memory, as it was when it started you, with parent: true."
 
 // One of this extension's prompts as the user left it in Settings (host.prompt), else its default, as with a host
 // that has no prompts (a test's).
@@ -731,7 +730,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         return [
           text(rolling ? 'rolling' : 'tree'),
           ...(tools ? [text(rolling ? 'rolling-zoom' : 'tree-zoom')] : []),
-          ...(tools ? [text('search')] : []),
+          // How to search: the summary tree's, which it searches too; with the rolling summary the tool's own words do.
+          ...(tools && !rolling ? [text('search')] : []),
           ...(tools && chat.worker ? [text('parent-zoom')] : []),
           ...(tools && learnedOn(context.host, context.values, chat) ? [text('learned-pin')] : []),
         ].join('\n\n')

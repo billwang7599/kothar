@@ -756,7 +756,7 @@ describe('Learned (Memory tab)', () => {
     const t = await start()
     expect((t.memory.panels ?? []).filter((p) => (p.placement as string) === 'context')).toEqual([])
     expect(t.memory.messageActions ?? []).toEqual([])
-    expect((t.memory.tools ?? []).map((tool) => tool.name)).toEqual(['learn', 'forget_learned', 'zoom', 'date'])
+    expect((t.memory.tools ?? []).map((tool) => tool.name)).toEqual(['learn', 'forget_learned', 'zoom', 'date', 'search'])
     const chatId = t.space()
     t.writeLearned(chatId, '- Always stack PRs (from 1)\n')
     type Node = { type: string; text?: string; title?: string; label?: string; children?: Node[] }
