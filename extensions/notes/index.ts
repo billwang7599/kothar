@@ -90,6 +90,8 @@ const NOTE_ACTIONS = ['today', 'template', 'write', 'keep', 'jump', 'picture', '
 const EDITOR_SENT = ['write', 'keep', 'picture']
 // Actions that only change what the list shows, which leave the Undo line and the notice in place.
 const LOOKING = ['search', 'tag', 'sort-notes', 'rows']
+// A list row renamed in place: { key, text }.
+const RENAME_ROW = 'rename-row'
 // How many notes a list section draws before a Show all button, so a big folder opens at once; search reaches the rest.
 export const MAX_LISTED = 200
 // A note with this many headings gets an outline to jump by.
@@ -447,14 +449,15 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const pinned = filtered ? [] : shown.filter((note) => note.pinned)
     const rest = shown.filter((note) => !pinned.includes(note))
     // Each row says where its note shows, then (in a date order) when it was changed or made; the name always wins room.
+    // Each note in the list renames in place (double-click, F2, or Rename on right-click), as a space does.
     const rowOf = (note: Note) => {
       const item = row(host, note, state.open, sort, snippet(note), parsed.text)
-      return { ...item, detail: [whereLabel(host, note), item.detail].filter(Boolean).join(' · ') }
+      return { ...item, detail: [whereLabel(host, note), item.detail].filter(Boolean).join(' · '), rename: { value: note.name } }
     }
     // At most MAX_LISTED rows until Show all; search reaches the rest.
     const drawn = state.allRows ? rest : rest.slice(0, MAX_LISTED)
     const cut = rest.length - drawn.length
-    const listing: ExtensionView = { type: 'list', label: 'Notes', items: drawn.map(rowOf), ...(filtered && { empty: 'Nothing matches' }) }
+    const listing: ExtensionView = { type: 'list', label: 'Notes', items: drawn.map(rowOf), rename: RENAME_ROW, ...(filtered && { empty: 'Nothing matches' }) }
     const showAll: ExtensionView[] = cut
       ? [
           {
@@ -562,7 +565,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         ...(pinned.length
           ? [
               { type: 'heading' as const, text: 'Pinned', hint: 'Pinned notes stay on top' },
-              { type: 'list' as const, label: 'Pinned', items: pinned.map((note) => rowOf(note)) },
+              { type: 'list' as const, label: 'Pinned', items: pinned.map((note) => rowOf(note)), rename: RENAME_ROW },
             ]
           : []),
         listing,
@@ -1059,6 +1062,23 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             if (!note) throw new Error('That note is gone')
             return note
           }
+          // Renames a note, its links to itself and every link to it following the new name; the open note stays open.
+          const renameNote = (note: Note, fields: Record<string, unknown>) => {
+            const name = oneLine(fields.name)
+            const reach = reachOf(host, chat, note)
+            const body = relink(bodyOf(note), (target) => resolveLink(reach, target)?.key === note.key, name)
+            const saved = saveNote(host, as, { ...fields, body, scope: note.scope }, note, 'refuse', true)
+            if (state.open === note.key) {
+              state.open = saved.key
+              delete state.auto
+              // The editor gets the relinked text as a new note's would.
+              if (body !== bodyOf(saved)) state.doc = saved.key
+            }
+            if (saved.name !== note.name) {
+              const changed = relinkEverywhere(host, note, saved.name, saved.key)
+              if (changed) state.notice = { text: `Updated links in ${changed} ${changed === 1 ? 'note' : 'notes'}`, tone: 'muted' }
+            }
+          }
           // An action before the first look picks what's open itself.
           delete state.fresh
           // Most actions leave the notice and the Undo line from before behind.
@@ -1289,27 +1309,27 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               delete state.renaming
               return
             case 'renamed': {
-              const note = noteOf(state.open)
               const fields = (action.value ?? {}) as Record<string, unknown>
-              const name = oneLine(fields.name)
               try {
-                // The note's own links to itself follow the new name too.
-                const reach = reachOf(host, chat, note)
-                const body = relink(bodyOf(note), (target) => resolveLink(reach, target)?.key === note.key, name)
-                const saved = saveNote(host, as, { ...fields, body, scope: note.scope }, note, 'refuse', true)
-                state.open = saved.key
+                renameNote(noteOf(state.open), fields)
                 delete state.renaming
-                delete state.auto
-                if (saved.name !== note.name) {
-                  const changed = relinkEverywhere(host, note, saved.name, saved.key)
-                  if (changed) state.notice = { text: `Updated links in ${changed} ${changed === 1 ? 'note' : 'notes'}`, tone: 'muted' }
-                }
-                // The editor gets the relinked text as a new note's would.
-                if (body !== bodyOf(saved)) state.doc = saved.key
               } catch (error) {
                 // Shown above the form, which keeps what the user typed (same key, same starting values).
                 state.renaming = { error: errorText(error) }
                 return
+              }
+              break
+            }
+            // A row renamed in place in the list: a new name, its description kept. A clash shows as a notice.
+            case RENAME_ROW: {
+              const { key, text } = (action.value ?? {}) as { key?: unknown; text?: unknown }
+              const note = noteOf(key)
+              const name = oneLine(text)
+              if (!name || name === note.name) return
+              try {
+                renameNote(note, { name, description: note.description })
+              } catch (error) {
+                state.notice = { text: errorText(error), tone: 'error' }
               }
               break
             }

@@ -21,6 +21,7 @@ import { ActionsView } from './actions-list.tsx'
 import { WordClamp } from './word-clamp.tsx'
 import { useReorder } from './reorder.ts'
 import { ContextMenu, MoreMenu } from './menu.tsx'
+import { NameField, renameKeys } from './name-field.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -814,15 +815,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                       act(item.action!)
                       if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
                     }}
-                    onKeyDown={
-                      renameable
-                        ? (e) => {
-                            if (e.key !== 'F2') return
-                            e.preventDefault()
-                            setRenaming(item.key)
-                          }
-                        : undefined
-                    }
+                    {...(renameable && renameKeys<HTMLButtonElement>(() => setRenaming(item.key)))}
                   >
                     {body}
                   </button>
@@ -902,45 +895,20 @@ function RowMenu({ rename, children }: { rename: () => void; children: ReactElem
 }
 
 /**
- * A list row's label as a text field, renaming it in place (ExtensionListItem.rename): focused with its text selected,
+ * A list row's label as the shared name field (name-field.tsx), renaming it in place (ExtensionListItem.rename),
  * the row's own words greyed in it while empty. Enter, or clicking away, saves what's typed ('' goes back to the row's
- * own words); Esc puts the row back unchanged. Its keys stay in it: they never move the row or jump to it.
+ * own words); Esc puts the row back unchanged.
  */
 function RenameField({ item, end }: { item: ExtensionListItem; end: (text?: string) => void }) {
-  // Closed once: Enter or Esc unmounts the field, and the blur that follows mustn't act again.
-  const done = useRef(false)
-  const finish = (text?: string) => {
-    if (done.current) return
-    done.current = true
-    end(text)
-  }
   return (
     <div className="flex w-full min-w-0 items-center gap-8 py-2 pr-6 pl-2" data-row-rename>
-      <input
-        type="text"
-        aria-label={`Rename ${item.label}`}
-        defaultValue={item.rename?.value ?? ''}
+      <NameField
+        label={`Rename ${item.label}`}
+        initial={item.rename?.value ?? ''}
         placeholder={item.rename?.placeholder}
-        spellCheck={false}
-        autoComplete="off"
-        maxLength={200}
-        className="field-in h-24 min-w-0 flex-1 rounded px-4 text-sm focus:border-accent"
-        ref={(el) => {
-          if (!el || el === document.activeElement) return
-          el.focus({ preventScroll: true })
-          el.select()
-        }}
-        onKeyDown={(e) => {
-          e.stopPropagation()
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-            e.preventDefault()
-            finish(e.currentTarget.value)
-          } else if (e.key === 'Escape') {
-            e.preventDefault()
-            finish()
-          }
-        }}
-        onBlur={(e) => finish(e.currentTarget.value)}
+        emptySaves
+        done={(text) => end(text)}
+        cancel={() => end()}
       />
       {item.detail && (
         <span className="shrink-0 whitespace-nowrap text-xs text-faint tabular-nums" data-detail>

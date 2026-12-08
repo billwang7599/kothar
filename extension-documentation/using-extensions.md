@@ -82,7 +82,8 @@ closes it.
 - **New note** makes an `Untitled` note in this space (**New note for all spaces**, in **⋯**, for every space).
   The button beside a note's name says where it shows (**All spaces**, **This space**, **Shared with 3 spaces**,
   **Not shared**) and opens a switch per space, plus **All spaces**, to share it; **Done** closes the list.
-  **Rename…** changes its name and its one-line description. **Delete** deletes it at once and offers **Undo**, naming
+  To rename a note, press F2 on it in the list or right-click it and choose **Rename**: its name turns into a field in
+  place (Enter saves, Esc cancels). **Rename…** in the note's **⋯** changes its name and its one-line description. **Delete** deletes it at once and offers **Undo**, naming
   any notes that still link to it, until you do something else or close the popup.
 - **Add to context** adds the open note to this space's files (its folders panel, from the folder button at the top of the chat), so the space's agents get it in full
   from their next message, as any context file. Remove it there as usual. Home has no context, so no such button.
@@ -122,7 +123,7 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   direction. Your choice is kept for every chat.
 - **One artifact:** **Preview** draws it, **Code** shows its source, **Changes** what its latest version changed.
   **Copy** and **Download** take it out. Its **⋯** has **Open in browser**, **Rename…** and **Delete** (every version,
-  after asking).
+  after asking). In the list, F2 or right-click → **Rename** renames an artifact in place.
 - **Versions:** an agent changing an artifact saves a new version and keeps the old ones. **‹ ›** step through them;
   hover the version for what changed and when. **Restore this version** saves an old one as the newest.
 - **Errors:** when a page's script fails, a card above it says so in one line, with the stack trace folded under

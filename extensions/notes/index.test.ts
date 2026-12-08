@@ -1194,3 +1194,28 @@ describe('how a note reads', () => {
     expect(latest()).toMatchObject({ label: 'Deploys', width: 'narrow', size: 'large' })
   })
 })
+
+it('renames a note in place from its row in the list, keeping its description; a clash shows why and writes nothing', async () => {
+  const { garage, create, tool, panel } = await start()
+  const app = create('App')
+  const dir = join(garage, 'extensions', 'notes')
+  expect((await tool(app, 'write_note', { name: 'Deploys', description: 'How we ship', body: 'Fridays' })).isError).toBe(false)
+  expect((await tool(app, 'write_note', { name: 'Style', description: 'Tone', body: 'Plain words' })).isError).toBe(false)
+  const listed = JSON.stringify(await panel(app, { name: 'search', value: '' }))
+  // The list lets its rows rename in place, each starting from the note's name.
+  expect(listed).toContain('"rename":"rename-row"')
+  expect(listed).toContain('"rename":{"value":"Deploys"}')
+
+  await panel(app, { name: 'rename-row', value: { key: 'global:deploys.md', text: 'Releases' } })
+  expect(existsSync(join(dir, 'deploys.md'))).toBe(false)
+  expect(readFileSync(join(dir, 'releases.md'), 'utf8')).toContain('name: Releases\ndescription: How we ship')
+
+  // Taken: a notice says why, and both notes stay as they were.
+  const refused = JSON.stringify(await panel(app, { name: 'rename-row', value: { key: 'global:releases.md', text: 'Style' } }))
+  expect(refused).toContain('A note named \\"Style\\" already exists')
+  expect(readFileSync(join(dir, 'releases.md'), 'utf8')).toContain('Fridays')
+  expect(readFileSync(join(dir, 'style.md'), 'utf8')).toContain('Plain words')
+  // An empty name keeps the note's name.
+  await panel(app, { name: 'rename-row', value: { key: 'global:releases.md', text: '  ' } })
+  expect(existsSync(join(dir, 'releases.md'))).toBe(true)
+})

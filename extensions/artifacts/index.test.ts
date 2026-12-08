@@ -299,6 +299,16 @@ it('steps through versions, shows the code and what changed, restores one, and r
   expect(nodeOf(await panel(app, { name: 'rename', value: { title: ' ' } }), 'heading')!.text).toBe('Final mock')
   expect(JSON.stringify(messages)).toContain('An artifact needs a title')
 
+  // Its row in the list renames in place too: the list says so, and a new title is saved; an empty one isn't.
+  await panel(app, { name: 'rename-row', value: { key: `${app}/mock`, text: ' Launch mock ' } })
+  expect(JSON.parse(readFileSync(join(dir, 'artifact.json'), 'utf8')).title).toBe('Launch mock')
+  await panel(app, { name: 'rename-row', value: { key: `${app}/mock`, text: '  ' } })
+  expect(JSON.parse(readFileSync(join(dir, 'artifact.json'), 'utf8')).title).toBe('Launch mock')
+  const rows = nodeOf(await panel(app, { name: 'list', value: true }), 'list')!
+  expect(rows).toMatchObject({ rename: 'rename-row' })
+  expect(rows.items[0]).toMatchObject({ label: 'Launch mock', rename: { value: 'Launch mock' } })
+  await panel(app, { name: 'list', value: false })
+
   view = await panel(app, { name: 'delete', value: `${app}/mock` })
   expect(existsSync(dir)).toBe(false)
   expect(nodeOf(view, 'list')!.empty).toContain('No artifacts in this space yet')
