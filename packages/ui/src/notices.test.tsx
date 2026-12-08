@@ -2,6 +2,7 @@
 // One notice everywhere (banners.tsx): the top-of-pane Banner and the boxed Callout share each tone's fill, edge and
 // dot, and the notices that used to paste their own classes now go through them, so amber has one strength.
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, test } from 'vitest'
@@ -58,7 +59,7 @@ test('flush drops the box for a row edged above and below; dot={false} drops the
 
 test('the notices built on it paste no notice classes of their own', () => {
   for (const file of ['upgrade-notice.tsx', 'git-mode-notice.tsx', 'restart.tsx', 'markdown-editor.tsx', 'diff-view.tsx']) {
-    const source = readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')
+    const source = readFileSync(join(import.meta.dirname, file), 'utf8')
     expect(source, file).not.toMatch(/before:rounded-full|bg-warning-bg|bg-amber\/|border-amber\//)
   }
 })
