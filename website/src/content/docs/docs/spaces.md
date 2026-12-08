@@ -136,8 +136,11 @@ messages are saved and sent when Kothar starts again.
 
 - When you send a message, it moves near the top and stays put while the reply arrives under it. Once the reply
   passes the bottom, a button jumps to the latest. Scroll yourself and the chat stops holding your message.
-- Select text in the chat and press **⌘'** (**Ctrl+'** on Windows and Linux), or click **Quote**, to quote it in the
-  message box.
+- Select text in the chat and press **⌘'** (**Ctrl+'** on Windows and Linux), or click **Quote**, to quote it. The
+  quote shows as a card above the message box, which stays empty for your reply. Quote several passages and each gets
+  its own card; the same passage isn't added twice. Click a card to jump to the message it came from, and remove it
+  with its **×**, **Delete** on a focused card, or **Backspace** in an empty message box. Quotes are kept with your
+  draft. The agent gets them as Markdown quotes before your text, and your sent message shows them as the same cards.
 - **⌘⇧L** (**Ctrl+Shift+L**) moves the focus to the newest message, so Tab goes on from there.
 - From a message, **↑** and **↓** move to the one before or after it, and **Home** and **End** go to the first and the
   last. The message box and other text fields keep their arrow keys.

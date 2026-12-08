@@ -26,6 +26,7 @@ import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
 import { foldKey } from './folds.ts'
 import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
+import { QuoteCards, showQuoted, splitQuotes } from './quote.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
 import { errorWords } from './error-words.ts'
 import { SignInAgain } from '../sign-in-again.tsx'
@@ -344,6 +345,8 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
     return entry === undefined ? [] : [editItem(now, () => setEditing(true)), ...(isLastMessage(chat, entry) ? [undoItem(now, entry, send)] : [])]
   }
   const editable = editing && entry !== undefined && chat.status === 'idle'
+  // Quotes it starts with show as cards above its text, as they did in the message box.
+  const { quotes, rest } = splitQuotes(item.text)
   const save = (text: string) => {
     send({ type: 'chat.editMessage', chatId: chat.id, entry: entry!, text })
     setEditing(false)
@@ -375,7 +378,14 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
               <CopyButton label="Copy message" text={item.text} className="mt-6" />
               {marks}
               <div className="min-w-0 rounded-[12px_12px_4px_12px] bg-raised px-12 py-8 text-body shadow-raised leading-[1.5] whitespace-pre-wrap [word-break:break-word]">
-                <UserText text={item.text} />
+                {quotes.length > 0 && (
+                  <QuoteCards
+                    quotes={quotes}
+                    className={`-mx-4 whitespace-normal ${rest.trim() ? 'mb-6' : ''}`}
+                    open={(index, from) => showQuoted(chat.id, quotes[index]!, from, { before: entry })}
+                  />
+                )}
+                {rest.trim() && <UserText text={rest} />}
               </div>
             </div>
           )
