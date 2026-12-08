@@ -173,6 +173,7 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   openInEditor: 'run',
   addContextFile: 'sendMessages',
   addInstruction: 'sendMessages',
+  globalInstructions: 'memory',
   wait: 'panels',
   showPanel: 'panels',
   closePanel: 'panels',

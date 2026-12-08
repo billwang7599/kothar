@@ -52,7 +52,7 @@ extension and before you turn it on, and holds the extension to it:
 | `sendMessages` | Sends messages and starts chats as you | `host.send`, `host.report`, `host.createChat`, `host.retry`, `host.continue`, `host.interrupt`, `host.addContextFile`, `host.addInstruction`; the `modelRoles` field |
 | `accounts` | Sees and switches your engine accounts | `host.accounts`, `host.useAccount` |
 | `models` | Makes model calls on your accounts | `host.complete` |
-| `memory` | Decides what agents remember of each chat | `memory`, `host.chatStorage`, `host.everyChatStorage` |
+| `memory` | Decides what agents remember of each chat | `memory`, `host.chatStorage`, `host.everyChatStorage`, `host.globalInstructions` |
 | `readChats` | Reads your chats | `host.chats`, `host.chat`, `host.read`, `host.space`, `host.messages`, `host.message`, `host.reaches`, `host.reachable`, `onTurnSent`, `onActivity` |
 | `transforms` | Rewrites your messages or agents' replies | `transformMessage`, `transformOutput` |
 | `instructions` | Adds to every agent's instructions | `instructions`, `prompts` |

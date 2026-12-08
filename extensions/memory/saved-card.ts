@@ -1,5 +1,6 @@
 // What the agent saved to Learned in a turn (learn, learn with replaces, forget_learned), as one card under its reply:
-// "Remembered: …", "Updated memory: …" (the old wording on hover), "Forgot: …". The card is a note view (host.note with
+// "Remembered: …", "Updated memory: …" (the old wording on hover), "Forgot: …", "Already in your instructions: …" (a rule
+// the user's global instructions already say, so Learned didn't keep it). The card is a note view (host.note with
 // view) in the chat's log; its key (at most 200 characters) names its saves in the chat's saved-cards.jsonl, so it draws
 // again after a reload. Each row says whether it still stands, read from Learned as it is now: Undo shows only while
 // it does.
@@ -8,10 +9,15 @@ import { normalized, type LearnedLine } from './learned.ts'
 
 export const SAVED_VIEW = 'remembered'
 
-// add: text was noted. replace: text took old's place. forget: old was forgotten.
-export type Save = { kind: 'add'; line: LearnedLine } | { kind: 'replace'; line: LearnedLine; old: LearnedLine } | { kind: 'forget'; old: LearnedLine }
+// add: text was noted. replace: text took old's place. forget: old was forgotten. covered: text wasn't kept, as the user's
+// instructions already say it.
+export type Save =
+  | { kind: 'add'; line: LearnedLine }
+  | { kind: 'replace'; line: LearnedLine; old: LearnedLine }
+  | { kind: 'forget'; old: LearnedLine }
+  | { kind: 'covered'; line: LearnedLine }
 
-const VERB = { add: 'Remembered', replace: 'Updated memory', forget: 'Forgot' } as const
+const VERB = { add: 'Remembered', replace: 'Updated memory', forget: 'Forgot', covered: 'Already in your instructions' } as const
 
 // One card per line: { key, saves }.
 export const SAVED_FILE = 'saved-cards.jsonl'
@@ -29,6 +35,7 @@ const parseSaves = (parsed: unknown): Save[] => {
     if (save?.kind === 'add' && isLine(save.line)) return [{ kind: 'add', line: save.line }]
     if (save?.kind === 'replace' && isLine(save.line) && isLine(save.old)) return [{ kind: 'replace', line: save.line, old: save.old }]
     if (save?.kind === 'forget' && isLine(save.old)) return [{ kind: 'forget', old: save.old }]
+    if (save?.kind === 'covered' && isLine(save.line)) return [{ kind: 'covered', line: save.line }]
     return []
   })
 }
@@ -63,6 +70,7 @@ const indexIn = (lines: LearnedLine[], text: string) => lines.findIndex((line) =
 // Whether the save still stands in Learned now, so Undo can take it back.
 export function stands(save: Save, lines: LearnedLine[]): boolean {
   if (save.kind === 'forget') return indexIn(lines, save.old.text) < 0
+  if (save.kind === 'covered') return indexIn(lines, save.line.text) < 0
   if (save.kind === 'replace') return indexIn(lines, save.line.text) >= 0 && indexIn(lines, save.old.text) < 0
   return indexIn(lines, save.line.text) >= 0
 }
@@ -72,6 +80,7 @@ export function stands(save: Save, lines: LearnedLine[]): boolean {
 export function undo(save: Save, lines: LearnedLine[]): { lines: LearnedLine[]; undone?: string } | undefined {
   if (!stands(save, lines)) return undefined
   if (save.kind === 'forget') return { lines: [...lines, save.old] }
+  if (save.kind === 'covered') return { lines: [...lines, save.line] }
   const at = indexIn(lines, save.line.text)
   if (save.kind === 'replace') return { lines: lines.map((line, i) => (i === at ? save.old : line)), undone: save.line.text }
   return { lines: lines.filter((_, i) => i !== at), undone: save.line.text }
@@ -87,9 +96,10 @@ const UNDO_HINT = {
   add: 'Forget it again',
   replace: 'Put the old wording back',
   forget: 'Remember it again',
+  covered: 'Keep it in Learned anyway',
 } as const
 // What a row says once the save no longer stands (Undo, or a later change).
-const SINCE = { add: 'No longer kept', replace: 'Changed since', forget: 'Kept again' } as const
+const SINCE = { add: 'No longer kept', replace: 'Changed since', forget: 'Kept again', covered: 'Kept anyway' } as const
 
 export function savedCard(saves: Save[], lines: LearnedLine[]): ExtensionView {
   const items = saves.map((save, i): ExtensionListItem => {
@@ -101,10 +111,62 @@ export function savedCard(saves: Save[], lines: LearnedLine[]): ExtensionView {
       label: `${VERB[save.kind]}: ${text}`,
       wrap: true,
       ...(!live && { detail: SINCE[save.kind] }),
-      action: { name: 'open', value: i },
-      hint: `${was}Click to open it in Memory.`,
+      // A rule Learned didn't keep has nothing to open there.
+      ...(save.kind === 'covered' && live ? {} : { action: { name: 'open', value: i }, hint: `${was}Click to open it in Memory.` }),
       ...(live && { button: { label: 'Undo', action: { name: 'undo', value: i }, hint: UNDO_HINT[save.kind] } }),
     }
   })
   return { type: 'list', label: 'Saved to memory', items }
+}
+
+/**
+ * A turn's saves once the learn check found a rule repeats or changes earlier ones: its "Remembered" becomes "Updated
+ * memory" over the first of them (Undo puts that back), and each other one becomes a "Forgot" (Undo keeps it again).
+ * Undefined when no save of that rule is an add.
+ */
+export function mergedSaves(saves: Save[], line: LearnedLine, old: LearnedLine[]): Save[] | undefined {
+  const at = saves.findIndex((save) => save.kind === 'add' && normalized(save.line.text) === normalized(line.text))
+  if (at < 0 || !old.length) return undefined
+  const [first, ...rest] = old
+  return [...saves.slice(0, at), { kind: 'replace', line, old: first! }, ...rest.map((o): Save => ({ kind: 'forget', old: o })), ...saves.slice(at + 1)]
+}
+
+/**
+ * A turn's saves once the learn check found the user's instructions already say a rule, so Learned took it out again:
+ * its "Remembered" becomes "Already in your instructions" (Undo keeps it anyway). Its "Updated memory" becomes that
+ * too, plus a "Forgot" of the wording it replaced. Undefined when no save of that rule is an add or a replace.
+ */
+export function coveredSaves(saves: Save[], line: LearnedLine): Save[] | undefined {
+  const at = saves.findIndex((save) => (save.kind === 'add' || save.kind === 'replace') && normalized(save.line.text) === normalized(line.text))
+  if (at < 0) return undefined
+  const save = saves[at]!
+  const now: Save[] = [{ kind: 'covered', line }, ...(save.kind === 'replace' ? [{ kind: 'forget' as const, old: save.old }] : [])]
+  return [...saves.slice(0, at), ...now, ...saves.slice(at + 1)]
+}
+
+/** The same for a card already under a reply: the newest card with that add is rewritten in place. Whether one was. */
+export function reviseSaves(storage: ExtensionStorage, line: LearnedLine, old: LearnedLine[]): boolean {
+  return reviseCard(storage, (saves) => mergedSaves(saves, line, old))
+}
+
+/** coveredSaves for a card already under a reply, rewritten in place. Whether one was. */
+export const reviseCovered = (storage: ExtensionStorage, line: LearnedLine): boolean => reviseCard(storage, (saves) => coveredSaves(saves, line))
+
+// The newest card that revise changes is rewritten in place.
+function reviseCard(storage: ExtensionStorage, revise: (saves: Save[]) => Save[] | undefined): boolean {
+  const raw = (storage.read(SAVED_FILE) ?? '').split('\n')
+  for (let i = raw.length - 1; i >= 0; i--) {
+    let card: { key?: unknown; saves?: unknown }
+    try {
+      card = JSON.parse(raw[i]!) as typeof card
+    } catch {
+      continue
+    }
+    const next = typeof card.key === 'string' ? revise(parseSaves(card.saves)) : undefined
+    if (!next) continue
+    raw[i] = JSON.stringify({ key: card.key, saves: next })
+    storage.write(SAVED_FILE, raw.join('\n'))
+    return true
+  }
+  return false
 }

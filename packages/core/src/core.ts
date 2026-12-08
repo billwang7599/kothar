@@ -945,6 +945,7 @@ function assembleCore(options: {
     askUser: (chat, questions) => askQuestions(chat, questions),
     addContextFile: (chat, path) => addContext(chat, 'files', path),
     addInstruction: (text) => addInstruction(text),
+    globalInstructions: () => globalInstructions().text,
     accounts,
     skipEngine,
     run: () => runFor(),

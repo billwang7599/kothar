@@ -9,6 +9,7 @@ import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension, PARENT_ZOOM_INSTRUCTIONS } from './index.ts'
 import { ROLLING_FILE, ROLLING_INSTRUCTIONS } from './rolling.ts'
+import { SEARCH_INSTRUCTIONS } from './search.ts'
 import {
   COMPACT_MIN_CHARS,
   COMPLETE_TIMEOUT_MS,
@@ -78,7 +79,7 @@ async function start(
   const garage = options.garage ?? tempGarage()
   if (options.mode) writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { memory: { mode: options.mode } } }))
   const memory = options.memory ?? createMemoryExtension({ debounceMs: 0 })
-  const sessions: { options: SessionOptions; prompt?: string; end(reply?: string): void }[] = []
+  const sessions: { options: SessionOptions; prompt?: string; end(reply?: string): void; tool(command: string, output: string): void }[] = []
   const completions: CompleteOptions[] = []
   const held: Adapter = {
     id: 'held',
@@ -97,6 +98,12 @@ async function start(
         end(reply) {
           if (reply !== undefined) emit({ type: 'text.completed', text: reply })
           emit({ type: 'turn.completed' })
+        },
+        // One shell call and its output, as an engine streams them.
+        tool(command, output) {
+          const toolId = `t${Math.random()}`
+          emit({ type: 'tool.started', toolId, name: 'Bash', kind: 'shell', summary: command, input: { command } })
+          emit({ type: 'tool.completed', toolId, output, isError: false })
         },
       }
       sessions.push(session)
@@ -244,6 +251,57 @@ describe('Summary tree mode, saved by the user', () => {
       text: "Only a subagent can read its parent chat's memory",
     })
     first.end('Checked')
+  })
+
+  it("gives a subagent its parent's view without tool calls, and the tools flag reaches them in the parent", async () => {
+    const t = await start({ mode: 'tree' })
+    const chatId = t.space()
+    const lead = t.send(chatId, 'Build the DMG')
+    lead.tool('npm run package', 'Operation not permitted')
+    lead.end('The DMG failed: operation not permitted')
+    await until(() => t.sessions.length === 1)
+    const next = t.send(chatId, 'Ask a subagent to look')
+    await t.tool(next.options.kotharMcp!.token, 'spawn_subagent', { task: 'Look at the DMG error' })
+    const sub = t.sessions.at(-1)!
+    // The parent's view: its conversation, none of its tool calls (ids 1 and 2).
+    expect(sub.options.instructions).toContain('<message id="0" kind="user">\nBuild the DMG\n</message>')
+    expect(sub.options.instructions).toContain('<message id="3" kind="talk">')
+    expect(sub.options.instructions).not.toContain('npm run package')
+    const token = sub.options.kotharMcp!.token
+    const plain = (await t.tool(token, 'zoom', { id: 3, parent: true })).text
+    expect(plain).not.toContain('npm run package')
+    const withTools = (await t.tool(token, 'zoom', { id: 3, parent: true, tools: true })).text
+    expect(withTools).toContain('1|tool: Bash')
+    expect(withTools).toContain('2|echo: Operation not permitted')
+    const found = (await t.tool(token, 'search', { query: 'npm', parent: true })).text
+    expect(found).toContain('|tool call 1 under reply 3')
+    expect(found).toContain('zoom(3, 1, tools=true)')
+    sub.end('Done')
+    next.end('ok')
+  })
+
+  it('offers search over the chat, and over the parent only as it was at launch', async () => {
+    const t = await start({ mode: 'tree' })
+    const chatId = t.space()
+    const lead = t.send(chatId, 'The DMG fails with Operation not permitted')
+    const leadToken = lead.options.kotharMcp!.token
+    expect(lead.options.instructions.split('\n\n')).toContain(SEARCH_INSTRUCTIONS)
+    expect(await t.names(leadToken)).toContain('search')
+    expect((await t.tool(leadToken, 'search', { query: 'dmg "operation not"' })).text).toMatch(/\n0\|user, .*: The DMG fails/)
+    await t.tool(leadToken, 'spawn_subagent', { task: 'Check the DMG' })
+    const sub = t.sessions.at(-1)!
+    expect(await t.tool(leadToken, 'search', { query: 'DMG', parent: true })).toEqual({
+      isError: true,
+      text: "Only a subagent can read its parent chat's memory",
+    })
+    lead.end('Started a subagent')
+    t.send(chatId, 'The DMG works now').end('Good')
+    const token = sub.options.kotharMcp!.token
+    const parent = (await t.tool(token, 'search', { query: 'DMG', parent: true })).text
+    expect(parent).toContain('1 match for "DMG" in messages 0–0')
+    expect(parent).not.toContain('works now')
+    expect((await t.tool(token, 'search', { query: 'DMG' })).text).toMatch(/\n0\|user, .*Check the DMG/)
+    sub.end('Checked')
   })
 })
 

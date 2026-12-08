@@ -4,6 +4,12 @@ import { type JobOutcome, openJobQueue, type Timers } from './queue.ts'
 // The zoomable summary tree: every message, and every aligned block of 2^k messages, gets a one-line summary in the
 // chat's summaries.jsonl. A session's view shows the latest messages in full and older ones as id+n|text lines that
 // cover more the older they are; zoom opens any line back to the original messages.
+//
+// The tree holds the conversation only (isConversation): the user's words, replies, reports and notes. Tool calls and
+// their output (tool, echo) keep their ids, so nothing that names a message moves, but they're empty spots in the tree:
+// never summarized, never a line, never sent in full. A block of nothing but tool calls has no line; a block with one
+// such half takes the other half's line. Summaries written before this (which may mention tool calls) still match
+// their blocks, so nothing is written again. zoom(id, 1, tools) gives a reply's tool calls when asked (toolsOf).
 
 export const LINE_MAX_CHARS = 280
 export const LINE_CHARS_PER_LEVEL = 40
@@ -23,20 +29,24 @@ export const COMPACT_DEBOUNCE_MS = 2_000
 export const RETRY_BASE_MS = 10_000
 export const RETRY_MAX_MS = 600_000
 export const COMPLETE_TIMEOUT_MS = 180_000
+// One tool call or output in zoom(id, 1, tools): cut past this, with how to read the rest.
+export const TOOL_ENTRY_MAX_CHARS = 2_000
 
 export const MEMORY_INSTRUCTIONS =
   'Each message you get starts with your memory of this chat: the whole conversation, oldest first. Older ' +
-  'messages appear as one-line summaries, id+n|text, each covering the n messages from id on. Recent lines ' +
+  'messages appear as one-line summaries, id+n|text, each covering messages id to id+n-1. Recent lines ' +
   'cover one message each; the older the messages, the more a line covers. The latest messages follow in full. ' +
   'Items are tagged by kind: user (the user\'s words), work (a report from a subagent or a message from another ' +
-  'chat), talk (your replies), tool (your tool calls), echo (their output) and note (a turn that ended early). ' +
-  "The memory's latest word on a thing is the truth. Summaries keep little of tool output, so say in your reply " +
-  'what you learned that will matter later.'
+  'chat), talk (your replies) and note (a turn that ended early). Your tool calls and their output are left out ' +
+  "(the gaps in the ids), so say in your reply what you learned that will matter later. The memory's latest word " +
+  'on a thing is the truth.'
 
 export const ZOOM_INSTRUCTIONS =
   'zoom(id, n) opens line id+n into the two lines of n/2 under it, and zoom(id, 1) gives message id whole, in ' +
   `pages of ${ZOOM_PAGE_CHARS.toLocaleString('en-US')} characters past that (offset and limit pick a part). You ` +
-  'can zoom out too: zoom(id, n) opens any block with n a power of 2 and id a multiple of n. date(id) gives the ' +
+  'can zoom out too: zoom(id, n) opens any block with n a power of 2 and id a multiple of n. zoom(id, 1, tools: ' +
+  "true) also gives the tool calls and output of reply id's turn, for when you need an exact command, path or " +
+  'output. date(id) gives the ' +
   'date and time of message id. Before you act, guess or ask about something, find its latest mention and zoom ' +
   'until you have it whole. Only when the user asks you to forget or remove something, forget(ids) removes those ' +
   'messages for good, after the user confirms.'
@@ -46,9 +56,10 @@ either one message to summarize, or two adjacent summaries (key|text lines, olde
 one summary per item, as a single line of plain text.
 
 Message kinds: user (the user's words), work (a report from a subagent or a message from another chat), talk (the \
-agent's reply), tool (a tool call), echo (a tool's output), note (a turn that ended early).
+agent's reply), note (a turn that ended early). Older summaries may also mention tool (a tool call) and echo (its \
+output).
 
-- Tag what you keep by kind, in order: "user: … talk: … tool: … echo: …".
+- Tag what you keep by kind, in order: "user: … work: … talk: …".
 - Keep the specifics: the user's requests and decisions in their own words, names, ids, hashes, numbers, paths, \
 URLs, commands, errors, and what is still open or undecided.
 - max_chars is a hard limit. A merge must fit in about the length of one half, so compress both: keep decisions, \
@@ -103,6 +114,8 @@ export function openSummaries(file: SummaryFile) {
   }
   return {
     get: (id: number, n: number) => records.get(keyOf(id, n)),
+    // Every summary kept, in no set order (search reads them all).
+    all: () => records.values(),
     add(summaries: Summary[]) {
       if (!summaries.length) return
       file.append(summaries.map((summary) => JSON.stringify(summary) + '\n').join(''))
@@ -131,6 +144,59 @@ export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 export const clip = (text: string, maxChars: number) =>
   text.length > maxChars ? `${text.slice(0, Math.max(0, maxChars - 1))}…` : text
 const lowBit = (b: number) => b & -b
+
+// Whether a message is part of the conversation the tree summarizes: anything but a tool call (tool) or its output (echo).
+export const isConversation = (kind: string) => kind !== 'tool' && kind !== 'echo'
+// A reply that closes a run of tool calls: the agent's words (talk) or a turn that ended early (note).
+const isReply = (kind: string) => kind === 'talk' || kind === 'note'
+
+// Per messages array, how many conversation messages come before each id (index id), worked out once per length.
+const prefixes = new WeakMap<readonly MemoryMessage[], Int32Array>()
+function prefixOf(messages: readonly MemoryMessage[]) {
+  let prefix = prefixes.get(messages)
+  if (prefix?.length !== messages.length + 1) {
+    prefix = new Int32Array(messages.length + 1)
+    for (let id = 0; id < messages.length; id++) prefix[id + 1] = prefix[id]! + (isConversation(messages[id]!.kind) ? 1 : 0)
+    prefixes.set(messages, prefix)
+  }
+  return prefix
+}
+/** How many conversation messages ids from to `to` - 1 hold (clamped to the chat). */
+export function conversationIn(messages: readonly MemoryMessage[], from: number, to: number) {
+  const prefix = prefixOf(messages)
+  const clamp = (x: number) => Math.max(0, Math.min(messages.length, x))
+  return prefix[clamp(to)]! - prefix[clamp(from)]!
+}
+
+/** The reply a tool call or output belongs to: the next reply (talk or note) after it, else (its turn has none yet)
+ * the conversation message before it. A conversation message is its own. */
+export function ownerOf(messages: readonly MemoryMessage[], id: number): number {
+  if (isConversation(messages[id]!.kind)) return id
+  for (let next = id + 1; next < messages.length; next++) {
+    const kind = messages[next]!.kind
+    if (isReply(kind)) return next
+  }
+  for (let before = id - 1; before >= 0; before--) if (isConversation(messages[before]!.kind)) return before
+  return id
+}
+
+/** The tool calls and output that belong to message id (ownerOf), oldest first. For a reply, those since the reply
+ * before it (messages the user sent in between are skipped: the same turn); for any other message, only those after
+ * it when no reply follows. */
+export function toolsOf(messages: readonly MemoryMessage[], id: number): MemoryMessage[] {
+  const tools: MemoryMessage[] = []
+  if (isReply(messages[id]!.kind)) {
+    for (let before = id - 1; before >= 0 && !isReply(messages[before]!.kind); before--) {
+      if (!isConversation(messages[before]!.kind)) tools.push(messages[before]!)
+    }
+    return tools.reverse()
+  }
+  for (let next = id + 1; next < messages.length; next++) {
+    if (!isConversation(messages[next]!.kind)) tools.push(messages[next]!)
+    else if (isReply(messages[next]!.kind)) return []
+  }
+  return tools.filter((tool) => ownerOf(messages, tool.id) === id)
+}
 const floorPow2 = (x: number) => 2 ** (31 - Math.clz32(x))
 export const escapeTag = (text: string, tag: string) => text.replace(new RegExp(`</(${tag})`, 'gi'), '<\\/$1')
 
@@ -138,6 +204,8 @@ export function lineReader(messages: MemoryMessage[], summaries: Summaries): Lin
   const memo = new Map<string, string | undefined>()
   const lineOf: LineOf = (id, n) => {
     if (id + n > messages.length) return undefined
+    // Nothing but tool calls: no line, '' (an empty spot, never undefined, so nothing waits on it).
+    if (conversationIn(messages, id, id + n) === 0) return ''
     const key = keyOf(id, n)
     if (memo.has(key)) return memo.get(key)
     // A summary names its last message's time, so one left over from other numbering is ignored and redone.
@@ -151,7 +219,10 @@ export function lineReader(messages: MemoryMessage[], summaries: Summaries): Lin
     if (line === undefined && n > 1) {
       const left = lineOf(id, n / 2)
       const right = lineOf(id + n / 2, n / 2)
-      if (left !== undefined && right !== undefined && left.length + 1 + right.length <= lineMaxChars(n)) {
+      // A half of only tool calls: the block is the other half, with its line.
+      if (left === '') line = right
+      else if (right === '') line = left
+      else if (left !== undefined && right !== undefined && left.length + 1 + right.length <= lineMaxChars(n)) {
         line = `${left} ${right}`
       }
     }
@@ -166,10 +237,14 @@ export type ViewLine = { id: number; n: number; text: string; pending: boolean }
 
 function blockItems(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block): ViewLine[] {
   const line = lineOf(id, n)
+  if (line === '') return []
   if (line !== undefined) return [{ id, n, text: line, pending: false }]
   const half = n / 2
   const left = n > 1 ? lineOf(id, half) : undefined
   const right = n > 1 ? lineOf(id + half, half) : undefined
+  // One half is tool calls only: the block is the other half, as that half would be shown.
+  if (left === '') return blockItems(messages, lineOf, { id: id + half, n: half })
+  if (right === '') return blockItems(messages, lineOf, { id, n: half })
   if (left !== undefined && right !== undefined) {
     return [
       { id, n: half, text: left, pending: false },
@@ -188,21 +263,29 @@ function blockLines(messages: MemoryMessage[], lineOf: LineOf, block: Block, zoo
 
 export function fallbackLine(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block): string {
   if (n === 1) return clip(oneLine(`${messages[id]!.kind}: ${messages[id]!.text}`), lineMaxChars(1))
+  const halves = [id, id + n / 2].filter((start) => lineOf(start, n / 2) !== '')
+  if (halves.length < 2) {
+    const start = halves[0]
+    return start === undefined ? '' : (lineOf(start, n / 2) ?? fallbackLine(messages, lineOf, { id: start, n: n / 2 }))
+  }
   const halfChars = Math.floor((lineMaxChars(n) - 1) / 2)
   const half = (start: number) =>
     clip(lineOf(start, n / 2) ?? fallbackLine(messages, lineOf, { id: start, n: n / 2 }), halfChars)
   return `${half(id)} ${half(id + n / 2)}`
 }
 
-function coverOf(ranges: [number, number][], perLevel: number): Block[] {
+// has: whether a block holds any conversation; one that doesn't is left out and not counted toward its level's lines.
+function coverOf(ranges: [number, number][], perLevel: number, has: (block: Block) => boolean): Block[] {
   const blocks: Block[] = []
   let level = 0
   let count = 0
   for (const [start, end] of ranges) {
     for (let b = end; b > start; ) {
       const n = Math.min(2 ** level, lowBit(b), floorPow2(b - start))
-      blocks.push({ id: b - n, n })
+      const block = { id: b - n, n }
       b -= n
+      if (!has(block)) continue
+      blocks.push(block)
       if (n === 2 ** level) count++
       if (count >= perLevel && b % 2 ** (level + 1) === 0) {
         level++
@@ -236,7 +319,8 @@ export function viewItems(messages: MemoryMessage[], summaries: Summaries, { zoo
   }
   let budget = TAIL_MAX_CHARS - [...full.values()].reduce((sum, text) => sum + text.length, 0)
   for (let id = messages.length - 1; id >= 0; id--) {
-    if (full.has(id)) continue
+    // Tool calls are never sent, not even the latest turn's: zoom(id, 1, tools) has them.
+    if (full.has(id) || !isConversation(messages[id]!.kind)) continue
     const text = fullMessage(messages[id]!, zoomable)
     if (text.length > budget) break
     budget -= text.length
@@ -252,7 +336,7 @@ export function viewItems(messages: MemoryMessage[], summaries: Summaries, { zoo
   const lineOf = lineReader(messages, summaries)
   let lines: ViewLine[] = []
   for (const perLevel of LINES_PER_LEVEL) {
-    lines = coverOf(ranges, perLevel).reverse().flatMap((block) => blockItems(messages, lineOf, block))
+    lines = coverOf(ranges, perLevel, ({ id, n }) => conversationIn(messages, id, id + n) > 0).reverse().flatMap((block) => blockItems(messages, lineOf, block))
     if (lines.reduce((sum, line) => sum + lineText(line, zoomable).length + 1, 0) <= VIEW_MAX_CHARS) break
   }
 
@@ -285,18 +369,21 @@ export function zoom(
   n = 1,
   offset = 0,
   limit = ZOOM_PAGE_CHARS,
+  tools = false,
 ) {
   const message = checkId(messages, id)
   if (!Number.isInteger(n) || n < 1 || (n & (n - 1)) !== 0) throw new Error(`zoom(${id}, ${n}): n must be a power of 2`)
   if (id % n !== 0) throw new Error(`zoom(${id}, ${n}): id must be a multiple of n`)
+  if (tools && n !== 1) throw new Error(`zoom(${id}, ${n}): tools opens one reply's tool calls; use n=1`)
   if (n === 1) {
-    const { kind, at, text } = message
+    const { kind, at } = message
+    const text = tools ? message.text + toolsText(messages, id) : message.text
     if (!Number.isInteger(offset) || offset < 0 || (offset > 0 && offset >= text.length)) {
       throw new Error(`zoom(${id}, 1): offset must be from 0 to ${Math.max(0, text.length - 1)}`)
     }
     const end = Math.min(text.length, offset + Math.min(Math.max(1, Math.floor(limit)), ZOOM_PAGE_CHARS))
     const paged = offset > 0 || end < text.length ? `, chars ${offset}–${end} of ${text.length}` : ''
-    const more = end < text.length ? `\n\n(more: zoom(${id}, 1, offset=${end}))` : ''
+    const more = end < text.length ? `\n\n(more: zoom(${id}, 1, offset=${end}${tools ? ', tools=true' : ''}))` : ''
     return `${id}|${kind}, ${at}${paged}\n\n${text.slice(offset, end)}${more}`
   }
   const lineOf = lineReader(messages, summaries)
@@ -308,7 +395,34 @@ export function zoom(
       blocks.push({ id: b, n: Math.min(b === 0 ? Infinity : lowBit(b), floorPow2(end - b)) })
     }
   }
-  return blocks.flatMap((block) => blockLines(messages, lineOf, block, true)).join('\n')
+  const lines = blocks.flatMap((block) => blockLines(messages, lineOf, block, true))
+  return lines.length ? lines.join('\n') : `${id}+${n}|(only tool calls: zoom a reply with tools=true for them)`
+}
+
+// What zoom(id, 1, tools) adds after the message: its turn's tool calls and output, each cut at TOOL_ENTRY_MAX_CHARS.
+function toolsText(messages: MemoryMessage[], id: number) {
+  const tools = toolsOf(messages, id)
+  if (!tools.length) {
+    const owner = isConversation(messages[id]!.kind) ? undefined : ownerOf(messages, id)
+    const next = !isReply(messages[id]!.kind) && messages.slice(id + 1).find((m) => isReply(m.kind))
+    const where =
+      owner !== undefined && owner !== id
+        ? ` This is one; its turn's are under reply ${owner}: zoom(${owner}, 1, tools=true).`
+        : next
+          ? ` Its turn's are under reply ${next.id}: zoom(${next.id}, 1, tools=true).`
+          : ''
+    return `\n\n--- No tool calls of its own.${where} ---`
+  }
+  const calls = tools.filter((tool) => tool.kind === 'tool').length
+  const entries = tools.map(({ id: toolId, kind, text }) => {
+    const body =
+      text.length > TOOL_ENTRY_MAX_CHARS
+        ? `${text.slice(0, TOOL_ENTRY_MAX_CHARS)}… cut at ${TOOL_ENTRY_MAX_CHARS} of ${text.length} chars; zoom(${toolId}) for all`
+        : text
+    return `${toolId}|${kind}: ${body}`
+  })
+  const head = `--- Its turn's tool calls: ${calls} call${calls === 1 ? '' : 's'}, ids ${tools[0]!.id}–${tools.at(-1)!.id} ---`
+  return `\n\n${head}\n${entries.join('\n')}`
 }
 
 export const dateOf = (messages: MemoryMessage[], id: number) => checkId(messages, id).at
@@ -341,7 +455,10 @@ function itemInput(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block) 
       ? `${text.slice(0, headChars)}\n… [${text.length - LEAF_INPUT_MAX_CHARS} chars cut] …\n` +
         text.slice(text.length - (LEAF_INPUT_MAX_CHARS - headChars))
       : text
-  const previous = messages[id - 1]
+  // The conversation message before it: tool calls between are no context for a summary of the conversation.
+  let before = id - 1
+  while (before >= 0 && !isConversation(messages[before]!.kind)) before--
+  const previous = messages[before]
   const context = previous
     ? `(previous: ${previous.kind}: ${oneLine(previous.text).slice(0, PREVIOUS_PREVIEW_CHARS)})\n`
     : ''
@@ -404,7 +521,8 @@ export function openCompactor(options: {
     timers: options.timers,
     find(chatId) {
       const chat = options.chat(chatId)
-      const chars = chat?.messages.reduce((sum, m) => sum + m.text.length, 0) ?? 0
+      // Only the conversation is ever summarized or sent, so only it counts toward the size that starts summaries.
+      const chars = chat?.messages.reduce((sum, m) => sum + (isConversation(m.kind) ? m.text.length : 0), 0) ?? 0
       const pending = chat && chars > minChars ? pendingOf(chat.messages, chat.summaries) : []
       const failedAlone = (block: Block) => items.get(`${chatId}:${keyOf(block.id, block.n)}`)?.alone === true
       const sent = inFlight.get(chatId)
