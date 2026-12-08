@@ -41,13 +41,29 @@ The **Memory Tree** tab in the right sidebar shows what the next session will ge
   many older ones go as summaries or one line.
 - **In the full history**: the whole log and how each part reaches the next session.
 
+### What memory holds: the conversation
+
+With **Summary tree**, memory is the conversation: your messages, the agent's replies, subagents' reports and notes
+such as a turn that ended early. The agent's tool calls and their output (every command, file read and edit) are
+saved, but they're never summarized and never sent with a new message, not even the latest turn's. In a busy chat
+that's about three of every four entries, so the counts here are much smaller than the log, and summaries cost about
+a quarter of what they would.
+
+When the agent needs an exact command, path or output from an earlier turn, it zooms into that reply with
+`tools: true` (see [Zoom, date and search](#zoom-date-and-search)). Messages keep their numbers, so the tool calls show
+as gaps between them. Summaries written before this change still apply, so nothing is summarized again.
+
 ### Reading In the full history
 
-The block starts with the chat's mode (**Summary tree** or **Rolling summary**) and how many messages its log holds.
-Under that, a strip runs across the whole log, from `#0` on the left to the latest message on the right, coloured by
-how each part reaches the next session. Each part's width is its share of the messages, not of the text.
+The block starts with the chat's mode (**Summary tree** or **Rolling summary**) and how many messages of the
+conversation it holds (tool calls aren't counted).
+Under that, a strip runs across the whole log, from `#0` on the left to the latest message on the right: an estimate,
+with one band per way of sending, oldest first, each as wide as its share of the messages (not of the text). Recent
+messages are sharp, older ones fade into broader summaries. It's drawn from a few totals, so it costs the same for any
+length of chat; the larger window shows the detail.
 
-Then one row per kind of part, such as **Summaries: 12,240 messages**. With **Show token counts** on (Settings →
+Then one row per kind of part, a couple of words and a count, such as **Summarized · 12,240**. Point at a row, or move
+to it with the keyboard, for one sentence on what it means. With **Show token counts** on (Settings →
 Appearance; off by default), each row also gives its size, such as **12.6M chars, sent as ≈8.1k tokens**: those
 messages hold 12.6 million characters as written, and the next session gets about 8.1 thousand tokens of them. Tokens
 here are a rough count, characters divided by four, not an engine's tokenizer. While the setting is off, the tab and
@@ -55,8 +71,8 @@ the larger window show no token or character counts.
 
 | Row | What the session gets |
 |---|---|
-| **In full** | The latest messages word for word. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages back to about 40,000 characters. A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
-| **Summaries** | Lines the cheap model wrote. Older messages are grouped into blocks that double in size the further back they go (1, 2, 4, 8… messages), so a long chat stays a few hundred lines. If the lines would pass about 48,000 characters, the blocks grow faster. In **Rolling summary** mode, it's the one summary of everything older. |
+| **Word for word** | The latest messages, sent as written. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages back to about 40,000 characters. A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
+| **Summarized** | Lines the cheap model wrote. Older messages are grouped into blocks that double in size the further back they go (1, 2, 4, 8… messages), so a long chat stays a few hundred lines. If the lines would pass about 48,000 characters, the blocks grow faster. In **Rolling summary** mode, it's the one summary of everything older. |
 | **One line each** | Lines no model wrote: a short message in its own words (up to 280 characters), or two short neighbours joined. These need no summary. |
 | **Not summarized yet** | Blocks whose summary isn't written yet. Until it is, the session gets a clipped stand-in built from the start of what's inside, marked *not summarized yet: zoom it*, so the agent knows to open it if it matters. |
 | **Left out** | Rolling summary only: messages newer than the summary but too far back for the one-line list. The agent sees only that they exist and can zoom them by number. |
@@ -78,15 +94,21 @@ The calls use the model picked for summaries, on your own login.
 
 Each row of the tab opens the whole memory in a larger window, at that part:
 
-- **Summary tree:** a chart of the tree. Messages run left to right, oldest first. Each row is a level of the tree:
-  blocks of 512 messages at the top, then 256, and so on down. Every block shows the start of its summary. The bottom
-  row, **Next session**, is what the next session gets: its summary lines, then the latest messages in full. Colours
-  say how each block reaches it: **Sent as a summary**, **Not summarized yet** (a clipped stand-in goes instead),
-  **Sent in full**, **Kept for zoom** (not sent, but an agent can zoom into it), or **Summary not written**. Click a
-  block, or move with the arrow keys and press Enter, to read its whole summary, its size and the `zoom(id, n)` call an
-  agent would use. The blocks inside it light up. **Zoom into messages** lists its original messages, and **Chart this
-  block** redraws the chart from that block down. **Latest messages** charts the newest part of the chat, and
-  **Whole chat** goes back. In a narrow window the chart becomes a list, grouped by level.
+- **Summary tree:** an explorer of the chat's history. At the top, where you are (**Whole chat** at first), then a bar
+  of the stretch you're in, split into at most 16 groups that follow the summary tree's blocks (groups of 1,024
+  messages in a chat of 14,000, say). Each group is coloured by how most of it reaches the next session, with the same
+  names as the tab. Under the bar, each group's summary, in order.
+  - **Zoom in:** click a group on the bar or in the list, or move with the arrow keys and press Enter. Drag across
+    several groups on the bar to zoom into all of them at once. Inside a group, its own summary comes first, with the
+    `zoom(id, n)` call an agent would use, then its groups.
+  - **Messages:** once a stretch is 64 messages or fewer, it lists its messages instead, 20 at a time (**Show 20
+    more**). Pick one to read it whole; **Older** and **Newer** step to its neighbours.
+  - **Back out:** Esc, Backspace or ⌘↑ goes up one level, and the group you came from stays picked, so the keyboard
+    is where you left it. Click any level of the path at the top to jump back to it. At **Whole chat**, Esc closes the
+    window.
+
+  Only the groups on screen are read, so the window opens as fast on a chat of 15,000 messages as on one of 200. In a
+  narrow window the bar becomes a list.
 - **Rolling summary:** the summary and the messages it covers, then the messages after it, one line each, then the
   latest in full. Pick any of them to read it.
 
@@ -103,8 +125,9 @@ Rules get into Learned two ways:
 
 - **The agent notes a rule.** When you state a rule ("always…", "never…", "from now on…"), a preference or a correction,
   or core context every session needs (what the project is, your role, the stack), the agent calls its `learn` tool
-  straight away, with nothing to approve. When you change a rule, it replaces the old one, and `forget_learned` forgets
-  one you take back or one that's out of date. Ask it to "remember this" and it notes it too.
+  straight away, with nothing to approve, and files it under a topic. When you change a rule, it replaces the old one,
+  and `forget_learned` forgets one you take back or one that's out of date. Ask it to "remember this" and it notes it
+  too.
 - **Kothar notices rules (if you turn it on).** A little after each turn, the same cheap model that writes summaries
   reads your new messages, each only once, and updates the agent's rules. That's one small model call per turn on
   your own login, so it's off for new installs; turn it on under **Notice rules in new messages** (below). A newer message wins: "actually, do merge #621" replaces
@@ -118,22 +141,51 @@ Family plan, billed on the 3rd": memory keeps those, and the agent zooms to them
 Sessions get Learned right after the chat's own `AGENTS.md`, so your instructions come first and win if they disagree.
 A subagent gets the Learned of the chat that started it, then its own.
 
-The agent's rules stay short, about 2,500 characters. Past that, the cheap model folds similar rules together, and a
-fold that loses a rule gets it back. If the model can't fit them, you get one warning and nothing is lost: every rule
-is still used, new messages are still checked for rules, and it tries again only once the list is shorter (or after a
-restart).
+### Topics, repeats and Tidy
+
+Rules are grouped under a few short **topics**, such as *Talking to you*, *Design*, *PRs & git* or *Project*. The
+agent gets them grouped the same way, and the Memory tab shows each topic as its own small list. Rules from before
+topics existed sit under **General** until you run Tidy.
+
+Each rule the agent notes is checked once against the rules in its topic (and General), with one call to the cheap
+model on your own login. If it repeats a rule or changes one, it takes that rule's place, keeping both sources, so
+the same rule doesn't pile up three times. If the check fails, for example because you've hit your usage limit, the
+rule is simply kept as noted, with no warning.
+
+Learned is never cut to fit a size, and every session gets the whole list. Once the rules pass about 4,000 characters
+(source tags aren't counted), or some are still unsorted, the Memory tab shows a quiet line with **Tidy**. Tidy sorts
+unsorted rules into topics, then merges repeats one topic at a time, and shows you the result: how many rules become
+how many, each merged rule marked, and the list as it is now, folded underneath. **Keep** writes it (the old list is
+saved as `learned-items.before-tidy.md` first). **Discard** leaves everything as it was. Nothing changes until you
+pick one, and a waiting result is still there after a restart. A topic whose call fails stays as it was.
+
+### Nothing twice: your instructions come first
+
+Learned never keeps a rule your own instructions (**Settings → Agents → About you**) already say, since every session
+gets those anyway. Only those global instructions count, not a folder's `AGENTS.md`.
+
+- **When the agent notes a rule:** a rule your instructions say word for word isn't kept at all. Otherwise the check
+  above also reads your instructions, in the same call, and takes the rule out again if they already say it in other
+  words. The card under the reply says **Already in your instructions**, and its **Undo** keeps the rule anyway.
+- **When you Tidy:** each topic's call reads your instructions too. Rules they already say are listed under **Leaving
+  Learned** in the result, each with a short reason. A rule that disagrees with your instructions is marked
+  **Conflicts**: your instructions win, so it goes too, but you see it first. Nothing goes until you press **Keep**,
+  and the old list is saved first as usual. A rule your instructions say word for word also offers Tidy on its own.
+
+With no global instructions, all of this works exactly as before. Your instructions add about a quarter of their size
+in tokens to each check (characters / 4, cut at 8,000 characters), on the same cheap model.
 
 To mark a message so you can find it again, without sending it to any agent, use
 [Bookmarks](/docs/extensions/bookmarks/).
 
 **See and change it** under **In every message** in the chat's **Memory Tree** tab. It holds what the agent noted, as
-text, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
+text, grouped by topic, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
 counts** on). The header shows how many (and their ≈tokens). **Sort by** orders them Newest, A–Z, or Most tokens
 (called **Longest** while token counts are off, as it then goes by length). The agent forgets its own items once
 they're out of date. Click one, and its controls open right under it (its `#number` there opens the message):
 
 - **Forget** removes it. The agent won't note a forgotten item again.
-- **Edit** rewrites it.
+- **Edit** rewrites it, or moves it to another topic (leave the topic empty for General).
 - **Move to About you** puts it in **About you** (your rules, which every chat gets). It's then yours, and the agent
   stops managing it.
 
@@ -154,7 +206,8 @@ In **Settings → Extensions → Memory Tree**:
   - **What counts as a rule**: the text the model gets, which you can edit, with **Reset to default**. Your edit is
     used from the next turn. The reply format it asks for stays fixed, so an edit can't break it.
 
-It's kept as `learned-items.md` in the chat's folder. Chats from before it moved there keep everything: their rules
+It's kept as `learned-items.md` in the chat's folder, one `## Topic` heading over each topic's rules (no headings
+while there are no topics yet). Chats from before it moved there keep everything: their rules
 (from `learned.md`, or from the `pinned.md` they once shared with pinned messages) move in the first time the chat is
 opened.
 
@@ -165,14 +218,30 @@ Marking a message is now a [bookmark](/docs/extensions/bookmarks/), a place to j
 Messages you had pinned became bookmarks the first time each chat opened. For a rule every session should get, tell
 the agent (it notes it in Learned) or put it in the space's instructions.
 
-## Zoom and date
+## Zoom, date and search
 
-Agents get two memory tools:
+Agents get three memory tools:
 
-- `zoom` opens a summary line back up, down to a whole message.
+- `zoom` opens a summary line back up, down to a whole message. A reply comes back on its own; with `tools: true`
+  it comes with its turn's tool calls and their output, each cut at 2,000 characters (zoom the call's own number for
+  all of it), paged like any long message.
 - `date` gives the date and time of a message.
+- `search` finds exact words in the chat's whole history: every saved message, tool output included, and every
+  summary line. All the words must match, in any case; words in "quotes" must appear together as written. It lists
+  the best matches, newest first among equals, each with its message number, date and a short excerpt, so the agent
+  can `zoom` straight to it. A match inside a tool call or its output names the reply it belongs to, with the `zoom`
+  call (`tools: true`) that shows it. It can narrow to a range of messages.
 
-A subagent can also read the memory of the chat that started it, as it was when the subagent started.
+To find a specific detail, such as a name, an error or a decision, the agent searches first and then zooms into what
+it found. If nothing matches, it tries other words, then walks down the summary tree. For broad questions, such as
+"what happened last week", it uses `zoom` and `date`.
+
+Search runs on your Mac over what memory already holds. It makes no model calls and sends nothing anywhere. On a chat
+of about 15,000 messages it takes a few milliseconds for a rare word and well under a tenth of a second for common ones.
+With **Rolling summary**, it searches the messages only.
+
+A subagent can also read the memory of the chat that started it, as it was when the subagent started: `zoom`, `date`
+and `search` each take `parent: true` for that.
 
 ## Forget something
 

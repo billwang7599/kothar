@@ -542,6 +542,9 @@ export type ExtensionHost = {
   // chatId is no longer used: a space keeps no instructions of its own (its memory keeps what the user said there), so
   // the line always goes to the global ones.
   addInstruction(text: string, chatId?: string): void
+  // The user's global instructions (the global AGENTS.md, Settings → Agents → About you) as they are now, read-only; ''
+  // when there are none. Such as for leaving out what they already say.
+  globalInstructions(): string
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. For a
   // space's data, chatStorage(spaceId), under a subfolder named for the extension (artifacts/, processes/). The
   // core's own files there (chat.json, log.jsonl, parent-view.md, attachments/) are out of reach. Once the
@@ -1314,8 +1317,9 @@ export type ExtensionView =
     }
   // Where a view is, as a folder path: "All › Research", top first. The last item is where the view is now (read as the
   // current page by screen readers); the others are links that send their action, such as going back up to All. up:
-  // the action for one level up, sent by a ← button before the path and, in a popup, by Backspace or ⌘↑ while the
-  // keyboard isn't in a text field (⌘↑ then doesn't switch space). Leave it out at the top. label names the path for
+  // the action for one level up, sent by a ← button before the path and, in a popup, by Backspace, Esc or ⌘↑ while the
+  // keyboard isn't in a text field (⌘↑ then doesn't switch space, and Esc doesn't close the popup). Leave it out at the
+  // top, where Esc closes the popup. label names the path for
   // screen readers ("Notes folders").
   | { type: 'breadcrumb'; label: string; items: { label: string; action?: ExtensionAction; hint?: string }[]; up?: ExtensionAction }
   // A search box. As the user types it sends the action named action with value: the text (after a short pause), so the
@@ -1428,13 +1432,18 @@ export type ExtensionView =
   // middle of this one. selected: the picked cell's key, drawn outlined; marked: keys drawn highlighted, such as what
   // the picked cell holds. legend: what each tone means, said in a line under the chart (hint: more on hover).
   // ends: what to write under the two ends of the axis ("#0", "#599"). When the chart is under about 420 px wide it's
-  // drawn as a list instead: each row's label as a heading, its cells under it with their whole text.
+  // drawn as a list instead: each row's label as a heading, its cells under it with their whole text. range: dragging
+  // across two or more cells of a row (pressing on one, letting go on another) sends the action named range with value:
+  // "from-to", the stretch of the axis those cells cover, such as to zoom into it; the cells in between are highlighted
+  // while dragging. A cell the chart drew after a click, Enter or drag takes the keyboard back if it was lost (the
+  // focused cell was replaced): the picked one, else the first.
   | {
       type: 'icicle'
       label: string
       from: number
       to: number
       action: string
+      range?: string
       rows: { label: string; cells: ExtensionIcicleCell[] }[]
       selected?: string
       marked?: string[]

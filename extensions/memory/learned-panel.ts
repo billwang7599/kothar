@@ -1,21 +1,27 @@
-// Learned, in the Memory tab (panel.ts): what the agent noted itself (learn tool, Notice rules) as text; clicking one
-// unfolds Forget, Edit and Move to About you under it.
+// Learned, in the Memory tab (panel.ts): what the agent noted itself (learn tool, Notice rules) as text, grouped under
+// its topics; clicking one unfolds Forget, Edit and Move to About you under it. A long list (or one partly unsorted)
+// offers Tidy, whose result is shown to keep or discard before anything changes.
 import type { ChatDetail, ExtensionAction, ExtensionContext, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 import {
-  agentLines,
   cleanLine,
   dismiss,
+  cleanTopic,
+  GENERAL_TOPIC,
   isUserPin,
   lineText,
+  matchTopic,
   messageEntries,
-  LEARNED_MAX_CHARS,
-  linesChars,
   linesText,
+  normalized,
+  parseLines,
   readLines,
   readState,
+  tidyOffer,
+  topicsOf,
   writeLines,
   writeState,
   type LearnedLine,
+  type TidyPreview,
 } from './learned.ts'
 import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type SortOption } from './list-sort.ts'
 
@@ -48,7 +54,23 @@ export type LearnedPanelDeps = {
   // The chat's storage, with Learned from before learned-items.md moved in.
   storage(context: ExtensionContext, chat: ChatDetail): ReturnType<ExtensionContext['host']['chatStorage']>
   changed(chatId: string): void
+  // Tidy: how far its calls got while they run, starting it, and its preview (kept or discarded by the user).
+  tidying(chatId: string): { done: number; total: number } | undefined
+  tidy(context: ExtensionContext, chat: ChatDetail): void
+  preview(context: ExtensionContext, chat: ChatDetail): TidyPreview | undefined
+  keepTidy(context: ExtensionContext, chat: ChatDetail): boolean
+  discardTidy(context: ExtensionContext, chat: ChatDetail): void
+  // The user's global instructions as Learned's checks get them (globalText), '' for none: a rule they say word for word
+  // offers Tidy.
+  global?(context: ExtensionContext): string
 }
+
+// What the Tidy line says: why it's offered, and that nothing changes without the user.
+export const TIDY_LONG = 'Learned is getting long. Tidy merges repeats within each topic, and you check the result first.'
+export const TIDY_UNSORTED = 'Some rules have no topic yet. Tidy sorts them, and you check the result first.'
+export const TIDY_COVERED = 'Some rules are already in your instructions. Tidy clears them out, and you check the result first.'
+const TIDY_LINE = { long: TIDY_LONG, unsorted: TIDY_UNSORTED, covered: TIDY_COVERED } as const
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 // The setting (Settings → Memory Tree) for whether Learned starts unfolded in a chat that hasn't folded it itself.
 export const LEARNED_OPEN_KEY = 'learnedOpen'
@@ -79,6 +101,98 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     ]
   }
   const small = (text: string, tone: 'muted' | 'warning' = 'muted'): ExtensionView => ({ type: 'text', small: true, tone, text })
+
+  // Tidy's result, before anything changes: how the list would read, by topic, with what's new wording marked; the list
+  // as it is, folded under it; then Keep and Discard.
+  const tidyPreview = (preview: TidyPreview): ExtensionView => {
+    const before = parseLines(preview.before)
+    const after = parseLines(preview.after)
+    const removed = preview.removed ?? []
+    const was = new Set(before.map((line) => normalized(line.text)))
+    // New wording: Merged when it takes in more than one rule's sources (or some rule left), else Reworded. Rules the
+    // user's instructions already say leave without being merged anywhere.
+    const kept = new Set(after.map((line) => normalized(line.text)))
+    const gone = before.filter((old) => !kept.has(normalized(old.text))).length - removed.length
+    const item = (line: LearnedLine, i: number): ExtensionListItem => ({
+      key: `t${i}`,
+      label: line.text,
+      wrap: true,
+      ...(!was.has(normalized(line.text)) && { detail: line.from.length > 1 || gone > after.filter((l) => !was.has(normalized(l.text))).length ? 'Merged' : 'Reworded' }),
+    })
+    const topics = topicsOf(after)
+    const merged = before.length - removed.length
+    const summary = [
+      merged === after.length ? `${plural(after.length, 'rule')}, none merged` : `${plural(merged, 'rule')} become ${after.length}`,
+      `in ${plural(topics.length, 'topic')}`,
+    ].join(' ')
+    const conflicts = removed.filter((r) => r.conflict).length
+    // What leaves Learned because the user's instructions say it, or say otherwise (they win), each with its reason.
+    const instructionsList: ExtensionView[] = removed.length
+      ? [
+          {
+            type: 'stack',
+            gap: 'tight',
+            group: 'Leaving Learned',
+            children: [
+              {
+                type: 'list',
+                label: 'Leaving Learned',
+                items: removed.map((r, i) => ({
+                  key: `r${i}`,
+                  label: r.text,
+                  wrap: true,
+                  ...(r.why && { description: r.why }),
+                  ...(r.conflict && { badges: [{ text: 'Conflicts', tone: 'warning' as const, hint: 'Your instructions say otherwise, and they win' }] }),
+                })),
+              },
+            ],
+          },
+        ]
+      : []
+    return {
+      type: 'stack',
+      gap: 'relaxed',
+      children: [
+        small(`Tidy: ${summary}. Nothing changes until you keep it.`),
+        ...(removed.length
+          ? [
+              small(
+                `Going: ${[
+                  ...(removed.length > conflicts ? [`${plural(removed.length - conflicts, 'rule')} your instructions already say`] : []),
+                  ...(conflicts ? [`${plural(conflicts, 'rule')} they disagree with (your instructions win)`] : []),
+                ].join(', and ')}.`,
+                conflicts ? 'warning' : 'muted',
+              ),
+              // Out of the scrolling list, so what leaves is always in view before Keep.
+              ...instructionsList,
+            ]
+          : []),
+        ...(preview.failed ? [small(`${plural(preview.failed, 'topic')} couldn’t be tidied and stay as they are.`, 'warning')] : []),
+        {
+          type: 'stack',
+          gap: 'relaxed',
+          maxHeight: LIST_MAX_HEIGHT,
+          children: [
+            ...topics.map((topic) => ({
+              type: 'stack' as const,
+              gap: 'tight' as const,
+              group: topic ?? GENERAL_TOPIC,
+              children: [{ type: 'list' as const, label: topic ?? GENERAL_TOPIC, items: after.flatMap((line, i) => (line.topic === topic ? [item(line, i)] : [])) }],
+            })),
+          ],
+        },
+        { type: 'card', title: `Now (${before.length})`, open: false, children: [{ type: 'list', label: 'Now', items: before.map((line, i) => ({ key: `b${i}`, label: line.text, wrap: true })) }] },
+        {
+          type: 'row',
+          justify: 'end',
+          children: [
+            { type: 'button', label: 'Discard', action: { name: 'learned-tidy-discard' } },
+            { type: 'button', label: 'Keep', variant: 'primary', action: { name: 'learned-tidy-keep' } },
+          ],
+        },
+      ],
+    }
+  }
 
   // Learned: what the agent noted itself, as text; the picked one’s Forget, Edit and Move to About you go right under it.
   const renderLearned = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
@@ -120,18 +234,17 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     }
     const picked = state.picked !== undefined ? lines[state.picked] : undefined
     const pickedSource = picked?.from.at(-1)
-    const over = linesChars(agentLines(lines)) > LEARNED_MAX_CHARS
-    const at = rules.findIndex(({ i }) => i === state.picked)
-    const before = at < 0 ? rules : rules.slice(0, at + 1)
-    const after = at < 0 ? [] : rules.slice(at + 1)
     const controls: ExtensionView[] = !picked
       ? []
       : state.editing
         ? [
             {
               type: 'form',
-              key: `learned-edit-${state.picked}-${picked.text}`,
-              fields: [{ name: 'text', label: 'Rule', value: picked.text, rows: 2 }],
+              key: `learned-edit-${state.picked}-${picked.text}-${picked.topic ?? ''}`,
+              fields: [
+                { name: 'text', label: 'Rule', value: picked.text, rows: 2 },
+                { name: 'topic', label: 'Topic', value: picked.topic ?? '' },
+              ],
               submit: { label: 'Save', action: 'learned-save' },
               cancel: { label: 'Cancel', action: { name: 'learned-cancel' } },
               ...(state.error && { error: state.error }),
@@ -157,6 +270,58 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
               ],
             },
           ]
+    // A run of rules, with the picked one's controls right under it.
+    const listOf = (rows: Rule[], label: string): ExtensionView[] => {
+      const at = rows.findIndex(({ i }) => i === state.picked)
+      const before = at < 0 ? rows : rows.slice(0, at + 1)
+      const after = at < 0 ? [] : rows.slice(at + 1)
+      return [
+        ...(before.length ? [{ type: 'list' as const, label, items: before.map(ruleItem) }] : []),
+        ...(at < 0 ? [] : controls),
+        ...(after.length ? [{ type: 'list' as const, label: `More ${label.toLowerCase()}`, items: after.map(ruleItem) }] : []),
+      ]
+    }
+    // Grouped under their topics once any has one, each topic a quiet label over its rules, sorted inside; a list with
+    // no topics yet reads as it always did.
+    // Topics keep the file's order (the order they came in), whatever the sort; the sort orders rules inside each.
+    const topics = topicsOf(lines.filter((line) => !isUserPin(line)))
+    const body: ExtensionView[] = topics.some(Boolean)
+      ? topics.map((topic) => ({
+          type: 'stack' as const,
+          gap: 'tight' as const,
+          group: topic ?? GENERAL_TOPIC,
+          children: listOf(
+            rules.filter(({ line }) => line.topic === topic),
+            topic ?? GENERAL_TOPIC,
+          ),
+        }))
+      : listOf(rules, 'Learned')
+    const progress = deps.tidying(chat.id)
+    const preview = progress ? undefined : deps.preview(context, chat)
+    const offer = progress || preview ? undefined : tidyOffer(lines, readState(deps.storage(context, chat)), deps.global?.(context) ?? '')
+    const tidyLine: ExtensionView[] = progress
+      ? [small(`Tidying: ${progress.total > 1 ? `topic ${Math.min(progress.done + 1, progress.total)} of ${progress.total}` : 'one moment'}…`)]
+      : offer
+        ? [
+            {
+              type: 'row',
+              justify: 'between',
+              children: [small(TIDY_LINE[offer]), { type: 'button', label: 'Tidy', action: { name: 'learned-tidy' } }],
+            },
+          ]
+        : []
+    const list: ExtensionView[] = preview
+      ? [tidyPreview(preview)]
+      : rules.length
+        ? [
+            {
+              type: 'stack' as const,
+              gap: topics.some(Boolean) ? ('relaxed' as const) : ('tight' as const),
+              maxHeight: LIST_MAX_HEIGHT,
+              children: body,
+            },
+          ]
+        : []
     return {
       type: 'section',
       title: 'Learned',
@@ -179,23 +344,11 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       children: [
         small(LEARNED_ABOUT),
         ...(rules.length ? [] : [small('Nothing learned yet. Give a rule like “always run the tests”.')]),
-        ...(rules.length > 1 ? [sortView(sortOptions(counts), order, 'learned-sort')] : []),
-        // The rules, with a picked one's controls under it, scroll inside past LIST_MAX_HEIGHT.
-        ...(rules.length
-          ? [
-              {
-                type: 'stack' as const,
-                gap: 'tight' as const,
-                maxHeight: LIST_MAX_HEIGHT,
-                children: [
-                  ...(before.length ? [{ type: 'list' as const, label: 'Learned', items: before.map(ruleItem) }] : []),
-                  ...controls,
-                  ...(after.length ? [{ type: 'list' as const, label: 'More learned', items: after.map(ruleItem) }] : []),
-                ],
-              },
-            ]
-          : []),
-        ...(over ? [small('Over the size limit: folding the agent’s similar rules together.', 'warning')] : []),
+        ...(rules.length > 1 && !preview ? [sortView(sortOptions(counts), order, 'learned-sort')] : []),
+        // The rules (or Tidy's preview of them), with a picked one's controls under it, scroll inside past
+        // LIST_MAX_HEIGHT.
+        ...list,
+        ...tidyLine,
       ],
     }
   }
@@ -242,10 +395,25 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       case 'learned-cancel':
         Object.assign(state, { editing: false, error: undefined })
         break
+      case 'learned-tidy':
+        deps.tidy(context, chat)
+        break
+      case 'learned-tidy-keep':
+        if (deps.keepTidy(context, chat)) Object.assign(state, { picked: undefined, editing: false })
+        deps.changed(chat.id)
+        break
+      case 'learned-tidy-discard':
+        deps.discardTidy(context, chat)
+        deps.changed(chat.id)
+        break
       case 'learned-save': {
         if (!picked || isUserPin(picked)) break
-        const line = cleanLine((action.value as { text?: unknown } | null)?.text, picked.from, Number.MAX_SAFE_INTEGER)
-        if (!line) throw new Error('Write the text, without secrets (keys, tokens or passwords).')
+        const value = action.value as { text?: unknown; topic?: unknown } | null
+        const typed = cleanLine(value?.text, picked.from, Number.MAX_SAFE_INTEGER)
+        if (!typed) throw new Error('Write the text, without secrets (keys, tokens or passwords).')
+        // A topic left blank (or General) puts it under General; one typed in another case joins that topic.
+        const topic = value && 'topic' in value ? matchTopic(lines, cleanTopic(value.topic)) : picked.topic
+        const line: LearnedLine = { ...typed, ...(topic && { topic }) }
         // The old wording goes on the deleted list, so the background pass doesn't bring it back.
         if (line.text !== picked.text) dismiss(storage, picked.text)
         save(lines.map((l, i) => (i === state.picked ? line : l)))
