@@ -3,10 +3,11 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage } from '@kothar/core/shared'
 import { bySpaceOrder } from '@kothar/core/shared'
 import { ChatNav } from './sidebar.tsx'
+import { dragOnto, pointer, stackRows } from './reorder-test-rows.ts'
 import { initialState, reduce, type ChatView, type State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -24,6 +25,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.restoreAllMocks()
 })
 
 const chat = (change: Partial<ChatView>): ChatView => ({
@@ -72,9 +74,7 @@ const group = (label: string) => container.querySelector(`[role="group"][aria-la
 const names = (el: Element | null) => [...(el?.querySelectorAll('button[aria-description]') ?? [])].map((b) => b.textContent)
 const rowOf = (name: string) =>
   [...container.querySelectorAll('button[aria-description]')].find((b) => b.textContent?.startsWith(name)) as HTMLButtonElement
-const fire = (el: Element, type: string, clientY = 0) =>
-  act(() => void el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY })))
-// The gap's close runs its (zero-length) exit before it goes.
+// A row that left its group runs its (zero-length) exit before it goes.
 const closed = () => act(() => new Promise((done) => setTimeout(done, 50)))
 const key = (el: Element, k: string, altKey = true) =>
   act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, altKey, bubbles: true, cancelable: true })))
@@ -97,68 +97,59 @@ test('with nothing pinned there is no Pinned group', () => {
   expect(group('pinned')).toBeNull()
 })
 
-test('dragging a space onto another moves it there: the rows make room where it lands and close where it was', async () => {
+test('dragging a space: it lifts and follows, the rows it passes slide aside, and it lands where it’s let go', async () => {
+  stackRows()
   render([A, B, C, WORKER])
-  expect(rowOf('Alpha').draggable).toBe(true)
-  expect(rowOf('Worker').draggable).toBe(false)
+  expect(rowOf('Alpha').hasAttribute('data-movable')).toBe(true)
+  expect(rowOf('Worker').hasAttribute('data-movable')).toBe(false)
   expect(rowOf('Home')).toBeUndefined()
 
-  fire(rowOf('Gamma'), 'dragstart')
-  // Still over its own place: nothing opens, and its row stays, dimmed.
-  expect(container.querySelector('[data-drop]')).toBeNull()
-  expect(rowOf('Gamma').closest('.opacity-50')).not.toBeNull()
-  // Just below Beta is where it already is, so that changes nothing either.
-  fire(rowOf('Beta'), 'dragover', 10)
-  expect(container.querySelector('[data-drop]')).toBeNull()
-  expect(rowOf('Gamma').closest('[data-lifted]')).toBeNull()
-
-  fire(rowOf('Alpha'), 'dragover', -1)
-  const gap = container.querySelector('[data-drop="before"]')!
-  expect(gap.nextElementSibling!.contains(rowOf('Alpha'))).toBe(true)
-  expect(rowOf('Gamma').closest('[data-lifted]')).not.toBeNull()
-  fire(rowOf('Alpha'), 'drop', -1)
+  const gamma = () => rowOf('Gamma').closest('[data-reorder-row]')!
+  const drop = dragOnto(rowOf('Gamma'), rowOf('Alpha'), 'before')
+  expect(gamma().hasAttribute('data-dragging')).toBe(true)
+  // Alpha (with its worker under it) and Beta slide down a row to make room.
+  const dy = (el: Element) => parseFloat((el as HTMLElement).style.translate.split(' ')[1] ?? '0')
+  expect(dy(rowOf('Alpha').closest('[data-reorder-row]')!)).toBe(30)
+  expect(dy(rowOf('Worker').closest('[data-reorder-row]')!)).toBe(30)
+  expect(dy(rowOf('Beta').closest('[data-reorder-row]')!)).toBe(30)
+  drop()
   expect(sent).toEqual([{ type: 'chat.move', chatId: 'c', pinned: false, index: 0 }])
-  // The gap holds until the new order arrives, so the space settles into it rather than popping back first.
-  expect(container.querySelector('[data-drop]')).not.toBeNull()
+  // The rows hold where the drop left them until the new order arrives, so the space settles in rather than popping
+  // back first.
+  expect(gamma().hasAttribute('data-dragging')).toBe(true)
   render([{ ...C, order: -1 }, A, B, WORKER])
-  await closed()
-  expect(container.querySelector('[data-drop]')).toBeNull()
-  expect(container.querySelector('[data-lifted]')).toBeNull()
+  expect(container.querySelector('[data-dragging]')).toBeNull()
   render([A, B, C, WORKER])
 
-  // Dropping on the opened gap itself lands it there too.
+  // After a space with workers, it lands after the space, below its last worker.
   sent = []
-  fire(rowOf('Gamma'), 'dragstart')
-  fire(rowOf('Alpha'), 'dragover', -1)
-  fire(container.querySelector('[data-drop="before"]')!, 'drop', 5)
-  expect(sent).toEqual([{ type: 'chat.move', chatId: 'c', pinned: false, index: 0 }])
-  render([A, B, C, WORKER].map((c) => ({ ...c })))
-  await closed()
+  dragOnto(rowOf('Gamma'), rowOf('Worker'), 'after')()
+  expect(sent).toEqual([{ type: 'chat.move', chatId: 'c', pinned: false, index: 1 }])
+})
 
-  // After a space with workers, the room opens below its last worker, and it lands after the space.
-  fire(rowOf('Gamma'), 'dragstart')
-  fire(rowOf('Alpha'), 'dragover', 10)
-  const room = container.querySelector('[data-drop="after"]')!
-  expect(room.previousElementSibling!.contains(rowOf('Worker'))).toBe(true)
-  fire(rowOf('Worker'), 'drop', 10)
-  expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'c', pinned: false, index: 1 })
+test('Escape mid-drag puts the space back, and the release neither moves nor opens it', () => {
+  stackRows()
+  render([A, B, C])
+  dragOnto(rowOf('Gamma'), rowOf('Alpha'), 'before')
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  expect(container.querySelector('[data-dragging]')).toBeNull()
+  pointer(rowOf('Gamma'), 'pointerup', 0)
+  expect(sent).toEqual([])
 })
 
 test('dropping a space into the pinned group pins it; a worker row can’t be dragged', async () => {
+  stackRows()
   render([{ ...A, pinned: true }, B, C, chat({ id: 'w2', name: 'Helper', parentId: 'b', worker: true })])
-  fire(rowOf('Gamma'), 'dragstart')
-  fire(rowOf('Alpha'), 'dragover', 10)
-  fire(rowOf('Alpha'), 'drop', 10)
+  dragOnto(rowOf('Gamma'), rowOf('Alpha'), 'after')()
   expect(sent).toEqual([{ type: 'chat.move', chatId: 'c', pinned: true, index: 1 }])
   render([{ ...A, pinned: true }, { ...C, pinned: true, order: 1 }, B, chat({ id: 'w2', name: 'Helper', parentId: 'b', worker: true })])
-  await closed()
 
+  // The row it left in the spaces list folds away first.
+  await closed()
   sent = []
-  fire(rowOf('Helper'), 'dragstart')
-  fire(rowOf('Gamma'), 'dragover', 10)
-  fire(rowOf('Gamma'), 'drop', 10)
+  dragOnto(rowOf('Helper'), rowOf('Gamma'), 'before')()
   expect(sent).toEqual([])
-  expect(container.querySelector('[data-drop]')).toBeNull()
+  expect(container.querySelector('[data-dragging]')).toBeNull()
 })
 
 test('Alt+Arrow keys move a focused space within its group', () => {
@@ -194,7 +185,7 @@ test('the row menu pins, unpins and moves a space, offering only the moves it ca
 
 test('archived spaces and a disconnected sidebar can’t be reordered', () => {
   render([A, { ...B, archived: true }], false)
-  expect(rowOf('Alpha').draggable).toBe(false)
+  expect(rowOf('Alpha').hasAttribute('data-movable')).toBe(false)
   key(rowOf('Alpha'), 'ArrowDown')
   expect(sent).toEqual([])
 })

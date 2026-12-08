@@ -1,5 +1,4 @@
 import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
-import { useReducedMotionConfig } from 'motion/react'
 import { ContextMenu } from 'radix-ui'
 import { ALWAYS_SHOWN } from './icon-visibility.ts'
 import { useDrag } from './panel-drag.ts'
@@ -7,7 +6,7 @@ import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import type { Side } from './panel-sides.ts'
 import { hasRowMenu, PanelTabs, RowMenu, type RowMenuActions, type SideOrder, type TabEntry } from './panel-tabs.tsx'
-import { placeAmong, useRowMove, type MoveRow } from './row-move.ts'
+import { moveRowKeys as moveKeysFor, placeAmong, useReorderRows, type ReorderItem } from './reorder.ts'
 import { formatBinding, isMac } from './shortcuts.ts'
 
 /**
@@ -85,12 +84,12 @@ export function SidebarNav({ side, entries, active = '', choose = () => {}, move
 }
 
 /** The words that say how to move a row from the keyboard, as this platform spells the keys. */
-export const moveRowKeys = (mac = isMac()) => (mac ? 'Drag or ⌥↑ ⌥↓ to move' : 'Drag or Alt+↑ Alt+↓ to move')
+export const moveRowKeys = (mac = isMac()) => moveKeysFor(mac)
 
 /**
  * Entries as rows: icon, name, a count, and the keys, right-aligned. A tab's row is lit while it's open; a launcher's
  * opens its popup. ↑/↓ move focus between rows. With `move`, a movable row can be put elsewhere among the rows of its
- * kind: dragged (it lifts and the rows it passes slide aside, row-move.ts), ⌥↑ / ⌥↓, or Move up / Move down on a
+ * kind: dragged (it lifts and the rows it passes slide aside, reorder.ts, as every list does), ⌥↑ / ⌥↓, or Move up / Move down on a
  * right-click, which also offers Reset order while the order isn't the one out of the box. A row's keys go with it.
  */
 export function NavRows({ side, entries, active, choose, move, hide, order }: Required<Pick<SidebarNavProps, 'side' | 'entries' | 'active' | 'choose'>> & {
@@ -99,9 +98,11 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
   order?: SideOrder
 }) {
   const tabs = entries.some((e) => !e.open)
-  const reduce = !!useReducedMotionConfig()
-  const rows: MoveRow[] = move ? entries.filter((e) => e.movable).map((e) => ({ id: e.id, label: e.label, group: e.open ? 'launcher' : 'tab' })) : []
-  const mover = useRowMove(rows, (id, index) => move?.(id, side, index), reduce)
+  const rows: ReorderItem[] = move ? entries.filter((e) => e.movable).map((e) => ({ id: e.id, label: e.label, group: e.open ? 'launcher' : 'tab' })) : []
+  const mover = useReorderRows(rows, (id, to) => {
+    const index = placeAmong(rows, id, to.index)
+    if (index !== null) move?.(id, side, index)
+  })
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.altKey || e.metaKey || e.ctrlKey) return
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
@@ -112,13 +113,6 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
     e.preventDefault()
     els[(at + step + els.length) % els.length]?.focus()
   }
-  // A row's place among its kind, for the right-click's Move up / Move down (null at an end).
-  const canStep = (id: string, by: -1 | 1) => {
-    const row = rows.find((r) => r.id === id)
-    if (!row) return false
-    const group = rows.filter((r) => r.group === row.group)
-    return placeAmong(rows, id, group.indexOf(row) + by) !== null
-  }
   return (
     <div
       role={tabs ? 'tablist' : 'group'}
@@ -126,6 +120,7 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
       aria-label={side === 'left' ? 'Open' : 'Panel'}
       className="relative isolate flex shrink-0 flex-col gap-1"
       data-nav-rows={side}
+      data-reorder
       onKeyDown={onKeyDown}
     >
       <HoverGlide className="bg-raised" />
@@ -146,11 +141,10 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
             data-nav-row={entry.id}
             data-launcher={launcher ? entry.id : undefined}
             data-movable={movable ? '' : undefined}
-            data-dragging={mover.dragging === entry.id ? '' : undefined}
-            data-settling={mover.settling === entry.id ? '' : undefined}
+            data-reorder-row={movable ? entry.id : undefined}
+            {...(movable && mover.row(entry.id))}
             {...GLIDE_ROW}
-            className="flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors select-none hover:text-text aria-selected:bg-raised aria-selected:text-text data-dragging:cursor-grabbing data-dragging:bg-panel data-dragging:text-text data-dragging:shadow-floating data-settling:bg-panel data-settling:shadow-floating"
-            style={movable ? mover.style(entry.id) : undefined}
+            className="flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors select-none hover:text-text aria-selected:bg-raised aria-selected:text-text data-dragging:cursor-grabbing data-dragging:text-text"
             onClick={() => (entry.open ? entry.open() : choose(entry.id))}
             {...(movable && { ...mover.handlers(entry.id), onKeyDown: mover.onKeyDown(entry.id) })}
           >
@@ -169,8 +163,8 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
         const menu: RowMenuActions = {
           ...(!!hide && !ALWAYS_SHOWN.has(entry.id) && { hide: () => hide(entry.id) }),
           ...(movable && {
-            earlier: canStep(entry.id, -1) ? () => mover.step(entry.id, -1) : null,
-            later: canStep(entry.id, 1) ? () => mover.step(entry.id, 1) : null,
+            earlier: mover.canStep(entry.id, -1) ? () => mover.step(entry.id, -1) : null,
+            later: mover.canStep(entry.id, 1) ? () => mover.step(entry.id, 1) : null,
           }),
           ...(movable && order?.reordered && { reset: order.reset }),
         }

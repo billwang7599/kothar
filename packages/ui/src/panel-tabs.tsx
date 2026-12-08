@@ -11,6 +11,7 @@ import { HAIRLINE, layout, nearestGap, press, registerRow, takeSwallowedClick, u
 import type { Kind, Side } from './panel-sides.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { isMac, type Binding } from './shortcuts.ts'
+import { endWords, movedWords } from './reorder.ts'
 
 /**
  * A sidebar's icon row (the left one's and the right one's): its tabs, which show a panel in the sidebar, then a
@@ -192,12 +193,12 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
   const step = (t: TabEntry, by: -1 | 1) => {
     const target = stepTarget(movable, t.id, by)
     if (!target) {
-      announce(`${t.label} is already ${by < 0 ? 'first' : 'last'}`)
+      announce(endWords(t.label, by < 0))
       return
     }
     flushSync(() => {
       move!(t.id, side, target.index)
-      announce(`${t.label} moved, ${target.place + 1} of ${target.of}`)
+      announce(movedWords(t.label, target.place + 1, target.of))
     })
     // Focus stays on the icon, though React moved its node.
     const el = document.querySelector<HTMLElement>(`[data-side="${side}"] [data-roving="${CSS.escape(t.id)}"]`)
