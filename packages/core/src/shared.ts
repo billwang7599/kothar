@@ -825,6 +825,9 @@ export type ExtensionInfo = {
   uses?: ExtensionUse[]
   // The model roles it declares (Extension.modelRoles), each a list in Settings → Models; only while it runs.
   modelRoles?: ExtensionModelRole[]
+  // Its one-off upgrades (Extension.upgrades), for its sidebar tab's notice and its Settings page; left out when it
+  // declares none or is off.
+  upgrade?: UpgradeInfo
   // A community extension: installed in the garage from the marketplace or a folder, and what it says it uses. running:
   // the version this run of Kothar loaded, if any; extensions load only at startup.
   community?: {
@@ -843,6 +846,25 @@ export type ExtensionInfo = {
     held?: string
   }
 }
+
+// An extension's one-off upgrades as the UI shows them (extension-upgrades.ts):
+// - current: nothing waits ("Up to date").
+// - available: title (the waiting upgrades' titles) waits for Update; muted: the user said Not now to this version, so
+//   only Settings offers it.
+// - running: progress, the extension's own short line, if any.
+// - failed: error, with Try again.
+// - done: title is what it did ("Learned rules sorted into topics"); undo: it can be put back.
+export type UpgradeInfo =
+  | { status: 'current' }
+  | { status: 'available'; version: number; title: string; muted?: true }
+  | { status: 'running'; title: string; progress?: string }
+  | { status: 'failed'; version: number; title: string; error: string; muted?: true }
+  | { status: 'done'; title: string; undo?: true }
+
+// What the user did with an extension's upgrade: run it (Update, Try again), decline its version (Not now), undo
+// what it did, dismiss "Updated", or saw "Updated" (it goes at the next start).
+export const UPGRADE_ACTIONS = ['run', 'decline', 'undo', 'dismiss', 'seen'] as const
+export type UpgradeAction = (typeof UPGRADE_ACTIONS)[number]
 
 // A community extension whose code this run of Kothar doesn't match what the settings ask for, so it changes only when
 // Kothar restarts: start (on, never loaded), update (loaded, then updated or reinstalled), stop (loaded, now off or
@@ -1399,6 +1421,8 @@ export type ClientMessage =
   | { type: 'corePrompt.set'; id: string; text?: string }
   | { type: 'extension.install'; extensionId: string }
   | { type: 'extension.cancelInstall'; extensionId: string }
+  // The user's answer to an extension's one-off upgrade (ExtensionInfo.upgrade), answered with extension.updated.
+  | { type: 'extension.upgrade'; extensionId: string; action: UpgradeAction }
   // Draws the extension's settings view again (the page opened), answered with extension.updated.
   | { type: 'extension.settingsView.get'; extensionId: string }
   | { type: 'extension.settingsView.action'; extensionId: string; action: ExtensionAction }
