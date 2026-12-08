@@ -83,7 +83,7 @@ Each entry: what happens, its timing as tokens, how to build it, the reduced-mot
 | **How** | One absolutely placed element per list, not one per row. On `pointerenter` of a row, read `event.currentTarget.offsetTop` and `offsetHeight` and set them as the wash's target; `m.div` animates `y` and `height`. The list's `pointerleave` clears it. A `skipGlide` flag, set when the wash was hidden, makes the next move jump (`transition={{ duration: 0 }}`). This is the Actions list's highlight (actions-list.tsx), made into one shared `HoverGlide` |
 | **Reduced motion** | The wash jumps to the new row; no fade |
 | **Avoid** | `layoutId` per row for this (layout projection on every row of a long list costs frames); a wash that lags a fast sweep by more than one row; gliding across a list's gap or group heading (the wash hides there and reappears in place) |
-| **Today** | ✓ `HoverGlide` (hover-glide.tsx): the sidebar's spaces and groups, its launcher and tab rows, Settings nav (pointer); ⌘O, ⌘P, the Actions list and every `Select` (pointer and keys, `follow`). Rows in those lists use `GLIDE_ROW` and `ROW_GLIDE` instead of a `hover:` wash. Extension lists and Radix dropdown menus still light per row |
+| **Today** | ✓ `HoverGlide` (hover-glide.tsx): the sidebar's spaces and groups, its launcher and tab rows, Settings nav (pointer); ⌘O, ⌘P, the Actions list and every `Select` (pointer and keys, `follow`). Rows in those lists use `GLIDE_ROW` and `ROW_GLIDE` instead of a `hover:` wash. Every menu on `menu.tsx` (`Menu`, `ContextMenu`) too. Extension lists, and the sidebar's, tabs' and extensions' own menus (until they move to `menu.tsx`), still light per row |
 
 ```tsx
 // One wash per list. No effects: the target is set in the pointer handler, so it moves the frame the pointer does.
@@ -179,7 +179,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | Drop `MOTION.menu` from frequent surfaces; popups use `MOTION.fade` with an exit of 0 |
 | **Reduced motion** | Already instant |
 | **Avoid** | Animating closes (people close to get on with something); a popup that scales from its trigger |
-| **Today** | ✓ Menus and tooltips (`MOTION.menu`) fade in over `--quick`, with no rise. Popups vary |
+| **Today** | ✓ Menus on `menu.tsx` appear and go at once. Tooltips and the menus not yet moved there (`MOTION.menu`) fade in over `--quick`, with no rise. Popups vary |
 
 #### [08] Collapse and expand
 

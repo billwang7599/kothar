@@ -1,0 +1,344 @@
+// Kothar's one menu (PATTERNS.md → Actions, DESIGN.md → Menus): every dropdown, right-click menu and ⋯ draws its rows
+// here, so they share one panel, one row, one highlight and one ⋯ button.
+//
+// - **Menu:** a dropdown from a trigger (a picker such as the mode or permission menu, or a button's choices).
+// - **ContextMenu:** the same rows on right-click.
+// - **MoreMenu:** a row's ⋯, which opens the shared searchable Actions list (actions-list.tsx) fed by the same entries,
+//   so a mouse user and a keyboard user see one list. A later change points the sidebar's and extensions' ⋯ here.
+// - **MoreButton:** the ⋯ itself, drawn one way everywhere.
+//
+// One look: rows 26 tall with 8 at the sides, names that wrap between words (never mid-word, never cut), keys and the
+// tick in their own columns, a quieter second line where a row needs one. Danger rows are always red and sit last,
+// under a divider. One wash glides between rows as the pointer or the arrow keys move (HoverGlide), red under a danger
+// row. Menus open dozens of times a day, so they appear and go at once (INTERACTIONS.md [07]): no fade, rise or scale.
+import { useState, type ComponentProps, type ReactNode } from 'react'
+import { ContextMenu as ContextPrimitive, DropdownMenu, Popover } from 'radix-ui'
+import { ActionsList, arrange } from './actions-list.tsx'
+import { Hint } from './controls.tsx'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { Icon } from './panel-icons.tsx'
+import { Keys } from './shortcuts-page.tsx'
+import { normalize, parseBinding, useBindings } from './shortcuts.ts'
+
+/** Something a menu does. */
+export type MenuItem = {
+  label: string
+  run: () => void
+  /** Red, and last under a divider: deletes, removes, signs out. */
+  danger?: boolean
+  /** Greyed out; a string says why, in the row's hint. */
+  disabled?: boolean | string
+  /** A tick column shows once any row has this; true ticks the row (a picker's current choice). */
+  checked?: boolean
+  /** A small icon before the name, such as a mode's. */
+  icon?: ReactNode
+  /** A quieter line under the name, such as what a profile allows. It wraps; the name never gives way to it. */
+  detail?: ReactNode
+  /** Keys that do the same, shown at the right (a binding such as 'Mod+K'). */
+  keys?: string
+  /** 'warning': an amber name, for a choice that loosens safety (Allow all). Danger rows are red already. */
+  tone?: 'warning'
+  /** data-* attributes on the row, for tests and styles. */
+  data?: Record<`data-${string}`, string | undefined>
+}
+/** A heading over the rows after it, with keys at its right when the whole menu has one (⇧⇥). */
+export type MenuHeading = { type: 'heading'; label: string; keys?: string }
+export type MenuSeparator = { type: 'separator' }
+export type MenuEntry = MenuItem | MenuHeading | MenuSeparator
+
+const isItem = (entry: MenuEntry): entry is MenuItem => !('type' in entry)
+
+/**
+ * The entries as a menu shows them: danger rows moved last under one divider, and no divider at either end or two in a
+ * row (so a caller can add sections without counting).
+ */
+export function arrangeMenu(entries: readonly MenuEntry[]): MenuEntry[] {
+  const danger = entries.filter((e) => isItem(e) && e.danger)
+  const rest = entries.filter((e) => !(isItem(e) && e.danger))
+  const all = danger.length ? [...rest, { type: 'separator' } as const, ...danger] : rest
+  const isSeparator = (e: MenuEntry | undefined) => !!e && !isItem(e) && e.type === 'separator'
+  return all.filter((e, i, list) => !isSeparator(e) || (i > 0 && i < list.length - 1 && !isSeparator(list[i - 1])))
+}
+
+// ─── The panel and its rows ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The panel every menu draws: above dialogs (Settings is one), never wider than the window, scrolling when tall. */
+export const MENU_PANEL =
+  'z-50 flex max-w-[min(320px,calc(100vw-16px))] min-w-160 flex-col overflow-y-auto rounded-lg border bg-panel p-4 text-text shadow-floating outline-none'
+// The wash under the highlighted row: red under a danger row, as its name is.
+const WASH = 'rounded-sm bg-raised'
+const DANGER_WASH = '[&:has([data-danger][data-highlighted])>[data-glide-wash]]:bg-red/10'
+const ROW = 'relative flex min-h-26 cursor-default gap-8 rounded-sm px-8 py-4 text-sm outline-none data-disabled:text-faint'
+const HEADING = 'flex min-h-22 items-center justify-between gap-12 px-8 text-xs text-faint'
+const SEPARATOR = 'mx-4 my-4 h-px shrink-0 bg-border'
+
+// The parts both Radix menus share, so one renderer draws a dropdown's rows and a right-click menu's.
+type Kit = typeof DropdownMenu | typeof ContextPrimitive
+
+/** A binding's keys as the menu shows them, or none if it doesn't parse. */
+function KeysOf({ keys, className = '' }: { keys: string; className?: string }) {
+  const parsed = parseBinding(keys)
+  if (!parsed) return <kbd className={`font-sans tracking-[0.06em] ${className}`}>{keys}</kbd>
+  return <Keys binding={normalize(keys)} className={`text-faint ${className}`} />
+}
+
+function Rows({ kit, entries }: { kit: Kit; entries: readonly MenuEntry[] }) {
+  const shown = arrangeMenu(entries)
+  const ticks = shown.some((e) => isItem(e) && e.checked !== undefined)
+  const icons = shown.some((e) => isItem(e) && e.icon !== undefined)
+  return shown.map((entry, i) => {
+    if (!isItem(entry)) {
+      if (entry.type === 'separator') return <kit.Separator key={`-${i}`} className={SEPARATOR} />
+      return (
+        <kit.Label key={`h${i}:${entry.label}`} className={HEADING}>
+          <span>{entry.label}</span>
+          {entry.keys && <KeysOf keys={entry.keys} className="text-xs" />}
+        </kit.Label>
+      )
+    }
+    const reason = typeof entry.disabled === 'string' ? entry.disabled : undefined
+    const tone = entry.danger ? 'text-red' : entry.tone === 'warning' ? 'text-amber' : ''
+    // A row with a tick is a checkbox item, so screen readers hear "checked" (a picker's current choice).
+    const checkable = entry.checked !== undefined
+    const Row = (checkable ? kit.CheckboxItem : kit.Item) as typeof DropdownMenu.CheckboxItem
+    const row = (
+      <Row
+        key={`${i}:${entry.label}`}
+        {...(checkable && { checked: entry.checked })}
+        disabled={!!entry.disabled}
+        onSelect={entry.run}
+        {...GLIDE_ROW}
+        {...entry.data}
+        data-danger={entry.danger || undefined}
+        className={`${ROW} ${entry.detail ? 'items-start' : 'items-center'}`}
+      >
+        {ticks && (
+          <span aria-hidden="true" className={`grid w-14 shrink-0 place-items-center text-accent ${entry.detail ? 'h-18' : ''}`}>
+            {entry.checked && <Icon icon="check" size={14} />}
+          </span>
+        )}
+        {icons && (
+          <span aria-hidden="true" className={`grid w-14 shrink-0 place-items-center text-muted ${entry.detail ? 'h-18' : ''}`}>
+            {entry.icon}
+          </span>
+        )}
+        {/* The name wraps between words and is never cut; the keys column gives way first. */}
+        <span className="flex min-w-[8ch] flex-1 flex-col [overflow-wrap:normal] [word-break:normal]">
+          <span className={entry.disabled ? '' : tone}>{entry.label}</span>
+          {entry.detail && <span className="text-xs text-muted">{entry.detail}</span>}
+        </span>
+        {entry.keys && <KeysOf keys={entry.keys} className="min-w-0 shrink truncate" />}
+      </Row>
+    )
+    return reason ? (
+      <Hint key={`${i}:${entry.label}`} text={reason} side="left">
+        {row}
+      </Hint>
+    ) : (
+      row
+    )
+  })
+}
+
+// ─── Menu (a dropdown) ──────────────────────────────────────────────────────────────────────────────────────────
+
+type Placement = Pick<ComponentProps<typeof DropdownMenu.Content>, 'align' | 'side'>
+
+type MenuProps = Placement & {
+  /** The trigger: a button, which the menu wraps (asChild), so it keeps its own look and gets data-state="open". */
+  children: ReactNode
+  /** What the menu offers, or a function read as it opens (so it reflects the moment it opens). */
+  items: readonly MenuEntry[] | (() => readonly MenuEntry[])
+  /** The trigger's hover hint, hidden while the menu is open. */
+  hint?: ReactNode
+  disabled?: boolean
+  /** For a menu something else opens too (the header's permission chip asks the composer's). */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** A wider panel for rows with a second line (pickers). */
+  wide?: boolean
+}
+
+/**
+ * A dropdown from its trigger. Not modal, so the page behind keeps scrolling and the trigger gets focus back on close.
+ * Arrow keys move the gliding highlight, typing jumps to a row by its first letters, ↵ runs it, Esc closes.
+ */
+export function Menu({ children, items, hint, disabled, open, onOpenChange, wide, align = 'start', side = 'bottom' }: MenuProps) {
+  const [shown, setShown] = useState(false)
+  const isOpen = open ?? shown
+  const change = (next: boolean) => {
+    setShown(next)
+    onOpenChange?.(next)
+  }
+  const trigger = (
+    <DropdownMenu.Trigger asChild disabled={disabled}>
+      {children}
+    </DropdownMenu.Trigger>
+  )
+  return (
+    <DropdownMenu.Root modal={false} open={isOpen} onOpenChange={change}>
+      {hint ? <Hint text={!isOpen && hint}>{trigger}</Hint> : trigger}
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align={align}
+          side={side}
+          sideOffset={4}
+          collisionPadding={8}
+          className={`${MENU_PANEL} ${DANGER_WASH} relative isolate max-h-[min(520px,var(--radix-dropdown-menu-content-available-height))] ${wide ? 'min-w-220' : ''}`}
+          data-menu
+        >
+          <HoverGlide follow="[data-highlighted]" className={WASH} />
+          <Rows kit={DropdownMenu} entries={typeof items === 'function' ? items() : items} />
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+// ─── ContextMenu (right-click) ──────────────────────────────────────────────────────────────────────────────────
+
+type ContextProps = { children: ReactNode; items: readonly MenuEntry[] | (() => readonly MenuEntry[]); disabled?: boolean }
+
+/** The same rows on right-click (or the keyboard's menu key) over children, which it wraps (asChild). */
+export function ContextMenu({ children, items, disabled }: ContextProps) {
+  return (
+    <ContextPrimitive.Root modal={false}>
+      <ContextPrimitive.Trigger asChild disabled={disabled}>
+        {children}
+      </ContextPrimitive.Trigger>
+      <ContextPrimitive.Portal>
+        <ContextPrimitive.Content
+          collisionPadding={8}
+          className={`${MENU_PANEL} ${DANGER_WASH} relative isolate max-h-[min(520px,var(--radix-context-menu-content-available-height))]`}
+          data-menu
+        >
+          <HoverGlide follow="[data-highlighted]" className={WASH} />
+          <Rows kit={ContextPrimitive} entries={typeof items === 'function' ? items() : items} />
+        </ContextPrimitive.Content>
+      </ContextPrimitive.Portal>
+    </ContextPrimitive.Root>
+  )
+}
+
+// ─── The ⋯ button ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Three dots, filled, on the 16 grid at the icon size. */
+export function MoreIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="shrink-0">
+      <circle cx="3.5" cy="8" r="1.25" />
+      <circle cx="8" cy="8" r="1.25" />
+      <circle cx="12.5" cy="8" r="1.25" />
+    </svg>
+  )
+}
+
+const MORE_SIZES = { small: 'size-24', normal: 'size-26' }
+
+type MoreButtonProps = ComponentProps<'button'> & {
+  /** What it's for, as screen readers hear it: "More for this message". */
+  label: string
+  /** 24 beside text (rows, messages); 26 beside the composer's other 26 px buttons. */
+  size?: keyof typeof MORE_SIZES
+  /** Tinted in the accent, for a ⋯ that holds something switched on (the narrow composer's picked mode). */
+  active?: boolean
+}
+
+/** The ⋯ everywhere: a quiet icon button that lights on hover and stays lit while its menu is open. */
+export function MoreButton({ label, size = 'small', active, className = '', ...props }: MoreButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className={`grid shrink-0 place-items-center rounded transition-[opacity,background-color,color] duration-(--fast) disabled:cursor-default disabled:opacity-50 ${MORE_SIZES[size]} ${
+        active
+          ? 'bg-accent/10 text-accent'
+          : 'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
+      } data-[state=open]:opacity-100 ${className}`}
+      data-more-button
+      {...props}
+    >
+      <MoreIcon />
+    </button>
+  )
+}
+
+// ─── MoreMenu (a row's ⋯: the searchable Actions list) ──────────────────────────────────────────────────────────
+
+type MoreMenuProps = Placement & {
+  /** The ⋯'s name for screen readers: "More for this message". Also names the list. */
+  label: string
+  items: readonly MenuEntry[] | (() => readonly MenuEntry[])
+  disabled?: boolean
+  /** The ⋯'s hover hint. */
+  hint?: ReactNode
+  /** Classes on the ⋯, such as showing it only on hover (COPY_REVEAL). */
+  className?: string
+  /** data-* attributes on the ⋯. */
+  data?: Record<`data-${string}`, string | undefined>
+}
+
+/**
+ * A row's ⋯ (PATTERNS.md → Actions, Rows): it opens the shared Actions list for the row's entries, the same list ⌘K
+ * opens in a popup. Typing filters at once, ↑↓ move the gliding highlight, ↵ runs, Esc closes and focus goes back to
+ * the ⋯. Danger rows sit last under a divider, in red. Headings and dividers given are dropped: it's one flat list.
+ */
+export function MoreMenu({ label, items, disabled, hint = 'More', className = '', data, align = 'end', side = 'bottom' }: MoreMenuProps) {
+  const [open, setOpen] = useState(false)
+  const keys = useBindings()
+  const trigger = (
+    <Popover.Trigger asChild disabled={disabled}>
+      <MoreButton label={label} className={className} disabled={disabled} {...data} />
+    </Popover.Trigger>
+  )
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      {hint ? <Hint text={!open && hint}>{trigger}</Hint> : trigger}
+      <Popover.Portal>
+        <Popover.Content
+          align={align}
+          side={side}
+          sideOffset={4}
+          collisionPadding={8}
+          // No animation: it's there at once, and gone at once (DESIGN.md, Motion).
+          className="z-50 flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[min(280px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border bg-panel text-text shadow-floating outline-none"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            ;(e.currentTarget as HTMLElement | null)?.querySelector<HTMLInputElement>('input')?.focus()
+          }}
+          data-menu
+        >
+          <MoreList label={label} items={typeof items === 'function' ? items() : items} keys={keys} close={() => setOpen(false)} />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
+/** The entries as Actions list entries: each one's index is its action, so a pick runs the entry it came from. */
+function MoreList({ label, items, keys, close }: { label: string; items: readonly MenuEntry[]; keys: ReturnType<typeof useBindings>; close: () => void }) {
+  const own = items.filter(isItem)
+  const { entries, firstDanger } = arrange(
+    own.map((item, i) => ({
+      label: item.label,
+      action: { name: String(i) },
+      ...(item.danger && { danger: true }),
+      ...(item.disabled && { disabled: true }),
+      ...(typeof item.disabled === 'string' && { hint: item.disabled }),
+      ...(item.keys && { keys: item.keys }),
+      ...(item.checked !== undefined && { checked: item.checked }),
+    })),
+  )
+  return (
+    <ActionsList
+      label={label}
+      entries={entries}
+      firstDanger={firstDanger}
+      keys={keys}
+      run={(entry) => {
+        close()
+        own[Number(entry.action.name)]?.run()
+      }}
+    />
+  )
+}

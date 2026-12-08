@@ -46,8 +46,9 @@ const lines = (id: string) => [
   row(id).querySelector('[data-account-name]')!.textContent,
   row(id).querySelector('[data-account-detail]')!.textContent,
 ]
+// A dropdown's rows, or the ⋯'s Actions list's (its entries are options).
 const menuItem = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === name)
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="option"]')].find((i) => i.textContent === name)
 const open = (trigger: HTMLElement) =>
   act(() => {
     trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
