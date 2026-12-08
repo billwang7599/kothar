@@ -272,12 +272,12 @@ function HoverGlide({ children }: { children: ReactNode }) {
 
 | | |
 |---|---|
-| **Behaviour** | A new item (a tool step, a report, a question) rises 6 px and fades in. Reply text doesn't rise; it types ([15]). Your own message appears in the transcript the moment you press Send, and the composer empties in the same frame. While you're scrolled up, nothing moves you: the ↓ button is the way back down |
+| **Behaviour** | A new item (a tool step, a report, a question) rises 6 px and fades in. Reply text doesn't rise; it types ([15]). Your own message appears in the transcript the moment you press Send, and the composer empties in the same frame. While you're scrolled up, nothing moves you: the ↓ button is the way back down. Sending is the exception: wherever the view was (scrolled up, far back after a bookmark, search or quote, or with such a jump still loading), it goes back down to the latest output, holds your message near the top with its reply growing under it (or follows the bottom, if a reply was already running), and scrolling up yourself still lets go |
 | **Timing** | Rise `--base`, `--ease` |
 | **How** | `MOTION.rise` on transcript rows, only for rows that arrive while the chat is open (chat.tsx) |
 | **Reduced motion** | Appears at once |
 | **Avoid** | Animating rows loaded from history or when switching chats; scrolling the user away from what they're reading |
-| **Today** | ✓ rise on arrival. The ↓ button glides to the bottom (chat/glide.ts) |
+| **Today** | ✓ rise on arrival. The ↓ button glides to the bottom (chat/glide.ts). The message you sent is found by the log entry it comes back as, so a page of older messages loading in before it arrives can't put an older message in its place, and sending drops any held or pending jump |
 
 #### [17] Send and Stop
 
