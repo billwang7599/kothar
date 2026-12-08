@@ -12,7 +12,7 @@ import { LeftSidebar } from './left-sidebar.tsx'
 import { arrange, inboxItem, keepSlots, movePanel, reloadSides, resetSide, sideItems, sideReordered, type SideItem } from './panel-sides.ts'
 import { chooseSideTab, currentPopup, openPopup } from './panel-tab.ts'
 import { reloadNavStyle, setNavStyle } from './sidebar-nav.tsx'
-import { placeAmong } from './row-move.ts'
+import { placeAmong } from './reorder.ts'
 import type { ChatView, State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

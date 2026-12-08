@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SpaceGroup } from '@kothar/core/shared'
 import { collapseGroup, reloadCollapsed } from './collapsed-groups.ts'
 import { ChatNav } from './sidebar.tsx'
+import { pointer as press } from './reorder-test-rows.ts'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -166,11 +167,14 @@ test('no popup while a space is being dragged', () => {
   collapseGroup('g1', true)
   render()
   const gamma = container.querySelector('[data-chat-id="c"]')!
-  act(() => void gamma.dispatchEvent(new MouseEvent('dragstart', { bubbles: true, cancelable: true })))
+  press(gamma, 'pointerdown', 0)
+  press(gamma, 'pointermove', -20)
+  expect(gamma.closest('[data-dragging]')).not.toBeNull()
   hover('Work')
   expect(popup()).toBeNull()
   // Nor does it pop up once the drag is over.
-  act(() => void gamma.dispatchEvent(new MouseEvent('dragend', { bubbles: true })))
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  press(gamma, 'pointerup', -20)
   wait(250)
   expect(popup()).toBeNull()
 })
