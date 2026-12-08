@@ -24,6 +24,7 @@ import type {
   SetupImportServer,
   Usage,
   UsageTotals,
+  LimitsReport,
 } from '@kothar/extension-api'
 
 export type {
@@ -45,6 +46,8 @@ export type {
   UsageRecord,
   UsageTotals,
   UsageWindow,
+  UsageLimit,
+  LimitsReport,
   ChatUsage,
   BuiltinIcon,
   PanelIcon,
@@ -190,6 +193,8 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   // Its sessions report the account's usage limits (Adapter.limits).
   limits?: true
   limitResets?: { url: string; name: string }
+  // Typing /usage shows the account's usage (Adapter.usage).
+  usageCommand?: true
 }
 
 export type SessionOptions = {
@@ -358,6 +363,10 @@ export interface Adapter {
   // Where the engine's maker lets the user spend a free limit reset, which no engine does headless: the page Kothar
   // opens in the user's browser (asking first), and the maker's name ("Claude"). Kothar never acts on the page itself.
   limitResets?: { url: string; name: string }
+  // The engine's own usage command, run on its own when the user types /usage: where the account's plan limits stand,
+  // with no model call, memory, instructions or MCP servers. Rejects with why it couldn't say (signed out, offline).
+  // Only ever run because the user asked.
+  usage?(machine: Machine, options: { cwd: string; accountDir?: string; apiKey?: string }): Promise<LimitsReport>
   // A terminal command that installs the engine, for Get started to show while detect finds none.
   install?: string
   // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar
@@ -1494,6 +1503,8 @@ export type CoreMessage =
   // The whole engine list, after an ACP agent was added or removed.
   | { type: 'engines.updated'; engines: EngineInfo[] }
   | { type: 'accounts.updated'; accounts: EngineAccounts }
+  // A /usage the user typed in the chat is being checked (checking), or is done and logged (usage.report).
+  | { type: 'chat.usageCheck'; chatId: string; checking: boolean }
   | { type: 'chat.added'; chat: ChatState }
   | { type: 'chat.updated'; chat: ChatInfo & { run?: Run } }
   | { type: 'chat.removed'; chatId: string }

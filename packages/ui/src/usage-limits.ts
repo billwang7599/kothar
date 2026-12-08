@@ -11,6 +11,7 @@ export const WINDOW_NAMES: Record<UsageWindow['kind'], string> = {
   weekly: 'Weekly, all models',
   weeklyOpus: 'Weekly, Opus',
   weeklySonnet: 'Weekly, Sonnet',
+  weeklyModel: 'Weekly, one model',
   spend: 'Extra usage',
 }
 const ORDER = Object.keys(WINDOW_NAMES) as UsageWindow['kind'][]
@@ -67,7 +68,7 @@ export function bindingWindow(limits: AccountLimits | undefined, now: Date): Usa
 }
 
 /** The windows whose getting close turns the top bar's meter red: the session and the weekly ones, not extra usage. */
-const WARNS: ReadonlySet<UsageWindow['kind']> = new Set(['short', 'weekly', 'weeklyOpus', 'weeklySonnet'])
+const WARNS: ReadonlySet<UsageWindow['kind']> = new Set(['short', 'weekly', 'weeklyOpus', 'weeklySonnet', 'weeklyModel'])
 
 export type MeterState = {
   /** The window the ring fills for: the current session, or with none that still holds, whatever binds first. */

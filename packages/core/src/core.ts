@@ -81,6 +81,7 @@ import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
 import { messageOf } from './util.ts'
+import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
 import { addUsage, appendUsage, carryUsage, cleanUsage, sumTotals, totalsOf as usageTotalsOf, USAGE_FILE, usedText } from './usage.ts'
 import { openMessageEdits } from './message-edits.ts'
@@ -251,7 +252,7 @@ function assembleCore(options: {
   const isEnabled = (engine: string) => settings.engines[engine] === true
   const engineInfo = (id: string): EngineInfo => {
     const status = detected.get(id) ?? { installed: false, signedIn: false }
-    const { name, steering, install, complete, limits, limitResets } = adapterFor(id) ?? {}
+    const { name, steering, install, complete, limits, limitResets, usage } = adapterFor(id) ?? {}
     const acp = acpAgents.agentOf(id)
     return {
       id,
@@ -264,6 +265,7 @@ function assembleCore(options: {
       ...(complete && { completes: true }),
       ...(limits && { limits: true as const }),
       ...(limitResets && { limitResets }),
+      ...(usage && { usageCommand: true as const }),
     }
   }
   const engineInfos = () => adapters.map((adapter) => engineInfo(adapter.id))
@@ -1156,6 +1158,19 @@ function assembleCore(options: {
     return space.info.workDir!
   }
 
+  // /usage typed on its own (usage-command.ts): only from the user's own send, never an extension's.
+  const usageCommand = openUsageCommand({
+    machine,
+    adapterFor,
+    engineOf: (chat) => models.runOf(chat.info)?.engine ?? chat.info.engine,
+    accounts,
+    workDirOf: (chat) => workDirOf(chat),
+    append: (chat, entry) => append(chat, entry),
+    broadcast: (message) => broadcast(message),
+    checkActive: (chat) => checkActive(chat),
+    now,
+  })
+
   const { checkoutOf: spaceCheckoutOf, gitAccess, removeWorkDir: removeSpaceWorkDir } = openCheckouts<Chat>({
     machine,
     saveWorktrees: (space, worktrees) => updateChat(space, { worktrees }),
@@ -1559,7 +1574,9 @@ function assembleCore(options: {
     updateChat,
     checkActive,
     setModel,
-    sendMessage,
+    sendMessage: (chat, text, uploads, steering) => {
+      if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering)
+    },
     uploadStaged: (id) => uploads.sizeOf(id) !== undefined,
     retryFailed,
     deleteMessage,

@@ -42,8 +42,8 @@ Claude Code and Codex also say where your account stands against its usage limit
 and the weekly limits. Kothar keeps the latest for each account and shows it in two places:
 
 - **Settings → Usage** lists each account of those engines with every limit and when it resets. Codex says how much is
-  used, so its limits get a bar with a percentage. Claude Code only says whether a limit is **Fine**, **Getting close**
-  or **Reached**, so its limits show that word instead.
+  used, so its limits get a bar with a percentage. Claude Code's sessions only say whether a limit is **Fine**,
+  **Getting close** or **Reached**, so its limits show that word, until you ask with `/usage` (below).
 - **A chat's top bar** has a small ring beside what the chat cost. It always fills for the current session. It turns
   red when the session or a weekly limit is getting close or reached; hover it to see which, such as *Weekly, all
   models: 86% · resets Fri 3:00 pm*. When it's the session, it also says when it resets beside the ring, such as
@@ -52,8 +52,22 @@ and the weekly limits. Kothar keeps the latest for each account and shows it in 
   The ring stays in a narrow window, where the cost hides. Hover over the cost to see every limit, such as *Weekly, all models: getting
   close · resets Fri 3:00 pm*. A limit covers everything on the account, not just that chat.
 
-Engines only say this while a chat runs, and there's no way to ask them in between. So an account shows what was true
-the last time a chat ran on it, with **Updated …** beside it, and an account no chat has run on yet shows nothing.
+Engines say this while a chat runs. So an account shows what was true the last time a chat ran on it, or you last asked
+(below), with **Updated …** beside it, and an account no chat has run on or asked about yet shows nothing.
+
+### Ask with /usage
+
+In a Claude Code chat, send **`/usage`** on its own (it's also in the **/** list). Kothar runs Claude Code's own usage
+command on the account the chat runs on and shows the answer as a card in the chat: each limit with how much is used, a
+bar, and when it resets. **Full text** shows Claude Code's own words, in case a line didn't fit a row, and you can copy
+them.
+
+- It isn't a turn: no model is called, it costs nothing, and the agent never sees it. Memory leaves the card out.
+- The numbers also update that account's limits, so the ring and Settings → Usage get real percentages for Claude Code
+  too, not just *Fine* or *Getting close*.
+- It only runs when you send it. Kothar never checks on its own.
+- If Claude Code can't say (signed out, offline, or an API key with no plan limits), the card says why in its words.
+- On an engine without a usage command, `/usage` is sent to the agent like any message.
 
 ### Free limit resets
 

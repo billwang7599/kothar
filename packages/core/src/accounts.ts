@@ -6,7 +6,7 @@ import type { Account, AccountChoice, AccountStatus, AccountLimits, UsageWindow,
 const DEFAULT_ID = 'default'
 const LIMITS_FILE = 'usage.json'
 
-const WINDOW_KINDS = new Set<UsageWindow['kind']>(['short', 'weekly', 'weeklyOpus', 'weeklySonnet', 'spend'])
+const WINDOW_KINDS = new Set<UsageWindow['kind']>(['short', 'weekly', 'weeklyOpus', 'weeklySonnet', 'weeklyModel', 'spend'])
 
 // A saved usage.json, kept to what it should hold: anything else (a hand edit gone wrong) reads as nothing.
 const readLimits = (file: string): AccountLimits | undefined => {
@@ -20,10 +20,23 @@ const readLimits = (file: string): AccountLimits | undefined => {
   }
 }
 
-/** The windows an engine just reported, each in place of the one of its kind; the others stay as they were. */
-function mergeWindows(old: readonly UsageWindow[], fresh: readonly UsageWindow[]): UsageWindow[] {
-  const kinds = new Set(fresh.map((w) => w.kind))
-  return [...old.filter((w) => !kinds.has(w.kind)), ...fresh]
+// Which window a report is about: its kind, and for a weekly cap on another model, which model (its label).
+const windowKey = (w: UsageWindow) => (w.kind === 'weeklyModel' ? `${w.kind}:${w.label ?? ''}` : w.kind)
+
+/**
+ * The windows an engine just reported, each in place of the one it's about; the others stay as they were. A report
+ * with no percent for a window whose period hasn't changed (the same reset) keeps the percent it had: a session's
+ * status says only how close it is, while /usage said how much.
+ */
+export function mergeWindows(old: readonly UsageWindow[], fresh: readonly UsageWindow[]): UsageWindow[] {
+  const before = new Map(old.map((w) => [windowKey(w), w]))
+  const keys = new Set(fresh.map(windowKey))
+  const kept = (w: UsageWindow): UsageWindow => {
+    const was = before.get(windowKey(w))
+    const same = was?.usedFraction !== undefined && w.usedFraction === undefined && w.resetsAt && was.resetsAt === w.resetsAt
+    return same ? { ...w, usedFraction: was.usedFraction } : w
+  }
+  return [...old.filter((w) => !keys.has(windowKey(w))), ...fresh.map(kept)]
 }
 
 // What a saved account keeps in <engine>.json. Accounts once had names of their own (an alias such as "Work"); a name

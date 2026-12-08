@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
-import type { Adapter, EngineEvent, Question, SessionOptions, ThinkingLevel, ToolKind, Usage } from '../shared.ts'
+import type { Adapter, EngineEvent, Machine, Question, SessionOptions, ThinkingLevel, ToolKind, Usage, LimitsReport } from '../shared.ts'
 
 export type FakeStep =
   | EngineEvent
@@ -106,10 +106,21 @@ export const FAKE_DEFAULTS = { defaultModel: 'fake-small', defaultThinking: 'hig
 // A script can depend on the session, such as which account it runs on (options.accountDir). With steering, a
 // steered message lands after the next tool result, like Claude Code's and pi's; one still waiting when the script
 // ends is returned. A script reports usage with turn.usage steps; completeUsage is what each one-shot call reports.
+// usage: what /usage says (Adapter.usage), scripted per call; an Error rejects. Without it, the engine has no /usage.
 export function createFakeAdapter(
   script: FakeStep[] | ((options: SessionOptions) => FakeStep[]) = demoScript,
   delayMs = 40,
-  { steering = false, completeUsage, limits = false }: { steering?: boolean; completeUsage?: Usage; limits?: boolean } = {},
+  {
+    steering = false,
+    completeUsage,
+    limits = false,
+    usage,
+  }: {
+    steering?: boolean
+    completeUsage?: Usage
+    limits?: boolean
+    usage?: (options: { cwd: string; accountDir?: string }) => LimitsReport | Error | Promise<LimitsReport | Error>
+  } = {},
 ): Adapter {
   return {
     id: 'fake',
@@ -117,6 +128,13 @@ export function createFakeAdapter(
     imageInput: true,
     ...(steering && { steering }),
     ...(limits && { limits }),
+    ...(usage && {
+      async usage(_machine: Machine, options: { cwd: string; accountDir?: string }) {
+        const said = await usage(options)
+        if (said instanceof Error) throw said
+        return said
+      },
+    }),
     async complete(_machine, { prompt, onUsage }) {
       if (completeUsage) onUsage?.(completeUsage)
       const keys = [...prompt.matchAll(/<item key="([^"]+)"/g)].map(([, key]) => key)

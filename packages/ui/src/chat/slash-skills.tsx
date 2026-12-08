@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import type { ExtensionInfo } from '@kothar/core/shared'
+import type { EngineInfo, ExtensionInfo } from '@kothar/core/shared'
 
 /** name: what's typed after `/`; title: what the user knows it as, when that differs. */
 export type SlashSkill = { name: string; title?: string; description?: string }
@@ -27,6 +27,13 @@ export const useSlashSkills = () =>
     },
     () => provided,
   )
+
+// The engine's own commands Kothar runs itself, never sent to the model: /usage (usage-command.ts in the core).
+const USAGE: SlashSkill[] = [{ name: 'usage', description: "Your plan's usage limits" }]
+const NONE: SlashSkill[] = []
+
+/** The commands `/` offers for a chat's engine, besides skills: one list per engine, so the box doesn't redraw. */
+export const engineCommands = (engine: EngineInfo | undefined) => (engine?.usageCommand ? USAGE : NONE)
 
 /** The skills that are on, from the running extensions that fill the Skills tab; none while those are off. */
 export const slashSkillsOf = (extensions: readonly ExtensionInfo[]): SlashSkill[] =>
