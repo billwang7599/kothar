@@ -28,6 +28,9 @@ description: Your Markdown notes, shared with every space, some or none, with se
 - Deleting a space keeps its notes. A note that was shared only with that space ends up in **Not shared**.
 - Pin, tag and link notes with `[[links]]`. A link points to a note that the spaces seeing it can see. The editor
   previews as you type.
+- Spelling is checked as you type: a misspelled word gets a red underline. Right-click it for suggestions and **Add
+  to Dictionary**. Code, links' addresses, tags and `[[link]]` targets aren't checked. On a Mac the app uses the
+  system's spelling and dictionary.
 - **Import folder…**, under the **⋯** menu, brings in a folder of Markdown notes.
 - **Text width** and **Text size**, in Notes' settings, set how a note reads: a Narrow, Medium (the default) or Full
   column of text, and Small, Default or Large text. A change shows at once in an open note.
