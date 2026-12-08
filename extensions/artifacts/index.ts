@@ -82,6 +82,8 @@ const entriesIn = (host: ExtensionHost, spaceId: string): Entry[] =>
   [...artifactsIn(host, spaceId), ...filesIn(host, spaceId)].sort((a, b) => changedAt(b).localeCompare(changedAt(a)) || a.title.localeCompare(b.title))
 
 const keyOf = (artifact: Pick<Entry, 'spaceId' | 'slug'>) => `${artifact.spaceId}/${artifact.slug}`
+// A list row renamed in place: { key, text }.
+const RENAME_ROW = 'rename-row'
 const errorKey = (artifact: Artifact, n: number) => `${keyOf(artifact)}@${n}`
 const isOpen = (state: ViewState, artifact: Entry) => state.open !== undefined && keyOf(artifact) === `${state.open.space}/${state.open.slug}`
 
@@ -237,6 +239,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     ...(badge && { badges: [{ text: badgeOf(artifact), tone: 'muted' as const }] }),
     selected: isOpen(state, artifact),
     action: { name: 'open', value: { space: artifact.spaceId, slug: artifact.slug } },
+    // An artifact renames in place in the list (double-click, F2, or Rename on right-click); a file keeps its name.
+    ...(!isFile(artifact) && { rename: { value: artifact.title } }),
   })
 
   // The dock's list: this space's artifacts, searched. Every space's are in the library.
@@ -263,7 +267,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           ],
         },
         { type: 'search', key: space.id, value: state.query, placeholder: 'Search this space', action: 'search' },
-        { type: 'list', label: 'Artifacts', items: found.map((a) => itemOf(a, state, isFile(a) ? host.time.ago(a.changedAt) : `v${latest(a).n} · ${host.time.ago(latest(a).at)}`)), empty },
+        { type: 'list', label: 'Artifacts', items: found.map((a) => itemOf(a, state, isFile(a) ? host.time.ago(a.changedAt) : `v${latest(a).n} · ${host.time.ago(latest(a).at)}`)), empty, rename: RENAME_ROW },
         { type: 'divider' },
         webSwitch(space.name),
       ],
@@ -665,6 +669,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                     type: 'list',
                     label: 'Artifacts',
                     items: found.map((a) => itemOf(a, library, [!library.space && names.get(a.spaceId), host.time.ago(changedAt(a))].filter(Boolean).join(' · '), false)),
+                    rename: RENAME_ROW,
                     ...(!none && { empty: 'Nothing matches.' }),
                   } as ExtensionView),
             ],
@@ -764,6 +769,18 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       case 'renaming':
         state.renaming = action.value === true
         return true
+      // A row renamed in place: { key: '<space>/<slug>', text }. An empty or unchanged name keeps the title.
+      case RENAME_ROW: {
+        const { key, text } = (action.value ?? {}) as { key?: unknown; text?: unknown }
+        const at = typeof key === 'string' ? key.indexOf('/') : -1
+        if (typeof key !== 'string') return true
+        if (at < 0 || typeof text !== 'string' || !text.trim()) return true
+        const artifact = madeArtifact(named(host, { space: key.slice(0, at), slug: key.slice(at + 1) }))
+        if (text.trim() === artifact.title) return true
+        renameArtifact(host, artifact, text.trim())
+        host.refresh()
+        return true
+      }
       case 'rename': {
         const { title } = (action.value ?? {}) as { title?: unknown }
         renameArtifact(host, current(), title)

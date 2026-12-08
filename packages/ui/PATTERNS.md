@@ -162,6 +162,11 @@ the way in stays visible and shows its keys.
   would be a submenu becomes one entry per target, named so typing finds it ("Move to Work", "Move to new group…",
   "Remove from Work"). A right-click on the same row is a `ContextMenu` with the same entries in the same order. An
   entry whose run opens a field in place (Rename) sets `focuses`, so the closing list leaves focus in the field.
+- **Renaming:** always in place, never in a dialog: `NameField` (name-field.tsx) replaces the row's name where it
+  stood ([INTERACTIONS.md [30]](INTERACTIONS.md#30-renaming-in-place)). Rename in the ⋯ or right-click, F2, and a
+  double-click on rows whose click only selects (spaces) start it. Spaces, groups and every extension list with
+  `rename` (Bookmarks, Notes, Artifacts) use it; extensions get it by giving a list `rename` and its rows
+  `rename: { value }`.
 - **Never four text buttons in a row.** Research's Beside chat, Copy, Download and Evidence become Beside chat
   (primary) and Actions.
 - **One look per kind:** every button is `Button` (sentence case). Icon buttons are `Button size="icon"` with a `Hint`

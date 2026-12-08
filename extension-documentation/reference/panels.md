@@ -690,7 +690,8 @@ row's end (shown in place of its `detail` on hover or keyboard focus, so it take
 or F2 on the row turns its label into a text field in place, starting with `rename.value` (the name the user gave it,
 `''` for none), with `rename.placeholder` greyed in it while it's empty. Enter, or clicking away, sends the action with
 `value` `{ key, text }`, `text` trimmed (`''` when the user cleared it: go back to the row's own words); Esc puts the
-row back unchanged. Keys typed in the field never move or open the row. Lists without `rename` never offer it.
+row back unchanged. An unchanged name sends nothing. Keys typed in the field never move or open the row. Lists without
+`rename` never offer it. It's the same field Kothar renames spaces and groups with.
 
 Each item in a `list` has:
 
