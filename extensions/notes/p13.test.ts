@@ -137,7 +137,8 @@ it('renames the open note in place from its heading, and edits its description a
   // Saving the field renames the note and keeps it open; an empty or unchanged name does nothing.
   const renamed = await panel({ action: { name: 'rename-open', value: 'Ship it' } })
   expect(viewsIn(renamed).find((v) => v.type === 'heading')).toMatchObject({ text: 'Ship it' })
-  const file = join(garage, 'extensions', 'notes', 'ship.md')
+  // The file follows the new name.
+  const file = join(garage, 'extensions', 'notes', 'ship-it.md')
   expect(readFileSync(file, 'utf8')).toContain('name: Ship it')
   await panel({ action: { name: 'rename-open', value: '  ' } })
   expect(readFileSync(file, 'utf8')).toContain('name: Ship it')

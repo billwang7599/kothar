@@ -274,11 +274,12 @@ it('makes, writes, renames and deletes notes from the popup', async () => {
   expect(named).toContain(`"key":"global:untitled.md","text"`)
   expect(named).toContain('"label":"Ship it"')
 
-  const renamed = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'Releases', description: 'Shipping' } }))
+  await panel(app, { name: 'rename-open', value: 'Releases' })
+  const renamed = JSON.stringify(await panel(app, { name: 'described', value: { description: 'Shipping' } }))
   expect(existsSync(join(dir, 'ship-it.md'))).toBe(false)
   expect(readFileSync(join(dir, 'releases.md'), 'utf8')).toContain(`description: Shipping\nspaces: [${app}]\n---\n\n# Ship it\n\n`)
   expect(renamed).toContain(`"key":"global:releases.md"`)
-  expect(renamed).not.toContain('"key":"rename:')
+  expect(renamed).not.toContain('"key":"describe:')
   // Once renamed by hand, its first line no longer names it.
   await panel(app, { name: 'write', value: '# Other\n' })
   expect(existsSync(join(dir, 'releases.md'))).toBe(true)
@@ -643,7 +644,7 @@ it('reads notes in sub-folders, and saves a note in its own file and folder', as
   expect(readFileSync(join(dir, 'Projects', 'Kothar Plan.md'), 'utf8')).toBe(`---\nspaces: [${app}]\n---\n\nFrom the agent\n`)
   expect((await tool(app, 'read_note', { name: 'kothar plan' })).text).toContain('From the agent')
   // Renamed, it gets a file from its new name, in the same folder.
-  await panel(app, { name: 'renamed', value: { name: 'Roadmap', description: '' } })
+  await panel(app, { name: 'rename-open', value: 'Roadmap' })
   expect(readFileSync(join(dir, 'Projects', 'roadmap.md'), 'utf8')).toBe(`---\nname: Roadmap\nspaces: [${app}]\n---\n\nFrom the agent\n`)
   expect(existsSync(join(dir, 'Projects', 'Kothar Plan.md'))).toBe(false)
 })
@@ -663,7 +664,7 @@ it('points links at a renamed note in every note that sees it, never in code or 
   await tool(third, 'write_note', { name: 'Style', body: 'Ours' })
   await tool(third, 'write_note', { name: 'Uses', body: '[[Style]]' })
   await panel(app, { name: 'open', value: 'global:style.md' })
-  const shown = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'Writing style', description: '' } }))
+  const shown = JSON.stringify(await panel(app, { name: 'rename-open', value: 'Writing style' }))
   expect(shown).toContain('Updated links in 2 notes')
   expect(readFileSync(join(garage, 'extensions', 'notes', 'index.md'), 'utf8')).toContain(
     'Read [[Writing style|the style]] and [[Writing style#Words]]\n```\n[[Style]]\n```',
@@ -991,7 +992,8 @@ it('keeps the popup quiet: New note and Today and Actions for the rest, a note h
   expect(noteMenu?.type === 'menu' && noteMenu.items.map((i) => ('label' in i ? i.label : '—'))).toEqual([
     'Add to context',
     'Pin',
-    'Rename…',
+    'Rename',
+    'Edit description…',
     'Show in Finder',
     '—',
     'Delete',
