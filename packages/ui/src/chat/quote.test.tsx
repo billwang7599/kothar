@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat } from '../chat.tsx'
 import type { ClientMessage } from '@kothar/core/shared'
 import type { ChatView, Item } from '../state.ts'
-import { placeQuote, quoteBlock, withQuote } from './quote.tsx'
+import { placeQuote, quoteBlock, quoted, splitQuotes, withQuotes } from './quote.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -23,24 +23,34 @@ describe('quoteBlock', () => {
   })
 })
 
-describe('withQuote', () => {
-  test('an empty box gets just the quote, the caret after it', () => {
-    expect(withQuote('', 0, 0, 'hi')).toEqual({ value: '> hi\n\n', caret: 6 })
+describe('withQuotes', () => {
+  test('no quotes: just what was typed', () => {
+    expect(withQuotes([], 'hi')).toBe('hi')
   })
-  test('appended after typed text with a blank line between', () => {
-    const { value, caret } = withQuote('my note', 7, 7, 'hi')
-    expect(value).toBe('my note\n\n> hi\n\n')
-    expect(caret).toBe(value.length)
+  test('each quote its own blockquote block before the text, as the box used to write them', () => {
+    expect(withQuotes([{ text: 'a' }, { text: 'one\ntwo' }], 'my note')).toBe('> a\n\n> one\n> two\n\nmy note')
   })
-  test('at the caret, keeping the text after it', () => {
-    const { value, caret } = withQuote('before\n\nafter', 8, 8, 'q')
-    expect(value).toBe('before\n\n> q\n\nafter')
-    expect(value.slice(caret)).toBe('after')
+  test('quotes alone, without trailing blank lines', () => {
+    expect(withQuotes([{ text: 'a' }], '  ')).toBe('> a')
   })
-  test('a second quote is its own block', () => {
-    const once = withQuote('', 0, 0, 'a').value
-    expect(withQuote(once, once.length, once.length, 'b').value).toBe('> a\n\n> b\n\n')
+})
+
+describe('splitQuotes', () => {
+  test('takes apart what withQuotes made', () => {
+    expect(splitQuotes(withQuotes([{ text: 'a' }, { text: 'one\n\ntwo' }], 'my note\n> later'))).toEqual({
+      quotes: ['a', 'one\n\ntwo'],
+      rest: 'my note\n> later',
+    })
   })
+  test('a message of quotes only, and one without any', () => {
+    expect(splitQuotes('> a')).toEqual({ quotes: ['a'], rest: '' })
+    expect(splitQuotes('hello\n> not leading')).toEqual({ quotes: [], rest: 'hello\n> not leading' })
+  })
+})
+
+test('quoted: the same passage, however it was spaced', () => {
+  expect(quoted([{ text: 'It reads  \n' }], '\nIt reads')).toBe(true)
+  expect(quoted([{ text: 'It reads' }], 'It read')).toBe(false)
 })
 
 describe('placeQuote', () => {
@@ -158,48 +168,142 @@ const textNode = (text: string) => {
   throw new Error(`no text ${text}`)
 }
 
-test('selecting text in a reply shows Quote; clicking puts it in the box as a blockquote', () => {
+const cards = (within: ParentNode = container.querySelector('[data-composer]')!) =>
+  [...within.querySelectorAll('[data-quote-text]')].map((el) => el.textContent!.replace(/^Quote: /, ''))
+const type = (text: string) =>
+  act(() => {
+    const input = box()
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+const key = (target: Element, key: string) =>
+  act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))
+
+test('selecting text in a reply shows Quote; clicking adds a card above the box, which stays empty and focused', () => {
   render()
   expect(quoteButton()).toBeNull()
   const node = textNode('It reads the file.')
   select(node, 3, 18)
   expect(quoteButton()?.textContent).toMatch(/^Quote/)
   act(() => quoteButton()!.click())
-  expect(box().value).toBe('> reads the file.\n\n')
+  expect(cards()).toEqual(['reads the file.'])
+  expect(box().value).toBe('')
   expect(document.activeElement).toBe(box())
-  expect(box().selectionStart).toBe(box().value.length)
   expect(window.getSelection()!.isCollapsed).toBe(true)
   expect(quoteButton()).toBeNull()
 })
 
-test('the quote goes after what the user already typed, each quote its own block', () => {
-  localStorage.clear()
+test('what is typed stays as it is; quotes stack as cards, and the same passage is not added twice', () => {
   render()
-  act(() => {
-    const input = box()
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'my thoughts')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
+  type('my thoughts')
   select(textNode('What does it do?'))
   act(() => quoteButton()!.click())
-  expect(box().value).toBe('my thoughts\n\n> What does it do?\n\n')
   select(textNode('It reads'), 0, 8)
   act(() => quoteButton()!.click())
-  expect(box().value).toBe('my thoughts\n\n> What does it do?\n\n> It reads\n\n')
+  select(textNode('It reads'), 0, 8)
+  act(() => quoteButton()!.click())
+  expect(box().value).toBe('my thoughts')
+  expect(cards()).toEqual(['What does it do?', 'It reads'])
 })
 
-test('a multi-line selection quotes every line', () => {
+test('a multi-line selection shows as one flowing card', () => {
   render()
   select(textNode('line one'))
   act(() => quoteButton()!.click())
-  expect(box().value).toBe('> line one\n> line two\n\n')
+  expect(cards()).toEqual(['line one line two'])
 })
 
-test('quoting while a turn runs just fills the box', () => {
+test('sending gives the agent the quotes as blockquotes before the text, then clears the cards', () => {
+  const sent: ClientMessage[] = []
+  render({}, (m) => sent.push(m))
+  select(textNode('It reads'), 0, 8)
+  act(() => quoteButton()!.click())
+  type('why?')
+  key(box(), 'Enter')
+  expect(sent.find((m) => m.type === 'chat.send')).toMatchObject({ text: '> It reads\n\nwhy?' })
+  expect(cards()).toEqual([])
+  expect(localStorage.getItem('kothar.draftQuotes')).toBeNull()
+})
+
+test('a quote alone can be sent', () => {
+  const sent: ClientMessage[] = []
+  render({}, (m) => sent.push(m))
+  select(textNode('It reads'), 0, 8)
+  act(() => quoteButton()!.click())
+  key(box(), 'Enter')
+  expect(sent.find((m) => m.type === 'chat.send')).toMatchObject({ text: '> It reads' })
+})
+
+test('Backspace in an empty box takes back the last quote; Delete on a focused card removes it', () => {
+  render()
+  select(textNode('What does it do?'))
+  act(() => quoteButton()!.click())
+  select(textNode('It reads'), 0, 8)
+  act(() => quoteButton()!.click())
+  type('x')
+  key(box(), 'Backspace')
+  expect(cards()).toEqual(['What does it do?', 'It reads'])
+  type('')
+  key(box(), 'Backspace')
+  expect(cards()).toEqual(['What does it do?'])
+  const card = container.querySelector<HTMLButtonElement>('[data-composer] [data-quote-open]')!
+  act(() => card.focus())
+  key(card, 'Delete')
+  expect(cards()).toEqual([])
+  expect(document.activeElement).toBe(box())
+})
+
+test('the × removes a card', () => {
+  render()
+  select(textNode('It reads'), 0, 8)
+  act(() => quoteButton()!.click())
+  act(() => container.querySelector<HTMLButtonElement>('[data-quote-remove]')!.click())
+  expect(cards()).toEqual([])
+})
+
+test('quotes are kept with the draft, across a chat switch or a reload', () => {
+  render()
+  select(textNode('It reads'), 0, 8)
+  act(() => quoteButton()!.click())
+  act(() => root.unmount())
+  root = createRoot(container)
+  render()
+  expect(cards()).toEqual(['It reads'])
+})
+
+test('quoting while a turn runs just adds the card', () => {
   render({ status: 'running' })
   select(textNode('It reads'), 0, 8)
   act(() => quoteButton()!.click())
-  expect(box().value).toBe('> It reads\n\n')
+  expect(cards()).toEqual(['It reads'])
+})
+
+test('a sent message shows its quotes as cards above its text, and a card shows the message it came from', () => {
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    callback(0)
+    return 0
+  })
+  render({
+    items: [
+      { kind: 'user', text: 'What does it do?', entry: 0 },
+      { kind: 'text', text: 'It reads the file.', entry: 1 },
+      { kind: 'user', text: '> It reads the file.\n\nwhy?', entry: 2 },
+    ],
+  })
+  const sentRow = container.querySelector<HTMLElement>('[data-entry="2"]')!
+  expect(cards(sentRow)).toEqual(['It reads the file.'])
+  expect(sentRow.textContent).not.toContain('> It reads')
+  expect(sentRow.textContent).toContain('why?')
+  act(() => sentRow.querySelector<HTMLButtonElement>('[data-quote-open]')!.click())
+  expect(container.querySelector('[data-entry="1"]')!.hasAttribute('data-revealed')).toBe(true)
+})
+
+test('a card in the box shows the message it was quoted from', () => {
+  render({ items: [{ kind: 'user', text: 'What does it do?', entry: 0 }, { kind: 'text', text: 'It reads the file.', entry: 1 }] })
+  select(textNode('It reads'), 0, 8)
+  act(() => quoteButton()!.click())
+  act(() => container.querySelector<HTMLButtonElement>('[data-composer] [data-quote-open]')!.click())
+  expect(container.querySelector('[data-entry="1"]')!.hasAttribute('data-revealed')).toBe(true)
 })
 
 test('no Quote for a selection outside the transcript, or a whitespace-only one', () => {

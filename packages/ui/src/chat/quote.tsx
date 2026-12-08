@@ -1,9 +1,10 @@
-// Quote: selecting text in the transcript shows a small Quote button above it; clicking puts the text in the message
-// box as a Markdown blockquote, to reply to that part.
+// Quote: selecting text in the transcript shows a small Quote button above it; clicking adds the text to the message
+// box as a quote card above what's typed, to reply to that part. It's sent as a Markdown blockquote before the text.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { m } from 'motion/react'
-import { MOTION } from '../controls.tsx'
+import { AnimatePresence, m } from 'motion/react'
+import { EASE_OUT, Hint, MOTION } from '../controls.tsx'
+import { messageRow, revealLater } from '../search.tsx'
 import { Keys } from '../shortcuts-page.tsx'
 import { isMac, useBindings, useShortcuts } from '../shortcuts.ts'
 
@@ -30,18 +31,173 @@ export function quoteBlock(selected: string) {
   return `${lines.map((line) => (line ? `> ${line}` : '>')).join('\n')}\n\n`
 }
 
+/** A quote waiting in the message box: the text picked, and the log entry of the message it came from. */
+export type Quote = { text: string; entry?: number }
+
+/** The quote's text as it is sent and compared: what quoteBlock keeps, without the `> ` marks. */
+export const quoteText = (selected: string) =>
+  quoteBlock(selected)
+    .replace(/\n\n$/, '')
+    .split('\n')
+    .map((line) => line.replace(/^> ?/, ''))
+    .join('\n')
+
 /**
- * The message box's text with the quote put in at the caret (or over what's selected in it), each quote its own
- * block: a blank line between it and text before it. Returns the new text and where the caret goes, after the quote.
+ * What the agent gets: each quote as its own Markdown blockquote block, then what the user typed. The same format the
+ * box used when quotes went into its text, so prompts and the log are unchanged.
  */
-export function withQuote(value: string, start: number, end: number, quote: string) {
-  const block = quoteBlock(quote)
-  if (!block) return { value, caret: end }
-  const before = value.slice(0, start)
-  const after = value.slice(end)
-  const gap = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'
-  const head = before + gap + block
-  return { value: head + after.replace(/^\n+/, ''), caret: head.length }
+export function withQuotes(quotes: readonly Quote[], typed: string) {
+  const blocks = quotes.map((q) => quoteBlock(q.text)).join('')
+  if (!blocks) return typed
+  return typed.trim() ? blocks + typed : blocks.replace(/\n+$/, '')
+}
+
+/**
+ * A message's leading blockquote blocks, each its own quote, and the text after them. What withQuotes made comes
+ * apart again: a sent message shows its quotes as cards, and a message coming back to the box puts them back as cards.
+ */
+export function splitQuotes(text: string): { quotes: string[]; rest: string } {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  const quotes: string[] = []
+  let at = 0
+  while (at < lines.length) {
+    if (!lines[at]!.trim() && quotes.length) {
+      at++
+      continue
+    }
+    if (!lines[at]!.startsWith('>')) break
+    const block: string[] = []
+    while (at < lines.length && lines[at]!.startsWith('>')) block.push(lines[at++]!.replace(/^> ?/, ''))
+    const quote = quoteText(block.join('\n'))
+    if (quote) quotes.push(quote)
+  }
+  if (!quotes.length) return { quotes, rest: text }
+  return { quotes, rest: lines.slice(at).join('\n') }
+}
+
+/** Whether the quote is already among these: the same text once tidied, wherever it came from. */
+export const quoted = (quotes: readonly Quote[], text: string) => quotes.some((q) => quoteText(q.text) === quoteText(text))
+
+// Text compared without any whitespace: a selection's line breaks between blocks aren't in the rows' textContent.
+const bare = (text: string) => text.replace(/\s+/g, '').toLowerCase()
+// Enough of a quote's first line to find the message it came from.
+const SNIPPET_CHARS = 60
+const snippetOf = (text: string) => bare(quoteText(text).split('\n').find((line) => line.trim()) ?? '').slice(0, SNIPPET_CHARS)
+
+const ROWS = '[data-entry],[data-entry-first]'
+const firstEntry = (row: HTMLElement) => Number(row.dataset.entry ?? row.dataset.entryFirst)
+
+/**
+ * Scrolls the chat to the message a quote came from and flashes it, if that message is still in the chat with the
+ * quote in it. `entry` is where it was when quoted (a card in the box); without one (a sent message's card), it's the
+ * nearest message before `before` that holds the quote. A message older than what's loaded is trusted to be there:
+ * the chat loads its page first, as for a search hit.
+ */
+export function showQuoted(chatId: string, quote: string, from: HTMLElement, { entry, before }: { entry?: number; before?: number } = {}) {
+  const feed = from.closest('main')?.querySelector<HTMLElement>('[role="feed"]')
+  if (!feed) return false
+  const snippet = snippetOf(quote)
+  if (!snippet) return false
+  const holds = (row: HTMLElement | undefined) => !!row && bare(row.textContent ?? '').includes(snippet)
+  const rows = [...feed.querySelectorAll<HTMLElement>(ROWS)]
+  if (entry !== undefined) {
+    const row = messageRow(feed, entry)
+    const drawn = row && (row.dataset.entry === String(entry) || (firstEntry(row) <= entry && entry <= Number(row.dataset.entryLast)))
+    const older = !rows.length || entry < Math.min(...rows.map(firstEntry))
+    if ((drawn && holds(row)) || (!drawn && older)) {
+      revealLater({ chatId, entry })
+      return true
+    }
+  }
+  const found = rows.filter((row) => (before === undefined || firstEntry(row) < before) && holds(row)).at(-1)
+  if (!found) return false
+  revealLater({ chatId, entry: firstEntry(found) })
+  return true
+}
+
+// A quote card's text on one flowing line: the card cuts it to two lines anyway.
+const flowing = (text: string) => quoteText(text).replace(/\s*\n\s*/g, ' ')
+
+type CardsProps = {
+  quotes: readonly string[]
+  /** Shows the message the quote at `index` came from. */
+  open: (index: number, from: HTMLElement) => void
+  /** Removes the quote at `index`: the message box's cards. A sent message's can't be removed. */
+  remove?: (index: number) => void
+  /** Where the focus goes once the last card is removed from the keyboard: the message box. */
+  leave?: () => void
+  className?: string
+  /** Each card's room around it: kept inside what folds, so the list closes smoothly as the last card goes. */
+  cardClassName?: string
+}
+
+/**
+ * Quotes as calm cards: a thin accent bar, the quote in muted type cut to two lines. Clicking one shows the message it
+ * came from. In the message box each also has an × on hover or focus, and Delete or Backspace removes a focused one;
+ * cards come and go with a short fold.
+ */
+export function QuoteCards({ quotes, open, remove, leave, className = '', cardClassName = '' }: CardsProps) {
+  const list = useRef<HTMLUListElement>(null)
+  // Cards still folding away stay in the list for a moment, marked as leaving, so they're skipped here.
+  const removeAt = (index: number, focusNext: boolean) => {
+    const cards = list.current?.querySelectorAll<HTMLElement>('[data-quote-open]:not([data-leaving])')
+    const next = cards?.[index + 1] ?? cards?.[index - 1]
+    cards?.[index]?.setAttribute('data-leaving', '')
+    remove?.(index)
+    if (focusNext && next) next.focus()
+    else leave?.()
+  }
+  return (
+    <ul ref={list} aria-label={quotes.length ? 'Quotes' : undefined} className={`flex min-w-0 flex-col ${className}`} data-quote-cards>
+      <AnimatePresence initial={false}>
+        {quotes.map((quote, index) => (
+          <m.li
+            key={remove ? quote : index}
+            className="min-w-0"
+            {...(remove && MOTION.collapse)}
+            transition={{ duration: 0.18, ease: EASE_OUT }}
+            data-quote-card
+          >
+            <div className={`group/quote relative min-w-0 ${cardClassName}`}>
+            <button
+              type="button"
+              data-quote-open
+              className={`flex w-full min-w-0 items-stretch gap-8 rounded-md py-3 pl-4 text-left transition-colors duration-(--fast) ease-(--ease) hover:bg-hover ${remove ? 'pr-26' : 'pr-6'}`}
+              aria-keyshortcuts={remove ? 'Delete Backspace' : undefined}
+              onClick={(e) => open(index, e.currentTarget)}
+              onKeyDown={(e) => {
+                if (!remove || (e.key !== 'Backspace' && e.key !== 'Delete') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+                e.preventDefault()
+                removeAt(index, true)
+              }}
+            >
+              <span aria-hidden="true" className="w-2 shrink-0 rounded-full bg-accent/70" />
+              <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-[1.45] text-muted wrap-break-word" data-quote-text>
+                <span className="sr-only">Quote: </span>
+                {flowing(quote)}
+              </span>
+            </button>
+            {remove && (
+              <Hint text="Remove quote">
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="Remove quote"
+                  data-quote-remove
+                  className="absolute top-1/2 right-4 grid size-18 -translate-y-1/2 place-items-center rounded-full text-[13px] leading-none text-muted opacity-0 transition-[opacity,color,background-color] duration-(--fast) ease-(--ease) group-focus-within/quote:opacity-100 group-hover/quote:opacity-100 hover:bg-raised hover:text-text"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => removeAt(index, false)}
+                >
+                  ×
+                </button>
+              </Hint>
+            )}
+            </div>
+          </m.li>
+        ))}
+      </AnimatePresence>
+    </ul>
+  )
 }
 
 type Place = { x: number; y: number; below: boolean }
@@ -59,9 +215,12 @@ function selectedIn(within: HTMLElement | null) {
   if (!text.trim()) return undefined
   const range = selection.getRangeAt(0)
   const endsOnLink = !!elementOf(range.endContainer)?.closest('[data-file-link]')
+  const row = elementOf(anchorNode)?.closest<HTMLElement>('[data-entry],[data-entry-first]')
+  const entryText = row?.dataset.entry ?? row?.dataset.entryFirst
+  const entry = entryText === undefined || entryText === '' ? undefined : Number(entryText)
   const rects = typeof range.getClientRects === 'function' ? [...range.getClientRects()].filter((r) => r.width || r.height) : []
   const box = typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : undefined
-  return { text, first: rects[0] ?? box, last: rects.at(-1) ?? box, box, endsOnLink }
+  return { text, entry, first: rects[0] ?? box, last: rects.at(-1) ?? box, box, endsOnLink }
 }
 
 const DIALOG = '[role="dialog"], [role="alertdialog"]'
@@ -113,8 +272,8 @@ type Props = {
   within: RefObject<HTMLElement | null>
   /** False while the message box can't take text (disconnected, archived): no button. */
   enabled: boolean
-  /** Puts the quote in the message box. */
-  quote: (text: string) => void
+  /** Adds the quote to the message box. */
+  quote: (quote: Quote) => void
 }
 
 /**
@@ -210,10 +369,10 @@ export function QuoteSelection({ within, enabled, quote }: Props) {
       : { x: EDGE_PX + size.width / 2, y: EDGE_PX, below: false }
   const keys = useBindings().quote ?? null
   const quoteNow = () => {
-    const text = selectedIn(within.current)?.text ?? found?.text
+    const now = selectedIn(within.current) ?? found
     setFound(undefined)
     window.getSelection()?.removeAllRanges()
-    if (text) quote(text)
+    if (now?.text) quote({ text: now.text, ...(now.entry !== undefined && Number.isFinite(now.entry) && { entry: now.entry }) })
   }
   useShortcuts({ quote: shown ? quoteNow : undefined })
 

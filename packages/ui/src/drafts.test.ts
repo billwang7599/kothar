@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { DRAFT_SAVE_MS, draftOf, flushDrafts, pruneDrafts, saveDraft, saveDraftSoon } from './drafts.ts'
+import { DRAFT_SAVE_MS, draftOf, draftQuotesOf, flushDrafts, pruneDrafts, saveDraft, saveDraftQuotes, saveDraftSoon } from './drafts.ts'
 
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.useRealTimers())
@@ -36,4 +36,22 @@ test('typed text is written once typing pauses, or sooner when flushed, and read
   saveDraft('a', '')
   vi.advanceTimersByTime(DRAFT_SAVE_MS)
   expect(draftOf('a')).toBe('')
+})
+
+test('quotes waiting in the box are kept per chat, cleared when none are left, and dropped with their chat', () => {
+  saveDraftQuotes('a', [{ text: 'one', entry: 3 }, { text: 'two' }])
+  saveDraftQuotes('b', [{ text: 'three' }])
+  expect(draftQuotesOf('a')).toEqual([{ text: 'one', entry: 3 }, { text: 'two' }])
+  saveDraftQuotes('b', [])
+  expect(draftQuotesOf('b')).toEqual([])
+  pruneDrafts(['b'])
+  expect(draftQuotesOf('a')).toEqual([])
+  expect(localStorage.getItem('kothar.draftQuotes')).toBeNull()
+})
+
+test('bad saved quotes read as none, and a broken one is skipped', () => {
+  localStorage.setItem('kothar.draftQuotes', 'not json')
+  expect(draftQuotesOf('a')).toEqual([])
+  localStorage.setItem('kothar.draftQuotes', JSON.stringify({ a: [{ text: 'ok' }, { text: 4 }, null, { text: 'x', entry: 'no' }] }))
+  expect(draftQuotesOf('a')).toEqual([{ text: 'ok' }])
 })
