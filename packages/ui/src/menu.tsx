@@ -385,9 +385,9 @@ function MoreList({ label, items, keys, close, pick }: MoreListProps) {
       entries={entries}
       firstDanger={firstDanger}
       keys={keys}
-      iconOf={own.some((item) => item.icon !== undefined) ? (entry) => own[Number(entry.action.name)]?.icon : undefined}
+      iconOf={own.some((item) => item.icon !== undefined) ? (entry) => own[Number(entry.action?.name)]?.icon : undefined}
       run={(entry) => {
-        const item = own[Number(entry.action.name)]
+        const item = own[Number(entry.action?.name)]
         if (!item) return close()
         // Noted before the list closes, so its close knows whether to hand focus back.
         pick({ ...item, run: () => {} })
