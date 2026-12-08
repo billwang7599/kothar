@@ -3,7 +3,7 @@
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
-import { draftOf, saveDraft, useDraftOffers } from './drafts.ts'
+import { draftOf, draftQuotesOf, saveDraft, saveDraftQuotes, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
@@ -58,7 +58,7 @@ import { Dots, InSteps } from './chat/parts.tsx'
 import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed } from './chat/feed.ts'
-import { QuoteSelection } from './chat/quote.tsx'
+import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.tsx'
 import { streamingNow } from './connection.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
@@ -362,13 +362,17 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (!restored || takenRestores.get(chat.id) === restored.nonce) return
     takenRestores.set(chat.id, restored.nonce)
     const typed = draftOf(chat.id)
-    saveDraft(chat.id, typed.trim() ? `${restored.text}\n\n${typed}` : restored.text)
+    // Its quotes come back as cards, before any already in the box.
+    const back = splitQuotes(restored.text)
+    const waiting = draftQuotesOf(chat.id)
+    saveDraftQuotes(chat.id, [...back.quotes.filter((text) => !quoted(waiting, text)).map((text) => ({ text })), ...waiting])
+    saveDraft(chat.id, typed.trim() ? (back.rest.trim() ? `${back.rest}\n\n${typed}` : typed) : back.rest)
     restore(restored.attachments)
     setComposerKey((key) => key + 1)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per undo, by its nonce
   }, [chat.id, restored?.nonce])
   const listRef = useRef<HTMLDivElement>(null)
-  const quoteRef = useRef<((text: string) => void) | null>(null)
+  const quoteRef = useRef<((quote: Quote) => void) | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   // True while the user is at the bottom: new output then scrolls into view. Scrolling up turns it off.
   const following = useRef(true)
@@ -1237,7 +1241,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
             />
           )}
           {!showEngineNote && !viewOnly && (
-            <QuoteSelection within={listRef} enabled={canAttach} quote={(text) => quoteRef.current?.(text)} />
+            <QuoteSelection within={listRef} enabled={canAttach} quote={(quote) => quoteRef.current?.(quote)} />
           )}
           {!showEngineNote && !viewOnly && (
             <Composer

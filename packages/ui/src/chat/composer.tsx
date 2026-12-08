@@ -5,7 +5,7 @@ import { DropdownMenu } from 'radix-ui'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
-import { draftOf, flushDrafts, saveDraft, saveDraftSoon } from '../drafts.ts'
+import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
 import { type ChatView, type modelMenu } from '../state.ts'
 import { FILE_CHIP, FileName, PaperclipIcon, type Pending } from './attachments.tsx'
@@ -14,7 +14,7 @@ import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
 import { ModelPicker } from './model-picker.tsx'
 import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
-import { withQuote } from './quote.tsx'
+import { QuoteCards, quoted, showQuoted, withQuotes, type Quote } from './quote.tsx'
 import { takeComposerFocus } from '../composer-focus.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill } from './slash-skills.tsx'
 
@@ -92,8 +92,8 @@ type ComposerProps = {
   /** The permission chip's view: the chats above this one (nearest first) and Settings' work folder, with its switches. */
   permissions?: { above: ChatView[]; workFolder: WorkFolder; manage?: (profile: string) => void }
   /** The chat's setup choices, in the model menu's Setup group (not for a worker, which uses its space's). */
-  /** Set to a function that puts text selected in the transcript into the box as a quote (chat/quote.tsx). */
-  quoteRef?: RefObject<((text: string) => void) | null>
+  /** Set to a function that adds text selected in the transcript to the box as a quote card (chat/quote.tsx). */
+  quoteRef?: RefObject<((quote: Quote) => void) | null>
 }
 
 /**
@@ -109,10 +109,25 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     setTyped(typed)
     saveDraftSoon(chat.id, typed)
   }
+  // Quote cards above the text, kept with the draft. Each change is saved at once: they change only on a click or key.
+  const [quotes, setQuotesNow] = useState<Quote[]>(() => draftQuotesOf(chat.id))
+  const setQuotes = (next: Quote[]) => {
+    setQuotesNow(next)
+    saveDraftQuotes(chat.id, next)
+  }
   useEffect(() => flushDrafts, [])
   const box = useRef<HTMLTextAreaElement>(null)
   const touched = useRef(false)
-  /** Puts in a quote or a skill: the text renders at once (flushSync), then the caret goes after what went in. */
+  /** Adds a quote card (not twice), and puts the cursor in the box, where it was left or after what's typed. */
+  const addQuote = (quote: Quote) => {
+    if (!quoted(quotes, quote.text)) flushSync(() => setQuotes([...quotes, quote]))
+    const node = box.current
+    if (!node) return
+    node.focus()
+    if (!touched.current) node.setSelectionRange(node.value.length, node.value.length)
+  }
+  const removeQuote = (index: number) => setQuotes(quotes.filter((_, at) => at !== index))
+  /** Puts in a skill: the text renders at once (flushSync), then the caret goes after what went in. */
   const put = (next: { value: string; caret: number }) => {
     flushSync(() => setText(next.value))
     const node = box.current
@@ -122,25 +137,17 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   }
   // After a chat switch, the cursor goes in here (composer-focus.ts).
   useEffect(() => takeComposerFocus(chat.id, () => box.current, () => touched.current), [chat.id])
-  // oxlint-disable-next-line react/refs -- the latest put, for Quote's click after this render
-  const latestPut = useRef(put)
+  // oxlint-disable-next-line react/refs -- the latest addQuote, for Quote's click after this render
+  const latestQuote = useRef(addQuote)
   // oxlint-disable-next-line react/refs -- see above
-  latestPut.current = put
-  // The box, and how the chat's Quote puts text in it, handed over once as the box mounts.
+  latestQuote.current = addQuote
+  // The box, and how the chat's Quote adds a card to it, handed over once as the box mounts.
   const { quoteRef } = props
   const attachBox = useCallback(
     (node: HTMLTextAreaElement | null) => {
       box.current = node
       if (!node || !quoteRef) return
-      quoteRef.current = (quote: string) => {
-        const value = node.value
-        // The caret stays put when the box loses focus, so a quote goes where it was left; a box never focused has
-        // its caret at the start, so the quote goes after what's typed.
-        const used = touched.current
-        const start = used ? node.selectionStart : value.length
-        const end = used ? node.selectionEnd : value.length
-        latestPut.current(withQuote(value, start, end, quote))
-      }
+      quoteRef.current = (quote: Quote) => latestQuote.current(quote)
       return () => {
         quoteRef.current = null
         box.current = null
@@ -154,17 +161,19 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const busy = chat.status !== 'idle'
   const working = busy && !archived && !text
   const canAttach = canSend || canQueue
-  const hasContent = text.trim() !== '' || pending.length > 0
+  const hasContent = text.trim() !== '' || pending.length > 0 || quotes.length > 0
   const words = composerWords({ status: chat.status, steers, questionWaits })
   const placeholder = words.placeholder
   const canStop = busy && !archived && connected
   // One round button: Stop while a turn runs and the box is empty, Send otherwise (Send steers or queues mid-turn).
   const sendShown = !busy || archived || hasContent
   const canInterruptAndSend = canQueue && chat.status !== 'stopping' && (hasContent || chat.queue.length > 0)
+  // The agent gets each quote as a Markdown blockquote before the text, as when quotes went into the text itself.
   const submit = (steer = false) => {
-    if (!props.submit(text, steer)) return
+    if (!props.submit(withQuotes(quotes, text), steer)) return
     setTyped('')
     saveDraft(chat.id, '')
+    if (quotes.length) setQuotes([])
   }
   // Nothing to send (an empty or all-whitespace box, no files, nothing queued): ⌘Enter does nothing, so it never stops a turn.
   const interruptAndSend = () => {
@@ -179,6 +188,17 @@ export const Composer = memo(function Composer(props: ComposerProps) {
         className={`@container rounded-lg border transition-[border-color,box-shadow] has-[textarea:focus]:border-accent ${canSend || canQueue ? 'bg-panel shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
       >
         {pending.length > 0 && <PendingFiles pending={pending} unattach={unattach} />}
+        <QuoteCards
+          quotes={quotes.map((q) => q.text)}
+          className="px-6"
+          cardClassName="pt-6"
+          open={(index, from) => {
+            const quote = quotes[index]
+            if (quote) showQuoted(chat.id, quote.text, from, { entry: quote.entry })
+          }}
+          remove={removeQuote}
+          leave={() => box.current?.focus()}
+        />
         <div className="relative">
           {working && (
             <span
@@ -218,6 +238,12 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
               if (slash.key(e)) return
+              // Backspace in an empty box takes back the last quote.
+              if (e.key === 'Backspace' && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.currentTarget.value && quotes.length) {
+                e.preventDefault()
+                removeQuote(quotes.length - 1)
+                return
+              }
               // Lists: a new line (Shift+Enter) continues one, Tab and Shift+Tab nest a list line.
               const listKey = e.key === 'Tab' ? !e.altKey && !e.metaKey && !e.ctrlKey : e.key === 'Enter' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey
               if (listKey) {
