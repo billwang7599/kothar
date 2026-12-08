@@ -227,12 +227,25 @@ function jailed(user: UserEnv, sandbox: Sandbox, accountDir?: string) {
   }
 }
 
+// The plan a claude.ai login is on, from `claude auth status`'s subscriptionType ("max", "pro", "team", "enterprise"),
+// in Anthropic's words: "Claude Max". Nothing for an API-key login or a value it doesn't recognise as a word.
+export const planOf = (status: { authMethod?: unknown; subscriptionType?: unknown }) => {
+  const kind = status.subscriptionType
+  if (status.authMethod !== 'claude.ai' || typeof kind !== 'string' || !/^[a-z]+$/i.test(kind)) return undefined
+  return `Claude ${kind[0]!.toUpperCase()}${kind.slice(1).toLowerCase()}`
+}
+
 async function authStatus(machine: Machine, accountDir?: string): Promise<AccountStatus> {
   const options = { cwd: '/', ...accountEnv(accountDir) }
   const auth = await machine.run('claude', ['auth', 'status'], options).catch(() => null)
   try {
     const status = JSON.parse(auth?.stdout ?? '')
-    return { signedIn: status.loggedIn === true, ...(typeof status.email === 'string' && { label: status.email }) }
+    const plan = planOf(status)
+    return {
+      signedIn: status.loggedIn === true,
+      ...(typeof status.email === 'string' && { label: status.email }),
+      ...(plan && { plan }),
+    }
   } catch {
     return { signedIn: false }
   }

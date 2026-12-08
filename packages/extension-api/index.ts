@@ -339,6 +339,7 @@ export type CompletionRequest = { system: string; prompt: string; schema?: objec
 // user can edit them in Settings; Kothar then sends the user's edit, else instructions.
 export type ExtensionChat = { id: string; name: string; instructions: string; prompt?: string; seesAll?: boolean }
 
+// name: what Kothar calls it, the email it's signed in as or "API key ending 1234" (accounts have no names of their own).
 // provider: the model provider it signs in to, on engines with more than one (OpenCode); a model of one provider
 // doesn't run on another's account.
 export type ExtensionAccount = { id: string; name: string; signedIn?: boolean; provider?: string }

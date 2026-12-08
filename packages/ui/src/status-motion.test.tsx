@@ -186,9 +186,9 @@ test("the engine banner names the engine in Settings' words, never by its id", (
   expect(banner.textContent).toContain('Claude Code · Not installed.')
   expect(banner.textContent).not.toContain('claude-code')
 
-  const account = { id: 'work', name: 'Work', kind: 'login' as const, signedIn: false }
+  const account = { id: 'work', kind: 'login' as const, label: 'me@work.test', signedIn: false }
   act(() => root.render(wrap(<EngineBanner engine={{ ...ENGINE, installed: true }} account={account} openEngines={() => {}} />)))
-  expect(host.querySelector('[role="status"]')!.textContent).toContain('Claude Code · Not signed in as Work.')
+  expect(host.querySelector('[role="status"]')!.textContent).toContain('Claude Code · Not signed in as me@work.test.')
 })
 
 test('Open Engines lands on Settings → Engines', () => {
