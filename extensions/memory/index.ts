@@ -12,15 +12,21 @@ import {
 } from './rolling.ts'
 import { MEMORY_NAME } from './name.ts'
 import { createLearnedSection, LEARNED_OPEN_KEY } from './learned-panel.ts'
-import { lineOf, SAVED_VIEW, savedCard, savesOf, savesText, storeSaves, undo, type Save } from './saved-card.ts'
+import { lineOf, mergedSaves, reviseSaves, SAVED_VIEW, savedCard, savesOf, savesText, storeSaves, undo, type Save } from './saved-card.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
   NOTICE_KIND_KEYS,
   PIN_RULE,
   findLine,
-  linesChars,
-  LEARNED_MAX_CHARS,
+  cleanTopic,
+  discardTidy,
+  keepTidy,
+  matchTopic,
+  queueMerge,
+  readTidy,
+  runTidy,
+  writeTidy,
   looksSecret,
   normalized,
   openLearnedQueue,
@@ -141,6 +147,8 @@ export type MemoryExtensionOptions = {
   // The Learned pass's wait after a turn, and its first retry.
   learnedDebounceMs?: number
   learnedRetryBaseMs?: number
+  // How long a rule the agent learned waits for its check against its topic.
+  learnedMergeDebounceMs?: number
 }
 
 // Chats whose Learned from before learned-items.md was moved in, by host (one per Kothar).
@@ -352,6 +360,14 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     compactors = { tree: compactorFor(host, 'tree'), rolling: compactorFor(host, 'rolling') }
     learnedQueue = openLearned(host)
     catchUp(host)
+    // Rules learned just before Kothar closed still get their check.
+    for (const chat of host.chats()) {
+      try {
+        if (readState(host.chatStorage(chat.id)).merging?.length) learnedQueue.merge(chat.id)
+      } catch {
+        // A chat whose files can't be read has nothing waiting.
+      }
+    }
   }
   // Deletes one mode's files from every chat folder, unless the mode is in use, and forgets what was read of them.
   const deleteMode = (host: ExtensionHost, mode: MemoryMode) => {
@@ -376,7 +392,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   }
   const PARENT = { type: 'boolean', description: "A subagent's parent chat, as it was at launch" }
 
-  // Learned (learned.ts): the background pass that notes rules from each turn's new messages, and folds a long list.
+  // Learned (learned.ts): the background pass that notes rules from each turn's new messages, and the check each learned rule gets against its topic.
   let learnedQueue: ReturnType<typeof openLearnedQueue> | undefined
   const openLearned = (host: ExtensionHost) =>
     openLearnedQueue({
@@ -396,14 +412,43 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         ),
       changed: (chatId) => redraw(host, chatId),
       onFailure: (message) => host.error(message),
+      // The card under the reply says the rule took the old one's place, so its Undo puts the old one back.
+      merged(chatId, line, old) {
+        const pending = saves.get(chatId)
+        const next = pending && mergedSaves(pending, line, old)
+        if (next) saves.set(chatId, next)
+        else if (host.chat(chatId)) reviseSaves(host.chatStorage(chatId), line, old)
+      },
       ...(options.learnedDebounceMs !== undefined && { debounceMs: options.learnedDebounceMs }),
+      ...(options.learnedMergeDebounceMs !== undefined && { mergeDebounceMs: options.learnedMergeDebounceMs }),
       ...(options.learnedRetryBaseMs !== undefined && { retryBaseMs: options.learnedRetryBaseMs }),
     })
   const touchLearned = (chatId: string) => learnedQueue?.touch(chatId)
-  // A pin, an edit: a list past the cap gets folded.
-  const afterChange = (host: ExtensionHost, chatId: string) => {
+  // A learn, an edit, an undo: the Memory tab draws it. Nothing is shortened to fit; past the soft limit the tab offers
+  // Tidy.
+  const afterChange = (host: ExtensionHost, chatId: string) => redraw(host, chatId)
+  // Tidy, per chat while its calls run: how far it got. The preview itself is in the chat's TIDY_FILE.
+  const tidying = new Map<string, { done: number; total: number }>()
+  const tidy = async (host: ExtensionHost, chatId: string) => {
+    if (tidying.has(chatId)) return
+    const storage = learnedStorage(host, chatId)
+    const before = agentLines(readLines(storage))
+    tidying.set(chatId, { done: 0, total: 1 })
     redraw(host, chatId)
-    if (linesChars(agentLines(linesOf(host, chatId))) > LEARNED_MAX_CHARS) touchLearned(chatId)
+    try {
+      const result = await runTidy(before, {
+        complete: (request) => host.complete(request),
+        chatId,
+        progress(done, total) {
+          tidying.set(chatId, { done, total })
+          redraw(host, chatId)
+        },
+      })
+      if (host.chat(chatId)) writeTidy(storage, before, result.lines, result.failed, host.now().toISOString())
+    } finally {
+      tidying.delete(chatId)
+      if (host.chat(chatId)) redraw(host, chatId)
+    }
   }
   const learnedSection = createLearnedSection({
     isOn: (context, chat) => learnedOn(remember(context), context.values, chat),
@@ -419,6 +464,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     },
     storage: (context, chat) => learnedStorage(remember(context), chat.id),
     changed: (chatId) => host && afterChange(host, chatId),
+    tidying: (chatId) => tidying.get(chatId),
+    tidy(context, chat) {
+      void tidy(remember(context), chat.id)
+    },
+    keepTidy: (context, chat) => keepTidy(learnedStorage(remember(context), chat.id)) !== undefined,
+    discardTidy: (context, chat) => discardTidy(learnedStorage(remember(context), chat.id)),
+    preview: (context, chat) => readTidy(learnedStorage(remember(context), chat.id)),
   })
 
   // What the agent saved to Learned in the turn running now, per chat: one card under the reply once the turn ends
@@ -535,6 +587,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           properties: {
             text: { type: 'string', description: 'The rule or fact, as one short sentence' },
             replaces: { type: 'string', description: 'An earlier line this one replaces: its number or its words' },
+            topic: { type: 'string', description: 'The Learned heading it belongs under, or a new short one when none fits' },
           },
           required: ['text'],
         },
@@ -562,11 +615,17 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
             }
           }
           if (lines.some((l) => normalized(l.text) === normalized(line.text))) return `Already kept: ${line.text}`
-          lines = [...lines, line]
+          // Its topic as the list spells it; with none (or a new one), the check below picks or confirms it.
+          const topic = matchTopic(lines, cleanTopic(input.topic))
+          const kept: LearnedLine = { ...line, ...(topic && { topic }), ...(!topic && replaced?.topic && { topic: replaced.topic }) }
+          lines = [...lines, kept]
           writeLines(storage, lines)
-          saved(caller.id, replaced ? { kind: 'replace', line, old: replaced } : { kind: 'add', line })
+          saved(caller.id, replaced ? { kind: 'replace', line: kept, old: replaced } : { kind: 'add', line: kept })
+          // Checked against its topic's rules in the background: one that repeats or changes it gives way to it.
+          queueMerge(storage, kept.text)
+          learnedQueue?.merge(caller.id)
           afterChange(host, caller.id)
-          return `Learned${replaced ? `, replacing "${replaced.text}"` : ''}: ${line.text}. Learned has ${agentLines(lines).length}.`
+          return `Learned${replaced ? `, replacing "${replaced.text}"` : ''}: ${kept.text}. Learned has ${agentLines(lines).length}.`
         },
       },
       {
@@ -739,6 +798,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       view.forget(chat.id)
       learnedQueue?.forget(chat.id)
       learnedSection.forget(chat.id)
+      tidying.delete(chat.id)
     },
     onMessagesRemoved(removed, context) {
       const { chat, firstMessage } = removed

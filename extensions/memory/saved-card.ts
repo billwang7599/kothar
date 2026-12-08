@@ -108,3 +108,34 @@ export function savedCard(saves: Save[], lines: LearnedLine[]): ExtensionView {
   })
   return { type: 'list', label: 'Saved to memory', items }
 }
+
+/**
+ * A turn's saves once the learn check found a rule repeats or changes earlier ones: its "Remembered" becomes "Updated
+ * memory" over the first of them (Undo puts that back), and each other one becomes a "Forgot" (Undo keeps it again).
+ * Undefined when no save of that rule is an add.
+ */
+export function mergedSaves(saves: Save[], line: LearnedLine, old: LearnedLine[]): Save[] | undefined {
+  const at = saves.findIndex((save) => save.kind === 'add' && normalized(save.line.text) === normalized(line.text))
+  if (at < 0 || !old.length) return undefined
+  const [first, ...rest] = old
+  return [...saves.slice(0, at), { kind: 'replace', line, old: first! }, ...rest.map((o): Save => ({ kind: 'forget', old: o })), ...saves.slice(at + 1)]
+}
+
+/** The same for a card already under a reply: the newest card with that add is rewritten in place. Whether one was. */
+export function reviseSaves(storage: ExtensionStorage, line: LearnedLine, old: LearnedLine[]): boolean {
+  const raw = (storage.read(SAVED_FILE) ?? '').split('\n')
+  for (let i = raw.length - 1; i >= 0; i--) {
+    let card: { key?: unknown; saves?: unknown }
+    try {
+      card = JSON.parse(raw[i]!) as typeof card
+    } catch {
+      continue
+    }
+    const next = typeof card.key === 'string' ? mergedSaves(parseSaves(card.saves), line, old) : undefined
+    if (!next) continue
+    raw[i] = JSON.stringify({ key: card.key, saves: next })
+    storage.write(SAVED_FILE, raw.join('\n'))
+    return true
+  }
+  return false
+}

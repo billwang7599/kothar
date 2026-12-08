@@ -103,8 +103,9 @@ Rules get into Learned two ways:
 
 - **The agent notes a rule.** When you state a rule ("always…", "never…", "from now on…"), a preference or a correction,
   or core context every session needs (what the project is, your role, the stack), the agent calls its `learn` tool
-  straight away, with nothing to approve. When you change a rule, it replaces the old one, and `forget_learned` forgets
-  one you take back or one that's out of date. Ask it to "remember this" and it notes it too.
+  straight away, with nothing to approve, and files it under a topic. When you change a rule, it replaces the old one,
+  and `forget_learned` forgets one you take back or one that's out of date. Ask it to "remember this" and it notes it
+  too.
 - **Kothar notices rules (if you turn it on).** A little after each turn, the same cheap model that writes summaries
   reads your new messages, each only once, and updates the agent's rules. That's one small model call per turn on
   your own login, so it's off for new installs; turn it on under **Notice rules in new messages** (below). A newer message wins: "actually, do merge #621" replaces
@@ -118,22 +119,35 @@ Family plan, billed on the 3rd": memory keeps those, and the agent zooms to them
 Sessions get Learned right after the chat's own `AGENTS.md`, so your instructions come first and win if they disagree.
 A subagent gets the Learned of the chat that started it, then its own.
 
-The agent's rules stay short, about 2,500 characters. Past that, the cheap model folds similar rules together, and a
-fold that loses a rule gets it back. If the model can't fit them, you get one warning and nothing is lost: every rule
-is still used, new messages are still checked for rules, and it tries again only once the list is shorter (or after a
-restart).
+### Topics, repeats and Tidy
+
+Rules are grouped under a few short **topics**, such as *Talking to you*, *Design*, *PRs & git* or *Project*. The
+agent gets them grouped the same way, and the Memory tab shows each topic as its own small list. Rules from before
+topics existed sit under **General** until you run Tidy.
+
+Each rule the agent notes is checked once against the rules in its topic (and General), with one call to the cheap
+model on your own login. If it repeats a rule or changes one, it takes that rule's place, keeping both sources, so
+the same rule doesn't pile up three times. If the check fails, for example because you've hit your usage limit, the
+rule is simply kept as noted, with no warning.
+
+Learned is never cut to fit a size, and every session gets the whole list. Once the rules pass about 4,000 characters
+(source tags aren't counted), or some are still unsorted, the Memory tab shows a quiet line with **Tidy**. Tidy sorts
+unsorted rules into topics, then merges repeats one topic at a time, and shows you the result: how many rules become
+how many, each merged rule marked, and the list as it is now, folded underneath. **Keep** writes it (the old list is
+saved as `learned-items.before-tidy.md` first). **Discard** leaves everything as it was. Nothing changes until you
+pick one, and a waiting result is still there after a restart. A topic whose call fails stays as it was.
 
 To mark a message so you can find it again, without sending it to any agent, use
 [Bookmarks](/docs/extensions/bookmarks/).
 
 **See and change it** under **In every message** in the chat's **Memory Tree** tab. It holds what the agent noted, as
-text, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
+text, grouped by topic, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
 counts** on). The header shows how many (and their ≈tokens). **Sort by** orders them Newest, A–Z, or Most tokens
 (called **Longest** while token counts are off, as it then goes by length). The agent forgets its own items once
 they're out of date. Click one, and its controls open right under it (its `#number` there opens the message):
 
 - **Forget** removes it. The agent won't note a forgotten item again.
-- **Edit** rewrites it.
+- **Edit** rewrites it, or moves it to another topic (leave the topic empty for General).
 - **Move to About you** puts it in **About you** (your rules, which every chat gets). It's then yours, and the agent
   stops managing it.
 
@@ -154,7 +168,8 @@ In **Settings → Extensions → Memory Tree**:
   - **What counts as a rule**: the text the model gets, which you can edit, with **Reset to default**. Your edit is
     used from the next turn. The reply format it asks for stays fixed, so an edit can't break it.
 
-It's kept as `learned-items.md` in the chat's folder. Chats from before it moved there keep everything: their rules
+It's kept as `learned-items.md` in the chat's folder, one `## Topic` heading over each topic's rules (no headings
+while there are no topics yet). Chats from before it moved there keep everything: their rules
 (from `learned.md`, or from the `pinned.md` they once shared with pinned messages) move in the first time the chat is
 opened.
 
