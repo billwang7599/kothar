@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Account, EngineInfo } from '@kothar/core/shared'
 import { Button } from './controls.tsx'
+import { accountName } from './accounts.ts'
 import { ENGINE_STATUS } from './engine-state.tsx'
 import { engineName } from './state.ts'
 
@@ -29,7 +30,7 @@ export function Banner({ tone, children, action, urgent }: BannerProps) {
 
 /** The open chat's engine can't run: not installed, or not signed in (as its active account). */
 export function EngineBanner({ engine, account, openEngines }: { engine: EngineInfo; account?: Account; openEngines: () => void }) {
-  const named = engine.installed && account && account.id !== 'default' ? ` as ${account.name}` : ''
+  const named = engine.installed && account && account.id !== 'default' ? ` as ${accountName(account)}` : ''
   return (
     <Banner
       tone="warning"

@@ -44,8 +44,8 @@ const TWO: EngineAccounts = {
   active: 'work',
   apiKeys: true,
   accounts: [
-    { id: 'work', name: 'Work', kind: 'login', signedIn: true, label: 'bill@work.example' },
-    { id: 'home', name: 'Home', kind: 'login', signedIn: true, label: 'bill@home.example' },
+    { id: 'work', kind: 'login', signedIn: true, label: 'bill@work.example' },
+    { id: 'home', kind: 'login', signedIn: true, label: 'bill@home.example' },
   ],
 }
 const ONE: EngineAccounts = { ...TWO, accounts: TWO.accounts.slice(0, 1) }
@@ -88,7 +88,7 @@ test('the header shows an account icon, not the email', () => {
   header(TWO)
   const header_ = host.querySelector('header')!
   expect(header_.textContent).not.toContain('bill@work.example')
-  expect(trigger()!.getAttribute('aria-label')).toBe('Account: Work')
+  expect(trigger()!.getAttribute('aria-label')).toBe('Account: bill@work.example')
   expect(trigger()!.querySelector('svg')).not.toBeNull()
 })
 
@@ -97,8 +97,8 @@ test('the menu lists each account with its email, a check on the active one, the
   open()
   const menu = document.querySelector('[role="menu"]')!
   expect(menu).not.toBeNull()
-  expect(item('work').textContent).toBe('✓Workbill@work.example')
-  expect(item('home').textContent).toBe('Homebill@home.example')
+  expect(item('work').textContent).toBe('✓bill@work.exampleAdded in Kothar')
+  expect(item('home').textContent).toBe('bill@home.exampleAdded in Kothar')
   expect(menu.querySelector('[role="separator"]')).not.toBeNull()
   expect(item('manage').textContent).toBe('Manage accounts…')
 

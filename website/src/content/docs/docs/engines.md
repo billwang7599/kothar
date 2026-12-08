@@ -44,10 +44,10 @@ Kothar's instructions go at the end of agy's system prompt.
 - **Install and sign in:** run `curl -fsSL https://antigravity.google/cli/install.sh | bash`, then run `agy` in a
   terminal once and sign in with Google. Then click **Check again** in **Settings → Engines**.
 - **API keys:** get a key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey), then in **Settings →
-  Engines → Accounts**, under **Antigravity CLI → Add API key**, paste it and make it active. Kothar hands it to each
+  Engines → Accounts**, under **Antigravity CLI**, click **Add account…**, paste it and click it to use it. Kothar hands it to each
   session as `GEMINI_API_KEY` and picks agy's **Gemini API key** sign-in.
-- **Accounts:** there's no **Sign in…** for Antigravity CLI. agy keeps one Google sign-in for the whole Mac (the
-  **Default** account); switch it with `agy` in a terminal.
+- **Accounts:** Kothar can't sign in to Antigravity CLI for you. agy keeps one Google sign-in for the whole Mac (the
+  account marked **your terminal login**); switch it with `agy` in a terminal.
 - **Models and thinking levels:** the models your account offers (such as Gemini 4 Hydrogen), each with agy's
   thinking levels: Low, Medium, High and Extra.
 - **Permissions:** Kothar runs agy in its **Default** mode, so it asks before edits and commands, never in its **Auto**
@@ -61,14 +61,20 @@ Kothar's instructions go at the end of agy's system prompt.
 
 ## Accounts
 
-You can keep more than one account per engine.
+You can keep more than one account per engine. **Settings → Engines → Accounts** lists them for each engine that's on,
+like picking a Wi-Fi network.
 
-1. Open **Settings → Engines → Accounts**. It lists the engines that are on.
-2. Under **Add account**, pick the provider and sign-in method: **Sign in…** opens the engine's sign-in; with
-   **API key**, paste the key and click **Add**. Antigravity CLI takes API keys only (**Add API key**).
-3. Pick which account is active for each engine.
+- **Each account is one row:** the email it's signed in as, then a grey line saying what it is, such as
+  **Claude Max · your terminal login** or **Claude Pro · added in Kothar**. An API key shows as **API key ending
+  1234**. Accounts have no names of their own; the email is the name.
+- **Click an account to use it.** A check marks the one in use. Arrow keys move between rows and Enter picks.
+- **Add account…**, at the bottom, offers **Sign in with Claude** (or the engine's own sign-in) and **Use an API key**.
+  There's nothing to name first. On OpenCode, pick the provider and how to sign in. Antigravity CLI takes API keys only.
+- **Remove** is in the row's **⋯** menu, which shows when you point at a row, or when you right-click it. Kothar asks
+  first. Your terminal login can't be removed here.
 
-Saved accounts stay in Kothar's main folder.
+Saved accounts stay in Kothar's main folder. Accounts saved with a name by an earlier version keep working; only the
+name is gone.
 
 ### When a sign-in expires
 
@@ -76,7 +82,7 @@ Engine logins don't last forever. When a message fails because its account's sig
 marks that account **Signed out** and puts a **Sign in again** button on the failed message, and on the account's row
 in **Settings → Engines → Accounts**.
 
-- **Sign in again** runs the same sign-in as **Add account**, into the same account, so its name, settings and usage
+- **Sign in again** runs the same sign-in as **Add account…**, into the same account, so its settings and usage
   history stay. Finish in the browser; paste the code there if the engine asks for one.
 - Once it's signed in, the message's note just says **Signed in!**. Send your message again to keep going.
 - Kothar never switches to another account by itself. API key accounts can't sign in again: remove the key and add a

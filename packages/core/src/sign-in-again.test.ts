@@ -58,8 +58,8 @@ function start(garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-signin-'
   handle({ type: 'workFolder.set', path: join(garage, 'work') })
   const accounts = () => core.accounts().find((a) => a.engine === 'fake')!
   const account = (id: string) => accounts().accounts.find((a) => a.id === id)!
-  const signIn = async (name: string) => {
-    handle({ type: 'account.login', engine: 'fake', name })
+  const signIn = async () => {
+    handle({ type: 'account.login', engine: 'fake' })
     await until(() => accounts().login?.url !== undefined)
     handle({ type: 'account.code', engine: 'fake', code: 'ok' })
     await until(() => !accounts().login)
@@ -78,72 +78,72 @@ function start(garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-signin-'
 describe('signing an expired account in again', () => {
   it('marks the account the turn ran on as signed out, and only that one, without switching', async () => {
     const t = start()
-    await t.signIn('Work')
-    t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
+    await t.signIn()
+    t.handle({ type: 'account.use', engine: 'fake', accountId: 'account' })
     await t.failTurn()
-    expect(t.account('work')).toMatchObject({ signedIn: false, expired: true })
+    expect(t.account('account')).toMatchObject({ signedIn: false, expired: true })
     expect(t.account('default').expired).toBeUndefined()
-    expect(t.accounts().active).toBe('work')
+    expect(t.accounts().active).toBe('account')
   })
 
   it('stays signed out through a refresh, though the engine still says signed in, and across a restart', async () => {
     const t = start()
-    await t.signIn('Work')
-    t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
+    await t.signIn()
+    t.handle({ type: 'account.use', engine: 'fake', accountId: 'account' })
     await t.failTurn()
     await t.core.refreshAccounts()
-    expect(t.account('work')).toMatchObject({ signedIn: false, expired: true, label: 'work@fake.test' })
+    expect(t.account('account')).toMatchObject({ signedIn: false, expired: true, label: 'account@fake.test' })
     const saved = JSON.parse(readFileSync(join(t.garage, 'accounts', 'fake.json'), 'utf8'))
-    expect(saved.expired).toEqual(['work'])
+    expect(saved.expired).toEqual(['account'])
 
     const reopened = start(t.garage)
     await reopened.core.refreshAccounts()
-    expect(reopened.account('work')).toMatchObject({ signedIn: false, expired: true })
+    expect(reopened.account('account')).toMatchObject({ signedIn: false, expired: true })
   })
 
-  it('signs in again into the same folder, keeping the id, name and usage history', async () => {
+  it('signs in again into the same folder, keeping the id and usage history', async () => {
     const t = start()
-    await t.signIn('Work')
-    t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
-    const dir = join(t.garage, 'accounts', 'fake', 'work')
+    await t.signIn()
+    t.handle({ type: 'account.use', engine: 'fake', accountId: 'account' })
+    const dir = join(t.garage, 'accounts', 'fake', 'account')
     const usage = { windows: [{ kind: 'weekly', usedFraction: 0.5 }], at: '2030-01-01T00:00:00.000Z' }
     writeFileSync(join(dir, 'usage.json'), JSON.stringify(usage))
     await t.failTurn()
 
-    t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'work' })
-    expect(t.accounts().login).toEqual({ name: 'Work', accountId: 'work' })
+    t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'account' })
+    expect(t.accounts().login).toEqual({ accountId: 'account' })
     await until(() => t.accounts().login?.url !== undefined)
     t.handle({ type: 'account.code', engine: 'fake', code: 'ok' })
     await until(() => !t.accounts().login)
 
     expect(t.logins.at(-1)).toBe(dir)
-    expect(t.accounts().accounts.map((a) => a.id)).toEqual(['default', 'work'])
-    expect(t.account('work')).toMatchObject({ id: 'work', name: 'Work', signedIn: true, label: 'work@fake.test' })
-    expect(t.account('work').expired).toBeUndefined()
+    expect(t.accounts().accounts.map((a) => a.id)).toEqual(['default', 'account'])
+    expect(t.account('account')).toMatchObject({ id: 'account', signedIn: true, label: 'account@fake.test' })
+    expect(t.account('account').expired).toBeUndefined()
     expect(JSON.parse(readFileSync(join(dir, 'usage.json'), 'utf8'))).toEqual(usage)
     expect(JSON.parse(readFileSync(join(t.garage, 'accounts', 'fake.json'), 'utf8')).expired).toBeUndefined()
   })
 
   it('keeps the account and its folder when signing in again fails or is cancelled', async () => {
     const t = start()
-    await t.signIn('Work')
-    t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
+    await t.signIn()
+    t.handle({ type: 'account.use', engine: 'fake', accountId: 'account' })
     await t.failTurn()
-    const dir = join(t.garage, 'accounts', 'fake', 'work')
+    const dir = join(t.garage, 'accounts', 'fake', 'account')
 
-    t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'work' })
+    t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'account' })
     await until(() => t.accounts().login?.url !== undefined)
     t.handle({ type: 'account.code', engine: 'fake', code: 'fail' })
     await until(() => t.accounts().login?.error !== undefined)
-    expect(t.accounts().login?.accountId).toBe('work')
+    expect(t.accounts().login?.accountId).toBe('account')
     t.handle({ type: 'account.cancelLogin', engine: 'fake' })
     expect(existsSync(dir)).toBe(true)
-    expect(t.account('work')).toMatchObject({ expired: true, signedIn: false })
+    expect(t.account('account')).toMatchObject({ expired: true, signedIn: false })
 
-    t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'work' })
+    t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'account' })
     t.handle({ type: 'account.cancelLogin', engine: 'fake' })
     expect(existsSync(dir)).toBe(true)
-    expect(t.accounts().accounts.map((a) => a.id)).toEqual(['default', 'work'])
+    expect(t.accounts().accounts.map((a) => a.id)).toEqual(['default', 'account'])
   })
 
   it('signs the Default account in again where the engine keeps its own login', async () => {
@@ -161,8 +161,8 @@ describe('signing an expired account in again', () => {
 
   it('refuses an API key account, and an unknown one', async () => {
     const t = start()
-    t.handle({ type: 'account.addApiKey', engine: 'fake', name: 'Billing', key: 'sk-test-1234' })
-    expect(() => t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'billing' })).toThrow(/API key/)
+    t.handle({ type: 'account.addApiKey', engine: 'fake', key: 'sk-test-1234' })
+    expect(() => t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'api-key' })).toThrow(/API key/)
     expect(() => t.handle({ type: 'account.signInAgain', engine: 'fake', accountId: 'nope' })).toThrow(/Unknown account/)
   })
 })

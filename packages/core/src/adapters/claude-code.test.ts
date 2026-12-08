@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { type EngineEvent, type LoginEvent, type SessionOptions } from '../shared.ts'
-import { claudeCode, createClaudeCode, MAX_IMAGE_BASE64_CHARS } from './claude-code.ts'
+import { claudeCode, createClaudeCode, MAX_IMAGE_BASE64_CHARS, planOf } from './claude-code.ts'
 import { fakeMachine } from './test-machine.ts'
 
 const fixture = (name: string) => readFileSync(new URL(`fixtures/claude-code/${name}.jsonl`, import.meta.url), 'utf8')
@@ -933,5 +933,15 @@ describe('claudeCode in a sandbox', () => {
     await adapter.complete!(fake.machine, request)
     expect(fake.ran[0]?.sandbox?.writable).toEqual(defaultWritable)
     expect(fake.ran[0]?.env).toEqual({ CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
+  })
+})
+
+describe('the plan an account is on', () => {
+  it("names a claude.ai login's plan in Anthropic's words, and nothing for an API key or an odd value", () => {
+    expect(planOf({ authMethod: 'claude.ai', subscriptionType: 'max' })).toBe('Claude Max')
+    expect(planOf({ authMethod: 'claude.ai', subscriptionType: 'team' })).toBe('Claude Team')
+    expect(planOf({ authMethod: 'api_key', subscriptionType: 'max' })).toBeUndefined()
+    expect(planOf({ authMethod: 'claude.ai' })).toBeUndefined()
+    expect(planOf({ authMethod: 'claude.ai', subscriptionType: 'max <b>' })).toBeUndefined()
   })
 })

@@ -1,24 +1,18 @@
 // The chat header's account picker: a small icon that opens a menu of the engine's accounts, styled like the
-// permission menu. The header no longer spells out the email; the menu shows each account's name and who it's signed
-// in as. With one account there's nothing to switch to, so the icon hides (Settings → Accounts still shows it).
+// permission menu. The header no longer spells out the email; the menu shows each account as Settings does, its email
+// over what it is. With one account there's nothing to switch to, so the icon hides (Settings → Accounts still shows it).
 import { DropdownMenu } from 'radix-ui'
 import { CircleUserRound } from 'lucide-react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
 import { Button, Hint } from '../controls.tsx'
-import { listedAccounts } from '../accounts.ts'
+import { accountDetail, accountName, listedAccounts } from '../accounts.ts'
 
 const ITEM =
   'flex min-h-26 cursor-default items-start gap-8 rounded-sm py-4 pr-12 pl-8 text-sm outline-none data-disabled:text-faint data-highlighted:bg-raised'
 
-/** An account as two lines: its name, then who it's signed in as (or why it can't be used). */
+/** An account as two lines: its email (or the end of its key), then what it is or why it can't be used. */
 export function accountLines(account: Account): { name: string; detail?: string } {
-  if (account.id === 'default') {
-    return account.signedIn && account.label
-      ? { name: account.label, detail: 'The engine’s own login' }
-      : { name: 'Not signed in', detail: 'The engine’s own login' }
-  }
-  if (account.signedIn === false) return { name: account.name, detail: account.kind === 'apiKey' ? 'Key file missing' : 'Signed out' }
-  return { name: account.name, detail: account.label }
+  return { name: accountName(account), detail: accountDetail(account) }
 }
 
 type Props = {

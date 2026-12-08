@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -38,6 +38,15 @@ async function start(names: string[], before: FakeStep[] = [], settings?: object
   const extension = createAccountRotation(() => clock.now)
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-rotation-')))
   if (settings) writeFileSync(join(garage, 'settings.json'), JSON.stringify(settings))
+  // Key accounts saved the way an earlier Kothar did, each under an id of its own ('a' for A), with the name as its
+  // label so the notes read "A hit its usage limit".
+  mkdirSync(join(garage, 'accounts', 'fake'), { recursive: true })
+  const saved = names.map((name) => ({ id: name.toLowerCase(), name, kind: 'apiKey', label: name }))
+  writeFileSync(join(garage, 'accounts', 'fake.json'), JSON.stringify({ active: 'default', accounts: saved }))
+  for (const { id, name } of saved) {
+    mkdirSync(join(garage, 'accounts', 'fake', id))
+    writeFileSync(join(garage, 'accounts', 'fake', id, 'api-key'), `sk-${name}`)
+  }
   const env = { KOTHAR_ENGINE: 'fake', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
   const base = createFakeAdapter(script, 0)
   // What each session was prompted with.
@@ -65,7 +74,6 @@ async function start(names: string[], before: FakeStep[] = [], settings?: object
     return JSON.stringify(last?.type === 'extension.updated' ? last.extension.settingsView?.view : undefined)
   }
   const act = (action: ExtensionAction) => handle({ type: 'extension.settingsView.action', extensionId: 'account-rotation', action })
-  for (const name of names) handle({ type: 'account.addApiKey', engine: 'fake', name, key: `sk-${name}` })
   handle({ type: 'extension.setEnabled', extensionId: 'account-rotation', enabled: true })
   handle({ type: 'chat.create', name: 'Space' })
   const chatId = core.chats().find((c) => c.name === 'Space')!.id
@@ -100,7 +108,7 @@ it('switches to the next account in order, skipping limited ones, and sends the 
   t.limited.set('a', 2 * HOUR)
   expect(t.shown(await t.send('Build it'))).toEqual([
     '> Build it',
-    'Default hit its usage limit, switched to A',
+    'default@fake.test hit its usage limit, switched to A',
     '> Build it',
     'A hit its usage limit, switched to B',
     '> Build it',
@@ -123,7 +131,7 @@ it('switches to the next account in order, skipping limited ones, and sends the 
   t.limited.delete('default')
   expect(t.shown(await t.send('Again'))).toEqual([
     '> Again',
-    'B hit its usage limit, switched to Default',
+    'B hit its usage limit, switched to default@fake.test',
     '> Again',
     'Done',
   ])
@@ -143,14 +151,14 @@ describe('the limit’s red line', () => {
     t.limited.set('default', HOUR)
     const entries = await t.send('Build it')
     expect(limitEnded(entries)).toBe(true)
-    expect(notesOf(entries)).toEqual([{ text: 'Default hit its usage limit, switched to A', replacesError: true }])
+    expect(notesOf(entries)).toEqual([{ text: 'default@fake.test hit its usage limit, switched to A', replacesError: true }])
   })
 
   it('gives way to the note when the turn carries on on the next account', async () => {
     const t = await start(['A'], [{ type: 'text.completed', text: 'Half done' }])
     t.limited.set('default', HOUR)
     const entries = await t.send('Build it')
-    expect(notesOf(entries)).toEqual([{ text: 'Default hit its usage limit, switched to A and continued', replacesError: true }])
+    expect(notesOf(entries)).toEqual([{ text: 'default@fake.test hit its usage limit, switched to A and continued', replacesError: true }])
   })
 
   it('stays when nothing could switch, with a plain note beside it', async () => {
@@ -176,7 +184,7 @@ it('rotates only through the accounts on in its page, in that order', async () =
   t.act({ name: 'use:fake:default', value: 'off' })
   await until(() => t.page().includes('"text":"1. C"'))
   t.limited.set('default', HOUR)
-  expect(t.shown(await t.send('Go')).slice(1, 2)).toEqual(['Default hit its usage limit, switched to C'])
+  expect(t.shown(await t.send('Go')).slice(1, 2)).toEqual(['default@fake.test hit its usage limit, switched to C'])
   t.limited.set('c', HOUR)
   expect(t.shown(await t.send('Go')).slice(1, 2)).toEqual(['C hit its usage limit, switched to A'])
   expect(t.used).toEqual(['default', 'c', 'c', 'a'])
@@ -188,7 +196,7 @@ it('keeps the names typed in its old box as the rotation, once', async () => {
   expect(t.page()).toContain('"text":"2. A"')
   expect(t.page()).toContain('"label":"Rotate through B","value":"off"')
   t.limited.set('default', HOUR)
-  expect(t.shown(await t.send('Go')).slice(1, 2)).toEqual(['Default hit its usage limit, switched to C'])
+  expect(t.shown(await t.send('Go')).slice(1, 2)).toEqual(['default@fake.test hit its usage limit, switched to C'])
 })
 
 it('counts an account limited for an hour without a reset time, and says when no other takes part', async () => {
@@ -196,7 +204,7 @@ it('counts an account limited for an hour without a reset time, and says when no
   t.limited.set('default', undefined)
   expect(t.shown(await t.send('Go'))).toEqual([
     '> Go',
-    "Default hit its usage limit, and there's no other account to switch to",
+    "default@fake.test hit its usage limit, and there's no other account to switch to",
   ])
 
   const two = await start(['A'])
@@ -245,7 +253,7 @@ it('continues instead of starting over when the turn had done some work, then ru
   expect(t.shown(entries)).toEqual([
     '> Build it',
     'Half done',
-    'Default hit its usage limit, switched to A and continued',
+    'default@fake.test hit its usage limit, switched to A and continued',
     'Done',
     '> Then test it',
     'Done',
@@ -267,7 +275,7 @@ it('continues again when a continued turn hits the next account’s limit', asyn
   expect(shown).toEqual([
     '> Build it',
     'Half done',
-    'Default hit its usage limit, switched to A and continued',
+    'default@fake.test hit its usage limit, switched to A and continued',
     'Half done',
     'A hit its usage limit, switched to B and continued',
     'Done',

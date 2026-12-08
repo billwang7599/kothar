@@ -141,7 +141,7 @@ test('readiness follows the active account, and setup is done with a ready engin
   const accounts = {
     engine: 'delta',
     active: 'work',
-    accounts: [{ id: 'work', name: 'Work', kind: 'login', signedIn: false }],
+    accounts: [{ id: 'work', kind: 'login', signedIn: false }],
   } as EngineAccounts
   expect(readiness(ready, accounts)).toBe('signedOut')
   expect(readiness(ready)).toBe('ready')

@@ -32,7 +32,7 @@ import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'
 import { messageAt } from './message-actions.ts'
 import type { Answers, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
-import { estimateTokens, formatTokens } from './shared.ts'
+import { accountName, estimateTokens, formatTokens } from './shared.ts'
 import { within } from './util.ts'
 
 // A note in the transcript (host.note) and its card, cut to what a line shows; its action is kept to what a click
@@ -347,11 +347,11 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       accounts(engine) {
         const found = deps.accounts.list().find((state) => state.engine === engine)
         if (!found) return undefined
-        const list = found.accounts.map(({ id, name, signedIn, provider }) => ({
-          id,
-          name,
-          ...(signedIn !== undefined && { signedIn }),
-          ...(provider !== undefined && { provider }),
+        const list = found.accounts.map((account) => ({
+          id: account.id,
+          name: accountName(account),
+          ...(account.signedIn !== undefined && { signedIn: account.signedIn }),
+          ...(account.provider !== undefined && { provider: account.provider }),
         }))
         return { engine, active: found.active, accounts: list }
       },
