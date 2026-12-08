@@ -103,7 +103,7 @@ function render(items: Item[] = ITEMS) {
 }
 
 const quoteButton = () => document.querySelector<HTMLButtonElement>('[data-quote-selection]')
-const quoteCards = () => [...document.querySelectorAll('[data-composer] [data-quote-text]')].map((el) => el.textContent)
+const quoteCards = () => [...document.querySelectorAll('[data-composer] [data-quote-card]:not([data-leaving]) [data-quote-text]')].map((el) => el.textContent)
 const box = () => container.querySelector<HTMLTextAreaElement>('textarea')!
 const press = (key: string, code: string, more: KeyboardEventInit = {}, target: EventTarget = document.body) =>
   act(() => {
