@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, SessionOptions } from '@kothar/core/shared'
+import { resetWords } from '@kothar/core/shared'
 import type { ExtensionAction } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import rotation, { CONTINUE_PROMPT, createAccountRotation, MOVED_PROMPT, providerOf, resetText, UNKNOWN_RESET_MS } from './index.ts'
+import rotation, { CONTINUE_PROMPT, createAccountRotation, MOVED_PROMPT, providerOf, UNKNOWN_RESET_MS } from './index.ts'
 import { until } from '@kothar/core/test-wait'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -119,10 +120,10 @@ it('switches to the next account in order, skipping limited ones, and sends the 
 
   // Default and A are still limited, so the next message on B goes nowhere new.
   t.limited.set('b', 3 * HOUR)
-  const resets = resetText(t.clock.now + HOUR, t.clock.now)
+  const resets = resetWords(t.clock.now + HOUR, t.clock.now)
   expect(t.shown(await t.send('More'))).toEqual([
     '> More',
-    `Every account in the rotation has hit its usage limit. The first resets at ${resets}.`,
+    `Every account in the rotation has hit its usage limit. The first resets ${resets}.`,
   ])
   expect(t.active()).toBe('b')
 
@@ -210,9 +211,9 @@ it('counts an account limited for an hour without a reset time, and says when no
   const two = await start(['A'])
   two.limited.set('default', undefined)
   two.limited.set('a', undefined)
-  const resets = resetText(two.clock.now + UNKNOWN_RESET_MS, two.clock.now)
+  const resets = resetWords(two.clock.now + UNKNOWN_RESET_MS, two.clock.now)
   expect(two.shown(await two.send('Go')).at(-1)).toBe(
-    `Every account in the rotation has hit its usage limit. The first resets at ${resets}.`,
+    `Every account in the rotation has hit its usage limit. The first resets ${resets}.`,
   )
 })
 

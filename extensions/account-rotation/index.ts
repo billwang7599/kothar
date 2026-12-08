@@ -25,12 +25,6 @@ const PAST_LIMIT = { replacesError: true }
 // How long an account counts as limited when its engine doesn't say when the limit resets.
 export const UNKNOWN_RESET_MS = 60 * 60_000
 
-export const resetText = (at: number, now: number) => {
-  const time = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  if (new Date(at).toDateString() === new Date(now).toDateString()) return time
-  return `${new Date(at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`
-}
-
 // The provider in a model id of the form `provider/model`, when it's one a saved account signs in to. Engines whose ids
 // don't have that form, or name a provider no account has, give none.
 export function providerOf(model: string | undefined, accounts: ExtensionAccount[]) {
@@ -102,7 +96,7 @@ export function createAccountRotation(now = () => Date.now()): Extension {
         const on = chat && (chat.runEngine ?? chat.engine)
         if (!chat || on === limit.engine) return false
         const to = `${engineName(on!)}${chat.model ? ` · ${chat.model}` : ''}`
-        const moved = `${engineName(limit.engine)} hit its usage limit, moved to ${to} until ${resetText(until, at)}`
+        const moved = `${engineName(limit.engine)} hit its usage limit, moved to ${to} until ${host.time.ahead(until, at)}`
         if (!limit.output) {
           host.note(chatId, moved, PAST_LIMIT)
           host.retry(chatId)
@@ -144,7 +138,7 @@ export function createAccountRotation(now = () => Date.now()): Extension {
         if (!others.length) return host.note(chatId, `${limited}, and there's no other account to switch to`)
         return host.note(
           chatId,
-          `Every account in the rotation has hit its usage limit. The first resets at ${resetText(first, at)}.`,
+          `Every account in the rotation has hit its usage limit. The first resets ${host.time.reset(first, at)}.`,
         )
       }
       if (next.id !== saved.active) host.useAccount(limit.engine, next.id)

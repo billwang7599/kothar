@@ -262,7 +262,18 @@ sizes, model names and buttons are Archivo.
 Any number that updates in place or lines up in a column uses `tabular-nums`: counts, ≈tokens, elapsed times, sizes,
 percentages, table columns of figures. (12 places today; every count badge and timer needs it.)
 
-### Wrap or cut
+### Times
+
+One wording for times, everywhere (`time-words.ts`, from `@kothar/core/shared`; extensions use `host.time`). Never
+format a time by hand with `toLocaleString`, and never with a fixed locale: words are English, clock times and dates
+follow the user's locale.
+
+- **How long ago, in a row:** `just now`, `5m`, `3h`, `2d`, then `Dec 3` (with the year only for another year).
+- **The same in a sentence:** `Edited 3h ago`, `on Dec 3`.
+- **When something happened:** `3:40 PM` today, `Yesterday`, `Dec 3`; with the time where it matters.
+- **When something ahead happens:** `Resets at 6:00 PM`, `tomorrow at 9:30 AM`, `on Monday at 6:00 PM`.
+- **How long:** `waiting 5m`, `in 40s`, `1h 30m`.
+
 
 - **Names never cut.** A space, chat, artifact, note, extension or branch title wraps (`break-words`, `text-wrap:
   pretty`). If a name is too long to wrap well, the fix is a shorter name ([Paths, ids and raw text](PATTERNS.md#paths-ids-and-raw-text)),

@@ -7,7 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import type { Extension } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import bookmarks, { BOOKMARKS_SHORTCUT, EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS, whenOf } from './index.ts'
+import bookmarks, { BOOKMARKS_SHORTCUT, EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS } from './index.ts'
 import { BOOKMARKS_FILE, LEGACY_PINS_FILE, legacyPinEntries, moveBookmark, orderBookmarks, pinnedIds, PINNED_FILE, readBookmarks, toggleBookmark } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -353,13 +353,6 @@ describe('the list in the right sidebar', () => {
     expect(t.messages.filter((m) => m.type === 'extension.chat.open')).toEqual([{ type: 'extension.chat.open', chatId, extension: 'bookmarks', entry: old }])
   })
 
-  it('says when in short', () => {
-    const now = new Date('2026-12-04T15:00:00')
-    expect(whenOf('2026-12-04T09:05:00', now)).toMatch(/9:05/)
-    expect(whenOf('2026-11-02T09:05:00', now)).toMatch(/Nov|11/)
-    expect(whenOf('2025-11-02T09:05:00', now)).toMatch(/2025/)
-    expect(whenOf('nope', now)).toBe('')
-  })
 })
 
 describe('naming a bookmark', () => {

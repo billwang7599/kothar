@@ -92,31 +92,6 @@ export function plainError(error: string) {
   return first.replace(/^Uncaught\s+/, '')
 }
 
-/**
- * A time as the Artifacts lists show it, the same as Notes' lists (notes/store.ts shortTime): just now, 5m, 3h,
- * yesterday, a weekday this week, then the date, with the year only when it isn't this year. Copied rather than
- * imported, since each extension loads on its own and either can be off.
- */
-export function ago(at: string, now = Date.now()): string {
-  const minutes = Math.floor((now - Date.parse(at)) / 60_000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h`
-  const day = new Date(at)
-  const days = Math.floor(hours / 24)
-  if (days < 2) return 'yesterday'
-  if (days < 7) return day.toLocaleDateString(undefined, { weekday: 'short' })
-  const thisYear = day.getFullYear() === new Date(now).getFullYear()
-  return day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(!thisYear && { year: 'numeric' }) })
-}
-
-/** The same time in a sentence, as Notes says "Edited 3h ago": counts get "ago", words and dates don't. */
-export const agoPhrase = (at: string, now = Date.now()) => {
-  const short = ago(at, now)
-  return /^\d/.test(short) ? `${short} ago` : short
-}
-
 // Read when a session starts, so they can't follow the Make artifacts setting; they say only when asked, and the
 // instructions for When useful widen that (see INSTRUCTIONS).
 /** The Ask box's example request for kinds where a chart change would read oddly. */
@@ -288,7 +263,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           ],
         },
         { type: 'search', key: space.id, value: state.query, placeholder: 'Search this space', action: 'search' },
-        { type: 'list', label: 'Artifacts', items: found.map((a) => itemOf(a, state, isFile(a) ? ago(a.changedAt) : `v${latest(a).n} · ${ago(latest(a).at)}`)), empty },
+        { type: 'list', label: 'Artifacts', items: found.map((a) => itemOf(a, state, isFile(a) ? host.time.ago(a.changedAt) : `v${latest(a).n} · ${host.time.ago(latest(a).at)}`)), empty },
         { type: 'divider' },
         webSwitch(space.name),
       ],
@@ -316,7 +291,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     const errorAt = errorKey(artifact, shown.n)
     const error = errors.get(errorAt)
     const versionHint = (v: ArtifactVersion) =>
-      [v.restored !== undefined ? `Restored from v${v.restored}` : v.change, agoPhrase(v.at)].filter(Boolean).join(' · ')
+      [v.restored !== undefined ? `Restored from v${v.restored}` : v.change, host.time.agoSentence(v.at)].filter(Boolean).join(' · ')
 
     // The rarer actions, in its Actions list (⌘K) until asked for.
     const more: ExtensionView = {
@@ -564,7 +539,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           justify: 'between',
           children: [
             { type: 'row', children: [...(back ? [back] : []), { type: 'heading', text: file.title }, { type: 'badge', text: file.kind, tone: 'muted' }] },
-            { type: 'row', children: [{ type: 'text', text: [maker && `By ${maker}`, agoPhrase(file.changedAt)].filter(Boolean).join(' · '), small: true, tone: 'muted' }, more] },
+            { type: 'row', children: [{ type: 'text', text: [maker && `By ${maker}`, host.time.agoSentence(file.changedAt)].filter(Boolean).join(' · '), small: true, tone: 'muted' }, more] },
           ],
         },
         {
@@ -655,7 +630,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       ).map(({ s, count, at }) => ({
         key: s.id,
         label: s.name,
-        detail: [`${count} ${count === 1 ? 'artifact' : 'artifacts'}`, at && ago(at)].filter(Boolean).join(' · '),
+        detail: [`${count} ${count === 1 ? 'artifact' : 'artifacts'}`, at && host.time.ago(at)].filter(Boolean).join(' · '),
         ...(s.id === own?.id && { badges: [{ text: 'This space', tone: 'muted' as const }] }),
         action: { name: 'space', value: s.id },
       }))
@@ -689,7 +664,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
                 : ({
                     type: 'list',
                     label: 'Artifacts',
-                    items: found.map((a) => itemOf(a, library, [!library.space && names.get(a.spaceId), ago(changedAt(a))].filter(Boolean).join(' · '), false)),
+                    items: found.map((a) => itemOf(a, library, [!library.space && names.get(a.spaceId), host.time.ago(changedAt(a))].filter(Boolean).join(' · '), false)),
                     ...(!none && { empty: 'Nothing matches.' }),
                   } as ExtensionView),
             ],

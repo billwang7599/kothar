@@ -896,21 +896,6 @@ export function hitsIn(note: Note, query: string, maxHits = 3, maxChars = 200) {
 /** Words in a note's text, as a notes app counts them: runs of letters or digits, Markdown marks aside. */
 export const wordCount = (text: string) => text.match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu)?.length ?? 0
 
-/** A time as a notes list shows it: just now, 5m, 3h, yesterday, a weekday this week, then the date. */
-export function shortTime(at: number, now = Date.now()): string {
-  const minutes = Math.floor((now - at) / 60_000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h`
-  const day = new Date(at)
-  const days = Math.floor(hours / 24)
-  if (days < 2) return 'yesterday'
-  if (days < 7) return day.toLocaleDateString(undefined, { weekday: 'short' })
-  const thisYear = day.getFullYear() === new Date(now).getFullYear()
-  return day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(!thisYear && { year: 'numeric' }) })
-}
-
 // written: the notes it copied, by path.
 export type ImportResult = { notes: number; attachments: number; skipped: number; written: string[] }
 

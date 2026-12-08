@@ -24,7 +24,6 @@ import {
   noteText,
   relink,
   resolveLink,
-  shortTime,
   snippetOf,
   tagsIn,
   titleFrom,
@@ -794,17 +793,12 @@ it('finds notes by letters in order and by text with a snippet, and offers to ma
   expect(made).toContain('"value":""')
 })
 
-it('names a note from its first line, counts words and shows times as a notes list does', () => {
+it('names a note from its first line, and counts words', () => {
   expect(titleFrom('\n# **Trip** to [[Lisbon|Lisboa]]\nmore')).toBe('Trip to Lisboa')
   expect(titleFrom('- [ ] buy milk')).toBe('buy milk')
   expect(titleFrom('a/b: c')).toBe('a b c')
   expect(titleFrom('word '.repeat(30)).length).toBeLessThanOrEqual(60)
   expect(wordCount('# Hello, world — it’s **two** things')).toBe(5)
-  const now = new Date(2026, 5, 15, 12).getTime()
-  expect(shortTime(now - 10_000, now)).toBe('just now')
-  expect(shortTime(now - 5 * 60_000, now)).toBe('5m')
-  expect(shortTime(now - 3 * 3_600_000, now)).toBe('3h')
-  expect(shortTime(now - 30 * 3_600_000, now)).toBe('yesterday')
 })
 
 it('opens the best match on Enter in the search box, or makes the note typed, and offers note names to [[', async () => {
