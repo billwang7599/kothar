@@ -2,29 +2,25 @@
 // much is used (a bar, where the engine says) or how close it is, and when it resets. Engines say this only while a
 // chat runs, so an account shows what was true the last time one ran on it.
 import type { Account, EngineAccounts, EngineInfo, UsageWindow } from '@kothar/core/shared'
-import { GROUP, Meter, type MeterTone } from '../controls.tsx'
+import { agoSentence } from '@kothar/core/shared'
+import { GROUP, Meter } from '../controls.tsx'
 import { accountName, listedAccounts } from '../accounts.ts'
-import { ago } from '../search.tsx'
 import { useNow } from '../elapsed.ts'
 import { engineName } from '../state.ts'
-import { fractionOf, LEVEL_WORDS, levelOf, percentOf, resetSentence, sortedWindows, WINDOW_NAMES, type Level } from '../usage-limits.ts'
+import { fractionOf, LEVEL_TEXT, LEVEL_TONE, LEVEL_WORDS, levelOf, percentOf, resetSentence, sortedWindows, WINDOW_NAMES, type Level } from '../usage-limits.ts'
 import { Section } from './rows.tsx'
 
 export const USAGE_PAGE_INTRO = 'How much of each account’s usage limits is used, and when each one resets.'
 export const USAGE_EMPTY = 'Usage shows here after a chat runs on this account.'
 export const NO_LIMIT_ENGINES = 'None of the engines that are on report usage limits. Claude Code, Codex and Antigravity CLI do.'
 
-// The bar and the word take the level's colour: amber when close (a warning), red once reached; calm otherwise.
-const TONE: Record<Level, MeterTone> = { fine: 'accent', close: 'amber', reached: 'red', reset: 'faint' }
-const WORD: Record<Level, string> = { fine: 'text-muted', close: 'text-amber', reached: 'text-red', reset: 'text-muted' }
-
 /** How much of a window is used, as a bar that fills to it (instantly with Reduce Motion), and its percent. */
 export function UsageBar({ fraction, level, label }: { fraction: number; level: Level; label: string }) {
   const percent = percentOf(fraction)
   return (
     <span className="flex items-center gap-8">
-      <Meter value={fraction} tone={TONE[level]} label={label} valueText={`${percent} used`} className="w-120" />
-      <span className={`w-36 text-right text-sm tabular-nums ${WORD[level]}`}>{percent}</span>
+      <Meter value={fraction} tone={LEVEL_TONE[level]} label={label} valueText={`${percent} used`} className="w-120" />
+      <span className={`w-36 text-right text-sm tabular-nums ${LEVEL_TEXT[level]}`}>{percent}</span>
     </span>
   )
 }
@@ -43,7 +39,7 @@ function WindowRow({ window, now }: { window: UsageWindow; now: Date }) {
       {fraction !== undefined ? (
         <UsageBar fraction={fraction} level={level} label={name} />
       ) : (
-        <span className={`text-sm ${WORD[level]}`} data-usage-level={level}>
+        <span className={`text-sm ${LEVEL_TEXT[level]}`} data-usage-level={level}>
           {LEVEL_WORDS[level]}
         </span>
       )}
@@ -62,7 +58,7 @@ function AccountCard({ account, active, showActive, now }: { account: Account; a
       <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 py-10">
         <span className="min-w-0 font-medium wrap-break-word">{name}</span>
         {showActive && active && <span className="rounded-full bg-green/14 px-8 py-2 text-xs text-green">Active</span>}
-        {limits && <span className="ml-auto text-sm text-faint tabular-nums">Updated {agoWords(limits.at, now)}</span>}
+        {limits && <span className="ml-auto text-sm text-faint tabular-nums">Updated {agoSentence(limits.at, now)}</span>}
       </div>
       {limits ? (
         sortedWindows(limits.windows).map((w) => <WindowRow key={w.kind} window={w} now={now} />)
@@ -71,16 +67,6 @@ function AccountCard({ account, active, showActive, now }: { account: Account; a
       )}
     </div>
   )
-}
-
-/** "just now", "5 min ago", "3 hr ago", "2 days ago", else the date: when the engine last said. */
-function agoWords(iso: string, now: Date) {
-  const short = ago(iso, now.getTime())
-  const unit = short.match(/^(\d+)([mhd])$/)
-  if (!unit) return short === 'just now' ? short : `on ${short}`
-  const [, n, u] = unit
-  const word = u === 'm' ? 'min' : u === 'h' ? 'hr' : Number(n) === 1 ? 'day' : 'days'
-  return `${n} ${word} ago`
 }
 
 /**

@@ -6,12 +6,12 @@
 import { useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { UsageLimit, UsageTotals } from '@kothar/core/shared'
+import { resetWords } from '@kothar/core/shared'
 import { CopyButton, Meter, MOTION } from '../controls.tsx'
 import { Dots } from './parts.tsx'
 import { useNow } from '../elapsed.ts'
 import type { Item } from '../state.ts'
-import { CLOSE_FRACTION, percentOf } from '../usage-limits.ts'
-import { resetWords } from './error-words.ts'
+import { LEVEL_TEXT, LEVEL_TONE, limitLevel, percentOf } from '../usage-limits.ts'
 import { formatCost, formatTokens, tokensIn } from '../usage.tsx'
 
 type UsageItem = Extract<Item, { kind: 'usage' }>
@@ -25,20 +25,20 @@ export function resetLine(limit: UsageLimit, now: Date): string | undefined {
 
 function LimitRow({ limit, now }: { limit: UsageLimit; now: Date }) {
   const fraction = limit.usedFraction
-  const close = fraction !== undefined && fraction >= CLOSE_FRACTION
+  const level = limitLevel(fraction, limit.window?.status)
   const reset = resetLine(limit, now)
   return (
     <li className="flex min-w-0 flex-col gap-4" data-usage-limit>
       <div className="flex min-w-0 items-baseline gap-12">
         <span className="min-w-0 flex-1 text-sm wrap-break-word">{limit.label}</span>
         {fraction !== undefined && (
-          <span className={`shrink-0 text-sm tabular-nums ${close ? 'text-red' : 'text-muted'}`} data-usage-percent>
+          <span className={`shrink-0 text-sm tabular-nums ${LEVEL_TEXT[level]}`} data-usage-percent>
             {percentOf(fraction)}
           </span>
         )}
       </div>
       {fraction !== undefined && (
-        <Meter value={fraction} tone={close ? 'red' : 'accent'} size="small" />
+        <Meter value={fraction} tone={LEVEL_TONE[level]} size="small" />
       )}
       {reset && <span className="text-xs text-faint">{reset}</span>}
     </li>

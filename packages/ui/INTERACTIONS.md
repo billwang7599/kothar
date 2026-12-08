@@ -402,7 +402,7 @@ These come from the [signature ideas](DESIGN.md#signature-ideas): moments only K
 
 | | |
 |---|---|
-| **Behaviour** | A bar for how full (a usage limit) or how far (an install) fills from the left to its value and springs to each new one. 0% is an empty track; any amount that reads 1% or more shows at least a sliver, so the bar never disagrees with the number beside it. Its colour follows the level: accent while fine, amber when close, red once reached. With no steps to count, a band slides across instead ([12]) |
+| **Behaviour** | A bar for how full (a usage limit) or how far (an install) fills from the left to its value and springs to each new one. 0% is an empty track; any amount that reads 1% or more shows at least a sliver, so the bar never disagrees with the number beside it. Its colour follows the level, one rule everywhere (`limitLevel`, `LEVEL_TONE` in usage-limits.ts): accent while fine, amber from 80% used (or when the engine warns), red only once reached. The top bar's ring is the exception: it turns red as soon as the session or a weekly limit is close, so it's seen from any chat. With no steps to count, a band slides across instead ([12]) |
 | **Timing** | Fill `SPRING.layout`; a bar that stands for time (the setup intro) eases over that time |
 | **How** | `Meter` in controls.tsx: `scaleX` to `barFill(value)`, 6 px (`normal`) or 4 px (`small`), on `bg-raised`. Pages get `k-meter` from the kit |
 | **Reduced motion** | The fill jumps to its value; the band stays still |

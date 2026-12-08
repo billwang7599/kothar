@@ -79,9 +79,9 @@ test('without a time given, it reads the clock and ages its words as time passes
       ),
     )
     const updated = () => container.querySelector('#usage-claude-code [data-usage-account="default"]')!.textContent
-    expect(updated()).toContain('Updated 6 min ago')
+    expect(updated()).toContain('Updated 6m ago')
     act(() => vi.advanceTimersByTime(60_000))
-    expect(updated()).toContain('Updated 7 min ago')
+    expect(updated()).toContain('Updated 7m ago')
   } finally {
     vi.useRealTimers()
   }
@@ -111,7 +111,7 @@ test("Claude Code's windows show how close they are in words, in order, with the
   expect(rows[1]!.textContent).toContain('Fine')
   expect(rows[1]!.textContent).toMatch(/Resets on \w+day at/)
   expect(container.querySelector('#usage-claude-code')!.textContent).toContain('not how much is used')
-  expect(card('claude-code', 'default').textContent).toContain('Updated 6 min ago')
+  expect(card('claude-code', 'default').textContent).toContain('Updated 6m ago')
   expect(card('claude-code', 'default').querySelector('[role="meter"]')).toBeNull()
 })
 
@@ -122,8 +122,15 @@ test("Codex's windows get a bar with the percent used, and its section no note",
   expect(meter.getAttribute('aria-valuenow')).toBe('42')
   expect((meter.querySelector('span') as HTMLElement).style.transform).toMatch(/scaleX\(0\.42\)/)
   expect(card('codex', 'default').textContent).toContain('42%')
-  expect(card('codex', 'default').textContent).toContain('Updated 2 hr ago')
+  expect(card('codex', 'default').textContent).toContain('Updated 2h ago')
   expect(container.querySelector('#usage-codex')!.textContent).not.toContain('not how much is used')
+})
+
+test('"Updated …" uses the shared wording ("3h ago"), never "hr" or "min"', () => {
+  render()
+  const words = [...container.querySelectorAll('[data-usage-account]')].map((c) => c.textContent ?? '')
+  expect(words.join(' ')).toMatch(/Updated \d+[mhd] ago/)
+  for (const w of words) expect(w).not.toMatch(/\d+ (hr|min|days?) ago/)
 })
 
 test('a window at 0% shows an empty bar, with no sliver', async () => {
