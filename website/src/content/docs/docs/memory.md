@@ -180,14 +180,27 @@ Marking a message is now a [bookmark](/docs/extensions/bookmarks/), a place to j
 Messages you had pinned became bookmarks the first time each chat opened. For a rule every session should get, tell
 the agent (it notes it in Learned) or put it in the space's instructions.
 
-## Zoom and date
+## Zoom, date and search
 
-Agents get two memory tools:
+Agents get three memory tools:
 
 - `zoom` opens a summary line back up, down to a whole message.
 - `date` gives the date and time of a message.
+- `search` finds exact words in the chat's whole history: every saved message, tool output included, and every
+  summary line. All the words must match, in any case; words in "quotes" must appear together as written. It lists
+  the best matches, newest first among equals, each with its message number, date and a short excerpt, so the agent
+  can `zoom` straight to it. It can narrow to a range of messages.
 
-A subagent can also read the memory of the chat that started it, as it was when the subagent started.
+To find a specific detail, such as a name, an error or a decision, the agent searches first and then zooms into what
+it found. If nothing matches, it tries other words, then walks down the summary tree. For broad questions, such as
+"what happened last week", it uses `zoom` and `date`.
+
+Search runs on your Mac over what memory already holds. It makes no model calls and sends nothing anywhere. On a chat
+of about 15,000 messages it takes a few milliseconds for a rare word and well under a tenth of a second for common ones.
+With **Rolling summary**, it searches the messages only.
+
+A subagent can also read the memory of the chat that started it, as it was when the subagent started: `zoom`, `date`
+and `search` each take `parent: true` for that.
 
 ## Forget something
 
