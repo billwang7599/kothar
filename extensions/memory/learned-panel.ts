@@ -60,11 +60,16 @@ export type LearnedPanelDeps = {
   preview(context: ExtensionContext, chat: ChatDetail): TidyPreview | undefined
   keepTidy(context: ExtensionContext, chat: ChatDetail): boolean
   discardTidy(context: ExtensionContext, chat: ChatDetail): void
+  // The user's global instructions as Learned's checks get them (globalText), '' for none: a rule they say word for word
+  // offers Tidy.
+  global?(context: ExtensionContext): string
 }
 
 // What the Tidy line says: why it's offered, and that nothing changes without the user.
 export const TIDY_LONG = 'Learned is getting long. Tidy merges repeats within each topic, and you check the result first.'
 export const TIDY_UNSORTED = 'Some rules have no topic yet. Tidy sorts them, and you check the result first.'
+export const TIDY_COVERED = 'Some rules are already in your instructions. Tidy clears them out, and you check the result first.'
+const TIDY_LINE = { long: TIDY_LONG, unsorted: TIDY_UNSORTED, covered: TIDY_COVERED } as const
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 // The setting (Settings → Memory Tree) for whether Learned starts unfolded in a chat that hasn't folded it itself.
@@ -102,10 +107,12 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
   const tidyPreview = (preview: TidyPreview): ExtensionView => {
     const before = parseLines(preview.before)
     const after = parseLines(preview.after)
+    const removed = preview.removed ?? []
     const was = new Set(before.map((line) => normalized(line.text)))
-    // New wording: Merged when it takes in more than one rule's sources (or some rule left), else Reworded.
+    // New wording: Merged when it takes in more than one rule's sources (or some rule left), else Reworded. Rules the
+    // user's instructions already say leave without being merged anywhere.
     const kept = new Set(after.map((line) => normalized(line.text)))
-    const gone = before.filter((old) => !kept.has(normalized(old.text))).length
+    const gone = before.filter((old) => !kept.has(normalized(old.text))).length - removed.length
     const item = (line: LearnedLine, i: number): ExtensionListItem => ({
       key: `t${i}`,
       label: line.text,
@@ -113,26 +120,66 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       ...(!was.has(normalized(line.text)) && { detail: line.from.length > 1 || gone > after.filter((l) => !was.has(normalized(l.text))).length ? 'Merged' : 'Reworded' }),
     })
     const topics = topicsOf(after)
+    const merged = before.length - removed.length
     const summary = [
-      before.length === after.length ? `${plural(after.length, 'rule')}, none merged` : `${plural(before.length, 'rule')} become ${after.length}`,
+      merged === after.length ? `${plural(after.length, 'rule')}, none merged` : `${plural(merged, 'rule')} become ${after.length}`,
       `in ${plural(topics.length, 'topic')}`,
     ].join(' ')
+    const conflicts = removed.filter((r) => r.conflict).length
+    // What leaves Learned because the user's instructions say it, or say otherwise (they win), each with its reason.
+    const instructionsList: ExtensionView[] = removed.length
+      ? [
+          {
+            type: 'stack',
+            gap: 'tight',
+            group: 'instructions',
+            children: [
+              {
+                type: 'list',
+                label: 'Leaving Learned',
+                items: removed.map((r, i) => ({
+                  key: `r${i}`,
+                  label: r.text,
+                  wrap: true,
+                  ...(r.why && { description: r.why }),
+                  ...(r.conflict && { badges: [{ text: 'Conflicts', tone: 'warning' as const, hint: 'Your instructions say otherwise, and they win' }] }),
+                })),
+              },
+            ],
+          },
+        ]
+      : []
     return {
       type: 'stack',
       gap: 'relaxed',
       children: [
         small(`Tidy: ${summary}. Nothing changes until you keep it.`),
+        ...(removed.length
+          ? [
+              small(
+                `Going: ${[
+                  ...(removed.length > conflicts ? [`${plural(removed.length - conflicts, 'rule')} your instructions already say`] : []),
+                  ...(conflicts ? [`${plural(conflicts, 'rule')} they disagree with (your instructions win)`] : []),
+                ].join(', and ')}.`,
+                conflicts ? 'warning' : 'muted',
+              ),
+              // Out of the scrolling list, so what leaves is always in view before Keep.
+              ...instructionsList,
+            ]
+          : []),
         ...(preview.failed ? [small(`${plural(preview.failed, 'topic')} couldn’t be tidied and stay as they are.`, 'warning')] : []),
         {
           type: 'stack',
           gap: 'relaxed',
           maxHeight: LIST_MAX_HEIGHT,
-          children: topics.map((topic) => ({
-            type: 'stack' as const,
-            gap: 'tight' as const,
-            group: topic ?? GENERAL_TOPIC,
-            children: [{ type: 'list' as const, label: topic ?? GENERAL_TOPIC, items: after.flatMap((line, i) => (line.topic === topic ? [item(line, i)] : [])) }],
-          })),
+          children: [
+            ...topics.map((topic) => ({
+              type: 'stack' as const,
+              gap: 'tight' as const,
+              group: topic ?? GENERAL_TOPIC,
+              children: [{ type: 'list' as const, label: topic ?? GENERAL_TOPIC, items: after.flatMap((line, i) => (line.topic === topic ? [item(line, i)] : [])) }],
+            })),
+          ],
         },
         { type: 'card', title: `Now (${before.length})`, open: false, children: [{ type: 'list', label: 'Now', items: before.map((line, i) => ({ key: `b${i}`, label: line.text, wrap: true })) }] },
         {
@@ -251,7 +298,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       : listOf(rules, 'Learned')
     const progress = deps.tidying(chat.id)
     const preview = progress ? undefined : deps.preview(context, chat)
-    const offer = progress || preview ? undefined : tidyOffer(lines, readState(deps.storage(context, chat)))
+    const offer = progress || preview ? undefined : tidyOffer(lines, readState(deps.storage(context, chat)), deps.global?.(context) ?? '')
     const tidyLine: ExtensionView[] = progress
       ? [small(`Tidying: ${progress.total > 1 ? `topic ${Math.min(progress.done + 1, progress.total)} of ${progress.total}` : 'one moment'}…`)]
       : offer
@@ -259,7 +306,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
             {
               type: 'row',
               justify: 'between',
-              children: [small(offer === 'long' ? TIDY_LONG : TIDY_UNSORTED), { type: 'button', label: 'Tidy', action: { name: 'learned-tidy' } }],
+              children: [small(TIDY_LINE[offer]), { type: 'button', label: 'Tidy', action: { name: 'learned-tidy' } }],
             },
           ]
         : []

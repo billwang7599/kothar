@@ -12,7 +12,7 @@ import {
 } from './rolling.ts'
 import { MEMORY_NAME } from './name.ts'
 import { createLearnedSection, LEARNED_OPEN_KEY } from './learned-panel.ts'
-import { lineOf, mergedSaves, reviseSaves, SAVED_VIEW, savedCard, savesOf, savesText, storeSaves, undo, type Save } from './saved-card.ts'
+import { coveredSaves, lineOf, mergedSaves, reviseCovered, reviseSaves, SAVED_VIEW, savedCard, savesOf, savesText, storeSaves, undo, type Save } from './saved-card.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
@@ -36,6 +36,8 @@ import {
   cleanLine,
   dismiss,
   learnedBlock,
+  globalText,
+  saidIn,
   migrateLearned,
   migrateSpaceInstructions,
   readLines,
@@ -421,11 +423,22 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         if (next) saves.set(chatId, next)
         else if (host.chat(chatId)) reviseSaves(host.chatStorage(chatId), line, old)
       },
+      // Learned keeps nothing the user's own instructions say: the learn check reads them as they are now.
+      global: () => globalOf(host),
+      // The check found the user's instructions already say it: the card says so, and its Undo keeps it anyway.
+      covered(chatId, line) {
+        const pending = saves.get(chatId)
+        const next = pending && coveredSaves(pending, line)
+        if (next) saves.set(chatId, next)
+        else if (host.chat(chatId)) reviseCovered(host.chatStorage(chatId), line)
+      },
       ...(options.learnedDebounceMs !== undefined && { debounceMs: options.learnedDebounceMs }),
       ...(options.learnedMergeDebounceMs !== undefined && { mergeDebounceMs: options.learnedMergeDebounceMs }),
       ...(options.learnedRetryBaseMs !== undefined && { retryBaseMs: options.learnedRetryBaseMs }),
     })
   const touchLearned = (chatId: string) => learnedQueue?.touch(chatId)
+  // The user's global instructions (Settings → About you) as Learned's checks get them; '' for none, or a host without them.
+  const globalOf = (host: ExtensionHost) => globalText(typeof host.globalInstructions === 'function' ? host.globalInstructions() : '')
   // A learn, an edit, an undo: the Memory tab draws it. Nothing is shortened to fit; past the soft limit the tab offers
   // Tidy.
   const afterChange = (host: ExtensionHost, chatId: string) => redraw(host, chatId)
@@ -441,12 +454,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       const result = await runTidy(before, {
         complete: (request) => host.complete(request),
         chatId,
+        global: globalOf(host),
         progress(done, total) {
           tidying.set(chatId, { done, total })
           redraw(host, chatId)
         },
       })
-      if (host.chat(chatId)) writeTidy(storage, before, result.lines, result.failed, host.now().toISOString())
+      if (host.chat(chatId)) writeTidy(storage, before, result.lines, result.failed, host.now().toISOString(), result.removed)
     } finally {
       tidying.delete(chatId)
       if (host.chat(chatId)) redraw(host, chatId)
@@ -473,6 +487,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     keepTidy: (context, chat) => keepTidy(learnedStorage(remember(context), chat.id)) !== undefined,
     discardTidy: (context, chat) => discardTidy(learnedStorage(remember(context), chat.id)),
     preview: (context, chat) => readTidy(learnedStorage(remember(context), chat.id)),
+    global: (context) => globalOf(remember(context)),
   })
 
   // What the agent saved to Learned in the turn running now, per chat: one card under the reply once the turn ends
@@ -617,6 +632,17 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
             }
           }
           if (lines.some((l) => normalized(l.text) === normalized(line.text))) return `Already kept: ${line.text}`
+          // The user's own instructions say it word for word: nothing to keep (a looser match is the check's, below).
+          // The line it replaces still goes.
+          if (saidIn(globalOf(host), line.text)) {
+            saved(caller.id, { kind: 'covered', line })
+            if (replaced) {
+              writeLines(storage, lines)
+              saved(caller.id, { kind: 'forget', old: replaced })
+              afterChange(host, caller.id)
+            }
+            return `Not noted: the user's instructions already say it${replaced ? `; forgot "${replaced.text}"` : ''}. ${line.text}`
+          }
           // Its topic as the list spells it; with none (or a new one), the check below picks or confirms it.
           const topic = matchTopic(lines, cleanTopic(input.topic))
           const kept: LearnedLine = { ...line, ...(topic && { topic }), ...(!topic && replaced?.topic && { topic: replaced.topic }) }

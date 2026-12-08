@@ -106,6 +106,23 @@ const EXTRACT_FORMAT = [
 
 export const EXTRACT_INSTRUCTIONS = extractInstructions()
 
+// The user's global instructions (the global AGENTS.md, Settings → About you), as Learned's checks get them: Learned never
+// keeps what they already say. Cut to this many characters, so one long file can't make every check expensive.
+export const GLOBAL_MAX_CHARS = 8_000
+
+/** The global instructions as the checks get them: comments and secrets out, cut short; '' for none. */
+export const globalText = (text: string | undefined): string =>
+  clip(redact((text ?? '').replace(/<!--[\s\S]*?-->/g, '')).trim(), GLOBAL_MAX_CHARS)
+
+/** Whether the instructions already say the rule word for word (case and punctuation aside): no model call needed. */
+export function saidIn(global: string, text: string): boolean {
+  const rule = normalized(text)
+  return !!rule && !!global && ` ${normalized(global)} `.includes(` ${rule} `)
+}
+
+// The user's instructions in a check's prompt, after everything else.
+const instructionsBlock = (global: string) => `<instructions>\n${global}\n</instructions>`
+
 // The check a rule the agent learns gets: against the rules of its topic only, so the call stays small and reliable.
 export const MERGE_INSTRUCTIONS = [
   'An AI coding agent keeps a list of standing rules and facts, grouped by topic. It just noted a new one. Decide',
@@ -116,6 +133,18 @@ export const MERGE_INSTRUCTIONS = [
   '- same: [] when it says something new.',
 ].join('\n')
 
+// The same check with the user's own instructions given too: a rule they already say isn't kept.
+export const MERGE_GLOBAL_INSTRUCTIONS = [
+  ...MERGE_INSTRUCTIONS.split('\n').slice(0, -3),
+  "The user's own instructions are given too, in <instructions>. If they already say the new rule (in any words), it",
+  'is covered. A rule that only touches the same subject, or says more than they do, is not covered.',
+  'Reply with JSON only: {"topic":"…","same":[numbers of listed rules],"covered":true or false}',
+  ...MERGE_INSTRUCTIONS.split('\n').slice(-2),
+].join('\n')
+
+/** The merge check's instructions: with the user's instructions given (global) or not, as before. */
+export const mergeInstructions = (global: boolean) => (global ? MERGE_GLOBAL_INSTRUCTIONS : MERGE_INSTRUCTIONS)
+
 // Tidy (the user starts it in the Memory tab): one call per topic, never the whole list at once.
 export const TIDY_INSTRUCTIONS = [
   'An AI coding agent keeps a list of standing rules and facts. Here is one topic of it. Merge lines that say the same',
@@ -124,6 +153,17 @@ export const TIDY_INSTRUCTIONS = [
   'merged into it. Keep wording that needs no merging exactly as it is.',
   'Reply with JSON only: {"lines":[{"text":"…","from":[ids]}]}',
 ].join('\n')
+
+// What Tidy's calls are told on top when the user's own instructions are given: lines those already say (or
+// contradict) are named, with a short reason, and left out of lines. The user sees them before anything changes.
+const TIDY_GLOBAL = [
+  "The user's own instructions are given too, in <instructions>. They win. Name in covered every line they already",
+  'say (in any words), and every line that contradicts them (conflict: true), each with a short reason (under 12',
+  'words), and leave those lines out of lines. A line that only touches the same subject, or says more, stays.',
+  'Reply with JSON only: {"lines":[…as above],"covered":[{"text":"the line as given","why":"…","conflict":false}]}',
+]
+/** A Tidy call's instructions, with the user's instructions given (global) or not, as before. */
+export const tidyInstructions = (system: string, global: boolean) => (global ? `${system}\n${TIDY_GLOBAL.join('\n')}` : system)
 
 // Tidy's first call when some lines have no topic yet: sorts them into topics (and merges their repeats).
 export const SORT_INSTRUCTIONS = [
@@ -149,6 +189,15 @@ export const PIN_DESCRIPTION =
   "doesn't know it would get something wrong; events, plans, dates, task details and secrets stay in memory. " +
   'replaces: an earlier line (its number or words) this one replaces. topic: its Learned heading, or a new short one.'
 
+// Tidy's lines the user's own instructions already say or contradict.
+const COVERED_SCHEMA = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { text: { type: 'string' }, why: { type: 'string' }, conflict: { type: 'boolean' } },
+    required: ['text'],
+  },
+}
 const LINES_SCHEMA = {
   type: 'object',
   properties: {
@@ -161,12 +210,13 @@ const LINES_SCHEMA = {
       },
     },
     removed: { type: 'array', items: { type: 'integer' } },
+    covered: COVERED_SCHEMA,
   },
   required: ['lines'],
 }
 const MERGE_SCHEMA = {
   type: 'object',
-  properties: { topic: { type: 'string' }, same: { type: 'array', items: { type: 'integer' } } },
+  properties: { topic: { type: 'string' }, same: { type: 'array', items: { type: 'integer' } }, covered: { type: 'boolean' } },
   required: ['topic'],
 }
 
@@ -306,8 +356,11 @@ const parseJson = (reply: string): Record<string, unknown> | undefined => {
 
 const TOPIC_MARK = /^\s*\[[^\]\n]{1,60}\]\s+/
 
-/** The extractor's prompt: the list, the deleted lines, then the new messages (secrets taken out). */
-export function extractPrompt(current: LearnedLine[], dismissed: string[], messages: MemoryMessage[]) {
+/**
+ * The extractor's prompt: the list, the deleted lines, then the new messages (secrets taken out), and the user's own
+ * instructions (globalText) when there are any, which it must not repeat.
+ */
+export function extractPrompt(current: LearnedLine[], dismissed: string[], messages: MemoryMessage[], global = '') {
   const list = current.map((line, i) => `${i + 1}. [${line.topic ?? GENERAL_TOPIC}] ${line.text}${line.from.length ? ` (from ${line.from.join(', ')})` : ''}`)
   const shown = messages.flatMap((m) => {
     if (m.kind !== 'user' && m.kind !== 'talk') return []
@@ -318,6 +371,7 @@ export function extractPrompt(current: LearnedLine[], dismissed: string[], messa
     `<current>\n${list.join('\n') || '(empty)'}\n</current>`,
     `<deleted>\n${dismissed.map((d) => `- ${d}`).join('\n') || '(none)'}\n</deleted>`,
     `<messages>\n${shown.join('\n')}\n</messages>`,
+    ...(global ? [`The user's own instructions, which every session already gets. Never add a line they already say.\n${instructionsBlock(global)}`] : []),
   ].join('\n\n')
 }
 
@@ -325,7 +379,7 @@ export function extractPrompt(current: LearnedLine[], dismissed: string[], messa
  * The extractor's reply, applied: its list, minus lines the user deleted and secrets, plus every current line it
  * neither kept nor listed in removed (so a line goes only when a message replaced or revoked it).
  */
-export function applyExtraction(current: LearnedLine[], reply: Record<string, unknown>, dismissed: string[], messageCount: number) {
+export function applyExtraction(current: LearnedLine[], reply: Record<string, unknown>, dismissed: string[], messageCount: number, global = '') {
   if (!Array.isArray(reply.lines)) return undefined
   const gone = new Set(dismissed.map(normalized))
   const removed = new Set(Array.isArray(reply.removed) ? reply.removed.filter((n) => Number.isInteger(n)) : [])
@@ -338,6 +392,8 @@ export function applyExtraction(current: LearnedLine[], reply: Record<string, un
     const line = cleanLine(typeof raw?.text === 'string' ? raw.text.replace(TOPIC_MARK, '') : raw?.text, raw?.from, messageCount)
     const key = line && normalized(line.text)
     if (!line || gone.has(key!) || removedTexts.has(key!)) return []
+    // A new line the user's instructions say word for word is theirs already.
+    if (!topicOf.has(key!) && saidIn(global, line.text)) return []
     const topic = topicOf.has(key!) ? topicOf.get(key!) : matchTopic(current, cleanTopic(raw?.topic))
     return [{ ...line, ...(topic && { topic }) }]
   })
@@ -368,18 +424,43 @@ function byFirstSource(a: LearnedLine, b: LearnedLine) {
  */
 export function applyTidy(current: LearnedLine[], reply: Record<string, unknown>, topic: string | undefined, known: LearnedLine[] = current) {
   if (!Array.isArray(reply.lines)) return undefined
+  const covered = new Set(coveredOf(current, reply).map((c) => normalized(c.text)))
+  if (covered.size) current = current.filter((line) => !covered.has(normalized(line.text)))
   // A merged line's sources can only be ones its lines had.
   const sources = new Set(current.flatMap((line) => line.from))
   const lines = reply.lines.flatMap((item) => {
     const raw = item as { text?: unknown; from?: unknown; topic?: unknown }
     const found = cleanLine(raw?.text, raw?.from, Number.MAX_SAFE_INTEGER)
     const line = found && { ...found, from: found.from.filter((id) => sources.has(id)) }
-    if (!line) return []
+    if (!line || covered.has(normalized(line.text))) return []
     const named = topic ?? matchTopic(known, cleanTopic(raw?.topic))
     return [{ ...line, ...(named && { topic: named }) }]
   })
   const back = keptBack(current, lines).map((line) => (topic ? { ...line, topic } : line))
   return dedupe([...lines, ...back])
+}
+
+// A line Tidy found the user's own instructions already say (or, conflict, contradict), with its reason.
+export type CoveredLine = { text: string; why?: string; conflict?: boolean }
+const WHY_MAX_CHARS = 120
+
+/**
+ * The lines a Tidy reply names in covered, as the lines given spell them (by their words, closest match), each once.
+ * One it names that isn't among them is ignored.
+ */
+export function coveredOf(lines: LearnedLine[], reply: Record<string, unknown>): CoveredLine[] {
+  if (!Array.isArray(reply.covered)) return []
+  const out: CoveredLine[] = []
+  for (const item of reply.covered) {
+    const raw = item as { text?: unknown; why?: unknown; conflict?: unknown }
+    if (typeof raw?.text !== 'string') continue
+    const at = findLine(lines, raw.text.replace(TOPIC_MARK, ''))
+    const line = at >= 0 ? lines[at] : undefined
+    if (!line || out.some((c) => normalized(c.text) === normalized(line.text))) continue
+    const why = typeof raw.why === 'string' ? clip(oneLine(redact(raw.why)), WHY_MAX_CHARS) : ''
+    out.push({ text: line.text, ...(why && { why }), ...(raw.conflict === true && { conflict: true }) })
+  }
+  return out
 }
 
 export type LearnedChat = {
@@ -398,6 +479,10 @@ export type LearnedStoreDeps = {
   onFailure?(message: string): void
   // A rule the agent learned took the place of these lines (its check found it repeats or changes them).
   merged?(chatId: string, line: LearnedLine, old: LearnedLine[]): void
+  // The user's global instructions as they are now ('' or undefined for none): Learned keeps nothing they say.
+  global?(): string | undefined
+  // A rule the agent learned was taken out again: the user's instructions already say it.
+  covered?(chatId: string, line: LearnedLine): void
   debounceMs?: number
   // How long a learned rule waits for its check, so the rules of one reply go one after another.
   mergeDebounceMs?: number
@@ -438,7 +523,7 @@ const unqueueMerge = (storage: ExtensionStorage, text: string) => {
 }
 
 /** The merge check's prompt: the topics there are, the rules the new one is compared with (numbered), and the new one. */
-export function mergePrompt(lines: LearnedLine[], candidates: LearnedLine[], line: LearnedLine) {
+export function mergePrompt(lines: LearnedLine[], candidates: LearnedLine[], line: LearnedLine, global = '') {
   const topics = topicsOf(lines).flatMap((topic) => (topic ? [`- ${topic}`] : []))
   const rules = candidates.map((l, i) => `${i + 1}. [${l.topic ?? GENERAL_TOPIC}] ${redact(l.text)}`)
   return [
@@ -446,6 +531,7 @@ export function mergePrompt(lines: LearnedLine[], candidates: LearnedLine[], lin
     ...(line.topic ? [`<suggested topic>${line.topic}</suggested topic>`] : []),
     `<rules>\n${rules.join('\n') || '(none)'}\n</rules>`,
     `<new>${redact(line.text)}</new>`,
+    ...(global ? [instructionsBlock(global)] : []),
   ].join('\n\n')
 }
 
@@ -462,6 +548,8 @@ export function applyMerge(lines: LearnedLine[], candidates: LearnedLine[], text
   const at = lines.findIndex((l) => !isUserPin(l) && normalized(l.text) === normalized(text))
   if (at < 0) return undefined
   const line = lines[at]!
+  // The user's instructions already say it: it goes, and nothing else changes.
+  if (reply?.covered === true) return { lines: lines.filter((_, i) => i !== at), line, old: [] as LearnedLine[], covered: true }
   const numbers = Array.isArray(reply?.same) ? [...new Set(reply.same.filter((n): n is number => Number.isInteger(n)))] : []
   const named = numbers.length <= MERGE_MAX_REPLACED ? numbers.flatMap((n) => (candidates[n - 1] ? [normalized(candidates[n - 1]!.text)] : [])) : []
   const old = lines.filter((l, i) => i !== at && !isUserPin(l) && named.includes(normalized(l.text)))
@@ -472,7 +560,7 @@ export function applyMerge(lines: LearnedLine[], candidates: LearnedLine[], text
     ...(topic && { topic }),
   }
   const next = lines.flatMap((l, i) => (i === at ? [merged] : old.includes(l) ? [] : [l]))
-  return { lines: next, line: merged, old }
+  return { lines: next, line: merged, old, covered: false }
 }
 
 type Job = { kind: 'extract'; from: number; to: number }
@@ -537,12 +625,13 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
       const lines = agentLines(readLines(chat.storage))
       const state = readState(chat.storage)
       const count = chat.messages.length
+      const global = globalText(deps.global?.())
       let reply: Record<string, unknown> | undefined
       let reason = ''
       try {
         const text = await deps.complete({
           system: EXTRACT_INSTRUCTIONS,
-          prompt: extractPrompt(lines, state.dismissed ?? [], chat.messages.slice(job.from, job.to)),
+          prompt: extractPrompt(lines, state.dismissed ?? [], chat.messages.slice(job.from, job.to), global),
           schema: LINES_SCHEMA,
           timeoutMs: TIMEOUT_MS,
           chatId,
@@ -557,7 +646,7 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
         const all = readLines(chat.storage)
         const now = agentLines(all)
         const nowState = readState(chat.storage)
-        const updated = reply && applyExtraction(now, reply, nowState.dismissed ?? [], count)
+        const updated = reply && applyExtraction(now, reply, nowState.dismissed ?? [], count, global)
         if (!updated) {
           const why = reason || 'the reply had no list'
           return failed(chatId, `${EXTRACT_FAILED}: ${why}`, () => writeState(chat.storage, { ...nowState, cursor: job.to }), `${EXTRACT_FAILED}: gave up after ${PIN_MAX_ATTEMPTS} tries: ${why}`)
@@ -604,12 +693,21 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
       const lines = readLines(chat.storage)
       const line = lines.find((l) => !isUserPin(l) && normalized(l.text) === normalized(text))
       const candidates = line ? mergeCandidates(lines, line) : []
+      const global = globalText(deps.global?.())
       let reply: Record<string, unknown> | undefined
-      // Nothing to compare with and a topic already: no call.
-      if (line && (candidates.length || !line.topic)) {
+      // The user's instructions say it word for word: it goes with no call.
+      if (line && saidIn(global, line.text)) reply = { covered: true }
+      // Nothing to compare with (neither rules of its topic nor the user's instructions) and a topic already: no call.
+      else if (line && (candidates.length || !line.topic || global)) {
         try {
           reply = parseJson(
-            await deps.complete({ system: MERGE_INSTRUCTIONS, prompt: mergePrompt(lines, candidates, line), schema: MERGE_SCHEMA, timeoutMs: TIMEOUT_MS, chatId }),
+            await deps.complete({
+              system: mergeInstructions(!!global),
+              prompt: mergePrompt(lines, candidates, line, global),
+              schema: MERGE_SCHEMA,
+              timeoutMs: TIMEOUT_MS,
+              chatId,
+            }),
           )
         } catch {
           reply = undefined
@@ -622,7 +720,8 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
         const result = applyMerge(readLines(chat.storage), candidates, text, reply)
         if (!result) return 'done'
         writeLines(chat.storage, result.lines)
-        if (result.old.length) deps.merged?.(chatId, result.line, result.old)
+        if (result.covered) deps.covered?.(chatId, result.line)
+        else if (result.old.length) deps.merged?.(chatId, result.line, result.old)
         deps.changed(chatId)
         return 'done'
       }
@@ -651,12 +750,16 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
 
 // Tidy's preview, in TIDY_FILE until the user keeps or discards it: the agent's list as it was and as Tidy would leave
 // it (both as learned-items.md writes them), and how many calls failed (their lines are left as they were).
-export type TidyPreview = { before: string; after: string; failed: number; at: string }
+// removed: the agent's lines Tidy takes out because the user's own instructions already say (or contradict) them.
+export type TidyPreview = { before: string; after: string; failed: number; at: string; removed?: CoveredLine[] }
 
 export const readTidy = (storage: ExtensionStorage): TidyPreview | undefined => {
   try {
     const parsed = JSON.parse(storage.read(TIDY_FILE) ?? 'null') as TidyPreview | null
-    return parsed && typeof parsed.before === 'string' && typeof parsed.after === 'string' ? parsed : undefined
+    if (!parsed || typeof parsed.before !== 'string' || typeof parsed.after !== 'string') return undefined
+    const removed = Array.isArray(parsed.removed) ? parsed.removed.filter((r) => typeof r?.text === 'string') : []
+    const { removed: _, ...rest } = parsed
+    return removed.length ? { ...rest, removed } : rest
   } catch {
     return undefined
   }
@@ -665,33 +768,52 @@ export const readTidy = (storage: ExtensionStorage): TidyPreview | undefined => 
 /**
  * Tidy: lines with no topic are sorted into topics first (one call), then each topic of two or more lines has its
  * repeats merged (one call per topic). A call that fails leaves its lines as they were. Nothing is written: the result
- * is a preview. progress: called before each call with (done, total).
+ * is a preview. progress: called before each call with (done, total). global: the user's own instructions (globalText),
+ * given to each call so lines they already say or contradict come back in removed; then a topic of one line gets its
+ * call too. '' (none) runs as before.
  */
 export async function runTidy(
   lines: LearnedLine[],
-  options: { complete(request: CompletionRequest): Promise<string>; chatId?: string; progress?(done: number, total: number): void },
-): Promise<{ lines: LearnedLine[]; failed: number }> {
+  options: { complete(request: CompletionRequest): Promise<string>; chatId?: string; global?: string; progress?(done: number, total: number): void },
+): Promise<{ lines: LearnedLine[]; failed: number; removed: CoveredLine[] }> {
   const own = agentLines(lines)
+  const global = options.global ?? ''
   let failed = 0
+  const removed: CoveredLine[] = []
   const call = async (system: string, prompt: string) => {
     try {
-      return parseJson(await options.complete({ system, prompt, schema: LINES_SCHEMA, timeoutMs: TIMEOUT_MS, ...(options.chatId && { chatId: options.chatId }) }))
+      return parseJson(
+        await options.complete({
+          system: tidyInstructions(system, !!global),
+          prompt: global ? `${prompt}\n\n${instructionsBlock(global)}` : prompt,
+          schema: LINES_SCHEMA,
+          timeoutMs: TIMEOUT_MS,
+          ...(options.chatId && { chatId: options.chatId }),
+        }),
+      )
     } catch {
       return undefined
     }
+  }
+  // A reply applied: the lines it names in covered go to removed (once Tidy keeps its result).
+  const take = (group: LearnedLine[], reply: Record<string, unknown> | undefined, applied: LearnedLine[] | undefined) => {
+    if (applied && reply) removed.push(...coveredOf(group, reply))
+    return applied
   }
   const list = (group: LearnedLine[]) => `<list>\n${group.map((l) => `- ${redact(l.text)}${l.from.length ? ` (from ${l.from.join(', ')})` : ''}`).join('\n')}\n</list>`
   const general = own.filter((l) => !l.topic)
   const named = () => topicsOf(current).filter((t): t is string => !!t)
   let current = own
-  const groupsAfterSort = (lines: LearnedLine[]) => topicsOf(lines).filter((t): t is string => !!t && lines.filter((l) => l.topic === t).length > 1).length
+  // With the user's instructions given, even a topic's one line may be theirs already.
+  const least = global ? 1 : 2
+  const groupsAfterSort = (lines: LearnedLine[]) => topicsOf(lines).filter((t): t is string => !!t && lines.filter((l) => l.topic === t).length >= least).length
   let total = (general.length ? 1 : 0) + groupsAfterSort(own)
   let done = 0
   if (general.length) {
     options.progress?.(done, total)
     const topics = named()
     const reply = await call(SORT_INSTRUCTIONS, `<topics>\n${topics.map((t) => `- ${t}`).join('\n') || '(none yet)'}\n</topics>\n\n${list(general)}`)
-    const sorted = reply && applyTidy(general, reply, undefined, current)
+    const sorted = take(general, reply, reply && applyTidy(general, reply, undefined, current))
     if (sorted) current = [...current.filter((l) => l.topic), ...sorted]
     else failed++
     done++
@@ -699,20 +821,23 @@ export async function runTidy(
   }
   for (const topic of named()) {
     const group = current.filter((l) => l.topic === topic)
-    if (group.length < 2) continue
+    if (group.length < least) continue
     options.progress?.(done, total)
     const reply = await call(TIDY_INSTRUCTIONS, `<topic>${topic}</topic>\n\n${list(group)}`)
-    const tidied = reply && applyTidy(group, reply, topic)
+    const tidied = take(group, reply, reply && applyTidy(group, reply, topic))
     if (tidied) current = [...current.filter((l) => l.topic !== topic), ...tidied]
     else failed++
     done++
   }
-  return { lines: grouped(dedupe(current)), failed }
+  return { lines: grouped(dedupe(current)), failed, removed }
 }
 
 /** Starts Tidy's preview, ready to keep or discard. */
-export const writeTidy = (storage: ExtensionStorage, before: LearnedLine[], after: LearnedLine[], failed: number, at: string) =>
-  storage.write(TIDY_FILE, JSON.stringify({ before: linesText(before), after: linesText(after), failed, at } satisfies TidyPreview, null, 2) + '\n')
+export const writeTidy = (storage: ExtensionStorage, before: LearnedLine[], after: LearnedLine[], failed: number, at: string, removed: CoveredLine[] = []) =>
+  storage.write(
+    TIDY_FILE,
+    JSON.stringify({ before: linesText(before), after: linesText(after), failed, at, ...(removed.length && { removed }) } satisfies TidyPreview, null, 2) + '\n',
+  )
 
 /**
  * Keeps Tidy's preview: the list as it was goes to TIDY_BACKUP_FILE first, then the tidied list is written with what
@@ -745,12 +870,17 @@ export function discardTidy(storage: ExtensionStorage) {
   writeState(storage, { ...readState(storage), tidied: ownChars(agentLines(readLines(storage))) })
 }
 
-/** Whether the Memory tab offers Tidy: the list is past the soft limit and has grown since the last Tidy, or some of a list with topics has none. */
-export function tidyOffer(lines: LearnedLine[], state: LearnedState): 'long' | 'unsorted' | undefined {
+/**
+ * Whether the Memory tab offers Tidy: the list is past the soft limit and has grown since the last Tidy, or some of a
+ * list with topics has none, or a rule is word for word in the user's instructions (global, globalText).
+ */
+export function tidyOffer(lines: LearnedLine[], state: LearnedState, global = ''): 'long' | 'unsorted' | 'covered' | undefined {
   const own = agentLines(lines)
   const size = ownChars(own)
   if (size > LEARNED_SOFT_CHARS && size > (state.tidied ?? 0)) return 'long'
-  if (own.length >= 2 && own.some((l) => !l.topic) && own.some((l) => l.topic) && size !== state.tidied) return 'unsorted'
+  if (size === state.tidied) return undefined
+  if (own.length >= 2 && own.some((l) => !l.topic) && own.some((l) => l.topic)) return 'unsorted'
+  if (global && own.some((l) => saidIn(global, l.text))) return 'covered'
   return undefined
 }
 

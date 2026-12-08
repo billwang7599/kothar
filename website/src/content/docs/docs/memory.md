@@ -146,6 +146,22 @@ how many, each merged rule marked, and the list as it is now, folded underneath.
 saved as `learned-items.before-tidy.md` first). **Discard** leaves everything as it was. Nothing changes until you
 pick one, and a waiting result is still there after a restart. A topic whose call fails stays as it was.
 
+### Nothing twice: your instructions come first
+
+Learned never keeps a rule your own instructions (**Settings → Agents → About you**) already say, since every session
+gets those anyway. Only those global instructions count, not a folder's `AGENTS.md`.
+
+- **When the agent notes a rule:** a rule your instructions say word for word isn't kept at all. Otherwise the check
+  above also reads your instructions, in the same call, and takes the rule out again if they already say it in other
+  words. The card under the reply says **Already in your instructions**, and its **Undo** keeps the rule anyway.
+- **When you Tidy:** each topic's call reads your instructions too. Rules they already say are listed under **Leaving
+  Learned** in the result, each with a short reason. A rule that disagrees with your instructions is marked
+  **Conflicts**: your instructions win, so it goes too, but you see it first. Nothing goes until you press **Keep**,
+  and the old list is saved first as usual. A rule your instructions say word for word also offers Tidy on its own.
+
+With no global instructions, all of this works exactly as before. Your instructions add about a quarter of their size
+in tokens to each check (characters / 4, cut at 8,000 characters), on the same cheap model.
+
 To mark a message so you can find it again, without sending it to any agent, use
 [Bookmarks](/docs/extensions/bookmarks/).
 

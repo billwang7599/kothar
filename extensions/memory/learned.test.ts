@@ -18,6 +18,7 @@ import {
   LEARNED_FILE,
   LEARNED_SOFT_CHARS,
   LEARNED_STATE_FILE,
+  MERGE_GLOBAL_INSTRUCTIONS,
   MERGE_INSTRUCTIONS,
   SORT_INSTRUCTIONS,
   TIDY_BACKUP_FILE,
@@ -1074,5 +1075,180 @@ describe('Tidy', () => {
     await t.panelAction(chatId, { name: 'learned-tidy-keep' })
     expect(t.lines(chatId).map((l) => l.text)).toHaveLength(52)
     expect(t.lines(chatId).some((l) => l.text === 'Always lint first')).toBe(true)
+  })
+})
+
+describe('your global instructions come first', () => {
+  type Node = { type: string; text?: string; label?: string; tone?: string; items?: { label: string; description?: string; badges?: { text: string }[] }[]; children?: Node[] }
+  const all = (node: Node): Node[] => [node, ...(node.children ?? []).flatMap(all)]
+  const buttons = (node: Node) => all(node).filter((n) => n.type === 'button').map((n) => n.label)
+  const GLOBAL = 'start every message with "bill wang".\n\nWhen subagents edit the same files, make stacked PRs.\n'
+  const LIST = '## PRs & git\n- Never merge PRs (from 0)\n'
+  const writeGlobal = (t: Awaited<ReturnType<typeof start>>, text: string) => writeFileSync(join(t.garage, 'AGENTS.md'), text)
+  const savedCards = (t: Awaited<ReturnType<typeof start>>, chatId: string) =>
+    readFileSync(join(t.dir(chatId), 'saved-cards.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { saves: { kind: string; line?: { text: string } }[] })
+
+  it('a rule your instructions already say in other words is taken out again, and the card says so', async () => {
+    const t = await start({ notice: false, learn: () => JSON.stringify({ topic: 'PRs & git', same: [], covered: true }) })
+    writeGlobal(t, GLOBAL)
+    const chatId = t.space()
+    t.writeLearned(chatId, LIST)
+    const s = t.send(chatId, 'stack them')
+    await t.tool(s.options.kotharMcp!.token, 'learn', { text: 'Stack PRs when subagents share files', topic: 'PRs & git' })
+    await t.memory.whenLearned()
+    // One call, the same check as before, with the instructions folded in.
+    expect(t.mergeCalls).toHaveLength(1)
+    expect(t.mergeCalls[0]!.system).toBe(MERGE_GLOBAL_INSTRUCTIONS)
+    expect(t.mergeCalls[0]!.prompt).toContain('<instructions>\nstart every message with "bill wang".')
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Never merge PRs'])
+    s.end('ok')
+    await until(() => existsSync(join(t.dir(chatId), 'saved-cards.jsonl')))
+    expect(savedCards(t, chatId)[0]!.saves).toEqual([{ kind: 'covered', line: expect.objectContaining({ text: 'Stack PRs when subagents share files' }) }])
+  })
+
+  it('a rule your instructions say word for word is never kept, with no model call', async () => {
+    const t = await start({ notice: false })
+    writeGlobal(t, GLOBAL)
+    const chatId = t.space()
+    t.writeLearned(chatId, LIST)
+    const s = t.send(chatId, 'stack them')
+    const result = await t.tool(s.options.kotharMcp!.token, 'learn', { text: 'When subagents edit the same files, make stacked PRs' })
+    expect(result).toMatchObject({ isError: false, text: expect.stringMatching(/already say/) })
+    await t.memory.whenLearned()
+    expect(t.mergeCalls).toHaveLength(0)
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Never merge PRs'])
+    s.end('ok')
+    await until(() => existsSync(join(t.dir(chatId), 'saved-cards.jsonl')))
+    expect(savedCards(t, chatId)[0]!.saves.map((save) => save.kind)).toEqual(['covered'])
+  })
+
+  it('with no global instructions (empty or missing), the check is exactly as before', async () => {
+    for (const text of [undefined, '   \n']) {
+      const t = await start({ notice: false, learn: () => JSON.stringify({ topic: 'PRs & git', same: [] }) })
+      if (text !== undefined) writeGlobal(t, text)
+      const chatId = t.space()
+      t.writeLearned(chatId, LIST)
+      const s = t.send(chatId, 'squash')
+      await t.tool(s.options.kotharMcp!.token, 'learn', { text: 'Squash commits on merge', topic: 'PRs & git' })
+      await t.memory.whenLearned()
+      expect(t.mergeCalls).toHaveLength(1)
+      expect(t.mergeCalls[0]!.system).toBe(MERGE_INSTRUCTIONS)
+      expect(t.mergeCalls[0]!.prompt).not.toContain('<instructions>')
+      expect(t.lines(chatId).map((l) => l.text)).toEqual(['Never merge PRs', 'Squash commits on merge'])
+    }
+  })
+
+  it('when the check fails, the rule is kept, with no popup', async () => {
+    const t = await start({
+      notice: false,
+      learn: () => {
+        throw new Error('usage limit reached')
+      },
+    })
+    writeGlobal(t, GLOBAL)
+    const chatId = t.space()
+    t.writeLearned(chatId, LIST)
+    const s = t.send(chatId, 'stack them')
+    await t.tool(s.options.kotharMcp!.token, 'learn', { text: 'Stack PRs when subagents share files', topic: 'PRs & git' })
+    await t.memory.whenLearned()
+    expect(t.mergeCalls).toHaveLength(1)
+    expect(t.lines(chatId).map((l) => l.text)).toContain('Stack PRs when subagents share files')
+    expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
+  })
+
+  it('Undo on the card keeps the rule in Learned anyway', async () => {
+    const t = await start({ notice: false })
+    writeGlobal(t, GLOBAL)
+    const chatId = t.space()
+    const s = t.send(chatId, 'stack them')
+    await t.tool(s.options.kotharMcp!.token, 'learn', { text: 'When subagents edit the same files, make stacked PRs' })
+    s.end('ok')
+    await until(() => existsSync(join(t.dir(chatId), 'saved-cards.jsonl')))
+    const key = JSON.parse(readFileSync(join(t.dir(chatId), 'saved-cards.jsonl'), 'utf8').trim()).key as string
+    t.handle({ type: 'extension.noteView.action', chatId, extension: 'memory', noteView: 'remembered', key, action: { name: 'undo', value: 0 } } as never)
+    await until(() => t.lines(chatId).length === 1)
+    expect(t.lines(chatId)[0]!.text).toBe('When subagents edit the same files, make stacked PRs')
+  })
+
+  // Names the PR rule as covered, the "no prefix" rule as a conflict, and keeps the rest.
+  const coveringModel = (r: CompleteOptions) => {
+    const lines = [...r.prompt.matchAll(/^- (.*?) \(from ([\d, ]+)\)$/gm)].map(([, text, from]) => ({ text: text!, from: from!.split(', ').map(Number) }))
+    const covered = [
+      ...lines.filter((l) => /stacked PRs/.test(l.text)).map((l) => ({ text: l.text, why: 'Your instructions say this', conflict: false })),
+      ...lines.filter((l) => /prefix/.test(l.text)).map((l) => ({ text: l.text, why: 'They say to start with "bill wang"', conflict: true })),
+    ]
+    return JSON.stringify({ lines: lines.filter((l) => !covered.some((c) => c.text === l.text)), covered })
+  }
+  const TOPICS = '## PRs & git\n- Make stacked PRs when files overlap (from 1)\n- Never merge PRs (from 2)\n\n## Talking to you\n- Never add a prefix to replies (from 3)\n'
+
+  it('Tidy lists rules your instructions cover, and conflicts, with a reason; nothing goes until Keep', async () => {
+    const t = await start({ notice: false, learn: coveringModel })
+    writeGlobal(t, GLOBAL)
+    const chatId = t.space()
+    t.writeLearned(chatId, TOPICS)
+    await t.panelAction(chatId, { name: 'learned-tidy' })
+    await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
+    // One call per topic, as before; a topic of one rule gets its call too, since it may be in your instructions.
+    expect(t.learnCalls).toHaveLength(2)
+    expect(t.learnCalls.every((c) => c.prompt.includes('<instructions>') && c.system !== TIDY_INSTRUCTIONS)).toBe(true)
+    expect(readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8')).toBe(TOPICS)
+    const preview = (await t.view(chatId)) as unknown as Node
+    const leaving = all(preview).find((n) => n.type === 'list' && n.label === 'Leaving Learned')!
+    expect(leaving.items).toEqual([
+      expect.objectContaining({ label: 'Make stacked PRs when files overlap', description: 'Your instructions say this' }),
+      expect.objectContaining({ label: 'Never add a prefix to replies', badges: [expect.objectContaining({ text: 'Conflicts' })] }),
+    ])
+    expect(all(preview).find((n) => n.text?.startsWith('Going:'))).toMatchObject({
+      text: 'Going: 1 rule your instructions already say, and 1 rule they disagree with (your instructions win).',
+      tone: 'warning',
+    })
+    await t.panelAction(chatId, { name: 'learned-tidy-keep' })
+    expect(readFileSync(join(t.dir(chatId), TIDY_BACKUP_FILE), 'utf8')).toBe(TOPICS)
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Never merge PRs'])
+  })
+
+  it('Discard keeps every rule, and with no instructions Tidy works as before', async () => {
+    const t = await start({ notice: false, learn: coveringModel })
+    writeGlobal(t, GLOBAL)
+    const chatId = t.space()
+    t.writeLearned(chatId, TOPICS)
+    await t.panelAction(chatId, { name: 'learned-tidy' })
+    await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
+    await t.panelAction(chatId, { name: 'learned-tidy-discard' })
+    expect(readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8')).toBe(TOPICS)
+
+    const bare = await start({ notice: false, learn: coveringModel })
+    const other = bare.space()
+    bare.writeLearned(other, TOPICS)
+    await bare.panelAction(other, { name: 'learned-tidy' })
+    await until(() => existsSync(join(bare.dir(other), TIDY_FILE)))
+    // Only the topic of two rules gets a call, with the instructions as before.
+    expect(bare.learnCalls.map((c) => c.system)).toEqual([TIDY_INSTRUCTIONS])
+    expect(bare.learnCalls[0]!.prompt).not.toContain('<instructions>')
+  })
+
+  it('a rule your instructions say word for word offers Tidy', async () => {
+    const t = await start({ notice: false })
+    const chatId = t.space()
+    t.writeLearned(chatId, '## PRs & git\n- When subagents edit the same files, make stacked PRs (from 0)\n')
+    expect(buttons((await t.view(chatId)) as unknown as Node)).not.toContain('Tidy')
+    writeGlobal(t, GLOBAL)
+    const view = (await t.view(chatId)) as unknown as Node
+    expect(buttons(view)).toContain('Tidy')
+    expect(all(view).some((n) => n.text?.startsWith('Some rules are already in your instructions.'))).toBe(true)
+  })
+
+  it('the background pass never adds a line your instructions say', async () => {
+    const t = await start({ learn: (r) => reply(r, [{ text: 'When subagents edit the same files, make stacked PRs', from: [0] }, { text: 'Use tabs', from: [0] }]) })
+    writeGlobal(t, GLOBAL)
+    const chatId = t.space()
+    t.send(chatId, 'stack PRs, and use tabs').end('ok')
+    await until(() => t.lines(chatId).length > 0)
+    await t.memory.whenLearned()
+    expect(t.learnCalls[0]!.prompt).toContain('<instructions>')
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Use tabs'])
   })
 })

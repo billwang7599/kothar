@@ -542,6 +542,9 @@ export type ExtensionHost = {
   // chatId is no longer used: a space keeps no instructions of its own (its memory keeps what the user said there), so
   // the line always goes to the global ones.
   addInstruction(text: string, chatId?: string): void
+  // The user's global instructions (the global AGENTS.md, Settings → Agents → About you) as they are now, read-only; ''
+  // when there are none. Such as for leaving out what they already say.
+  globalInstructions(): string
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. For a
   // space's data, chatStorage(spaceId), under a subfolder named for the extension (artifacts/, processes/). The
   // core's own files there (chat.json, log.jsonl, parent-view.md, attachments/) are out of reach. Once the
