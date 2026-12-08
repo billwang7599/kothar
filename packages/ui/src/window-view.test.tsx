@@ -12,6 +12,7 @@ import { Chat } from './chat.tsx'
 import { forgetFolds } from './chat/folds.ts'
 import { DROP_VIEWS, KEEP_VIEWS } from './chat/transcript-window.ts'
 import { forgetHeights } from './chat/row-heights.ts'
+import { revealLater } from './search.tsx'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 import { endOf, initialState, reduce, TAIL_KEEP, type State } from './state.ts'
@@ -280,5 +281,61 @@ describe('a long chat in the view', { timeout: 60_000 }, () => {
 
   test('KEEP_VIEWS is less than DROP_VIEWS, so a turn is never let go of and loaded again at once', () => {
     expect(KEEP_VIEWS).toBeLessThan(DROP_VIEWS)
+  })
+})
+
+// A click on a bookmark (or a search match, or a quote) asks the view to show a message by its log entry (revealLater):
+// it lands on that message, centred and highlighted, however often it's asked and wherever the message is.
+describe('going to a message far back', { timeout: 60_000 }, () => {
+  const row = (entry: number) => content().querySelector<HTMLElement>(`[data-entry="${entry}"]`)
+  /** Asks for the message at entry, answers what the view loads for it, and lets a glide there finish. */
+  const goTo = async (entry: number) => {
+    act(() => revealLater({ chatId: 'c1', entry }))
+    await serve()
+    await vi.waitFor(() => expect(row(entry)?.dataset.revealed).toBe(''), { timeout: 2500 })
+    await vi.waitFor(() => expect(centred(entry)).toBe(true), { timeout: 2500 })
+  }
+  // The row's middle is in the middle of the view, or as near as the list's ends let it be.
+  const centred = (entry: number) => {
+    const el = row(entry)!
+    const want = Math.max(0, Math.min(el.offsetTop + ROW_PX / 2 - VIEW_PX / 2, list().scrollHeight - VIEW_PX))
+    return Math.abs(list().scrollTop - want) <= 1
+  }
+
+  test('lands on it again after the view went back down to the latest output', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    const entry = 600
+    await goTo(entry)
+    const jump = container.querySelector<HTMLElement>('[aria-label="Scroll to bottom"]')!
+    act(() => jump.click())
+    await act(async () => {})
+    render()
+    await layoutChanged()
+    expect(chat().window).toBeUndefined()
+    expect(row(entry)).toBeNull()
+    // The same bookmark again: it used to ask for nothing, since it had asked for that page once before.
+    await goTo(entry)
+  })
+
+  test('lands on a message just past the loaded window', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    await goTo(600)
+    const past = endOf(chat().window!)
+    expect(past).toBeLessThan(chat().from!)
+    expect(row(past)).toBeNull()
+    // Its page joins the window's end, so where the window starts doesn't change: it used to never look again.
+    await goTo(past)
+  })
+
+  test('lands on a message already on screen, centred', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    const entry = log.length - PAGE
+    await goTo(entry)
   })
 })

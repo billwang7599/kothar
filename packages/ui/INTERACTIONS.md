@@ -294,10 +294,10 @@ function HoverGlide({ children }: { children: ReactNode }) {
 
 | | |
 |---|---|
-| **Behaviour** | Jumping to a search hit, a quote or a report scrolls there with an ease-in-out glide (short hops still move, long ones jump to near the target first) and the row's background glows accent and fades out |
+| **Behaviour** | Jumping to a bookmark, a search hit, a quote or a report scrolls there with an ease-in-out glide (short hops still move, long ones jump to near the target first), centred unless it all shows already, and the row's background glows accent and fades out. A message far back loads its page first, every time it's asked for, and lands centred. Until the glow ends, rows or pictures settling around it don't move it; any scroll of the user's lets go |
 | **Timing** | Glide 260 to 420 ms by distance (chat/glide.ts); glow fades 700 ms |
 | **Reduced motion** | Jumps there; the glow still shows, then goes at once |
-| **Today** | ✓ glide for ↓; the arrival glow (`data-revealed`) |
+| **Today** | ✓ glide for ↓ and for jumps (`bring` in chat.tsx); the arrival glow (`data-revealed`) |
 
 ### Lists and counts
 

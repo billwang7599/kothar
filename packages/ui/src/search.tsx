@@ -432,14 +432,15 @@ export function localNth(entries: readonly { type: string; text?: string }[], fr
 /**
  * Scrolls the open chat to a message the palette chose: the nth transcript entry (user message, reply or report) whose
  * text holds the query, or the last such one if fewer are on screen (a folded step hides its text). Flashes it.
+ * bring moves the view to it (the chat view glides there); by default it's centred at once, unless it all shows.
  */
-export function revealIn(container: HTMLElement, reveal: Reveal) {
-  if (!('query' in reveal)) return flash(messageRow(container, reveal.entry))
+export function revealIn(container: HTMLElement, reveal: Reveal, bring?: (target: HTMLElement) => void) {
+  if (!('query' in reveal)) return flash(messageRow(container, reveal.entry), bring)
   const q = reveal.query.toLowerCase()
   const found = [...container.querySelectorAll<HTMLElement>('[data-item-kind="user"],[data-item-kind="text"],[data-item-kind="report"]')].filter(
     (el) => (el.textContent ?? '').replace(/\s+/g, ' ').toLowerCase().includes(q),
   )
-  return flash(found[Math.min(reveal.nth, found.length - 1)])
+  return flash(found[Math.min(reveal.nth, found.length - 1)], bring)
 }
 
 /**
@@ -494,9 +495,10 @@ function fullyInView(target: HTMLElement) {
  * Brings the target into view (centred, unless it all shows already) and highlights it briefly. Revealed again while
  * it still shows (Show plan clicked twice), the highlight starts over and lasts its full time from that click.
  */
-function flash(target: HTMLElement | undefined) {
+function flash(target: HTMLElement | undefined, bring?: (target: HTMLElement) => void) {
   if (!target) return false
-  if (!fullyInView(target)) centreIn(target)
+  if (bring) bring(target)
+  else if (!fullyInView(target)) centreIn(target)
   clearTimeout(unflash.get(target))
   if ('revealed' in target.dataset) {
     delete target.dataset.revealed

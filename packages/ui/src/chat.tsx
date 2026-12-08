@@ -40,7 +40,7 @@ import {
   waitsBelow,
   workerRequests,
 } from './state.ts'
-import { localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
+import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
@@ -52,7 +52,7 @@ import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts
 import { engineCommands } from './chat/slash-skills.tsx'
 import { Composer, lostText } from './chat/composer.tsx'
 import { ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
-import { glide, glideFrom } from './chat/glide.ts'
+import { glide, glideFrom, GLIDE_VIEWS } from './chat/glide.ts'
 import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
@@ -397,6 +397,80 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const stopGlide = () => {
     gliding.current?.()
     gliding.current = null
+    letGoOfShown()
+  }
+  /**
+   * A message a reveal brought into view (a bookmark, a search match, a quote): the glide there while it runs, then
+   * where it sits in the view, kept there until `until` while what's above it settles (an image loading, rows drawn
+   * in), since the list doesn't anchor its scroll. Any move of the user's lets go of it.
+   */
+  const shown = useRef<{ node: HTMLElement; until: number; glide?: () => void; offset?: number } | null>(null)
+  const letGoOfShown = () => {
+    shown.current?.glide?.()
+    shown.current = null
+  }
+  /** How far below the view's top a centred row starts: a row taller than the view shows its start instead. */
+  const centreOffset = (list: HTMLElement, row: HTMLElement) =>
+    row.offsetHeight > list.clientHeight - 2 * PIN_TOP_PX ? PIN_TOP_PX : list.clientHeight / 2 - row.offsetHeight / 2
+  /** Where the view centres a row, as near as the list's ends let it. */
+  const centreTop = (list: HTMLElement, row: HTMLElement) =>
+    Math.round(Math.max(0, Math.min(topIn(list, row) - centreOffset(list, row), list.scrollHeight - list.clientHeight)))
+  /** Holds the shown message where it sits once its glide is done, until its time is up. */
+  const keepShown = () => {
+    const list = listRef.current
+    const at = shown.current
+    if (!list || !at || at.glide || at.offset === undefined) return
+    if (!at.node.isConnected || performance.now() > at.until) return void (shown.current = null)
+    const top = topIn(list, at.node) - at.offset
+    if (Math.abs(top - list.scrollTop) < 1) return
+    list.scrollTop = top
+    lastTop.current = list.scrollTop
+  }
+  /**
+   * Brings a revealed message into view: centred, gliding there (at once with reduced motion), unless it all shows
+   * already. A glide from far off starts GLIDE_VIEWS screens from it, and re-aims each frame as rows load around it.
+   * It takes the view from whatever had it: following the bottom, the ↓ button's glide, the held message.
+   */
+  const bring = (row: HTMLElement) => {
+    const list = listRef.current
+    if (!list) return
+    gliding.current?.()
+    gliding.current = null
+    const landed = shown.current?.glide ? undefined : shown.current
+    letGoOfShown()
+    jumping.current = false
+    following.current = false
+    if (pin.current) pin.current.held = false
+    // Landed already, centred, by the page loaded for it (below): kept there, for its highlight's full time again.
+    if (landed?.node === row) {
+      shown.current = { ...landed, until: performance.now() + FLASH_MS }
+      return keepShown()
+    }
+    const setTop = (px: number) => {
+      list.scrollTop = px
+      lastTop.current = list.scrollTop
+    }
+    const hold = () => {
+      if (shown.current?.node !== row) return
+      shown.current = { node: row, until: performance.now() + FLASH_MS, offset: topIn(list, row) - list.scrollTop }
+    }
+    shown.current = { node: row, until: Infinity }
+    const top = topIn(list, row)
+    const inView = top >= list.scrollTop && top + row.offsetHeight <= list.scrollTop + list.clientHeight
+    if (inView) return hold()
+    const to = () => (row.isConnected ? centreTop(list, row) : list.scrollTop)
+    if (reduceMotion) {
+      setTop(to())
+      return hold()
+    }
+    const far = list.clientHeight * GLIDE_VIEWS
+    const target = to()
+    if (Math.abs(target - list.scrollTop) > far) setTop(target + (target < list.scrollTop ? far : -far))
+    shown.current.glide = glide({ top: () => list.scrollTop, setTop, bottom: to, height: () => list.clientHeight }, () => {
+      if (shown.current?.node === row) shown.current.glide = undefined
+      hold()
+      measure()
+    })
   }
   // Your latest message, held near the top while its reply grows under it: users counts the messages before it
   // (node is found once it shows), to is its scroll spot, landed is set once the scroll there ends, and held stays
@@ -530,6 +604,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     keepRoom()
     showCard()
     if (gliding.current) glideNear()
+    else if (shown.current) keepShown()
     else if (following.current) toBottom()
     measure()
     keepWindowSoon(true)
@@ -551,10 +626,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // user's, even with no wheel, key or press before it (a dragged scrollbar), and lets go of it, so the next layout
     // change doesn't put the view back.
     if (held?.held && held.landed && (wentUp || top > lastTop.current + 0.5)) held.held = false
+    // Likewise a message a reveal brought into view: a move that isn't Kothar's lets go of it.
+    if (shown.current && Math.abs(top - lastTop.current) > 0.5) letGoOfShown()
     lastTop.current = top
     if (atBottom) jumping.current = false
     if (held?.held && !held.landed && held.to !== undefined && Math.abs(top - held.to) <= 1) held.landed = true
-    if (!jumping.current && !held?.held && !gliding.current) following.current = atBottom && !wentUp
+    if (!jumping.current && !held?.held && !gliding.current && !shown.current) following.current = atBottom && !wentUp
     measure()
     keepWindowSoon(false)
   }
@@ -599,6 +676,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const anchor = useRef<{ node: HTMLElement; top: number } | null>(null)
   // The entry a jump far back lands on: the view goes to it once its page is in.
   const landing = useRef<number | null>(null)
+  // A reveal waiting for the page about its message (search.tsx's Reveal): shown once the page is in.
+  const revealing = useRef<Reveal | null>(null)
   const loadingOlder = askedBefore === firstFrom && firstFrom > 0
   // While replies stream, a page of older messages is drawn a few rows a frame, the rows nearest the view first, so it
   // never holds up a scroll for one long draw (it drew as one task of 60-80 ms); while quiet, it went in as a
@@ -624,16 +703,19 @@ export const Chat = memo(function Chat(props: ChatProps) {
     setAskedBefore(firstFrom)
     send({ type: 'chat.history', chatId: chat.id, before: firstFrom })
   }
-  /** The page after the window, or the page about `entry` in place of it (a jump far back). */
-  const loadAfter = (entry: number) => {
-    if (askedAfter === entry || !connected) return
+  /**
+   * The page after the window, or the page about `entry` in place of it (a jump far back). Each is asked for once,
+   * unless `again`: a reveal asks again for a page it asked for before, which may have been let go of since.
+   */
+  const loadAfter = (entry: number, again = false) => {
+    if ((askedAfter === entry && !again) || !connected) return
     setAskedAfter(entry)
     send({ type: 'chat.history', chatId: chat.id, after: entry })
   }
-  const jumpTo = (entry: number) => {
+  const jumpTo = (entry: number, again = false) => {
     landing.current = entry
     following.current = false
-    loadAfter(entry)
+    loadAfter(entry, again)
   }
   // About how tall a page is: what the first page drew, then what each page loaded in front added.
   const pagePx = useRef(0)
@@ -727,10 +809,18 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const row = landing.current !== null && content ? messageRow(content, landing.current) : undefined
     const kept = anchor.current
     if (list && row) {
+      // A reveal's message lands centred, as one already loaded would show; the reveal below highlights it.
+      // Its page is drawn a few rows a frame, the nearest first: it's held centred while the rest go in around it.
+      const centred = revealing.current?.entry === landing.current
       landing.current = null
       anchor.current = null
-      list.scrollTop = Math.max(0, topIn(list, row) - PIN_TOP_PX)
+      if (centred) shown.current = { node: row, until: performance.now() + FLASH_MS, offset: centreOffset(list, row) }
+      list.scrollTop = centred ? centreTop(list, row) : Math.max(0, topIn(list, row) - PIN_TOP_PX)
       lastTop.current = list.scrollTop
+    } else if (list && shown.current?.offset !== undefined && !shown.current.glide) {
+      // A revealed message: rows drawn or let go of around it don't move it.
+      anchor.current = null
+      keepShown()
     } else if (list && kept?.node.isConnected) {
       const moved = kept.node.offsetTop - kept.top
       if (Math.abs(moved) >= 1) {
@@ -760,7 +850,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
 
   // Opened from a message match in the search palette: show that message instead of the bottom, loading the page
   // about it first (in place of the window) if it isn't loaded.
-  const revealing = useRef<Reveal | null>(null)
   // A reveal for the chat that's open already (a message an extension's panel quotes, say) shows at once.
   const [revealAsked, setRevealAsked] = useState(0)
   useEffect(() => onReveal(() => setRevealAsked((n) => n + 1)), [])
@@ -773,9 +862,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const partEnd = part && endOf(part)
     const inWindow = part && reveal.entry !== undefined && reveal.entry >= part.from && reveal.entry < partEnd!
     if (reveal.entry !== undefined && reveal.entry < from && !inWindow) {
+      // Asked for again even if it was before: that page may have been let go of since (the ↓ button, a message sent).
+      if (!connected) return
       revealing.current = reveal
       following.current = false
-      return latest.current.jumpTo(reveal.entry)
+      return latest.current.jumpTo(reveal.entry, true)
     }
     landing.current = null
     const { entries } = latest.current
@@ -786,13 +877,13 @@ export const Chat = memo(function Chat(props: ChatProps) {
         : inWindow
           ? localNth(part.entries, part.from, r)
           : (part ? localNth(part.entries, part.from, { ...r, entry: partEnd! }) : 0) + localNth(entries, from, r)
-    const shown = !('query' in reveal) ? reveal : { ...reveal, nth: nth(reveal) }
-    if (!revealIn(list, shown)) return
-    following.current = false
+    const asked = !('query' in reveal) ? reveal : { ...reveal, nth: nth(reveal) }
+    if (!revealIn(list, asked, bring)) return
     measure()
-    // The view is keyed by chat id (main.tsx); it runs again when a page it asked for lands.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- measure reads only the layout and refs, at the moment it's called
-  }, [chat.id, from, windowPart?.from, revealAsked])
+    // The view is keyed by chat id (main.tsx); it runs again when a page it asked for lands: in front of the window,
+    // in place of it, or behind it (windowEnd: a message just past the window's end leaves where it starts alone).
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- measure and bring read only the layout and refs, at the moment they're called
+  }, [chat.id, from, windowPart?.from, windowEnd, revealAsked])
 
   /**
    * The transcript's one follower, set up once on the scrolling list (its content's ref is attached first). It keeps
@@ -818,6 +909,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     return () => {
       gliding.current?.()
       gliding.current = null
+      shown.current?.glide?.()
+      shown.current = null
       resized.disconnect()
       rows.disconnect()
       listRef.current = null
