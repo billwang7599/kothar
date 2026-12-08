@@ -7,7 +7,7 @@
  * - Base styles: plain HTML (text, headings, links, buttons, fields, checkboxes, tables, code, rules, scrollbars,
  *   focus rings) drawn in Kothar's style.
  * - Ready-made pieces: a few classes matching Kothar's own components (k-button and its variants, k-switch, k-card,
- *   k-row, k-badge, k-empty, k-label, k-icon). The React runtime's 'kothar' module draws the same classes.
+ *   k-row, k-badge, k-meter, k-empty, k-label, k-icon). The React runtime's 'kothar' module draws the same classes.
  *
  * The page's own CSS always wins: everything here sits in a cascade layer (unlayered rules beat layered ones whatever
  * their specificity) and inside :where() (no specificity at all). The layer is declared between Tailwind's base and
@@ -459,6 +459,61 @@ const BASE = `
   background: color-mix(in srgb, var(--k-tone) 8%, transparent);
 }
 
+/* A bar for how full or how far, as Kothar's Meter: <div class="k-meter" role="meter" aria-label="Storage"
+   aria-valuenow="30" style="--k-value: 0.3"></div>, filling to --k-value (0 to 1). Tones: k-amber, k-red, k-faint;
+   k-small makes it 4 px. Without --k-value add k-indeterminate: a band slides across while a job runs. */
+:where(.k-meter) {
+  --k-tone: var(--k-accent);
+  position: relative;
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--k-raised);
+}
+
+:where(.k-meter.k-small) {
+  height: 4px;
+}
+
+:where(.k-meter.k-amber) {
+  --k-tone: var(--k-amber);
+}
+
+:where(.k-meter.k-red) {
+  --k-tone: var(--k-red);
+}
+
+:where(.k-meter.k-faint) {
+  --k-tone: var(--k-faint);
+}
+
+:where(.k-meter)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--k-tone);
+  transform-origin: left;
+  transform: scaleX(clamp(0, var(--k-value, 0), 1));
+  transition: transform var(--k-base) var(--k-ease), background-color var(--k-fast) var(--k-ease);
+}
+
+:where(.k-meter.k-indeterminate)::after {
+  width: 33.333%;
+  transform: none;
+  animation: k-indeterminate 1.2s steps(24) infinite;
+}
+
+@keyframes k-indeterminate {
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 300%;
+  }
+}
+
 /* An empty state: centred and quiet, an optional icon over a line or two. */
 :where(.k-empty) {
   display: flex;
@@ -522,6 +577,10 @@ const BASE = `
   :where(button, .k-button):where(:hover, :active) {
     translate: none;
     scale: none;
+  }
+
+  :where(.k-meter.k-indeterminate)::after {
+    animation: none;
   }
 }
 `

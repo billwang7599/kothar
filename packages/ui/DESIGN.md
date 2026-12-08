@@ -558,7 +558,7 @@ copying it by hand. Extension design has three layers, and this is the third:
    - **Base styles** that draw plain HTML as the app does (text, headings as in `.markdown`, links, `<button>` as the
      default `Button`, fields, tables, code, focus rings, scrollbars), and **pieces** matching the app's components:
      `k-primary` / `k-ghost` / `k-danger` / `k-small` / `k-icon-button` buttons, `k-switch`, `k-card` (`GROUP`),
-     `k-row`, `k-badge`, `k-empty`, `k-label` (`label-k`) and `k-icon` (the same paths as `Icon`, from icon-paths.ts).
+     `k-row`, `k-badge`, `k-meter` (`Meter`), `k-empty`, `k-label` (`label-k`) and `k-icon` (the same paths as `Icon`, from icon-paths.ts).
      A React page imports them from `'kothar'`.
    - **The fonts**, Latin Archivo and IBM Plex Mono written into the kit's script as `data:` URLs, so the sandbox
      loads nothing.

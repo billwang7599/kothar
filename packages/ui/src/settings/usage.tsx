@@ -1,14 +1,13 @@
 // Settings → Usage: for each engine that reports usage limits, each of its accounts and where every limit stands: how
 // much is used (a bar, where the engine says) or how close it is, and when it resets. Engines say this only while a
 // chat runs, so an account shows what was true the last time one ran on it.
-import { m } from 'motion/react'
 import type { Account, EngineAccounts, EngineInfo, UsageWindow } from '@kothar/core/shared'
-import { GROUP } from '../controls.tsx'
+import { GROUP, Meter, type MeterTone } from '../controls.tsx'
 import { accountName, listedAccounts } from '../accounts.ts'
 import { ago } from '../search.tsx'
 import { useNow } from '../elapsed.ts'
 import { engineName } from '../state.ts'
-import { barFill, fractionOf, LEVEL_WORDS, levelOf, percentOf, resetSentence, sortedWindows, WINDOW_NAMES, type Level } from '../usage-limits.ts'
+import { fractionOf, LEVEL_WORDS, levelOf, percentOf, resetSentence, sortedWindows, WINDOW_NAMES, type Level } from '../usage-limits.ts'
 import { Section } from './rows.tsx'
 
 export const USAGE_PAGE_INTRO = 'How much of each account’s usage limits is used, and when each one resets.'
@@ -16,30 +15,15 @@ export const USAGE_EMPTY = 'Usage shows here after a chat runs on this account.'
 export const NO_LIMIT_ENGINES = 'None of the engines that are on report usage limits. Claude Code, Codex and Antigravity CLI do.'
 
 // The bar and the word take the level's colour: amber when close (a warning), red once reached; calm otherwise.
-const FILL: Record<Level, string> = { fine: 'bg-accent', close: 'bg-amber', reached: 'bg-red', reset: 'bg-faint' }
+const TONE: Record<Level, MeterTone> = { fine: 'accent', close: 'amber', reached: 'red', reset: 'faint' }
 const WORD: Record<Level, string> = { fine: 'text-muted', close: 'text-amber', reached: 'text-red', reset: 'text-muted' }
 
-/** How much of a window is used, as a bar that fills to it (instantly with Reduce Motion). */
+/** How much of a window is used, as a bar that fills to it (instantly with Reduce Motion), and its percent. */
 export function UsageBar({ fraction, level, label }: { fraction: number; level: Level; label: string }) {
   const percent = percentOf(fraction)
   return (
     <span className="flex items-center gap-8">
-      <span
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(Math.min(1, fraction) * 100)}
-        aria-valuetext={`${percent} used`}
-        className="relative h-6 w-120 overflow-hidden rounded-full bg-raised"
-      >
-        <m.span
-          className={`absolute inset-0 origin-left rounded-full ${FILL[level]}`}
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: barFill(fraction) }}
-          transition={{ type: 'spring', bounce: 0, visualDuration: 0.45 }}
-        />
-      </span>
+      <Meter value={fraction} tone={TONE[level]} label={label} valueText={`${percent} used`} className="w-120" />
       <span className={`w-36 text-right text-sm tabular-nums ${WORD[level]}`}>{percent}</span>
     </span>
   )

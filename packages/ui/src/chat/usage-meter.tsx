@@ -8,7 +8,7 @@
 // an engine has said where the account stands. It stays at every width (the cost beside it hides in a narrow window).
 import { m } from 'motion/react'
 import type { EngineAccounts } from '@kothar/core/shared'
-import { Hint } from '../controls.tsx'
+import { Hint, SPRING } from '../controls.tsx'
 import { HEADER_GIVES_WAY } from './header-gives-way.ts'
 import { activeAccount, fractionOf, levelOf, meterLine, meterState, shortReset, type Level } from '../usage-limits.ts'
 
@@ -34,7 +34,7 @@ function Ring({ fraction, level, red }: { fraction: number | undefined; level: L
         opacity={fill > 0 ? 1 : 0}
         initial={{ pathLength: 0 }}
         animate={{ pathLength: Math.min(1, Math.max(fill, 0.02)) }}
-        transition={{ type: 'spring', bounce: 0, visualDuration: 0.45 }}
+        transition={SPRING.layout}
       />
     </svg>
   )

@@ -195,7 +195,7 @@ test("the kit draws plain HTML and every piece the docs name, and every one of K
     expect(KIT_CSS).toContain(selector)
   expect(KIT_CSS).toMatch(/:where\(button, \.k-button\)/)
   expect(KIT_CSS).toMatch(/textarea, select\)/)
-  for (const piece of ['k-primary', 'k-ghost', 'k-danger', 'k-small', 'k-icon-button', 'k-switch', 'k-card', 'k-row', 'k-row-text', 'k-row-subtitle', 'k-badge', 'k-empty', 'k-label', 'k-icon'])
+  for (const piece of ['k-primary', 'k-ghost', 'k-danger', 'k-small', 'k-icon-button', 'k-switch', 'k-card', 'k-row', 'k-row-text', 'k-row-subtitle', 'k-badge', 'k-meter', 'k-empty', 'k-label', 'k-icon'])
     expect(KIT_CSS).toContain(`.${piece}`)
   for (const icon of ICONS) expect(KIT_CSS).toContain(`.k-icon[data-icon='${icon}']`)
   expect(KIT_CSS).toContain('scrollbar-color: var(--k-border) transparent')

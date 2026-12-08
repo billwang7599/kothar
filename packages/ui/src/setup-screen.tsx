@@ -10,7 +10,7 @@ import { useCallback, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Hint, MOTION } from './controls.tsx'
+import { Button, CHAT_NOUN, Hint, Meter, MOTION } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
 import { EngineCard, foundText, HOME_CHAT, pickHome, SetUpCheck } from './get-started.tsx'
 import { HOME_STARTERS, pickStarter, StarterChips } from './chat/starters.tsx'
@@ -165,14 +165,7 @@ function Intro({ done }: { done: () => void }) {
     <div ref={time} className="flex flex-col items-center gap-16 text-center">
       <Dialog.Title className="display text-[40px] leading-[1.1]">Kothar</Dialog.Title>
       <p className="text-muted">Getting things ready…</p>
-      <div className="h-2 w-160 overflow-hidden rounded-full bg-border" aria-hidden="true">
-        <m.div
-          className="h-full origin-left bg-accent"
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: 1 }}
-          transition={{ duration: INTRO_SECONDS, ease: 'easeInOut' }}
-        />
-      </div>
+      <Meter value={1} over={INTRO_SECONDS} size="small" className="w-160" />
     </div>
   )
 }
