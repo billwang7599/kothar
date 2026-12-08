@@ -209,7 +209,11 @@ const hide = Decoration.replace({})
 const bullet = Decoration.replace({ widget: new Bullet() })
 const rule = Decoration.replace({ widget: new Rule() })
 const mark = (cls: string, attributes?: Record<string, string>) => Decoration.mark({ class: cls, ...(attributes && { attributes }) })
-const line = (cls: string) => Decoration.line({ class: cls })
+const line = (cls: string, attributes?: Record<string, string>) => Decoration.line({ class: cls, ...(attributes && { attributes }) })
+// The editor checks spelling as you type (its contentAttributes); code, URLs, link targets, tags and Markdown's own
+// marks aren't words, so they're left unchecked.
+export const NO_SPELLCHECK = { spellcheck: 'false' }
+const faint = mark('cm-md-mark', NO_SPELLCHECK)
 
 const INLINE: Record<string, string> = {
   Emphasis: 'cm-md-em',
@@ -271,10 +275,10 @@ export function previewDecorations(state: EditorState, active: Set<number>, from
   const found: Range<Decoration>[] = []
   const doc = state.doc
   const isActive = (pos: number) => active.has(doc.lineAt(pos).number)
-  const eachLine = (start: number, end: number, cls: string) => {
+  const eachLine = (start: number, end: number, cls: string, attributes?: Record<string, string>) => {
     for (let pos = start; pos <= end; ) {
       const l = doc.lineAt(pos)
-      found.push(line(cls).range(l.from))
+      found.push(line(cls, attributes).range(l.from))
       pos = l.to + 1
     }
   }
@@ -298,7 +302,7 @@ export function previewDecorations(state: EditorState, active: Set<number>, from
         return
       }
       if (INLINE[name]) {
-        if (node.to > node.from) found.push(mark(INLINE[name]).range(node.from, node.to))
+        if (node.to > node.from) found.push(mark(INLINE[name], name === 'InlineCode' ? NO_SPELLCHECK : undefined).range(node.from, node.to))
         return
       }
       if (name === 'Link') {
@@ -325,7 +329,7 @@ export function previewDecorations(state: EditorState, active: Set<number>, from
         return
       }
       if (name === 'Tag') {
-        found.push(mark('cm-md-tag', { 'data-tag': doc.sliceString(node.from + 1, node.to) }).range(node.from, node.to))
+        found.push(mark('cm-md-tag', { 'data-tag': doc.sliceString(node.from + 1, node.to), ...NO_SPELLCHECK }).range(node.from, node.to))
         return
       }
       if (MARKS.has(name)) {
@@ -333,10 +337,10 @@ export function previewDecorations(state: EditorState, active: Set<number>, from
         // A bare URL (autolinked, or <https://…>) is the link itself; only a [text](url)'s URL is a mark.
         if (name === 'URL' && node.node.parent?.name !== 'Link') {
           const href = doc.sliceString(node.from, node.to)
-          found.push(mark('cm-md-link', openable(href) ? { 'data-url': href } : undefined).range(node.from, node.to))
+          found.push(mark('cm-md-link', { ...(openable(href) && { 'data-url': href }), ...NO_SPELLCHECK }).range(node.from, node.to))
           return
         }
-        found.push((isActive(node.from) ? mark('cm-md-mark') : hide).range(node.from, node.to))
+        found.push((isActive(node.from) ? faint : hide).range(node.from, node.to))
         return
       }
       if (name === 'Blockquote') {
@@ -351,7 +355,7 @@ export function previewDecorations(state: EditorState, active: Set<number>, from
         return
       }
       if (name === 'FencedCode' || name === 'CodeBlock') {
-        eachLine(node.from, node.to, 'cm-md-codeblock')
+        eachLine(node.from, node.to, 'cm-md-codeblock', NO_SPELLCHECK)
         const info = node.node.getChild('CodeInfo')
         const language = info ? doc.sliceString(info.from, info.to).trim() : ''
         // One run over the block's text, so a parser sees it whole (a string or comment can span lines).
@@ -363,7 +367,7 @@ export function previewDecorations(state: EditorState, active: Set<number>, from
         return
       }
       if (name === 'CodeInfo') {
-        found.push(mark('cm-md-mark').range(node.from, node.to))
+        found.push(faint.range(node.from, node.to))
         return
       }
       if (name === 'ListMark') {

@@ -17,6 +17,7 @@ import {
   mathDecorations,
   mathHtml,
   MAX_PASTE_BYTES,
+  NO_SPELLCHECK,
   pastedName,
   picturePath,
   previewDecorations,
@@ -92,20 +93,20 @@ test('off the cursor line, marks are hidden and the text is drawn as it reads', 
   expect(found).toContainEqual(['hide', '# '])
   expect(found).toContainEqual(['cm-md-strong', '**bold**'])
   expect(found).toContainEqual(['cm-md-em', '*soft*'])
-  expect(found).toContainEqual(['cm-md-code', '`code`'])
+  expect(found).toContainEqual(['cm-md-code', '`code`', NO_SPELLCHECK])
   expect(found.filter(([kind, text]) => kind === 'hide' && (text === '**' || text === '*' || text === '`'))).toHaveLength(6)
   // The link reads as its alias: [[, the target and its bar, and ]] are hidden.
   expect(found).toContainEqual(['cm-md-wikilink', '[[Deploy|deploy note]]', { 'data-link': 'Deploy' }])
   expect(found).toContainEqual(['hide', 'Deploy|'])
   expect(found.filter(([kind, text]) => kind === 'hide' && (text === '[[' || text === ']]'))).toHaveLength(2)
-  expect(found).toContainEqual(['cm-md-tag', '#todo', { 'data-tag': 'todo' }])
+  expect(found).toContainEqual(['cm-md-tag', '#todo', { 'data-tag': 'todo', ...NO_SPELLCHECK }])
 })
 
 test('on the line being edited, marks show (faint) and nothing is hidden', () => {
   const found = preview('Some **bold** and [[Deploy]]', [1])
   expect(found.some(([kind]) => kind === 'hide')).toBe(false)
-  expect(found).toContainEqual(['cm-md-mark', '**'])
-  expect(found).toContainEqual(['cm-md-mark', '[['])
+  expect(found).toContainEqual(['cm-md-mark', '**', NO_SPELLCHECK])
+  expect(found).toContainEqual(['cm-md-mark', '[[', NO_SPELLCHECK])
 })
 
 test('a heading is not a tag, nor is #1, and a tag needs a space or line start before it', () => {
@@ -227,7 +228,7 @@ test('a task reads as a checkbox off the cursor line, and clicking it ticks the 
 test('web links open in the browser: [text](url) and a bare URL; other links stay text', () => {
   const found = preview('A [site](https://a.test) and https://b.test and [file](./x.md)')
   expect(found).toContainEqual(['cm-md-link', '[site](https://a.test)', { 'data-url': 'https://a.test' }])
-  expect(found).toContainEqual(['cm-md-link', 'https://b.test', { 'data-url': 'https://b.test' }])
+  expect(found).toContainEqual(['cm-md-link', 'https://b.test', { 'data-url': 'https://b.test', ...NO_SPELLCHECK }])
   expect(found).toContainEqual(['cm-md-link', '[file](./x.md)'])
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   act(() => root.unmount())
@@ -523,4 +524,17 @@ test('width and size mark the editor for its readable column and text size, and 
   expect(box().dataset).toMatchObject({ width: 'medium', size: 'normal' })
   render({ width: 'narrow', size: 'large' })
   expect(box().dataset).toMatchObject({ width: 'narrow', size: 'large' })
+})
+
+test('spelling is checked as you type, but not in code, URLs, link targets, tags or Markdown marks', () => {
+  const { view } = mount({ text: 'Teh plan' })
+  expect(view().contentDOM.getAttribute('spellcheck')).toBe('true')
+  const text = 'Sum `fnord` and #todo at https://b.test and [[Deploy|teh note]]\n\n```js\nconst qux = 1\n```'
+  const off = (active: number[]) => preview(text, active).filter((d) => (d[2] as Record<string, string> | undefined)?.spellcheck === 'false').map(([, t]) => t)
+  expect(off([])).toEqual(expect.arrayContaining(['`fnord`', '#todo', 'https://b.test']))
+  // Code block lines (line decorations cover no text) and, on the line being edited, the link's target.
+  expect(preview(text).filter(([kind, , a]) => kind === 'cm-md-codeblock' && (a as Record<string, string>).spellcheck === 'false')).toHaveLength(3)
+  expect(off([1])).toContain('Deploy|')
+  // Prose, including a link's own words, stays checked.
+  expect(off([1]).join(' ')).not.toMatch(/teh|Sum/)
 })
