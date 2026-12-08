@@ -1009,7 +1009,7 @@ describe('Tidy', () => {
     expect(readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8')).toBe(LONG)
     const preview = (await t.view(chatId)) as unknown as Node
     expect(all(preview).some((n) => n.text?.startsWith('Tidy: 53 rules become 51 in 2 topics.'))).toBe(true)
-    expect(all(preview).flatMap((n) => n.items ?? []).find((i) => i.label === 'Every new PR goes on top of the open stack')?.detail).toBe('3 merged')
+    expect(all(preview).flatMap((n) => n.items ?? []).find((i) => i.label === 'Every new PR goes on top of the open stack')?.detail).toBe('Merged')
     expect(buttons(preview)).toEqual(expect.arrayContaining(['Keep', 'Discard']))
     expect(buttons(preview)).not.toContain('Tidy')
 

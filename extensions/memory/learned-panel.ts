@@ -103,16 +103,15 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     const before = parseLines(preview.before)
     const after = parseLines(preview.after)
     const was = new Set(before.map((line) => normalized(line.text)))
-    const merged = (line: LearnedLine) => before.filter((old) => old.from.length && old.from.every((id) => line.from.includes(id))).length
-    const item = (line: LearnedLine, i: number): ExtensionListItem => {
-      const n = merged(line)
-      return {
-        key: `t${i}`,
-        label: line.text,
-        wrap: true,
-        ...(!was.has(normalized(line.text)) && { detail: n > 1 ? `${n} merged` : 'Reworded' }),
-      }
-    }
+    // New wording: Merged when it takes in more than one rule's sources (or some rule left), else Reworded.
+    const kept = new Set(after.map((line) => normalized(line.text)))
+    const gone = before.filter((old) => !kept.has(normalized(old.text))).length
+    const item = (line: LearnedLine, i: number): ExtensionListItem => ({
+      key: `t${i}`,
+      label: line.text,
+      wrap: true,
+      ...(!was.has(normalized(line.text)) && { detail: line.from.length > 1 || gone > after.filter((l) => !was.has(normalized(l.text))).length ? 'Merged' : 'Reworded' }),
+    })
     const topics = topicsOf(after)
     const summary = [
       before.length === after.length ? `${plural(after.length, 'rule')}, none merged` : `${plural(before.length, 'rule')} become ${after.length}`,
@@ -237,7 +236,8 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     }
     // Grouped under their topics once any has one, each topic a quiet label over its rules, sorted inside; a list with
     // no topics yet reads as it always did.
-    const topics = topicsOf(rules.map(({ line }) => line))
+    // Topics keep the file's order (the order they came in), whatever the sort; the sort orders rules inside each.
+    const topics = topicsOf(lines.filter((line) => !isUserPin(line)))
     const body: ExtensionView[] = topics.some(Boolean)
       ? topics.map((topic) => ({
           type: 'stack' as const,
