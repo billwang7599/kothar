@@ -5,6 +5,7 @@
 import type { ClientMessage, ExtensionInfo, UpgradeAction, UpgradeInfo } from '@kothar/core/shared'
 import { Button, ErrorText } from './controls.tsx'
 import { Section, SettingRow } from './settings/rows.tsx'
+import { Banner } from './banners.tsx'
 
 export const UPGRADES_HINT = 'Runs only when you click Update, and keeps a backup.'
 
@@ -49,19 +50,16 @@ export function UpgradeNotice({ extension, connected, send }: Props) {
     act('seen')
   } : undefined
   return (
-    <div
+    <Banner
       ref={seen}
-      role="status"
+      tone={upgrade.status === 'failed' ? 'error' : 'info'}
       aria-label={`${extension.name} update`}
       data-upgrade-notice={upgrade.status}
-      className="flex min-h-32 shrink-0 flex-wrap items-center gap-x-8 gap-y-4 border-b bg-panel py-4 pr-12 pl-16 text-sm text-accent before:size-7 before:shrink-0 before:rounded-full before:bg-current"
+      action={<UpgradeButtons upgrade={upgrade} connected={connected} act={act} notice />}
     >
-      <span className="min-w-0 flex-1 text-text wrap-break-word">
-        {upgradeStatus(upgrade)}
-        {upgrade.status === 'failed' && <span className="text-muted">: {upgrade.error}</span>}
-      </span>
-      <UpgradeButtons upgrade={upgrade} connected={connected} act={act} notice />
-    </div>
+      {upgradeStatus(upgrade)}
+      {upgrade.status === 'failed' && <span className="text-muted">: {upgrade.error}</span>}
+    </Banner>
   )
 }
 
