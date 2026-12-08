@@ -9,6 +9,7 @@ import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension, PARENT_ZOOM_INSTRUCTIONS } from './index.ts'
 import { ROLLING_FILE, ROLLING_INSTRUCTIONS } from './rolling.ts'
+import { SEARCH_INSTRUCTIONS } from './search.ts'
 import {
   COMPACT_MIN_CHARS,
   COMPLETE_TIMEOUT_MS,
@@ -244,6 +245,30 @@ describe('Summary tree mode, saved by the user', () => {
       text: "Only a subagent can read its parent chat's memory",
     })
     first.end('Checked')
+  })
+
+  it('offers search over the chat, and over the parent only as it was at launch', async () => {
+    const t = await start({ mode: 'tree' })
+    const chatId = t.space()
+    const lead = t.send(chatId, 'The DMG fails with Operation not permitted')
+    const leadToken = lead.options.kotharMcp!.token
+    expect(lead.options.instructions.split('\n\n')).toContain(SEARCH_INSTRUCTIONS)
+    expect(await t.names(leadToken)).toContain('search')
+    expect((await t.tool(leadToken, 'search', { query: 'dmg "operation not"' })).text).toMatch(/\n0\|user, .*: The DMG fails/)
+    await t.tool(leadToken, 'spawn_subagent', { task: 'Check the DMG' })
+    const sub = t.sessions.at(-1)!
+    expect(await t.tool(leadToken, 'search', { query: 'DMG', parent: true })).toEqual({
+      isError: true,
+      text: "Only a subagent can read its parent chat's memory",
+    })
+    lead.end('Started a subagent')
+    t.send(chatId, 'The DMG works now').end('Good')
+    const token = sub.options.kotharMcp!.token
+    const parent = (await t.tool(token, 'search', { query: 'DMG', parent: true })).text
+    expect(parent).toContain('1 match for "DMG" in messages 0–0')
+    expect(parent).not.toContain('works now')
+    expect((await t.tool(token, 'search', { query: 'DMG' })).text).toMatch(/\n0\|user, .*Check the DMG/)
+    sub.end('Checked')
   })
 })
 

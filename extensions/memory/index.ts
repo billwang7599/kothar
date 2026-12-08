@@ -45,6 +45,7 @@ import {
   type LearnedLine,
 } from './learned.ts'
 import { createMemoryPanels, TAB_ID } from './panel.ts'
+import { search, SEARCH_INSTRUCTIONS, SEARCH_MAX_LIMIT } from './search.ts'
 import { deleteSummaries, storageView } from './storage.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
@@ -62,7 +63,8 @@ import {
 
 export type MemoryMode = 'tree' | 'rolling'
 
-export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's memory, as it was when it started you, with parent: true."
+export const PARENT_ZOOM_INSTRUCTIONS =
+  "zoom, date and search read your parent chat's memory, as it was when it started you, with parent: true."
 
 // One of this extension's prompts as the user left it in Settings (host.prompt), else its default, as with a host
 // that has no prompts (a test's).
@@ -75,6 +77,7 @@ export const PROMPTS = [
   { id: 'rolling-zoom', label: 'How to zoom (Rolling summary)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree', label: 'How to read the memory (Summary tree)', text: MEMORY_INSTRUCTIONS, where: 'instructions' },
   { id: 'tree-zoom', label: 'How to zoom (Summary tree)', text: ZOOM_INSTRUCTIONS, where: 'instructions' },
+  { id: 'search', label: 'How to search', text: SEARCH_INSTRUCTIONS, where: 'instructions' },
   { id: 'parent-zoom', label: 'Reading the memory of the chat that started it (subagents)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'learned-pin', label: 'When to note (Learned)', text: PIN_TOOL_INSTRUCTIONS, where: 'instructions' },
   {
@@ -679,6 +682,32 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           return dateOf(readable(caller, host, input.parent).messages, integer(input.id, 'id')!)
         },
       },
+      {
+        name: 'search',
+        description:
+          'Find exact words in your whole memory: every saved message (tool output too) and summary line. All words ' +
+          'must match, case-insensitive; "quotes" match a phrase. Gives the best matches, each with its id to zoom.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Words to find; a phrase in "quotes" matches as written' },
+            limit: { type: 'integer', description: `How many matches to give, up to ${SEARCH_MAX_LIMIT} (default 10)` },
+            from: { type: 'integer', description: 'The first message id to look in' },
+            to: { type: 'integer', description: 'The last message id to look in' },
+            parent: PARENT,
+          },
+          required: ['query'],
+        },
+        offered: () => true,
+        run(input, { caller, host }) {
+          if (typeof input.query !== 'string') throw new Error('query must be text')
+          const { messages, summaries } = readable(caller, host, input.parent)
+          // The rolling summary has no lines to search; its summaries.jsonl (if any) is left over from the tree.
+          const lines = modeOf(values) === 'tree' ? summaries : undefined
+          const options = { limit: integer(input.limit, 'limit'), from: integer(input.from, 'from'), to: integer(input.to, 'to') }
+          return search(messages, lines, input.query, options)
+        },
+      },
     ],
     // Learned, right after the user's instructions (About you), counted in the Memory tab.
     contextInstructions({ chat }, context) {
@@ -702,6 +731,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         return [
           text(rolling ? 'rolling' : 'tree'),
           ...(tools ? [text(rolling ? 'rolling-zoom' : 'tree-zoom')] : []),
+          ...(tools ? [text('search')] : []),
           ...(tools && chat.worker ? [text('parent-zoom')] : []),
           ...(tools && learnedOn(context.host, context.values, chat) ? [text('learned-pin')] : []),
         ].join('\n\n')

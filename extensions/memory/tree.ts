@@ -103,6 +103,8 @@ export function openSummaries(file: SummaryFile) {
   }
   return {
     get: (id: number, n: number) => records.get(keyOf(id, n)),
+    // Every summary kept, in no set order (search reads them all).
+    all: () => records.values(),
     add(summaries: Summary[]) {
       if (!summaries.length) return
       file.append(summaries.map((summary) => JSON.stringify(summary) + '\n').join(''))
