@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, SessionOptions } from '@kothar/core/shared'
@@ -507,6 +507,16 @@ describe('at the end of the accounts, the next model in the list', () => {
   })
 
   it('shows the limit as today when no other engine can run', async () => {
+    // Pinned to 9:00 AM in Toronto, so the reset an hour later lands the same day whatever the machine's zone and
+    // time: on the real clock it read "resets tomorrow at …" late in the day. Only Date is faked; timers stay real.
+    const zone = process.env.TZ
+    process.env.TZ = 'America/Toronto'
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-09T14:00:00Z'), shouldAdvanceTime: true })
+    cleanups.push(() => {
+      vi.useRealTimers()
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    })
     const t = await startTwo(['first'])
     t.beta.limited = true
     t.handle({ type: 'models.setList', role: 'chat', models: [{ engine: 'fake', model: 'fake-large', thinking: 'high' }] })
