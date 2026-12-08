@@ -3,18 +3,69 @@ import { type Side, sideOf } from './panel-sides.ts'
 
 /**
  * Which tab each sidebar shows. The right: an extension's panel as `extension:<extension>/<panel>`, or none saved yet
- * (its first tab); the left: spaces, or a panel the user moved there (panel-sides.ts). Kept in
- * localStorage, and shared so a note in the chat can open its extension's panel.
+ * (its first tab); the left: spaces, or a panel the user moved there (panel-sides.ts). Kept in localStorage, and shared
+ * so a note in the chat can open its extension's panel.
+ *
+ * Each space remembers its own tab per side (SPACE_KEY, by space id): a coding space comes back to Git, a research one
+ * to Memory. A subagent's chat reads and writes its top-level space's. The plain keys hold the last tab chosen anywhere,
+ * which a space with nothing saved (a new one, or any from before per-space tabs) opens on, so it never starts blank.
+ * A saved tab whose panel is gone stays saved; the sidebars show their first tab meanwhile.
  */
 const KEYS: Record<Side, string> = { right: 'kothar.panelTab', left: 'kothar.leftPanelTab' }
+export const SPACE_KEY = 'kothar.spaceTabs'
+// Spaces remembered at most; the oldest chosen go first. Deleted spaces leave sooner (pruneSpaceTabs).
+const MAX_SPACES = 200
+type SpaceTabs = Record<string, Partial<Record<Side, string>>>
 const listeners = new Set<() => void>()
 
 export const extensionTabId = (extension: string, panel: string) => `extension:${extension}/${panel}`
 
+/** The top-level space a chat sits in: itself, or a subagent's topmost parent. */
+export function spaceOf(chats: { id: string; parentId?: string }[], chatId: string): string {
+  let id = chatId
+  for (let i = 0; i < 32; i++) {
+    const parent = chats.find((c) => c.id === id)?.parentId
+    if (parent === undefined) return id
+    id = parent
+  }
+  return id
+}
+
+// Parsed once per stored string, so snapshots don't parse on every draw.
+let cachedRaw: string | null = null
+let cached: SpaceTabs = {}
+function readSpaces(): SpaceTabs {
+  const raw = localStorage.getItem(SPACE_KEY)
+  if (raw === cachedRaw) return cached
+  cachedRaw = raw
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : {}
+    cached = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as SpaceTabs) : {}
+  } catch {
+    cached = {}
+  }
+  return cached
+}
+
+function writeSpaces(spaces: SpaceTabs) {
+  const ids = Object.keys(spaces)
+  for (const id of ids.slice(0, Math.max(0, ids.length - MAX_SPACES))) delete spaces[id]
+  localStorage.setItem(SPACE_KEY, JSON.stringify(spaces))
+}
+
+// The space open in the window, for tabs chosen from outside a sidebar (a shortcut, a note in the chat,
+// host.showPanel). Set while the app draws; only read when something is chosen.
+let currentSpace: string | undefined
+
+/** Which space a tab chosen without one belongs to: the open chat's (spaceOf). */
+export const selectTabSpace = (space: string | undefined) => {
+  currentSpace = space
+}
+
 /** Shows a tab in the sidebar it sits in, and returns which one that is (so the caller can open that sidebar). */
-export function choosePanelTab(id: string): Side {
+export function choosePanelTab(id: string, space = currentSpace): Side {
   const side = sideOf(id)
-  chooseSideTab(side, id)
+  chooseSideTab(side, id, space)
   return side
 }
 
@@ -30,27 +81,48 @@ export function showPanelTab(id: string) {
   openSide(choosePanelTab(id))
 }
 
-export function chooseSideTab(side: Side, id: string) {
+/** Shows a tab on one side for a space (by default the open one), and makes it the last tab chosen anywhere. */
+export function chooseSideTab(side: Side, id: string, space = currentSpace) {
   localStorage.setItem(KEYS[side], id)
+  if (space !== undefined) {
+    const spaces = { ...readSpaces() }
+    // Chosen last, kept longest (writeSpaces drops from the front).
+    const { [space]: was, ...rest } = spaces
+    writeSpaces({ ...rest, [space]: { ...was, [side]: id } })
+  }
   for (const listener of listeners) listener()
 }
 
-/** The right sidebar's tab. */
-export const usePanelTab = () => useSideTab('right')
+/** Forgets the tabs of spaces that are gone. Subagents never have their own, so only top-level ids need be given. */
+export function pruneSpaceTabs(spaceIds: Iterable<string>) {
+  const kept = new Set(spaceIds)
+  const spaces = readSpaces()
+  const stale = Object.keys(spaces).filter((id) => !kept.has(id))
+  if (!stale.length) return
+  const next = { ...spaces }
+  for (const id of stale) delete next[id]
+  writeSpaces(next)
+}
 
-export function useSideTab(side: Side) {
+/** The tab a side shows in a space: the one saved there, or else the last chosen anywhere. */
+export function sideTab(side: Side, space?: string): string {
+  const saved = (space !== undefined ? readSpaces()[space]?.[side] : undefined) ?? localStorage.getItem(KEYS[side])
+  if (side === 'left') return saved ?? 'spaces'
+  // Permissions, General and Context were Kothar's own tabs, all gone: the sidebar shows its first tab instead.
+  if (saved === 'permissions' || saved === 'general' || saved === 'context') return ''
+  return saved ?? ''
+}
+
+/** The right sidebar's tab in a space. */
+export const usePanelTab = (space?: string) => useSideTab('right', space)
+
+export function useSideTab(side: Side, space?: string) {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    () => {
-      const saved = localStorage.getItem(KEYS[side])
-      if (side === 'left') return saved ?? 'spaces'
-      // Permissions, General and Context were Kothar's own tabs, all gone: the sidebar shows its first tab instead.
-      if (saved === 'permissions' || saved === 'general' || saved === 'context') return ''
-      return saved ?? ''
-    },
+    () => sideTab(side, space),
   )
 }
 
