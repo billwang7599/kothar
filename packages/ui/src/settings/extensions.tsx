@@ -13,6 +13,7 @@ import { rememberExtensionTab } from './extension-tabs.tsx'
 import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
+import { UpgradeSection } from '../upgrade-notice.tsx'
 import { DIALOG_PAD } from './pad.ts'
 
 /**
@@ -331,6 +332,7 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
     </div>
+    {enabled && <UpgradeSection extension={extension} connected={connected} send={send} />}
     <ExtensionTools extension={extension} cost={cost} />
     {extension.prompts?.some((prompt) => !promptUnder(extension, prompt)) ? (
       <Advanced page={`extension:${extension.id}`}>

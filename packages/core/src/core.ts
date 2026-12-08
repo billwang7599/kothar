@@ -45,6 +45,7 @@ import { openModelRoles } from './model-roles.ts'
 import { openProtocol } from './protocol.ts'
 import { openExtensionSwitches } from './extension-switches.ts'
 import { migrateExtensionSettings, openExtensionSettings } from './extension-settings.ts'
+import { openUpgrades } from './extension-upgrades.ts'
 import { openPrompts } from './prompts.ts'
 import { sentTurnOf } from './sent.ts'
 import type { SentInput } from './turn.ts'
@@ -452,6 +453,7 @@ function assembleCore(options: {
     ownSwitch,
     extensionValues,
     isStarted: (extension) => startedExtensions.has(extension.id),
+    upgradeOf: (extension) => upgrades.infoOf(extension),
     contextOf: (extension) => contextOf(extension),
     extensionError: (extension, error) => extensionError(extension, error),
     callExtension: (extension, run) => callExtension(extension, run),
@@ -572,8 +574,24 @@ function assembleCore(options: {
   let enginesDetected = false
   // Extensions' background work (onStart) waits until model calls can run: engines detected and a work folder chosen.
   const startedExtensions = new Set<string>()
+  // Extensions' one-off upgrades (extension-upgrades.ts): offered in their tab and Settings, run when the user says.
+  const upgradesStarted = new Set<string>()
+  const upgrades = openUpgrades({
+    garage,
+    extensions: () => extensions,
+    spaces: () => shownChats().filter((chat) => chat.info.parentId === undefined).map((chat) => ({ id: chat.info.id, dir: chat.dir })),
+    isOn,
+    contextOf: (extension) => contextOf(extension),
+    changed: (extension) => broadcast({ type: 'extension.updated', extension: extensionInfo(extension) }),
+    error: (extension, error) => extensionError(extension, error),
+    now,
+  })
   const startExtension = (extension: Extension) => {
     if (quitting || !enginesDetected || !settings.workFolder || !isOn(extension) || startedExtensions.has(extension.id)) return
+    if (!upgradesStarted.has(extension.id)) {
+      upgradesStarted.add(extension.id)
+      upgrades.started(extension)
+    }
     if (!extension.onStart) return
     startedExtensions.add(extension.id)
     callExtension(extension, () => extension.onStart!(contextOf(extension)))
@@ -985,6 +1003,7 @@ function assembleCore(options: {
 
   const { loadAll, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
+    spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
     chatsDir,
     home,
@@ -1638,6 +1657,7 @@ function assembleCore(options: {
     setPrompt: prompts.set,
     install,
     cancelInstall,
+    upgrade: (extension, action) => void upgrades.act(extension, action),
     settingsViewChanged,
     settingsViewAction,
     marketView,

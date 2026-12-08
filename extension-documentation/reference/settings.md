@@ -285,6 +285,62 @@ export default {
 
 `settingsVersion` and `migrateSettings` need `settings` in the manifest's `uses`.
 
+## Offering one-off upgrades
+
+When a new version of your extension wants to change the user's saved data once, such as sorting an old list into a
+new layout, declare it in `upgrades`. Kothar never runs one on its own: it offers it, like its own app updates, and runs
+it when the user clicks **Update**.
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+export default {
+  upgrades: [
+    {
+      version: 1,
+      title: 'Sort saved rules into topics',
+      done: 'Saved rules sorted into topics',
+      per: 'space',
+      // Quick and read-only: is there anything to do here?
+      pending: ({ spaceId }, { host }) => !!spaceId && (host.chatStorage(spaceId).read('rules.md') ?? '').includes('- '),
+      async run({ spaceId }, { host }) {
+        const storage = host.chatStorage(spaceId!)
+        const text = storage.read('rules.md') ?? ''
+        storage.write('rules.before-update.md', text) // a backup, for undo
+        storage.write('rules.md', text.split('\n').sort().join('\n'))
+        return { changed: true }
+      },
+      undo({ spaceId }, { host }) {
+        const storage = host.chatStorage(spaceId!)
+        storage.write('rules.md', storage.read('rules.before-update.md') ?? '')
+      },
+    },
+  ],
+} satisfies Partial<Extension>
+```
+
+- While a version waits, the top of the extension's sidebar tab says **Update available:** and its `title`, with
+  **Update** and **Not now**. The extension's page in Settings has an **Updates** section with the same line and an
+  **Update** button, shaped like Settings → General → Updates.
+- **Not now** hides the tab's notice for that version only; a later version is offered again. Settings keeps **Update**
+  until it has run, so the choice is never lost.
+- **Update** runs every waiting version, in version order, once per place: once for all of Kothar, or with
+  `per: 'space'` once in each space (and Home), with `spaceId` set. Each place is recorded as done as it finishes, in
+  plain files: `extensions/<id>/upgrades.json` in the main folder, and `chats/<space id>/<id>/upgrades.json` per space.
+- `pending` says whether a place has anything to do. Leave it out and every place counts. Keep it quick and synchronous,
+  with no model calls: it's asked whenever Settings draws. A place with nothing to do is still marked done on Update.
+- A space made after a version shipped starts with it done.
+- `run` may take a while and call `host.complete`: the user asked for it. Keep a backup of what it changes. Return
+  `{ changed: false }` when it found nothing to change. `progress(text)` shows a short line while it runs; for
+  `per: 'space'` Kothar shows which space it's on until you say otherwise.
+- Once it ran, the notice says **Updated:** and the `done` line, with **Undo** (when every version that changed something
+  has an `undo`) and **OK**. Undo calls `undo` in each place that changed, newest version first. Once a window has shown
+  it, the notice goes at the next start; the versions stay done either way.
+- If `run` throws, the places it finished stay done, and it's tried again after 30 seconds and then 2 minutes, across a
+  restart too. After that the notice shows the error with **Try again**. Kothar works as usual meanwhile.
+- Nothing is offered while the extension is off.
+- `upgrades` needs `settings` in the manifest's `uses`.
+
 ## Setup
 
 A `setup` checks for something the extension needs, such as a program, and installs it if it's missing. Kothar shows the

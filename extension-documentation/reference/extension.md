@@ -22,6 +22,7 @@ after it cover each group in detail.
 | `icons` | Icons of its own, as SVG, for any of its icon fields | [Panels and commands](panels.md#icons) |
 | `spaceSettings` | Settings kept per space, shown in the extension's panels | [Settings and setup](settings.md#settings-per-space) |
 | `settingsVersion`, `migrateSettings` | Updating saved settings once when their shape changes | [Settings and setup](settings.md#migrating-saved-settings) |
+| `upgrades` | Changing the user's saved data once after an update, when they click Update | [Settings and setup](settings.md#offering-one-off-upgrades) |
 | `settingsView`, `onSettingsChanged` | A readout and buttons of the extension's own on its Settings page, and a hook for a changed setting | [Settings and setup](settings.md#a-view-of-its-own) |
 | `prompts` | Text sent to agents that the user can read and edit in Settings | [Settings and setup](settings.md#prompts) |
 | `setup` | A check and an install step for something the extension needs | [Settings and setup](settings.md#setup) |

@@ -8,7 +8,7 @@ import type { Chat } from './chat.ts'
 import type { Settings } from './chat-store.ts'
 import { type CommunityEntry, usesOf, valuesOf } from './extensions.ts'
 import { withOwnIcons } from './icons.ts'
-import { settingProblem, type ChatInfo, type CoreMessage, type ExtensionInfo, type Machine, type PromptInfo, type SetupState } from './shared.ts'
+import { settingProblem, type ChatInfo, type CoreMessage, type ExtensionInfo, type Machine, type PromptInfo, type SetupState, type UpgradeInfo } from './shared.ts'
 import { messageOf } from './util.ts'
 
 export type ExtensionSettingsDeps = {
@@ -27,6 +27,8 @@ export type ExtensionSettingsDeps = {
   extensionValues: (extension: Extension) => ExtensionContext['values']
   /** Whether an extension's background work (onStart) has started. */
   isStarted: (extension: Extension) => boolean
+  /** Its one-off upgrades as Settings and its tab show them (extension-upgrades.ts). */
+  upgradeOf?: (extension: Extension) => UpgradeInfo | undefined
   contextOf: (extension: Extension) => ExtensionContext
   extensionError: (extension: Extension, error: unknown) => void
   callExtension: (extension: Extension, run: () => unknown) => void
@@ -68,6 +70,10 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     needs,
   } = deps
   const setups = new Map<string, Omit<SetupState, 'description'>>()
+  const upgradeField = (extension: Extension) => {
+    const upgrade = deps.upgradeOf?.(extension)
+    return upgrade ? { upgrade } : {}
+  }
   const installs = new Map<string, AbortController>()
   const extensionInfo = (extension: Extension): ExtensionInfo => {
     const { id, name, description, settings: declared = [] } = extension
@@ -121,6 +127,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       // A community extension's are its manifest's (community.uses).
       ...(!community.has(id) && { uses: usesOf(extension) }),
       ...(modelRoles.length && { modelRoles }),
+      ...upgradeField(extension),
     }
     const from = community.get(id)
     const { version, author, uses } = from?.manifest ?? {}

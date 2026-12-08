@@ -1854,6 +1854,10 @@ export type Extension = {
   marketplace?: ExtensionMarketSection
   settingsVersion?: number
   migrateSettings?(saved: Record<string, unknown>, from: number, where: { spaceId?: string }): Record<string, unknown>
+  // One-off upgrades of the user's data that a new version of the extension offers (ExtensionUpgrade), such as sorting
+  // an old list into a new layout. Nothing runs on its own: while one is waiting, the extension's sidebar tab and its
+  // Settings page offer it ("Update available: …", Update, Not now), and it runs once when the user clicks Update.
+  upgrades?: ExtensionUpgrade[]
   // One of the extension's global settings changed in Settings, while it's on (and, with an onStart, once that has
   // run: until then onStart reads the values itself). context.values has the new values.
   onSettingsChanged?(changed: { key: string; value: unknown; previous: unknown }, context: ExtensionContext): void | Promise<void>
@@ -1969,6 +1973,37 @@ export type Extension = {
   onProcessesChanged?(spaceId: string, context: ExtensionContext): void
 }
 
+// Where an upgrade runs: once for all of Kothar ({}), or in one space ({ spaceId }) for an upgrade with per: 'space'.
+export type ExtensionUpgradeWhere = { spaceId?: string }
+
+// One one-off upgrade (Extension.upgrades), offered to the user until it has run. Kothar records each version done, in
+// the extension's folder (once for Kothar) or in each space's folder (per space), so it runs once per place, in version
+// order, and never again. Nothing runs until the user clicks Update, in the notice at the top of the extension's sidebar
+// tab or on its Settings page; Not now hides the tab's notice for that version, and Settings keeps Update until it's done.
+// Spaces made after a version shipped start with it done. A run that throws is tried again a little later (twice), then
+// shows its error with Try again; the places it finished stay done. Kothar works as usual meanwhile.
+export type ExtensionUpgrade = {
+  // 1 or more, rising with each upgrade the extension adds. Never reuse or reorder one.
+  version: number
+  // What it will do, a few words in the imperative: "Sort Learned rules into topics". Offered as "Update available: …".
+  title: string
+  // What it did, once done: "Learned rules sorted into topics". Shown as "Updated: …".
+  done: string
+  // 'space': run in each space (and Home), with where.spaceId. Left out: once for all of Kothar.
+  per?: 'space'
+  // Whether there is anything to do in this place. Quick, synchronous and read-only: no model calls. Left out, every
+  // place counts. A place with nothing to do is still marked done when the user clicks Update.
+  pending?(where: ExtensionUpgradeWhere, context: ExtensionContext): boolean
+  // Does it, once. Keep a backup of anything it changes, so undo can put it back. Return { changed: false } when it
+  // found nothing to change; nothing (or { changed: true }) counts as changed. Model calls (host.complete) are fine:
+  // the user asked for this. progress, for a long one: a short line such as "2 of 5 topics".
+  run(where: ExtensionUpgradeWhere, context: ExtensionContext, progress: (text: string) => void): ExtensionUpgradeResult | void | Promise<ExtensionUpgradeResult | void>
+  // Puts back what run changed in this place, from its backup. With it, "Updated: …" offers Undo until dismissed.
+  undo?(where: ExtensionUpgradeWhere, context: ExtensionContext): void | Promise<void>
+}
+
+export type ExtensionUpgradeResult = { changed: boolean }
+
 // A community extension ships as two assets of a GitHub release in its own repo: manifest.json, which is this, and
 // main.mjs, one ES module (bundled, imports only node: built-ins) whose default export is the Extension. See
 // https://github.com/billwang7599/kothar-sample-mod.
@@ -2005,7 +2040,8 @@ export type ExtensionUse =
   | 'panels'
   // commands, statusLine, messageActions, composerToggles, and host.toggled, setToggle
   | 'commands'
-  // settings, spaceSettings, migrateSettings, settingsView, onSettingsChanged, and host.spaceValues, setSpaceValue
+  // settings, spaceSettings, migrateSettings, upgrades, settingsView, onSettingsChanged, and host.spaceValues,
+  // setSpaceValue
   | 'settings'
   | 'chats'
   | 'setup'

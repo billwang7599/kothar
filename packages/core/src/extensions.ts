@@ -94,6 +94,7 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
   ['settings', 'settings'],
   ['spaceSettings', 'settings'],
   ['migrateSettings', 'settings'],
+  ['upgrades', 'settings'],
   ['settingsView', 'settings'],
   ['onSettingsChanged', 'settings'],
   ['chats', 'chats'],

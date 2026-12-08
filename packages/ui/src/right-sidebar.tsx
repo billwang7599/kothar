@@ -15,6 +15,7 @@ import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { revealLater } from './search.tsx'
 import { useBindings } from './shortcuts.ts'
+import { UpgradeNotice } from './upgrade-notice.tsx'
 import { SidebarTabBar, useNavStyle, useTabBarShown } from './sidebar-nav.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
 
@@ -118,8 +119,11 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean })
   const act = (action: ExtensionAction) =>
     send({ type: 'extension.panel.action', chatId, extension: extensionTab.extension, panel: extensionTab.id, action })
   const set = (key: string, value: string | number | boolean) => send({ type: 'extension.space.set', chatId, extension: extensionTab.extension, key, value })
+  // Its one-off update, offered at the top of the tab (upgrade-notice.tsx).
+  const owner = props.extensions?.find((e) => e.id === extensionTab.extension)
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {owner && <UpgradeNotice extension={owner} connected={connected} send={send} />}
       <div
         // Padded on the right too: a scrollbar gutter is no padding, as overlay scrollbars (macOS) take no room, so the
         // switches and buttons at a row's end would touch the edge and be cut by the overflow clip.
