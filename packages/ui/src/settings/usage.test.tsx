@@ -124,6 +124,16 @@ test("Codex's windows get a bar with the percent used, and its section no note",
   expect(container.querySelector('#usage-codex')!.textContent).not.toContain('not how much is used')
 })
 
+test('a window at 0% shows an empty bar, with no sliver', () => {
+  const zero: EngineAccounts[] = [
+    { engine: 'codex', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', label: 'me@codex.test', signedIn: true, limits: { at: at(-2), windows: [{ kind: 'weekly', usedFraction: 0, resetsAt: at(90) }] } }] },
+  ]
+  render(ENGINES, zero)
+  const fill = card('codex', 'default').querySelector('[role="meter"] > span') as HTMLElement
+  expect(fill.style.transform).toMatch(/scaleX\(0\)/)
+  expect(card('codex', 'default').textContent).toContain('0%')
+})
+
 test('an account no chat has run on yet says so plainly, and with no engine to show, the page says why', () => {
   render()
   expect(card('claude-code', 'home').textContent).toContain(USAGE_EMPTY)

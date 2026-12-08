@@ -8,7 +8,7 @@ import { accountName, listedAccounts } from '../accounts.ts'
 import { ago } from '../search.tsx'
 import { useNow } from '../elapsed.ts'
 import { engineName } from '../state.ts'
-import { fractionOf, LEVEL_WORDS, levelOf, percentOf, resetSentence, sortedWindows, WINDOW_NAMES, type Level } from '../usage-limits.ts'
+import { barFill, fractionOf, LEVEL_WORDS, levelOf, percentOf, resetSentence, sortedWindows, WINDOW_NAMES, type Level } from '../usage-limits.ts'
 import { Section } from './rows.tsx'
 
 export const USAGE_PAGE_INTRO = 'How much of each account’s usage limits is used, and when each one resets.'
@@ -36,7 +36,7 @@ export function UsageBar({ fraction, level, label }: { fraction: number; level: 
         <m.span
           className={`absolute inset-0 origin-left rounded-full ${FILL[level]}`}
           initial={{ scaleX: 0 }}
-          animate={{ scaleX: Math.min(1, fraction) }}
+          animate={{ scaleX: barFill(fraction) }}
           transition={{ type: 'spring', bounce: 0, visualDuration: 0.45 }}
         />
       </span>

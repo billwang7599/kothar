@@ -8,7 +8,7 @@ import { CopyButton, MOTION } from '../controls.tsx'
 import { Dots } from './parts.tsx'
 import { useNow } from '../elapsed.ts'
 import type { Item } from '../state.ts'
-import { CLOSE_FRACTION, percentOf } from '../usage-limits.ts'
+import { barFill, CLOSE_FRACTION, percentOf } from '../usage-limits.ts'
 import { resetWords } from './error-words.ts'
 
 type UsageItem = Extract<Item, { kind: 'usage' }>
@@ -39,7 +39,7 @@ function LimitRow({ limit, now }: { limit: UsageLimit; now: Date }) {
           <m.div
             className={`h-full origin-left rounded-full ${close ? 'bg-red' : 'bg-accent'}`}
             initial={{ scaleX: 0 }}
-            animate={{ scaleX: Math.min(1, Math.max(fraction, 0.015)) }}
+            animate={{ scaleX: barFill(fraction) }}
             transition={{ type: 'spring', bounce: 0, visualDuration: 0.5 }}
           />
         </div>

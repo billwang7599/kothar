@@ -121,6 +121,16 @@ export const shortReset = (window: UsageWindow, now: Date) => resetSentence(wind
 /** A fraction as a whole percent, never 100% before the engine says the window is full. */
 export const percentOf = (fraction: number) => `${fraction >= 1 ? 100 : Math.min(99, Math.round(fraction * 100))}%`
 
+/** The smallest fill a used bar shows, so a little usage still reads as some. */
+export const MIN_BAR_FILL = 0.015
+
+/**
+ * How far a limit's bar fills (0 to 1): empty whenever its percent reads 0%, so the bar never shows use the number
+ * doesn't; otherwise at least a sliver, so a little usage isn't invisible.
+ */
+export const barFill = (fraction: number) =>
+  !(fraction > 0) || percentOf(fraction) === '0%' ? 0 : Math.min(1, Math.max(fraction, MIN_BAR_FILL))
+
 /** The account that runs a chat on this engine now, and its limits. */
 export const activeAccount = (accounts: readonly Account[] | undefined, active: string | undefined) =>
   accounts?.find((a) => a.id === active)

@@ -12,7 +12,7 @@ import { Composer } from './chat/composer.tsx'
 import { engineCommands } from './chat/slash-skills.tsx'
 import { UsageCard, resetLine } from './chat/usage-card.tsx'
 import { initialState, reduce, type ChatView, type Item, type modelMenu } from './state.ts'
-import { meterState } from './usage-limits.ts'
+import { barFill, MIN_BAR_FILL, meterState } from './usage-limits.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -132,6 +132,28 @@ test('the card says it is checking, says why it failed, or shows the text when n
   card({ report: { limits: [], text: 'You are currently using an API key.' } })
   expect(limitRows()).toEqual([])
   expect(container.textContent).toContain('You are currently using an API key.')
+})
+
+test('a limit at 0% draws no fill; a little use still shows a sliver', () => {
+  expect(barFill(0)).toBe(0)
+  expect(barFill(0.004)).toBe(0) // reads 0%, so the bar agrees
+  expect(barFill(-0.1)).toBe(0)
+  expect(barFill(Number.NaN)).toBe(0)
+  expect(barFill(0.006)).toBe(MIN_BAR_FILL) // reads 1%
+  expect(barFill(0.3)).toBe(0.3)
+  expect(barFill(1.4)).toBe(1)
+  card({
+    report: {
+      limits: [
+        { label: 'Current week (Fable)', usedFraction: 0 },
+        { label: 'Current session', usedFraction: 0.3 },
+      ],
+      text: '',
+    },
+  })
+  const fill = (row: Element) => (row.querySelector('[aria-hidden] > div') as HTMLElement).style.transform
+  expect(fill(limitRows()[0]!)).toMatch(/scaleX\(0\)/)
+  expect(fill(limitRows()[1]!)).toMatch(/scaleX\(0\.3\)/)
 })
 
 test('a past reset reads as reset', () => {
