@@ -4,7 +4,7 @@
 import { m } from 'motion/react'
 import type { Account, EngineAccounts, EngineInfo, UsageWindow } from '@kothar/core/shared'
 import { GROUP } from '../controls.tsx'
-import { accountLabel, listedAccounts } from '../accounts.ts'
+import { accountName, listedAccounts } from '../accounts.ts'
 import { ago } from '../search.tsx'
 import { useNow } from '../elapsed.ts'
 import { engineName } from '../state.ts'
@@ -72,7 +72,7 @@ const windowName = (window: UsageWindow) => WINDOW_NAMES[window.kind]
 
 function AccountCard({ account, active, showActive, now }: { account: Account; active: boolean; showActive: boolean; now: Date }) {
   const limits = account.limits
-  const name = accountLabel(account)
+  const name = accountName(account)
   return (
     <div className={GROUP} aria-label={`${name} usage`} role="group" data-usage-account={account.id}>
       <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 py-10">

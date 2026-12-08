@@ -171,7 +171,7 @@ export { research }
 
 | Call | What it does |
 |---|---|
-| `accounts(engine)` | The engine's saved accounts, in the order Settings lists them: `{ engine, active, accounts: { id, name, signedIn?, provider? }[] }`. `provider` is set on engines whose accounts each sign in to one model provider (OpenCode): a model runs only on an account of its own provider. `undefined` if the engine keeps none. |
+| `accounts(engine)` | The engine's saved accounts, in the order Settings lists them: `{ engine, active, accounts: { id, name, signedIn?, provider? }[] }`. `name` is what Kothar calls the account: the email it's signed in as, or "API key ending 1234" (accounts have no names of their own). `provider` is set on engines whose accounts each sign in to one model provider (OpenCode): a model runs only on an account of its own provider. `undefined` if the engine keeps none. |
 | `useAccount(engine, accountId)` | Makes that account the engine's active one, for every chat. Turns already running keep theirs. |
 | `skipEngine(engine, until)` | Passes over the engine in model choice until `until` (ISO time), for every chat, such as one whose every account hit its usage limit. A chat runs on the first model in its list (Settings → Engines → Models) on another engine that can run, and its own pick on this engine waits. Idle chats move at once and come back when it's over; turns already running keep theirs. A chat with nothing else that can run stays on the engine. A time already past ends the skip. Optional: older hosts don't have it. |
 

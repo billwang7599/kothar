@@ -45,8 +45,8 @@ const ENGINES: EngineInfo[] = [
   engine('opencode', 'OpenCode'),
 ]
 const ACCOUNTS: EngineAccounts[] = [
-  { engine: 'claude-code', active: 'default', apiKeys: true, accounts: [{ id: 'default', name: 'Default', kind: 'login', signedIn: true }] },
-  { engine: 'opencode', active: 'default', apiKeys: true, accounts: [{ id: 'default', name: 'Default', kind: 'login', signedIn: false }] },
+  { engine: 'claude-code', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', signedIn: true }] },
+  { engine: 'opencode', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', signedIn: false }] },
 ]
 const workFolder: WorkFolder = { defaultPath: '/garage/work', path: '/garage/work', canSandbox: true, terminals: [] }
 const combine: PromptInfo = {

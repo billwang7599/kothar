@@ -68,8 +68,8 @@ const accounts: EngineAccounts = {
   active: 'work',
   apiKeys: false,
   accounts: [
-    { id: 'work', name: 'Work', kind: 'login', limits: { windows: [{ kind: 'short', usedFraction: 0.95, resetsAt }], at: new Date().toISOString() } },
-    { id: 'home', name: 'Home', kind: 'login' },
+    { id: 'work', kind: 'login', limits: { windows: [{ kind: 'short', usedFraction: 0.95, resetsAt }], at: new Date().toISOString() } },
+    { id: 'home', kind: 'login' },
   ],
 }
 

@@ -1,15 +1,23 @@
-// How an engine's saved accounts are named and listed in the account pickers.
-import type { Account, EngineAccounts } from '@kothar/core/shared'
+// How an engine's saved accounts are named and listed in Settings, the chat header's account menu and Usage. Accounts
+// have no names of their own: each is called by the email it's signed in as, or the end of its API key.
+import { accountName, type Account, type EngineAccounts } from '@kothar/core/shared'
 
-/** An account's name in a picker, with who it's signed in as, or why it can't be used. */
-export function accountLabel(account: Account) {
-  if (account.id === 'default') {
-    if (account.expired && account.label) return `${account.label} (signed out)`
-    return (account.signedIn && account.label) || 'Not signed in'
+export { accountName }
+
+/**
+ * The grey line under an account's name: its plan and where it came from ("Claude Max · your terminal login"), or why
+ * it can't be used now. provider: the provider's name, on engines that sign in to many.
+ */
+export function accountDetail(account: Account, provider?: string): string {
+  if (account.note) return account.note
+  if (account.expired) return 'Sign-in expired'
+  if (account.signedIn === false) {
+    if (account.kind === 'apiKey') return 'Key file missing'
+    return account.id === 'default' ? 'Your terminal login' : 'Signed out'
   }
-  const missing = account.kind === 'apiKey' ? 'key file missing' : 'signed out'
-  if (account.signedIn === false) return `${account.name} (${missing})`
-  return account.label ? `${account.name} (${account.label})` : account.name
+  const from = account.id === 'default' ? 'your terminal login' : 'added in Kothar'
+  const what = account.plan ?? provider
+  return what ? `${what} · ${from}` : `${from[0]!.toUpperCase()}${from.slice(1)}`
 }
 
 export function listedAccounts({ active, accounts }: EngineAccounts) {

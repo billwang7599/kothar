@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { accountName } from './shared.ts'
 import type { Account, AccountChoice, AccountStatus, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'
@@ -24,7 +25,17 @@ function mergeWindows(old: readonly UsageWindow[], fresh: readonly UsageWindow[]
   const kinds = new Set(fresh.map((w) => w.kind))
   return [...old.filter((w) => !kinds.has(w.kind)), ...fresh]
 }
-const MAX_NAME_CHARS = 60
+
+// What a saved account keeps in <engine>.json. Accounts once had names of their own (an alias such as "Work"); a name
+// saved before is dropped on load and gone from the file the next time it's written, while the account, its folder and
+// its login stay as they were.
+const savedAccount = ({ id, kind, label, plan, provider }: Account): Account => ({
+  id,
+  kind,
+  ...(label !== undefined && { label }),
+  ...(plan !== undefined && { plan }),
+  ...(provider !== undefined && { provider }),
+})
 
 type Engine = {
   adapter: Adapter & { accounts: NonNullable<Adapter['accounts']> }
@@ -52,7 +63,7 @@ export function openAccounts(options: {
     if (!adapter.accounts) continue
     const file = savedFile(adapter.id)
     const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { active: DEFAULT_ID, accounts: [] }
-    const listed: Account[] = [{ id: DEFAULT_ID, name: 'Default', kind: 'login' }, ...saved.accounts]
+    const listed: Account[] = [{ id: DEFAULT_ID, kind: 'login' }, ...(saved.accounts as Account[]).map(savedAccount)]
     const expired = new Set<string>(Array.isArray(saved.expired) ? saved.expired : [])
     const accounts = listed.map((account) => {
       const limits = readLimits(join(dirOf(adapter.id, account.id), LIMITS_FILE))
@@ -69,9 +80,7 @@ export function openAccounts(options: {
     engine.state = { ...engine.state, ...change }
     if (persist) {
       mkdirSync(root, { recursive: true })
-      const accounts = engine.state.accounts
-        .filter((a) => a.id !== DEFAULT_ID)
-        .map(({ id, name, kind, label, provider }) => ({ id, name, kind, label, provider }))
+      const accounts = engine.state.accounts.filter((a) => a.id !== DEFAULT_ID).map(savedAccount)
       const expired = engine.state.accounts.filter((a) => a.expired).map((a) => a.id)
       const saved = { active: engine.state.active, accounts, ...(expired.length && { expired }) }
       writeFileSync(savedFile(engine.state.engine), JSON.stringify(saved, null, 2) + '\n')
@@ -118,10 +127,9 @@ export function openAccounts(options: {
     if (isBusy(engine.state.engine)) throw new Error('Wait for the running turn to end before switching accounts')
   }
 
-  const newAccountDir = (engine: Engine, rawName: string) => {
-    const name = rawName.trim().slice(0, MAX_NAME_CHARS)
-    if (!name) throw new Error('Give the account a name')
-    const base = name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[.-]+|-+$/g, '') || 'account'
+  // A new account's folder: account, account-2, … (api-key, api-key-2, … for keys); never one in use or left on disk.
+  const newAccountDir = (engine: Engine, kind: Account['kind']) => {
+    const base = kind === 'apiKey' ? 'api-key' : 'account'
     const engineDir = join(root, engine.state.engine)
     mkdirSync(engineDir, { recursive: true })
     const ids = [...engine.state.accounts.map((a) => a.id), ...readdirSync(engineDir)]
@@ -130,7 +138,7 @@ export function openAccounts(options: {
     for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
     const dir = dirOf(engine.state.engine, id)
     mkdirSync(dir, { mode: 0o700 })
-    return { id, name, dir }
+    return { id, dir }
   }
 
   const canSignIn = (engine: Engine) => {
@@ -139,15 +147,13 @@ export function openAccounts(options: {
     if (engine.login?.flow) throw new Error('A sign-in is already running for this engine')
   }
 
-  const login = (engine: Engine, rawName: string, provider?: string, method?: string) => {
-    if (!rawName.trim()) throw new Error('Give the account a name')
+  const login = (engine: Engine, provider?: string, method?: string) => {
     canSignIn(engine)
     const choice = choiceOf(engine, 'login', provider, method)
     if (engine.login) cancelLogin(engine)
-    const { id, name, dir } = newAccountDir(engine, rawName)
-    runLogin(engine, { name }, dir, choice, (status) => {
-      const label = status.label && { label: status.label }
-      const account: Account = { id, name, kind: 'login', ...label, signedIn: true, ...providerOf(choice) }
+    const { id, dir } = newAccountDir(engine, 'login')
+    runLogin(engine, {}, dir, choice, (status) => {
+      const account: Account = { id, kind: 'login', ...whoOf(status), signedIn: true, ...providerOf(choice) }
       update(engine, { accounts: [...engine.state.accounts, account], login: undefined }, true)
     })
   }
@@ -156,16 +162,16 @@ export function openAccounts(options: {
   // history stay; only the login inside is replaced. The Default account signs in where the engine keeps its own.
   const signInAgain = (engine: Engine, id: string) => {
     const account = accountFor(engine, id)
-    if (account.kind !== 'login') throw new Error(`${account.name} uses an API key: remove it and add the new key`)
+    if (account.kind !== 'login') throw new Error(`${accountName(account)} is an API key: remove it and add the new key`)
     canSignIn(engine)
     const choice = account.provider ? againChoice(engine, account.provider) : undefined
     if (engine.login) cancelLogin(engine)
     const dir = id === DEFAULT_ID ? undefined : dirOf(engine.state.engine, id)
     if (dir) mkdirSync(dir, { recursive: true, mode: 0o700 })
-    runLogin(engine, { name: account.name, accountId: id }, undefined, choice, (status) => {
+    runLogin(engine, { accountId: id }, undefined, choice, (status) => {
       const signedIn = (a: Account): Account => {
         const { expired: _, note: __, ...rest } = a
-        return { ...rest, signedIn: true, ...(status.label && { label: status.label }) }
+        return { ...rest, signedIn: true, ...whoOf(status) }
       }
       update(engine, { accounts: engine.state.accounts.map((a) => (a.id === id ? signedIn(a) : a)), login: undefined }, true)
     }, dir)
@@ -181,10 +187,10 @@ export function openAccounts(options: {
   // into: where the engine signs in, when that's a folder kept either way (signing in again).
   const runLogin = (
     engine: Engine,
-    slot: { name: string; accountId?: string },
+    slot: { accountId?: string },
     owned: string | undefined,
     choice: AccountChoice | undefined,
-    done: (status: { label?: string }) => void,
+    done: (status: AccountStatus) => void,
     into: string | undefined = owned,
   ) => {
     const attempt: NonNullable<Engine['login']> = owned ? { dir: owned } : {}
@@ -217,30 +223,34 @@ export function openAccounts(options: {
   }
 
   const providerOf = (choice?: AccountChoice) => choice && { provider: choice.provider }
+  // Who a sign-in says it is: the email (label) and the plan, when the engine says.
+  const whoOf = (status: AccountStatus) => ({
+    ...(status.label && { label: status.label }),
+    ...(status.plan && { plan: status.plan }),
+  })
 
-  const addApiKey = (engine: Engine, rawName: string, rawKey: string, provider?: string, method?: string) => {
+  const addApiKey = (engine: Engine, rawKey: string, provider?: string, method?: string) => {
     const choice = choiceOf(engine, 'apiKey', provider, method)
     if (!engine.state.apiKeys && !choice) throw new Error(`${engine.state.engine} doesn't take API keys`)
     const key = rawKey.trim()
     if (!key) throw new Error('Paste the API key')
     if (/\s/.test(key)) throw new Error('An API key has no spaces or line breaks')
-    if (keepsKeys(engine)) return saveKeyWithEngine(engine, rawName, key, choice)
-    const { id, name, dir } = newAccountDir(engine, rawName)
+    if (keepsKeys(engine)) return saveKeyWithEngine(engine, key, choice)
+    const { id, dir } = newAccountDir(engine, 'apiKey')
     writeFileSync(keyFile(dir), key, { mode: 0o600 })
-    const account: Account = { id, name, kind: 'apiKey', label: `API key ••••${key.slice(-4)}`, signedIn: true }
+    const account: Account = { id, kind: 'apiKey', label: `API key ••••${key.slice(-4)}`, signedIn: true }
     update(engine, { accounts: [...engine.state.accounts, account] }, true)
   }
 
   // The engine writes the key into the account's folder (it may take a moment); the login slot shows it meanwhile.
-  const saveKeyWithEngine = (engine: Engine, rawName: string, key: string, choice?: AccountChoice) => {
-    if (!rawName.trim()) throw new Error('Give the account a name')
+  const saveKeyWithEngine = (engine: Engine, key: string, choice?: AccountChoice) => {
     if (engine.login?.flow) throw new Error('A sign-in is already running for this engine')
     if (engine.login) cancelLogin(engine)
-    const { id, name, dir } = newAccountDir(engine, rawName)
+    const { id, dir } = newAccountDir(engine, 'apiKey')
     const attempt: NonNullable<Engine['login']> = { dir, flow: { submitCode: () => {}, cancel: () => {} } }
     const current = () => engine.login === attempt
     engine.login = attempt
-    update(engine, { login: { name, adding: true } })
+    update(engine, { login: { adding: true } })
     void engine.adapter.accounts.addApiKey!(machine, dir, key, choice)
       .then(() => engine.adapter.accounts.status(machine, dir))
       .then((status) => {
@@ -248,7 +258,7 @@ export function openAccounts(options: {
         if (!status.signedIn) throw new Error('The key was saved, but the engine does not see it')
         engine.login = undefined
         const label = { label: status.label ?? `API key ••••${key.slice(-4)}` }
-        const account: Account = { id, name, kind: 'apiKey', ...label, signedIn: true, ...providerOf(choice) }
+        const account: Account = { id, kind: 'apiKey', ...label, signedIn: true, ...providerOf(choice) }
         update(engine, { accounts: [...engine.state.accounts, account], login: undefined }, true)
       })
       .catch((error) => {
@@ -256,7 +266,7 @@ export function openAccounts(options: {
         attempt.flow = undefined
         rmSync(dir, { recursive: true, force: true })
         const message = error instanceof Error ? error.message : String(error)
-        update(engine, { login: { name, error: `Could not add the key: ${message}` } })
+        update(engine, { login: { error: `Could not add the key: ${message}` } })
       })
   }
 
@@ -350,16 +360,15 @@ export function openAccounts(options: {
         }),
       )
     },
-    login: (engine: string, name: string, provider?: string, method?: string) =>
-      login(engineFor(engine), name, provider, method),
+    login: (engine: string, provider?: string, method?: string) => login(engineFor(engine), provider, method),
     submitCode(engine: string, code: string) {
       const flow = engineFor(engine).login?.flow
       if (!flow) throw new Error('No sign-in is waiting for a code')
       if (!code.trim()) throw new Error('Paste the code from the sign-in page')
       flow.submitCode(code)
     },
-    addApiKey: (engine: string, name: string, key: string, provider?: string, method?: string) =>
-      addApiKey(engineFor(engine), name, key, provider, method),
+    addApiKey: (engine: string, key: string, provider?: string, method?: string) =>
+      addApiKey(engineFor(engine), key, provider, method),
     signInAgain: (engine: string, id: string) => signInAgain(engineFor(engine), id),
     cancelLogin: (engine: string) => cancelLogin(engineFor(engine)),
     // whileBusy: turns already running keep the account they started on.
