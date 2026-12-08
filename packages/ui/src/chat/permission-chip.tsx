@@ -5,7 +5,6 @@
 // (chat.setProfile, core profiles.ts). Allow all still goes through the same danger confirm. A chat's switches are only
 // rewritten when the user picks, so an old chat keeps exactly what it had (and reads Custom) until then.
 import { useState } from 'react'
-import { DropdownMenu } from 'radix-ui'
 import {
   BUILT_IN_PROFILES,
   PERMISSION_DEFAULTS,
@@ -17,7 +16,8 @@ import {
   type PermissionSwitch,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { Button, Hint } from '../controls.tsx'
+import { Button } from '../controls.tsx'
+import { Menu, type MenuEntry } from '../menu.tsx'
 import { accessSummary, setAllowAll } from '../context-panel.tsx'
 import { usePermissionMenuAsks } from '../panel-tab.ts'
 import type { ChatView } from '../state.ts'
@@ -134,9 +134,6 @@ export function inheritedFrom({ chat, above }: Pick<View, 'chat' | 'above'>) {
   return above.find((c) => c.profile)?.name
 }
 
-const ITEM =
-  'flex min-h-26 cursor-default items-start gap-8 rounded-sm py-4 pr-12 pl-8 text-sm outline-none data-disabled:text-faint data-highlighted:bg-raised'
-
 export function PermissionChip(props: ChipProps) {
   const { workFolder, disabled } = props
   const custom = workFolder.profiles ?? []
@@ -151,85 +148,48 @@ export function PermissionChip(props: ChipProps) {
     setSeen(asks)
     if (!disabled) setOpen(true)
   }
-  const row = (id: string) => {
+  const row = (id: string): MenuEntry => {
     const { name, about } = profileSummary(id, custom)
-    return (
-      <DropdownMenu.Item key={id} className={ITEM} data-permission-profile={id} onSelect={() => chooseProfile(id, props)}>
-        <span className="w-12 shrink-0 pt-2 text-accent">{profile === id ? '✓' : ''}</span>
-        <span className="flex min-w-0 flex-col">
-          <span className={`truncate ${id === 'allow-all' ? 'text-amber' : ''}`}>
-            {name}
-            {id === 'allow-all' && profile !== id && '…'}
-          </span>
-          <span className="text-xs whitespace-normal text-muted">{about}</span>
-        </span>
-      </DropdownMenu.Item>
-    )
+    return {
+      label: id === 'allow-all' && profile !== id ? `${name}…` : name,
+      checked: profile === id,
+      detail: about,
+      ...(id === 'allow-all' && { tone: 'warning' as const }),
+      data: { 'data-permission-profile': id },
+      run: () => chooseProfile(id, props),
+    }
   }
+  const items: MenuEntry[] = [
+    { type: 'heading', label: 'This chat, from its next message', keys: 'Shift+Tab' },
+    ...BUILT_IN_PROFILES.map((p) => row(p.id)),
+    ...(custom.length ? [{ type: 'separator' } as const, { type: 'heading', label: 'Your profiles' } as const, ...custom.map((p) => row(p.id))] : []),
+    ...(profile === 'custom'
+      ? [{ label: CUSTOM.name, checked: true, detail: CUSTOM.about, disabled: true, data: { 'data-permission-profile': 'custom' }, run: () => {} }]
+      : []),
+    ...(props.manage
+      ? [{ type: 'separator' } as const, { label: 'Manage profiles…', data: { 'data-permission-profile': 'manage' }, run: () => props.manage?.(profile) }]
+      : []),
+  ]
   return (
-    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
-      <Hint text={!open && shortChipHint(label, props)}>
-        <DropdownMenu.Trigger asChild disabled={disabled}>
-          {/* Only the shield shows; its name is for screen readers and the hint. Amber only when looser than the default. */}
-          <button
-            type="button"
-            aria-label={`Permissions: ${label}`}
-            data-permission-chip={profile}
-            data-loose={loose || undefined}
-            className={`grid size-26 shrink-0 place-items-center rounded transition-[background-color,color] disabled:cursor-default disabled:opacity-50 ${
-              profile === 'allow-all'
-                ? 'bg-warning-bg text-amber'
-                : loose
-                  ? 'text-amber enabled:hover:bg-warning-bg data-[state=open]:bg-warning-bg'
-                  : 'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
-            }`}
-          >
-            <ShieldIcon />
-            <span className="sr-only">{label}</span>
-          </button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          align="end"
-          side="top"
-          sideOffset={4}
-          collisionPadding={8}
-          className="z-40 flex max-h-[min(520px,calc(100vh-120px))] max-w-[min(320px,calc(100vw-16px))] min-w-220 flex-col overflow-y-auto rounded-lg border bg-panel p-4 text-text shadow-floating outline-none"
-        >
-          <DropdownMenu.Label className="flex h-22 items-center justify-between gap-12 px-8 text-xs text-faint">
-            <span>This chat, from its next message</span>
-            <kbd className="font-sans">⇧⇥</kbd>
-          </DropdownMenu.Label>
-          {BUILT_IN_PROFILES.map((p) => row(p.id))}
-          {custom.length > 0 && (
-            <>
-              <DropdownMenu.Separator className="my-4 h-px bg-border" />
-              <DropdownMenu.Label className="flex h-22 items-center px-8 text-xs text-faint">Your profiles</DropdownMenu.Label>
-              {custom.map((p) => row(p.id))}
-            </>
-          )}
-          {profile === 'custom' && (
-            <DropdownMenu.Item className={ITEM} disabled data-permission-profile="custom">
-              <span className="w-12 shrink-0 pt-2 text-accent">✓</span>
-              <span className="flex min-w-0 flex-col">
-                <span>{CUSTOM.name}</span>
-                <span className="text-xs whitespace-normal text-muted">{CUSTOM.about}</span>
-              </span>
-            </DropdownMenu.Item>
-          )}
-          {props.manage && (
-            <>
-              <DropdownMenu.Separator className="my-4 h-px bg-border" />
-              <DropdownMenu.Item className={ITEM} data-permission-profile="manage" onSelect={() => props.manage?.(profile)}>
-                <span className="w-12 shrink-0" />
-                Manage profiles…
-              </DropdownMenu.Item>
-            </>
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <Menu open={open} onOpenChange={setOpen} hint={shortChipHint(label, props)} disabled={disabled} align="end" side="top" wide items={items}>
+      {/* Only the shield shows; its name is for screen readers and the hint. Amber only when looser than the default. */}
+      <button
+        type="button"
+        aria-label={`Permissions: ${label}`}
+        data-permission-chip={profile}
+        data-loose={loose || undefined}
+        className={`grid size-26 shrink-0 place-items-center rounded transition-[background-color,color] disabled:cursor-default disabled:opacity-50 ${
+          profile === 'allow-all'
+            ? 'bg-warning-bg text-amber'
+            : loose
+              ? 'text-amber enabled:hover:bg-warning-bg data-[state=open]:bg-warning-bg'
+              : 'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
+        }`}
+      >
+        <ShieldIcon />
+        <span className="sr-only">{label}</span>
+      </button>
+    </Menu>
   )
 }
 

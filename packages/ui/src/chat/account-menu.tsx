@@ -1,14 +1,11 @@
 // The chat header's account picker: a small icon that opens a menu of the engine's accounts, styled like the
 // permission menu. The header no longer spells out the email; the menu shows each account as Settings does, its email
 // over what it is. With one account there's nothing to switch to, so the icon hides (Settings → Accounts still shows it).
-import { DropdownMenu } from 'radix-ui'
 import { CircleUserRound } from 'lucide-react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
-import { Button, Hint } from '../controls.tsx'
+import { Button } from '../controls.tsx'
+import { Menu } from '../menu.tsx'
 import { accountDetail, accountName, listedAccounts } from '../accounts.ts'
-
-const ITEM =
-  'flex min-h-26 cursor-default items-start gap-8 rounded-sm py-4 pr-12 pl-8 text-sm outline-none data-disabled:text-faint data-highlighted:bg-raised'
 
 /** An account as two lines: its email (or the end of its key), then what it is or why it can't be used. */
 export function accountLines(account: Account): { name: string; detail?: string } {
@@ -29,48 +26,30 @@ export function AccountMenu({ accounts, disabled, send, manage }: Props) {
   const active = listed.accounts.find((a) => a.id === listed.active)
   const activeName = active ? accountLines(active).name : 'none'
   return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text="Account">
-        <DropdownMenu.Trigger asChild disabled={disabled}>
-          <Button variant="ghost" size="icon" className="grid shrink-0 place-items-center" aria-label={`Account: ${activeName}`} data-account-menu>
-            <CircleUserRound aria-hidden size={16} strokeWidth={1.75} />
-          </Button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          align="end"
-          side="bottom"
-          sideOffset={4}
-          collisionPadding={8}
-          className="z-40 flex max-h-[min(520px,calc(100vh-120px))] max-w-[min(320px,calc(100vw-16px))] min-w-220 flex-col overflow-y-auto rounded-lg border bg-panel p-4 text-text shadow-floating outline-none"
-        >
-          <DropdownMenu.Label className="flex h-22 items-center px-8 text-xs text-faint">Account</DropdownMenu.Label>
-          {listed.accounts.map((a) => {
-            const { name, detail } = accountLines(a)
-            return (
-              <DropdownMenu.Item
-                key={a.id}
-                className={ITEM}
-                data-account={a.id}
-                onSelect={() => a.id !== listed.active && send({ type: 'account.use', engine: accounts.engine, accountId: a.id })}
-              >
-                <span className="w-12 shrink-0 pt-2 text-accent">{a.id === listed.active ? '✓' : ''}</span>
-                <span className="flex min-w-0 flex-col">
-                  {/* The name wraps between words; the email or status under it gives way first. */}
-                  <span className="wrap-break-word">{name}</span>
-                  {detail && <span className="truncate text-xs text-muted">{detail}</span>}
-                </span>
-              </DropdownMenu.Item>
-            )
-          })}
-          <DropdownMenu.Separator className="my-4 h-px bg-border" />
-          <DropdownMenu.Item className={ITEM} data-account="manage" onSelect={manage}>
-            <span className="w-12 shrink-0" />
-            Manage accounts…
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <Menu
+      hint="Account"
+      disabled={disabled}
+      align="end"
+      wide
+      items={[
+        { type: 'heading', label: 'Account' },
+        ...listed.accounts.map((a) => {
+          const { name, detail } = accountLines(a)
+          return {
+            label: name,
+            checked: a.id === listed.active,
+            ...(detail && { detail }),
+            data: { 'data-account': a.id },
+            run: () => a.id !== listed.active && send({ type: 'account.use', engine: accounts.engine, accountId: a.id }),
+          }
+        }),
+        { type: 'separator' },
+        { label: 'Manage accounts…', data: { 'data-account': 'manage' }, run: manage },
+      ]}
+    >
+      <Button variant="ghost" size="icon" className="grid shrink-0 place-items-center" aria-label={`Account: ${activeName}`} data-account-menu>
+        <CircleUserRound aria-hidden size={16} strokeWidth={1.75} />
+      </Button>
+    </Menu>
   )
 }

@@ -149,7 +149,13 @@ the way in stays visible and shows its keys.
   chosen one on ↵, and closes on Escape. It opens and closes with no animation; only the highlight glides. Danger
   actions sit last, under a divider, in red. Names wrap between words; the keys column gives way first. An entry's
   keys run it from anywhere in the popup or dock, unless an app shortcut or text editing has them.
-- **Rows:** a row's secondary actions open the same list from a ⋯ icon, shown on the selected row and on hover or
+- **Menus:** every dropdown and right-click menu is `Menu` or `ContextMenu` from `menu.tsx`, fed a list of entries
+  (`label`, `run`, `danger`, `disabled` with its reason, `checked`, `icon`, `detail`, `keys`, headings and dividers).
+  One panel, rows 26 tall with 8 at the sides, names that wrap between words, a gliding wash, no open animation;
+  danger rows are red and sit last under a divider; a ticked row is a checked item for screen readers. The ⋯ is always
+  `MoreButton`. Never style a Radix menu by hand.
+- **Rows:** a row's secondary actions open the same list from a ⋯ icon (`MoreMenu` in `menu.tsx`, which feeds a
+  row's entries to `actions-list.tsx`), shown on the selected row and on hover or
   focus, or from ⌘K while the row is selected. ⋯ and Actions are one component, so a mouse user and a keyboard
   user see the same list.
 - **Never four text buttons in a row.** Research's Beside chat, Copy, Download and Evidence become Beside chat

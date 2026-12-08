@@ -53,9 +53,9 @@ function render(item: Item, chat: ChatView, send: (m: ClientMessage) => void) {
   )
 }
 
-const press = (element: Element) =>
-  act(() => void element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+// The ⋯ opens the shared Actions list: a click opens it, and a click on an entry runs it.
+const press = (element: Element) => act(() => void (element as HTMLElement).click())
+const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
 const dialog = () => document.querySelector('[role="alertdialog"]')
 async function answer(ok: boolean) {
   const [cancel, confirming] = [...dialog()!.querySelectorAll('button')]
@@ -107,12 +107,12 @@ test('Delete is greyed out for the turn that runs, not for earlier messages', ()
 
   render(now, chat, () => {})
   press(container.querySelector('[aria-label="More for this message"]')!)
-  expect(menuItems().find((i) => i.textContent === 'Delete')!.dataset.disabled).toBe('')
+  expect(menuItems().find((i) => i.textContent === 'Delete')!.getAttribute('aria-disabled')).toBe('true')
   act(() => root.unmount())
   root = createRoot(container)
   render(earlier, chat, () => {})
   press(container.querySelector('[aria-label="More for this message"]')!)
-  expect(menuItems().find((i) => i.textContent === 'Delete')!.dataset.disabled).toBeUndefined()
+  expect(menuItems().find((i) => i.textContent === 'Delete')!.hasAttribute('aria-disabled')).toBe(false)
 })
 
 test('a message the view cannot place in the log gets no menu', () => {
@@ -161,7 +161,7 @@ test('Edit and Undo wait for the chat to stop; Undo is only on the last message'
     root = createRoot(container)
     render(item, chatOf({ items, status }), () => {})
     press(container.querySelector('[aria-label="More for this message"]')!)
-    return menuItems().map((i) => `${i.textContent}${i.dataset.disabled === '' ? ' (off)' : ''}`)
+    return menuItems().map((i) => `${i.textContent}${i.getAttribute('aria-disabled') === 'true' ? ' (off)' : ''}`)
   }
   expect(labels(first, 'idle')).toEqual(['Edit', 'Delete'])
   expect(labels(last, 'idle')).toEqual(['Edit', 'Undo', 'Delete'])

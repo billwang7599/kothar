@@ -97,7 +97,10 @@ test('the menu lists each account with its email, a check on the active one, the
   open()
   const menu = document.querySelector('[role="menu"]')!
   expect(menu).not.toBeNull()
-  expect(item('work').textContent).toBe('✓bill@work.exampleAdded in Kothar')
+  expect(item('work').textContent).toBe('bill@work.exampleAdded in Kothar')
+  expect(item('work').getAttribute('aria-checked')).toBe('true')
+  expect(item('work').querySelector('svg')).not.toBeNull()
+  expect(item('home').getAttribute('aria-checked')).toBe('false')
   expect(item('home').textContent).toBe('bill@home.exampleAdded in Kothar')
   expect(menu.querySelector('[role="separator"]')).not.toBeNull()
   expect(item('manage').textContent).toBe('Manage accounts…')

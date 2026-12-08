@@ -1,9 +1,9 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, and one round Send-or-Stop button.
 import { memo, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { DropdownMenu } from 'radix-ui'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint } from '../controls.tsx'
+import { Menu, MoreButton } from '../menu.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
@@ -439,9 +439,6 @@ function StopIcon() {
   )
 }
 
-const MORE_ITEM =
-  'flex min-h-26 cursor-default items-center gap-8 rounded-sm py-4 pr-12 pl-8 text-sm outline-none data-disabled:text-faint data-highlighted:bg-raised'
-
 type MoreProps = {
   canAttach: boolean
   attach: () => void
@@ -457,56 +454,23 @@ type MoreProps = {
 function ComposerMore({ canAttach, attach, modes = [], modesDisabled, setMode }: MoreProps) {
   const picked = modes.find((m) => m.on)
   return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text={picked ? `More: ${picked.label} is on` : 'Attach files and modes'}>
-        <DropdownMenu.Trigger asChild>
-          <button
-            type="button"
-            aria-label="More"
-            data-composer-more
-            className={`hidden size-26 shrink-0 place-items-center rounded transition-[background-color,color] @max-[380px]:grid ${
-              picked ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-raised hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
-            }`}
-          >
-            <svg {...ICON}>
-              <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth="2.4" strokeLinecap="round" />
-            </svg>
-          </button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          align="start"
-          side="top"
-          sideOffset={4}
-          collisionPadding={8}
-          className="z-40 flex max-w-[min(320px,calc(100vw-16px))] min-w-180 flex-col rounded-lg border bg-panel p-4 text-text shadow-floating outline-none"
-        >
-          <DropdownMenu.Item className={MORE_ITEM} disabled={!canAttach} onSelect={attach}>
-            <span className="w-12 shrink-0" />
-            Attach files…
-          </DropdownMenu.Item>
-          {modes.length > 0 && (
-            <>
-              <DropdownMenu.Separator className="my-4 h-px bg-border" />
-              <DropdownMenu.Label className="flex h-22 items-center px-8 text-xs text-faint">For your next message</DropdownMenu.Label>
-              {modes.map((mode) => (
-                <DropdownMenu.Item
-                  key={`${mode.extension}\n${mode.id}`}
-                  className={MORE_ITEM}
-                  disabled={modesDisabled}
-                  data-mode={`${mode.extension}\n${mode.id}`}
-                  onSelect={() => setMode(mode, !mode.on)}
-                >
-                  <span className="w-12 shrink-0 text-accent">{mode.on ? '✓' : ''}</span>
-                  {mode.label}
-                </DropdownMenu.Item>
-              ))}
-            </>
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <Menu
+      hint={picked ? `More: ${picked.label} is on` : 'Attach files and modes'}
+      side="top"
+      items={[
+        { label: 'Attach files…', disabled: !canAttach, run: attach },
+        ...(modes.length ? [{ type: 'separator' } as const, { type: 'heading', label: 'For your next message' } as const] : []),
+        ...modes.map((mode) => ({
+          label: mode.label,
+          checked: !!mode.on,
+          disabled: modesDisabled,
+          data: { 'data-mode': `${mode.extension}\n${mode.id}` },
+          run: () => setMode(mode, !mode.on),
+        })),
+      ]}
+    >
+      <MoreButton label="More" size="normal" active={!!picked} className="hidden @max-[380px]:grid" data-composer-more />
+    </Menu>
   )
 }
 

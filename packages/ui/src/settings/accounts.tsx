@@ -3,11 +3,10 @@
 // Remove sits out of sight in the row's ⋯ (on hover or keyboard focus) and on right-click. One "Add account…" row at
 // the bottom signs in or takes an API key, with no name to type first: accounts are called by their email.
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { ContextMenu, DropdownMenu } from 'radix-ui'
-import { m } from 'motion/react'
 import { Check, Plus } from 'lucide-react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
-import { Button, confirm, ErrorText, Hint, MOTION, Select, useEscCancels } from '../controls.tsx'
+import { Button, confirm, ErrorText, Hint, Select, useEscCancels } from '../controls.tsx'
+import { ContextMenu, Menu, MoreMenu, type MenuEntry } from '../menu.tsx'
 import { GLIDE_ROW, HoverGlide } from '../hover-glide.tsx'
 import { ROW_GLIDE } from '../row-states.ts'
 import { accountDetail, accountName, listedAccounts } from '../accounts.ts'
@@ -29,9 +28,6 @@ const ROW_ACTION =
   'group-hover/account:pointer-events-auto group-hover/account:opacity-100 ' +
   'group-has-[:focus-visible]/account:pointer-events-auto group-has-[:focus-visible]/account:opacity-100 ' +
   'has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100'
-const MENU_PANEL = 'z-50 flex min-w-160 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none'
-const MENU_ITEM = 'flex h-26 items-center gap-8 rounded-sm px-12 text-sm whitespace-nowrap outline-none data-highlighted:bg-raised'
-const DANGER_ITEM = 'flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap text-red outline-none data-highlighted:bg-red/10'
 
 /** One engine's accounts; `engineName` is how the UI names the engine, its id when not given. */
 export function EngineAccountsSection({ accounts, engineName = accounts.engine, connected, send }: EngineAccountsProps & { engineName?: string }) {
@@ -104,6 +100,7 @@ type RowProps = {
 /** An account: a check if it's in use, its email over what it is, then Sign in again when it needs it, and ⋯. */
 function AccountRow({ account, inUse, detail, connected, use, remove, children }: RowProps) {
   const name = accountName(account)
+  const removeItems: MenuEntry[] = remove ? [{ label: 'Remove…', danger: true, data: { 'data-account-remove': '' }, run: remove }] : []
   const row = (
     <div className={ROW} {...GLIDE_ROW} data-account={account.id}>
       <button
@@ -133,24 +130,9 @@ function AccountRow({ account, inUse, detail, connected, use, remove, children }
       </button>
       {children && <span className="flex shrink-0 items-center">{children}</span>}
       {remove ? (
-        <DropdownMenu.Root modal={false}>
-          <div className={`shrink-0 ${ROW_ACTION}`} data-row-action>
-            <DropdownMenu.Trigger asChild disabled={!connected}>
-              <Button variant="ghost" size="icon" aria-label={`More for ${name}`}>
-                ⋯
-              </Button>
-            </DropdownMenu.Trigger>
-          </div>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content asChild align="end" sideOffset={4}>
-              <m.div className={MENU_PANEL} initial={MOTION.menu.initial} animate={MOTION.menu.animate} transition={MOTION.menu.transition}>
-                <DropdownMenu.Item className={DANGER_ITEM} onSelect={remove} data-account-remove>
-                  Remove…
-                </DropdownMenu.Item>
-              </m.div>
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
+        <div className={`shrink-0 ${ROW_ACTION}`} data-row-action>
+          <MoreMenu label={`More for ${name}`} disabled={!connected} items={removeItems} />
+        </div>
       ) : (
         // The terminal login can't be removed here; its place stays so every row's text lines up.
         <span className="size-26 shrink-0" aria-hidden />
@@ -159,20 +141,9 @@ function AccountRow({ account, inUse, detail, connected, use, remove, children }
   )
   if (!remove) return row
   return (
-    <ContextMenu.Root modal={false}>
-      <ContextMenu.Trigger asChild disabled={!connected}>
-        {row}
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Content asChild>
-          <m.div className={MENU_PANEL} initial={MOTION.menu.initial} animate={MOTION.menu.animate} transition={MOTION.menu.transition}>
-            <ContextMenu.Item className={DANGER_ITEM} onSelect={remove}>
-              Remove…
-            </ContextMenu.Item>
-          </m.div>
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+    <ContextMenu disabled={!connected} items={removeItems}>
+      {row}
+    </ContextMenu>
   )
 }
 
@@ -219,25 +190,17 @@ function AddAccount({ accounts, engineName, connected, send }: EngineAccountsPro
   if (!canKey) return plain(signIn)
   if (!canSignIn) return plain(() => setAdding('key'))
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger asChild disabled={!connected}>
-        <button type="button" className={`${ADD_ROW} text-left disabled:text-faint`} {...GLIDE_ROW} data-account-add>
-          {face}
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="start" sideOffset={4}>
-          <m.div className={MENU_PANEL} initial={MOTION.menu.initial} animate={MOTION.menu.animate} transition={MOTION.menu.transition}>
-            <DropdownMenu.Item className={MENU_ITEM} onSelect={signIn} data-add-sign-in>
-              Sign in with {SIGN_IN_WITH[id] ?? engineName}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item className={MENU_ITEM} onSelect={() => setAdding('key')} data-add-key>
-              Use an API key
-            </DropdownMenu.Item>
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <Menu
+      disabled={!connected}
+      items={[
+        { label: `Sign in with ${SIGN_IN_WITH[id] ?? engineName}`, data: { 'data-add-sign-in': '' }, run: signIn },
+        { label: 'Use an API key', data: { 'data-add-key': '' }, run: () => setAdding('key') },
+      ]}
+    >
+      <button type="button" className={`${ADD_ROW} text-left disabled:text-faint`} {...GLIDE_ROW} data-account-add>
+        {face}
+      </button>
+    </Menu>
   )
 }
 

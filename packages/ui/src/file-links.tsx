@@ -3,10 +3,9 @@
 // Finder; right-click offers the editor, a terminal at its folder, Finder and copying the path. The core does the
 // checking and the opening, so this works the same in the desktop app and a browser tab.
 import { createContext, memo, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react'
-import { m } from 'motion/react'
-import { ContextMenu } from 'radix-ui'
 import type { ClientMessage, CoreMessage, WorkFolder } from '@kothar/core/shared'
-import { Hint, MOTION } from './controls.tsx'
+import { Hint } from './controls.tsx'
+import { ContextMenu } from './menu.tsx'
 import { splitByRefs, type FileRef } from './file-refs.ts'
 import { isMac } from './shortcuts.ts'
 
@@ -95,8 +94,6 @@ export function useFound(scope: Pick<FileLinkScope, 'chatId' | 'send'> | undefin
   return found ?? undefined
 }
 
-const ITEM = 'flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-highlighted:bg-raised data-disabled:text-faint'
-
 type LinkProps = Omit<FileRef, 'start' | 'end'> & { children: ReactNode }
 
 /** A path as a link, once the core finds it for the chat; until then, and outside a chat, just its text. */
@@ -116,59 +113,38 @@ export function FileLink({ path, line, col, children }: LinkProps) {
   const at = line ? `${found}:${line}${col ? `:${col}` : ''}` : found
   const finder = isMac() ? 'Show in Finder' : 'Show in folder'
   return (
-    <ContextMenu.Root modal={false}>
-      <ContextMenu.Trigger asChild disabled={!connected}>
-        <Hint text={<span className="wrap-break-word">{`${viewer ?? scope.editor}: ${at}. ${isMac() ? '⌘' : 'Ctrl+'}click: ${finder}. Right-click for more.`}</span>}>
-          <span
-            role="link"
-            tabIndex={0}
-            data-file-link={found}
-            aria-disabled={!connected || undefined}
-            className="cursor-pointer rounded-sm underline decoration-faint decoration-dotted underline-offset-2 hover:decoration-current focus-visible:outline-2 aria-disabled:cursor-default"
-            onClick={(e) => {
-              e.stopPropagation()
-              e.preventDefault()
-              click(e)
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' || !connected) return
-              e.preventDefault()
-              click(e)
-            }}
-          >
-            {children}
-          </span>
-        </Hint>
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Content asChild>
-          <m.div
-            className="z-30 flex min-w-160 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            {viewer && (
-              <ContextMenu.Item className={ITEM} onSelect={() => open('viewer')}>
-                {viewer}
-              </ContextMenu.Item>
-            )}
-            <ContextMenu.Item className={ITEM} onSelect={() => open('editor')}>
-              {scope.editor}
-            </ContextMenu.Item>
-            <ContextMenu.Item className={ITEM} onSelect={() => open('terminal')}>
-              Open folder in Terminal
-            </ContextMenu.Item>
-            <ContextMenu.Item className={ITEM} onSelect={reveal}>
-              {finder}
-            </ContextMenu.Item>
-            <ContextMenu.Item className={ITEM} onSelect={() => void navigator.clipboard?.writeText(found)}>
-              Copy path
-            </ContextMenu.Item>
-          </m.div>
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+    <ContextMenu
+      disabled={!connected}
+      items={[
+        ...(viewer ? [{ label: viewer, run: () => open('viewer') }] : []),
+        { label: scope.editor, run: () => open('editor') },
+        { label: 'Open folder in Terminal', run: () => open('terminal') },
+        { label: finder, run: reveal },
+        { label: 'Copy path', run: () => void navigator.clipboard?.writeText(found) },
+      ]}
+    >
+      <Hint text={<span className="wrap-break-word">{`${viewer ?? scope.editor}: ${at}. ${isMac() ? '⌘' : 'Ctrl+'}click: ${finder}. Right-click for more.`}</span>}>
+        <span
+          role="link"
+          tabIndex={0}
+          data-file-link={found}
+          aria-disabled={!connected || undefined}
+          className="cursor-pointer rounded-sm underline decoration-faint decoration-dotted underline-offset-2 hover:decoration-current focus-visible:outline-2 aria-disabled:cursor-default"
+          onClick={(e) => {
+            e.stopPropagation()
+            e.preventDefault()
+            click(e)
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !connected) return
+            e.preventDefault()
+            click(e)
+          }}
+        >
+          {children}
+        </span>
+      </Hint>
+    </ContextMenu>
   )
 }
 

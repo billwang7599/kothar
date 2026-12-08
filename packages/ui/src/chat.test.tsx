@@ -1576,11 +1576,13 @@ describe('the mode picker', () => {
     expect(trigger()!.textContent).toContain('Mode')
     open()
     expect(items().map((i) => i.textContent)).toEqual([
-      '✓No mode',
+      'No mode',
       expect.stringContaining('Deep research'),
       expect.stringContaining('Plan first'),
       'Shout',
     ])
+    // The current choice is ticked, and says so to screen readers.
+    expect(items().map((i) => i.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false'])
     expect(item('deep-research\nresearch').textContent).toContain('Research your next message in depth')
   })
 
@@ -1605,7 +1607,7 @@ describe('the mode picker', () => {
   test('selecting one shows only that one as picked', () => {
     show([{ ...research, on: true }, plan])
     open()
-    const ticked = items().filter((i) => i.textContent!.startsWith('✓'))
+    const ticked = items().filter((i) => i.getAttribute('aria-checked') === 'true')
     expect(ticked.map((i) => i.dataset.mode)).toEqual(['deep-research\nresearch'])
   })
 
