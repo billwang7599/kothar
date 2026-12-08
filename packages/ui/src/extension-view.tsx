@@ -1,8 +1,6 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
-import { m } from 'motion/react'
-import { ContextMenu, DropdownMenu } from 'radix-ui'
-import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
+import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
@@ -22,6 +20,7 @@ import { ROW_PRESSABLE } from './row-states.ts'
 import { ActionsView } from './actions-list.tsx'
 import { WordClamp } from './word-clamp.tsx'
 import { useReorder } from './reorder.ts'
+import { ContextMenu, MoreMenu } from './menu.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -893,32 +892,12 @@ function Pencil({ label, rename }: { label: string; rename: () => void }) {
   )
 }
 
-/** A right-click on a renameable row: Rename, which opens its field as the pencil does. */
+/** A right-click on a renameable row (the shared ContextMenu): Rename, which opens its field as the pencil does. */
 function RowMenu({ rename, children }: { rename: () => void; children: ReactElement }) {
   return (
-    <ContextMenu.Root modal={false}>
-      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        {/* The field takes focus as it opens, so the closing menu mustn't hand focus back to the row. */}
-        <ContextMenu.Content asChild onCloseAutoFocus={(e) => e.preventDefault()}>
-          <m.div
-            aria-label="Row"
-            className="z-50 flex min-w-140 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-            data-row-menu
-          >
-            <ContextMenu.Item
-              onSelect={rename}
-              className="flex h-26 items-center rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-highlighted:bg-raised"
-            >
-              Rename
-            </ContextMenu.Item>
-          </m.div>
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+    <ContextMenu label="Row" items={[{ label: 'Rename', run: rename, focuses: true }]} data={{ 'data-row-menu': '' }}>
+      {children}
+    </ContextMenu>
   )
 }
 
@@ -1267,64 +1246,34 @@ function Segmented({ node, act }: { node: SegmentedNode; act: Act }) {
   )
 }
 
-// A ⋯ button and its menu: each entry acts as a button does, asking first or picking a path where it says to.
+// A ⋯ and its entries, in the shared searchable Actions list (menu.tsx MoreMenu): each entry acts as a button does,
+// asking first or picking a path where it says to.
 function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }>; act: Act }) {
-  const items = node.items.map((item) =>
-    'type' in item || !item.pick || pickerFor(item.pick.kind) ? item : { ...item, disabled: true, hint: NEEDS_DESKTOP },
-  )
-  // No divider at either end or twice in a row, once entries are gone.
-  const shown = items.filter(
-    (item, i) => !('type' in item) || (i > 0 && i < items.length - 1 && !('type' in items[i - 1]!)),
-  )
-  if (!shown.some((item) => !('type' in item))) return null
-  const run = async (item: Exclude<ExtensionMenuItem, { type: 'divider' }>) => {
+  const entries = node.items.filter((item): item is Exclude<ExtensionMenuItem, { type: 'divider' }> => !('type' in item))
+  if (!entries.length) return null
+  const run = async (item: (typeof entries)[number]) => {
     if (item.confirm && !(await confirm(item.confirm))) return
     if (!item.pick) return act(item.action)
-    const path = await pickerFor(item.pick.kind)!(item.pick.title)
+    const path = await pickerFor(item.pick.kind)?.(item.pick.title)
     if (path) act({ name: item.action.name, value: path })
   }
+  const ticks = entries.some((item) => item.checked !== undefined)
   return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text={node.label}>
-        <DropdownMenu.Trigger asChild>
-          <Button variant="ghost" size="icon" className="shrink-0" aria-label={node.label}>
-            ⋯
-          </Button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="end" sideOffset={4}>
-          <m.div
-            className="z-30 flex min-w-160 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            {shown.map((item, i) =>
-              'type' in item ? (
-                <DropdownMenu.Separator key={`divider:${i}`} className="my-4 border-t border-border" />
-              ) : (
-                <Hinted key={`${i}:${item.label}`} hint={fresh(item.hint, item.label)}>
-                  <DropdownMenu.Item
-                    disabled={item.disabled}
-                    onSelect={() => void run(item)}
-                    className={`flex h-26 items-center gap-6 rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint ${item.danger ? 'text-red data-highlighted:bg-red/10' : 'data-highlighted:bg-raised'}`}
-                  >
-                    {node.items.some((x) => !('type' in x) && x.checked !== undefined) && (
-                      <span aria-hidden="true" className="w-12 shrink-0">
-                        {item.checked ? '✓' : ''}
-                      </span>
-                    )}
-                    {item.checked && <span className="sr-only">(selected) </span>}
-                    {item.label}
-                  </DropdownMenu.Item>
-                </Hinted>
-              ),
-            )}
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <MoreMenu
+      label={node.label}
+      hint={node.label}
+      items={entries.map((item) => {
+        const picks = !item.pick || !!pickerFor(item.pick.kind)
+        return {
+          label: item.label,
+          run: () => void run(item),
+          ...(item.danger && { danger: true }),
+          ...(ticks && { checked: !!item.checked }),
+          ...(!picks ? { disabled: NEEDS_DESKTOP } : item.disabled ? { disabled: fresh(item.hint, item.label) ?? true } : {}),
+          ...(picks && !item.disabled && fresh(item.hint, item.label) && { hint: fresh(item.hint, item.label) }),
+        }
+      })}
+    />
   )
 }
 

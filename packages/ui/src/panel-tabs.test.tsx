@@ -130,9 +130,10 @@ function nameOf(el: HTMLElement) {
   return copy.textContent
 }
 
+// The ⋯ opens the shared searchable Actions list (menu.tsx MoreMenu): its rows are options.
 function openMore() {
-  act(() => void more()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
-  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  act(() => more()!.click())
+  return [...document.querySelectorAll<HTMLElement>('[role="option"]')]
 }
 
 test('the tabs sit in one row with no More menu when they fit', () => {

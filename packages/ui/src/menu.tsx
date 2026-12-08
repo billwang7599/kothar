@@ -4,14 +4,15 @@
 // - **Menu:** a dropdown from a trigger (a picker such as the mode or permission menu, or a button's choices).
 // - **ContextMenu:** the same rows on right-click.
 // - **MoreMenu:** a row's ⋯, which opens the shared searchable Actions list (actions-list.tsx) fed by the same entries,
-//   so a mouse user and a keyboard user see one list. A later change points the sidebar's and extensions' ⋯ here.
+//   so a mouse user and a keyboard user see one list. Every row's ⋯ is one: messages, accounts, the sidebar's spaces and
+//   groups, the panel's hidden tabs, extension menus and the Marketplace's.
 // - **MoreButton:** the ⋯ itself, drawn one way everywhere.
 //
 // One look: rows 26 tall with 8 at the sides, names that wrap between words (never mid-word, never cut), keys and the
 // tick in their own columns, a quieter second line where a row needs one. Danger rows are always red and sit last,
 // under a divider. One wash glides between rows as the pointer or the arrow keys move (HoverGlide), red under a danger
 // row. Menus open dozens of times a day, so they appear and go at once (INTERACTIONS.md [07]): no fade, rise or scale.
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { ContextMenu as ContextPrimitive, DropdownMenu, Popover } from 'radix-ui'
 import { ActionsList, arrange } from './actions-list.tsx'
 import { Hint } from './controls.tsx'
@@ -28,6 +29,10 @@ export type MenuItem = {
   danger?: boolean
   /** Greyed out; a string says why, in the row's hint. */
   disabled?: boolean | string
+  /** Its run puts focus somewhere itself (a name field opening in place), so the closing menu doesn't hand it back. */
+  focuses?: boolean
+  /** A short hint on an enabled row, for what its name can't say (an extension's entry hint). */
+  hint?: string
   /** A tick column shows once any row has this; true ticks the row (a picker's current choice). */
   checked?: boolean
   /** A small icon before the name, such as a mode's. */
@@ -82,7 +87,25 @@ function KeysOf({ keys, className = '' }: { keys: string; className?: string }) 
   return <Keys binding={normalize(keys)} className={`text-faint ${className}`} />
 }
 
-function Rows({ kit, entries }: { kit: Kit; entries: readonly MenuEntry[] }) {
+/**
+ * Whether the last pick moves focus itself (MenuItem.focuses): set as a row runs, read once as the menu closes, so the
+ * menu hands focus back to its trigger only when nothing else took it.
+ */
+function useKeptFocus() {
+  const kept = useRef(false)
+  return {
+    pick: (item: MenuItem) => {
+      kept.current = !!item.focuses
+      item.run()
+    },
+    onCloseAutoFocus: (e: Event) => {
+      if (kept.current) e.preventDefault()
+      kept.current = false
+    },
+  }
+}
+
+function Rows({ kit, entries, pick }: { kit: Kit; entries: readonly MenuEntry[]; pick: (item: MenuItem) => void }) {
   const shown = arrangeMenu(entries)
   const ticks = shown.some((e) => isItem(e) && e.checked !== undefined)
   const icons = shown.some((e) => isItem(e) && e.icon !== undefined)
@@ -96,7 +119,7 @@ function Rows({ kit, entries }: { kit: Kit; entries: readonly MenuEntry[] }) {
         </kit.Label>
       )
     }
-    const reason = typeof entry.disabled === 'string' ? entry.disabled : undefined
+    const reason = typeof entry.disabled === 'string' ? entry.disabled : entry.hint
     const tone = entry.danger ? 'text-red' : entry.tone === 'warning' ? 'text-amber' : ''
     // A row with a tick is a checkbox item, so screen readers hear "checked" (a picker's current choice).
     const checkable = entry.checked !== undefined
@@ -106,7 +129,7 @@ function Rows({ kit, entries }: { kit: Kit; entries: readonly MenuEntry[] }) {
         key={`${i}:${entry.label}`}
         {...(checkable && { checked: entry.checked })}
         disabled={!!entry.disabled}
-        onSelect={entry.run}
+        onSelect={() => pick(entry)}
         {...GLIDE_ROW}
         {...entry.data}
         data-danger={entry.danger || undefined}
@@ -166,6 +189,7 @@ type MenuProps = Placement & {
 export function Menu({ children, items, hint, disabled, open, onOpenChange, wide, align = 'start', side = 'bottom' }: MenuProps) {
   const [shown, setShown] = useState(false)
   const isOpen = open ?? shown
+  const focus = useKeptFocus()
   const change = (next: boolean) => {
     setShown(next)
     onOpenChange?.(next)
@@ -185,10 +209,11 @@ export function Menu({ children, items, hint, disabled, open, onOpenChange, wide
           sideOffset={4}
           collisionPadding={8}
           className={`${MENU_PANEL} ${DANGER_WASH} relative isolate max-h-[min(520px,var(--radix-dropdown-menu-content-available-height))] ${wide ? 'min-w-220' : ''}`}
+          onCloseAutoFocus={focus.onCloseAutoFocus}
           data-menu
         >
           <HoverGlide follow="[data-highlighted]" className={WASH} />
-          <Rows kit={DropdownMenu} entries={typeof items === 'function' ? items() : items} />
+          <Rows kit={DropdownMenu} entries={typeof items === 'function' ? items() : items} pick={focus.pick} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -197,10 +222,19 @@ export function Menu({ children, items, hint, disabled, open, onOpenChange, wide
 
 // ─── ContextMenu (right-click) ──────────────────────────────────────────────────────────────────────────────────
 
-type ContextProps = { children: ReactNode; items: readonly MenuEntry[] | (() => readonly MenuEntry[]); disabled?: boolean }
+type ContextProps = {
+  children: ReactNode
+  items: readonly MenuEntry[] | (() => readonly MenuEntry[])
+  disabled?: boolean
+  /** What screen readers call the menu: "Notes icon". */
+  label?: string
+  /** data-* attributes on the panel, for tests and styles. */
+  data?: Record<`data-${string}`, string | undefined>
+}
 
 /** The same rows on right-click (or the keyboard's menu key) over children, which it wraps (asChild). */
-export function ContextMenu({ children, items, disabled }: ContextProps) {
+export function ContextMenu({ children, items, disabled, label, data }: ContextProps) {
+  const focus = useKeptFocus()
   return (
     <ContextPrimitive.Root modal={false}>
       <ContextPrimitive.Trigger asChild disabled={disabled}>
@@ -209,11 +243,14 @@ export function ContextMenu({ children, items, disabled }: ContextProps) {
       <ContextPrimitive.Portal>
         <ContextPrimitive.Content
           collisionPadding={8}
+          aria-label={label}
           className={`${MENU_PANEL} ${DANGER_WASH} relative isolate max-h-[min(520px,var(--radix-context-menu-content-available-height))]`}
+          onCloseAutoFocus={focus.onCloseAutoFocus}
           data-menu
+          {...data}
         >
           <HoverGlide follow="[data-highlighted]" className={WASH} />
-          <Rows kit={ContextPrimitive} entries={typeof items === 'function' ? items() : items} />
+          <Rows kit={ContextPrimitive} entries={typeof items === 'function' ? items() : items} pick={focus.pick} />
         </ContextPrimitive.Content>
       </ContextPrimitive.Portal>
     </ContextPrimitive.Root>
@@ -276,6 +313,10 @@ type MoreMenuProps = Placement & {
   className?: string
   /** data-* attributes on the ⋯. */
   data?: Record<`data-${string}`, string | undefined>
+  /** For a ⋯ in a roving toolbar, which hands out its own tab stops. */
+  tabIndex?: number
+  /** Told as the list opens and closes (a group row keeps its hover popup shut while its ⋯ is open). */
+  onOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -283,12 +324,19 @@ type MoreMenuProps = Placement & {
  * opens in a popup. Typing filters at once, ↑↓ move the gliding highlight, ↵ runs, Esc closes and focus goes back to
  * the ⋯. Danger rows sit last under a divider, in red. Headings and dividers given are dropped: it's one flat list.
  */
-export function MoreMenu({ label, items, disabled, hint = 'More', className = '', data, align = 'end', side = 'bottom' }: MoreMenuProps) {
-  const [open, setOpen] = useState(false)
+export function MoreMenu(props: MoreMenuProps) {
+  const { label, items, disabled, hint = 'More', className = '', data, tabIndex, onOpenChange } = props
+  const { align = 'end', side = 'bottom' } = props
+  const [open, setShown] = useState(false)
+  const setOpen = (next: boolean) => {
+    setShown(next)
+    onOpenChange?.(next)
+  }
   const keys = useBindings()
+  const focus = useKeptFocus()
   const trigger = (
     <Popover.Trigger asChild disabled={disabled}>
-      <MoreButton label={label} className={className} disabled={disabled} {...data} />
+      <MoreButton label={label} className={className} disabled={disabled} tabIndex={tabIndex} {...data} />
     </Popover.Trigger>
   )
   return (
@@ -306,9 +354,10 @@ export function MoreMenu({ label, items, disabled, hint = 'More', className = ''
             e.preventDefault()
             ;(e.currentTarget as HTMLElement | null)?.querySelector<HTMLInputElement>('input')?.focus()
           }}
+          onCloseAutoFocus={focus.onCloseAutoFocus}
           data-menu
         >
-          <MoreList label={label} items={typeof items === 'function' ? items() : items} keys={keys} close={() => setOpen(false)} />
+          <MoreList label={label} items={typeof items === 'function' ? items() : items} keys={keys} close={() => setOpen(false)} pick={focus.pick} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -316,7 +365,8 @@ export function MoreMenu({ label, items, disabled, hint = 'More', className = ''
 }
 
 /** The entries as Actions list entries: each one's index is its action, so a pick runs the entry it came from. */
-function MoreList({ label, items, keys, close }: { label: string; items: readonly MenuEntry[]; keys: ReturnType<typeof useBindings>; close: () => void }) {
+type MoreListProps = { label: string; items: readonly MenuEntry[]; keys: ReturnType<typeof useBindings>; close: () => void; pick: (item: MenuItem) => void }
+function MoreList({ label, items, keys, close, pick }: MoreListProps) {
   const own = items.filter(isItem)
   const { entries, firstDanger } = arrange(
     own.map((item, i) => ({
@@ -324,7 +374,7 @@ function MoreList({ label, items, keys, close }: { label: string; items: readonl
       action: { name: String(i) },
       ...(item.danger && { danger: true }),
       ...(item.disabled && { disabled: true }),
-      ...(typeof item.disabled === 'string' && { hint: item.disabled }),
+      ...(typeof item.disabled === 'string' ? { hint: item.disabled } : item.hint && { hint: item.hint }),
       ...(item.keys && { keys: item.keys }),
       ...(item.checked !== undefined && { checked: item.checked }),
     })),
@@ -335,9 +385,14 @@ function MoreList({ label, items, keys, close }: { label: string; items: readonl
       entries={entries}
       firstDanger={firstDanger}
       keys={keys}
+      iconOf={own.some((item) => item.icon !== undefined) ? (entry) => own[Number(entry.action.name)]?.icon : undefined}
       run={(entry) => {
+        const item = own[Number(entry.action.name)]
+        if (!item) return close()
+        // Noted before the list closes, so its close knows whether to hand focus back.
+        pick({ ...item, run: () => {} })
         close()
-        own[Number(entry.action.name)]?.run()
+        item.run()
       }}
     />
   )

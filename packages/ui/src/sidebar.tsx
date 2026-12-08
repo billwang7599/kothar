@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
-import { Dialog, DropdownMenu, HoverCard } from 'radix-ui'
+import { Dialog, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { collapsedGroups, collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
 import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
@@ -12,6 +12,7 @@ import { showsUnread } from './unread.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
 import { useReorderRows, type ReorderItem } from './reorder.ts'
+import { ContextMenu, MoreMenu, type MenuItem } from './menu.tsx'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion.
@@ -67,72 +68,28 @@ const REFOCUS_MS = 1000
 const PEEK_OPEN_MS = 200
 const PEEK_CLOSE_MS = 150
 
-type MenuItem = { label: string; run?: () => void; danger?: boolean; disabledReason?: string; items?: MenuItem[] }
-
-const MENU_ITEM = 'flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint'
+// The peek popup's panel (a folded group's spaces), quiet like a menu's.
 const MENU_PANEL = 'z-20 flex min-w-140 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none'
 
-function MenuItems({ items }: { items: MenuItem[] }) {
-  return items.map((item) =>
-    item.items ? (
-      <DropdownMenu.Sub key={item.label}>
-        <DropdownMenu.SubTrigger
-          disabled={!!item.disabledReason}
-          className={`${MENU_ITEM} justify-between gap-12 after:text-faint after:content-['›'] data-highlighted:bg-raised data-[state=open]:bg-raised`}
-        >
-          {item.label}
-        </DropdownMenu.SubTrigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.SubContent sideOffset={2} alignOffset={-4} className={MENU_PANEL}>
-            <MenuItems items={item.items} />
-          </DropdownMenu.SubContent>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Sub>
-    ) : (
-      <Hint key={item.label} text={item.disabledReason} side="left">
-        <DropdownMenu.Item
-          disabled={!!item.disabledReason}
-          onSelect={item.run}
-          className={`${MENU_ITEM} ${item.danger ? 'text-red data-highlighted:bg-red/10' : 'data-highlighted:bg-raised'}`}
-        >
-          {item.label}
-        </DropdownMenu.Item>
-      </Hint>
-    ),
+/**
+ * A row's ⋯ (the shared searchable Actions list, menu.tsx), its place kept at rest and shown on hover or focus. A
+ * right-click on the row (RowContext) lists the same entries in the same order.
+ */
+function RowMenu({ label, items, onOpenChange }: { label: string; items: MenuItem[]; onOpenChange?: (open: boolean) => void }) {
+  return (
+    <div className={`mr-2 shrink-0 ${ROW_ACTION}`} data-row-action>
+      <MoreMenu label={`More for ${label}`} items={items} onOpenChange={onOpenChange} />
+    </div>
   )
 }
 
-function RowMenu({
-  label,
-  items,
-  onOpenChange,
-}: {
-  label: string
-  items: MenuItem[]
-  onOpenChange?: (open: boolean) => void
-}) {
+/** The row's right-click: the ⋯'s entries, in its order. */
+function RowContext({ label, items, children }: { label: string; items?: MenuItem[]; children: ReactNode }) {
+  if (!items) return children
   return (
-    <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
-      <div className={`mr-2 shrink-0 ${ROW_ACTION}`} data-row-action>
-        <DropdownMenu.Trigger asChild>
-          <Button variant="ghost" size="icon" aria-label={`More for ${label}`}>
-            ⋯
-          </Button>
-        </DropdownMenu.Trigger>
-      </div>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="end" sideOffset={4}>
-          <m.div
-            className={MENU_PANEL}
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            <MenuItems items={items} />
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <ContextMenu label={label} items={items}>
+      {children}
+    </ContextMenu>
   )
 }
 
@@ -180,6 +137,7 @@ function ChatRow(props: RowProps) {
   const landed = !!reorder && reorder.mover.landed === reorder.space
   const moved = reorder?.mover.row(reorder.space)
   return (
+    <RowContext label={chat.name} items={menu}>
     <m.div
       className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight}`}
       {...GLIDE_ROW}
@@ -231,6 +189,7 @@ function ChatRow(props: RowProps) {
       </span>
       {menu ? <RowMenu label={chat.name} items={menu} /> : narrowable && <span aria-hidden className={MENU_SLOT_WIDE} />}
     </m.div>
+    </RowContext>
   )
 }
 
@@ -371,7 +330,7 @@ export function ChatNav({
 
   const chatMenu = (chat: ChatView): MenuItem[] => {
     const family = familyOf(chats, chat.id)
-    const disabledReason = offline ?? (family.some((c) => c.status !== 'idle') ? CHAT_BUSY : undefined)
+    const busy = offline ?? (family.some((c) => c.status !== 'idle') ? CHAT_BUSY : undefined)
     const remove = async () => {
       const workers = family.length - 1
       const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'subagent' : 'subagents'},` : 'Its messages and memory'
@@ -394,50 +353,47 @@ export function ChatNav({
     const place = spacesIn(placeOf(chat))
     const index = place.findIndex((c) => c.id === chat.id)
     const group = groupOf(chat, groups)
-    // Pinned spaces sit in Pinned whatever their group, so they're grouped once unpinned.
+    // Pinned spaces sit in Pinned whatever their group, so they're grouped once unpinned. One flat list, so each group
+    // it can go to is its own entry ("Move to Work"), found by typing the group's name.
     const grouping: MenuItem[] =
       chat.archived || chat.pinned
         ? []
         : [
+            ...groups
+              .filter((g) => g.id !== group?.id)
+              .map((g) => ({
+                label: `Move to ${g.name}`,
+                disabled: offline,
+                run: () => move(chat, false, Number.MAX_SAFE_INTEGER, g.id),
+                data: { 'data-group-target': g.id },
+              })),
             {
-              label: 'Move to group',
-              disabledReason: offline,
-              items: [
-                ...groups
-                  .filter((g) => g.id !== group?.id)
-                  .map((g) => ({ label: g.name, run: () => move(chat, false, Number.MAX_SAFE_INTEGER, g.id) })),
-                { label: 'New group…', run: () => setNaming({ kind: 'new', chatId: chat.id }) },
-              ],
+              label: 'Move to new group…',
+              disabled: offline,
+              run: () => setNaming({ kind: 'new', chatId: chat.id }),
+              focuses: true,
             },
-            ...(group
-              ? [{ label: 'Remove from group', disabledReason: offline, run: () => move(chat, false, 0, null) }]
-              : []),
+            ...(group ? [{ label: `Remove from ${group.name}`, disabled: offline, run: () => move(chat, false, 0, null) }] : []),
           ]
     const placing: MenuItem[] = chat.archived
       ? []
       : [
           chat.pinned
-            ? { label: 'Unpin', disabledReason: offline, run: () => move(chat, false) }
-            : { label: 'Pin', disabledReason: offline, run: () => move(chat, true, spacesIn('pinned').length) },
+            ? { label: 'Unpin', disabled: offline, run: () => move(chat, false) }
+            : { label: 'Pin', disabled: offline, run: () => move(chat, true, spacesIn('pinned').length) },
           ...grouping,
-          ...(index > 0 ? [{ label: 'Move up', disabledReason: offline, run: () => mover.step(chat.id, -1) }] : []),
-          ...(index < place.length - 1
-            ? [{ label: 'Move down', disabledReason: offline, run: () => mover.step(chat.id, 1) }]
-            : []),
+          ...(index > 0 ? [{ label: 'Move up', disabled: offline, run: () => mover.step(chat.id, -1) }] : []),
+          ...(index < place.length - 1 ? [{ label: 'Move down', disabled: offline, run: () => mover.step(chat.id, 1) }] : []),
         ]
     return [
       {
         label: 'Rename…',
-        disabledReason: offline,
+        disabled: offline,
         run: () => askName({ kind: 'rename', chatId: chat.id, name: chat.name }),
       },
       ...placing,
-      {
-        label: chat.archived ? 'Unarchive' : 'Archive',
-        disabledReason,
-        run: archive,
-      },
-      { label: 'Delete…', danger: true, disabledReason, run: remove },
+      { label: chat.archived ? 'Unarchive' : 'Archive', disabled: busy, run: archive },
+      { label: 'Delete…', danger: true, disabled: busy, run: () => void remove() },
     ]
   }
   const pinnedRows = rowsIn('pinned')
@@ -499,12 +455,15 @@ export function ChatNav({
     // A space dragged over a folded group goes in at its top: the group lights up, since its rows can't open a gap.
     const into = isCollapsed && !!mover.dragging && mover.over?.group === group.id
     const menu: MenuItem[] = [
-      { label: 'Rename…', disabledReason: offline, run: () => setNaming({ kind: 'rename', groupId: group.id }) },
-      ...(index > 0 ? [{ label: 'Move up', disabledReason: offline, run: () => mover.step(group.id, -1) }] : []),
-      ...(index < groups.length - 1
-        ? [{ label: 'Move down', disabledReason: offline, run: () => mover.step(group.id, 1) }]
-        : []),
-      { label: 'Delete group', danger: true, disabledReason: offline, run: () => deleteGroup(group, index) },
+      {
+        label: 'Rename',
+        disabled: offline,
+        run: () => setNaming({ kind: 'rename', groupId: group.id }),
+        focuses: true,
+      },
+      ...(index > 0 ? [{ label: 'Move up', disabled: offline, run: () => mover.step(group.id, -1) }] : []),
+      ...(index < groups.length - 1 ? [{ label: 'Move down', disabled: offline, run: () => mover.step(group.id, 1) }] : []),
+      { label: 'Delete group', danger: true, disabled: offline, run: () => deleteGroup(group, index) },
     ]
     const renaming = naming?.kind === 'rename' && naming.groupId === group.id
     // What the folded group's popup lists: its spaces, each showing the busiest status among it and its workers.
@@ -733,6 +692,7 @@ function GroupRow(props: GroupRowProps) {
       openDelay={PEEK_OPEN_MS}
       closeDelay={PEEK_CLOSE_MS}
     >
+      <RowContext label={group.name} items={menu}>
       <HoverCard.Trigger asChild>
         <m.div
           className={`group/row relative flex min-w-0 shrink-0 items-center rounded text-muted transition-colors hover:text-text ${ROW_GLIDE} ${into ? 'bg-accent/15 text-text ring-1 ring-accent' : ''}`}
@@ -787,6 +747,7 @@ function GroupRow(props: GroupRowProps) {
           />
         </m.div>
       </HoverCard.Trigger>
+      </RowContext>
       {peek && (
         <HoverCard.Portal>
           <HoverCard.Content asChild side="right" align="start" sideOffset={gap} collisionPadding={8} alignOffset={-4}>

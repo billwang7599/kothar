@@ -115,12 +115,9 @@ const typeInto = (input: HTMLInputElement, text: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
-const openMore = () =>
-  act(() => {
-    const trigger = document.querySelector('button[aria-label="More Marketplace actions"]')!
-    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-  })
-const menuItem = (label: string) => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === label) as HTMLElement
+// The ⋯ opens the shared Actions list (menu.tsx MoreMenu); its rows are options.
+const openMore = () => act(() => document.querySelector<HTMLButtonElement>('button[aria-label="More Marketplace actions"]')!.click())
+const menuItem = (label: string) => [...document.querySelectorAll('[role="option"]')].find((i) => i.textContent === label) as HTMLElement
 
 test('after Install, the detail offers Turn on…, whose confirm names the source, the warning and every use', async () => {
   const sent = market({ installed: [installed], extensions: [counter()], communityExtensions: false })

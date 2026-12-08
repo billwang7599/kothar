@@ -38,9 +38,10 @@ const show = (view: ExtensionView) =>
   )
 
 const trigger = () => host.querySelector<HTMLButtonElement>('button[aria-label="More for Plan"]')
+// The ⋯ opens the shared searchable Actions list (menu.tsx MoreMenu): one flat list, its rows options.
 const open = () => {
-  act(() => void trigger()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
-  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  act(() => trigger()!.click())
+  return [...document.querySelectorAll<HTMLElement>('[role="option"]')]
 }
 
 const menu: ExtensionView = {
@@ -60,7 +61,8 @@ const menu: ExtensionView = {
 
 test('a menu is one ⋯ button that opens its entries; picking one sends its action', () => {
   show(menu)
-  expect(trigger()!.textContent).toBe('⋯')
+  expect(trigger()!.hasAttribute('data-more-button')).toBe(true)
+  expect(trigger()!.querySelector('svg')).not.toBeNull()
   const items = open()
   expect(items.map((i) => i.textContent)).toEqual([
     '✓(selected) Sort by edited',
@@ -70,7 +72,9 @@ test('a menu is one ⋯ button that opens its entries; picking one sends its act
     'Locked',
     'Delete',
   ])
-  expect(document.querySelectorAll('[role="separator"]').length).toBe(2)
+  // One flat list, searchable: the extension's dividers go, and danger entries sit last under the list's one divider.
+  expect(document.querySelector('[data-actions-search]')).not.toBeNull()
+  expect(items[5]!.className).toContain('before:border-t')
   expect(items[2]!.getAttribute('aria-disabled')).toBe('true')
   expect(items[4]!.getAttribute('aria-disabled')).toBe('true')
   expect(items[5]!.className).toContain('text-red')
