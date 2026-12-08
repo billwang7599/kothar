@@ -310,6 +310,25 @@ test('dragging moves spaces into and out of groups, and reorders groups', () => 
   expect(sent.at(-1)).toEqual({ type: 'group.move', groupId: 'g2', index: 0 })
 })
 
+test('a space dropped into another group settles there whole, leaving no lifted copy behind', () => {
+  stackRows()
+  vi.useFakeTimers()
+  render([A, B, C, D])
+  dragOnto(rowOf('a'), rowOf('d'), 'before')()
+  expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'a', pinned: false, index: 0, group: 'g2' })
+  // The core's new order: Alpha is first in Play now.
+  render([{ ...A, group: 'g2', order: 0 }, B, C, { ...D, order: 1 }])
+  // Its old row in Work doesn't fold away still lifted: it's gone from view at once (the room it left was already
+  // closed by the rows that slid), and nothing of it is drawn.
+  const copies = [...container.querySelectorAll<HTMLElement>('[data-reorder-row="a"]')]
+  const drawn = copies.filter((el) => el.style.display !== 'none')
+  expect(drawn).toHaveLength(1)
+  expect(groupEl('Play')!.contains(drawn[0]!)).toBe(true)
+  expect(copies.filter((el) => groupEl('Work')!.contains(el)).every((el) => el.style.display === 'none')).toBe(true)
+  // The row in Play is there at full height from the start (its room was already made), not opening from nothing.
+  expect(drawn[0]!.style.height).not.toBe('0px')
+})
+
 test('the keyboard moves a space within its group', () => {
   render([A, B, C])
   key(rowOf('a'), 'ArrowDown', { altKey: true })

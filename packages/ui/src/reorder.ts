@@ -13,6 +13,9 @@
 // - Groups: each item moves among the items of its own group (a sidebar's tabs, its launchers; Pinned, a group of
 //   spaces). `lanes` lets an item land in other groups too; then the headers between them (`data-reorder-fixed`) slide
 //   with the rows, and where it lands is read from what's just above it.
+// - Into another group: the list draws the item anew there and drops the old row. Its old row leaves at once, unseen,
+//   since the rows that slid already closed the room it left (`dragging` stays on that leaving copy, so a list hides
+//   it); the new one appears whole (`landed`) and settles in from where it was let go, so nothing's drawn twice.
 // - Reduced motion: no lift, no slide, no settle; the dragged row still follows the pointer.
 //
 // No effect hooks: everything happens in the event handlers, and the one hand-over from a held drop to its settle is
@@ -219,6 +222,9 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   const [drag, setDragState] = useState<Drag | null>(null)
   const [held, setHeld] = useState<Held | null>(null)
   const [settle, setSettle] = useState<Settle | null>(null)
+  // The item whose held drop just came back in its new order: a list that draws it anew there (a space dropped into
+  // another group) shows it at once, at full size, rather than opening it from nothing.
+  const [landed, setLanded] = useState<string | null>(null)
   const [said, setSaid] = useState('')
   // The drag as last set, for the Escape listener (a window listener sees no render's state), and a count that tells
   // one drop's settle from the next.
@@ -241,6 +247,7 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   if (held && (held.back || held.key !== key)) {
     const { drag: d } = held
     setHeld(null)
+    if (landed !== d.id) setLanded(d.id)
     settleFrom(d.id, held.back && held.key === key ? d.dy : d.dy - shift(d.room, d.from, d.to), held.token)
   }
   const announce = (text: string) => setSaid((was) => (was === text ? `${text} ` : text))
@@ -339,6 +346,7 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
     const startY = press.current!.startY
     const dy = e.clientY - startY
     setSettle(null)
+    setLanded(null)
     setDrag({ id, pointer: e.pointerId, startY, startScroll: scroller?.scrollTop ?? 0, scroller, dy, from, to: landing(tops, heights, from, dy), stops, tops, heights, room: rooms(tops, heights) })
   }
 
@@ -430,7 +438,14 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
     style: style(id),
     'data-dragging': shown?.id === id ? '' : undefined,
     'data-settling': settle?.id === id ? '' : undefined,
-    onAnimationEnd: settle?.id === id ? () => setSettle((s) => (s?.id === id ? null : s)) : undefined,
+    onAnimationEnd:
+      settle?.id === id
+        ? () => {
+            setSettle((s) => (s?.id === id ? null : s))
+            // Settled: should its row be drawn anew later (its group folded and opened), it opens like the others.
+            setLanded((l) => (l === id ? null : l))
+          }
+        : undefined,
   })
 
   /** A header between groups (`data-reorder-fixed`): it slides with the rows while an item crosses it. */
@@ -444,7 +459,7 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   /** Where the dragged item would land right now, for a list that marks the group it's going into. */
   const over = drag ? target(drag.stops, drag.from, drag.to) : null
 
-  return { dragging: shown?.id, settling: settle?.id, over, said, row, style, fixed, handlers, onKeyDown, canStep, step }
+  return { dragging: shown?.id, settling: settle?.id, landed, over, said, row, style, fixed, handlers, onKeyDown, canStep, step }
 }
 
 /**

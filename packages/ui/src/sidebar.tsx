@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog, DropdownMenu, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { collapsedGroups, collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
@@ -139,6 +139,8 @@ function RowMenu({
 // The shared reorder (reorder.ts), as a space's rows take it: the space they move with (a subagent's row moves with its
 // space), and whether this row is the one that's pressed to drag it.
 type Mover = ReturnType<typeof useReorderRows>
+// How a dropped space's old row leaves when it lands in another group: straight away, as it's already out of view.
+const GONE = { opacity: 0, transition: { duration: 0 } }
 type Reorder = { mover: Mover; space: string; drags: boolean }
 
 type RowProps = {
@@ -170,15 +172,23 @@ function ChatRow(props: RowProps) {
   const words = statusWords(status, unread)
   const described = `${title} · ${chat.engine}${chat.worker ? ' (worker)' : ''}${words ? ` · ${words}` : ''}`
   // Dragged, the space (with its subagents' rows) lifts and follows the pointer while the rows it passes slide out of
-  // its way, the same as every list (reorder.ts, INTERACTIONS.md [19]).
+  // its way, the same as every list (reorder.ts, INTERACTIONS.md [19]). Dropped into another group (or Pinned), it's
+  // drawn anew there: the old row, leaving with the lift it had when let go, goes at once and unseen, since the rows that
+  // slid already closed its room; the new one appears whole, where room was made for it, and settles in.
+  const present = useIsPresent()
+  const left = !present && !!reorder && reorder.mover.dragging === reorder.space
+  const landed = !!reorder && reorder.mover.landed === reorder.space
+  const moved = reorder?.mover.row(reorder.space)
   return (
     <m.div
       className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight}`}
       {...GLIDE_ROW}
       {...MOTION.collapse}
-      initial={animate && MOTION.collapse.initial}
+      initial={animate && !landed && MOTION.collapse.initial}
+      exit={left ? GONE : MOTION.collapse.exit}
       data-reorder-row={reorder?.space}
-      {...reorder?.mover.row(reorder.space)}
+      {...moved}
+      style={left ? { display: 'none' } : moved?.style}
     >
       <Hint text={chat.name} whenCut align="start">
         <button
