@@ -194,14 +194,10 @@ describe('the sidebar', () => {
   const W = chat({ id: 'w', name: 'Helper', parentId: 'c', worker: true })
   const nav = (chats: ChatView[]) =>
     render(<ChatNav chats={chats} selectedId="" connected send={send} select={() => {}} askName={() => {}} groups={[WORK, PLAY]} />)
-  const menuOf = (label: string) =>
-    act(() =>
-      void container
-        .querySelector(`[aria-label="More for ${label}"]`)!
-        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
-    )
+  // A row's ⋯ opens the shared Actions list (menu.tsx MoreMenu); its rows are options.
+  const menuOf = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`[aria-label="More for ${label}"]`)!.click())
   const pick = (label: string) =>
-    act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === label)!.click())
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].findLast((i) => i.textContent === label)!.click())
 
   test('Delete asks with a danger confirm that names what goes and what stays', async () => {
     nav([C, W])

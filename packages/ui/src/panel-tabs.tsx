@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { createPortal, flushSync } from 'react-dom'
 import type { ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
-import { ContextMenu, DropdownMenu } from 'radix-ui'
-import { Button, CountBadge, Hint, MOTION, SECTION_LABEL } from './controls.tsx'
+import { CountBadge, Hint, SECTION_LABEL } from './controls.tsx'
 import { ALWAYS_SHOWN } from './icon-visibility.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
@@ -12,6 +11,7 @@ import type { Kind, Side } from './panel-sides.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { isMac, type Binding } from './shortcuts.ts'
 import { endWords, movedWords } from './reorder.ts'
+import { ContextMenu, MoreMenu, type MenuItem } from './menu.tsx'
 
 /**
  * A sidebar's icon row (the left one's and the right one's): its tabs, which show a panel in the sidebar, then a
@@ -299,7 +299,7 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
         }
         side="bottom"
       >
-        {hideable ? <ContextMenu.Trigger asChild>{button}</ContextMenu.Trigger> : button}
+        {button}
       </Hint>
     )
     return (
@@ -384,50 +384,27 @@ export type RowMenuActions = {
 export const hasRowMenu = ({ hide, earlier, later, reset }: RowMenuActions) =>
   !!hide || earlier !== undefined || later !== undefined || !!reset
 
-const MENU_ITEM =
-  'flex h-26 items-center rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-disabled:text-faint data-highlighted:bg-raised'
-
-export function RowMenu({ label, children, hide, earlier, later, reset, across }: RowMenuActions & { label: string; children: ReactNode }) {
+/** The right-click's entries, in this order everywhere: Move up / Move down (or left / right), Reset order, Hide icon. */
+export function rowMenuItems({ hide, earlier, later, reset, across }: RowMenuActions): MenuItem[] {
   const moves = earlier !== undefined || later !== undefined
+  return [
+    ...(moves
+      ? [
+          { label: across ? 'Move left' : 'Move up', disabled: !earlier, run: () => earlier?.() },
+          { label: across ? 'Move right' : 'Move down', disabled: !later, run: () => later?.() },
+        ]
+      : []),
+    ...(reset ? [{ label: 'Reset order', run: reset }] : []),
+    ...(hide ? [{ type: 'separator' } as const, { label: 'Hide icon', run: hide }] : []),
+  ] as MenuItem[]
+}
+
+/** A sidebar icon's or row's right-click (the shared ContextMenu, menu.tsx), wrapping the icon or row itself. */
+export function RowMenu({ label, children, ...actions }: RowMenuActions & { label: string; children: ReactNode }) {
   return (
-    <ContextMenu.Root modal={false}>
+    <ContextMenu label={`${label} icon`} items={rowMenuItems(actions)}>
       {children}
-      <ContextMenu.Portal>
-        <ContextMenu.Content asChild>
-          <m.div
-            aria-label={`${label} icon`}
-            className="z-50 flex min-w-140 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            {moves && (
-              <>
-                <ContextMenu.Item disabled={!earlier} onSelect={() => earlier?.()} className={MENU_ITEM}>
-                  {across ? 'Move left' : 'Move up'}
-                </ContextMenu.Item>
-                <ContextMenu.Item disabled={!later} onSelect={() => later?.()} className={MENU_ITEM}>
-                  {across ? 'Move right' : 'Move down'}
-                </ContextMenu.Item>
-              </>
-            )}
-            {reset && (
-              <ContextMenu.Item onSelect={reset} className={MENU_ITEM}>
-                Reset order
-              </ContextMenu.Item>
-            )}
-            {hide && (
-              <>
-                {(moves || reset) && <ContextMenu.Separator className="my-4 h-px bg-border" />}
-                <ContextMenu.Item onSelect={hide} className={MENU_ITEM}>
-                  Hide icon
-                </ContextMenu.Item>
-              </>
-            )}
-          </m.div>
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+    </ContextMenu>
   )
 }
 
@@ -507,44 +484,15 @@ export function withoutTabHeading(view: ExtensionView | undefined, title: string
   return inner === first ? view : { ...view, children: [inner!, ...rest] }
 }
 
+// The tabs that don't fit, behind one ⋯: the shared searchable Actions list, like every row's ⋯ (menu.tsx).
 function MoreTabs({ tabs, choose, focusable }: { tabs: TabEntry[]; choose: (id: string) => void; focusable: boolean }) {
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="shrink-0"
-          tabIndex={focusable ? 0 : -1}
-          data-roving={MORE}
-          aria-label={`More tabs: ${tabs.map((t) => t.label).join(', ')}`}
-        >
-          ⋯
-        </Button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="end" sideOffset={4}>
-          <m.div
-            className="z-20 flex min-w-140 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            {tabs.map((t) => (
-              <DropdownMenu.Item
-                key={t.id}
-                onSelect={() => (t.open ? t.open() : choose(t.id))}
-                className="flex h-26 items-center gap-8 rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-highlighted:bg-raised"
-              >
-                <span aria-hidden="true" className="text-muted">
-                  <PanelIcon icon={t.icon} title={t.label} />
-                </span>
-                {t.label}
-              </DropdownMenu.Item>
-            ))}
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <MoreMenu
+      label={`More tabs: ${tabs.map((t) => t.label).join(', ')}`}
+      hint="More tabs"
+      tabIndex={focusable ? 0 : -1}
+      data={{ 'data-roving': MORE }}
+      items={tabs.map((t) => ({ label: t.label, icon: <PanelIcon icon={t.icon} title={t.label} />, run: () => (t.open ? t.open() : choose(t.id)) }))}
+    />
   )
 }

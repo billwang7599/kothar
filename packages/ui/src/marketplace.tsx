@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { m } from 'motion/react'
-import { DropdownMenu } from 'radix-ui'
 import type { ExtensionMarketKind, ExtensionTone, ExtensionUse } from '@kothar/extension-api'
 import {
   changesUrl,
@@ -17,12 +15,13 @@ import {
   type ThemeFile,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, Meter, MOTION, Select, type ConfirmRequest } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, Meter, Select, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { Markdown } from './markdown.tsx'
 import { RestartButton } from './restart.tsx'
+import { MoreMenu } from './menu.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 
@@ -366,40 +365,16 @@ export type FolderMode = 'pick' | 'type'
 // The ⋯ in the Marketplace's header. In the desktop app the system picker comes first and typing is the fallback, as in
 // a space's folders panel; a browser tab can only type.
 function MoreActions({ connected, pickFolder, open }: { connected: boolean; pickFolder?: Props['pickFolder']; open: (mode: FolderMode) => void }) {
+  const offline = connected ? undefined : 'Disconnected from the core'
   return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text="More Marketplace actions">
-        <DropdownMenu.Trigger asChild>
-          <Button variant="ghost" size="icon" aria-label="More Marketplace actions" className="grid place-items-center">
-            ⋯
-          </Button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="end" sideOffset={4}>
-          <m.div
-            className="z-30 flex min-w-160 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            {[
-              { label: 'Install from folder…', mode: pickFolder ? 'pick' : 'type' } as const,
-              ...(pickFolder ? [{ label: 'Install from a folder path…', mode: 'type' } as const] : []),
-            ].map((item) => (
-              <DropdownMenu.Item
-                key={item.label}
-                disabled={!connected}
-                onSelect={() => open(item.mode)}
-                className="flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint data-highlighted:bg-raised"
-              >
-                {item.label}
-              </DropdownMenu.Item>
-            ))}
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <MoreMenu
+      label="More Marketplace actions"
+      hint="More Marketplace actions"
+      items={[
+        { label: 'Install from folder…', disabled: offline, run: () => open(pickFolder ? 'pick' : 'type') },
+        ...(pickFolder ? [{ label: 'Install from a folder path…', disabled: offline, run: () => open('type') }] : []),
+      ]}
+    />
   )
 }
 

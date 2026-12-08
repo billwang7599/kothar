@@ -157,7 +157,11 @@ the way in stays visible and shows its keys.
 - **Rows:** a row's secondary actions open the same list from a ⋯ icon (`MoreMenu` in `menu.tsx`, which feeds a
   row's entries to `actions-list.tsx`), shown on the selected row and on hover or
   focus, or from ⌘K while the row is selected. ⋯ and Actions are one component, so a mouse user and a keyboard
-  user see the same list.
+  user see the same list. Every ⋯ is a `MoreMenu`: messages, accounts, the sidebar's spaces and groups, the panel's
+  hidden tabs (with their icons), an extension's `menu` view and the Marketplace's. The list is flat, so a choice that
+  would be a submenu becomes one entry per target, named so typing finds it ("Move to Work", "Move to new group…",
+  "Remove from Work"). A right-click on the same row is a `ContextMenu` with the same entries in the same order. An
+  entry whose run opens a field in place (Rename) sets `focuses`, so the closing list leaves focus in the field.
 - **Never four text buttons in a row.** Research's Beside chat, Copy, Download and Evidence become Beside chat
   (primary) and Actions.
 - **One look per kind:** every button is `Button` (sentence case). Icon buttons are `Button size="icon"` with a `Hint`

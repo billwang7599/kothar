@@ -78,9 +78,12 @@ const rowOf = (name: string) =>
 const closed = () => act(() => new Promise((done) => setTimeout(done, 50)))
 const key = (el: Element, k: string, altKey = true) =>
   act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, altKey, bubbles: true, cancelable: true })))
+// A row's ⋯ opens the shared Actions list (menu.tsx MoreMenu); Esc closes any list still open first.
 const menuItems = (name: string) => {
-  key(container.querySelector(`[aria-label="More for ${name}"]`)!, 'Enter', false)
-  return [...document.querySelectorAll('[role="menuitem"]')] as HTMLElement[]
+  const search = document.querySelector('[data-actions-search]')
+  if (search) key(search, 'Escape', false)
+  act(() => (container.querySelector(`[aria-label="More for ${name}"]`) as HTMLButtonElement).click())
+  return [...document.querySelectorAll('[role="option"]')] as HTMLElement[]
 }
 
 test('spaces follow their saved order, pinned ones in their own group on top, workers under their space', () => {
@@ -168,7 +171,7 @@ test('Alt+Arrow keys move a focused space within its group', () => {
 test('the row menu pins, unpins and moves a space, offering only the moves it can make', () => {
   render([{ ...A, pinned: true }, B, C])
   const beta = menuItems('Beta')
-  expect(beta.map((i) => i.textContent)).toEqual(['Rename…', 'Pin', 'Move to group', 'Move down', 'Archive', 'Delete…'])
+  expect(beta.map((i) => i.textContent)).toEqual(['Rename…', 'Pin', 'Move to new group…', 'Move down', 'Archive', 'Delete…'])
   act(() => beta.find((i) => i.textContent === 'Pin')!.click())
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'b', pinned: true, index: 1 })
 
@@ -236,10 +239,10 @@ test('Unpin takes a space out of Pinned and back into the spaces list, and pinni
   const click = async (name: string, label: string) => {
     render(state.chats)
     sent = []
-    key(container.querySelector(`[aria-label="More for ${name}"]`)!, 'Enter', false)
-    // Earlier tests' menus can linger in the page; this one is the newest.
-    const menu = [...document.querySelectorAll('[role="menu"]')].at(-1)!
-    const item = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === label)!
+    // Earlier tests' lists can linger in the page; this one is the newest.
+    act(() => (container.querySelector(`[aria-label="More for ${name}"]`) as HTMLButtonElement).click())
+    const menu = [...document.querySelectorAll('[role="listbox"]')].at(-1)!
+    const item = [...menu.querySelectorAll<HTMLElement>('[role="option"]')].find((i) => i.textContent === label)!
     act(() => item.click())
     const move = sent.at(-1) as Extract<ClientMessage, { type: 'chat.move' }>
     for (const info of coreMove(state.chats.map(infoOf), move)) state = reduce(state, { type: 'chat.updated', chat: info })

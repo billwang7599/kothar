@@ -89,13 +89,16 @@ const pinned = () => container.querySelector('[role="group"][aria-labelledby="pi
 const rowOf = (id: string) => container.querySelector(`button[data-chat-id="${id}"]`) as HTMLButtonElement
 const key = (el: Element, k: string, init: KeyboardEventInit = {}) =>
   act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init })))
-const items = () => [...document.querySelectorAll('[role="menuitem"]')] as HTMLElement[]
+// A row's ⋯ opens the shared searchable Actions list (menu.tsx MoreMenu): one flat list, its rows options. Esc closes
+// any list still open first, as a click elsewhere would.
+const items = () => [...document.querySelectorAll('[role="option"]')] as HTMLElement[]
 const menuOf = (label: string) => {
-  key(container.querySelector(`[aria-label="More for ${label}"]`)!, 'Enter')
+  const search = document.querySelector('[data-actions-search]')
+  if (search) key(search, 'Escape')
+  act(() => (container.querySelector(`[aria-label="More for ${label}"]`) as HTMLButtonElement).click())
   return items()
 }
 const pick = (label: string) => act(() => items().find((i) => i.textContent === label)!.click())
-const openSub = (label: string) => key(items().find((i) => i.textContent === label)!, 'ArrowRight')
 const typeIn = (input: HTMLInputElement, value: string) => {
   act(() => {
     input.value = value
@@ -136,24 +139,20 @@ test('New group names a group in place: Enter creates it, Escape cancels', () =>
 
 test('a space’s menu moves it into a group, a new one, or out of its group', () => {
   render([A, C], GROUPS)
-  expect(menuOf('Gamma').map((i) => i.textContent)).toContain('Move to group')
-  openSub('Move to group')
-  expect(items().map((i) => i.textContent)).toEqual(expect.arrayContaining(['Work', 'Play', 'New group…']))
-  pick('Play')
+  // One flat list: each group it can go to is its own entry.
+  expect(menuOf('Gamma').map((i) => i.textContent)).toEqual(expect.arrayContaining(['Move to Work', 'Move to Play', 'Move to new group…']))
+  pick('Move to Play')
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'c', pinned: false, index: Number.MAX_SAFE_INTEGER, group: 'g2' })
 
-  // Its own group isn't offered; Remove from group is.
+  // Its own group isn't offered; leaving it is.
   const alpha = menuOf('Alpha').map((i) => i.textContent)
-  expect(alpha).toContain('Remove from group')
-  pick('Remove from group')
+  expect(alpha).toContain('Remove from Work')
+  expect(alpha).not.toContain('Move to Work')
+  pick('Remove from Work')
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'a', pinned: false, index: 0, group: null })
-  menuOf('Alpha')
-  openSub('Move to group')
-  expect(items().map((i) => i.textContent)).not.toContain('Work')
 
   menuOf('Gamma')
-  openSub('Move to group')
-  pick('New group…')
+  pick('Move to new group…')
   const input = container.querySelector('input[aria-label="New group name"]') as HTMLInputElement
   typeIn(input, 'Fresh')
   act(() => input.blur())
@@ -162,15 +161,15 @@ test('a space’s menu moves it into a group, a new one, or out of its group', (
 
 test('a group’s menu renames, moves and deletes it', () => {
   render([A, D])
-  expect(menuOf('Work').map((i) => i.textContent)).toEqual(['Rename…', 'Move down', 'Delete group'])
-  pick('Rename…')
+  expect(menuOf('Work').map((i) => i.textContent)).toEqual(['Rename', 'Move down', 'Delete group'])
+  pick('Rename')
   const input = container.querySelector('input[aria-label="Group name"]') as HTMLInputElement
   expect(input.value).toBe('Work')
   typeIn(input, 'Jobs')
   key(input, 'Enter')
   expect(sent.at(-1)).toEqual({ type: 'group.rename', groupId: 'g1', name: 'Jobs' })
 
-  expect(menuOf('Play').map((i) => i.textContent)).toEqual(['Rename…', 'Move up', 'Delete group'])
+  expect(menuOf('Play').map((i) => i.textContent)).toEqual(['Rename', 'Move up', 'Delete group'])
   pick('Move up')
   expect(sent.at(-1)).toEqual({ type: 'group.move', groupId: 'g2', index: 0 })
   key(groupRow('Work'), 'ArrowDown', { altKey: true })
@@ -265,8 +264,7 @@ test('pinned spaces show in Pinned, not in their group, and offer no group moves
   expect(names(pinned())).toEqual(['a'])
   expect(names(groupEl('Work'))).toEqual(['b'])
   const alpha = menuOf('Alpha').map((i) => i.textContent)
-  expect(alpha).not.toContain('Move to group')
-  expect(alpha).not.toContain('Remove from group')
+  expect(alpha.filter((name) => name?.startsWith('Move to') || name?.startsWith('Remove from'))).toEqual([])
   // Unpin keeps its group, and sends no place: the core puts it back where it was.
   pick('Unpin')
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'a', pinned: false })
@@ -370,4 +368,26 @@ test('groups come with the snapshot and follow groups.updated', () => {
   } as never)
   expect(snapshot.groups).toEqual(GROUPS)
   expect(reduce(snapshot, { type: 'groups.updated', groups: [PLAY] }).groups).toEqual([PLAY])
+})
+
+test('a right-click on a space or a group lists what its ⋯ does, in the same order', () => {
+  render([A, C], GROUPS)
+  const shown = () => [...document.querySelectorAll<HTMLElement>('[data-menu] [role="menuitem"]')].map((i) => i.textContent)
+  const rightClick = (el: Element) =>
+    act(() => void el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 4, clientY: 4 })))
+  const viaMore = menuOf('Gamma').map((i) => i.textContent)
+  key(document.querySelector('[data-actions-search]')!, 'Escape')
+  rightClick(rowOf('c'))
+  expect(shown()).toEqual(viaMore)
+  key(document.querySelector('[data-menu]')!, 'Escape')
+  rightClick(groupRow('Work'))
+  expect(shown()).toEqual(['Rename', 'Move down', 'Delete group'])
+})
+
+test('Move to new group… from the ⋯ leaves focus in the new group’s name', async () => {
+  render([C], GROUPS)
+  menuOf('Gamma')
+  pick('Move to new group…')
+  await act(() => new Promise((done) => setTimeout(done, 5)))
+  expect(document.activeElement).toBe(container.querySelector('input[aria-label="New group name"]'))
 })

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The one shared menu (menu.tsx): one panel and row look, danger rows red and last under a divider, ticks that screen
 // readers hear, no open animation, one ⋯ button, and a row's ⋯ opening the searchable Actions list.
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -152,4 +152,38 @@ test("a row's ⋯ opens the searchable Actions list: typing filters, Enter runs,
   expect(edit).not.toHaveBeenCalled()
   // It closed on the pick.
   expect(document.querySelector('[data-actions-search]')).toBeNull()
+})
+
+test('a pick that opens a field keeps focus there, rather than going back to the row', async () => {
+  const Field = ({ focuses }: { focuses: boolean }) => {
+    const [shown, setShown] = useState(false)
+    return (
+      <>
+        <ContextMenu items={[{ label: 'Rename', focuses, run: () => setShown(true) }]}>
+          <button type="button" data-target>
+            Work
+          </button>
+        </ContextMenu>
+        {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- as a rename field does */}
+        {shown && <input aria-label="Name" autoFocus />}
+      </>
+    )
+  }
+  // Radix hands focus back a tick after the menu closes.
+  const tick = () => act(() => new Promise((done) => setTimeout(done, 5)))
+  const rename = async () => {
+    act(() => void host.querySelector('[data-target]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 4, clientY: 4 })))
+    act(() => rows()[0]!.click())
+    await tick()
+  }
+  render(<Field focuses />)
+  await rename()
+  expect(document.activeElement).toBe(host.querySelector('input[aria-label="Name"]'))
+})
+
+test('an enabled entry can carry a hint, in the Actions list and in a menu', () => {
+  render(<MoreMenu label="More for Plan" items={[{ label: 'Sort', hint: 'Newest first', run: () => {} }]} />)
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="More for Plan"]')!.click())
+  const option = document.querySelector<HTMLElement>('[role="option"]')!
+  expect(option.hasAttribute('data-hint')).toBe(true)
 })

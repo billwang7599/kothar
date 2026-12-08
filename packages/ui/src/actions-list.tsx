@@ -184,10 +184,12 @@ type ListProps = {
   firstDanger: number
   keys: Record<string, Binding | null>
   run: (entry: Entry) => void
+  /** A small icon before an entry's name (a hidden tab's), when the list has them. */
+  iconOf?: (entry: Entry) => ReactNode
 }
 
 /** The search field and the entries under it, as one listbox; what's typed filters by name (commandScore). */
-export function ActionsList({ label, entries, firstDanger, keys, run }: ListProps) {
+export function ActionsList({ label, entries, firstDanger, keys, run, iconOf }: ListProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const listId = useId()
@@ -261,6 +263,11 @@ export function ActionsList({ label, entries, firstDanger, keys, run }: ListProp
                 onClick={() => !entry.disabled && run(entry)}
               >
                 {/* The name wraps between words and is never cut; the keys column gives way first. */}
+                {iconOf && (
+                  <span aria-hidden="true" className="-mr-4 grid w-14 shrink-0 place-items-center text-muted">
+                    {iconOf(entry)}
+                  </span>
+                )}
                 {ticks && (
                   <span aria-hidden="true" className="w-12 shrink-0">
                     {entry.checked ? '✓' : ''}
