@@ -365,8 +365,9 @@ test('saved panels this chat doesn’t have are ignored, and kept for when it do
   expect(row('right')).toEqual(['Changes', 'Plan'])
   drag(icon('right', 'Plan'), slotX('left', 1))
   const saved = JSON.parse(localStorage.getItem('kothar.panelSides')!)
-  // The old General id is kept like any id this chat lacks.
-  expect(saved.left).toEqual([MEMORY, 'extension:plan/plan', NOTES, 'extension:gone/panel', 'general'])
+  // The old General id is kept like any id this chat lacks, each in the slot it had, so a panel that comes back (an
+  // extension turned on again) is where it was.
+  expect(saved.left).toEqual(['extension:gone/panel', MEMORY, 'general', 'extension:plan/plan', NOTES])
 })
 
 test('a shortcut or a note opening a tab shows it in the sidebar it sits in', () => {
