@@ -58,14 +58,13 @@ export const openerFor = (platform: string, path: string): [string, string[]] =>
 type Tab = 'preview' | 'code' | 'changes'
 
 // What a view of artifacts shows: an artifact (by space and name) at a version (the latest when absent) and a tab, the
-// search, and whether its title is being edited. Each chat keeps one for its dock, with list: showing the space's list
+// search. Each chat keeps one for its dock, with list: showing the space's list
 // rather than an artifact, and one for its library, with space: the space it's showing (all of them when absent).
 type ViewState = {
   open?: { space: string; slug: string }
   version?: number
   tab: Tab
   query: string
-  renaming: boolean
   // The last change asked for from this view: of which artifact, to which chat, while its latest version was latest.
   asked?: { key: string; to: string; latest: number; count: number }
 }
@@ -84,6 +83,8 @@ const entriesIn = (host: ExtensionHost, spaceId: string): Entry[] =>
 const keyOf = (artifact: Pick<Entry, 'spaceId' | 'slug'>) => `${artifact.spaceId}/${artifact.slug}`
 // A list row renamed in place: { key, text }.
 const RENAME_ROW = 'rename-row'
+// The open artifact renamed in place from its heading: the new title.
+const RENAME_OPEN = 'rename'
 const errorKey = (artifact: Artifact, n: number) => `${keyOf(artifact)}@${n}`
 const isOpen = (state: ViewState, artifact: Entry) => state.open !== undefined && keyOf(artifact) === `${state.open.space}/${state.open.slug}`
 
@@ -157,7 +158,7 @@ const WEB_HINT =
   'CDN. They still can’t fetch data or open WebSockets, but each site they load from sees the request, and a page’s ' +
   'script could put data in the addresses it loads.'
 
-const fresh = (): ViewState => ({ tab: 'preview', query: '', renaming: false })
+const fresh = (): ViewState => ({ tab: 'preview', query: '' })
 
 // The web switch of the chat's own space, named inline, since a switch's setting is always the panel's space.
 const webSwitch = (space: string): ExtensionView => ({
@@ -202,7 +203,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
   const showNext = (host: ExtensionHost, chatId: string, artifact: Artifact) => {
     for (const id of new Set([chatId, artifact.spaceId])) {
       const state = dockOf(id)
-      Object.assign(state, { open: { space: artifact.spaceId, slug: artifact.slug }, tab: 'preview', list: false, renaming: false })
+      Object.assign(state, { open: { space: artifact.spaceId, slug: artifact.slug }, tab: 'preview', list: false })
       delete state.version
     }
     host.refresh()
@@ -311,7 +312,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
               },
             ]
           : []),
-        { label: 'Rename…', action: { name: 'renaming', value: true } },
+        { label: 'Rename', rename: RENAME_OPEN },
         { type: 'divider' as const },
         {
           label: 'Delete',
@@ -357,7 +358,8 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         {
           type: 'row',
           justify: 'between',
-          children: [{ type: 'heading', text: artifact.title }, ...pager],
+          // Renamed in place: F2 or a double-click on it, or Rename in its Actions.
+          children: [{ type: 'heading', text: artifact.title, rename: RENAME_OPEN }, ...pager],
         },
         ...(artifact.description ? [{ type: 'text', text: artifact.description, small: true, tone: 'muted' } as ExtensionView] : []),
       ],
@@ -387,18 +389,6 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
       // Rename, Delete and the rest, behind Actions, last in the one row of actions rather than on a row of their own.
       more,
     ]
-
-    const rename: ExtensionView[] = state.renaming
-      ? [
-          {
-            type: 'form',
-            key: `rename:${keyOf(artifact)}`,
-            fields: [{ name: 'title', label: 'Title', value: artifact.title, placeholder: 'Title' }],
-            submit: { label: 'Rename', action: 'rename' },
-            cancel: { label: 'Cancel', action: { name: 'renaming', value: false } },
-          },
-        ]
-      : []
 
     // Looking back: a line saying so, and a way to make this version the latest again.
     const old: ExtensionView[] =
@@ -511,7 +501,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         header,
         // One tab alone (a code file's) needs no switch.
         { type: 'row', justify: 'between', children: [{ type: 'row', children: tabs }, { type: 'row', children: actions }] },
-        { type: 'stack', gap: 'normal', children: [...rename, ...old, ...problem] },
+        { type: 'stack', gap: 'normal', children: [...old, ...problem] },
         body,
         ask,
       ],
@@ -608,7 +598,6 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
     const artifact = open ?? (searching ? undefined : found[0])
     if (!open) {
       delete library.version
-      library.renaming = false
       library.picked = false
       if (artifact) library.open = { space: artifact.spaceId, slug: artifact.slug }
       else delete library.open
@@ -720,7 +709,7 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
   }
 
   const openIn = (state: ViewState, artifact: Entry, version?: unknown) => {
-    Object.assign(state, { open: { space: artifact.spaceId, slug: artifact.slug }, renaming: false, tab: 'preview' })
+    Object.assign(state, { open: { space: artifact.spaceId, slug: artifact.slug }, tab: 'preview' })
     if (!isFile(artifact) && typeof version === 'number' && version !== latest(artifact).n && artifact.versions.some((v) => v.n === version)) state.version = version
     else delete state.version
   }
@@ -766,9 +755,6 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         host.refresh()
         return true
       }
-      case 'renaming':
-        state.renaming = action.value === true
-        return true
       // A row renamed in place: { key: '<space>/<slug>', text }. An empty or unchanged name keeps the title.
       case RENAME_ROW: {
         const { key, text } = (action.value ?? {}) as { key?: unknown; text?: unknown }
@@ -781,10 +767,12 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
         host.refresh()
         return true
       }
-      case 'rename': {
-        const { title } = (action.value ?? {}) as { title?: unknown }
-        renameArtifact(host, current(), title)
-        state.renaming = false
+      // The open artifact renamed in place from its heading: the new title. An empty or unchanged one keeps it.
+      case RENAME_OPEN: {
+        const artifact = current()
+        const title = typeof action.value === 'string' ? action.value.trim() : ''
+        if (!title || title === artifact.title) return true
+        renameArtifact(host, artifact, title)
         host.refresh()
         return true
       }
@@ -977,7 +965,6 @@ export function createArtifactsExtension({ platform = process.platform }: { plat
           const artifact = open ?? entriesIn(host, space.id)[0]
           if (!open) {
             delete state.version
-            state.renaming = false
             if (artifact) state.open = { space: artifact.spaceId, slug: artifact.slug }
             else delete state.open
           }

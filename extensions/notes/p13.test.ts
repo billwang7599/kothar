@@ -93,7 +93,7 @@ it('stops autofocusing the search box once the note is typed in or renamed', asy
   expect(typed?.type === 'search' && !!typed.autofocus).toBe(false)
 
   await panel({ opened: true })
-  await panel({ action: { name: 'rename' } })
+  await panel({ action: { name: 'describe' } })
   const cancelled = searchIn(await panel({ action: { name: 'cancel' } }))
   expect(cancelled?.type === 'search' && !!cancelled.autofocus).toBe(false)
 })
@@ -123,14 +123,34 @@ it('keeps Undo through the save an editor sends as its deleted note closes', asy
   expect(viewsIn(back).some((v) => v.type === 'heading' && v.text === 'Refunds')).toBe(true)
 })
 
-it('says Rename… in the menu and Rename on the form', async () => {
-  const { global, panel } = await start()
+it('renames the open note in place from its heading, and edits its description apart', async () => {
+  const { garage, global, panel } = await start()
   global('ship.md', '---\nname: Ship\n---\n\nFriday')
   const open = await panel({ action: { name: 'open', value: 'global:ship.md' } })
+  // The heading renames in place; the ⋯'s Rename opens that field rather than a form.
+  expect(viewsIn(open).find((v) => v.type === 'heading')).toMatchObject({ text: 'Ship', rename: 'rename-open' })
   const menu = viewsIn(open).find((v) => v.type === 'menu' && v.label === 'More for Ship')
-  expect(menu?.type === 'menu' && menu.items.some((i) => 'label' in i && i.label === 'Rename…')).toBe(true)
-  const form = viewsIn(await panel({ action: { name: 'rename' } })).find((v) => v.type === 'form')
-  expect(form?.type === 'form' && form.submit.label).toBe('Rename')
+  expect(menu?.type === 'menu' && menu.items).toContainEqual({ label: 'Rename', rename: 'rename-open' })
+  expect(menu?.type === 'menu' && menu.items.some((i) => 'label' in i && i.label === 'Add description…')).toBe(true)
+  expect(viewsIn(open).some((v) => v.type === 'form')).toBe(false)
+
+  // Saving the field renames the note and keeps it open; an empty or unchanged name does nothing.
+  const renamed = await panel({ action: { name: 'rename-open', value: 'Ship it' } })
+  expect(viewsIn(renamed).find((v) => v.type === 'heading')).toMatchObject({ text: 'Ship it' })
+  const file = join(garage, 'extensions', 'notes', 'ship.md')
+  expect(readFileSync(file, 'utf8')).toContain('name: Ship it')
+  await panel({ action: { name: 'rename-open', value: '  ' } })
+  expect(readFileSync(file, 'utf8')).toContain('name: Ship it')
+
+  // The description has a one-field form of its own, which keeps the name.
+  const form = viewsIn(await panel({ action: { name: 'describe' } })).find((v) => v.type === 'form')
+  expect(form?.type === 'form' && form.fields.map((f) => f.name)).toEqual(['description'])
+  expect(form?.type === 'form' && form.submit.label).toBe('Save')
+  const described = await panel({ action: { name: 'described', value: { description: 'Friday release' } } })
+  expect(viewsIn(described).some((v) => v.type === 'form')).toBe(false)
+  expect(readFileSync(file, 'utf8')).toMatch(/name: Ship it[\s\S]*description: Friday release/)
+  const again = viewsIn(described).find((v) => v.type === 'menu' && v.label === 'More for Ship it')
+  expect(again?.type === 'menu' && again.items.some((i) => 'label' in i && i.label === 'Edit description…')).toBe(true)
 })
 
 it('names a slug-named file by its first heading, and keeps its file free of a name line when saved', async () => {

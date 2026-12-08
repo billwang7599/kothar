@@ -1119,7 +1119,11 @@ export type ExtensionMenuItem =
       // does (confirm and pick included). They need Mod, Ctrl or Alt. Keys an app shortcut already has, and the
       // text-editing ones (⌘C, ⌘V, ⌘Z, ⌘A…), are left off, so pick free ones.
       keys?: string
+      rename?: never
     }
+  // Rename: opens the in-place name field of the heading in the same panel whose rename is this action name
+  // (ExtensionView 'heading'), as F2 or a double-click on it does. Nothing is sent until the user saves the name.
+  | { label: string; rename: string; hint?: string; disabled?: boolean; keys?: string; action?: never; confirm?: never; pick?: never; danger?: never; checked?: never }
   | { type: 'divider' }
 
 export type ExtensionView =
@@ -1142,7 +1146,11 @@ export type ExtensionView =
       header?: (Extract<ExtensionView, { type: 'button' }> | Extract<ExtensionView, { type: 'menu' }>)[]
     }
   | { type: 'row'; children: ExtensionView[]; justify?: 'start' | 'between' | 'end' }
-  | { type: 'heading'; text: string; hint?: string }
+  // rename: the heading names the thing the panel shows (a popup's open note or artifact), and the user can rename it in
+  // place, as Finder does: F2 on it, a double-click on it, or a menu entry with this rename (ExtensionMenuItem) turns
+  // the text into a field with it selected. Enter or clicking away sends this action with the new name, trimmed, as its
+  // value; Esc, an unchanged name or an empty one sends nothing. Only for a heading whose click does nothing else.
+  | { type: 'heading'; text: string; hint?: string; rename?: string }
   // copy: a button beside it that copies the text, such as a path. reveal: a Show in Finder button for the path the text
   // is, by host.reveal's rule (a path outside Kothar's folders shows an error when clicked).
   | {

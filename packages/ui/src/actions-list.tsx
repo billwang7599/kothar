@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionMenuItem, ExtensionView } from '@kothar/extension-api'
 import { Popover } from 'radix-ui'
 import { commandScore } from './command-palette.tsx'
 import { Button, confirm, Hint } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { HeadingRenameContext, type HeadingRename } from './name-field.tsx'
 import { Keys } from './shortcuts-page.tsx'
 import { bindings, editsText, matches, normalize, parseBinding, refusal, useBindings, type Binding } from './shortcuts.ts'
 
@@ -58,9 +59,13 @@ export function arrange(items: ExtensionMenuItem[]): { entries: Entry[]; firstDa
   return { entries: [...safe, ...danger], firstDanger: danger.length && safe.length ? safe.length : -1 }
 }
 
-/** Runs an entry as a button would: asking first, or picking a path, where it says to. */
-async function runEntry(entry: Entry, act: Act) {
+/**
+ * Runs an entry as a button would: asking first, or picking a path, where it says to. A Rename entry opens its
+ * heading's field in place instead (ExtensionMenuItem.rename).
+ */
+async function runEntry(entry: Entry, act: Act, headings?: HeadingRename) {
   if (entry.disabled) return
+  if (entry.rename !== undefined) return headings?.start(entry.rename)
   if (entry.confirm && !(await confirm(entry.confirm))) return
   if (!entry.pick) return act(entry.action)
   const path = await pickerFor(entry.pick.kind)?.(entry.pick.title)
@@ -107,6 +112,9 @@ export function ActionsScope({ children }: { children: ReactNode }) {
 /** The view itself: the Actions button, and the list it opens. Draws nothing when it has no entries. */
 export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
   const views = useContext(ScopeContext)
+  const headings = useContext(HeadingRenameContext)
+  // Whether the last entry run opened a field in place (Rename), so the closing list leaves focus there.
+  const kept = useRef(false)
   const [open, setOpen] = useState(false)
   const all = useBindings()
   const { entries, firstDanger } = arrange(node.items)
@@ -114,7 +122,7 @@ export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
     const entry = entries.find((item) => !item.disabled && matches(e, usableKeys(item.keys, all) ?? null))
     if (!entry) return false
     setOpen(false)
-    void runEntry(entry, act)
+    void runEntry(entry, act, headings)
     return true
   }
   // Registered while it's on the page, again whenever its entries or the keys change, so presses see the latest.
@@ -130,8 +138,9 @@ export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
   )
   if (!entries.length) return null
   const run = (entry: Entry) => {
+    kept.current = entry.rename !== undefined
     setOpen(false)
-    void runEntry(entry, act)
+    void runEntry(entry, act, headings)
   }
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -148,6 +157,10 @@ export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
           onOpenAutoFocus={(e) => {
             e.preventDefault()
             ;(e.currentTarget as HTMLElement | null)?.querySelector<HTMLInputElement>('input')?.focus()
+          }}
+          onCloseAutoFocus={(e) => {
+            if (kept.current) e.preventDefault()
+            kept.current = false
           }}
         >
           <ActionsList label={node.label ?? 'Actions'} entries={entries} firstDanger={firstDanger} keys={all} run={run} />

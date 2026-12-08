@@ -414,11 +414,11 @@ These come from the [signature ideas](DESIGN.md#signature-ideas): moments only K
 | | |
 |---|---|
 | **Behaviour** | A row's name turns into a field where it stood, as in Finder: the row keeps its place, dot and chevron, nothing around it moves, and no dialog opens. It opens focused with the whole name selected, so typing replaces it. Enter or clicking away saves; Esc puts the name back; an unchanged or empty name saves nothing (an extension row's empty name goes back to its own words). Enter while an input method composes finishes the composition. Focus goes back to the row after |
-| **How it starts** | Rename in the row's ⋯ or right-click, or F2 on the focused row. A double-click too where a row's click only selects it (spaces); where a click acts (a group folds, a bookmark jumps) it doesn't, so a double-click never renames after the first click did something. Extension rows also have the pencil over their time |
+| **How it starts** | Rename in the row's ⋯ or right-click, or F2 on the focused row. A double-click too where a row's click only selects it (spaces); where a click acts (a group folds, a bookmark jumps) it doesn't, so a double-click never renames after the first click did something. Extension rows also have the pencil over their time. A popup's name heading (an open note or artifact) starts it from Rename in its ⋯ or Actions, F2 on the heading, or a double-click, since clicking a heading does nothing else |
 | **Timing** | At once: the name and the field swap in place, with no fade or slide |
-| **How** | `NameField` and `renameKeys` in name-field.tsx; one length limit, `NAME_MAX` (200) |
+| **How** | `NameField` and `renameKeys` in name-field.tsx; one length limit, `NAME_MAX` (200). Extension headings: `heading.rename` and a menu entry's `rename`, through `HeadingRenameContext` |
 | **Avoid** | A dialog or a form with a Rename button; a field that shifts the row; a second rename field with its own keys or limits |
-| **Today** | ✓ Spaces and groups in the sidebar, Bookmarks, Notes and Artifacts list rows, any extension list with `rename`. ✗ The Notes and Artifacts detail views still rename the open one from a form (a view can't yet start a row's field), and a permission profile's name is a Settings field |
+| **Today** | ✓ Spaces and groups in the sidebar, Bookmarks, Notes and Artifacts list rows, any extension list with `rename`, the open note's and artifact's name in their popups, any extension heading with `rename`. ✗ A permission profile's name is a Settings field; a note's one-line description is edited in a small form of its own |
 
 ## Audit and backlog
 

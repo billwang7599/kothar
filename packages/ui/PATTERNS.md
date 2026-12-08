@@ -166,7 +166,8 @@ the way in stays visible and shows its keys.
   stood ([INTERACTIONS.md [30]](INTERACTIONS.md#30-renaming-in-place)). Rename in the ⋯ or right-click, F2, and a
   double-click on rows whose click only selects (spaces) start it. Spaces, groups and every extension list with
   `rename` (Bookmarks, Notes, Artifacts) use it; extensions get it by giving a list `rename` and its rows
-  `rename: { value }`.
+  `rename: { value }`. The name of what a popup shows (an open note or artifact) is a `heading` with `rename`: F2 or
+  a double-click on it, or a ⋯ / Actions entry `{ label: 'Rename', rename }`, turns it into the same field.
 - **Never four text buttons in a row.** Research's Beside chat, Copy, Download and Evidence become Beside chat
   (primary) and Actions.
 - **One look per kind:** every button is `Button` (sentence case). Icon buttons are `Button size="icon"` with a `Hint`

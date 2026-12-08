@@ -132,7 +132,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `stack` | `children`, `gap?: 'tight' \| 'normal' \| 'relaxed' \| 'loose'`, `maxHeight?`, `header?`, `group?` | Children one under another, 4, 8, 12 or 20 px apart (`normal` when unset): `relaxed` between groups inside a section, `loose` between sections. With `maxHeight` (px), it's at most that tall: past it the children scroll inside, and the top and bottom edges fade where there's more to see. Use it for a list that can grow long in a narrow panel, such as a section's rules. `header`, on the stack a tab's `render` returns, holds buttons and menus drawn on the tab's title line, right-aligned; a button with an `icon` shows only the icon. Use it for actions about the whole tab, such as Refresh. `group` names the stack as one group of a tab: a quiet label in small mono capitals sits 8 px above its children, and each `section` in it draws as a soft filled card with no line above. Put groups in a stack with `gap: 'loose'`, so space alone tells them apart, as the Git tab does. |
 | `row` | `children`, `justify?: 'start' \| 'between' \| 'end'` | Children side by side. |
 | `card` | `title`, `children`, `badges?`, `open?` | A titled card that folds. `open` says how it starts. |
-| `heading` | `text`, `hint?` | A section heading. |
+| `heading` | `text`, `hint?`, `rename?` | A section heading. With `rename` (an action name), the name of what the panel shows, renamed in place: see [Renaming a heading](#renaming-a-heading). |
 | `section` | `title`, `children`, `hint?`, `badges?`, `buttons?`, `open?`, `fold?`, `key?`, `goTo?`, `action?`, `popup?` | A flat part of a narrow panel, with a thin line above it: its title (with `hint` on hover) and `badges`, `buttons` at the end of its title line, then its children. It folds; `open` says how it starts, and a redraw that changes `open` folds or unfolds it, such as for a **Collapse all** button. With `fold`, the user folding or unfolding it sends that action with `value: { key, open }` (`key` defaults to the title), so you can keep `open` in step and know whether any is open. `goTo` scrolls the section's title to the top of the area it scrolls in, once per new value, such as a file picked from a list above a long run of diffs; send the same value again to leave it where the user scrolled. With `action`, the whole section is one button instead, a summary card: clicking anywhere on it (or Enter or Space once it has focus) sends the action, then opens the extension's popup panel `popup` if given, as a list row's `popup` does. It doesn't fold, its title wraps rather than being cut, and a › at the end of the title line says it opens something. Its children are drawn inside the button, so keep them to `text`, `badge` and `elapsed`; their own hints are dropped (put what they'd say in the section's `hint`), and `buttons` is ignored. The Git extension's Changes tab draws a card a checkout this way. |
 | `text` | `text`, `tone?`, `mono?`, `small?`, `hint?`, `copy?`, `reveal?` | A line of text. With `copy`, a button beside it copies the text, such as a path. With `reveal`, a **Show in Finder** button shows the path the text is, by [`host.reveal`](host.md#reveal)'s rule: a path outside Kothar's folders shows an error when clicked. |
 | `badge` | `text`, `tone?`, `hint?` | A small label. |
@@ -158,7 +158,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
-| `actions` | `items`, `label?` | The view's **Actions** button, reading Actions ⌘K: it opens a list of `items` (menu entries: `label`, `action`, `hint?`, `disabled?`, `checked?`, `danger?`, `confirm?`, `pick?`, `keys?`, or `{ type: 'divider' }`). Typing filters the list by name, each row shows its `keys`, ↵ runs the highlighted entry and Esc closes it. ⌘K opens it while focus is in its popup or dock (the first one there). Put everything but the view's one main action here; danger entries go last, under a divider. An entry's `keys`, such as `'Mod+Shift+C'`, run it while focus is in the popup or dock; they need Mod, Ctrl or Alt, and keys an app shortcut has or that edit text (⌘C, ⌘V, ⌘Z, ⌘A, ⌘⌫…) are left off. `label` names the list for screen readers, such as `'Actions for Plan.md'`. |
+| `actions` | `items`, `label?` | The view's **Actions** button, reading Actions ⌘K: it opens a list of `items` (menu entries: `label`, `action`, `hint?`, `disabled?`, `checked?`, `danger?`, `confirm?`, `pick?`, `keys?`, or `{ type: 'divider' }`, or a Rename entry `{ label, rename }`: see [Renaming a heading](#renaming-a-heading)). Typing filters the list by name, each row shows its `keys`, ↵ runs the highlighted entry and Esc closes it. ⌘K opens it while focus is in its popup or dock (the first one there). Put everything but the view's one main action here; danger entries go last, under a divider. An entry's `keys`, such as `'Mod+Shift+C'`, run it while focus is in the popup or dock; they need Mod, Ctrl or Alt, and keys an app shortcut has or that edit text (⌘C, ⌘V, ⌘Z, ⌘A, ⌘⌫…) are left off. `label` names the list for screen readers, such as `'Actions for Plan.md'`. |
 
 `hint` is a tooltip. Give one only where it earns it: a button of symbols or an icon (its name), a disabled button
 whose reason isn't on screen, or a consequence that isn't obvious and doesn't fit the label. Don't repeat the label or
@@ -692,6 +692,31 @@ or F2 on the row turns its label into a text field in place, starting with `rena
 `value` `{ key, text }`, `text` trimmed (`''` when the user cleared it: go back to the row's own words); Esc puts the
 row back unchanged. An unchanged name sends nothing. Keys typed in the field never move or open the row. Lists without
 `rename` never offer it. It's the same field Kothar renames spaces and groups with.
+
+### Renaming a heading
+
+A `heading` with `rename` (an action name) is the name of what the panel shows, such as the note or artifact open in a
+popup, and the user renames it in place, as in Finder, with no form. F2 on the heading (it takes keyboard focus), a
+double-click on it, or a menu or Actions entry `{ label: 'Rename', rename }` naming the same action turns the heading
+into a text field where it stood, as big and bold, with the name selected. Enter, or clicking away, sends the action
+with `value` the new name, trimmed. Esc, an unchanged name or an empty one sends nothing. Enter or Esc puts focus back
+on the heading. Save the name and draw the heading again; if it can't be saved, show why in a line under it. Give
+`rename` only to a heading whose click does nothing else. It's the same field list rows, spaces and groups rename with.
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const name = 'Launch plan'
+// onAction gets { name: 'rename-open', value: 'the new name' }.
+export const header: ExtensionView = {
+  type: 'row',
+  justify: 'between',
+  children: [
+    { type: 'heading', text: name, rename: 'rename-open' },
+    { type: 'menu', label: `More for ${name}`, items: [{ label: 'Rename', rename: 'rename-open' }] },
+  ],
+}
+```
 
 Each item in a `list` has:
 
