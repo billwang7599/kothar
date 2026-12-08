@@ -2,7 +2,7 @@
 // box as a quote card above what's typed, to reply to that part. It's sent as a Markdown blockquote before the text.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { EASE_OUT, Hint, MOTION } from '../controls.tsx'
 import { messageRow, revealLater } from '../search.tsx'
 import { Keys } from '../shortcuts-page.tsx'
@@ -140,9 +140,8 @@ export function QuoteCards({ quotes, open, remove, leave, className = '', cardCl
   const list = useRef<HTMLUListElement>(null)
   // Cards still folding away stay in the list for a moment, marked as leaving, so they're skipped here.
   const removeAt = (index: number, focusNext: boolean) => {
-    const cards = list.current?.querySelectorAll<HTMLElement>('[data-quote-open]:not([data-leaving])')
+    const cards = list.current?.querySelectorAll<HTMLElement>('[data-quote-card]:not([data-leaving]) [data-quote-open]')
     const next = cards?.[index + 1] ?? cards?.[index - 1]
-    cards?.[index]?.setAttribute('data-leaving', '')
     remove?.(index)
     if (focusNext && next) next.focus()
     else leave?.()
@@ -151,52 +150,74 @@ export function QuoteCards({ quotes, open, remove, leave, className = '', cardCl
     <ul ref={list} aria-label={quotes.length ? 'Quotes' : undefined} className={`flex min-w-0 flex-col ${className}`} data-quote-cards>
       <AnimatePresence initial={false}>
         {quotes.map((quote, index) => (
-          <m.li
+          <QuoteCard
             key={remove ? quote : index}
-            className="min-w-0"
-            {...(remove && MOTION.collapse)}
-            transition={{ duration: 0.18, ease: EASE_OUT }}
-            data-quote-card
-          >
-            <div className={`group/quote relative min-w-0 ${cardClassName}`}>
-            <button
-              type="button"
-              data-quote-open
-              className={`flex w-full min-w-0 items-stretch gap-8 rounded-md py-3 pl-4 text-left transition-colors duration-(--fast) ease-(--ease) hover:bg-hover ${remove ? 'pr-26' : 'pr-6'}`}
-              aria-keyshortcuts={remove ? 'Delete Backspace' : undefined}
-              onClick={(e) => open(index, e.currentTarget)}
-              onKeyDown={(e) => {
-                if (!remove || (e.key !== 'Backspace' && e.key !== 'Delete') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
-                e.preventDefault()
-                removeAt(index, true)
-              }}
-            >
-              <span aria-hidden="true" className="w-2 shrink-0 rounded-full bg-accent/70" />
-              <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-[1.45] text-muted wrap-break-word" data-quote-text>
-                <span className="sr-only">Quote: </span>
-                {flowing(quote)}
-              </span>
-            </button>
-            {remove && (
-              <Hint text="Remove quote">
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label="Remove quote"
-                  data-quote-remove
-                  className="absolute top-1/2 right-4 grid size-18 -translate-y-1/2 place-items-center rounded-full text-[13px] leading-none text-muted opacity-0 transition-[opacity,color,background-color] duration-(--fast) ease-(--ease) group-focus-within/quote:opacity-100 group-hover/quote:opacity-100 hover:bg-raised hover:text-text"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => removeAt(index, false)}
-                >
-                  ×
-                </button>
-              </Hint>
-            )}
-            </div>
-          </m.li>
+            quote={quote}
+            className={cardClassName}
+            open={(from) => open(index, from)}
+            remove={remove && ((focusNext) => removeAt(index, focusNext))}
+          />
         ))}
       </AnimatePresence>
     </ul>
+  )
+}
+
+type CardProps = {
+  quote: string
+  className: string
+  open: (from: HTMLElement) => void
+  remove?: (focusNext: boolean) => void
+}
+
+/** One quote card. While it folds away it's inert and marked as leaving. */
+function QuoteCard({ quote, className, open, remove }: CardProps) {
+  const present = useIsPresent()
+  return (
+    <m.li
+      className="min-w-0"
+      {...(remove && MOTION.collapse)}
+      transition={{ duration: 0.18, ease: EASE_OUT }}
+      data-quote-card
+      data-leaving={present ? undefined : ''}
+      inert={!present}
+    >
+      <div className={`group/quote relative min-w-0 ${className}`}>
+        <button
+          type="button"
+          data-quote-open
+          className={`flex w-full min-w-0 items-stretch gap-8 rounded-md py-3 pl-4 text-left transition-colors duration-(--fast) ease-(--ease) hover:bg-hover ${remove ? 'pr-26' : 'pr-6'}`}
+          aria-keyshortcuts={remove ? 'Delete Backspace' : undefined}
+          onClick={(e) => open(e.currentTarget)}
+          onKeyDown={(e) => {
+            if (!remove || (e.key !== 'Backspace' && e.key !== 'Delete') || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+            e.preventDefault()
+            remove(true)
+          }}
+        >
+          <span aria-hidden="true" className="w-2 shrink-0 rounded-full bg-accent/70" />
+          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-[1.45] text-muted wrap-break-word" data-quote-text>
+            <span className="sr-only">Quote: </span>
+            {flowing(quote)}
+          </span>
+        </button>
+        {remove && (
+          <Hint text="Remove quote">
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Remove quote"
+              data-quote-remove
+              className="absolute top-1/2 right-4 grid size-18 -translate-y-1/2 place-items-center rounded-full text-[13px] leading-none text-muted opacity-0 transition-[opacity,color,background-color] duration-(--fast) ease-(--ease) group-focus-within/quote:opacity-100 group-hover/quote:opacity-100 hover:bg-raised hover:text-text"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => remove(false)}
+            >
+              ×
+            </button>
+          </Hint>
+        )}
+      </div>
+    </m.li>
   )
 }
 
