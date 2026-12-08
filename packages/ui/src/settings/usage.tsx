@@ -13,7 +13,7 @@ import { Section } from './rows.tsx'
 
 export const USAGE_PAGE_INTRO = 'How much of each account’s usage limits is used, and when each one resets.'
 export const USAGE_EMPTY = 'Usage shows here after a chat runs on this account.'
-export const NO_LIMIT_ENGINES = 'None of the engines that are on report usage limits. Claude Code and Codex do.'
+export const NO_LIMIT_ENGINES = 'None of the engines that are on report usage limits. Claude Code, Codex and Antigravity CLI do.'
 
 // The bar and the word take the level's colour: amber when close (a warning), red once reached; calm otherwise.
 const FILL: Record<Level, string> = { fine: 'bg-accent', close: 'bg-amber', reached: 'bg-red', reset: 'bg-faint' }
@@ -137,7 +137,8 @@ export function UsagePage({ engines, accounts, now: given }: { engines: EngineIn
   const now = given ?? new Date(ticking)
   const shown = engines.flatMap((engine) => {
     const own = accounts.find((a) => a.engine === engine.id)
-    return engine.enabled && engine.limits && own ? [{ engine, accounts: own }] : []
+    // Engines whose sessions report limits, and those that only say when asked with /usage (Antigravity CLI).
+    return engine.enabled && (engine.limits || engine.usageCommand) && own ? [{ engine, accounts: own }] : []
   })
   return (
     <div id="section-usage" className="flex scroll-mt-12 flex-col">

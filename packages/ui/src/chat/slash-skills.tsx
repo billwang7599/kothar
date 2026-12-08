@@ -28,12 +28,14 @@ export const useSlashSkills = () =>
     () => provided,
   )
 
-// The engine's own commands Kothar runs itself, never sent to the model: /usage (usage-command.ts in the core).
+// The commands Kothar runs itself, never sent to the model: /usage (usage-command.ts in the core), on every engine. An
+// engine that reports its plan's limits shows them; any other says it doesn't, with what the chat has used.
 const USAGE: SlashSkill[] = [{ name: 'usage', description: "Your plan's usage limits" }]
+const USED: SlashSkill[] = [{ name: 'usage', description: 'What this chat has used' }]
 const NONE: SlashSkill[] = []
 
 /** The commands `/` offers for a chat's engine, besides skills: one list per engine, so the box doesn't redraw. */
-export const engineCommands = (engine: EngineInfo | undefined) => (engine?.usageCommand ? USAGE : NONE)
+export const engineCommands = (engine: EngineInfo | undefined) => (!engine ? NONE : engine.usageCommand ? USAGE : USED)
 
 /** The skills that are on, from the running extensions that fill the Skills tab; none while those are off. */
 export const slashSkillsOf = (extensions: readonly ExtensionInfo[]): SlashSkill[] =>

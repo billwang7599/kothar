@@ -92,7 +92,7 @@ describe('running /usage', () => {
     const stdout = JSON.stringify({ type: 'result', result: SAID, total_cost_usd: 0, num_turns: 0 })
     const fake = fakeMachine({ claude: { code: 0, stdout, stderr: '' } })
     const report = await claudeCode.usage!(fake.machine, { cwd: '/tmp/work', accountDir: '/garage/accounts/claude-code/a1' })
-    expect(report.limits.map((l) => l.usedFraction)).toEqual([0.3, 0.09, 0])
+    expect(report!.limits.map((l) => l.usedFraction)).toEqual([0.3, 0.09, 0])
     const [run] = fake.ran
     expect(run!.command).toBe('claude')
     expect(run!.args.slice(0, 2)).toEqual(['-p', '/usage'])

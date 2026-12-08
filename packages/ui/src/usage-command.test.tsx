@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// /usage in the window: offered by `/` only on an engine that has it, a card while it's checked and once it's said,
+// /usage in the window: offered by `/` on every engine, a card while it's checked and once it's said,
 // and the top bar's ring red for any weekly limit it read that's close.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -88,10 +88,10 @@ function type(text: string) {
 }
 const press = (key: string) => act(() => void box().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))
 
-test('`/` offers /usage only on an engine that has it, and picking it then Enter sends it', () => {
+test('`/` offers /usage on every engine, saying what it shows, and picking it then Enter sends it', () => {
   composer(ENGINE)
-  type('/')
-  expect(container.querySelector('[role="listbox"]')).toBeNull()
+  type('/us')
+  expect(rows()).toEqual(['/usageWhat this chat has used'])
   const submit = composer({ ...ENGINE, usageCommand: true })
   type('/us')
   expect(rows()).toEqual(["/usageYour plan's usage limits"])
@@ -101,6 +101,8 @@ test('`/` offers /usage only on an engine that has it, and picking it then Enter
   expect(submit).toHaveBeenCalledWith('/usage ', false)
   // The same list each time, so the memoized box isn't redrawn for it.
   expect(engineCommands({ ...ENGINE, usageCommand: true })).toBe(engineCommands({ ...ENGINE, usageCommand: true }))
+  expect(engineCommands(ENGINE)).toBe(engineCommands({ ...ENGINE }))
+  expect(engineCommands(undefined)).toEqual([])
 })
 
 const card = (item: Partial<Extract<Item, { kind: 'usage' }>>) => draw(<UsageCard item={{ kind: 'usage', engine: 'fake', ...item }} />)
@@ -132,6 +134,23 @@ test('the card says it is checking, says why it failed, or shows the text when n
   card({ report: { limits: [], text: 'You are currently using an API key.' } })
   expect(limitRows()).toEqual([])
   expect(container.textContent).toContain('You are currently using an API key.')
+})
+
+const USED = { inputTokens: 11_000, outputTokens: 1_400, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.042, turns: 3, calls: 0, unpriced: 0 }
+
+test('an engine with no limits gets one line saying so, and what the chat had used', () => {
+  card({ engineName: 'OpenCode', noLimits: 'engine', used: USED })
+  expect(container.querySelector('[data-usage-none]')!.textContent).toBe("OpenCode doesn't report usage limits.")
+  expect(container.querySelector('[data-usage-used]')!.textContent).toBe('This chat12k tokensCost$0.042')
+  expect(limitRows()).toEqual([])
+  expect(container.querySelector('[role="status"]')).toBeNull()
+  // An API key on an engine that has limits for a sign-in; nothing used yet shows no totals.
+  card({ engineName: 'Codex', noLimits: 'account' })
+  expect(container.querySelector('[data-usage-none]')!.textContent).toBe("Codex doesn't report usage limits for this account.")
+  expect(container.querySelector('[data-usage-used]')).toBeNull()
+  card({ noLimits: 'engine', used: { ...USED, costUsd: 0 } })
+  expect(container.textContent).toContain("This engine doesn't report usage limits.")
+  expect(container.querySelector('[data-usage-used]')!.textContent).toBe('This chat12k tokens')
 })
 
 test('a limit at 0% draws no fill; a little use still shows a sliver', async () => {

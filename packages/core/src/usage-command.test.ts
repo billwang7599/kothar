@@ -27,12 +27,12 @@ const REPORT: LimitsReport = {
   ],
 }
 
-type Said = LimitsReport | Error
+type Said = LimitsReport | undefined | Error
 function start({ usage }: { usage?: (accountDir?: string) => Said | Promise<Said> } = { usage: () => REPORT }) {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-usagecmd-')))
   dirs.push(garage)
   const asked: (string | undefined)[] = []
-  const fake = createFakeAdapter([{ type: 'turn.started' }, { type: 'text.completed', text: 'Hi' }, { type: 'turn.completed' }], 0, {
+  const fake = createFakeAdapter([{ type: 'turn.started' }, { type: 'text.completed', text: 'Hi' }, { type: 'turn.usage', usage: { inputTokens: 1200, outputTokens: 80 } }, { type: 'turn.completed' }], 0, {
     ...(usage && {
       usage: ({ accountDir }: { accountDir?: string }) => {
         asked.push(accountDir)
@@ -119,20 +119,41 @@ describe('/usage', () => {
     expect(t.accounts().accounts[0]!.limits).toBeUndefined()
   })
 
-  it('is a normal message on an engine with no usage command, or with more than /usage in it', async () => {
+  it('on an engine with no usage command, says it reports no limits, with what the chat has used: never a turn', async () => {
     const t = start({})
     await t.core.refreshEngines()
     expect(t.core.engines().find((e) => e.id === 'fake')?.usageCommand).toBeUndefined()
+    t.send('Hello')
+    await until(() => t.chat().entries.some((e) => e.type === 'text.completed'))
     t.send('/usage')
-    await until(() => t.turns.length === 1)
-    expect(t.turns[0]).toContain('/usage')
-    expect(t.reports()).toEqual([])
+    await until(() => t.reports().length === 1)
+    expect(t.turns).toHaveLength(1)
+    const report = t.reports()[0]!
+    expect(report).toMatchObject({ type: 'usage.report', engine: 'fake', engineName: 'Fake', noLimits: 'engine' })
+    expect(report).not.toHaveProperty('report')
+    expect(report).not.toHaveProperty('error')
+    // The demo turn reported usage; the card shows what the chat had used by then.
+    expect(report.type === 'usage.report' && report.used).toMatchObject({ inputTokens: 1200, outputTokens: 80 })
+    expect(t.accounts().accounts[0]!.limits).toBeUndefined()
+  })
 
+  it('says so when the engine has no limits for this account (an API key)', async () => {
+    const t = start({ usage: () => undefined })
+    await t.core.refreshEngines()
+    t.send('/usage')
+    await until(() => t.reports().length === 1)
+    expect(t.reports()[0]).toMatchObject({ noLimits: 'account' })
+    expect(t.reports()[0]).not.toHaveProperty('used')
+    expect(t.turns).toEqual([])
+  })
+
+  it('is a normal message with more than /usage in it', async () => {
     const u = start()
     await u.core.refreshEngines()
     u.send('/usage please')
     await until(() => u.turns.length === 1)
     expect(u.asked).toEqual([])
+    expect(u.reports()).toEqual([])
   })
 
   it('never runs unless the user sends it', async () => {

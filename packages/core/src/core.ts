@@ -1158,13 +1158,14 @@ function assembleCore(options: {
     return space.info.workDir!
   }
 
-  // /usage typed on its own (usage-command.ts): only from the user's own send, never an extension's.
+  // /usage typed on its own (usage-command.ts), on any engine: only from the user's own send, never an extension's.
   const usageCommand = openUsageCommand({
     machine,
     adapterFor,
     engineOf: (chat) => models.runOf(chat.info)?.engine ?? chat.info.engine,
     accounts,
     workDirOf: (chat) => workDirOf(chat),
+    usedIn: (chat) => ({ ...usageOf(chat).own }),
     append: (chat, entry) => append(chat, entry),
     broadcast: (message) => broadcast(message),
     checkActive: (chat) => checkActive(chat),

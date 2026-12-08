@@ -1,15 +1,18 @@
 // What /usage said, as a small card in the transcript: one row per limit with its percent, a thin bar and when it
 // resets, and the engine's whole text under "Full text" in case a line wasn't read. While it runs, the card says so;
-// if it failed, it says why in the engine's own words. Only the user's own /usage makes one (usage-command.ts).
+// if it failed, it says why in the engine's own words. An engine that reports no limits (or none for this account, such
+// as an API key) gets one line saying so, and what the chat had used by then. Only the user's own /usage makes one
+// (usage-command.ts).
 import { useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import type { UsageLimit } from '@kothar/core/shared'
+import type { UsageLimit, UsageTotals } from '@kothar/core/shared'
 import { CopyButton, MOTION } from '../controls.tsx'
 import { Dots } from './parts.tsx'
 import { useNow } from '../elapsed.ts'
 import type { Item } from '../state.ts'
 import { barFill, CLOSE_FRACTION, percentOf } from '../usage-limits.ts'
 import { resetWords } from './error-words.ts'
+import { formatCost, formatTokens, tokensIn } from '../usage.tsx'
 
 type UsageItem = Extract<Item, { kind: 'usage' }>
 
@@ -49,6 +52,32 @@ function LimitRow({ limit, now }: { limit: UsageLimit; now: Date }) {
   )
 }
 
+/** The one line a card with no limits says: the engine has none to report, or none for this account. */
+export function noLimitsLine(item: Pick<UsageItem, 'engineName' | 'noLimits'>) {
+  const engine = item.engineName ?? 'This engine'
+  return item.noLimits === 'account' ? `${engine} doesn't report usage limits for this account.` : `${engine} doesn't report usage limits.`
+}
+
+/** What the chat had used when /usage ran, as its engines reported it: tokens, and cost when one was reported. */
+function Used({ used }: { used: UsageTotals }) {
+  const tokens = tokensIn(used)
+  if (!tokens && !(used.costUsd > 0)) return null
+  return (
+    <dl className="flex min-w-0 flex-wrap gap-x-16 gap-y-4 text-sm" data-usage-used>
+      <div className="flex gap-6">
+        <dt className="text-muted">This chat</dt>
+        <dd className="tabular-nums">{formatTokens(tokens)} tokens</dd>
+      </div>
+      {used.costUsd > 0 && (
+        <div className="flex gap-6">
+          <dt className="text-muted">Cost</dt>
+          <dd className="tabular-nums">{formatCost(used.costUsd)}</dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
 export function UsageCard({ item }: { item: UsageItem }) {
   const now = new Date(useNow())
   const [full, setFull] = useState(false)
@@ -74,6 +103,13 @@ export function UsageCard({ item }: { item: UsageItem }) {
         <p className="text-sm text-red wrap-break-word" role="status">
           Couldn't check usage: {item.error}
         </p>
+      ) : item.noLimits ? (
+        <>
+          <p className="text-sm text-muted wrap-break-word" data-usage-none>
+            {noLimitsLine(item)}
+          </p>
+          {item.used && <Used used={item.used} />}
+        </>
       ) : limits.length ? (
         <ul className="flex flex-col gap-12">
           {limits.map((limit) => (

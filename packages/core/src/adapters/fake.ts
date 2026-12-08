@@ -106,7 +106,8 @@ export const FAKE_DEFAULTS = { defaultModel: 'fake-small', defaultThinking: 'hig
 // A script can depend on the session, such as which account it runs on (options.accountDir). With steering, a
 // steered message lands after the next tool result, like Claude Code's and pi's; one still waiting when the script
 // ends is returned. A script reports usage with turn.usage steps; completeUsage is what each one-shot call reports.
-// usage: what /usage says (Adapter.usage), scripted per call; an Error rejects. Without it, the engine has no /usage.
+// usage: what /usage says (Adapter.usage), scripted per call; undefined is an account with no limits, an Error rejects.
+// Without it, the engine reports no limits, and /usage says so.
 export function createFakeAdapter(
   script: FakeStep[] | ((options: SessionOptions) => FakeStep[]) = demoScript,
   delayMs = 40,
@@ -119,7 +120,7 @@ export function createFakeAdapter(
     steering?: boolean
     completeUsage?: Usage
     limits?: boolean
-    usage?: (options: { cwd: string; accountDir?: string }) => LimitsReport | Error | Promise<LimitsReport | Error>
+    usage?: (options: { cwd: string; accountDir?: string; apiKey?: string }) => LimitsReport | undefined | Error | Promise<LimitsReport | undefined | Error>
   } = {},
 ): Adapter {
   return {
@@ -129,7 +130,7 @@ export function createFakeAdapter(
     ...(steering && { steering }),
     ...(limits && { limits }),
     ...(usage && {
-      async usage(_machine: Machine, options: { cwd: string; accountDir?: string }) {
+      async usage(_machine: Machine, options: { cwd: string; accountDir?: string; apiKey?: string }) {
         const said = await usage(options)
         if (said instanceof Error) throw said
         return said

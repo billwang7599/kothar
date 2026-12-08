@@ -117,7 +117,18 @@ export type Item =
 
   // What /usage said for the chat's engine and account (usage.report), or why it couldn't. checking: still running,
   // shown until the report is logged (never logged itself).
-  | { kind: 'usage'; engine: string; engineName?: string; accountName?: string; report?: LimitsReport; error?: string; checking?: true; entry?: number }
+  | {
+      kind: 'usage'
+      engine: string
+      engineName?: string
+      accountName?: string
+      report?: LimitsReport
+      error?: string
+      noLimits?: 'engine' | 'account'
+      used?: UsageTotals
+      checking?: true
+      entry?: number
+    }
 
 // Thinking as it streams in: never logged, but kept with the entries so items can be rebuilt from them.
 type Shown = ChatEntry | { type: 'thinking.shown'; text: string }
@@ -414,11 +425,12 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
       ]
     }
     case 'usage.report': {
-      const { engine, engineName, accountName, report, error } = entry
+      const { engine, engineName, accountName, report, error, noLimits, used } = entry
       const named = { ...(engineName && { engineName }), ...(accountName && { accountName }) }
+      const none = { ...(noLimits && { noLimits }), ...(used && { used }) }
       return [
         ...items.filter((i) => !(i.kind === 'usage' && i.checking)),
-        { kind: 'usage', engine, ...named, ...(report && { report }), ...(error && { error }), ...at },
+        { kind: 'usage', engine, ...named, ...(report && { report }), ...(error && { error }), ...none, ...at },
       ]
     }
     // The turn's error or an extension's note says it.

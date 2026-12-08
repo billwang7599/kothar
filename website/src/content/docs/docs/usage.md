@@ -39,7 +39,7 @@ Extensions read usage with the `onUsage` hook and `host.usage`. See the
 ## Usage limits
 
 Claude Code and Codex also say where your account stands against its usage limits: the current session (a few hours)
-and the weekly limits. Kothar keeps the latest for each account and shows it in two places:
+and the weekly limits. Antigravity CLI says it when you ask with `/usage` (below). Kothar keeps the latest for each account and shows it in two places:
 
 - **Settings → Usage** lists each account of those engines with every limit and when it resets. Codex says how much is
   used, so its limits get a bar with a percentage. Claude Code's sessions only say whether a limit is **Fine**,
@@ -57,17 +57,24 @@ Engines say this while a chat runs. So an account shows what was true the last t
 
 ### Ask with /usage
 
-In a Claude Code chat, send **`/usage`** on its own (it's also in the **/** list). Kothar runs Claude Code's own usage
-command on the account the chat runs on and shows the answer as a card in the chat: each limit with how much is used, a
-bar, and when it resets. **Full text** shows Claude Code's own words, in case a line didn't fit a row, and you can copy
-them.
+Send **`/usage`** on its own in any chat (it's also in the **/** list). Kothar asks the chat's engine, on the account the
+chat runs on, and shows the answer as a card in the chat: each limit with how much is used, a bar, and when it resets.
+**Full text** shows the engine's own words, in case a line didn't fit a row, and you can copy them.
+
+| Engine | What /usage shows |
+|---|---|
+| Claude Code | Your plan's limits, from Claude Code's own `/usage` |
+| Codex | Your ChatGPT plan's limits, from Codex's own rate-limit check |
+| Antigravity CLI | Your Google sign-in's quota, from `agy usage` |
+| OpenCode, ACP agents | That the engine doesn't report usage limits, and what the chat has used |
 
 - It isn't a turn: no model is called, it costs nothing, and the agent never sees it. Memory leaves the card out.
-- The numbers also update that account's limits, so the ring and Settings → Usage get real percentages for Claude Code
-  too, not just *Fine* or *Getting close*.
+- The numbers also update that account's limits, so the ring and Settings → Usage get real percentages, not just
+  *Fine* or *Getting close*.
 - It only runs when you send it. Kothar never checks on its own.
-- If Claude Code can't say (signed out, offline, or an API key with no plan limits), the card says why in its words.
-- On an engine without a usage command, `/usage` is sent to the agent like any message.
+- If the engine can't say (signed out or offline), the card says why in its words.
+- An API key has no plan limits to report, so on an API key account the card says so, with what the chat has used:
+  its tokens, and its cost where the engine reports one. The same goes for an engine that reports no limits at all.
 
 ### Free limit resets
 

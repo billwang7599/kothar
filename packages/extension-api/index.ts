@@ -230,10 +230,22 @@ export type ChatEntry = { at: string } & (
       // Shown in place of the error the turn before it ended with (ExtensionNoteOptions.replacesError).
       replacesError?: true
     }
-  // The user typed the engine's usage command (/usage): what it said for the chat's engine and account, or why it
-  // couldn't say. It never starts a turn, and memory leaves it out: it's for the user, not the agent. engineName and
+  // The user typed /usage: what the engine's usage command said for the chat's engine and account, or why it couldn't
+  // say. It never starts a turn, and memory leaves it out: it's for the user, not the agent. engineName and
   // accountName: what they were called then, for the card.
-  | { type: 'usage.report'; engine: string; engineName?: string; account?: string; accountName?: string; report?: LimitsReport; error?: string }
+  // noLimits: the engine reports no usage limits at all ('engine': OpenCode, an ACP agent), or none for this account
+  // ('account': an API key); used is then what the chat itself had used by then, as its engines reported it.
+  | {
+      type: 'usage.report'
+      engine: string
+      engineName?: string
+      account?: string
+      accountName?: string
+      report?: LimitsReport
+      error?: string
+      noLimits?: 'engine' | 'account'
+      used?: UsageTotals
+    }
   // What's left of an entry the user deleted (a message, or a reply with its tool calls and thinking): only when it was
   // logged, so every later entry keeps its index and no index is used twice. Memory and the transcript skip it.
   | { type: 'entry.removed' }

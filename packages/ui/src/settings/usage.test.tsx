@@ -144,6 +144,11 @@ test('an account no chat has run on yet says so plainly, and with no engine to s
   expect(container.textContent).toContain(NO_LIMIT_ENGINES)
 })
 
+test('an engine that only says its limits when asked (/usage) is listed too', () => {
+  render([{ ...ENGINES[2]!, usageCommand: true }], ACCOUNTS)
+  expect(container.textContent).not.toContain(NO_LIMIT_ENGINES)
+})
+
 describe('which window binds first', () => {
   test('reached beats close beats fine, then the most used; a reset window binds nothing', () => {
     const fine = { kind: 'short' as const, usedFraction: 0.5, resetsAt: at(2) }

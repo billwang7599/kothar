@@ -17,6 +17,7 @@ import { onJsonLines } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
 import { codexServers, readSetupFiles } from './setup.ts'
 import { rpcClient } from './rpc.ts'
+import { codexUsageError, codexUsageReport } from './codex-usage.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import type { ToolImage } from '@kothar/extension-api'
@@ -304,6 +305,45 @@ function listModels(user: UserEnv, machine: Machine): Promise<any[] | undefined>
   })
 }
 
+const USAGE_TIMEOUT_MS = 30_000
+
+/**
+ * The account's limits, from a short-lived app-server's account/rateLimits/read (codex-usage.ts): no thread, so no
+ * model runs. Rejects with Codex's own words when it can't say (signed out, offline).
+ */
+function readRateLimits(user: UserEnv, machine: Machine, cwd: string, accountDir?: string): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const env = launchEnv(user, CLEAN_CONFIG, accountDir)
+    const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'codex', 'app-server'], { cwd, env })
+    let done = false
+    const finish = (settle: () => void) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      proc.closeStdin()
+      proc.kill()
+      settle()
+    }
+    const timer = setTimeout(() => finish(() => reject(new Error('Codex didn’t answer in time'))), USAGE_TIMEOUT_MS)
+    const send = (message: unknown) => proc.write(JSON.stringify(message) + '\n')
+    const lines = onJsonLines(proc, (msg) => {
+      if (msg.id === 1 && msg.method === undefined) {
+        if (msg.error) return finish(() => reject(new Error(codexUsageError(msg.error))))
+        send({ method: 'initialized' })
+        return send({ id: 2, method: 'account/rateLimits/read', params: null })
+      }
+      if (msg.id !== 2 || msg.method !== undefined) return
+      finish(() => (msg.error ? reject(new Error(codexUsageError(msg.error))) : resolve(msg.result)))
+    })
+    proc.onExit((code, stderrTail) => {
+      lines.flush()
+      const said = stderrTail?.trim().split('\n').at(-1)
+      finish(() => reject(new Error(said || `Codex exited with code ${code}`)))
+    })
+    send({ id: 1, method: 'initialize', params: { clientInfo: CLIENT_INFO, capabilities: null } })
+  })
+}
+
 export const KEYCHAIN_NOTE = 'Signed in through the Keychain, which Kothar’s sessions can’t use: add the account in Kothar'
 export const envKeyNote = (name: string) => `${name} is set, but Codex’s sessions don’t read it: add the key as an account in Kothar`
 
@@ -479,6 +519,12 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
       },
 
       apiKeys: true,
+    },
+
+    // /usage: the ChatGPT sign-in's limits. An API key has none to report.
+    async usage(machine, { cwd, accountDir, apiKey }) {
+      if (apiKey) return undefined
+      return codexUsageReport(await readRateLimits(user, machine, cwd, accountDir))
     },
 
     async complete(machine, { cwd, system, prompt, schema, model, timeoutMs, accountDir, apiKey, sandbox, onUsage }) {

@@ -1,10 +1,12 @@
-// /usage: the user typed the engine's usage command on its own. Kothar runs it straight on the chat's engine and
-// account (Adapter.usage), with no turn, memory, instructions or MCP servers, and logs what it said as a usage.report
-// entry, which the transcript draws as a card and memory leaves out. The limits it read update the account's (the
-// top bar's meter). It runs only when the user sends it: never on a timer or in the background.
+// /usage: the user typed the usage command on its own, in a chat on any engine. Kothar runs the engine's own usage
+// command straight on the chat's engine and account (Adapter.usage), with no turn, memory, instructions or MCP servers,
+// and logs what it said as a usage.report entry, which the transcript draws as a card and memory leaves out. The limits
+// it read update the account's (the top bar's meter). An engine with no usage command, or an account it has no limits
+// for (an API key), gets a card that says so, with what the chat itself has used. It runs only when the user sends it:
+// never on a timer or in the background.
 import type { Chat } from './chat.ts'
 import { accountName } from './shared.ts'
-import type { Adapter, ChatEntry, CoreMessage, EngineAccounts, Machine, UsageWindow } from './shared.ts'
+import type { Adapter, ChatEntry, CoreMessage, EngineAccounts, Machine, UsageTotals, UsageWindow } from './shared.ts'
 import { messageOf } from './util.ts'
 
 /** Whether a message is the usage command on its own: `/usage`, give or take spaces around it. */
@@ -22,6 +24,8 @@ export type UsageCommandDeps = {
     recordLimits: (engine: string, account: string | undefined, windows: readonly UsageWindow[], at: string) => void
   }
   workDirOf: (chat: Chat) => string
+  // What the chat has used so far, as its engines reported it (usage.jsonl): for a card with no limits to show.
+  usedIn: (chat: Chat) => UsageTotals | undefined
   append: (chat: Chat, entry: ChatEntry) => void
   broadcast: (message: CoreMessage) => void
   checkActive: (chat: Chat) => void
@@ -33,14 +37,13 @@ export function openUsageCommand(deps: UsageCommandDeps) {
   const checking = new Set<string>()
 
   /**
-   * Runs /usage for the chat when the message is that and its engine has one, and says so (true): the message then
-   * goes nowhere else. False sends it as any message.
+   * Runs /usage for the chat when the message is that, and says so (true): the message then goes nowhere else, on
+   * any engine. False sends it as any message.
    */
   const run = (chat: Chat, text: unknown, uploads: unknown): boolean => {
     if (!isUsageCommand(text) || (Array.isArray(uploads) && uploads.length)) return false
     const engine = deps.engineOf(chat)
     const adapter = deps.adapterFor(engine)
-    if (!adapter?.usage) return false
     deps.checkActive(chat)
     const chatId = chat.info.id
     if (checking.has(chatId)) return true
@@ -48,15 +51,21 @@ export function openUsageCommand(deps: UsageCommandDeps) {
     deps.broadcast({ type: 'chat.usageCheck', chatId, checking: true })
     const account = deps.accounts.activeOf(engine)
     const saved = deps.accounts.list().find((a) => a.engine === engine)?.accounts.find((a) => a.id === account)
-    const who = { engine, ...(adapter.name && { engineName: adapter.name }), ...(account && { account }), ...(saved && { accountName: accountName(saved) }) }
+    const who = { engine, ...(adapter?.name && { engineName: adapter.name }), ...(account && { account }), ...(saved && { accountName: accountName(saved) }) }
     const { accountDir, apiKey } = deps.accounts.sessionFor(engine)
+    const usage = adapter?.usage?.bind(adapter)
     const said = Promise.resolve().then(() =>
-      adapter.usage!(deps.machine, { cwd: deps.workDirOf(chat), ...(accountDir && { accountDir }), ...(apiKey && { apiKey }) }),
+      usage?.(deps.machine, { cwd: deps.workDirOf(chat), ...(accountDir && { accountDir }), ...(apiKey && { apiKey }) }),
     )
     void said
       .then(
         (report): ChatEntry => {
           const at = deps.now().toISOString()
+          if (!report) {
+            const totals = deps.usedIn(chat)
+            const used = totals && (totals.turns || totals.calls || totals.costUsd) ? totals : undefined
+            return { at, type: 'usage.report', ...who, noLimits: usage ? 'account' : 'engine', ...(used && { used }) }
+          }
           const windows = report.limits.flatMap((limit) => (limit.window ? [limit.window] : []))
           if (windows.length) deps.accounts.recordLimits(engine, account, windows, at)
           return { at, type: 'usage.report', ...who, report }
