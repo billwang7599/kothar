@@ -8,6 +8,7 @@ import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import type { Adapter, ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
+import { timeWords } from '@kothar/core/shared'
 import { ACTIVITY_FILE, ACTIVITY_TEXT_DIR, activityView, filterOf, keptOf, MAX_EVENTS, parseEvents, type StoredEvent } from './activity.ts'
 import { createInspectorExtension } from './index.ts'
 
@@ -316,7 +317,7 @@ describe('labels', () => {
     expect(filterOf(event('browser', 'b'))).toBe('label:Browser')
     expect(filterOf(event('model', 'c'))).toBe('model')
     const events = [event('other', 'a', 'Browser'), event('browser', 'b'), event('model', 'c')].map((e) => ({ event: e as never, text: () => '' }))
-    const json = JSON.stringify(activityView(events, 'chat', 'label:Browser'))
+    const json = JSON.stringify(activityView(events, 'chat', 'label:Browser', timeWords()))
     expect(json).toContain('"label":"Browser"')
     expect(json).toContain('Browser · ')
     expect(json).not.toContain('Model call · ')

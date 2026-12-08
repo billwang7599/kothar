@@ -50,15 +50,6 @@ export const EMPTY_TEXT = 'Click the bookmark beside a message’s Copy to come 
 // How many of the chat's latest log entries show which opening lines its messages share (a fixed greeting, say).
 const OPENINGS_FROM = 400
 
-/** When a message was sent, short: the time today, else the day. */
-export function whenOf(at: string, now: Date): string {
-  const date = new Date(at)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toDateString() === now.toDateString()
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
-}
-
 /**
  * The chat's bookmarks as the list draws them, in the user's order, each with its message, its label (the name the user
  * gave it, else what was asked: a reply's question, or its own words once a row above says that question) and auto,
@@ -93,7 +84,7 @@ function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
     ({ bookmark, message, label, auto }): ExtensionListItem => ({
       key: `e${message.entry}`,
       label,
-      detail: whenOf(message.at, now) || undefined,
+      detail: host.time.moment(message.at, { now }) || undefined,
       oneLine: true,
       action: { name: 'go', value: message.entry },
       button: { label: 'Remove bookmark', icon: 'bookmark', pressed: true, action: { name: 'remove', value: message.entry } },

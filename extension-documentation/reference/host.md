@@ -17,7 +17,7 @@ names the missing entry.
 | `home` | `files` |
 | `spaceValues`, `setSpaceValue` | `settings` |
 | `wait`, `endWait`, `askUser`, `processes`, `processAction`, `processesChanged` | `panels` |
-| `note`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use`, `estimateTokens` | nothing |
+| `note`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use`, `estimateTokens`, `time` | nothing |
 
 A community extension can't make any other host call, including one added in a later Kothar, until Kothar lists it here.
 Built-in extensions aren't held to `uses`.
@@ -431,7 +431,24 @@ The folder stays when the extension is turned off or uninstalled.
 | `home` | The user's home folder, as the core has it. A test, or a core on another machine, can give a different one, so read it here rather than from `node:os`. Needs `files` listed. |
 | `now()` | The core's clock, as a `Date`. Use it instead of `Date.now()` or `new Date()`, so your times match the core's and tests can fix them. |
 
-## Token counts
+## Times in words
+
+`time` words a time the way the rest of Kothar does, so a list row in your panel reads like the app's own. Words are
+English; clock times, weekdays and dates follow the user's locale and time zone. Each takes an ISO string, epoch ms or
+a `Date`, and an optional `now` (the core's clock by default). A time that doesn't parse gives `''`.
+
+| Call | For | Gives |
+|---|---|---|
+| `time.ago(at)` | how long ago, in a list row | `just now`, `5m`, `3h`, `2d`, then `Dec 3` (`Dec 3, 2025` another year) |
+| `time.agoSentence(at)` | the same in a sentence ("Edited …") | `just now`, `5m ago`, `3h ago`, `on Dec 3` |
+| `time.moment(at, { withTime, today, seconds })` | when something happened | `3:40 PM` today, `Yesterday`, `Dec 3`; withTime: `Yesterday 3:40 PM` |
+| `time.ahead(at)` | something ahead | `6:00 PM`, `tomorrow at 9:30 AM`, `Monday at 6:00 PM` |
+| `time.reset(at)` | the same, ending a sentence | `at 6:00 PM`, `tomorrow at 9:30 AM`, `on Monday at 6:00 PM` |
+| `time.span(ms, { seconds })` | how long | `5m`, `1h 30m`, `2h`, `3d`; under a minute: `under a minute`, or `40s` with seconds |
+| `time.full(at)` | a hint with everything | `Saturday, November 28, 2026 at 10:30:00 PM EST` |
+
+Use these rather than `toLocaleString`, and never a fixed locale.
+
 
 `estimateTokens(text)` returns `{ tokens, label }`: roughly how many tokens `text` adds to a message, by the one
 estimate every count in Kothar uses (characters / 4, rounded up), and the count as Kothar writes it (`≈840`, `≈1.2k`).

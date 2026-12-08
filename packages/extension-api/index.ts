@@ -590,6 +590,9 @@ export type ExtensionHost = {
   home: string
   // The core's clock. Use it instead of Date.now() or new Date(), so tests and the core agree on the time.
   now(): Date
+  // Times worded as the rest of Kothar words them, in the user's locale, with now on the core's clock unless given. Use
+  // these rather than toLocaleString, so the same time reads the same in every list and panel (see TimeWords).
+  time: TimeWords
   // The chat's log as numbered memory messages, oldest first.
   messages(chatId: string): MemoryMessage[]
   // The message at entry in the chat's log, if a message is there (see ExtensionMessage).
@@ -2062,3 +2065,26 @@ export type ExtensionUse =
   | 'network'
   // host.home; and Node's own APIs: node:fs, for anything outside host.storage
   | 'files'
+
+// A moment: an ISO string, epoch ms or a Date.
+export type TimeWordsWhen = string | number | Date
+
+// One way to word a time (host.time; the core's time-words.ts). Words are English; clock times, weekdays and dates follow
+// the user's locale and time zone. A time that doesn't parse gives ''.
+export interface TimeWords {
+  // How long ago, in a list row: "just now", "5m", "3h", "2d", then the day: "Dec 3" ("Dec 3, 2025" another year).
+  ago(at: TimeWordsWhen, now?: TimeWordsWhen): string
+  // The same inside a sentence, as in "Edited 3h ago": "just now", "5m ago", "3h ago", "2d ago", "on Dec 3".
+  agoSentence(at: TimeWordsWhen, now?: TimeWordsWhen): string
+  // When something happened: the time today ("3:40 PM"), "Yesterday", else the day ("Dec 3"). withTime: the time on
+  // every day ("Yesterday 3:40 PM"); today: "Today 3:40 PM"; seconds: the time to the second.
+  moment(at: TimeWordsWhen, options?: { now?: TimeWordsWhen; withTime?: boolean; today?: boolean; seconds?: boolean }): string
+  // When something ahead happens: "6:00 PM", "tomorrow at 9:30 AM", "Monday at 6:00 PM", "Dec 14 at 6:00 PM".
+  ahead(at: TimeWordsWhen, now?: TimeWordsWhen): string
+  // The same, ending a sentence such as "It resets …": "at 6:00 PM", "tomorrow at 9:30 AM", "on Monday at 6:00 PM".
+  reset(at: TimeWordsWhen, now?: TimeWordsWhen): string
+  // How long, short: "40s", "5m", "1h 30m", "2h", "3d". Without seconds, under a minute is "under a minute".
+  span(ms: number, options?: { seconds?: boolean }): string
+  // Everything, for a hint: "Saturday, November 28, 2026 at 10:30:00 PM EST".
+  full(at: TimeWordsWhen): string
+}

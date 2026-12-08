@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ChatWait } from '@kothar/core/shared'
+import { spanWords } from '@kothar/core/shared'
 import { currentPopup, openPopup } from './panel-tab.ts'
 import { lineOf, pendingIn, type ChatView, type Item, type Permission } from './state.ts'
 
@@ -107,14 +108,8 @@ export const fromInSpace = (entry: InboxEntry) => (entry.chat.id === entry.space
 export const whereFrom = (entry: InboxEntry) =>
   entry.chat.id === entry.space.id ? entry.space.name : `${entry.space.name} › ${entry.chat.name}`
 
-/** How long a card has waited, in words. */
-export function waitedFor(since: number, now: number): string {
-  const minutes = Math.floor(Math.max(0, now - since) / 60_000)
-  if (minutes < 1) return 'waiting under a minute'
-  if (minutes < 60) return `waiting ${minutes} min`
-  const hours = Math.floor(minutes / 60)
-  return hours < 24 ? `waiting ${hours} h` : `waiting ${Math.floor(hours / 24)} d`
-}
+/** How long a card has waited, in words: "waiting under a minute", "waiting 5m", "waiting 3h", "waiting 2d". */
+export const waitedFor = (since: number, now: number): string => `waiting ${spanWords(now - since).replace(/^(\d+h) \d+m$/, '$1')}`
 
 /**
  * Where Open goes: the chat that shows the card. A subagent's permission requests and waits show in its space; its

@@ -14,6 +14,7 @@ import type {
   SentSection,
   SentSource,
   SentTurn,
+  TimeWords,
   Usage,
 } from '@kothar/extension-api'
 import { activityStore, activityView, type Scope, type StoredEvent } from './activity.ts'
@@ -203,7 +204,7 @@ export function turnText(turn: StoredTurn, text: (hash: string) => string) {
 
 const nameOf = (section: StoredSection) => section.extensionName ?? section.extension ?? 'Kothar'
 
-function sectionView(section: StoredSection, text: (hash: string) => string, open: boolean): ExtensionView {
+function sectionView(section: StoredSection, text: (hash: string) => string, open: boolean, time: TimeWords): ExtensionView {
   const source = SOURCES[section.source] ?? SOURCES.core
   const edited = section.prompts?.some((prompt) => prompt.edited)
   const tag = section.source === 'extension' ? nameOf(section) : section.source === 'tools' && section.extension ? `Tools · ${nameOf(section)}` : source.tag
@@ -224,7 +225,7 @@ function sectionView(section: StoredSection, text: (hash: string) => string, ope
     })
   }
   if (section.at) {
-    const at = localTime(section.at)
+    const at = localTime(time, section.at)
     children.unshift({ type: 'text', text: `Steered in at ${at.short}`, small: true, tone: 'muted', hint: at.full })
   }
   return {
@@ -243,6 +244,7 @@ function sectionView(section: StoredSection, text: (hash: string) => string, ope
 export function turnView(
   turn: StoredTurn,
   text: (hash: string) => string,
+  time: TimeWords,
   options: { position?: string; nav?: ExtensionView[]; titled?: boolean } = {},
 ): ExtensionView {
   const visible = turn.sections.filter((section) => section.source !== 'engine')
@@ -270,7 +272,7 @@ export function turnView(
     gap: 'normal',
     children: [
       head,
-      { type: 'text', text: [localTime(turn.at).short, ...about].join(' · '), small: true, tone: 'muted', hint: localTime(turn.at).full },
+      { type: 'text', text: [localTime(time, turn.at).short, ...about].join(' · '), small: true, tone: 'muted', hint: localTime(time, turn.at).full },
       ...(turn.usage?.length
         ? [
             { type: 'heading' as const, text: 'Used' },
@@ -283,7 +285,7 @@ export function turnView(
         if (!sections.length) return []
         return [
           { type: 'heading' as const, text: title },
-          ...sections.map((section) => sectionView(section, text, section.source === 'you' || section.source === 'engine')),
+          ...sections.map((section) => sectionView(section, text, section.source === 'you' || section.source === 'engine', time)),
         ]
       }),
     ],
@@ -467,7 +469,7 @@ export function createInspectorExtension(): Extension {
               text: 'No record of this message: it was sent before the Inspector was on, or is older than the turns it keeps.',
             }
           }
-          return turnView(turn, store.text, { position: `turn ${turns.indexOf(turn) + 1} of ${turns.length} kept`, titled: false })
+          return turnView(turn, store.text, host.time, { position: `turn ${turns.indexOf(turn) + 1} of ${turns.length} kept`, titled: false })
         },
       },
     ],
@@ -479,7 +481,7 @@ export function createInspectorExtension(): Extension {
         render(chat: ChatDetail, { host }) {
           watching.add(chat.id)
           const { scope, kind } = filters.get(chat.id) ?? { scope: 'chat', kind: 'all' }
-          return activityView(eventsFor(host, chat, scope), scope, kind)
+          return activityView(eventsFor(host, chat, scope), scope, kind, host.time)
         },
         onAction(action, chat) {
           const current = filters.get(chat.id) ?? { scope: 'chat' as Scope, kind: 'all' as const }

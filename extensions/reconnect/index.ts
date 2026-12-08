@@ -67,15 +67,6 @@ type Pending = {
   maxWaitMs: number
 }
 
-// When the next check is, and when the wait ends, as the bar says them: "in 40 s", "6:30 PM".
-const inTime = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : minutes(ms))
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-
-const minutes = (ms: number) => {
-  const m = Math.round(ms / 60_000)
-  return m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${Math.max(1, m)} min`
-}
-
 export function createReconnect(options: ReconnectOptions = {}): Extension {
   const { probe = (url, host) => curlProbe(host, url), now = () => Date.now() } = options
   const first = options.firstMs ?? FIRST_MS
@@ -84,13 +75,14 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
   // Continuations sent for each chat's current message.
   const tries = new Map<string, number>()
 
-  const waitText = (reason: Reason, delay: number, endsAt: number) =>
-    `${reason === 'network' ? 'Offline' : 'The engine’s service is unavailable'}. Checking again in ${inTime(delay)} (gives up at ${clock(endsAt)})`
+  // When the next check is, and when the wait ends, as Kothar words times: "in 40s", "in 2m"; "at 6:30 PM".
+  const waitText = (host: ExtensionHost, reason: Reason, delay: number, endsAt: number) =>
+    `${reason === 'network' ? 'Offline' : 'The engine’s service is unavailable'}. Checking again in ${host.time.span(delay, { seconds: true })} (gives up ${host.time.reset(endsAt, now())})`
 
   // The bar's buttons stay the same; its text says when the next check is.
   const showWait = (chatId: string, wait: Pending, delay: number) =>
     wait.host.wait(chatId, {
-      text: waitText(wait.reason, delay, wait.since + wait.maxWaitMs),
+      text: waitText(wait.host, wait.reason, delay, wait.since + wait.maxWaitMs),
       buttons: [
         { id: 'now', label: 'Try now', primary: true },
         { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is' },
@@ -143,7 +135,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     if (wait.host.chat(chatId)?.status !== 'waiting') return void drop(chatId)
     if (ready) return resume(chatId)
     if (now() - wait.since >= wait.maxWaitMs) {
-      return giveUp(chatId, `Still offline after ${minutes(wait.maxWaitMs)}, so Kothar stopped waiting. Send a message to try again.`, true)
+      return giveUp(chatId, `Still offline after ${wait.host.time.span(wait.maxWaitMs)}, so Kothar stopped waiting. Send a message to try again.`, true)
     }
     schedule(chatId, wait)
   }

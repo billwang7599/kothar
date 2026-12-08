@@ -46,7 +46,6 @@ import {
   saveNote,
   searchNotes,
   setSpaces,
-  shortTime,
   slugOf,
   snippetOf,
   SORTS,
@@ -405,10 +404,10 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
   }
 
   // query: what a search typed, to highlight in the name, and in snippet (the line of text it matched), shown under it.
-  const row = (note: Note, open: string | undefined, sort: NoteSort, snippet?: string, query = ''): ExtensionListItem => {
+  const row = (host: ExtensionHost, note: Note, open: string | undefined, sort: NoteSort, snippet?: string, query = ''): ExtensionListItem => {
     const time = sort === 'created' ? note.created : note.edited
     // Just a short time on the row; the folder a note sits in shows on hover, with its description.
-    const detail = sort !== 'title' && time ? shortTime(time, now()) : undefined
+    const detail = sort !== 'title' && time ? host.time.ago(time, now()) : undefined
     const hint = [note.description, note.folder && `In ${note.folder}`].filter(Boolean).join('\n')
     const words = wordRanges(note.name, query)
     // A name that holds the words gets them marked; one found by its letters in order, those letters.
@@ -449,7 +448,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const rest = shown.filter((note) => !pinned.includes(note))
     // Each row says where its note shows, then (in a date order) when it was changed or made; the name always wins room.
     const rowOf = (note: Note) => {
-      const item = row(note, state.open, sort, snippet(note), parsed.text)
+      const item = row(host, note, state.open, sort, snippet(note), parsed.text)
       return { ...item, detail: [whereLabel(host, note), item.detail].filter(Boolean).join(' · ') }
     }
     // At most MAX_LISTED rows until Show all; search reaches the rest.
@@ -659,7 +658,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const body = bodyOf(note)
     know(note.path, body)
     const words = wordCount(body)
-    const edited = note.edited ? `Edited ${shortTime(note.edited, now())}${/^\d/.test(shortTime(note.edited, now())) ? ' ago' : ''}` : ''
+    const edited = note.edited ? `Edited ${host.time.agoSentence(note.edited, now())}` : ''
     const meta = [edited, `${words} ${words === 1 ? 'word' : 'words'}`].filter(Boolean).join(' · ')
     // Only the name and one ⋯ menu stay in view; where the note is kept, when it was edited and how long it is show on
     // hovering the name.
@@ -782,7 +781,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                 title: 'Linked from',
                 open: false,
                 badges: [{ text: String(backlinks.length), tone: 'muted' as const, hint: 'Notes with a [[link]] to this one' }],
-                children: [{ type: 'list' as const, label: 'Linked from', items: backlinks.map((n) => row(n, undefined, 'title')) }],
+                children: [{ type: 'list' as const, label: 'Linked from', items: backlinks.map((n) => row(host, n, undefined, 'title')) }],
               },
             ]
           : []),
@@ -798,7 +797,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                     type: 'list' as const,
                     label: 'Mentioned in',
                     items: mentions.map((n) => ({
-                      ...row(n, undefined, 'title', snippetOf(safeBody(n), note.name), note.name),
+                      ...row(host, n, undefined, 'title', snippetOf(safeBody(n), note.name), note.name),
                       button: { label: 'Link', action: { name: 'link-mention', value: n.key }, hint: `Make its first mention a [[link]] to “${note.name}”` },
                     })),
                   },

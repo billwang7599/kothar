@@ -8,11 +8,11 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
+import { agoWords } from '@kothar/core/shared'
 import type { CarryOver, ChatInfo, ClientMessage, CoreMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupServer, SuggestedFolder } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { CARRYOVER_HINT, CarryOverSection, resetCarryover, useCarryOver } from './carryover.tsx'
 import { ROW_HOVER } from './row-states.ts'
-import { ago } from './search.tsx'
 import { nameTaken } from './sidebar.tsx'
 import { engineName, folderName } from './state.ts'
 
@@ -150,10 +150,10 @@ export function ProjectList({ rows, chosen, toggle, chats, engines }: ProjectLis
                   <span>{engineLabel(row.engines)}</span>
                   {row.git === undefined ? (
                     <Hint text={GUARDED_HINT}>
-                      <span>{ago(row.at)}</span>
+                      <span>{agoWords(row.at)}</span>
                     </Hint>
                   ) : (
-                    <span>{ago(row.at)}</span>
+                    <span>{agoWords(row.at)}</span>
                   )}
                 </>
               )}

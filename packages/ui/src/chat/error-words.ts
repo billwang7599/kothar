@@ -1,4 +1,5 @@
 import type { TurnErrorKind } from '@kothar/extension-api'
+import { resetWords as sharedResetWords } from '@kothar/core/shared'
 
 /** Why a turn failed, as the transcript says it: the engine's kinds, plus two it doesn't tell apart. */
 export type ErrorReason = Exclude<TurnErrorKind, 'other' | 'auth'> | 'signIn' | 'tooLong' | 'other'
@@ -33,18 +34,8 @@ const UNKNOWN = 'The engine stopped with an error.'
 // An unknown error this short, and not JSON, reads well enough as it is.
 const PLAIN_ENOUGH = 160
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
-/** When a usage limit lifts, as the sentence ends: "at 6:00 pm", "tomorrow at 9:30 am", "on Monday at 6:00 pm". */
-export function resetWords(resetsAt: Date, now: Date): string {
-  const time = resetsAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\b([AP])\.?M\.?/i, (_, x: string) => `${x.toLowerCase()}m`)
-  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const days = Math.round((midnight(resetsAt) - midnight(now)) / DAY_MS)
-  if (days <= 0) return `at ${time}`
-  if (days === 1) return `tomorrow at ${time}`
-  if (days < 7) return `on ${resetsAt.toLocaleDateString([], { weekday: 'long' })} at ${time}`
-  return `on ${resetsAt.toLocaleDateString([], { day: 'numeric', month: 'long' })} at ${time}`
-}
+/** When a usage limit lifts, as the sentence ends: "at 6:00 PM", "tomorrow at 9:30 AM", "on Monday at 6:00 PM". */
+export const resetWords = (resetsAt: Date, now: Date): string => sharedResetWords(resetsAt, now)
 
 /**
  * What the transcript leads with for a turn's error, and whether the engine's own words fold away under it. resetsAt:

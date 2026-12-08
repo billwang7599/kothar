@@ -2,7 +2,7 @@
 // the engines report (Account.limits) is in accounts/<engine>/<id>/usage.json; Settings → Usage and the meter and cost
 // card in a chat's top bar all draw from here.
 import type { Account, AccountLimits, UsageWindow } from '@kothar/core/shared'
-import { resetWords } from './chat/error-words.ts'
+import { resetWords } from '@kothar/core/shared'
 import { confirm } from './controls.tsx'
 
 /** Each kind's name, as Claude's own usage page names them, in the order Settings → Usage lists them. */
@@ -94,9 +94,9 @@ export function meterState(limits: AccountLimits | undefined, now: Date): MeterS
 }
 
 /**
- * One window as a short line for the meter's hover: "Weekly, all models: 86% · resets Fri 3:00 pm", "Current session:
- * reached · resets 4:10 pm". The amount is the percent when the engine says one, else how close in words. The reset
- * keeps together (no-break spaces), so a wrapped line never splits "3:00 / pm".
+ * One window as a short line for the meter's hover: "Weekly, all models: 86% · resets Fri 3:00 PM", "Current session:
+ * reached · resets 4:10 PM". The amount is the percent when the engine says one, else how close in words. The reset
+ * keeps together (no-break spaces), so a wrapped line never splits "3:00 / PM".
  */
 export function meterLine(window: UsageWindow, now: Date): string {
   const fraction = fractionOf(window, now)
@@ -107,7 +107,7 @@ export function meterLine(window: UsageWindow, now: Date): string {
   return [`${name}${amount ? `: ${amount}` : ''}`, reset?.replace(/^Resets (on )?/, 'resets ').replace(/ /g, '\u00a0')].filter(Boolean).join(' · ')
 }
 
-/** When a window resets, as a sentence: "Resets at 3:40 pm", "Resets tomorrow at 9:00 am"; none if unknown or past. */
+/** When a window resets, as a sentence: "Resets at 3:40 PM", "Resets tomorrow at 9:00 AM" (the shared time-words.ts); none if unknown or past. */
 export function resetSentence(window: UsageWindow, now: Date): string | undefined {
   if (!window.resetsAt) return undefined
   const at = new Date(window.resetsAt)
@@ -115,7 +115,7 @@ export function resetSentence(window: UsageWindow, now: Date): string | undefine
   return `Resets ${resetWords(at, now)}`
 }
 
-/** The same, short enough for the top bar: "Resets 3:40 pm", "Resets tomorrow 9:00 am". */
+/** The same, short enough for the top bar: "Resets 3:40 PM", "Resets tomorrow 9:00 AM". */
 export const shortReset = (window: UsageWindow, now: Date) => resetSentence(window, now)?.replace(/(^Resets |\s)at /, '$1')
 
 /** A fraction as a whole percent, never 100% before the engine says the window is full. */

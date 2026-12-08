@@ -1153,6 +1153,10 @@ export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'
 
 export type { Attachment } from '@kothar/extension-api'
 
+// One way to word a time, for the UI and the core alike (extensions get it as host.time).
+export { agoSentence, agoWords, aheadWords, clockWords, dayWords, fullWords, momentWords, resetWords, spanWords, timeWords } from './time-words.ts'
+export type { TimeWords, TimeWordsWhen } from './time-words.ts'
+
 // A file sent with a message: its contents inline (base64), or the id of a file already streamed to the core
 // (uploadId, uploads.ts) with its size.
 export type Upload = { name: string; mimeType: string; base64: string } | { name: string; mimeType: string; uploadId: string; size: number }
