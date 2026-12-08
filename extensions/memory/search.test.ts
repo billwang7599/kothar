@@ -51,7 +51,8 @@ describe('searchMemory: matching', () => {
   it('finds words inside large tool output, with a snippet capped around the match', () => {
     const output = `${'x'.repeat(500_000)} the needle ${'y'.repeat(500_000)}`
     const [hit] = searchMemory([...messages, { id: 4, kind: 'echo', at: at(4), text: output }], undefined, 'needle').hits
-    expect(hit).toMatchObject({ id: 4, kind: 'echo' })
+    // No reply after it: it belongs to the message before (3), named as the tool's own id.
+    expect(hit).toMatchObject({ id: 3, kind: 'echo', tool: 4 })
     expect(hit!.snippet).toContain('the needle')
     expect(hit!.snippet.length).toBeLessThanOrEqual(SNIPPET_CHARS + 2)
   })

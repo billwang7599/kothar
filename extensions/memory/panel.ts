@@ -13,7 +13,7 @@ import {
 } from './map.ts'
 import { MEMORY_NAME } from './name.ts'
 import { rollingParts, type Rolling } from './rolling.ts'
-import { lineReader, oneLine, type Summaries } from './tree.ts'
+import { conversationIn, isConversation, lineReader, oneLine, type Summaries } from './tree.ts'
 
 // The Memory panels: a short tab in the right sidebar (what the next session sees, in sizes) and a popup map (the
 // chat's history to explore, explore.ts, or the rolling summary and the messages after it). Read-only. What the user
@@ -74,7 +74,7 @@ export const STATS_HINT = {
     tree: 'One-line summaries agents can zoom into',
     rolling: 'One summary, rewritten as messages leave',
   } satisfies Record<Mode, string>,
-  messages: 'Numbered from #0, oldest on the left',
+  messages: 'Conversation only: tool calls aren’t counted',
   total: 'Before instructions, Learned and tools',
 }
 
@@ -131,7 +131,7 @@ export function totalsOf(map: MemoryMap) {
   const totals = new Map<PartKind, { count: number; chars: number; sent: number }>()
   for (const part of map.parts) {
     const total = totals.get(part.kind) ?? { count: 0, chars: 0, sent: 0 }
-    totals.set(part.kind, { count: total.count + part.to - part.from, chars: total.chars + part.chars, sent: total.sent + part.sent })
+    totals.set(part.kind, { count: total.count + part.count, chars: total.chars + part.chars, sent: total.sent + part.sent })
   }
   return KIND_ORDER.flatMap((kind) => (totals.has(kind) ? [{ kind, ...totals.get(kind)! }] : []))
 }
@@ -233,13 +233,13 @@ export function createMemoryPanels(deps: PanelDeps) {
   // How much of the log every message carries, as a row of its own so it doesn't read as part of Learned above it:
   // "Latest messages · 41 in full", with the older ones (summaries or one line each) in its tooltip.
   const recentLine = (map: MemoryMap): ExtensionView | undefined => {
-    if (!map.messages) return undefined
+    if (!map.count) return undefined
     const totals = totalsOf(map)
     const full = totals.find((t) => t.kind === 'full')?.count ?? 0
     const shorter = totals.filter((t) => t.kind !== 'full' && t.kind !== 'left out').reduce((sum, t) => sum + t.count, 0)
-    const count = map.whole ? `All ${map.messages.toLocaleString('en-US')} in full` : `${full.toLocaleString('en-US')} in full`
+    const count = map.whole ? `All ${map.count.toLocaleString('en-US')} in full` : `${full.toLocaleString('en-US')} in full`
     const hint = map.whole
-      ? `Every message of this chat goes to the next session word for word: all ${plural(map.messages, 'message')} fit.`
+      ? `Every message of this chat goes to the next session word for word: all ${plural(map.count, 'message')} fit.`
       : `${full === 1 ? 'The latest message' : `The latest ${plural(full, 'message')}`} of this chat ${full === 1 ? 'goes' : 'go'} to the ` +
         'next session word for word' +
         (shorter ? `; ${shorter === 1 ? 'the older one goes' : `the ${plural(shorter, 'older one')} go`} as summaries or one line each.` : '.')
@@ -287,7 +287,7 @@ export function createMemoryPanels(deps: PanelDeps) {
                 justify: 'between',
                 children: [
                   { type: 'badge', text: MODE_LABEL[mode], hint: STATS_HINT.mode[mode] },
-                  { type: 'text', small: true, tone: 'muted', text: plural(messages.length, 'message'), hint: STATS_HINT.messages },
+                  { type: 'text', small: true, tone: 'muted', text: plural(map.count, 'message'), hint: STATS_HINT.messages },
                 ],
               },
               strip(map),
@@ -376,6 +376,11 @@ export function createMemoryPanels(deps: PanelDeps) {
     const message = messages[id]!
     const kind = kindOf(map.parts, { from: id, to: id + 1 })
     const cut = message.text.length > MESSAGE_SHOWN_CHARS
+    // Its neighbours in the conversation; the tool calls between aren't shown.
+    let older = id - 1
+    while (older >= here.from && !isConversation(messages[older]!.kind)) older--
+    let newer = id + 1
+    while (newer < here.to && !isConversation(messages[newer]!.kind)) newer++
     return [
       {
         type: 'row',
@@ -389,8 +394,8 @@ export function createMemoryPanels(deps: PanelDeps) {
       {
         type: 'row',
         children: [
-          { type: 'button', label: 'Older', variant: 'ghost', disabled: id <= here.from, action: { name: 'open', value: id - 1 } },
-          { type: 'button', label: 'Newer', variant: 'ghost', disabled: id >= here.to - 1, action: { name: 'open', value: id + 1 } },
+          { type: 'button', label: 'Older', variant: 'ghost', disabled: older < here.from, action: { name: 'open', value: older } },
+          { type: 'button', label: 'Newer', variant: 'ghost', disabled: newer >= here.to, action: { name: 'open', value: newer } },
           { type: 'text', small: true, tone: 'muted', text: `Agents open it with zoom(${id})` },
         ],
       },
@@ -402,6 +407,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   // Only the groups on screen are read, so it costs the same at #0–14702 as at #0–63.
   const explorer = (map: MemoryMap, messages: MemoryMessage[], summaries: Summaries, state: ChatState, counts: boolean): ExtensionView => {
     const count = messages.length
+    const talk = (range: Range) => conversationIn(messages, range.from, range.to)
     // Messages were deleted since: what was opened may not exist any more, so start from the whole chat.
     if (state.path.some((range) => range.to > count) || (state.message ?? 0) >= count) Object.assign(state, fresh())
     const here = state.path.at(-1) ?? { from: 0, to: count }
@@ -410,17 +416,20 @@ export function createMemoryPanels(deps: PanelDeps) {
       justify: 'between',
       children: [
         breadcrumb(state),
-        { type: 'text', small: true, tone: 'muted', text: counts ? `${plural(count, 'message')} · next session ${tokensText(map.sent)}` : plural(count, 'message') },
+        { type: 'text', small: true, tone: 'muted', text: counts ? `${plural(map.count, 'message')} · next session ${tokensText(map.sent)}` : plural(map.count, 'message'), hint: STATS_HINT.messages },
       ],
     }
     if (state.message !== undefined) {
       return { type: 'stack', gap: 'relaxed', children: [header, ...messageDetail(map, messages, here, state.message, counts)] }
     }
     const read = lineReader(messages, summaries)
-    const short = listsMessages(here)
-    const groups: Group[] = short
-      ? Array.from({ length: here.to - here.from }, (_, i) => ({ from: here.from + i, to: here.from + i + 1 }))
-      : groupsOf(here, count)
+    // Only the conversation is listed and counted: a stretch of nothing but tool calls has no group.
+    const short = listsMessages({ from: 0, to: talk(here) })
+    const groups: Group[] = (
+      short
+        ? Array.from({ length: here.to - here.from }, (_, i) => ({ from: here.from + i, to: here.from + i + 1 }))
+        : groupsOf(here, count)
+    ).filter((group) => talk(group) > 0)
     const kinds = groups.map((group) => kindOf(map.parts, group))
     const came = state.came && groups.find((group) => group.from === state.came!.from && group.to === state.came!.to)
     const size = groups.find((group) => group.block)?.block?.n
@@ -456,16 +465,16 @@ export function createMemoryPanels(deps: PanelDeps) {
             type: 'stack',
             gap: 'tight',
             children: [
-              { type: 'text', small: true, tone: 'muted', text: node.state === 'pending' ? 'Not summarized yet. Until it is, agents get this cut-short stand-in:' : `Summary of these ${plural(here.to - here.from, 'message')}` },
+              { type: 'text', small: true, tone: 'muted', text: node.state === 'pending' ? 'Not summarized yet. Until it is, agents get this cut-short stand-in:' : `Summary of these ${plural(talk(here), 'message')}` },
               { type: 'text', text: node.text },
               { type: 'text', small: true, tone: 'muted', text: `Agents open it with zoom(${here.from}, ${here.to - here.from})` },
             ],
           },
         ]
       : []
-    const end = short ? Math.min(here.to, here.from + state.shown) : here.to
+    const listed = short ? Math.min(groups.length, state.shown) : groups.length
     const items: ExtensionListItem[] = short
-      ? groups.slice(0, end - here.from).map((group, i) => {
+      ? groups.slice(0, listed).map((group, i) => {
           const message = messages[group.from]!
           return {
             key: `m${group.from}`,
@@ -489,7 +498,7 @@ export function createMemoryPanels(deps: PanelDeps) {
           return {
             key: rangeKey(group),
             label: spanText(group),
-            detail: counts && line ? `${plural(group.to - group.from, 'message')} · ${tokensText(line.text.length)}` : plural(group.to - group.from, 'message'),
+            detail: counts && line ? `${plural(talk(group), 'message')} · ${tokensText(line.text.length)}` : plural(talk(group), 'message'),
             description,
             ...(kinds[i] && { dot: PART_TONE[kinds[i]!] }),
             ...(came === group && { selected: true }),
@@ -505,13 +514,13 @@ export function createMemoryPanels(deps: PanelDeps) {
         { type: 'stack', gap: 'normal', children: [bar, ...(waiting ? [waiting] : [])] },
         ...own,
         { type: 'list', label: short ? `Messages ${spanText(here)}` : `Groups in ${spanText(here)}`, items },
-        ...(end < here.to
+        ...(listed < groups.length
           ? [
               {
                 type: 'row' as const,
                 children: [
-                  { type: 'button' as const, label: `Show ${Math.min(MESSAGE_PAGE, here.to - end)} more`, action: { name: 'more' } },
-                  { type: 'text' as const, small: true, tone: 'muted' as const, text: `${end - here.from} of ${here.to - here.from} shown` },
+                  { type: 'button' as const, label: `Show ${Math.min(MESSAGE_PAGE, groups.length - listed)} more`, action: { name: 'more' } },
+                  { type: 'text' as const, small: true, tone: 'muted' as const, text: `${listed} of ${groups.length} shown` },
                 ],
               },
             ]

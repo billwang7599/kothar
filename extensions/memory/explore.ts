@@ -20,7 +20,7 @@ export const KIND_ORDER: PartKind[] = ['summary', 'pending', 'left out', 'lines'
 export type Band = { kind: PartKind; count: number }
 export function bandsOf(map: Pick<MemoryMap, 'parts'>): Band[] {
   const counts = new Map<PartKind, number>()
-  for (const part of map.parts) counts.set(part.kind, (counts.get(part.kind) ?? 0) + part.to - part.from)
+  for (const part of map.parts) counts.set(part.kind, (counts.get(part.kind) ?? 0) + part.count)
   return KIND_ORDER.flatMap((kind) => (counts.get(kind) ? [{ kind, count: counts.get(kind)! }] : []))
 }
 

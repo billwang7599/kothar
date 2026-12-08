@@ -150,6 +150,41 @@ describe('treeOutline', () => {
   })
 })
 
+describe('counts with tool calls', () => {
+  // Each turn: a question, two tool calls with their output, the reply. 6 messages, 2 of them the conversation.
+  const KINDS = ['user', 'tool', 'echo', 'tool', 'echo', 'talk'] as const
+  const withTools = (turns: number): MemoryMessage[] =>
+    Array.from({ length: turns * 6 }, (_, id) => ({ id, kind: KINDS[id % 6]!, at: at(id), text: `m ${id} `.padEnd(2_000, '.') }))
+
+  it('counts the conversation only, in the bands, the totals and the map, with every id still in one run', () => {
+    const messages = withTools(150)
+    const map = treeMap(messages, fullTree(messages))
+    covers(map.parts, messages.length)
+    expect(map.count).toBe(300)
+    expect(totalsOf(map).reduce((sum, t) => sum + t.count, 0)).toBe(300)
+    expect(bandsOf(map).reduce((sum, band) => sum + band.count, 0)).toBe(300)
+  })
+
+  it('says so in the tab and the popup, and lists no tool calls in the popup', async () => {
+    const messages = withTools(150)
+    const summaries = fullTree(messages)
+    const panels = createMemoryPanels({ mode: () => 'tree', messages: () => messages, tree: () => summaries, rolling: () => undefined })
+    const [tab, popup] = panels.panels
+    const c = { id: 'c1' } as ChatDetail
+    const context = { host: {} } as unknown as ExtensionContext
+    const text = JSON.stringify(await tab!.render(c, context))
+    expect(text).toContain('"300 messages"')
+    expect(text).toContain(JSON.stringify(STATS_HINT.messages))
+    expect(STATS_HINT.messages).toMatch(/tool calls/)
+    // Zoomed into a short stretch, the list is the conversation's messages only.
+    await tab!.onAction!({ name: 'pick', value: 'range:0-48' }, c, context)
+    const list = JSON.stringify(await popup!.render(c, context))
+    expect(list).toContain('"#0 user"')
+    expect(list).toContain('"#5 talk"')
+    expect(list).not.toMatch(/"#\d+ (tool|echo)"/)
+  })
+})
+
 describe('the panels', () => {
   // counts: Show token counts on (the host gives an estimate); off by default, as in Settings.
   const setup = (mode: 'tree' | 'rolling', messages: MemoryMessage[], rolling?: Rolling, counts = false) => {

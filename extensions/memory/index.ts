@@ -51,7 +51,9 @@ import { search, SEARCH_INSTRUCTIONS, SEARCH_MAX_LIMIT } from './search.ts'
 import { deleteSummaries, storageView } from './storage.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
+  conversationIn,
   dateOf,
+  isConversation,
   isStale,
   MEMORY_INSTRUCTIONS,
   memoryView,
@@ -263,7 +265,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     let count = counted.get(chatId)
     const same = count && count.tree === tree && count.total <= messages.length && (count.total === 0 || messages[count.total - 1]?.at === count.lastAt)
     if (!count || !same) count = { tree, total: 0, summarized: 0 }
-    for (let id = count.total; id < messages.length; id++) if (tree.get(id, 1)?.at === messages[id]!.at) count.summarized++
+    for (let id = count.total; id < messages.length; id++) if (isConversation(messages[id]!.kind) && tree.get(id, 1)?.at === messages[id]!.at) count.summarized++
     count.total = messages.length
     count.lastAt = messages.at(-1)?.at
     counted.set(chatId, count)
@@ -679,7 +681,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         name: 'zoom',
         description:
           'Open a line of your memory. zoom(id, n) gives the two lines of n/2 under line id+n; zoom(id, 1) gives ' +
-          'message id whole, in pages (offset and limit pick a part).',
+          'message id whole, in pages (offset and limit pick a part). tools: true with n=1 adds the tool calls and ' +
+          "output of reply id's turn, left out otherwise.",
         inputSchema: {
           type: 'object',
           properties: {
@@ -687,6 +690,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
             n: { type: 'integer' },
             offset: { type: 'integer' },
             limit: { type: 'integer' },
+            tools: { type: 'boolean', description: "With n=1: also the tool calls and output of the reply's turn" },
             parent: PARENT,
           },
           required: ['id'],
@@ -695,7 +699,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         run(input, { caller, host }) {
           const { messages, summaries } = readable(caller, host, input.parent)
           const id = integer(input.id, 'id')!
-          return zoom(messages, summaries, id, integer(input.n, 'n'), integer(input.offset, 'offset'), integer(input.limit, 'limit'))
+          if (input.tools !== undefined && typeof input.tools !== 'boolean') throw new Error('tools must be true or false')
+          return zoom(messages, summaries, id, integer(input.n, 'n'), integer(input.offset, 'offset'), integer(input.limit, 'limit'), input.tools === true)
         },
       },
       {
@@ -768,7 +773,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       const messages = messagesOf(host, chat.id) ?? []
       const mode = modeOf(context.values)
       if (mode === 'rolling') return statusLineOf(mode, readRolling(host.chatStorage(chat.id), messages)?.upTo ?? 0, messages.length)
-      return statusLineOf(mode, summarizedOf(chat.id, messages, treeOf(host, chat.id)), messages.length)
+      // The conversation only, as the tree holds it: tool calls are never summarized.
+      return statusLineOf(mode, summarizedOf(chat.id, messages, treeOf(host, chat.id)), conversationIn(messages, 0, messages.length))
     },
     panels: view.panels,
     // The card under a reply that saved to Learned: a row opens Learned at its item, Undo takes the save back.

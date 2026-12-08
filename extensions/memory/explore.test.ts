@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bandsOf, groupsOf, kindOf, listsMessages, MAX_CHILDREN, MESSAGES_AT, parseRange, rangeKey, spanOf } from './explore.ts'
 import type { MapPart } from './map.ts'
 
-const part = (kind: MapPart['kind'], from: number, to: number): MapPart => ({ kind, from, to, chars: 0, sent: 0 })
+const part = (kind: MapPart['kind'], from: number, to: number): MapPart => ({ kind, from, to, count: to - from, chars: 0, sent: 0 })
 // A long chat's parts, as the tree sends them: summaries with a short message's own line here and there, then lines,
 // then the latest in full.
 const parts = [part('summary', 0, 900), part('lines', 900, 901), part('summary', 901, 14_600), part('lines', 14_600, 14_644), part('full', 14_644, 14_703)]

@@ -1,5 +1,5 @@
 import type { MemoryMessage } from '@kothar/extension-api'
-import { isStale, oneLine, type Summaries, type Summary } from './tree.ts'
+import { conversationIn, isConversation, isStale, oneLine, ownerOf, type Summaries, type Summary } from './tree.ts'
 
 // search: finds a word, a name or a phrase in a chat's saved messages and its summary lines, so an agent can zoom
 // straight to it instead of guessing which line to open. It reads only what memory already holds (the messages the host
@@ -14,10 +14,11 @@ const SNIPPET_BEFORE = 60
 const HITS_COUNTED = 5
 
 export const SEARCH_INSTRUCTIONS =
-  'search(query) finds exact words in your whole saved history, messages and summary lines; all words must match, ' +
-  '"quotes" match a phrase. To find a specific detail (a name, an error, a decision), search first, then zoom on ' +
-  'the hits. No hits? Try a synonym or fewer words, then walk down the summary tree with zoom. For broad questions ' +
-  '("what happened last week") use zoom and date.'
+  'search(query) finds exact words in your whole saved history, messages and summary lines, tool output too; all ' +
+  'words must match, "quotes" match a phrase. To find a specific detail (a name, an error, a decision), search ' +
+  'first, then zoom on the hits; a hit in a tool call names its reply, to zoom with tools=true. No hits? Try a ' +
+  'synonym or fewer words, then walk down the summary tree with zoom. For broad questions ("what happened last ' +
+  'week") use zoom and date.'
 
 // One term of a query: what it matches, and whether it was a quoted phrase.
 type Term = { text: string; pattern: RegExp }
@@ -84,7 +85,8 @@ export function snippetOf(text: string, at: number) {
   return `${start > 0 ? '…' : ''}${oneLine(text.slice(start, end))}${end < text.length ? '…' : ''}`
 }
 
-export type SearchHit = { id: number; n: number; kind: string; at: string; score: number; snippet: string }
+// tool: for a hit in a tool call or its output, its own id; id is then the reply it belongs to (ownerOf).
+export type SearchHit = { id: number; n: number; kind: string; at: string; score: number; snippet: string; tool?: number }
 export type SearchOptions = { limit?: number; from?: number; to?: number }
 
 /** Every message and summary line matching the query, best first, newer first among equal scores (a message before
@@ -109,17 +111,21 @@ export function searchMemory(messages: readonly MemoryMessage[], summaries: Summ
     const found = scoreOf(message.text, terms, [firstTerm], together)
     if (!found) continue
     matched.add(id)
-    hits.push({ id, n: 1, kind: message.kind, at: message.at, score: found.score, snippet: snippetOf(message.text, found.first) })
+    const snippet = snippetOf(message.text, found.first)
+    if (isConversation(message.kind)) hits.push({ id, n: 1, kind: message.kind, at: message.at, score: found.score, snippet })
+    else hits.push({ id: ownerOf(messages, id), n: 1, kind: message.kind, at: message.at, score: found.score, snippet, tool: id })
   }
   if (summaries) {
     for (const summary of summaries.all() as Iterable<Summary>) {
       const { id, n, text, at } = summary
       if (id + n - 1 < from || id > to || isStale(messages, summary) || (n === 1 && matched.has(id))) continue
+      // A summary of nothing but tool calls is left over from before the tree held only the conversation: no line now.
+      if (conversationIn(messages, id, id + n) === 0) continue
       const found = scoreOf(text, terms, [firstTerm], together)
       if (found) hits.push({ id, n, kind: 'summary', at, score: found.score, snippet: snippetOf(text, found.first) })
     }
   }
-  hits.sort((a, b) => b.score - a.score || b.id + b.n - (a.id + a.n) || a.n - b.n)
+  hits.sort((a, b) => b.score - a.score || b.id + b.n - (a.id + a.n) || a.n - b.n || (b.tool ?? -1) - (a.tool ?? -1))
   return { hits: hits.slice(0, limit), total: hits.length, from, to }
 }
 
@@ -138,6 +144,10 @@ export function search(messages: readonly MemoryMessage[], summaries: Summaries 
   const head =
     `${total === hits.length ? total : `${hits.length} of ${total}`} match${total === 1 ? '' : 'es'} for ` +
     `${JSON.stringify(query)} in ${range}, best first. zoom(id, 1) reads a message; zoom(id, n) opens a summary line.`
-  const lines = hits.map(({ id, n, kind, at, snippet }) => `${n === 1 && kind !== 'summary' ? id : `${id}+${n}`}|${kind}, ${at}: ${snippet}`)
+  const lines = hits.map(({ id, n, kind, at, snippet, tool }) =>
+    tool !== undefined
+      ? `${id}|${kind === 'echo' ? 'tool output' : 'tool call'} ${tool} under reply ${id}, ${at}: ${snippet} (zoom(${id}, 1, tools=true))`
+      : `${n === 1 && kind !== 'summary' ? id : `${id}+${n}`}|${kind}, ${at}: ${snippet}`,
+  )
   return [head, ...lines].join('\n')
 }
