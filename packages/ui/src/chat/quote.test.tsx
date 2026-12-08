@@ -169,7 +169,7 @@ const textNode = (text: string) => {
 }
 
 const cards = (within: ParentNode = container.querySelector('[data-composer]')!) =>
-  [...within.querySelectorAll('[data-quote-text]')].map((el) => el.textContent!.replace(/^Quote: /, ''))
+  [...within.querySelectorAll('[data-quote-card]:not([data-leaving]) [data-quote-text]')].map((el) => el.textContent!.replace(/^Quote: /, ''))
 const type = (text: string) =>
   act(() => {
     const input = box()
