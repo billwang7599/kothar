@@ -473,9 +473,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     })
   }
   // Your latest message, held near the top while its reply grows under it: users counts the messages before it
-  // (node is found once it shows), to is its scroll spot, landed is set once the scroll there ends, and held stays
-  // true until you scroll.
-  const pin = useRef<{ users: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean } | null>(null)
+  // (node is found once it shows), or in a chat with a log, after is the log entry it comes back as; to is its scroll
+  // spot, landed is set once the scroll there ends, and held stays true until you scroll.
+  const pin = useRef<{ users: number; after?: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean } | null>(null)
   const roomRef = useRef<HTMLDivElement>(null)
   // The transcript's newest waiting card once it has been brought into view (or left for a user reading above).
   const shownCard = useRef<HTMLElement | null>(null)
@@ -570,9 +570,16 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (!held) return unpin()
     const fresh = !held.node
     if (fresh) {
-      const users = list.querySelectorAll<HTMLElement>('[data-part="tail"][data-item-kind="user"]')
-      if (users.length <= held.users) return
-      held.node = users[users.length - 1]
+      const users = [...list.querySelectorAll<HTMLElement>('[data-part="tail"][data-item-kind="user"]')]
+      const after = held.after
+      if (after !== undefined) {
+        const sent = users.find((el) => Number(el.dataset.turn) >= after)
+        if (!sent) return
+        held.node = sent
+      } else {
+        if (users.length <= held.users) return
+        held.node = users[users.length - 1]
+      }
     }
     const node = held.node!
     if (!node.isConnected) return unpin()
@@ -950,11 +957,19 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const steering = steer && steers
     // draft: a refused message comes back (chat.refused), so nothing typed is lost.
     send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }), draft: true })
-    // Sending goes back to the latest output: a window far back is let go of.
+    // Sending goes back to the latest output: a window far back is let go of, and whatever had the view lets go of
+    // it: the ↓ button's glide, a message a bookmark, search or quote brought into view (held or still on its way), and
+    // a jump far back still waiting for its page, which would otherwise pull the view back up when it lands.
     if (windowPart && windowEnd !== undefined) props.unload?.(chat.id, windowPart.from, windowEnd)
+    stopGlide()
+    jumping.current = false
+    landing.current = null
+    revealing.current = null
     if (chat.status === 'idle') {
       const users = listRef.current?.querySelectorAll('[data-part="tail"][data-item-kind="user"]').length ?? 0
-      pin.current = { users, held: true }
+      // The message comes back as the log's next entry: found by that, not by how many messages are drawn, which a
+      // page of older ones loading in (or let go of) before it arrives changes.
+      pin.current = { users, ...(chat.entries && { after: endOf(chat) }), held: true }
       following.current = false
     } else {
       unpin()
