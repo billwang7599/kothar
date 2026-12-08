@@ -44,10 +44,13 @@ The **Memory Tree** tab in the right sidebar shows what the next session will ge
 ### Reading In the full history
 
 The block starts with the chat's mode (**Summary tree** or **Rolling summary**) and how many messages its log holds.
-Under that, a strip runs across the whole log, from `#0` on the left to the latest message on the right, coloured by
-how each part reaches the next session. Each part's width is its share of the messages, not of the text.
+Under that, a strip runs across the whole log, from `#0` on the left to the latest message on the right: an estimate,
+with one band per way of sending, oldest first, each as wide as its share of the messages (not of the text). Recent
+messages are sharp, older ones fade into broader summaries. It's drawn from a few totals, so it costs the same for any
+length of chat; the larger window shows the detail.
 
-Then one row per kind of part, such as **Summaries: 12,240 messages**. With **Show token counts** on (Settings →
+Then one row per kind of part, a couple of words and a count, such as **Summarized · 12,240**. Point at a row, or move
+to it with the keyboard, for one sentence on what it means. With **Show token counts** on (Settings →
 Appearance; off by default), each row also gives its size, such as **12.6M chars, sent as ≈8.1k tokens**: those
 messages hold 12.6 million characters as written, and the next session gets about 8.1 thousand tokens of them. Tokens
 here are a rough count, characters divided by four, not an engine's tokenizer. While the setting is off, the tab and
@@ -55,8 +58,8 @@ the larger window show no token or character counts.
 
 | Row | What the session gets |
 |---|---|
-| **In full** | The latest messages word for word. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages back to about 40,000 characters. A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
-| **Summaries** | Lines the cheap model wrote. Older messages are grouped into blocks that double in size the further back they go (1, 2, 4, 8… messages), so a long chat stays a few hundred lines. If the lines would pass about 48,000 characters, the blocks grow faster. In **Rolling summary** mode, it's the one summary of everything older. |
+| **Word for word** | The latest messages, sent as written. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages back to about 40,000 characters. A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
+| **Summarized** | Lines the cheap model wrote. Older messages are grouped into blocks that double in size the further back they go (1, 2, 4, 8… messages), so a long chat stays a few hundred lines. If the lines would pass about 48,000 characters, the blocks grow faster. In **Rolling summary** mode, it's the one summary of everything older. |
 | **One line each** | Lines no model wrote: a short message in its own words (up to 280 characters), or two short neighbours joined. These need no summary. |
 | **Not summarized yet** | Blocks whose summary isn't written yet. Until it is, the session gets a clipped stand-in built from the start of what's inside, marked *not summarized yet: zoom it*, so the agent knows to open it if it matters. |
 | **Left out** | Rolling summary only: messages newer than the summary but too far back for the one-line list. The agent sees only that they exist and can zoom them by number. |
@@ -78,15 +81,21 @@ The calls use the model picked for summaries, on your own login.
 
 Each row of the tab opens the whole memory in a larger window, at that part:
 
-- **Summary tree:** a chart of the tree. Messages run left to right, oldest first. Each row is a level of the tree:
-  blocks of 512 messages at the top, then 256, and so on down. Every block shows the start of its summary. The bottom
-  row, **Next session**, is what the next session gets: its summary lines, then the latest messages in full. Colours
-  say how each block reaches it: **Sent as a summary**, **Not summarized yet** (a clipped stand-in goes instead),
-  **Sent in full**, **Kept for zoom** (not sent, but an agent can zoom into it), or **Summary not written**. Click a
-  block, or move with the arrow keys and press Enter, to read its whole summary, its size and the `zoom(id, n)` call an
-  agent would use. The blocks inside it light up. **Zoom into messages** lists its original messages, and **Chart this
-  block** redraws the chart from that block down. **Latest messages** charts the newest part of the chat, and
-  **Whole chat** goes back. In a narrow window the chart becomes a list, grouped by level.
+- **Summary tree:** an explorer of the chat's history. At the top, where you are (**Whole chat** at first), then a bar
+  of the stretch you're in, split into at most 16 groups that follow the summary tree's blocks (groups of 1,024
+  messages in a chat of 14,000, say). Each group is coloured by how most of it reaches the next session, with the same
+  names as the tab. Under the bar, each group's summary, in order.
+  - **Zoom in:** click a group on the bar or in the list, or move with the arrow keys and press Enter. Drag across
+    several groups on the bar to zoom into all of them at once. Inside a group, its own summary comes first, with the
+    `zoom(id, n)` call an agent would use, then its groups.
+  - **Messages:** once a stretch is 64 messages or fewer, it lists its messages instead, 20 at a time (**Show 20
+    more**). Pick one to read it whole; **Older** and **Newer** step to its neighbours.
+  - **Back out:** Esc, Backspace or ⌘↑ goes up one level, and the group you came from stays picked, so the keyboard
+    is where you left it. Click any level of the path at the top to jump back to it. At **Whole chat**, Esc closes the
+    window.
+
+  Only the groups on screen are read, so the window opens as fast on a chat of 15,000 messages as on one of 200. In a
+  narrow window the bar becomes a list.
 - **Rolling summary:** the summary and the messages it covers, then the messages after it, one line each, then the
   latest in full. Pick any of them to read it.
 

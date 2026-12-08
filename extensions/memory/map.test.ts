@@ -1,7 +1,8 @@
 import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
 import { isNode, keyOf, parseKey, rollingMap, treeMap, treeOutline } from './map.ts'
-import { createMemoryPanels, GROUP_EVERY, GROUP_HISTORY, MAP_ID, NO_SUMMARIES_TEXT, RECENT_LABEL, STATS_HINT, WAITING_TEXT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
+import { bandsOf } from './explore.ts'
+import { createMemoryPanels, GROUP_EVERY, PART_HINT, GROUP_HISTORY, MAP_ID, NO_SUMMARIES_TEXT, RECENT_LABEL, STATS_HINT, WAITING_TEXT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
 import { rollingView, type Rolling } from './rolling.ts'
 import { memoryView, openSummaries, type Summary } from './tree.ts'
 
@@ -294,35 +295,131 @@ describe('the panels', () => {
     expect(json(await short.map.render(short.chat, short.context))).toContain('fits in full')
   })
 
-  it('draws the tree as a chart, and shows a picked block and a picked message whole', async () => {
+  type Icicle = Extract<ExtensionView, { type: 'icicle' }>
+  const find = <T extends ExtensionView['type']>(view: unknown, type: T): Extract<ExtensionView, { type: T }> | undefined => {
+    if (!view || typeof view !== 'object') return undefined
+    if ((view as { type?: string }).type === type) return view as Extract<ExtensionView, { type: T }>
+    for (const value of Object.values(view)) {
+      const found = Array.isArray(value) ? value.map((v) => find(v, type)).find(Boolean) : find(value, type)
+      if (found) return found
+    }
+    return undefined
+  }
+
+  it('opens on the whole chat as a few groups, zooms in level by level to the messages, and steps back out', async () => {
     const messages = chat(200)
     const { map, chat: c, context } = setup('tree', messages)
-    const before = (await map.render(c, context)) as Extract<ExtensionView, { type: 'stack' }>
-    const icicle = (view: ExtensionView) => (view as Extract<ExtensionView, { type: 'stack' }>).children.find((v) => v.type === 'icicle') as Extract<ExtensionView, { type: 'icicle' }>
-    expect(icicle(before).rows.at(-1)!.label).toBe('Next session')
-    expect(icicle(before).rows[0]!.cells[0]).toMatchObject({ key: '0+128', text: 'S0+128' })
-    expect(json(before)).toContain('Pick a block')
+    const top = await map.render(c, context)
+    // 200 messages: 13 groups of 16 (the last cut at the chat's end), one cell each on the bar, one row each below.
+    const bar = find(top, 'icicle') as Icicle
+    expect(bar.rows).toHaveLength(1)
+    expect(bar.rows[0]!.label).toBe('Groups of 16')
+    expect(bar.rows[0]!.cells.map((cell) => cell.key)).toEqual([...Array.from({ length: 12 }, (_, i) => `${i * 16}-${i * 16 + 16}`), '192-200'])
+    expect(bar.range).toBe('zoom')
+    expect(find(top, 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat'])
+    expect(find(top, 'breadcrumb')!.up).toBeUndefined()
+    const groups = find(top, 'list')!
+    expect(groups.items[0]).toMatchObject({ label: '#0–15', detail: '16 messages', description: 'S0+16', action: { name: 'zoom', value: '0-16' } })
+    expect(groups.items.at(-1)!.description).toBe('The newest messages, not one group yet.')
 
-    await map.onAction!({ name: 'pick', value: keyOf(0, 64) }, c, context)
-    const block = await map.render(c, context)
-    expect(icicle(block).selected).toBe('0+64')
-    expect(icicle(block).marked).toContain('0+32')
-    expect(json(block)).toContain('Messages #0–63')
-    expect(json(block)).toContain('Zoom into messages')
+    // Into a group: its own summary, then its messages, since 16 is short enough to list.
+    await map.onAction!({ name: 'zoom', value: '16-32' }, c, context)
+    const group = await map.render(c, context)
+    expect(find(group, 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', '#16–31'])
+    expect(json(group)).toContain('Summary of these 16 messages')
+    expect(json(group)).toContain('Agents open it with zoom(16, 16)')
+    expect((find(group, 'icicle') as Icicle).rows[0]!.label).toBe('Messages')
+    expect(find(group, 'list')!.items[0]).toMatchObject({ label: '#16 user', action: { name: 'open', value: 16 } })
 
-    await map.onAction!({ name: 'read', value: keyOf(0, 64) }, c, context)
-    expect(json(await map.render(c, context))).toContain('Show 20 more')
+    // A message, whole, with its neighbours a step away; out again lands on it.
+    await map.onAction!({ name: 'open', value: 20 }, c, context)
+    const message = await map.render(c, context)
+    expect(find(message, 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', '#16–31', '#20'])
+    expect(json(message)).toContain('Agents open it with zoom(20)')
+    expect(json(message)).toContain('message 20 ')
+    await map.onAction!({ name: 'up' }, c, context)
+    expect((find(await map.render(c, context), 'icicle') as Icicle).selected).toBe('20-21')
+    await map.onAction!({ name: 'up' }, c, context)
+    const back = await map.render(c, context)
+    expect(find(back, 'breadcrumb')!.items).toHaveLength(1)
+    expect((find(back, 'icicle') as Icicle).selected).toBe('16-32')
+    expect(find(back, 'list')!.items.find((item) => item.selected)?.label).toBe('#16–31')
+  })
+
+  it('zooms into a dragged stretch, and goes back to any level from the breadcrumb', async () => {
+    const { map, chat: c, context } = setup('tree', chat(2000))
+    // Dragged across the bar: any stretch, not only one block.
+    await map.onAction!({ name: 'zoom', value: '384-1152' }, c, context)
+    await map.onAction!({ name: 'zoom', value: '512-576' }, c, context)
+    const deep = await map.render(c, context)
+    const crumbs = find(deep, 'breadcrumb')!
+    expect(crumbs.items.map((item) => item.label)).toEqual(['Whole chat', '#384–1151', '#512–575'])
+    expect(crumbs.items[1]!.action).toEqual({ name: 'crumb', value: 1 })
+    // A stretch outside the one shown is ignored.
+    await map.onAction!({ name: 'zoom', value: '0-64' }, c, context)
+    expect(find(await map.render(c, context), 'breadcrumb')!.items).toHaveLength(3)
+    await map.onAction!({ name: 'crumb', value: 1 }, c, context)
+    expect(find(await map.render(c, context), 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', '#384–1151'])
+    await map.onAction!({ name: 'crumb', value: 0 }, c, context)
+    expect(find(await map.render(c, context), 'breadcrumb')!.items).toHaveLength(1)
+  })
+
+  it('reads only the groups on screen, so a huge chat opens as cheaply as a small one', async () => {
+    const messages = chat(14_703, 10)
+    const summaries = fullTree(messages, () => false)
+    let reads = 0
+    const counted = { ...summaries, get: (id: number, n: number) => (reads++, summaries.get(id, n)) }
+    const panels = createMemoryPanels({ mode: () => 'tree', messages: () => messages, tree: () => counted, rolling: () => undefined })
+    const [, map] = panels.panels
+    const c = { id: 'big' } as ChatDetail
+    const context = { host: { estimateTokens: () => undefined } } as unknown as ExtensionContext
+    const view = await map!.render(c, context)
+    // At most 17 groups on the bar and in the list, whatever the length.
+    expect((find(view, 'icicle') as Icicle).rows[0]!.cells.length).toBeLessThanOrEqual(17)
+    expect(find(view, 'list')!.items.length).toBeLessThanOrEqual(17)
+    // The view (what the next session gets) reads its own few hundred lines; the popup adds a few per group, never
+    // one per summary in the tree (about 2 × 14,703).
+    expect(reads).toBeLessThan(3000)
+    expect(JSON.stringify(view).length).toBeLessThan(20_000)
+  })
+
+  it('lists a short stretch’s messages a page at a time', async () => {
+    const { map, chat: c, context } = setup('tree', chat(200))
+    await map.onAction!({ name: 'zoom', value: '0-64' }, c, context)
+    const first = await map.render(c, context)
+    expect(find(first, 'list')!.items).toHaveLength(20)
+    expect(json(first)).toContain('Show 20 more')
+    expect(json(first)).toContain('20 of 64 shown')
     await map.onAction!({ name: 'more' }, c, context)
-    expect(json(await map.render(c, context))).toContain('40 of 64 shown')
+    expect(find(await map.render(c, context), 'list')!.items).toHaveLength(40)
+    // The bar still shows every message of the stretch, to click any of them.
+    expect((find(first, 'icicle') as Icicle).rows[0]!.cells).toHaveLength(64)
+  })
 
-    // A message too small for the chart's rows moves the chart to a block that shows it.
-    await map.onAction!({ name: 'pick', value: keyOf(0, 1) }, c, context)
-    const leaf = await map.render(c, context)
-    expect(icicle(leaf).selected).toBe('0+1')
-    expect(icicle(leaf).rows.some((row) => row.cells.some((cell) => cell.key === '0+1'))).toBe(true)
-    expect(json(leaf)).toContain('Message #0')
-    expect(json(leaf)).toContain('Not summarized yet')
-    expect(json(leaf)).toContain('message 0 ')
+  it('opens on the stretch a row of the tab names', async () => {
+    const messages = chat(200)
+    const { tab, map, chat: c, context } = setup('tree', messages)
+    const rows = find(await tab.render(c, context), 'list')!.items
+    const full = rows.find((row) => row.label.startsWith('Word for word'))!
+    expect(full.label).toMatch(/^Word for word · \d+$/)
+    expect(full.hint).toBe(PART_HINT.full)
+    await map.onAction!({ name: 'pick', value: (full.action as { value: string }).value }, c, context)
+    const view = await map.render(c, context)
+    expect(find(view, 'breadcrumb')!.items).toHaveLength(2)
+    // The summaries reach back to #0: their row opens the whole chat.
+    const summarized = rows.find((row) => row.label.startsWith('Summarized'))!
+    await map.onAction!({ name: 'pick', value: (summarized.action as { value: string }).value }, c, context)
+    expect(find(await map.render(c, context), 'breadcrumb')!.items).toHaveLength(1)
+  })
+
+  it('names the parts in a couple of words, with a count, and says what each means in one short sentence', async () => {
+    const { tab, chat: c, context } = setup('tree', chat(200))
+    const rows = find(await tab.render(c, context), 'list')!.items
+    for (const row of rows) expect(row.label).toMatch(/^[A-Z][a-z ]+ · [\d,]+$/)
+    for (const hint of Object.values(PART_HINT)) {
+      expect(hint.split(/\s+/).length).toBeLessThanOrEqual(12)
+      expect(hint).toMatch(/\.$/)
+    }
   })
 
   it('says a short chat in tree mode fits in full, once', async () => {
@@ -335,7 +432,7 @@ describe('the panels', () => {
   it('shows the rolling summary and what it covers', async () => {
     const messages = chat(100)
     const { map, tab, chat: c, context } = setup('rolling', messages, { upTo: 40, at: at(39), text: 'THE SUMMARY' })
-    expect(json(await tab.render(c, context))).toContain('Summaries')
+    expect(json(await tab.render(c, context))).toContain('Summarized · 40')
     await map.onAction!({ name: 'pick', value: 'summary' }, c, context)
     const view = (await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>
     expect(json(view.main)).toContain('THE SUMMARY')
@@ -345,10 +442,10 @@ describe('the panels', () => {
 
   it('forgets what was opened when told', async () => {
     const { map, chat: c, context, panels } = setup('tree', chat(200))
-    await map.onAction!({ name: 'pick', value: keyOf(0, 4) }, c, context)
-    expect(json(await map.render(c, context))).toContain('Messages #0–3')
+    await map.onAction!({ name: 'zoom', value: '0-16' }, c, context)
+    expect(json(await map.render(c, context))).toContain('Messages #0–15')
     panels.forget(c.id)
-    expect(json(await map.render(c, context))).not.toContain('Messages #0–3')
+    expect(json(await map.render(c, context))).not.toContain('Messages #0–15')
   })
 
   it('sums the parts by kind and draws them in the strip', () => {
@@ -359,5 +456,17 @@ describe('the panels', () => {
     expect(html).toContain('class="summary"')
     expect(html).toContain('class="full"')
     expect(html).toContain('prefers-color-scheme:dark')
+  })
+
+  it('draws the strip as an estimate: one band per kind, however the runs interleave', () => {
+    const messages = chat(600)
+    // Every other block unwritten, so summaries, stand-ins and own-word lines alternate along the log.
+    const map = treeMap(messages, fullTree(messages, (id, n) => n >= 2 && (id / n) % 2 === 1))
+    expect(map.parts.length).toBeGreaterThan(5)
+    const html = stripHtml(map)
+    const bands = [...html.matchAll(/<i class="([a-z-]+)" style="flex:(\d+) 1 0"><\/i>/g)].map((m) => [m[1], Number(m[2])] as const)
+    expect(new Set(bands.map(([kind]) => kind)).size).toBe(bands.length)
+    expect(bands.reduce((sum, [, count]) => sum + count, 0)).toBe(600)
+    expect(bands.map(([kind]) => kind)).toEqual(bandsOf(map).map((band) => band.kind.replace(' ', '-')))
   })
 })
