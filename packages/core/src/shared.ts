@@ -24,6 +24,7 @@ import type {
   SetupImportServer,
   Usage,
   UsageTotals,
+  LimitsReport,
 } from '@kothar/extension-api'
 
 export type {
@@ -45,6 +46,8 @@ export type {
   UsageRecord,
   UsageTotals,
   UsageWindow,
+  UsageLimit,
+  LimitsReport,
   ChatUsage,
   BuiltinIcon,
   PanelIcon,
@@ -190,6 +193,8 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   // Its sessions report the account's usage limits (Adapter.limits).
   limits?: true
   limitResets?: { url: string; name: string }
+  // Typing /usage shows the account's plan limits (Adapter.usage). Without it, /usage says the engine reports none.
+  usageCommand?: true
 }
 
 export type SessionOptions = {
@@ -358,6 +363,11 @@ export interface Adapter {
   // Where the engine's maker lets the user spend a free limit reset, which no engine does headless: the page Kothar
   // opens in the user's browser (asking first), and the maker's name ("Claude"). Kothar never acts on the page itself.
   limitResets?: { url: string; name: string }
+  // The engine's own usage command, run on its own when the user types /usage: where the account's plan limits stand,
+  // with no model call, memory, instructions or MCP servers. Resolves undefined when this account has no limits to
+  // report (an API key); rejects with why it couldn't say (signed out, offline). Only ever run because the user asked.
+  // An engine without one still answers /usage, with a card saying it reports no limits.
+  usage?(machine: Machine, options: { cwd: string; accountDir?: string; apiKey?: string }): Promise<LimitsReport | undefined>
   // A terminal command that installs the engine, for Get started to show while detect finds none.
   install?: string
   // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar
@@ -1494,6 +1504,8 @@ export type CoreMessage =
   // The whole engine list, after an ACP agent was added or removed.
   | { type: 'engines.updated'; engines: EngineInfo[] }
   | { type: 'accounts.updated'; accounts: EngineAccounts }
+  // A /usage the user typed in the chat is being checked (checking), or is done and logged (usage.report).
+  | { type: 'chat.usageCheck'; chatId: string; checking: boolean }
   | { type: 'chat.added'; chat: ChatState }
   | { type: 'chat.updated'; chat: ChatInfo & { run?: Run } }
   | { type: 'chat.removed'; chatId: string }

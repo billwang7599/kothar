@@ -30,6 +30,7 @@ import { QuoteCards, showQuoted, splitQuotes } from './quote.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
 import { errorWords } from './error-words.ts'
 import { SignInAgain } from '../sign-in-again.tsx'
+import { UsageCard } from './usage-card.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, sameInfo, sameStanding } from './row-facts.ts'
 
 const INTERRUPTED = 'Interrupted'
@@ -653,6 +654,8 @@ function ItemBody(props: ItemProps) {
           {...(failed && item.entry === failed.entry && { failed })}
         />
       )
+    case 'usage':
+      return <UsageCard item={item} />
     case 'note': {
       const { extension, panel, card } = item
       if (extension && item.view) {

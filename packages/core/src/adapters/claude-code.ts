@@ -8,6 +8,7 @@ import { commandsFrom, jsonOf, readCommands, readSetupFiles, serversFromMap } fr
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
+import { claudeUsageResult } from './claude-usage.ts'
 
 // Claude Code's own wording (2.1): "Unable to connect to API", but not its TLS and certificate errors, which waiting
 // won't fix; the service shedding load in words that would otherwise read as a usage limit; and a login that can't be
@@ -207,6 +208,10 @@ const LOGIN_URL = /https:\/\/[^\s\x07\x1b]+(?=[\s\x07\x1b])/
 // oxlint-disable-next-line no-control-regex -- strips terminal escape codes on purpose
 const ANSI = /\x1b\][^\x07]*\x07|\x1b\[[0-9;]*[A-Za-z]/g
 
+// /usage on its own: no session saved, no settings, MCP servers or tools, and one turn at most (it takes none).
+const USAGE_ARGS = ['-p', '/usage', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--output-format', 'json', '--max-turns', '1']
+const USAGE_TIMEOUT_MS = 60_000
+
 // Each account is its own config folder; Claude Code keys its keychain login by that folder's path.
 const accountEnv = (accountDir?: string, apiKey?: string): { env?: Record<string, string> } =>
   accountDir ? { env: { CLAUDE_CONFIG_DIR: accountDir, ...(apiKey && { ANTHROPIC_API_KEY: apiKey }) } } : {}
@@ -403,6 +408,12 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
         throw new Error(reply?.result || stderr.trim() || `Claude Code exited with code ${code}`)
       }
       return reply.structured_output === undefined ? String(reply.result ?? '') : JSON.stringify(reply.structured_output)
+    },
+
+    async usage(machine, { cwd, accountDir, apiKey }) {
+      const env = accountEnv(accountDir, apiKey).env
+      const { code, stdout, stderr } = await machine.run('claude', USAGE_ARGS, { cwd, timeoutMs: USAGE_TIMEOUT_MS, ...(env && { env }) })
+      return claudeUsageResult(stdout, stderr, code ?? 1, new Date())
     },
 
     start(machine, options, emit) {

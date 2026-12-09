@@ -11,6 +11,7 @@ export const WINDOW_NAMES: Record<UsageWindow['kind'], string> = {
   weekly: 'Weekly, all models',
   weeklyOpus: 'Weekly, Opus',
   weeklySonnet: 'Weekly, Sonnet',
+  weeklyModel: 'Weekly, one model',
   spend: 'Extra usage',
 }
 const ORDER = Object.keys(WINDOW_NAMES) as UsageWindow['kind'][]
@@ -66,6 +67,46 @@ export function bindingWindow(limits: AccountLimits | undefined, now: Date): Usa
   })[0]
 }
 
+/** The windows whose getting close turns the top bar's meter red: the session and the weekly ones, not extra usage. */
+const WARNS: ReadonlySet<UsageWindow['kind']> = new Set(['short', 'weekly', 'weeklyOpus', 'weeklySonnet', 'weeklyModel'])
+
+export type MeterState = {
+  /** The window the ring fills for: the current session, or with none that still holds, whatever binds first. */
+  window: UsageWindow
+  /** Whether the session or a weekly window is getting close or reached. */
+  red: boolean
+  /** Those windows, in the order Settings lists them: what the hover names as the reason for the red. */
+  reasons: UsageWindow[]
+}
+
+/**
+ * What the top bar's meter shows for one account's limits. The ring always fills for the current session, the limit a
+ * user runs into from hour to hour (with no session window that still holds, such as an engine that reports only
+ * weekly, for what binds first). It turns red when the session or any weekly window is getting close or reached, so a
+ * weekly limit shows without taking the session's place. Undefined when no limit still holds.
+ */
+export function meterState(limits: AccountLimits | undefined, now: Date): MeterState | undefined {
+  const live = (limits?.windows ?? []).filter((w) => levelOf(w, now) !== 'reset')
+  const window = live.find((w) => w.kind === 'short') ?? bindingWindow(limits, now)
+  if (!window) return undefined
+  const reasons = sortedWindows(live.filter((w) => WARNS.has(w.kind) && ['close', 'reached'].includes(levelOf(w, now))))
+  return { window, red: reasons.length > 0, reasons }
+}
+
+/**
+ * One window as a short line for the meter's hover: "Weekly, all models: 86% · resets Fri 3:00 pm", "Current session:
+ * reached · resets 4:10 pm". The amount is the percent when the engine says one, else how close in words. The reset
+ * keeps together (no-break spaces), so a wrapped line never splits "3:00 / pm".
+ */
+export function meterLine(window: UsageWindow, now: Date): string {
+  const fraction = fractionOf(window, now)
+  const level = levelOf(window, now)
+  const amount = fraction !== undefined ? percentOf(fraction) : level === 'fine' ? undefined : LEVEL_WORDS[level].toLowerCase()
+  const reset = shortReset(window, now)
+  const name = window.label ?? WINDOW_NAMES[window.kind]
+  return [`${name}${amount ? `: ${amount}` : ''}`, reset?.replace(/^Resets (on )?/, 'resets ').replace(/ /g, '\u00a0')].filter(Boolean).join(' · ')
+}
+
 /** When a window resets, as a sentence: "Resets at 3:40 pm", "Resets tomorrow at 9:00 am"; none if unknown or past. */
 export function resetSentence(window: UsageWindow, now: Date): string | undefined {
   if (!window.resetsAt) return undefined
@@ -79,6 +120,16 @@ export const shortReset = (window: UsageWindow, now: Date) => resetSentence(wind
 
 /** A fraction as a whole percent, never 100% before the engine says the window is full. */
 export const percentOf = (fraction: number) => `${fraction >= 1 ? 100 : Math.min(99, Math.round(fraction * 100))}%`
+
+/** The smallest fill a used bar shows, so a little usage still reads as some. */
+export const MIN_BAR_FILL = 0.015
+
+/**
+ * How far a limit's bar fills (0 to 1): empty whenever its percent reads 0%, so the bar never shows use the number
+ * doesn't; otherwise at least a sliver, so a little usage isn't invisible.
+ */
+export const barFill = (fraction: number) =>
+  !(fraction > 0) || percentOf(fraction) === '0%' ? 0 : Math.min(1, Math.max(fraction, MIN_BAR_FILL))
 
 /** The account that runs a chat on this engine now, and its limits. */
 export const activeAccount = (accounts: readonly Account[] | undefined, active: string | undefined) =>

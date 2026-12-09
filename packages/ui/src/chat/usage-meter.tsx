@@ -1,26 +1,27 @@
-// The usage meter in the chat's top bar, beside what the chat cost: a small ring for the limit that holds the chat's
-// account back first (bindingWindow). With a percentage (Codex) it fills to it; with only a status (Claude Code) it fills
-// as a gauge would for that status. When the limit is close or reached, when it resets is said beside it, in words, not
-// only on hover. Hovering says how much is used ("62% used · Current session"). A click opens Settings → Usage. Nothing shows until an engine has said where the account stands. It
-// stays at every width (the cost beside it hides in a narrow window); the cost's hover card lists every limit.
+// The usage meter in the chat's top bar, beside what the chat cost: a small ring that always fills for the account's
+// current session (meterState). With a percentage (Codex) it fills to it; with only a status (Claude Code) it fills as
+// a gauge would for that status. It turns red when the session or a weekly limit is getting close or reached; the
+// hover then names each limit that did, one short line each ("Weekly, all models: 86% · resets Fri 3:00 pm"), and
+// otherwise says the session's use and reset. When the session itself is close or reached, when it resets is also said
+// beside the ring, in words. A click opens Settings → Usage, which lists every limit. The limits are only the account
+// the chat runs on now (header.tsx picks it), so another account's weekly warning never colours it. Nothing shows until
+// an engine has said where the account stands. It stays at every width (the cost beside it hides in a narrow window).
 import { m } from 'motion/react'
 import type { EngineAccounts } from '@kothar/core/shared'
 import { Hint } from '../controls.tsx'
 import { HEADER_GIVES_WAY } from './header-gives-way.ts'
-import { activeAccount, bindingWindow, fractionOf, LEVEL_WORDS, levelOf, percentOf, shortReset, WINDOW_NAMES, type Level } from '../usage-limits.ts'
+import { activeAccount, fractionOf, levelOf, meterLine, meterState, shortReset, type Level } from '../usage-limits.ts'
 
-const STROKE: Record<Level, string> = { fine: 'text-accent', close: 'text-amber', reached: 'text-red', reset: 'text-faint' }
-const WORD: Record<Level, string> = { fine: 'text-faint', close: 'text-amber', reached: 'text-red', reset: 'text-faint' }
 const R = 5.25
 
 // With only a status to go on (Claude Code), the ring stands for it as a gauge would: empty while fine, three quarters
 // round when close, full once reached. The words beside it and in Settings say which.
 const STATUS_FILL: Record<Level, number> = { fine: 0, close: 0.75, reached: 1, reset: 0 }
 
-function Ring({ fraction, level }: { fraction: number | undefined; level: Level }) {
+function Ring({ fraction, level, red }: { fraction: number | undefined; level: Level; red: boolean }) {
   const fill = fraction ?? STATUS_FILL[level]
   return (
-    <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" className={`shrink-0 -rotate-90 ${STROKE[level]}`}>
+    <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" className={`shrink-0 -rotate-90 transition-colors ${red ? 'text-red' : 'text-accent'}`}>
       <circle cx="7" cy="7" r={R} fill="none" stroke="currentColor" strokeWidth="1.75" opacity={0.22} />
       <m.circle
         cx="7"
@@ -47,25 +48,24 @@ type Props = {
 }
 
 export function UsageMeter({ accounts, open, now }: Props) {
-  const window = bindingWindow(activeAccount(accounts?.accounts, accounts?.active)?.limits, now)
-  if (!window) return null
+  const state = meterState(activeAccount(accounts?.accounts, accounts?.active)?.limits, now)
+  if (!state) return null
+  const { window, red, reasons } = state
   const level = levelOf(window, now)
-  const fraction = fractionOf(window, now)
-  const name = window.label ?? WINDOW_NAMES[window.kind]
-  // With only a status (Claude Code) there's no percent to give: a fine account says so, a close one how close.
-  const said = fraction !== undefined ? `${percentOf(fraction)} used` : level === 'close' || level === 'reached' ? LEVEL_WORDS[level] : 'Usage unknown'
+  // The session's own reset, beside the ring, once it is the one close or reached.
   const reset = level === 'close' || level === 'reached' ? shortReset(window, now) : undefined
+  const lines = (red ? reasons : [window]).map((w) => meterLine(w, now))
   return (
-    <Hint text={`${said} · ${name}`}>
+    <Hint text={lines.map((line) => <span key={line} className="block">{line}</span>)}>
       <button
         type="button"
-        aria-label={`${said}, ${name.toLowerCase()}${reset ? `, ${reset.toLowerCase()}` : ''}`}
-        data-usage-meter={level}
+        aria-label={lines.join('; ')}
+        data-usage-meter={red ? 'red' : 'fine'}
         className="flex h-26 shrink-0 items-center gap-6 rounded-sm px-6 text-xs transition-[background-color] outline-none hover:bg-raised focus-visible:bg-raised"
         onClick={open}
       >
-        <Ring fraction={fraction} level={level} />
-        {reset && <span className={`whitespace-nowrap tabular-nums ${WORD[level]} ${HEADER_GIVES_WAY.reset}`}>{reset}</span>}
+        <Ring fraction={fractionOf(window, now)} level={level} red={red} />
+        {reset && <span className={`whitespace-nowrap tabular-nums text-red ${HEADER_GIVES_WAY.reset}`}>{reset}</span>}
       </button>
     </Hint>
   )
