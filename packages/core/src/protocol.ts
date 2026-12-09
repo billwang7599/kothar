@@ -218,6 +218,7 @@ export function openProtocol(deps: ProtocolDeps) {
       }
     },
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
+    'chat.show': (message) => broadcast({ type: 'chat.show', chatId: chatFor(message.chatId).info.id }),
     'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
     'chat.move': (message) =>
       deps.moveChat(chatFor(message.chatId), message.pinned === true, message.index, message.group),

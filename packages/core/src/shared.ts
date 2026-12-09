@@ -1313,6 +1313,8 @@ export type ClientMessage =
   | { type: 'toolCost.get'; chatId?: string }
   | { type: 'chat.rename'; chatId: string; name: string }
   | { type: 'chat.archive'; chatId: string; archived: boolean }
+  // Bring a space up in every open window (kothar space in a terminal); the core answers with chat.show to all.
+  | { type: 'chat.show'; chatId: string }
   // Moves a space to `index` among the active spaces that are (un)pinned like `pinned`, pinning or unpinning it. With
   // `group`, it also goes into that group (null: out of any group); an unpinned space is placed among its group's spaces.
   // Unpinning without an index puts the space back where it was before it was pinned (ChatInfo.unpinTo).
@@ -1537,6 +1539,8 @@ export type CoreMessage =
   | { type: 'chat.added'; chat: ChatState }
   | { type: 'chat.updated'; chat: ChatInfo & { run?: Run } }
   | { type: 'chat.removed'; chatId: string }
+  // A window opens this chat and comes to the front (asked for with chat.show, as kothar space does).
+  | { type: 'chat.show'; chatId: string }
   | { type: 'chat.entry'; chatId: string; entry: ChatEntry }
   // The answer to chat.history: the log's entries from `from` up to `before`; `after` as asked, for a page asked by it.
   | { type: 'chat.history'; chatId: string; before: number; from: number; entries: ChatEntry[]; after?: number }

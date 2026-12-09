@@ -149,6 +149,8 @@ declare global {
       /** A system notification; clicking it brings the window to the front and calls onOpenChat with open. */
       notify?(notification: { title: string; body: string; open?: string }): void
       onOpenChat?(listener: (chatId: string) => void): () => void
+      /** Brings the window to the front, even from another app (kothar space in a terminal). */
+      focusWindow?(): void
       /** The number on the app's Dock icon; 0 clears it. */
       setBadge?(count: number): void
       /** Full Disk Access, only in the packaged Mac app (settings/full-disk-access.tsx). */
@@ -213,6 +215,13 @@ function App() {
         if (action.panel !== undefined) openDock(extensionTabId(action.extension, action.panel), action.chatId)
         openRef.current(action.chatId)
         if (action.entry !== undefined) revealLater({ chatId: action.chatId, entry: action.entry })
+        return
+      }
+      // kothar space in a terminal: the space opens and the window comes to the front, like code . does.
+      if (action.type === 'chat.show') {
+        openRef.current(action.chatId)
+        if (window.kothar?.focusWindow) window.kothar.focusWindow()
+        else window.focus()
         return
       }
       if (action.type === 'extension.panel.close') {

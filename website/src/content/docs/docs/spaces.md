@@ -10,7 +10,8 @@ own space.
 
 - **New space** in the sidebar (⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
   one, or leave it empty. A space with no folder shows **Add a folder…** until you add one. **File → New space from
-  folder…** (⌘⇧O) goes straight to picking a folder.
+  folder…** (⌘⇧O) goes straight to picking a folder. From a terminal,
+  [`kothar space .`](/docs/cli/#kothar-space) opens the folder you're in as a space, making it the first time.
 - **Import from your setup…** makes several spaces at once, one per folder, and brings over your other agent apps'
   MCP servers, skills folders and global instruction files (Cursor's included) in the same click, plus what your old
   agent knows about you from a prompt you paste into it (see

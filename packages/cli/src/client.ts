@@ -20,6 +20,8 @@ export class CliError extends Error {
 export const garageOf = (env: Record<string, string | undefined>, home = homedir()) =>
   env.KOTHAR_GARAGE || join(home, 'Library', 'Application Support', 'Kothar')
 
+const NOT_RUNNING = "Kothar isn't running. Open Kothar first, then try again."
+
 export type Connection = {
   chats: Map<string, ChatState>
   send: (message: ClientMessage) => void
@@ -30,7 +32,8 @@ export type Connection = {
 
 export async function connect(garage: string): Promise<Connection> {
   const access = readCliAccess(garage)
-  if (!access) throw new CliError(`Kothar isn't running (no ${join(garage, 'cli.json')}). Start the app first.`)
+  // No cli.json: no core is running on this garage.
+  if (!access) throw new CliError(NOT_RUNNING)
   // No Origin header: the core takes the CLI's token only from a socket without one.
   const socket = new WebSocket(`ws://127.0.0.1:${access.port}/?token=${encodeURIComponent(access.token)}`)
   const chats = new Map<string, ChatState>()
@@ -93,7 +96,7 @@ export async function connect(garage: string): Promise<Connection> {
       reject(
         new CliError(
           (error as NodeJS.ErrnoException).code === 'ECONNREFUSED'
-            ? `Kothar isn't running (nothing on port ${access.port}).`
+            ? NOT_RUNNING
             : error.message,
         ),
       ),

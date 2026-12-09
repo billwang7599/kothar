@@ -108,7 +108,9 @@ it from a clone with `npm run kothar -- <command>`, or put it on your path with 
 
 ```sh
 kothar list                          # spaces and their workers, with status (--json for scripts)
-kothar new ~/code/app --name App     # make a space on a folder; prints its id
+kothar space .                       # open this folder's space in the window, like code .
+                                     # (makes it the first time)
+kothar new ~/code/app --name App     # make a new space on a folder; prints its id
 kothar send App "fix the failing test" --wait
                                      # stream the reply; exit when the turn ends
 kothar status App                    # status, engine, model, queue, what it's waiting for

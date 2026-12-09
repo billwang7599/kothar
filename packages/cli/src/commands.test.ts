@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import { CLI_FILE, newCliToken, writeCliAccess } from '@kothar/core/cli-access'
 import { sandboxingMachine } from '@kothar/core/test-machine'
@@ -8,6 +8,7 @@ import { sandboxingMachine } from '@kothar/core/test-machine'
 import { openCore } from '../../core/src/core.ts'
 import { startServer } from '../../core/src/server.ts'
 import { afterEach, expect, it } from 'vitest'
+import { connect } from './client.ts'
 import { EXIT, run } from './commands.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -48,9 +49,15 @@ async function start() {
 }
 
 async function kothar(garage: string, ...argv: string[]) {
+  return kotharIn(undefined, garage, ...argv)
+}
+
+// kothar run from a terminal in the folder cwd.
+async function kotharIn(cwd: string | undefined, garage: string, ...argv: string[]) {
   let out = ''
   let err = ''
   const code = await run(argv, {
+    ...(cwd && { cwd }),
     env: { KOTHAR_GARAGE: garage },
     stdout: (text) => void (out += text),
     stderr: (text) => void (err += text),
@@ -85,6 +92,53 @@ it('makes a space, sends to it and waits for the reply, then lists and reads it'
   expect((await kothar(garage, 'read', id.slice(0, 6))).out).toBe('you: hi there\nagent: Hello there.\n')
   expect((await kothar(garage, 'read', id, '--last', '1')).out).toBe('agent: Hello there.\n')
   expect((await kothar(garage, 'status', id)).out).toContain('status:  idle')
+})
+
+// A window, as far as kothar space cares: the chats it was told to open.
+async function window(garage: string) {
+  const connection = await connect(garage)
+  const shown: string[] = []
+  connection.listen((message) => void (message.type === 'chat.show' && shown.push(message.chatId)))
+  cleanups.push(() => connection.close())
+  return shown
+}
+
+it('opens the folder it runs in as a space, made the first time and reused after, and tells the window', async () => {
+  const { garage, project } = await start()
+  const shown = await window(garage)
+  const made = await kotharIn(project, garage, 'space', '.')
+  expect(made.code).toBe(EXIT.ok)
+  const [, name, id] = made.out.match(/^Made (.+) \((.+)\)\n$/)!
+  expect(name).toBe(basename(project))
+
+  // No folder: the current one. Same folder, same space, whatever the name asked for.
+  const again = await kotharIn(project, garage, 'space', '--name', 'Other', '--json')
+  expect(JSON.parse(again.out)).toEqual({ id, name, engine: 'fake', folders: [project], created: false })
+  const listed = JSON.parse((await kothar(garage, 'list', '--json')).out)
+  expect(listed.filter((chat: { folders: string[] }) => chat.folders.includes(project))).toHaveLength(1)
+  expect(shown).toEqual([id, id])
+})
+
+it('makes a new space for a folder whose only space is archived, and kothar new still always makes one', async () => {
+  const { garage, project, core } = await start()
+  const old = (await kothar(garage, 'new', project, '--name', 'Old')).out.trim()
+  core.handle({ type: 'chat.archive', chatId: old, archived: true }, () => {})
+  const made = JSON.parse((await kotharIn(project, garage, 'space', '--name', 'Fresh', '--json')).out)
+  expect(made).toMatchObject({ name: 'Fresh', folders: [project], created: true })
+  expect(made.id).not.toBe(old)
+  const another = (await kothar(garage, 'new', project)).out.trim()
+  expect(another).not.toBe(made.id)
+})
+
+it('says so when the folder is missing, and when Kothar is not running', async () => {
+  const { garage, project } = await start()
+  const missing = await kotharIn(project, garage, 'space', 'nowhere')
+  expect(missing.code).toBe(EXIT.usage)
+  expect(missing.err).toBe(`kothar space: No folder at ${join(project, 'nowhere')}.\n`)
+  const empty = mkdtempSync(join(tmpdir(), 'kothar-cli-'))
+  cleanups.push(() => rmSync(empty, { recursive: true, force: true }))
+  const closed = await kotharIn(project, empty, 'space')
+  expect(closed).toMatchObject({ code: EXIT.failed, err: "kothar space: Kothar isn't running. Open Kothar first, then try again.\n" })
 })
 
 it('fails with the turn when it fails', async () => {

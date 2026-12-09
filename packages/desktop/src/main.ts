@@ -228,6 +228,13 @@ async function start() {
     notification.on('close', () => notifications.delete(notification))
     notification.show()
   })
+  // kothar space in a terminal asked for a space (the core's chat.show): Kothar comes to the front over the terminal.
+  ipcMain.on('focus-window', () => {
+    if (window.isMinimized()) window.restore()
+    window.show()
+    if (process.platform === 'darwin') app.focus({ steal: true })
+    window.focus()
+  })
   // The Inbox's count on the Dock icon (macOS) or the launcher (some Linux desktops).
   ipcMain.on('set-badge', (_event, count: unknown) => {
     app.setBadgeCount(typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : 0)

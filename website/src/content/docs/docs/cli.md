@@ -12,7 +12,9 @@ with `npm link -w @kothar/cli`.
 
 ```sh
 kothar list                          # spaces and their workers, with status (--json for scripts)
-kothar new ~/code/app --name App     # make a space on a folder; prints its id
+kothar space .                       # open this folder's space in the window, like code .
+                                     # (makes it the first time)
+kothar new ~/code/app --name App     # make a new space on a folder; prints its id
 kothar send App "fix the failing test" --wait
                                      # stream the reply; exit when the turn ends
 kothar status App                    # status, engine, model, queue, what it's waiting for
@@ -23,6 +25,20 @@ kothar deny App                      # or deny it
 ```
 
 Name a chat by its id, the start of its id, or a space's name. Home is `home`.
+
+If Kothar isn't open, every command says so and stops. Open Kothar first.
+
+## kothar space
+
+`kothar space [folder]` works like `code .`: run it in a project's folder and that folder's space opens in the Kothar
+window, which comes to the front. Leave out the folder to use the one you're in.
+
+- If a space already has the folder (and isn't archived), that space opens. You never get a second one.
+- Otherwise Kothar makes one, named after the folder. `--name` and `--engine` set its name and engine; they only apply
+  when a new space is made.
+- It prints the space's name and id, or JSON with `--json` (`created` says whether it's new).
+
+`kothar new` always makes a new space, even on a folder that already has one, and doesn't bring the window up.
 
 ## send --wait
 

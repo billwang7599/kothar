@@ -29,8 +29,12 @@ const HELP = `kothar: drive a running Kothar from the terminal.
 
 Usage:
   kothar list [--all] [--json]              spaces and their subagents, with status
+  kothar space [folder] [--name N] [--engine E] [--json]
+                                            open a folder's space in the Kothar window, like
+                                            code . (default: this folder); makes the space
+                                            if the folder has none yet
   kothar new <folder> [--name N] [--engine E] [--json]
-                                            make a space on a folder; prints its id
+                                            make a new space on a folder; prints its id
   kothar send <chat> <message> [--wait] [--approve] [--timeout S] [--quiet]
                                             send a message; with --wait, stream the reply and
                                             exit when the turn ends
@@ -54,6 +58,7 @@ type Options = NonNullable<ParseArgsConfig['options']>
 const json: Options = { json: { type: 'boolean' } }
 const COMMANDS: Record<string, { options: Options; positionals: [number, number] }> = {
   list: { options: { all: { type: 'boolean' }, ...json }, positionals: [0, 0] },
+  space: { options: { name: { type: 'string' }, engine: { type: 'string' }, ...json }, positionals: [0, 1] },
   new: { options: { name: { type: 'string' }, engine: { type: 'string' }, ...json }, positionals: [1, 1] },
   send: {
     options: {
@@ -106,6 +111,8 @@ export async function run(argv: string[], io: Io): Promise<number> {
     switch (command) {
       case 'list':
         return list(args)
+      case 'space':
+        return await space(args)
       case 'new':
         return await create(args)
       case 'send':
@@ -235,23 +242,52 @@ function waitFor<T>(
   })
 }
 
-async function create({ connection, values, positionals, io }: Args) {
-  const given = resolve(io.cwd ?? process.cwd(), positionals[0]!)
-  if (!existsSync(given) || !statSync(given).isDirectory()) throw new CliError(`No folder at ${given}.`, EXIT.usage)
-  // The core keeps folders by their real path (/tmp is /private/tmp on macOS), so that's the one to match.
-  const folder = realpathSync(given)
+// The folder a command names, as the core keeps it: its real path (/tmp is /private/tmp on macOS).
+function folderOf(io: Io, given = '.') {
+  const path = resolve(io.cwd ?? process.cwd(), given)
+  if (!existsSync(path) || !statSync(path).isDirectory()) throw new CliError(`No folder at ${path}.`, EXIT.usage)
+  return realpathSync(path)
+}
+
+// Makes a space on folder and waits for it. chat.create has no reply of its own: the new space is the one broadcast
+// with this name and folder.
+async function makeSpace(connection: Connection, values: Args['values'], folder: string) {
   const name = typeof values.name === 'string' && values.name.trim() ? values.name.trim() : basename(folder)
   const engine = typeof values.engine === 'string' ? values.engine : undefined
-  // chat.create has no reply of its own: the new space is the one broadcast with this name and folder.
   const added = waitFor(connection, (message) =>
     message.type === 'chat.added' && !message.chat.parentId && message.chat.name === name && message.chat.folders.includes(folder)
       ? message.chat
       : undefined,
   )
   connection.send({ type: 'chat.create', name, folders: [folder], ...(engine && { engine }) })
-  const chat = await added
+  return added
+}
+
+async function create({ connection, values, positionals, io }: Args) {
+  const chat = await makeSpace(connection, values, folderOf(io, positionals[0]))
   if (values.json) write(io, { id: chat.id, name: chat.name, engine: chat.engine, folders: chat.folders })
   else io.stdout(`${chat.id}\n`)
+  return EXIT.ok
+}
+
+/** The space already on folder: a top-level one, not archived; the one whose first folder it is, then the newest. */
+export function spaceOn(chats: Iterable<ChatState>, folder: string): ChatState | undefined {
+  return [...chats]
+    .filter((chat) => !chat.parentId && !chat.archived && chat.folders.includes(folder))
+    .sort((a, b) => Number(b.folders[0] === folder) - Number(a.folders[0] === folder) || b.createdAt.localeCompare(a.createdAt))[0]
+}
+
+// kothar space: like code ., the folder's space opens in the window, made first if the folder has none.
+async function space({ connection, values, positionals, io }: Args) {
+  const folder = folderOf(io, positionals[0])
+  const found = spaceOn(connection.chats.values(), folder)
+  const chat = found ?? (await makeSpace(connection, values, folder))
+  // The core tells every window (and this connection) to open it; its echo says it was taken.
+  const shown = waitFor(connection, (message) => (message.type === 'chat.show' && message.chatId === chat.id ? true : undefined))
+  connection.send({ type: 'chat.show', chatId: chat.id })
+  await shown
+  if (values.json) write(io, { id: chat.id, name: chat.name, engine: chat.engine, folders: chat.folders, created: !found })
+  else io.stdout(`${found ? 'Opened' : 'Made'} ${chat.name} (${chat.id})\n`)
   return EXIT.ok
 }
 
