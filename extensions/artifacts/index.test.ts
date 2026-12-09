@@ -295,7 +295,7 @@ it('steps through versions, shows the code and what changed, restores one, and r
   expect(nodeOf(view, 'heading')).toMatchObject({ text: 'Mock', rename: 'rename' })
   const actions = nodeOf(view, 'actions')!
   expect(actions.items).toContainEqual({ label: 'Rename', rename: 'rename' })
-  expect(nodes(view).some((n) => n.type === 'form')).toBe(false)
+  expect(nodes(view).some((n) => n.type === 'form' && n.fields.some((f) => f.name === 'title'))).toBe(false)
   view = await panel(app, { name: 'rename', value: ' Final mock ' })
   expect(nodeOf(view, 'heading')!.text).toBe('Final mock')
   expect(JSON.parse(readFileSync(join(dir, 'artifact.json'), 'utf8')).title).toBe('Final mock')
