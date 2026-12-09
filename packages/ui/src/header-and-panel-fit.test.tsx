@@ -107,8 +107,17 @@ test('the header narrows by its own width, never past its edge, the name keeping
   for (const el of [header, ...header.querySelectorAll('*')]) expect(classes(el)).not.toMatch(/(^|\s)(max|min)-\[\d+px\]:/)
   const name = header.querySelector('[data-chat-name]')!
   expect(name.textContent).toBe(space.name)
-  expect(classes(name)).toContain('min-w-[min(16ch,100%)]')
-  expect(classes(name)).not.toMatch(/\bshrink-0\b/)
+  // It never shrinks for the folders beside it: they give way first. Its cap keeps 16 characters once they show.
+  expect(classes(name)).toMatch(/(^|\s)shrink-0(\s|$)/)
+  expect(HEADER_GIVES_WAY.wideName).toContain('max(16ch,50%)')
+})
+
+test("a short name's folders button sits right after it, with no width held for 16 characters", () => {
+  const header = renderHeader()
+  const name = header.querySelector('[data-chat-name]')!
+  // A min-width would hold 16 characters of empty room after a short name like "cs489 nlp" (Bill's screenshot).
+  expect(classes(name)).not.toMatch(/(^|\s|:)min-w-/)
+  expect(name.nextElementSibling).toBe(header.querySelector('[data-header-folders]'))
 })
 
 test('the cost goes first, then the folders button, then the reset time; the ring and Allow all stay', () => {

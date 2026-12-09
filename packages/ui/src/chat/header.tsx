@@ -100,8 +100,10 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
           side="bottom"
           align="start"
         >
-          {/* The name keeps up to 16 characters before anything beside it, and half the row once its folders show. */}
-          <span className={`min-w-[min(16ch,100%)] max-w-full truncate font-semibold ${HEADER_GIVES_WAY.wideName}`} data-chat-name>
+          {/* As wide as the name itself, so the folders button sits right after it. It never shrinks: the folders give way
+              first, and the name is cut off only past its cap, the row's width, or once the folders show, half the row
+              but never under 16 characters. */}
+          <span className={`max-w-full shrink-0 truncate font-semibold ${HEADER_GIVES_WAY.wideName}`} data-chat-name>
             {chat.name}
           </span>
         </Hint>
