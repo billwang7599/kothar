@@ -1,6 +1,6 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
 import { kotharToolName } from './tool-labels.ts'
-import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind } from '@kothar/extension-api'
+import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind, LimitsReport } from '@kothar/extension-api'
 import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
 import type {
   RestartState,
@@ -112,6 +112,21 @@ export type Item =
       // error's place, which then doesn't show, and kept in view when the turn's steps fold.
       replacesError?: true
       // Where it is in the log, so a jump to it (host.openChat with its entry, such as Plan's Show plan) lands on it.
+      entry?: number
+    }
+
+  // What /usage said for the chat's engine and account (usage.report), or why it couldn't. checking: still running,
+  // shown until the report is logged (never logged itself).
+  | {
+      kind: 'usage'
+      engine: string
+      engineName?: string
+      accountName?: string
+      report?: LimitsReport
+      error?: string
+      noLimits?: 'engine' | 'account'
+      used?: UsageTotals
+      checking?: true
       entry?: number
     }
 
@@ -407,6 +422,15 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           ...(replacesError && { replacesError }),
           ...at,
         },
+      ]
+    }
+    case 'usage.report': {
+      const { engine, engineName, accountName, report, error, noLimits, used } = entry
+      const named = { ...(engineName && { engineName }), ...(accountName && { accountName }) }
+      const none = { ...(noLimits && { noLimits }), ...(used && { used }) }
+      return [
+        ...items.filter((i) => !(i.kind === 'usage' && i.checking)),
+        { kind: 'usage', engine, ...named, ...(report && { report }), ...(error && { error }), ...none, ...at },
       ]
     }
     // The turn's error or an extension's note says it.
@@ -864,6 +888,13 @@ function reduceAll(state: State, action: Action): State {
       }))
     case 'chat.status':
       return updateChat(state, action.chatId, ({ steers: _, ...c }) => ({ ...c, status: action.status, ...(action.steers && { steers: true }) }))
+    // A /usage being checked shows as a card that says so, until its report arrives.
+    case 'chat.usageCheck':
+      return updateChat(state, action.chatId, (c) => {
+        const items = c.items.filter((i) => !(i.kind === 'usage' && i.checking))
+        const engine = c.run?.engine ?? c.engine
+        return { ...c, items: action.checking ? [...items, { kind: 'usage', engine, checking: true }] : items }
+      })
     case 'chat.queue':
       return updateChat(state, action.chatId, (c) => ({ ...c, queue: action.queue }))
     case 'chat.usage': {

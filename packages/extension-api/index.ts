@@ -73,18 +73,29 @@ export type Usage = {
 
 // One usage-limit window of the account a session runs on, as the engine reports it:
 // - kind: short (a few hours, such as 5-hour), weekly, weeklyOpus and weeklySonnet (weekly caps on one model family),
-//   or spend (a cap on paid extra usage).
+//   weeklyModel (a weekly cap on another model, named by label; one window per label), or spend (a cap on paid extra
+//   usage).
 // - usedFraction: how much of the window is used, 0 to 1, when the engine says (Codex does; Claude Code doesn't).
 // - status: ok, warning (close to the limit) or reached, when the engine says.
 // - resetsAt (ISO): when the window starts over.
 // - label: the engine's own name for it, when the kind alone doesn't say.
 export type UsageWindow = {
-  kind: 'short' | 'weekly' | 'weeklyOpus' | 'weeklySonnet' | 'spend'
+  kind: 'short' | 'weekly' | 'weeklyOpus' | 'weeklySonnet' | 'weeklyModel' | 'spend'
   usedFraction?: number
   status?: 'ok' | 'warning' | 'reached'
   resetsAt?: string
   label?: string
 }
+
+// One limit as an engine's usage command lists it (Adapter.usage), in the engine's own words:
+// - label: its name ("Current session"); usedFraction: 0 to 1, when the line says.
+// - resets: when it starts over, as the engine wrote it ("Dec 8 at 2:40am (America/Toronto)"), and resetsAt (ISO) when
+//   Kothar could read that.
+// - window: the usage-limit window it is, when it's one Kothar tracks (the top bar's meter), so the account's limits
+//   can be updated from it.
+export type UsageLimit = { label: string; usedFraction?: number; resets?: string; resetsAt?: string; window?: UsageWindow }
+// What an engine's usage command said: the limits it could read, and its whole text, kept in case a line wasn't read.
+export type LimitsReport = { limits: UsageLimit[]; text: string }
 
 export type EngineEvent =
   | { type: 'turn.started' }
@@ -218,6 +229,22 @@ export type ChatEntry = { at: string } & (
       view?: ExtensionNoteViewRef
       // Shown in place of the error the turn before it ended with (ExtensionNoteOptions.replacesError).
       replacesError?: true
+    }
+  // The user typed /usage: what the engine's usage command said for the chat's engine and account, or why it couldn't
+  // say. It never starts a turn, and memory leaves it out: it's for the user, not the agent. engineName and
+  // accountName: what they were called then, for the card.
+  // noLimits: the engine reports no usage limits at all ('engine': OpenCode, an ACP agent), or none for this account
+  // ('account': an API key); used is then what the chat itself had used by then, as its engines reported it.
+  | {
+      type: 'usage.report'
+      engine: string
+      engineName?: string
+      account?: string
+      accountName?: string
+      report?: LimitsReport
+      error?: string
+      noLimits?: 'engine' | 'account'
+      used?: UsageTotals
     }
   // What's left of an entry the user deleted (a message, or a reply with its tool calls and thinking): only when it was
   // logged, so every later entry keeps its index and no index is used twice. Memory and the transcript skip it.
