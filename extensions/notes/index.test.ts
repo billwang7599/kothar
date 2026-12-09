@@ -299,7 +299,7 @@ it('makes, writes, renames and deletes notes from the popup', async () => {
   // Home has no space: it sees every note, and says where each one shows.
   const home = JSON.stringify(await panel('main'))
   expect(home).not.toContain('This space')
-  expect(home).toContain('"text":"Releases","hint":"Shipping')
+  expect(home).toContain('"text":"Releases","rename":"rename-open","hint":"Shipping')
   expect(home).toContain('"label":"App","variant":"ghost","action":{"name":"sharing"')
 })
 
