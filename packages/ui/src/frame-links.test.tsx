@@ -118,3 +118,38 @@ test('a frame that loads a second time (it navigated itself) gets a fresh copy o
   act(() => void fresh.dispatchEvent(new Event('load')))
   expect(frame()).toBe(fresh)
 })
+
+test('an Esc the page didn’t use reaches the popup around the frame; outside a popup, and from other windows, it’s dropped', () => {
+  const heard: KeyboardEvent[] = []
+  const listen = (e: KeyboardEvent) => void (e.key === 'Escape' && heard.push(e))
+  document.addEventListener('keydown', listen)
+  try {
+    show(page)
+    post({ kotharEscape: 1 })
+    expect(heard).toHaveLength(0)
+    host.setAttribute('role', 'dialog')
+    post({ kotharEscape: 1 }, window)
+    expect(heard).toHaveLength(0)
+    post({ kotharEscape: 1 })
+    expect(heard).toHaveLength(1)
+    expect(heard[0]!.target).toBe(frame())
+  } finally {
+    document.removeEventListener('keydown', listen)
+  }
+})
+
+test('the guard passes Esc up only when the user pressed it and the page left it alone', async () => {
+  const script = new DOMParser().parseFromString(sandboxedDocument('<p/>'), 'text/html').querySelector('script')!.textContent!
+  type Press = { key: string; isTrusted: boolean; defaultPrevented: boolean }
+  const handlers: ((e: Press) => void)[] = []
+  const posted: unknown[] = []
+  const listen = (type: string, fn: (e: Press) => void) => void (type === 'keydown' && handlers.push(fn))
+  new Function('addEventListener', 'parent', script)(listen, { postMessage: (data: unknown) => posted.push(data) })
+  const press = (e: Press) => handlers.forEach((fn) => fn(e))
+  press({ key: 'Escape', isTrusted: true, defaultPrevented: false })
+  press({ key: 'Escape', isTrusted: true, defaultPrevented: true })
+  press({ key: 'Escape', isTrusted: false, defaultPrevented: false })
+  press({ key: 'Enter', isTrusted: true, defaultPrevented: false })
+  await new Promise((done) => setTimeout(done, 5))
+  expect(posted).toEqual([{ kotharEscape: 1 }])
+})

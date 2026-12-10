@@ -620,6 +620,61 @@ describe('the host', () => {
     expect(() => t.host().note(id, 'x', { card: { title: ' ' } })).toThrow('needs a title')
   })
 
+  it('notes a card with icon buttons, each to one of its panels, kept to three', () => {
+    const empty = () => ({ type: 'empty', text: '' }) as const
+    const t = withHost({
+      icons: { spark: '<svg viewBox="0 0 16 16"><path d="M2 2h12"/></svg>' },
+      panels: [
+        { id: 'info', title: 'Info', render: empty },
+        { id: 'big', title: 'Big', placement: 'popup', size: 'full', render: empty },
+      ],
+    })
+    const id = t.create()
+    t.host().note(id, 'Made it', {
+      panel: 'info',
+      action: { name: 'open' },
+      card: {
+        title: 'Page',
+        buttons: [
+          { label: `  Expand\n ${'x'.repeat(60)}`, icon: 'maximize', panel: 'big', action: { name: 'expand', value: 1 }, hint: 'Fills the window' },
+          { label: 'Open', icon: 'external', open: false, action: { name: 'browser' } },
+          { label: 'Mine', icon: 'spark', action: { name: 'mine' } },
+        ],
+      },
+    })
+    const made = t.chat(id).entries.find((e) => e.type === 'extension.note') as { card: { buttons: object[] } }
+    expect(made.card.buttons).toEqual([
+      { label: `Expand ${'x'.repeat(33)}`, icon: 'maximize', panel: 'big', action: { name: 'expand', value: 1 }, hint: 'Fills the window' },
+      // The note's panel when it names none.
+      { label: 'Open', icon: 'external', open: false, action: { name: 'browser' } },
+      { label: 'Mine', icon: expect.stringMatching(/^data:image\/svg\+xml,/), action: { name: 'mine' } },
+    ])
+    const card = (buttons: unknown[], panel: string | null = 'info') => () =>
+      t.host().note(id, 'x', { ...(panel && { panel }), card: { title: 'T', buttons: buttons as never } })
+    const ok = { label: 'A', icon: 'maximize', action: { name: 'a' } }
+    expect(card([ok, ok, ok, ok])).toThrow('at most 3 buttons')
+    expect(card([{ ...ok, label: ' ' }])).toThrow('needs a label')
+    expect(card([{ ...ok, icon: 'nope' }])).toThrow('needs an icon')
+    expect(card([{ ...ok, panel: 'nope' }])).toThrow('has no panel "nope"')
+    expect(card([ok], null)).toThrow('give its panel, or the note’s')
+    expect(card([{ ...ok, action: { name: '' } }])).toThrow('needs a name')
+  })
+
+  it('sends a full popup’s size with its panel, and only a popup’s', () => {
+    const empty = () => ({ type: 'empty', text: '' }) as const
+    const t = withHost({
+      panels: [
+        { id: 'big', title: 'Big', placement: 'popup', size: 'full', render: empty },
+        { id: 'tab', title: 'Tab', size: 'full', render: empty },
+      ],
+    })
+    const id = t.create()
+    t.handle({ type: 'context.get', chatId: id })
+    const shown = t.replies.find((m) => m.type === 'chat.extensions')
+    expect(shown).toMatchObject({ panels: [{ id: 'big', placement: 'popup', size: 'full' }, { id: 'tab' }] })
+    expect(shown?.type === 'chat.extensions' && shown.panels[1]).not.toHaveProperty('size')
+  })
+
   it('notes a live card the extension draws, redrawn live, whose buttons come back to it', async () => {
     const counts = new Map<string, number>()
     const t = withHost({

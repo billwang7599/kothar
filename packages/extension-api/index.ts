@@ -728,7 +728,19 @@ export type ActivityInput = { kind: ActivityKind; title: string; chatId?: string
 
 // How a note shows (host.note). card: title in bold, then text, with a badge (such as a kind) and a quieter detail
 // (such as a version) beside it. Each is plain text, cut if long.
-export type ExtensionNoteCard = { title: string; badge?: string; detail?: string }
+// buttons: up to three icon buttons at the card's end, for the quick things a card is opened for, such as an
+// artifact's Expand and Open in browser; the click on the rest of the card still opens the note's panel. Each sends
+// action to panel (the note's when absent) and then opens that panel, as a click on the card does; open: false only
+// sends it. label names it for screen readers and on hover, with hint after it when given.
+export type ExtensionNoteCard = { title: string; badge?: string; detail?: string; buttons?: ExtensionNoteCardButton[] }
+export type ExtensionNoteCardButton = {
+  label: string
+  icon: ExtensionIconName
+  action: ExtensionAction
+  panel?: string
+  open?: boolean
+  hint?: string
+}
 // view: the note is a live card the extension draws, one of its noteViews by id, for key (what it shows, such as a
 // run's id). text is what shows when the extension can't draw it (it's off, or left out of the chat).
 // replacesError: the note says how the chat got past the error its last turn ended with, such as a usage limit it
@@ -1585,6 +1597,10 @@ export type BuiltinIcon =
   | 'eye'
   | 'grip'
   | 'pencil'
+  // Two arrows pointing out to opposite corners, for Expand (show something at full size).
+  | 'maximize'
+  // An arrow leaving a box, for opening something outside Kothar, such as Open in browser.
+  | 'external'
 
 // The older name for BuiltinIcon, from when only panels had this list; it stays so extensions keep compiling.
 export type PanelIcon = BuiltinIcon
@@ -1621,6 +1637,10 @@ export type ExtensionPanel = {
   // opens; a list item's message (ExtensionListItem.message) jumps there and closes it. No tab, launcher or keys of its
   // own, and host.showPanel and closePanel leave it alone.
   placement?: 'tab' | 'popup' | 'dock' | 'header'
+  // A popup only: 'full' opens it filling the window but for a narrow margin, for one thing to use at full size, such
+  // as an artifact's page. It has no resize corner or Fill the window button, and Esc closes it (Esc pressed inside a
+  // page frame too, unless the page used it).
+  size?: 'full'
   // Keys that open the panel (a popup) or show its tab, out of the box, such as 'Mod+Shift+N' (Mod is ⌘ on macOS,
   // Ctrl elsewhere). The user can change them in Settings → Shortcuts. Keys some other shortcut already has are left
   // off; pick ones that are free.

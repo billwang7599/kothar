@@ -329,6 +329,17 @@ test('a popup maximises and restores, Esc restores before it closes, and it open
   expect(currentPopup()).toBeNull()
 })
 
+test('a full popup fills the window with no maximise or resize corner, and one Esc closes it', () => {
+  const page: PanelTab = { extension: 'artifacts', id: 'page', title: 'Artifact', placement: 'popup', size: 'full' }
+  renderPopup({ [panelKey('space', 'artifacts', 'page')]: { view: { type: 'text', text: 'Hi' } } }, [notes, page])
+  act(() => openPopup('extension:artifacts/page'))
+  expect(dialog()!.dataset.full).toBe('true')
+  expect(document.querySelector('[aria-label="Maximise Artifact"]')).toBeNull()
+  expect(document.querySelector('[aria-label="Resize Artifact"]')).toBeNull()
+  escape()
+  expect(currentPopup()).toBeNull()
+})
+
 test("a popup's corner resizes it with the arrows, kept per extension, and double-click goes back to the default", () => {
   Object.assign(window, { innerWidth: 1400, innerHeight: 900 })
   renderPopup(notesView({ type: 'text', text: 'Hi' }))

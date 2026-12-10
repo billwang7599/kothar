@@ -4,13 +4,19 @@ description: Pages, small apps, diagrams and documents agents make for you, kept
 ---
 
 **Artifacts** is a built-in extension, on by default. An artifact is something an agent makes for you to look at, use
-or keep: a page or small app, a React component, an SVG, a diagram, a document or a code file.
+or keep: a page or small app, a React component, an SVG, a diagram, a document or a code file. Agents make an
+interactive page by default, one you can click, scroll and type in, unless a diagram, document, table or code file
+clearly fits better.
 
 ## Where you see them
 
 - **Beside the chat:** an artifact shows next to the chat it was made in.
 - **In the chat:** each new artifact or version leaves a card. Click it to open the library on that artifact, at that
   version.
+- **Expand** (the arrows on a page's card and in its header) opens the page filling the window, to use at full size.
+  Esc closes it.
+- **Open in browser** (the arrow leaving a box) opens a page or SVG in your browser, where it can reach the web. React
+  components and diagrams need Kothar to draw them, so they only expand.
 - **The library** (⌘⇧A, or **Artifacts** in the left sidebar) opens on the space you're in. **All** lists every
   space's.
 - **Every version is kept.** Pick an older one to see it, and **Restore this version** to make it current again.

@@ -11,7 +11,7 @@ import { NO_TABS } from './right-sidebar.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
 import { prunePending } from './pending-attachments.ts'
 import { forgetFolds } from './chat/folds.ts'
-import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
+import { currentDock, currentPopup, openDock, openPopup, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
 import { showPaths } from './paths.ts'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
@@ -1481,6 +1481,42 @@ test("an extension's card stays in view when the turn folds, and opens its panel
   })
   expect(currentDock('c1').open).toBe('extension:artifacts/artifacts')
   act(() => openDock(null, 'c1'))
+})
+
+test("an extension's card shows its icon buttons: each sends to its panel and opens it, unless it says not to", () => {
+  const sent: ClientMessage[] = []
+  const at = { space: 's', slug: 'lesson', version: 1 }
+  const card: Item = {
+    kind: 'note',
+    text: 'Made the artifact',
+    extension: 'artifacts',
+    panel: 'library',
+    action: { name: 'show', value: at },
+    card: {
+      title: 'Lesson',
+      badge: 'HTML',
+      buttons: [
+        { label: 'Expand', icon: 'maximize', panel: 'page', action: { name: 'expand', value: at } },
+        { label: 'Open in browser', icon: 'external', panel: 'page', open: false, action: { name: 'browser', value: at } },
+      ],
+    },
+  }
+  const panels = [
+    { extension: 'artifacts', id: 'library', title: 'Artifacts', placement: 'popup' as const },
+    { extension: 'artifacts', id: 'page', title: 'Artifact', placement: 'popup' as const, size: 'full' as const },
+  ]
+  render({ items: [USER, card] }, (m) => sent.push(m), { extensionUi: { chatId: 'c1', panels, commands: [] } })
+  const named = (label: string) => container.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement
+  act(() => named('Open in browser').click())
+  expect(sent.at(-1)).toEqual({ type: 'extension.panel.action', chatId: 'c1', extension: 'artifacts', panel: 'page', action: { name: 'browser', value: at } })
+  expect(currentPopup()).toBeNull()
+  act(() => named('Expand').click())
+  expect(sent.at(-1)).toEqual({ type: 'extension.panel.action', chatId: 'c1', extension: 'artifacts', panel: 'page', action: { name: 'expand', value: at } })
+  expect(currentPopup()).toBe('extension:artifacts/page')
+  // The rest of the card still opens the library.
+  act(() => (container.querySelector('[data-card-open]') as HTMLButtonElement).click())
+  expect(sent.at(-1)).toMatchObject({ panel: 'library', action: { name: 'show', value: at } })
+  act(() => openPopup(null))
 })
 
 test("extensions' message actions sit beside Copy on messages with a log entry, marked ones stay shown", () => {
