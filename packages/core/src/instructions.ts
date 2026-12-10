@@ -53,6 +53,13 @@ export const FILE_RULES =
   'makes it a link that opens the file. Also show an image (png, jpg, gif, webp, svg) inline with ' +
   '![caption](</absolute/path.png>). The file must be in your folders.'
 
+// Every chat that runs commands: a name or pattern can match the user's own apps (kill-by-name.ts refuses the commands
+// on engines that ask before running one; this covers the rest).
+export const PROCESS_RULES =
+  'Never stop processes by name or pattern: no pkill, killall, `pgrep | xargs kill` or any other name match, even a ' +
+  'narrow one. Stop only processes you started yourself, by the PID you noted when you started them, or with ' +
+  "stop_process for ones started through start_process. If you don't know the PID, leave the process running and say so."
+
 // own: a worker's own worktree (worker-checkouts.ts), not the space's.
 export type InstructionCheckout = { folder: string; path: string; branch: string; own?: boolean }
 
@@ -173,6 +180,7 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     ...(plainFolders.length ? [core('Folder modes', [FOLDER_RULES, ...folderLines(plainFolders)].join('\n'))] : []),
     // Every engine's replies are read in Kothar, which links files and shows images from the chat's folders.
     core('Showing files', FILE_RULES),
+    core('Stopping processes', PROCESS_RULES),
     ...(toolbox ? [{ ...core('What you can use', toolbox), settings: corePromptLink('combine') }] : []),
     ...extensions.map((text, i) => from(ids[i], 'Instructions', text)),
     ...(workers !== undefined

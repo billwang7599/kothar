@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { PermissionRequest } from '@kothar/extension-api'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { FolderPlace } from './folder-modes.ts'
+import { KILL_BY_NAME_MESSAGE, KILL_BY_NAME_RULE } from './kill-by-name.ts'
 import { ALLOW_ALL_RULE, ASKS_FIRST, decide, inSpace, OUTSIDE_EDIT_ADVICE, type PermissionContext, verdictOf } from './permissions.ts'
 import { BUILT_IN_PROFILES, editsAnywhere, PERMISSION_SWITCHES, switchedOn, type PermissionSwitches } from './shared.ts'
 
@@ -404,5 +405,26 @@ describe('Allow within space', () => {
     expect(inSpace('escape/a.ts', context)).toBe(false)
     expect(inSpace(join(checkoutOf, 'x'), context)).toBe(true)
     expect(inSpace(join(project, 'x'), context)).toBe(true)
+  })
+})
+
+describe('stopping processes by name', () => {
+  it('refuses pkill, killall and pgrep-fed kill before any switch, Allow all and read-only turns included', () => {
+    const contexts = [
+      contextOf(),
+      contextOf({ allowAll: true }, false),
+      contextOf({ autoRunCommands: true, autoRead: true }),
+      { ...contextOf({ allowAll: true }), readOnly: { reason: 'Only look.' } },
+    ]
+    for (const context of contexts) {
+      for (const command of ['pkill -f vite', 'sudo killall node', 'pgrep node | xargs kill']) {
+        expect(decide(shell(command), context)).toEqual({ allow: false, message: KILL_BY_NAME_MESSAGE, rule: KILL_BY_NAME_RULE })
+      }
+    }
+  })
+
+  it('leaves kill by PID, and commands that only mention pkill, to the usual rules', () => {
+    expect(decide(shell('kill 4242'), contextOf({ allowAll: true }))?.rule).toBe(ALLOW_ALL_RULE)
+    expect(decide(shell('grep -rn pkill .'), contextOf({ autoRead: true }))?.allow).toBe(true)
   })
 })

@@ -1,6 +1,6 @@
 ---
 title: Permissions
-description: The sandbox, folder modes, permission switches, Allow all, read-only turns and SSH hosts.
+description: The sandbox, folder modes, permission switches, Allow all, read-only turns, stopping processes by name and SSH hosts.
 ---
 
 Kothar decides what an agent may do without asking. Anything else shows a card in the chat with **Approve** and
@@ -144,6 +144,21 @@ message box's shield menu.
 
 Some turns are read only, such as a **Plan first** message while the agent works out its plan. Edits are refused on
 every engine, by the sandbox and by Kothar's answers, until you approve the plan.
+
+## Stopping processes by name
+
+Agents never stop processes by name or pattern. A command such as `pkill node` or `killall Electron` matches every
+process with that name, not just the agent's own, and can quit your other apps at once: chat apps, music, launchers,
+even Kothar's own window.
+
+- **Refused on every profile, Allow all included:** `pkill`, `killall`, and `kill` fed by `pgrep` or `pidof` (as in
+  `kill $(pgrep node)` or `pgrep node | xargs kill`), also after `sudo`, `;`, `&&`, `|`, `xargs`, inside `$(…)` or in
+  `bash -c "…"`. The agent is told to stop processes by the number it noted when it started them, or with
+  `stop_process`. A command that only mentions one, such as `grep pkill` or a file named `pkill-notes.md`, runs as
+  usual.
+- **Every agent is told the same,** leads, subagents and Home alike, in the instructions every session gets.
+- **Where the block applies:** engines that ask Kothar before running a command: Claude Code, Codex, OpenCode,
+  Antigravity CLI and other ACP agents. An engine that never asks, such as pi, is held only by the instructions.
 
 ## SSH hosts
 

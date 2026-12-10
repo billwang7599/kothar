@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { BROWSER_LAUNCH_RULES, buildInstructions, CHECKOUT_RULES, contextTextOf, FILE_RULES, FOLDER_RULES, type InstructionParts, instructionSections, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
+import { BROWSER_LAUNCH_RULES, buildInstructions, CHECKOUT_RULES, contextTextOf, FILE_RULES, FOLDER_RULES, type InstructionParts, instructionSections, NO_COMMITS_RULES, PROCESS_RULES, WRITE_RULES } from './instructions.ts'
 import type { ContextItem } from './shared.ts'
+
+// The core rules every session gets: showing files and stopping processes.
+const ALWAYS = `${FILE_RULES}\n\n${PROCESS_RULES}`
 
 const item = (section: ContextItem['section'], path: string, text: string, more: Partial<ContextItem> = {}): ContextItem => ({
   section,
@@ -39,6 +42,7 @@ describe('buildInstructions', () => {
       `${FOLDER_RULES}\n- /docs: Edit in place. Write in it directly.\n- /ref: Read only.\n` +
         "- /garage/x: Read only: inside Kothar's main folder (~/garage).",
       FILE_RULES,
+      PROCESS_RULES,
       'EXTENSION ONE',
       'EXTENSION TWO',
       'WORKERS',
@@ -62,13 +66,14 @@ describe('buildInstructions', () => {
       `${NO_COMMITS_RULES}\n- /new`,
       `${FOLDER_RULES}\n- /new: Edit in place. Write in it directly.\n- /docs: Read only.`,
       FILE_RULES,
+      PROCESS_RULES,
     ])
   })
 
   it('leaves out what is absent', () => {
-    expect(buildInstructions(EMPTY)).toBe(FILE_RULES)
-    expect(buildInstructions({ ...EMPTY, role: '', parentView: '' })).toBe(FILE_RULES)
-    expect(buildInstructions({ ...EMPTY, items: [item('agents', '/c/AGENTS.md', 'RULES')] })).toBe(`${FILE_RULES}\n\nRULES`)
+    expect(buildInstructions(EMPTY)).toBe(ALWAYS)
+    expect(buildInstructions({ ...EMPTY, role: '', parentView: '' })).toBe(ALWAYS)
+    expect(buildInstructions({ ...EMPTY, items: [item('agents', '/c/AGENTS.md', 'RULES')] })).toBe(`${ALWAYS}\n\nRULES`)
   })
 
   it("puts extensions' context blocks after the last AGENTS.md (or before every item), labelled and counted as they say", () => {
@@ -81,9 +86,10 @@ describe('buildInstructions', () => {
     })
     const items = [item('agents', '/g/AGENTS.md', 'GLOBAL'), item('agents', '/c/AGENTS.md', 'RULES'), item('files', '/c/a.md', 'FILE')]
     const parts = { ...EMPTY, items, blocks: [block('Pinned'), block('Learned', 'after-agents', 'own'), block('First', 'before-agents')] }
-    expect(buildInstructions(parts).split('\n\n').slice(1)).toEqual(['FIRST', 'GLOBAL', 'RULES', 'PINNED', 'LEARNED', '<file path="/c/a.md">\nFILE\n</file>'])
+    expect(buildInstructions(parts).split('\n\n').slice(2)).toEqual(['FIRST', 'GLOBAL', 'RULES', 'PINNED', 'LEARNED', '<file path="/c/a.md">\nFILE\n</file>'])
+    // (slice(2): past the file and process rules every session gets.)
     // With no instructions file on, after-agents blocks go before every item.
-    expect(buildInstructions({ ...parts, items: [items[2]!] }).split('\n\n').slice(1)).toEqual(['FIRST', 'PINNED', 'LEARNED', '<file path="/c/a.md">\nFILE\n</file>'])
+    expect(buildInstructions({ ...parts, items: [items[2]!] }).split('\n\n').slice(2)).toEqual(['FIRST', 'PINNED', 'LEARNED', '<file path="/c/a.md">\nFILE\n</file>'])
     const sections = instructionSections(parts).filter((section) => section.block)
     expect(sections.map(({ label, extension, block }) => [label, extension, block!.counted])).toEqual([
       ['First', 'x', 'context'],
@@ -93,7 +99,7 @@ describe('buildInstructions', () => {
   })
 
   it('keeps the workers instructions even when empty, as before', () => {
-    expect(buildInstructions({ ...EMPTY, workers: '', memory: ['MEMORY'] })).toBe(`${FILE_RULES}\n\n\n\nMEMORY`)
+    expect(buildInstructions({ ...EMPTY, workers: '', memory: ['MEMORY'] })).toBe(`${ALWAYS}\n\n\n\nMEMORY`)
   })
 
   it('tells every session, with Kothar tools or not, to link the files it makes and show its images', () => {
@@ -102,7 +108,16 @@ describe('buildInstructions', () => {
     expect(FILE_RULES).toContain('in your folders')
     expect(buildInstructions(EMPTY)).toContain(FILE_RULES)
     const withTools = buildInstructions({ ...EMPTY, toolbox: 'TOOLBOX' }).split('\n\n')
-    expect(withTools).toEqual([FILE_RULES, 'TOOLBOX'])
+    expect(withTools).toEqual([FILE_RULES, PROCESS_RULES, 'TOOLBOX'])
+  })
+
+  it('tells every session, lead, subagent or Home, never to stop processes by name', () => {
+    for (const word of ['pkill', 'killall', 'pgrep | xargs kill', 'PID', 'stop_process', 'leave the process running']) {
+      expect(PROCESS_RULES).toContain(word)
+    }
+    for (const parts of [EMPTY, { ...EMPTY, worker: true }, { ...EMPTY, role: 'ROLE' }]) {
+      expect(instructionSections(parts).find((s) => s.text === PROCESS_RULES)?.label).toBe('Stopping processes')
+    }
   })
 })
 
