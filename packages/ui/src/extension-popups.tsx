@@ -157,10 +157,7 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
     <ActionsScope>
       <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content} full={panel?.size === 'full'}>
         {panel && (
-          <div
-            className={`pane-content flex min-h-0 flex-1 flex-col overflow-y-auto ${panel.size === 'full' ? 'p-12' : 'p-16 @max-[360px]:p-12'}`}
-            {...whileStale(shown?.stale)}
-          >
+          <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
             <ExtensionViewer
               extension={panel.extension}
               view={view}

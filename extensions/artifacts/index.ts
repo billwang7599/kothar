@@ -130,6 +130,8 @@ export const toolDescription = {
 }
 
 // The Make artifacts setting: only when the user asks (the default), or whenever one would be useful (as before).
+// The instructions stay as they were, byte for byte (the Inspector's prompt defaults); which type to make, an
+// interactive html page by default, is in create_artifact's description, which every chat with the tool reads.
 export const MAKE = { asked: 'asked', useful: 'useful' } as const
 
 export const INSTRUCTIONS = {
@@ -140,8 +142,7 @@ export const INSTRUCTIONS = {
   useful:
     'Artifacts may be made when useful: when the user wants something to look at, run or keep (a page, app, ' +
     'component, diagram, document or file of more than about 15 lines), make it with create_artifact rather than ' +
-    'pasting it into your reply, then say in a line or two what you made. Make it an interactive html page unless a ' +
-    'plain diagram, document, table or code file clearly fits better. Change it with update_artifact, using edits ' +
+    'pasting it into your reply, then say in a line or two what you made. Change it with update_artifact, using edits ' +
     'for small changes. Short answers and snippets stay in the reply.',
 }
 
