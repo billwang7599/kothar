@@ -13,6 +13,7 @@ import { prunePending } from './pending-attachments.ts'
 import { forgetFolds } from './chat/folds.ts'
 import { currentDock, currentPopup, openDock, openPopup, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
 import { showPaths } from './paths.ts'
+import { formatBinding } from './shortcuts.ts'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
@@ -1517,6 +1518,44 @@ test("an extension's card shows its icon buttons: each sends to its panel and op
   act(() => (container.querySelector('[data-card-open]') as HTMLButtonElement).click())
   expect(sent.at(-1)).toMatchObject({ panel: 'library', action: { name: 'show', value: at } })
   act(() => openPopup(null))
+})
+
+test("a card button's keys press it while focus is on the card, and show on hover", () => {
+  const sent: ClientMessage[] = []
+  const at = { space: 's', slug: 'lesson', version: 1 }
+  const card: Item = {
+    kind: 'note',
+    text: 'Made the artifact',
+    extension: 'artifacts',
+    panel: 'library',
+    action: { name: 'show', value: at },
+    card: {
+      title: 'Lesson',
+      buttons: [
+        { label: 'Expand', icon: 'maximize', panel: 'page', action: { name: 'expand', value: at }, keys: 'Mod+Shift+F' },
+        // Keys an app shortcut has (⌘O, Search) do nothing and show nothing.
+        { label: 'Open in browser', icon: 'external', panel: 'page', open: false, action: { name: 'browser', value: at }, keys: 'Mod+O' },
+      ],
+    },
+  }
+  const panels = [
+    { extension: 'artifacts', id: 'library', title: 'Artifacts', placement: 'popup' as const },
+    { extension: 'artifacts', id: 'page', title: 'Artifact', placement: 'popup' as const, size: 'full' as const },
+  ]
+  render({ items: [USER, card] }, (m) => sent.push(m), { extensionUi: { chatId: 'c1', panels, commands: [] } })
+  const opener = container.querySelector('[data-card-open]') as HTMLButtonElement
+  const keydown = (key: string, init: KeyboardEventInit) =>
+    act(() => void opener.dispatchEvent(new KeyboardEvent('keydown', { key, code: `Key${key.toUpperCase()}`, bubbles: true, cancelable: true, ...init })))
+  const before = sent.length
+  keydown('o', { ctrlKey: true })
+  expect(sent.length).toBe(before)
+  keydown('F', { ctrlKey: true, shiftKey: true })
+  expect(sent.at(-1)).toEqual({ type: 'extension.panel.action', chatId: 'c1', extension: 'artifacts', panel: 'page', action: { name: 'expand', value: at } })
+  expect(currentPopup()).toBe('extension:artifacts/page')
+  act(() => openPopup(null))
+  const expand = container.querySelector('[aria-label="Expand"]') as HTMLButtonElement
+  act(() => expand.focus())
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(`Expand (${formatBinding('Mod+Shift+F')})`)
 })
 
 test("extensions' message actions sit beside Copy on messages with a log entry, marked ones stay shown", () => {

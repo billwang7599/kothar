@@ -1,6 +1,6 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
 import type { ExtensionAction, ExtensionNoteCard, ExtensionNoteCardButton } from '@kothar/extension-api'
-import { Fragment, memo, useContext, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { Fragment, memo, useContext, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
@@ -9,7 +9,8 @@ import { Button, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION, motion
 import { LinkedText, NoFileLinks } from '../file-links.tsx'
 import { splitByRefs } from '../file-refs.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
-import { useShortcuts } from '../shortcuts.ts'
+import { formatBinding, matches, useShortcuts } from '../shortcuts.ts'
+import { usableKeys } from '../actions-list.tsx'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { ToolFrameView } from './tool-frame.tsx'
@@ -256,9 +257,21 @@ function NoteCard({
   const box = 'flex w-full max-w-420 min-w-0 items-center gap-10 rounded-lg border bg-bg px-10 py-8 text-left shadow-raised'
   const buttons = press ? (card.buttons ?? []) : []
   if (buttons.length) {
+    // A button's keys press it while focus is on the card or its buttons (ExtensionNoteCardButton.keys).
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.nativeEvent.isComposing) return
+      const button = buttons.find((b) => matches(e, usableKeys(b.keys) ?? null))
+      if (!button) return
+      e.preventDefault()
+      press!(button)
+    }
+    const hintOf = (button: ExtensionNoteCardButton) => {
+      const keys = usableKeys(button.keys)
+      return `${button.hint ? `${button.label}: ${button.hint}` : button.label}${keys ? ` (${formatBinding(keys)})` : ''}`
+    }
     // The card's own click is a button that covers it all; its icon buttons sit above that, at its end.
     return (
-      <div className={`${box} relative transition-colors has-[[data-card-open]:hover]:bg-hover`} data-note-card>
+      <div className={`${box} relative transition-colors has-[[data-card-open]:hover]:bg-hover`} data-note-card onKeyDown={onKeyDown}>
         {open ? (
           <button className="flex min-w-0 flex-1 items-center gap-10 text-left after:absolute after:inset-0 after:rounded-lg" data-card-open onClick={open}>
             {body}
@@ -268,7 +281,7 @@ function NoteCard({
         )}
         <span className="relative flex shrink-0 items-center gap-2" data-card-buttons>
           {buttons.map((button) => (
-            <Hint key={button.label} text={button.hint ? `${button.label}: ${button.hint}` : button.label}>
+            <Hint key={button.label} text={hintOf(button)}>
               <Button variant="ghost" size="icon" className="grid place-items-center" aria-label={button.label} data-card-button={button.icon} onClick={() => press!(button)}>
                 <PanelIcon icon={button.icon} title={button.label} />
               </Button>

@@ -279,7 +279,9 @@ with `badge` (such as a kind) and a quieter `detail` (such as a version) beside 
 sending `action` first. A card can also carry up to three icon `buttons` at its end, for the quick things it's opened
 for, such as an artifact's **Expand** and **Open in browser**. Each has a `label` (its name for screen readers and on
 hover, with `hint` after it), an `icon` (Kothar's or one of your own), and an `action` it sends to `panel` (the note's
-when it names none), then opens that panel, as a click on the card does. `open: false` only sends the action.
+when it names none), then opens that panel, as a click on the card does. `open: false` only sends the action. With
+`keys`, such as `'Mod+Shift+F'`, pressing them while focus is on the card presses the button; they show after its name
+on hover, and follow the rules of an Actions entry's `keys` ([Views](panels.md#views)), so taken ones do nothing.
 
 ```ts
 import type { ExtensionHost } from '@kothar/extension-api'
@@ -295,7 +297,7 @@ function madeChart(host: ExtensionHost, chatId: string) {
       detail: 'v2',
       buttons: [
         // Opens the full-window popup (size: 'full') on the chart.
-        { label: 'Expand', icon: 'maximize', panel: 'page', action: { name: 'expand', value: chart } },
+        { label: 'Expand', icon: 'maximize', panel: 'page', action: { name: 'expand', value: chart }, keys: 'Mod+Shift+F' },
         // Sends only: the extension opens it in the browser itself.
         { label: 'Open in browser', icon: 'external', panel: 'page', open: false, action: { name: 'browser', value: chart } },
       ],

@@ -4,7 +4,9 @@ import { Popover } from 'radix-ui'
 import { commandScore } from './command-palette.tsx'
 import { Button, confirm, Hint } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { ExtensionIdContext } from './extension-id.ts'
 import { HeadingRenameContext, type HeadingRename } from './name-field.tsx'
+import { extensionTabId, openPopup } from './panel-tab.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { bindings, editsText, matches, normalize, parseBinding, refusal, useBindings, type Binding } from './shortcuts.ts'
 
@@ -60,16 +62,21 @@ export function arrange(items: ExtensionMenuItem[]): { entries: Entry[]; firstDa
 }
 
 /**
- * Runs an entry as a button would: asking first, or picking a path, where it says to. A Rename entry opens its
- * heading's field in place instead (ExtensionMenuItem.rename).
+ * Runs an entry as a button would: asking first, or picking a path, where it says to, then opening its popup
+ * (ExtensionMenuItem.popup) with the extension's id. A Rename entry opens its heading's field in place instead
+ * (ExtensionMenuItem.rename).
  */
-async function runEntry(entry: Entry, act: Act, headings?: HeadingRename) {
+async function runEntry(entry: Entry, act: Act, headings?: HeadingRename, extension?: string) {
   if (entry.disabled) return
   if (entry.rename !== undefined) return headings?.start(entry.rename)
   if (entry.confirm && !(await confirm(entry.confirm))) return
-  if (!entry.pick) return act(entry.action)
-  const path = await pickerFor(entry.pick.kind)?.(entry.pick.title)
-  if (path) act({ name: entry.action.name, value: path })
+  if (!entry.pick) act(entry.action)
+  else {
+    const path = await pickerFor(entry.pick.kind)?.(entry.pick.title)
+    if (!path) return
+    act({ name: entry.action.name, value: path })
+  }
+  if (entry.popup && extension) openPopup(extensionTabId(extension, entry.popup))
 }
 
 // ─── Scope ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -113,6 +120,7 @@ export function ActionsScope({ children }: { children: ReactNode }) {
 export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
   const views = useContext(ScopeContext)
   const headings = useContext(HeadingRenameContext)
+  const extension = useContext(ExtensionIdContext)
   // Whether the last entry run opened a field in place (Rename), so the closing list leaves focus there.
   const kept = useRef(false)
   const [open, setOpen] = useState(false)
@@ -122,7 +130,7 @@ export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
     const entry = entries.find((item) => !item.disabled && matches(e, usableKeys(item.keys, all) ?? null))
     if (!entry) return false
     setOpen(false)
-    void runEntry(entry, act, headings)
+    void runEntry(entry, act, headings, extension)
     return true
   }
   // Registered while it's on the page, again whenever its entries or the keys change, so presses see the latest.
@@ -134,13 +142,13 @@ export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
       return () => void views.delete(view)
     },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- press reads entries and all, which these stand for
-    [views, node.items, all, act],
+    [views, node.items, all, act, extension],
   )
   if (!entries.length) return null
   const run = (entry: Entry) => {
     kept.current = entry.rename !== undefined
     setOpen(false)
-    void runEntry(entry, act, headings)
+    void runEntry(entry, act, headings, extension)
   }
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>

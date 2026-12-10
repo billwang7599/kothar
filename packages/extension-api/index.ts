@@ -731,7 +731,9 @@ export type ActivityInput = { kind: ActivityKind; title: string; chatId?: string
 // buttons: up to three icon buttons at the card's end, for the quick things a card is opened for, such as an
 // artifact's Expand and Open in browser; the click on the rest of the card still opens the note's panel. Each sends
 // action to panel (the note's when absent) and then opens that panel, as a click on the card does; open: false only
-// sends it. label names it for screen readers and on hover, with hint after it when given.
+// sends it. label names it for screen readers and on hover, with hint after it when given. keys: pressing them while
+// focus is on the card (or one of its buttons) presses the button, as ExtensionMenuItem.keys does, by the same rules;
+// they show after its name on hover.
 export type ExtensionNoteCard = { title: string; badge?: string; detail?: string; buttons?: ExtensionNoteCardButton[] }
 export type ExtensionNoteCardButton = {
   label: string
@@ -740,6 +742,7 @@ export type ExtensionNoteCardButton = {
   panel?: string
   open?: boolean
   hint?: string
+  keys?: string
 }
 // view: the note is a live card the extension draws, one of its noteViews by id, for key (what it shows, such as a
 // run's id). text is what shows when the extension can't draw it (it's off, or left out of the chat).
@@ -1131,11 +1134,14 @@ export type ExtensionMenuItem =
       // does (confirm and pick included). They need Mod, Ctrl or Alt. Keys an app shortcut already has, and the
       // text-editing ones (⌘C, ⌘V, ⌘Z, ⌘A…), are left off, so pick free ones.
       keys?: string
+      // Also opens this extension's popup panel (ExtensionPanel.placement 'popup') with this id, after the action is
+      // sent, as a button's popup does: for an entry that opens something at full size, such as an artifact's Expand.
+      popup?: string
       rename?: never
     }
   // Rename: opens the in-place name field of the heading in the same panel whose rename is this action name
   // (ExtensionView 'heading'), as F2 or a double-click on it does. Nothing is sent until the user saves the name.
-  | { label: string; rename: string; hint?: string; disabled?: boolean; keys?: string; action?: never; confirm?: never; pick?: never; danger?: never; checked?: never }
+  | { label: string; rename: string; hint?: string; disabled?: boolean; keys?: string; action?: never; confirm?: never; pick?: never; danger?: never; checked?: never; popup?: never }
   | { type: 'divider' }
 
 export type ExtensionView =
@@ -1207,6 +1213,10 @@ export type ExtensionView =
       // Also opens this extension's popup panel (ExtensionPanel.placement 'popup') with this id, after the action is
       // sent, so the popup can draw what the action picked (such as a pop-out of a tab).
       popup?: string
+      // The keys of the Actions entry (ExtensionMenuItem.keys) that does the same, such as 'Mod+Shift+F' on an Expand
+      // icon button: shown after its name on hover. The entry takes the keys; the button only says what they are, and
+      // says nothing when the entry couldn't have them.
+      keys?: string
     }
   | { type: 'link'; text: string; url: string }
   // reorder: the user can move the rows: each gets a grip at its start to drag it by (the other rows slide out of the

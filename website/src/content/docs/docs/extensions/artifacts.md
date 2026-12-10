@@ -13,7 +13,7 @@ clearly fits better.
 - **Beside the chat:** an artifact shows next to the chat it was made in.
 - **In the chat:** each new artifact or version leaves a card. Click it to open the library on that artifact, at that
   version.
-- **Expand** (the arrows on a page's card and in its header) opens the page filling the window, to use at full size.
+- **Expand** (the arrows on a page's card and in its header, or ⌘⇧F, Ctrl+Shift+F elsewhere, also in its Actions list) opens the page filling the window, to use at full size.
   Esc closes it.
 - **Open in browser** (the arrow leaving a box) opens a page or SVG in your browser, where it can reach the web. React
   components and diagrams need Kothar to draw them, so they only expand.
