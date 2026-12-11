@@ -21,7 +21,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, FAKE_DEFAULTS, FAKE_MODELS, FAKE_THINKING, type FakeStep } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, NO_COMMITS_RULES, openCore, WRITE_RULES, type Core } from './core.ts'
-import { FILE_RULES, WORKER_END_RULES } from './instructions.ts'
+import { FILE_RULES, PROCESS_RULES, WORKER_END_RULES } from './instructions.ts'
+import { KILL_BY_NAME_MESSAGE } from './kill-by-name.ts'
 import { ALREADY_RUNNING, LOCK_FILE } from './garage-lock.ts'
 import { CUT_OFF_BY_RESTART } from './chat-lifecycle.ts'
 import { QUEUE_FILE } from './queue-store.ts'
@@ -192,7 +193,7 @@ const until = (check: () => boolean) => waitUntil(check, { tries: 200 })
 const withoutRules = (instructions = '') =>
   instructions
     .split('\n\n')
-    .filter((part) => !part.startsWith(WRITE_RULES) && !part.startsWith(FOLDER_RULES) && part !== FILE_RULES && part !== WORKER_END_RULES)
+    .filter((part) => !part.startsWith(WRITE_RULES) && !part.startsWith(FOLDER_RULES) && part !== FILE_RULES && part !== PROCESS_RULES && part !== WORKER_END_RULES)
     .join('\n\n')
 const chatOf = (core: Core, id: string) => core.chats().find((c) => c.id === id)
 const statusOf = (core: Core, id: string) => core.chats().find((p) => p.id === id)?.status
@@ -1208,6 +1209,26 @@ describe('edits', () => {
     await until(() => statusOf(t.core, 'main') === 'idle')
     expect(t.calls[0]?.options).not.toHaveProperty('sandbox')
     expect(resolved(t).map((e) => [e.allow, e.auto])).toEqual([[true, true], [true, true]])
+    expect(t.messages.some((m) => m.type === 'chat.status' && m.status === 'waiting')).toBe(false)
+  })
+
+  it('refuses stopping processes by name even with Allow all on, telling the agent to stop them by PID', async () => {
+    const command = (toolId: string, cmd: string): FakeStep[] => [
+      { type: 'tool.started', toolId, name: 'Bash', kind: 'shell', summary: cmd, input: { command: cmd } },
+      { type: 'permission', toolId, name: 'Bash', kind: 'shell', summary: cmd, command: cmd, input: { command: cmd }, output: 'ran' },
+    ]
+    const script: FakeStep[] = [
+      ...command('kill', 'npm run dev & sleep 1; pkill -f node'),
+      ...command('grep', 'grep -rn pkill docs'),
+      { type: 'turn.completed' },
+    ]
+    const t = setup(script)
+    t.handle({ type: 'chat.setPermission', chatId: 'main', name: 'allowAll', enabled: true })
+    t.handle({ type: 'chat.send', chatId: 'main', text: 'stop the server' })
+    await until(() => statusOf(t.core, 'main') === 'idle')
+    expect(resolved(t).map((e) => [e.allow, e.auto])).toEqual([[false, true], [true, true]])
+    const outputs = entriesOf(t.core, 'main').flatMap((e) => (e.type === 'tool.completed' ? [[e.output, e.isError]] : []))
+    expect(outputs).toEqual([[KILL_BY_NAME_MESSAGE, true], ['ran', false]])
     expect(t.messages.some((m) => m.type === 'chat.status' && m.status === 'waiting')).toBe(false)
   })
 
@@ -3129,7 +3150,7 @@ describe('history', () => {
     expect(prompt.length).toBeLessThan(WINDOW_MAX_CHARS + 500)
     expect(prompt).not.toMatch(/^\d+\+\d+\|/m)
     expect(prompt.endsWith('New message from the user:\n\nnext')).toBe(true)
-    expect(t.calls[0]?.options.instructions).toBe([MAIN.instructions, rulesOf(t, 'home'), FILE_RULES].join('\n\n'))
+    expect(t.calls[0]?.options.instructions).toBe([MAIN.instructions, rulesOf(t, 'home'), FILE_RULES, PROCESS_RULES].join('\n\n'))
     expect(readFileSync(join(garage, 'chats', 'main', 'summaries.jsonl'), 'utf8')).toBe(
       '{"id":0,"n":1,"text":"old","at":"x"}\n',
     )
@@ -3159,7 +3180,7 @@ describe('history', () => {
     await until(() => statusOf(t.core, 'main') === 'idle')
     expect(t.calls[1]?.prompt).toBe('This is the conversation so far:\n\nVIEW OF 2\n\nNew message from the user:\n\ntwo')
     expect(t.calls[1]?.options.instructions).toBe(
-      [MAIN.instructions, rulesOf(t, 'home'), FILE_RULES, 'READ THE VIEW (false)'].join('\n\n'),
+      [MAIN.instructions, rulesOf(t, 'home'), FILE_RULES, PROCESS_RULES, 'READ THE VIEW (false)'].join('\n\n'),
     )
     expect(seen.at(-1)).toEqual({ chat: 'main', count: 2, tools: false })
 

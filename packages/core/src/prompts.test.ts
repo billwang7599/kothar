@@ -76,6 +76,7 @@ describe('sections of what is sent', () => {
       ['core', 'Git checkouts', undefined],
       ['core', 'Folder modes', undefined],
       ['core', 'Showing files', undefined],
+      ['core', 'Stopping processes', undefined],
       ['core', 'What you can use', undefined],
       ['extension', 'Instructions', 'one'],
       ['extension', 'Instructions', 'two'],

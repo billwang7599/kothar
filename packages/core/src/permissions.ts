@@ -3,6 +3,7 @@
 import { resolve } from 'node:path'
 import type { PermissionRequest, PermissionVerdict } from '@kothar/extension-api'
 import { editableOf, placeOf, refusedEditWhy, type FolderPlace } from './folder-modes.ts'
+import { KILL_BY_NAME_MESSAGE, KILL_BY_NAME_RULE, killsByName } from './kill-by-name.ts'
 import { realPath } from './machine.ts'
 import { isReadOnlyCommand, isSecret, mentionsSecret, searchReachesSecret, secretPathsOf } from './read-only.ts'
 import { sshHostsOf, switchedOn, type PermissionSwitch, type PermissionSwitches, type SshHost } from './shared.ts'
@@ -76,6 +77,10 @@ export const inSpace = (path: string, { cwd, workDir, folders = [] }: Pick<Permi
 // verdictOf, with the rule behind each answer.
 export const decide = (request: PermissionRequest, context: PermissionContext): RuledVerdict | undefined => {
   const { cwd, workDir, sandboxed, switches, home, garage, folders = [], readOnly } = context
+  // Stopping processes by name can quit the user's own apps: refused before any switch, Allow all included.
+  if (request.kind === 'shell' && request.command !== undefined && killsByName(request.command)) {
+    return { allow: false, message: KILL_BY_NAME_MESSAGE, rule: KILL_BY_NAME_RULE }
+  }
   if (readOnly) {
     const refused = { allow: false, message: readOnly.reason?.trim() || READ_ONLY_REASON, rule: 'Read-only turn' }
     if (request.kind === 'edit') return refused
