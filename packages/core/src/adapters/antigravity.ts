@@ -165,7 +165,7 @@ const absolute = (command: string, args: string[]) =>
   command.startsWith('/') ? { command, args } : { command: '/usr/bin/env', args: [command, ...args] }
 
 /** What session/new's _meta carries: Kothar's instructions, added to the end of agy's system prompt. */
-export const systemPromptMeta = (text: string) => ({ antigravity: { systemPrompt: { append: text } } })
+const systemPromptMeta = (text: string) => ({ antigravity: { systemPrompt: { append: text } } })
 
 type RunOptions = {
   cwd: string

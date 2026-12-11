@@ -16,8 +16,8 @@ import type { EngineProcess, Machine } from './shared.ts'
 
 export const PROCESSES_FILE = 'processes.json'
 // How far a process's start time, as ps gives it (whole seconds), may sit from when it was recorded.
-export const START_SLACK_MS = 5000
-export const LEFTOVER_KILL_GRACE_MS = 5000
+const START_SLACK_MS = 5000
+const LEFTOVER_KILL_GRACE_MS = 5000
 
 export type ProcessRecord = { pgid: number; command: string; startedAt: number; owner: number }
 
@@ -50,7 +50,7 @@ function writeRecords(garage: string, records: readonly ProcessRecord[]) {
 }
 
 // Every process, from ps. lstart is the same 24 characters everywhere ("Thu Nov 26 21:58:33 2026") under the C locale.
-export function listProcesses(): PsRow[] {
+function listProcesses(): PsRow[] {
   const out = execFileSync('/bin/ps', ['-A', '-o', 'pid=,pgid=,lstart=,command='], {
     encoding: 'utf8',
     env: { ...process.env, LC_ALL: 'C' },

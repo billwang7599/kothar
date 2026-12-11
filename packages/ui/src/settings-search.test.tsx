@@ -192,7 +192,7 @@ test('Advanced is closed at first and remembers being opened, per page', () => {
 })
 
 test('a link to a page that moved lands on its section, opening Advanced if it’s in there', async () => {
-  expect(Object.keys(MOVED_PAGES).sort()).toEqual(['accounts', 'community-extensions', 'context', 'models', 'prompts', 'setups', 'work', 'workers'])
+  expect(Object.keys(MOVED_PAGES).sort()).toEqual(['accounts', 'community-extensions', 'context', 'models', 'prompts', 'work', 'workers'])
   const titles: Record<string, string> = { general: 'General', engines: 'Engines', agents: 'Agents', appearance: 'Appearance', extensions: 'Extensions' }
   for (const [old, to] of Object.entries(MOVED_PAGES)) {
     scrolled = []

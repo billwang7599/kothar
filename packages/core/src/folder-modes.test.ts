@@ -18,7 +18,6 @@ const folder = (path: string, more: Partial<ContextItem> = {}): ContextItem => (
   section: 'folders',
   path,
   from: 'space',
-  enabled: true,
   text: '',
   mode: 'edit',
   ...more,
@@ -55,7 +54,6 @@ describe('placesOf', () => {
     const items = [
       folder('/a'),
       folder('/repo', { git: true, mode: undefined }),
-      folder('/off', { enabled: false }),
       folder('/held', { blocked: 'why' }),
       { ...folder('/f.md'), section: 'files' as const },
     ]

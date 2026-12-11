@@ -23,7 +23,7 @@ const KINDS: Record<string, ToolKind> = {
 }
 
 // pi's built-in tools (pi 1.5). It starts with read, bash, edit and write; the rest only when named (on: false).
-export const PI_TOOLS: EngineToolSpec[] = [
+const PI_TOOLS: EngineToolSpec[] = [
   { name: 'bash', capability: 'shell', group: 'core' },
   { name: 'powershell', capability: 'shell', group: 'core', on: false },
   { name: 'read', capability: 'read', group: 'core' },
@@ -40,7 +40,7 @@ const known = new Set(PI_TOOLS.map((tool) => tool.name))
 // pi's tool flags for a session: --no-builtin-tools with every tool off, which keeps extension tools, MCP's among them
 // (--no-tools would take those too); else +name for a tool pi leaves out and -name for one it starts with. pi takes
 // only exact built-in names there, so names it may not know are left out.
-export function piToolArgs({ tools, noTools }: Pick<SessionOptions, 'tools' | 'noTools'>): string[] {
+function piToolArgs({ tools, noTools }: Pick<SessionOptions, 'tools' | 'noTools'>): string[] {
   if (noTools) return ['--no-builtin-tools']
   const changes = [
     ...(tools?.on ?? []).filter((name) => startsOff.has(name)).map((name) => `+${name}`),
@@ -85,7 +85,7 @@ const CLEAN_ARGS = [
 const RPC_ARGS = ['--mode', 'rpc', ...CLEAN_ARGS]
 
 // One assistant message's usage in pi's words (input without the cache, cacheRead, cacheWrite, cost.total in dollars).
-export const piUsage = (u: any): Usage => ({
+const piUsage = (u: any): Usage => ({
   inputTokens: u?.input,
   outputTokens: u?.output,
   cacheReadTokens: u?.cacheRead,

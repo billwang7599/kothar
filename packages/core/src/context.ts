@@ -1,7 +1,7 @@
 // A chat's context items: the global AGENTS.md (and instruction files linked from other apps), then each chat's
 // folders (with their AGENTS.md, CLAUDE.md and GEMINI.md) and files from its space down. Every item is always on: a
 // space keeps no instructions of its own (its memory keeps what the user said there), and nothing is switched off per
-// chat (docs/decisions.md). The core passes in the chats' tree and how to save them.
+// chat. The core passes in the chats' tree and how to save them.
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import type { Chat } from './chat.ts'
@@ -52,14 +52,12 @@ export class AgentsChanged extends Error {
  * Whether a chat works in copies of its own of the space's git folders: a subagent started with its own checkouts, in
  * a space (not an extension's chat). Edited in place or not, its work then waits for review.
  */
-export const ownsCopies = (chat: Pick<Chat, 'info'>, space?: Pick<Chat, 'info'>) =>
+const ownsCopies = (chat: Pick<Chat, 'info'>, space?: Pick<Chat, 'info'>) =>
   !!chat.info.worker && chat.info.checkout === 'own' && !space?.info.extension
 
 export function openContext(deps: ContextDeps) {
   const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
   const globalAgentsFile = join(garage, 'AGENTS.md')
-  // Every item is on: there are no per-chat switches any more.
-  const enabled = true
 
   const contextItems = (chat: Chat): ContextItem[] => {
     const owned = chainOf(chat).flatMap(({ info }) =>
@@ -78,15 +76,15 @@ export function openContext(deps: ContextDeps) {
       seen.add(item.path)
       // Another app's instruction file, read live and read-only; gone from disk, agents don't get it.
       if ('linked' in item) {
-        const linked = { section: 'agents' as const, path: item.path, from: GLOBAL_CONTEXT, linked: true as const, enabled }
+        const linked = { section: 'agents' as const, path: item.path, from: GLOBAL_CONTEXT, linked: true as const }
         return [realOf(item.path) ? { ...linked, text: readBytes(item.path).toString('utf8') } : { ...linked, text: '', missing: true as const }]
       }
-      if (item.section !== 'agents' && !onDisk(item.path, item.section)) return [{ ...item, enabled, text: '', missing: true }]
+      if (item.section !== 'agents' && !onDisk(item.path, item.section)) return [{ ...item, text: '', missing: true }]
       const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
       const binary = item.section === 'files' && looksBinary(bytes)
       const text = binary ? '' : bytes.toString('utf8')
       const folder = item.section === 'folders' ? { ...folderOf(chat, item.path), instructions: instructionsOf(item) } : {}
-      return [{ ...item, enabled, text, ...(binary && { binary }), ...folder }]
+      return [{ ...item, text, ...(binary && { binary }), ...folder }]
     })
   }
 
@@ -100,9 +98,9 @@ export function openContext(deps: ContextDeps) {
       if (!real) return []
       const bytes = readBytes(path)
       const same = read.find((r) => r.real === real || r.bytes.equals(bytes))
-      if (same) return [{ name, path, text: '', enabled, sameAs: same.name }]
+      if (same) return [{ name, path, text: '', sameAs: same.name }]
       read.push({ name, real, bytes })
-      return [{ name, path, text: bytes.toString('utf8'), enabled }]
+      return [{ name, path, text: bytes.toString('utf8') }]
     })
   }
 

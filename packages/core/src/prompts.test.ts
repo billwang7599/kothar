@@ -62,8 +62,7 @@ describe('sections of what is sent', () => {
       workers: 'WORKERS',
       memory: ['MEMORY'],
       parentView: 'VIEW',
-      setup: { name: 'Review', instructions: 'SETUP' },
-      items: [{ section: 'files' as const, path: '/a/x.md', from: 'chat' as const, enabled: true, text: 'X' }],
+      items: [{ section: 'files' as const, path: '/a/x.md', from: 'chat' as const, text: 'X' }],
       sources: { extensions: ['one', 'two'], memory: 'memory', role: 'home' },
     }
     const sections = instructionSections(parts)
@@ -83,7 +82,6 @@ describe('sections of what is sent', () => {
       ['core', 'Subagents: when to start subagents', undefined],
       ['extension', 'How to read the memory', 'memory'],
       ['core', "Parent chat's memory at launch", undefined],
-      ['context', 'Setup "Review"', undefined],
       ['context', 'File: /a/x.md', undefined],
     ])
   })

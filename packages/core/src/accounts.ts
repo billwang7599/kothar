@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { Account, AccountChoice, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'
-export const LIMITS_FILE = 'usage.json'
+const LIMITS_FILE = 'usage.json'
 
 const WINDOW_KINDS = new Set<UsageWindow['kind']>(['short', 'weekly', 'weeklyOpus', 'weeklySonnet', 'spend'])
 
@@ -20,7 +20,7 @@ const readLimits = (file: string): AccountLimits | undefined => {
 }
 
 /** The windows an engine just reported, each in place of the one of its kind; the others stay as they were. */
-export function mergeWindows(old: readonly UsageWindow[], fresh: readonly UsageWindow[]): UsageWindow[] {
+function mergeWindows(old: readonly UsageWindow[], fresh: readonly UsageWindow[]): UsageWindow[] {
   const kinds = new Set(fresh.map((w) => w.kind))
   return [...old.filter((w) => !kinds.has(w.kind)), ...fresh]
 }

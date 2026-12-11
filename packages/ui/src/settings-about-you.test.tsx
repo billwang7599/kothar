@@ -26,7 +26,7 @@ afterEach(() => {
 })
 
 const workFolder: WorkFolder = { defaultPath: '/garage/work', canSandbox: true }
-const global: ContextItem = { section: 'agents', path: '/garage/AGENTS.md', from: GLOBAL_CONTEXT, enabled: true, text: 'I use pnpm.', tokens: 3 }
+const global: ContextItem = { section: 'agents', path: '/garage/AGENTS.md', from: GLOBAL_CONTEXT, text: 'I use pnpm.', tokens: 3 }
 
 function show(aboutYou: ContextItem | undefined, sent: ClientMessage[] = [], connected = true, linked: ContextItem[] = []) {
   act(() =>
@@ -101,7 +101,7 @@ test('search finds it as About you, Global AGENTS.md or Profile', () => {
 test('files linked from other apps are listed under About you, each with Unlink; none, no list', () => {
   show(global)
   expect(document.querySelector('section[aria-label="Also from your other apps"]')).toBeNull()
-  const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, enabled: true, text: 'Be brief.' }
+  const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, text: 'Be brief.' }
   const gone: ContextItem = { ...linked, path: '/Users/me/.gemini/GEMINI.md', text: '', missing: true }
   const sent = show(global, [], true, [linked, gone])
   const list = document.querySelector('section[aria-label="Also from your other apps"]')!

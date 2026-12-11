@@ -7,7 +7,7 @@ import type { ModelSettings } from './models.ts'
 import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { GIT_MODE_VERSION } from './git-mode-migration.ts'
-import { moveWorkersSettings, NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
+import { NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 
 export type Settings = PermissionSwitches &
   ModelSettings & {
@@ -65,7 +65,6 @@ export function openSettings(garage: string) {
   // A garage from before Where agents edit was on worktrees. Written with the next save; until then the core reads an
   // absent one the same way. The core then moves it to In the folder once (git-mode-migration.ts).
   if (existed && settings.gitMode === undefined) settings.gitMode = EARLIER_GIT_MODE
-  if (moveWorkersSettings(settings)) save()
   return { settings, save }
 }
 
@@ -123,7 +122,7 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
   const file = join(dir, 'chat.json')
   const raw = readJson(file)
   // context: the per-chat on/off switches of the Context tab, gone with it; everything is on, and chat.json is written
-  // again without them (docs/decisions.md).
+  // again without them.
   const { context, title, parentId, extension, ...saved } = raw
   const info: ChatInfo = {
     ...fallback,

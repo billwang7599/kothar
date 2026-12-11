@@ -219,7 +219,7 @@ describe('the right sidebar', () => {
     worktrees: { '/code/app': { path: '/work/space/app', branch: 'kothar/app' } },
   }
   const sub: ChatView = { ...base, id: 'sub', name: 'Sub', parentId: 'space', worker: true }
-  const app: ContextItem = { section: 'folders', path: '/code/app', from: 'space', enabled: true, text: '', git: true, gitMode: 'worktree' }
+  const app: ContextItem = { section: 'folders', path: '/code/app', from: 'space', text: '', git: true, gitMode: 'worktree' }
   const panel = (tab: string, chatId = 'space', items: ContextItem[] = [app], hide?: () => void) => {
     localStorage.setItem('kothar.panelTab', tab)
     // Folder rows start closed; open them, as a click would, so their checkout shows.
@@ -251,10 +251,6 @@ describe('the right sidebar', () => {
     expect(button.className.split(' ')).toEqual(expect.arrayContaining(['size-24', 'shrink-0']))
   })
 
-  test('the sidebar has no Setup row: setups are picked from the model menu in the message box', () => {
-    panel('')
-    expect(container.querySelector('section[aria-label="Setup"]')).toBeNull()
-  })
 })
 
 describe('showPanelTab', () => {

@@ -10,7 +10,7 @@ import { withImages } from './tool-images.ts'
 // rpc.ts. What differs between agents (how a tool is named and classed, what an agent reports outside the protocol)
 // comes in as hooks; the OpenCode adapter is the first user.
 
-export const ACP_PROTOCOL_VERSION = 1
+const ACP_PROTOCOL_VERSION = 1
 
 // Kothar offers the agent no file system or terminal of its own; the agent uses its own tools.
 const INITIALIZE = {
@@ -123,7 +123,7 @@ export const acpStdioServer = (server: McpServer): AcpMcpServer => ({
 })
 
 // The values a select config option offers: a flat list, or groups of them.
-export const optionValues = (option: any): string[] =>
+const optionValues = (option: any): string[] =>
   (Array.isArray(option?.options) ? option.options : [])
     .flatMap((o: any) => (Array.isArray(o?.options) ? o.options : [o]))
     .map((v: any) => v?.value)
@@ -159,7 +159,7 @@ const LINES_KEPT = 20
  * What a turn used, from session/prompt's usage (its tokens; thoughtTokens counted as output, as Kothar counts
  * thinking) and the change in the session's cost (usage_update's cost.amount, a running total, in US dollars only).
  */
-export function acpUsage(tokens: any, cost: number | undefined, model?: string): Usage | undefined {
+function acpUsage(tokens: any, cost: number | undefined, model?: string): Usage | undefined {
   const num = (value: unknown) => (typeof value === 'number' ? value : undefined)
   const output = num(tokens?.outputTokens)
   const thought = num(tokens?.thoughtTokens)

@@ -154,7 +154,7 @@ export type ChatDetail = ChatSummary & {
   // The extension whose own chat this is (Home's is 'home'). It says who owns the chat, not what the chat can do:
   // check keepsContext, worker or parentId for that.
   extension?: string
-  // Whether the chat keeps context of its own: folders, files, its own AGENTS.md and a work folder. True for spaces
+  // Whether the chat keeps context of its own: folders, files and a work folder. True for spaces
   // and their workers; false for an extension's own chat, such as Home. Check this, not extension, before offering
   // anything that needs a space.
   keepsContext: boolean
@@ -611,10 +611,10 @@ export type ExtensionHost = {
   // (send, continue, retry), chats it starts, account switches and tool calls (callTool), so don't repeat those.
   activity(event: ActivityInput): void
   // Whether another extension, by id, runs now: installed, on in Settings (a community one only while community
-  // extensions are on) and with everything it requires on. With chatId, also not left out of that chat by its setup.
-  // False for an id Kothar doesn't know. Workers are part of Kothar, not an extension, so need no check. For features that turn on
-  // when another extension is there (Extension.optionalDependencies); check it when the feature runs, not once at start.
-  extensionEnabled(id: string, chatId?: string): boolean
+  // extensions are on) and with everything it requires on. False for an id Kothar doesn't know. Workers are part of
+  // Kothar, not an extension, so need no check. For features that turn on when another extension is there
+  // (Extension.optionalDependencies); check it when the feature runs, not once at start.
+  extensionEnabled(id: string): boolean
   // Shares an API under a capability name this extension declares in Extension.provides, for other extensions to get
   // with use. Call it in onStart (or later); it's withdrawn when the extension stops. Name the capability for what it
   // does ('research', 'notes'), not after the extension, so another extension can provide the same one instead.

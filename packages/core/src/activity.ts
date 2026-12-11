@@ -8,7 +8,7 @@ import type { ActivityEvent, ActivityInput, Extension } from '@kothar/extension-
 
 // Long texts are cut before they're handed on: a prompt section, and a result or detail.
 export const ACTIVITY_SECTION_CHARS = 100_000
-export const ACTIVITY_RESULT_CHARS = 20_000
+const ACTIVITY_RESULT_CHARS = 20_000
 
 export type ActivityChat = { info: { id: string }; sentTurn?: string; status?: string }
 
@@ -67,7 +67,7 @@ export function openActivity<C extends ActivityChat>(deps: ActivityDeps<C>) {
 export type Activity = ReturnType<typeof openActivity>
 
 const KINDS = new Set<ActivityEvent['kind']>(['model', 'permission', 'turn', 'worker', 'tool', 'retry', 'account', 'other'])
-export const ACTIVITY_LABEL_CHARS = 40
+const ACTIVITY_LABEL_CHARS = 40
 
 // An extension's own event (host.activity), checked: a known kind, a title, and a label, if any, trimmed and cut short.
 export function checkedActivity(input: ActivityInput): ActivityInput {

@@ -37,7 +37,7 @@ export function parseGroups(text: string | undefined): SpaceGroup[] {
   }
 }
 
-export function groupName(name: unknown): string {
+function groupName(name: unknown): string {
   const text = typeof name === 'string' ? name.trim() : ''
   if (!text) throw new Error('A group needs a name')
   if (text.length > MAX_GROUP_NAME) throw new Error(`Group names are at most ${MAX_GROUP_NAME} characters`)

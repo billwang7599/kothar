@@ -79,15 +79,14 @@ export function runningFrom(chat: Pick<Chat, 'entries' | 'status' | 'held'>): nu
 // forget: an agent removing messages from its own chat, with the user's leave each time (see CONTRIBUTING.md,
 // Decisions). It takes what Delete takes per message, through the same removal.
 
-export const FORGET_TOOL = 'forget'
 // The most ids one call may name, ranges counted out, and the most lines its card lists.
-export const FORGET_MAX_IDS = 5000
-export const FORGET_CARD_LINES = 20
+const FORGET_MAX_IDS = 5000
+const FORGET_CARD_LINES = 20
 const PREVIEW_CHARS = 90
 
 // The engine's name for Kothar's forget tool: mcp__kothar__forget (Claude Code, Codex, pi), or kothar_forget and the
 // like.
-export const isForgetCall = (name: string) => /kothar\W*_*forget$/i.test(name) || name === 'mcp__kothar__forget'
+const isForgetCall = (name: string) => /kothar\W*_*forget$/i.test(name) || name === 'mcp__kothar__forget'
 
 /**
  * A forget call as the log keeps it: the ids only. Its reason, which may say what was forgotten, never reaches the
@@ -176,7 +175,7 @@ export function planForget(entries: readonly Entry[], seen: readonly number[], i
   }
 }
 
-export const forgottenText = (count: number) => `${count} message${count === 1 ? '' : 's'} forgotten`
+const forgottenText = (count: number) => `${count} message${count === 1 ? '' : 's'} forgotten`
 
 // The files an entry keeps in the chat's folder: a message's attachments and a tool result's pictures.
 const filesOf = (entry: Entry): string[] => {

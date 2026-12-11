@@ -8,7 +8,7 @@ import { answersText, questionsFrom, QUESTIONS_SCHEMA } from './ask-user.ts'
 import { reaches } from './reach.ts'
 import type { Answers, ChatInfo, ChatState, ModelRole, Question } from './shared.ts'
 
-export const READ_CHAT_DEFAULT_LAST = 20
+const READ_CHAT_DEFAULT_LAST = 20
 export const WORKER_NAME_MAX_CHARS = 40
 
 type Hub = {
@@ -215,7 +215,7 @@ const TOOLS: Record<string, Tool> = {
 
 // Old names a tool still answers to, offered beside it so instructions written for the old name (a user's edited
 // prompt or AGENTS.md) still work: alias -> the tool's name today.
-export const TOOL_ALIASES: Record<string, string> = { spawn_worker: 'spawn_subagent' }
+const TOOL_ALIASES: Record<string, string> = { spawn_worker: 'spawn_subagent' }
 
 export const CORE_TOOL_NAMES = [...Object.keys(TOOLS), ...Object.keys(TOOL_ALIASES)]
 
@@ -223,7 +223,7 @@ export const CORE_TOOL_NAMES = [...Object.keys(TOOLS), ...Object.keys(TOOL_ALIAS
 // sent as text.
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
-export function mcpResultOf(result: unknown) {
+function mcpResultOf(result: unknown) {
   const value = result as { content?: unknown; isError?: unknown; structuredContent?: unknown } | null
   const blocks = value && typeof value === 'object' && Array.isArray(value.content) ? value.content : undefined
   if (!blocks || !blocks.every((block) => block && typeof block === 'object' && typeof (block as any).type === 'string')) {

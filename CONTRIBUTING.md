@@ -63,7 +63,7 @@ packages/
   extension-api/   public extension types, MIT, types only (@kothar/extension-api)
 extensions/<id>/   built-in extensions, each default-exporting an Extension from index.ts
 extension-documentation/   docs for extension authors
-bench/             memory benchmark (npm run bench:memory, offline) and browser measurements
+bench/             memory benchmark (npm run bench:memory, offline)
 website/           kothar.sh (Astro + Starlight), its own npm project
 ```
 
@@ -158,6 +158,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google
   sign-in and meant signing in twice. Don't bring back a second browser mode.
+- **The browser tools are Kothar's own, not Playwright MCP.** Measured on 13 November 2026 (Playwright MCP 0.0.84,
+  Chrome 157, tokens as characters / 3.57): Playwright's tool list cost ~5,899 tokens per session (25 tools), Kothar's
+  ~813 (7 tools). A page's snapshot was 36–69% of Playwright's size (an article 69%, a form 36%, a 50-row list 56%, a
+  sign-in iframe 38%), the less prose the bigger the saving; and Playwright's actions linked the snapshot as a file the
+  agent then read again. The benchmark went with Playwright; these numbers are what's left of it.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
 - **Fresh installs start with Browser, Research and Git on;** Usage limits starts off. The Marketplace has its own switch, on by default.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
@@ -171,8 +176,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 ## Pull requests
 
 - Keep PRs small and about one thing. Run the [checks](#checks) first.
-- From a fork, base your PR on `main`. The maintainer's own PRs form a stack (each based on the one below, linked with
-  `gh stack link`); if your change builds on one, say so and it will be stacked.
+- Base your PR on `main`.
 - Change an open PR with a new PR on top rather than amending it, unless it's needed to pass CI.
 - [Sign off](#sign-off-dco) every commit.
 
@@ -233,7 +237,6 @@ remove them, and don't use the old names in new code.
 - `chat-store.ts` `renameEntry`: old log entries `subagent.report` and `mod.note`.
 - `catalog-check.ts`: catalog entries with `kind: 'mod'`.
 - `memory.ts`, `message-edits.ts`, `ui/src/state.ts`: subagent reports starting `[subagent "…"]`.
-- `workers.ts` `moveWorkersSettings`, `setups.ts`: settings and setups saved while subagents were an extension.
 
 ## Releasing
 

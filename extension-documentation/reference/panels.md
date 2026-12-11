@@ -1165,9 +1165,8 @@ const terse: Extension = {
 | `onChange(on, chat, context)` | Optional. Runs after the user picks or clears it, and when picking another mode turns it off. It doesn't run when a message takes it. A throw shows as an error; the new state stays. |
 
 `host.setToggle(chatId, id, on)` picks or clears it from the extension, also turning any other mode off, without
-calling `onChange`. Clearing it also ends it for the running turn. While the extension is off, or a chat's setup
-leaves it out, the mode isn't listed, and a picked one waits for it to come back: messages sent in the meantime don't
-take it.
+calling `onChange`. Clearing it also ends it for the running turn. While the extension is off, the mode isn't
+listed, and a picked one waits for it to come back: messages sent in the meantime don't take it.
 
 List `commands` in the manifest's `uses` for `composerToggles`, `host.toggled` and `host.setToggle`. A hook such as
 `transformMessage` needs its own `uses` entry as usual.

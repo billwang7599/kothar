@@ -23,7 +23,7 @@ import { messageOf } from './util.ts'
 const GIT_TIMEOUT_MS = 120_000
 export const SETUP_TIMEOUT_MS = 15 * 60_000
 // How much of a setup script's output its note keeps: the end, where errors are.
-export const SETUP_OUTPUT_MAX_CHARS = 4000
+const SETUP_OUTPUT_MAX_CHARS = 4000
 export const WORKERS_DIR = 'workers'
 const SLUG_MAX_CHARS = 30
 // Who commits a worker's leftovers when the repo names nobody.
@@ -37,7 +37,7 @@ export type PullRequestOf = (path: string, branch: string) => Promise<{ base: st
 export type MergeHow = 'merge' | 'squash'
 // done: a worker that sent its work for review on a branch of its own is finished with: its copy goes, its branch stays.
 export type ReviewAction = MergeHow | 'discard' | 'keep' | 'done'
-export const REVIEW_ACTIONS = ['merge', 'squash', 'discard', 'keep', 'done'] as const satisfies readonly ReviewAction[]
+const REVIEW_ACTIONS = ['merge', 'squash', 'discard', 'keep', 'done'] as const satisfies readonly ReviewAction[]
 export const isReviewAction = (value: unknown): value is ReviewAction => REVIEW_ACTIONS.includes(value as ReviewAction)
 
 /** What the worker checkouts need of a space: its saved info, kept with updateSpace. */
@@ -508,8 +508,6 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     },
   }
 }
-
-export type WorkerCheckouts = ReturnType<typeof openWorkerCheckouts>
 
 const ACTION_DONE: Record<ReviewAction, string> = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept', done: 'Done' }
 

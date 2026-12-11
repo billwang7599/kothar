@@ -898,7 +898,7 @@ test('the right sidebar has no Context tab: with no extension panel it says so, 
 })
 
 test('file paths stay hidden at the top of a space and in its folders panel until Settings shows them', () => {
-  const item: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', enabled: true, text: '' }
+  const item: ContextItem = { section: 'folders', path: '/repo/app', from: 'c1', text: '' }
   const shows = (path: string) => [...container.querySelectorAll('span')].some((s) => s.textContent === path)
   render({}, () => {}, { contextOpen: true, contextItems: [item], folder: '/repo/app' })
   expect(shows('/repo/app')).toBe(false)
@@ -1388,7 +1388,7 @@ test("the composer offers every engine's models, grouped, and picking one on ano
   expect(container.querySelector('button[aria-label="Thinking"]')).toBeNull()
   expect(container.querySelector('button[aria-label="Engine"]')).toBeNull()
   act(() => select('Model').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  // Only engines' models: no Setup group (setups are dropped for now).
+  // Only engines' models, grouped by engine.
   expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual(['Claude Code', 'pi'])
   // The thinking level is picked in the same menu, under the models.
   const levels = [...document.querySelectorAll<HTMLButtonElement>('[data-select-footer] [role="radio"]')]

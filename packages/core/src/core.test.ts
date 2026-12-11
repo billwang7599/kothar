@@ -3936,7 +3936,7 @@ describe('context', () => {
     const repo = folderWith('REPO RULES')
     const notes = fileWith('NOTES')
     const chat = createChat(t, { name: 'App', folders: [repo], files: [notes] })
-    const global = { section: 'agents', path: join(t.garage, 'AGENTS.md'), from: GLOBAL_CONTEXT, enabled: true, text: '' }
+    const global = { section: 'agents', path: join(t.garage, 'AGENTS.md'), from: GLOBAL_CONTEXT, text: '' }
 
     expect(itemsOf(t, 'main')).toEqual([global])
     expect(itemsOf(t, chat.id)).toEqual([
@@ -3945,12 +3945,11 @@ describe('context', () => {
         section: 'folders',
         path: repo,
         from: chat.id,
-        enabled: true,
         text: 'REPO RULES',
         mode: 'edit',
-        instructions: [{ name: 'AGENTS.md', path: join(repo, 'AGENTS.md'), text: 'REPO RULES', enabled: true }],
+        instructions: [{ name: 'AGENTS.md', path: join(repo, 'AGENTS.md'), text: 'REPO RULES' }],
       },
-      { section: 'files', path: notes, from: chat.id, enabled: true, text: 'NOTES' },
+      { section: 'files', path: notes, from: chat.id, text: 'NOTES' },
     ])
   })
 
@@ -3967,7 +3966,7 @@ describe('context', () => {
       const t = setup(textScript)
       const repo = folderOf({ 'CLAUDE.md': 'CLAUDE RULES' })
       const chat = createChat(t, { name: 'App', folders: [repo] })
-      expect(filesOf(t, chat.id, repo)).toEqual([{ name: 'CLAUDE.md', path: join(repo, 'CLAUDE.md'), text: 'CLAUDE RULES', enabled: true }])
+      expect(filesOf(t, chat.id, repo)).toEqual([{ name: 'CLAUDE.md', path: join(repo, 'CLAUDE.md'), text: 'CLAUDE RULES' }])
       expect(await instructionsOf(t, chat.id)).toBe('CLAUDE RULES')
     })
 
@@ -3987,7 +3986,7 @@ describe('context', () => {
       symlinkSync('AGENTS.md', join(linked, 'CLAUDE.md'))
       const copied = folderOf({ 'AGENTS.md': 'COPIED RULES', 'CLAUDE.md': 'COPIED RULES', 'GEMINI.md': 'COPIED RULES' })
       const chat = createChat(t, { name: 'App', folders: [linked, copied] })
-      expect(filesOf(t, chat.id, linked)?.[1]).toEqual({ name: 'CLAUDE.md', path: join(linked, 'CLAUDE.md'), text: '', enabled: true, sameAs: 'AGENTS.md' })
+      expect(filesOf(t, chat.id, linked)?.[1]).toEqual({ name: 'CLAUDE.md', path: join(linked, 'CLAUDE.md'), text: '', sameAs: 'AGENTS.md' })
       expect(filesOf(t, chat.id, copied)?.map((f) => f.sameAs)).toEqual([undefined, 'AGENTS.md', 'AGENTS.md'])
       expect(await instructionsOf(t, chat.id)).toBe('SHARED RULES\n\nCOPIED RULES')
     })
@@ -4000,7 +3999,7 @@ describe('context', () => {
       writeFileSync(join(repo, 'CLAUDE.md'), 'NEW CLAUDE RULES')
       expect(await instructionsOf(first, app.id)).toBe('AGENTS RULES\n\nNEW CLAUDE RULES')
       const { t, workerId } = reopenWithWorker(first, app.id)
-      expect(filesOf(t, workerId, repo)?.map((f) => f.enabled)).toEqual([true, true])
+      expect(filesOf(t, workerId, repo)?.map((f) => f.name)).toEqual(['AGENTS.md', 'CLAUDE.md'])
     })
   })
 
@@ -4131,8 +4130,8 @@ describe('context', () => {
     const { t, workerId } = reopenWithWorker(first, chat.id)
 
     expect(itemsOf(t, workerId).filter((item) => item.section === 'files')).toEqual([
-      { section: 'files', path: image, from: chat.id, enabled: true, text: '', binary: true },
-      { section: 'files', path: notes, from: chat.id, enabled: true, text: 'NOTES' },
+      { section: 'files', path: image, from: chat.id, text: '', binary: true },
+      { section: 'files', path: notes, from: chat.id, text: 'NOTES' },
     ])
     const byPath = `The file ${image} is not text, so it isn't pasted here. Open it with your tools when you need it.`
     const own = await sessionOf(t, chat.id)
@@ -4198,9 +4197,9 @@ describe('context', () => {
     writeFileSync(chatFile(first, chat.id), JSON.stringify({ ...saved, context: { [repo]: false, [join(garage, 'AGENTS.md')]: false } }))
 
     const t = setup(textScript, garage)
-    expect(itemsOf(t, chat.id).map((i) => [i.from, i.section, i.enabled])).toEqual([
-      [GLOBAL_CONTEXT, 'agents', true],
-      [chat.id, 'folders', true],
+    expect(itemsOf(t, chat.id).map((i) => [i.from, i.section])).toEqual([
+      [GLOBAL_CONTEXT, 'agents'],
+      [chat.id, 'folders'],
     ])
     expect(await instructionsOf(t, chat.id)).toBe('GLOBAL RULES\n\nREPO RULES')
     expect(JSON.parse(readFileSync(chatFile(t, chat.id), 'utf8'))).not.toHaveProperty('context')
@@ -4315,38 +4314,6 @@ describe('models', () => {
     t.handle({ type: 'extension.setEnabled', extensionId: 'planner', enabled: false })
     expect(info('planner').modelRoles).toBeUndefined()
     expect(t.messages.findLast((m) => m.type === 'extension.updated')).toMatchObject({ extension: { id: 'planner', enabled: false } })
-  })
-
-  it("migrates per-engine lists and default thinking into one list per role without losing a row", async () => {
-    const garage = tempDir()
-    const alpha = { ...createFakeAdapter(textScript, 0), id: 'alpha' }
-    const beta = { ...createFakeAdapter(textScript, 0), id: 'beta' }
-    const old = {
-      theme: 'dark',
-      engines: { alpha: true, beta: true },
-      models: {
-        beta: { chat: [newest], planning: [{ model: older, thinking: 'low' }] },
-        alpha: { chat: [{ model: older }, newest], searching: ['gone-model'] },
-        gone: { chat: ['x'] },
-      },
-      defaultThinking: { alpha: 'high', beta: 'minimal' },
-    }
-    writeFileSync(join(garage, 'settings.json'), JSON.stringify(old))
-    const t = open(garage, [beta, alpha], 'alpha')
-    // The default engine's rows come first; a row without a level takes its engine's old default, and one that isn't
-    // a level Kothar knows (pi's minimal) is filled in from the engine once it's detected.
-    const migrated = {
-      chat: [row(older, 'high', 'alpha'), row(newest, 'high', 'alpha'), row(newest, undefined, 'beta'), row('x', undefined, 'gone')],
-      planning: [row(older, 'low', 'beta')],
-      searching: [row('gone-model', 'high', 'alpha')],
-      workers: [],
-    }
-    expect(t.core.modelLists()).toEqual(migrated)
-    const saved = JSON.parse(readFileSync(settingsFile(t), 'utf8'))
-    expect(saved).toMatchObject({ theme: 'dark', models: migrated })
-    expect(saved).not.toHaveProperty('defaultThinking')
-    await t.core.refreshEngines()
-    expect(t.core.modelLists().chat[2]).toEqual(row(newest, defaultThinking, 'beta'))
   })
 
   it('runs the next model in the list, on another engine, when the first one cannot run', async () => {
@@ -4576,22 +4543,6 @@ describe('extensions', () => {
     expect(t.core.extensions()[0]?.values.notes).toBe('Custom')
     t.handle({ type: 'extension.setValue', extensionId: 'tester', key: 'notes', value: ' \n' })
     expect(t.messages.at(-1)).toEqual({ type: 'extension.updated', extension: infoOf(tester, true) })
-  })
-
-  it('moves what the Subagents extension saved to Settings → Subagents', () => {
-    const garage = tempDir()
-    const edit = 'Start a subagent per failing test.'
-    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { workers: { enabled: true, limit: -1, instructions: edit } } }))
-    const { core } = setup(textScript, garage, TEST_STOP_GRACE_MS, [])
-    expect(core.extensions()).toEqual([])
-    expect(core.workers()).toMatchObject({ start: true, limit: -1, instructions: { text: edit, edited: true } })
-    expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))).toMatchObject({ extensions: {}, workers: { limit: -1 } })
-  })
-
-  it('turns a saved Subagents limit of 0 into agents not starting subagents, at the default limit', () => {
-    const garage = tempDir()
-    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { workers: { enabled: true, limit: 0 } } }))
-    expect(setup(textScript, garage, TEST_STOP_GRACE_MS, []).core.workers()).toMatchObject({ start: false, limit: 4 })
   })
 
   it("lists an extension that didn't load, off with why, and won't turn it on or change its saved switch", () => {
