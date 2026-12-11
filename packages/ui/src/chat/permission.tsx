@@ -35,7 +35,9 @@ export function Verdict({ permission: { outcome, auto, toolKind } }: { permissio
   return (
     <Hint text={hint}>
       <span data-verdict className={`${PILL} ${VERDICT_COLORS[outcome]} ${hint ? 'cursor-help' : ''}`}>
-        {auto && outcome === 'allowed' ? 'Allowed automatically' : VERDICTS[outcome]}
+        {VERDICTS[outcome]}
+        {/* In a narrow row the command matters more than the pill's second word (the row is the `step` container). */}
+        {auto && outcome === 'allowed' && <span className="@max-[480px]/step:hidden"> automatically</span>}
       </span>
     </Hint>
   )

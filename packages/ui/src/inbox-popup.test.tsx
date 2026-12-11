@@ -174,6 +174,14 @@ test('the empty state', () => {
   expect(popup()!.textContent).toContain('Nothing needs you.')
 })
 
+test('a long space name wraps between words above its cards instead of being cut', () => {
+  render([waiting('a', 'r1')])
+  act(() => openPopup(INBOX_ID))
+  const heading = popup()!.querySelector('section h3')!
+  expect(heading.className).not.toContain('truncate')
+  expect(heading.className).toContain('wrap-break-word')
+})
+
 test('Open switches to the card’s space and puts focus on its card there', async () => {
   render([chat('here'), waiting('there', 'r2', 'Website')])
   act(() => openPopup(INBOX_ID))

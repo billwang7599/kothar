@@ -217,6 +217,9 @@ test('New space offers Import from your setup…, and Rename doesn’t', () => {
   render(<NameDialog request={{ kind: 'new' }} {...props} />)
   click(button('Import from your setup…')!)
   expect(imported).toBe(1)
+  // Cancel and Create wrap together, so a narrow window never leaves Create alone on its own row.
+  const pair = button('Create')!.closest('[data-dialog-buttons]')!
+  expect([...pair.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Create'])
   render(<NameDialog request={{ kind: 'rename', chatId: 'a', name: 'A' }} {...props} />)
   expect(button('Import from your setup…')).toBeUndefined()
 })

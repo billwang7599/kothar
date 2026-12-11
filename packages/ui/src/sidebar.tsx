@@ -1201,12 +1201,15 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                       </Button>
                     </Hint>
                   )}
-                  <Dialog.Close asChild>
-                    <Button type="button">Cancel</Button>
-                  </Dialog.Close>
-                  <Button variant="primary" disabled={!connected || !name.trim() || waiting}>
-                    {isNew ? (waiting ? 'Creating…' : 'Create') : 'Rename'}
-                  </Button>
+                  {/* Cancel and Create wrap as a pair, so a narrow window never leaves Create alone on a row. */}
+                  <span className="ml-auto flex gap-8" data-dialog-buttons>
+                    <Dialog.Close asChild>
+                      <Button type="button">Cancel</Button>
+                    </Dialog.Close>
+                    <Button variant="primary" disabled={!connected || !name.trim() || waiting}>
+                      {isNew ? (waiting ? 'Creating…' : 'Create') : 'Rename'}
+                    </Button>
+                  </span>
                 </div>
               </m.form>
             </Dialog.Content>

@@ -6,6 +6,7 @@
 import { m } from 'motion/react'
 import type { EngineAccounts } from '@kothar/core/shared'
 import { Hint } from '../controls.tsx'
+import { HEADER_GIVES_WAY } from './header-gives-way.ts'
 import { activeAccount, bindingWindow, fractionOf, LEVEL_WORDS, levelOf, percentOf, shortReset, WINDOW_NAMES, type Level } from '../usage-limits.ts'
 
 const STROKE: Record<Level, string> = { fine: 'text-accent', close: 'text-amber', reached: 'text-red', reset: 'text-faint' }
@@ -64,7 +65,7 @@ export function UsageMeter({ accounts, open, now }: Props) {
         onClick={open}
       >
         <Ring fraction={fraction} level={level} />
-        {reset && <span className={`whitespace-nowrap tabular-nums ${WORD[level]}`}>{reset}</span>}
+        {reset && <span className={`whitespace-nowrap tabular-nums ${WORD[level]} ${HEADER_GIVES_WAY.reset}`}>{reset}</span>}
       </button>
     </Hint>
   )

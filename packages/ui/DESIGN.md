@@ -289,9 +289,11 @@ the row's name gives up its width to the text beside it.
   `min-w-0 flex-1 basis-0 truncate`. Basis 0 means it gets only the room left after the name, so it is cut off,
   drops to its own line (`basis-full` in a `flex-wrap` row) or disappears, before the name loses a single character
   of width.
-- **Check:** `scripts/check-squeeze.mjs` renders the main views with very long names at 1280, 900 and 650 px and fails
-  on any word split across lines, any text under about 6 characters wide that runs past 2 lines, and any wrapped
-  name squeezed beside a wider cut-off sibling.
+- **Check:** `scripts/check-squeeze.mjs` renders the main views with very long names at 1280, 900, 650 and 375 px and
+  fails on any word split across lines, any text under about 6 characters wide that runs past 2 lines, any wrapped
+  name squeezed beside a wider cut-off sibling, any text cut to under about 20 characters beside a wider pill or label
+  that won't shrink, and any two pieces of text or icons drawn on top of each other. Mark something meant to overlap
+  (a badge on an icon) `data-squeeze-ok`.
 
 **Example** (the maintainer's screenshot, 2026-12-04): a folded research report in the chat. The name, *"Research:
 Design philosophy research for Kothar, a macOS desktop app for driving coding…"*, had `min-w-0` with
@@ -411,6 +413,14 @@ the pane's edge. Density is for when the user wants to see many items at once an
 
 - **Padding never collapses.** Under 360 px a pane's padding steps from 16 to 12; nothing goes under 12, so text
   never touches an edge.
+- **A scrollbar gutter is not padding.** Overlay scrollbars (macOS) take no room, so a scrolling pane is padded on the
+  right like the left; a switch at a row's end never touches the edge or gets cut by the pane's clip.
+- **The chat header narrows by its own width** (a container, `@container/header`), not the window's: with both
+  sidebars open the column is narrow in a wide window. The cost goes first, then the folders button, then the reset
+  time beside the usage ring (`chat/header-gives-way.ts`); the name keeps 16 characters, and nothing is pushed past
+  the column's edge over the right sidebar.
+- **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
+  (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
 - Gaps between sections stay 20. What gives way is the layout: toolbars wrap or move into Actions, side-by-side
   columns stack, shortcuts shown inline hide ([PATTERNS.md](PATTERNS.md#narrow-widths)).
 

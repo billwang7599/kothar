@@ -8,6 +8,7 @@ import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
 import { openPermissionMenu } from '../panel-tab.ts'
 import { AccountMenu } from './account-menu.tsx'
+import { HEADER_GIVES_WAY } from './header-gives-way.ts'
 import { HeaderPanelButton } from './header-panels.tsx'
 import { SpaceFolders } from './space-folders.tsx'
 import type { Pickers } from '../context-panel.tsx'
@@ -83,7 +84,10 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
   const ownAccounts = accounts?.engine === chat.engine ? accounts : undefined
   const limits = activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits
   return (
-    <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12">
+    // Sized by its own width (a container), not the window's: with both sidebars open the chat column is narrow in a wide
+    // window. As it narrows, the secondary items give way in turn (HEADER_GIVES_WAY), so the name keeps its minimum width
+    // and nothing is pushed past the column's edge, over the right sidebar. Clipped as a last resort only.
+    <header className="@container/header flex h-44 min-w-0 shrink-0 items-center gap-6 overflow-hidden border-b px-12" data-chat-header>
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
       <div className="flex min-w-64 flex-1 items-center gap-10 pl-2 whitespace-nowrap">
         <Hint
@@ -96,10 +100,15 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
           side="bottom"
           align="start"
         >
-          <span className="max-w-[50%] shrink-0 truncate font-semibold max-[900px]:max-w-full">{chat.name}</span>
+          {/* The name keeps up to 16 characters before anything beside it, and half the row once its folders show. */}
+          <span className={`min-w-[min(16ch,100%)] max-w-full truncate font-semibold ${HEADER_GIVES_WAY.wideName}`} data-chat-name>
+            {chat.name}
+          </span>
         </Hint>
         {!chat.extension && (
-          <span className="flex min-w-0 self-center max-[640px]:hidden">
+          // Clipped inside (its padding leaves room for the focus ring), so its icon and +N count never spill onto the
+          // chips after it while it narrows.
+          <span className={`-m-4 flex min-w-0 self-center overflow-hidden p-4 ${HEADER_GIVES_WAY.folders}`} data-header-folders>
             <SpaceFolders
               chat={chat}
               chats={props.chats ?? line}
