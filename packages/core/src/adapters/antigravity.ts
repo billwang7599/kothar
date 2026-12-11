@@ -12,6 +12,7 @@ import {
 import type { EngineErrors } from './error-kind.ts'
 import { jsonOf, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
+import { antigravityUsageResult } from './antigravity-usage.ts'
 
 // Antigravity CLI (`agy`, antigravity.google/docs/cli) is Google's coding agent for the terminal, which replaces Gemini
 // CLI for personal Google accounts. Kothar runs it as `agy acp`: the Agent Client Protocol over stdio (acp.ts).
@@ -102,6 +103,8 @@ export function antigravitySettings(options: SettingsOptions = {}) {
     permissions: { allow: allowServers.map(rule), ask: askServers.map(rule), deny },
   }
 }
+
+const USAGE_TIMEOUT_MS = 60_000
 
 // A session's sign-in: the API key account's, picked with ACP's authenticate; else the keychain's Google sign-in.
 const API_KEY_METHOD = 'gemini-api-key'
@@ -282,6 +285,14 @@ export function createAntigravity(user: UserEnv = processUserEnv()): Adapter {
       async logout() {},
       // A Gemini API key (aistudio.google.com): Kothar keeps it, and each session gets it as GEMINI_API_KEY.
       apiKeys: true,
+    },
+
+    // /usage: agy's own `agy usage` (antigravity-usage.ts), the Google sign-in's quota, with no turn or model call. An
+    // API key has no quota agy can report.
+    async usage(machine, { cwd, apiKey }) {
+      if (apiKey) return undefined
+      const { code, stdout, stderr } = await machine.run('agy', ['usage', '--json'], { cwd, timeoutMs: USAGE_TIMEOUT_MS })
+      return antigravityUsageResult(stdout, stderr, code ?? 1)
     },
 
     // One reply, no tools: an ACP session with every tool denied, the system prompt appended, one prompt.

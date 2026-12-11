@@ -49,6 +49,7 @@ import { openLimitReset } from './usage-limits.ts'
 import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
+import { engineCommands } from './chat/slash-skills.tsx'
 import { Composer, lostText } from './chat/composer.tsx'
 import { ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
 import { glide, glideFrom, GLIDE_VIEWS } from './chat/glide.ts'
@@ -1358,6 +1359,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
               permissions={permissions}
               send={send}
+              commands={engineCommands(engines.find((e) => e.id === (chat.run?.engine ?? chat.engine)))}
             />
           )}
         </div>

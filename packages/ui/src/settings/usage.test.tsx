@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 // Settings → Usage: each engine that reports limits, each account's windows with a bar (Codex, which says how much is
 // used) or a word (Claude Code, which says only how close), when each resets, and a plain empty state. And the logic
-// the meter shares: which window binds an account first.
+// the meter shares: which window binds an account first, and what the top bar's meter shows.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { AccountLimits, EngineAccounts, EngineInfo } from '@kothar/core/shared'
+import type { AccountLimits, EngineAccounts, EngineInfo, UsageWindow } from '@kothar/core/shared'
 import { ConfirmDialog } from '../controls.tsx'
-import { bindingWindow, levelOf, openLimitReset, resetQuestion, shortReset } from '../usage-limits.ts'
+import { bindingWindow, levelOf, meterLine, meterState, openLimitReset, resetQuestion, shortReset } from '../usage-limits.ts'
 import { NO_LIMIT_ENGINES, USAGE_EMPTY, UsagePage } from './usage.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -115,13 +115,26 @@ test("Claude Code's windows show how close they are in words, in order, with the
   expect(card('claude-code', 'default').querySelector('[role="meter"]')).toBeNull()
 })
 
-test("Codex's windows get a bar with the percent used, and its section no note", () => {
+test("Codex's windows get a bar with the percent used, and its section no note", async () => {
   render()
+  await act(() => new Promise((done) => setTimeout(done, 100)))
   const meter = card('codex', 'default').querySelector('[role="meter"]')!
   expect(meter.getAttribute('aria-valuenow')).toBe('42')
+  expect((meter.querySelector('span') as HTMLElement).style.transform).toMatch(/scaleX\(0\.42\)/)
   expect(card('codex', 'default').textContent).toContain('42%')
   expect(card('codex', 'default').textContent).toContain('Updated 2 hr ago')
   expect(container.querySelector('#usage-codex')!.textContent).not.toContain('not how much is used')
+})
+
+test('a window at 0% shows an empty bar, with no sliver', async () => {
+  const zero: EngineAccounts[] = [
+    { engine: 'codex', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', label: 'me@codex.test', signedIn: true, limits: { at: at(-2), windows: [{ kind: 'weekly', usedFraction: 0, resetsAt: at(90) }] } }] },
+  ]
+  render(ENGINES, zero)
+  await act(() => new Promise((done) => setTimeout(done, 100)))
+  const fill = card('codex', 'default').querySelector('[role="meter"] > span') as HTMLElement
+  expect(fill.style.transform).toMatch(/scaleX\(0\)/)
+  expect(card('codex', 'default').textContent).toContain('0%')
 })
 
 test('an account no chat has run on yet says so plainly, and with no engine to show, the page says why', () => {
@@ -129,6 +142,11 @@ test('an account no chat has run on yet says so plainly, and with no engine to s
   expect(card('claude-code', 'home').textContent).toContain(USAGE_EMPTY)
   render([ENGINES[2]!], ACCOUNTS)
   expect(container.textContent).toContain(NO_LIMIT_ENGINES)
+})
+
+test('an engine that only says its limits when asked (/usage) is listed too', () => {
+  render([{ ...ENGINES[2]!, usageCommand: true }], ACCOUNTS)
+  expect(container.textContent).not.toContain(NO_LIMIT_ENGINES)
 })
 
 describe('which window binds first', () => {
@@ -157,6 +175,48 @@ describe('which window binds first', () => {
     expect(shortReset({ kind: 'short', resetsAt: at(3) }, NOW)).toMatch(/^Resets 3:00\s?pm$/i)
     expect(shortReset({ kind: 'short', resetsAt: at(26) }, NOW)).toMatch(/^Resets tomorrow 2:00\s?pm$/i)
     expect(shortReset({ kind: 'short' }, NOW)).toBeUndefined()
+  })
+})
+
+describe("what the top bar's meter shows", () => {
+  const session = { kind: 'short' as const, usedFraction: 0.3, resetsAt: at(2) }
+  const limits = (...windows: UsageWindow[]) => ({ at: at(0), windows })
+
+  test('fills for the current session and stays its normal colour while every limit is fine', () => {
+    const weekly = { kind: 'weekly' as const, usedFraction: 0.7, resetsAt: at(90) }
+    expect(bindingWindow(limits(session, weekly), NOW)).toBe(weekly)
+    expect(meterState(limits(weekly, session), NOW)).toEqual({ window: session, red: false, reasons: [] })
+  })
+
+  test('a weekly limit that is close or reached turns it red, named as the reason, and the session keeps the fill', () => {
+    const close = { kind: 'weekly' as const, usedFraction: 0.86, resetsAt: at(50) }
+    expect(meterState(limits(session, close), NOW)).toEqual({ window: session, red: true, reasons: [close] })
+    const reached = { kind: 'weeklyOpus' as const, status: 'reached' as const, resetsAt: at(10) }
+    expect(meterState(limits(reached, close, session), NOW)).toEqual({ window: session, red: true, reasons: [close, reached] })
+  })
+
+  test('the session itself close or reached turns it red; extra usage alone does not', () => {
+    const full = { kind: 'short' as const, status: 'reached' as const, resetsAt: at(2) }
+    expect(meterState(limits(full), NOW)).toEqual({ window: full, red: true, reasons: [full] })
+    const spend = { kind: 'spend' as const, usedFraction: 0.95 }
+    expect(meterState(limits(session, spend), NOW)?.red).toBe(false)
+  })
+
+  test('with no session window, or one that has reset, whatever binds first, with the same red rule', () => {
+    const weekly = { kind: 'weekly' as const, usedFraction: 0.4, resetsAt: at(90) }
+    expect(meterState(limits(weekly), NOW)).toEqual({ window: weekly, red: false, reasons: [] })
+    const sessionReset = { kind: 'short' as const, status: 'reached' as const, resetsAt: at(-1) }
+    const close = { kind: 'weekly' as const, status: 'warning' as const, resetsAt: at(90) }
+    expect(meterState(limits(sessionReset, close), NOW)).toEqual({ window: close, red: true, reasons: [close] })
+    expect(meterState(limits(sessionReset), NOW)).toBeUndefined()
+    expect(meterState(undefined, NOW)).toBeUndefined()
+  })
+
+  test('each limit as one short line: its name, how much, and when it resets', () => {
+    expect(meterLine({ kind: 'weekly', usedFraction: 0.86, resetsAt: at(3) }, NOW)).toMatch(/^Weekly, all models: 86% · resets\s3:00\s?pm$/i)
+    expect(meterLine({ kind: 'short', status: 'reached', resetsAt: at(3) }, NOW)).toMatch(/^Current session: reached · resets\s3:00\s?pm$/i)
+    expect(meterLine({ kind: 'weekly', status: 'warning', resetsAt: at(72) }, NOW)).toMatch(/^Weekly, all models: getting close · resets\s\w+day\s12:00\s?pm$/i)
+    expect(meterLine({ kind: 'short', status: 'ok' }, NOW)).toBe('Current session')
   })
 })
 

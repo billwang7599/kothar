@@ -16,7 +16,7 @@ import { ModelPicker } from './model-picker.tsx'
 import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
 import { QuoteCards, quoted, showQuoted, withQuotes, type Quote } from './quote.tsx'
 import { takeComposerFocus } from '../composer-focus.ts'
-import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill } from './slash-skills.tsx'
+import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, type SlashSkill } from './slash-skills.tsx'
 
 const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
 export const FORCE_STOP_HINT = 'Click Stopping… again to force stop'
@@ -94,6 +94,8 @@ type ComposerProps = {
   /** The chat's setup choices, in the model menu's Setup group (not for a worker, which uses its space's). */
   /** Set to a function that adds text selected in the transcript to the box as a quote card (chat/quote.tsx). */
   quoteRef?: RefObject<((quote: Quote) => void) | null>
+  /** The engine's own commands `/` offers before the skills, such as /usage (slash-skills.ts engineCommands). */
+  commands?: readonly SlashSkill[]
 }
 
 /**
@@ -156,7 +158,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     [quoteRef],
   )
   const fileInput = useRef<HTMLInputElement>(null)
-  const slash = useSlashPicker(text, put)
+  const slash = useSlashPicker(text, put, props.commands)
   const archived = chat.archived
   const busy = chat.status !== 'idle'
   const working = busy && !archived && !text
@@ -589,8 +591,9 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
  * The `/` picker's state for the box: open while the box starts with / and a skill that's on matches, the highlighted
  * row, and what the keys do. Esc closes it for the text as it is; typing on opens it again.
  */
-function useSlashPicker(text: string, put: (next: { value: string; caret: number }) => void) {
-  const { skills, browse } = useSlashSkills()
+function useSlashPicker(text: string, put: (next: { value: string; caret: number }) => void, commands: readonly SlashSkill[] = []) {
+  const { skills: installed, browse } = useSlashSkills()
+  const skills = commands.length ? [...commands, ...installed] : installed
   const listId = useId().replace(/:/g, '')
   const [caretAt, setCaretAt] = useState(text.length)
   const [closedFor, setClosedFor] = useState<string>()
