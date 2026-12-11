@@ -63,7 +63,10 @@ const layout = {
   scrollHeight: {
     configurable: true,
     get(this: HTMLElement) {
-      return this === list() ? placed().reduce((px, el) => px + heightOf(el), 0) : 0
+      if (this !== list()) return 0
+      // The room under a message just sent, held near the top while its reply is short (chat.tsx keepRoom).
+      const room = parseFloat(this.querySelector<HTMLElement>('[data-room]')?.style.height ?? '') || 0
+      return placed().reduce((px, el) => px + heightOf(el), 0) + room
     },
   },
   clientHeight: { configurable: true, get: () => VIEW_PX },
@@ -98,7 +101,10 @@ beforeEach(() => {
   forgetFolds()
   Object.defineProperties(HTMLElement.prototype, layout)
   HTMLElement.prototype.scrollTo = vi.fn(function (this: HTMLElement, options?: ScrollToOptions | number) {
-    if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top
+    if (typeof options !== 'object' || options.top === undefined) return
+    this.scrollTop = options.top
+    // A scroll the view asked for arrives as a scroll event, as in a browser.
+    this.dispatchEvent(new Event('scroll'))
   }) as unknown as typeof HTMLElement.prototype.scrollTo
   layoutChanged = stubResizeObserver()
   forgetHeights()
@@ -337,5 +343,133 @@ describe('going to a message far back', { timeout: 60_000 }, () => {
     await serve()
     const entry = log.length - PAGE
     await goTo(entry)
+  })
+})
+
+// Sending a message goes back down to the latest output, wherever the view was: it shows the message just sent, and
+// the reply as it streams in under it.
+describe('sending a message', { timeout: 60_000 }, () => {
+  /** Types text and presses Enter, as in the composer. */
+  const typeAndSend = (text: string) => {
+    const area = container.querySelector('textarea')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, text)
+      area.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => {
+      area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(sent.some((m) => m.type === 'chat.send' && m.text === text)).toBe(true)
+    sent = sent.filter((m) => m.type !== 'chat.send')
+  }
+  /** What the core sends back for a message: the message, the turn running, and the reply's lines one by one. */
+  const coreAnswers = async (text: string, lines: number) => {
+    await act(async () => {})
+    const steps: CoreMessage[] = [
+      { type: 'chat.entry', chatId: 'c1', entry: { at, type: 'user.message', text } },
+      { type: 'chat.status', chatId: 'c1', status: 'running' },
+      ...Array.from({ length: lines }, (_, n): CoreMessage => ({
+        type: 'chat.entry',
+        chatId: 'c1',
+        entry: { at, type: 'tool.started', toolId: `r${n}`, name: 'Bash', kind: 'shell', summary: `reply step ${n}`, input: {} },
+      })),
+    ]
+    for (const step of steps) {
+      state = reduce(state, step)
+      render()
+      await layoutChanged()
+      await serve()
+    }
+  }
+  const sentRow = (text: string) => rows().find((r) => r.dataset.itemKind === 'user' && r.textContent?.includes(text))
+  /** The view shows the end of the transcript: what's newest is on screen. */
+  const atLatest = () => {
+    const top = list().scrollTop
+    const shows = (el: HTMLElement | undefined) => !!el && el.offsetTop >= top - 1 && el.offsetTop + ROW_PX <= top + VIEW_PX + 1
+    expect(chat().window).toBeUndefined()
+    expect(shows(sentRow('Next'))).toBe(true)
+    expect(shows(rows().at(-1))).toBe(true)
+  }
+
+  test('right after going to a message far back, shows the message sent and follows its reply', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    act(() => revealLater({ chatId: 'c1', entry: 600 }))
+    await serve()
+    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: 2500 })
+    expect(chat().window).toBeDefined()
+    // Sent at once, while the bookmarked message is still held in place and highlighted.
+    typeAndSend('Next')
+    await act(async () => {})
+    render()
+    await layoutChanged()
+    await coreAnswers('Next', 12)
+    expect(sentRow('Next')).toBeDefined()
+    atLatest()
+  })
+
+  test('while scrolled up in the latest output, shows the message sent and follows its reply', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    await scrollTo(Math.max(0, list().scrollTop - 3 * VIEW_PX))
+    expect(chat().window).toBeUndefined()
+    typeAndSend('Next')
+    await act(async () => {})
+    render()
+    await layoutChanged()
+    await coreAnswers('Next', 12)
+    expect(sentRow('Next')).toBeDefined()
+    atLatest()
+  })
+
+  test('after going far back, older messages loading in before the sent message comes back do not take its place', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    act(() => revealLater({ chatId: 'c1', entry: 600 }))
+    await serve()
+    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: 2500 })
+    typeAndSend('Next')
+    await act(async () => {})
+    render()
+    await layoutChanged()
+    // What the view asks for as it lands on the latest part arrives first.
+    await serve()
+    await coreAnswers('Next', 12)
+    atLatest()
+  })
+
+  test('a page of older messages loading in before the sent message comes back does not take its place', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    // At the top: the page before it is asked for, and answered only once the message is sent.
+    act(() => {
+      list().scrollTop = 0
+      list().dispatchEvent(new Event('scroll'))
+    })
+    await act(async () => {})
+    expect(sent.some((m) => m.type === 'chat.history')).toBe(true)
+    const from = chat().from
+    typeAndSend('Next')
+    await serve()
+    expect(chat().from).toBeLessThan(from!)
+    await coreAnswers('Next', 12)
+    atLatest()
+  })
+
+  test('sent while a jump far back still waits for its page, the page landing does not pull the view back up', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    act(() => revealLater({ chatId: 'c1', entry: 600 }))
+    await act(async () => {})
+    expect(sent.some((m) => m.type === 'chat.history')).toBe(true)
+    typeAndSend('Next')
+    await serve()
+    await coreAnswers('Next', 12)
+    atLatest()
   })
 })
