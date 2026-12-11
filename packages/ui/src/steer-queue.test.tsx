@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatStatus, ClientMessage, QueuedMessage } from '@kothar/core/shared'
 import { QueuedMessages } from './chat/above-composer.tsx'
-import { Composer, composerWords, stopHint } from './chat/composer.tsx'
+import { Composer, composerWords, ESC_GUARD_MS, escStops, stopHint } from './chat/composer.tsx'
 import type { ChatView, modelMenu } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -192,6 +192,38 @@ describe('the composer', () => {
     menu.remove()
     escape()
     expect(stop).toHaveBeenCalledOnce()
+  })
+
+  test('a quick second Esc, after one that closed a popup, does not stop; a deliberate one later does', () => {
+    let now = 10_000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      const { stop } = renderComposer({ status: 'running' })
+      // A popup (say ⌘O search) open over the chat; its Esc closes it and puts the cursor back in the box.
+      const sheet = document.body.appendChild(document.createElement('div'))
+      sheet.setAttribute('role', 'dialog')
+      const field = sheet.appendChild(document.createElement('input'))
+      act(() => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+      sheet.remove()
+      act(() => box().focus())
+      now += 120
+      escape()
+      expect(stop).not.toHaveBeenCalled()
+      now += ESC_GUARD_MS
+      escape()
+      expect(stop).toHaveBeenCalledOnce()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  test('Esc in the box with no popup before it stops at once', () => {
+    const { stop } = renderComposer({ status: 'running' })
+    escape()
+    expect(stop).toHaveBeenCalledOnce()
+    expect(escStops(-Infinity, 0)).toBe(true)
+    expect(escStops(1_000, 1_000 + ESC_GUARD_MS - 1)).toBe(false)
+    expect(escStops(1_000, 1_000 + ESC_GUARD_MS)).toBe(true)
   })
 
   test('clicking Stop stops; after a click on Send, Send stays (greyed) so a second click never stops', () => {
