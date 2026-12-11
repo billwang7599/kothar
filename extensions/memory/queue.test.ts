@@ -166,6 +166,38 @@ describe('openJobQueue', () => {
     expect(ran.at(-1)).toEqual({ chatId: 'a', atMs: 1_000 })
   })
 
+  it('still wakes for a retry that falls due while it looks for work', async () => {
+    // a backs off until 1,000. At 999 b's touch pumps: a is not due yet, then looking at b takes the clock past 1,000.
+    // The wake-up for a used to read the clock again, find a already due, and set no timer: a then never ran again.
+    const clock = fakeClock()
+    let looked = 0
+    const script: Script = { a: [{ failed: 'down' }, 'done'] }
+    const ran: string[] = []
+    const queue = openJobQueue<JobOutcome>({
+      find(chatId) {
+        if (chatId === 'b') looked += 2
+        return script[chatId]?.[0]
+      },
+      async work(chatId, outcome) {
+        ran.push(chatId)
+        return () => (script[chatId]!.shift(), outcome)
+      },
+      debounceMs: 0,
+      retryBaseMs: 1_000,
+      retryMaxMs: 1_000,
+      now: () => clock.now() + looked,
+      timers: clock.timers,
+    })
+    queue.touch('a')
+    await clock.advance(999)
+    expect(ran).toEqual(['a'])
+    queue.touch('b')
+    queue.touch('a')
+    await clock.advance(10_000)
+    expect(ran).toEqual(['a', 'a'])
+    queue.close()
+  })
+
   it('drops a chat until it is touched again', async () => {
     const script: Script = { a: ['drop', 'done'] }
     const { clock, queue, ran } = scriptedQueue(script, { debounceMs: 0 })

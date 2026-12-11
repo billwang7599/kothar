@@ -54,10 +54,22 @@ let root: Root
 let container: HTMLElement
 let state: State
 let sent: ClientMessage[]
-const list = () => container.querySelector<HTMLElement>('main .overflow-y-auto')!
-const content = () => list().querySelector<HTMLElement>('[role="feed"]')!
-const heightOf = (el: HTMLElement) => (el.dataset.gone !== undefined ? parseFloat(el.style.height) || 0 : ROW_PX)
-const placed = () => [...content().children].filter((el): el is HTMLElement => el instanceof HTMLElement)
+// The list and the feed are found once and kept while they're in the page: the layout below reads them on every
+// offsetTop, and the view reads offsetTop for every row each time it checks what's loaded (chat.tsx keepWindow).
+let listEl: HTMLElement | null = null
+let contentEl: HTMLElement | null = null
+const list = () => {
+  if (!listEl?.isConnected) listEl = container.querySelector<HTMLElement>('main .overflow-y-auto')
+  return listEl!
+}
+const content = () => {
+  if (!contentEl?.isConnected || !list().contains(contentEl))
+    contentEl = list().querySelector<HTMLElement>('[role="feed"]')
+  return contentEl!
+}
+// Read with getAttribute, not dataset: jsdom builds a new DOMStringMap for each dataset read, and this runs for every
+// row before every row the view measures. That cost, not the view, made these tests take a minute on GitHub's runners.
+const heightOf = (el: Element) => (el.hasAttribute('data-gone') ? parseFloat((el as HTMLElement).style.height) || 0 : ROW_PX)
 const scrollTops = new WeakMap<Element, number>()
 const layout = {
   scrollHeight: {
@@ -66,7 +78,9 @@ const layout = {
       if (this !== list()) return 0
       // The room under a message just sent, held near the top while its reply is short (chat.tsx keepRoom).
       const room = parseFloat(this.querySelector<HTMLElement>('[data-room]')?.style.height ?? '') || 0
-      return placed().reduce((px, el) => px + heightOf(el), 0) + room
+      let px = room
+      for (let el = content().firstElementChild; el; el = el.nextElementSibling) px += heightOf(el)
+      return px
     },
   },
   clientHeight: { configurable: true, get: () => VIEW_PX },
@@ -79,9 +93,10 @@ const layout = {
   offsetTop: {
     configurable: true,
     get(this: HTMLElement) {
-      const els = placed()
-      const i = els.indexOf(this)
-      return i < 0 ? 0 : els.slice(0, i).reduce((px, el) => px + heightOf(el), 0)
+      if (this.parentElement !== content()) return 0
+      let px = 0
+      for (let el = this.previousElementSibling; el; el = el.previousElementSibling) px += heightOf(el)
+      return px
     },
   },
   scrollTop: {
@@ -205,7 +220,8 @@ const held = () => (chat().entries?.length ?? 0) + (chat().window?.entries.lengt
 // let go of, and the latest part's last page (TAIL_KEEP entries, three rows a turn of six), which always stays.
 const MOST_ROWS = ((2 * DROP_VIEWS + 1) * VIEW_PX) / ROW_PX + 2 * (PAGE / 2) + TAIL_KEEP / 2 + 3
 
-// These long-chat tests take ~11 s on a Mac and ~33 s on GitHub's runners, so they get 180 s, not the 60 s that left a 2x margin.
+// These long-chat tests scroll a 300-turn chat end to end, rendering it at every step: ~9 s each alone on a Linux box
+// (half what they took while the fake layout above read dataset per row per row), so 180 s leaves a wide margin.
 describe('a long chat in the view', { timeout: 180_000 }, () => {
   test('scrolling all the way up and back down keeps a bounded number of rows, and never moves what you look at', async () => {
     render()

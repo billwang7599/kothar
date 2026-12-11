@@ -64,6 +64,11 @@ function start({ usage }: { usage?: (accountDir?: string) => Said | Promise<Said
   return { core, handle, chatId, chat, accounts, reports, send, asked, turns, messages }
 }
 
+// The turn has ended, not just its reply: the fake engine reports what the turn used after its text, so waiting for the
+// text alone could send /usage before that usage was saved.
+const turnDone = (t: ReturnType<typeof start>) =>
+  t.chat().entries.some((e) => e.type === 'text.completed') && t.chat().status === 'idle'
+
 describe('/usage', () => {
   it('runs the engine’s usage command instead of a turn, and logs what it said', async () => {
     const t = start()
@@ -106,7 +111,7 @@ describe('/usage', () => {
     expect(t.reports()[0]).not.toHaveProperty('report')
     expect(t.accounts().accounts[0]!.limits).toBeUndefined()
     t.send('Hello')
-    await until(() => t.chat().entries.some((e) => e.type === 'text.completed'))
+    await until(() => turnDone(t))
   })
 
   it('logs the text as it is when no limit could be read, and leaves the account’s limits alone', async () => {
@@ -124,7 +129,7 @@ describe('/usage', () => {
     await t.core.refreshEngines()
     expect(t.core.engines().find((e) => e.id === 'fake')?.usageCommand).toBeUndefined()
     t.send('Hello')
-    await until(() => t.chat().entries.some((e) => e.type === 'text.completed'))
+    await until(() => turnDone(t))
     t.send('/usage')
     await until(() => t.reports().length === 1)
     expect(t.turns).toHaveLength(1)
@@ -160,7 +165,7 @@ describe('/usage', () => {
     const t = start()
     await t.core.refreshEngines()
     t.send('Hello')
-    await until(() => t.chat().entries.some((e) => e.type === 'text.completed'))
+    await until(() => turnDone(t))
     await t.core.refreshEngines()
     expect(t.asked).toEqual([])
   })
@@ -183,7 +188,7 @@ describe('/usage', () => {
     t.send('/usage')
     await until(() => t.reports().length === 1)
     t.send('Hello')
-    await until(() => t.chat().entries.some((e) => e.type === 'text.completed'))
+    await until(() => turnDone(t))
     const memory = messagesOf(t.chat().entries)
     expect(memory.map((m) => m.kind)).toEqual(['user', 'talk'])
     expect(JSON.stringify(memory)).not.toContain('Current session')

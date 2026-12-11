@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
-import { button, listed, nodeOf, nodes, seedRun, start, texts } from './test-core.ts'
+import { button, inZone, listed, nodeOf, nodes, seedRun, start, texts } from './test-core.ts'
 
 const split = (view: ExtensionView) => {
   if (view.type !== 'split') throw new Error(`Not a split: ${view.type}`)
@@ -39,6 +39,8 @@ it('has one launcher, with the composer mode’s icon, and no sidebar tab even o
 })
 
 it('opens on this space’s runs, its newest report beside the list, and goes up to every space as a folder', async () => {
+  // The dates below read as UTC's: pinned, so a machine far east or west of it doesn't show them a day off.
+  inZone('UTC')
   const { site, trip, popup } = await twoSpaces()
   const view = await popup(site)
   expect(crumbs(view)).toMatchObject({ items: [{ label: 'All', action: { name: 'folder', value: null } }, { label: 'Site' }], up: { name: 'folder', value: null } })
