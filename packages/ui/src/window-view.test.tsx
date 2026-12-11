@@ -205,7 +205,8 @@ const held = () => (chat().entries?.length ?? 0) + (chat().window?.entries.lengt
 // let go of, and the latest part's last page (TAIL_KEEP entries, three rows a turn of six), which always stays.
 const MOST_ROWS = ((2 * DROP_VIEWS + 1) * VIEW_PX) / ROW_PX + 2 * (PAGE / 2) + TAIL_KEEP / 2 + 3
 
-describe('a long chat in the view', { timeout: 60_000 }, () => {
+// These long-chat tests take ~11 s on a Mac and ~33 s on GitHub's runners, so they get 180 s, not the 60 s that left a 2x margin.
+describe('a long chat in the view', { timeout: 180_000 }, () => {
   test('scrolling all the way up and back down keeps a bounded number of rows, and never moves what you look at', async () => {
     render()
     await layoutChanged()
@@ -292,7 +293,7 @@ describe('a long chat in the view', { timeout: 60_000 }, () => {
 
 // A click on a bookmark (or a search match, or a quote) asks the view to show a message by its log entry (revealLater):
 // it lands on that message, centred and highlighted, however often it's asked and wherever the message is.
-describe('going to a message far back', { timeout: 60_000 }, () => {
+describe('going to a message far back', { timeout: 180_000 }, () => {
   const row = (entry: number) => content().querySelector<HTMLElement>(`[data-entry="${entry}"]`)
   /** Asks for the message at entry, answers what the view loads for it, and lets a glide there finish. */
   const goTo = async (entry: number) => {
@@ -348,7 +349,7 @@ describe('going to a message far back', { timeout: 60_000 }, () => {
 
 // Sending a message goes back down to the latest output, wherever the view was: it shows the message just sent, and
 // the reply as it streams in under it.
-describe('sending a message', { timeout: 60_000 }, () => {
+describe('sending a message', { timeout: 180_000 }, () => {
   /** Types text and presses Enter, as in the composer. */
   const typeAndSend = (text: string) => {
     const area = container.querySelector('textarea')!
