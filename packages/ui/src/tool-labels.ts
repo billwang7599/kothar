@@ -47,6 +47,7 @@ const LABELS: Record<string, Labeler> = {
   // Memory
   zoom: (a) => labeled('Opened memory', text(a.id)),
   date: (a) => labeled('Looked up date', text(a.id)),
+  search: (a) => labeled('Searched memory', quoted(a.query)),
   ask_user: (a) => {
     const first = Array.isArray(a.questions) ? (a.questions[0] as Args | undefined) : undefined
     const more = Array.isArray(a.questions) && a.questions.length > 1 ? ` (+${a.questions.length - 1} more)` : ''

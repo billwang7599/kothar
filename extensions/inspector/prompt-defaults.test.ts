@@ -124,7 +124,10 @@ describe('what the hooks send with no edits is unchanged', () => {
       memory.memory!.instructions!({ chat: chat(worker), tools } as never, context(host, { mode }))
     expect(send('rolling', false)).toBe(golden['memory:rolling'])
     expect(send('rolling', true)).toBe(`${golden['memory:rolling']}\n\n${golden['memory:rolling-zoom']}`)
-    expect(send('tree', true, true)).toBe(`${golden['memory:tree']}\n\n${golden['memory:tree-zoom']}\n\n${golden['memory:parent-zoom']}`)
+    // search came after the move: its text is new, so it isn't in the golden file.
+    expect(send('tree', true, true)).toBe(
+      `${golden['memory:tree']}\n\n${golden['memory:tree-zoom']}\n\n${promptText('memory', 'search')}\n\n${golden['memory:parent-zoom']}`,
+    )
   })
 
   it('Plan: planning with and without tools', () => {

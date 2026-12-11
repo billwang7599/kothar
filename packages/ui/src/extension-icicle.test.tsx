@@ -112,3 +112,41 @@ test('has a list for when it is narrow: each row a heading, its cells with their
   key(items[0]!, 'ArrowDown')
   expect(document.activeElement).toBe(items[1])
 })
+
+test('dragging across cells of a row sends the range action with the stretch they cover; a press and release on one cell is a click', () => {
+  const acts: ExtensionAction[] = []
+  const bar: ExtensionView = {
+    type: 'icicle',
+    label: 'Messages',
+    from: 0,
+    to: 64,
+    action: 'zoom',
+    range: 'zoom',
+    rows: [{ label: 'Groups of 16', cells: [0, 16, 32, 48].map((from) => ({ key: `${from}-${from + 16}`, from, to: from + 16, label: `#${from}` })) }],
+  }
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <ExtensionViewer view={bar} act={(a) => acts.push(a)} />
+      </Tooltip.Provider>,
+    ),
+  )
+  const pointer = (el: Element, type: string, related?: Element) =>
+    act(() => void el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, relatedTarget: related ?? null })))
+  const [a, b, c] = chartCells()
+  pointer(a!, 'pointerdown')
+  // React reads entering a cell from leaving the one before (pointerout, to the next).
+  pointer(a!, 'pointerout', b)
+  pointer(b!, 'pointerout', c)
+  // The cells dragged over are marked while the button is held.
+  expect(chartCells().map((cell) => cell.dataset.dragged === 'true')).toEqual([true, true, true, false])
+  pointer(c!, 'pointerup')
+  expect(acts).toEqual([{ name: 'zoom', value: '0-48' }])
+  expect(chartCells().some((cell) => cell.dataset.dragged)).toBe(false)
+  // Down and up on one cell: no range, just the click.
+  pointer(b!, 'pointerdown')
+  pointer(b!, 'pointerup')
+  act(() => b!.click())
+  expect(acts.at(-1)).toEqual({ name: 'zoom', value: '16-32' })
+  expect(acts).toHaveLength(2)
+})

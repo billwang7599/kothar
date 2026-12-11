@@ -49,7 +49,8 @@ const store = () => openSummaries(fileAt(join(dir, `summaries-${stores++}.jsonl`
 
 const longText = (count: number) => chat(count, (id) => `message ${id} `.padEnd(LINE_MAX_CHARS + 10, '.'))
 const at = (id: number) => new Date(Date.UTC(2026, 10, 6) + id * 60_000).toISOString()
-const KINDS: MessageKind[] = ['user', 'talk', 'tool', 'echo', 'talk']
+// Conversation only: tool calls are no part of the tree (see 'tool calls' below for chats with them).
+const KINDS: MessageKind[] = ['user', 'talk', 'work', 'note', 'talk']
 const chat = (count: number, textOf = (id: number) => `message ${id}`): MemoryMessage[] =>
   Array.from({ length: count }, (_, id) => ({ id, kind: KINDS[id % KINDS.length]!, at: at(id), text: textOf(id) }))
 
@@ -156,7 +157,7 @@ describe('lines', () => {
     const summaries = store()
     expect(zoom(messages, summaries, 0, 4).split('\n')).toEqual([
       '0+2|user: message 0 talk: message 1',
-      '2+2|tool: message 2 echo: message 3',
+      '2+2|work: message 2 note: message 3',
     ])
     expect(pendingOf(messages, summaries)).toEqual([])
 
@@ -172,7 +173,7 @@ describe('memoryPrompt', () => {
       .toBe(true)
     expect(fullOf(prompt)).toEqual(range(0, 10))
     expect(linesOf(prompt)).toEqual([])
-    expect(prompt).toContain('<message id="3" kind="echo">\nmessage 3\n</message>')
+    expect(prompt).toContain('<message id="3" kind="note">\nmessage 3\n</message>')
     expect(prompt.endsWith('</message>\n\nNew message from the user:\n\nhi')).toBe(true)
   })
 
@@ -235,7 +236,7 @@ describe('memoryPrompt', () => {
     expect(Math.max(...countBySize(lines).values())).toBeLessThan(LINES_PER_LEVEL[0]!)
   })
 
-  it('always keeps the last exchange in full, with the steps between as lines', () => {
+  it('always keeps the last exchange in full, and sends none of the tool calls between, not even the latest turn’s', () => {
     const big = 'b'.repeat(3000)
     const messages: MemoryMessage[] = chat(20)
     const add = (kind: MessageKind, text: string) => messages.push({ id: messages.length, kind, at: at(0), text })
@@ -252,10 +253,10 @@ describe('memoryPrompt', () => {
     const prompt = memoryPrompt(messages, summaries, 'hi', { zoom: true })
     expect(fullOf(prompt)).toContain(asked)
     expect(fullOf(prompt)).toContain(replied)
-    expect(covered(prompt)).toEqual(range(0, messages.length))
+    expect(covered(prompt)).toEqual([...range(0, 21), replied])
     expect(tailChars(prompt)).toBeLessThanOrEqual(TAIL_MAX_CHARS)
-    expect(linesOf(prompt).some(({ id }) => id > asked && id < replied)).toBe(true)
-    expect(prompt.indexOf('<message id="20"')).toBeLessThan(prompt.indexOf('\n21+1|'))
+    expect(linesOf(prompt).some(({ id }) => id > asked && id < replied)).toBe(false)
+    expect(prompt).not.toContain('bbbb')
   })
 
   it('splits a block missing its summary when its halves are ready, else shows what its parts say, clipped', () => {
@@ -706,5 +707,108 @@ describe('openCompactor', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(requests).toHaveLength(1)
     expect(summaries.get(27, 1)).toBeUndefined()
+  })
+})
+
+describe('tool calls', () => {
+  // A chat as the core numbers it: each turn a question, three tool calls with their output, then the reply.
+  const TURN: MessageKind[] = ['user', 'tool', 'echo', 'tool', 'echo', 'tool', 'echo', 'talk']
+  const withTools = (turns: number, textOf = (id: number, kind: MessageKind) => `${kind} ${id}`): MemoryMessage[] =>
+    Array.from({ length: turns * TURN.length }, (_, id) => {
+      const kind = TURN[id % TURN.length]!
+      return { id, kind, at: at(id), text: textOf(id, kind) }
+    })
+  const isTool = (m: MemoryMessage) => m.kind === 'tool' || m.kind === 'echo'
+
+  it('are no leaves: never summarized, never asked for', () => {
+    const messages = withTools(40, (id, kind) => `${kind} ${id} `.padEnd(LINE_MAX_CHARS + 10, '.'))
+    const pending = pendingOf(messages, store())
+    for (const { id, n } of pending) expect(messages.slice(id, id + n).some((m) => !isTool(m))).toBe(true)
+    expect(pending.filter((b) => b.n === 1).map((b) => messages[b.id]!.kind)).not.toContain('tool')
+    // Only the conversation's leaves wait: 2 per turn, not 8.
+    expect(pending.filter((b) => b.n === 1)).toHaveLength(80)
+  })
+
+  it('appear in no tier: not in full, not as one line each, not in summaries, even for the latest turn', () => {
+    const short = withTools(3)
+    const small = memoryPrompt(short, store(), 'hi', { zoom: true })
+    expect(fullOf(small)).toEqual(short.filter((m) => !isTool(m)).map((m) => m.id))
+    expect(small).not.toMatch(/kind="(tool|echo)"/)
+
+    const messages = withTools(400, (id, kind) => `${kind} ${id} `.padEnd(600, '.'))
+    const summaries = store()
+    summarizeAll(messages, summaries, (id, n) => `talk: ${id}+${n}`, (id, n) => n === 1 && isTool(messages[id]!))
+    const prompt = memoryPrompt(messages, summaries, 'hi', { zoom: true })
+    expect(prompt).not.toMatch(/kind="(tool|echo)"|\|(tool|echo) /)
+    for (const { id, n } of linesOf(prompt)) expect(messages.slice(id, id + n).some((m) => !isTool(m))).toBe(true)
+    // The conversation is all there, once.
+    const conversation = messages.filter((m) => !isTool(m)).map((m) => m.id)
+    expect(covered(prompt).filter((id) => !isTool(messages[id]!))).toEqual(conversation)
+  })
+
+  it('keep summaries written before the change: the old blocks still match, and nothing is asked again', () => {
+    // As an older Kothar left it: every block of the chat summarized, tool calls and all.
+    const messages = withTools(64, (id, kind) => `${kind} ${id} `.padEnd(600, '.'))
+    const summaries = store()
+    summarizeAll(messages, summaries, wideText)
+    expect(pendingOf(messages, summaries)).toEqual([])
+    const lines = linesOf(memoryPrompt(messages, summaries, 'hi', { zoom: true }))
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) expect(line.text).toBe(wideText(line.id, line.n))
+  })
+
+  it('take a half of only tool calls as the other half, with no call to merge them', () => {
+    const messages = withTools(1, (id, kind) => `${kind} ${id} `.padEnd(LINE_MAX_CHARS + 10, '.'))
+    const summaries = store()
+    put(messages, summaries, [{ id: 0, n: 1, text: 'user: asked' }, { id: 7, n: 1, text: 'talk: replied' }])
+    // 0+4 is the question (its other half is tool calls), 4+4 the reply; the two fit in 0+8's line, joined.
+    expect(pendingOf(messages, summaries)).toEqual([])
+    expect(zoom(messages, summaries, 0, 8).split('\n')).toEqual(['0+4|user: asked', '4+4|talk: replied'])
+    expect(zoom(messages, summaries, 0, 4)).toBe('0+2|user: asked')
+    expect(zoom(messages, summaries, 2, 2)).toMatch(/only tool calls/)
+  })
+
+  it('zoom on a reply leaves them out by default, and gives them with tools', () => {
+    const messages = withTools(2)
+    const summaries = store()
+    const plain = zoom(messages, summaries, 15)
+    expect(plain).toBe(`15|talk, ${at(15)}\n\ntalk 15`)
+    const full = zoom(messages, summaries, 15, 1, 0, undefined, true)
+    expect(full).toContain("--- Its turn's tool calls: 3 calls, ids 9–14 ---")
+    expect(full.split('\n').filter((line) => /^\d+\|(tool|echo):/.test(line))).toEqual([
+      '9|tool: tool 9',
+      '10|echo: echo 10',
+      '11|tool: tool 11',
+      '12|echo: echo 12',
+      '13|tool: tool 13',
+      '14|echo: echo 14',
+    ])
+    // The user's message points to the reply that has its turn's tool calls.
+    expect(zoom(messages, summaries, 8, 1, 0, undefined, true)).toContain('under reply 15: zoom(15, 1, tools=true)')
+    expect(() => zoom(messages, summaries, 0, 8, 0, undefined, true)).toThrow(/use n=1/)
+  })
+
+  it('zoom with tools pages long output and cuts each entry, saying how to read the rest', () => {
+    const big = 'o'.repeat(40_000)
+    const messages = withTools(1, (id, kind) => (kind === 'echo' ? big : `${kind} ${id}`))
+    const first = zoom(messages, store(), 7, 1, 0, undefined, true)
+    expect(first).toContain(`cut at 2000 of ${big.length} chars; zoom(2) for all`)
+    const total = 'talk 7'.length + first.length
+    expect(total).toBeLessThan(ZOOM_PAGE_CHARS + 500)
+    const small = zoom(messages, store(), 7, 1, 0, 1_000, true)
+    expect(small).toContain('(more: zoom(7, 1, offset=1000, tools=true))')
+  })
+
+  it('a turn with no reply yet gives its tool calls to the message that started it', () => {
+    const messages = withTools(1).slice(0, 5)
+    expect(zoom(messages, store(), 0, 1, 0, undefined, true)).toContain('1|tool: tool 1')
+    expect(zoom(messages, store(), 0, 1, 0, undefined, true)).toContain('4|echo: echo 4')
+  })
+})
+
+describe('instructions', () => {
+  it('say tool calls are left out, and how to get them', () => {
+    expect(MEMORY_INSTRUCTIONS).toContain('tool calls and their output are left out')
+    expect(ZOOM_INSTRUCTIONS).toContain('zoom(id, 1, tools: true)')
   })
 })

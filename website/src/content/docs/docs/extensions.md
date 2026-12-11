@@ -72,7 +72,7 @@ The reviewer's instructions are under **Prompts** on its Settings page.
 ### Other spaces' notes, artifacts and research
 
 The Artifacts library and Research open on the space you're in, with its name at the top: **All › Kothar**.
-Click **All**, the ← before it, or press Backspace or ⌘↑ (when you aren't typing in a box) to go up a level. There,
+Click **All**, the ← before it, or press Esc, Backspace or ⌘↑ (when you aren't typing in a box) to go up a level; at **All**, Esc closes the window. There,
 each space is a folder with how many items it holds and when one last changed, your space first. In Home they open at
 **All**.
 

@@ -138,6 +138,8 @@ export type HostDeps<C extends HostChat> = {
   addContextFile: (chat: C, path: string) => void
   /** Adds a line to the global AGENTS.md (host.addInstruction): a space keeps no instructions of its own. */
   addInstruction: (text: string) => void
+  /** The global AGENTS.md's text (host.globalInstructions), '' for none. */
+  globalInstructions: () => string
   /** An extension's permission request (host.requestPermission), raised in the chat's running turn (turn.ts). */
   requestPermission: (chat: C, request: Omit<PermissionRequest, 'type' | 'requestId'>, changes: boolean) => Promise<ExtensionPermissionAnswer>
   /** An extension's questions (host.askUser), raised in the chat's running turn as ask_user's are (turn.ts). */
@@ -612,6 +614,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       addContextFile: (chatId, path) => deps.addContextFile(chatFor(deps.spaceOf(chatFor(String(chatId))).id), String(path)),
       // chatId is no longer used: a space keeps no instructions of its own, so every line goes to the global ones.
       addInstruction: (text) => deps.addInstruction(String(text)),
+      globalInstructions: () => deps.globalInstructions(),
     }
     const uses = deps.usesOf(extension)
     const given = uses ? guardHost(host, extension, uses) : host

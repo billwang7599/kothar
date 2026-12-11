@@ -56,7 +56,7 @@ packages/
     src/shared.ts        what core and UI share: adapter interface, UI protocol, common types
     src/machine.ts       runs processes, locally and sandboxed
     src/adapters/        one file per engine (claude-code, codex, opencode, pi (hidden), acp-agent, fake) and helpers
-    src/kothar-mcp.ts    the MCP server every agent gets (zoom, date, spawn_subagent, ...)
+    src/kothar-mcp.ts    the MCP server every agent gets (zoom, date, search, spawn_subagent, ...)
   ui/              React app (Tailwind, Radix, Motion) over a WebSocket (@kothar/ui)
   desktop/         Electron shell: runs the core, serves the built UI (@kothar/desktop)
   cli/             the kothar command, a WebSocket client of a running core (@kothar/cli)
