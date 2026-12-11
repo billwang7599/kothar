@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('kothar', {
     ipcRenderer.on('open-chat', handler)
     return () => ipcRenderer.removeListener('open-chat', handler)
   },
+  // Bring the window to the front, from another app too: kothar space in a terminal (the core's chat.show).
+  focusWindow: () => ipcRenderer.send('focus-window'),
   setBadge: (/** @type {number} */ count) => ipcRenderer.send('set-badge', count),
   vibrancy: process.platform === 'darwin',
   // For a bug report's macOS field. A sandboxed preload's process still has getSystemVersion.
