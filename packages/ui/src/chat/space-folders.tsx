@@ -25,6 +25,7 @@ import {
 import { ask } from '../context-saves.ts'
 import { usePathsShown } from '../paths.ts'
 import { folderName, lineOf, type ChatView, type State } from '../state.ts'
+import { HEADER_GIVES_WAY } from './header-gives-way.ts'
 
 export const FOLDERS_TITLE = 'Folders and files'
 
@@ -41,6 +42,8 @@ const subscribeOpen = (listener: () => void) => {
   return () => openListeners.delete(listener)
 }
 const openAsked = () => openAsks
+// The squeezed-away words take no room, so the gap before them goes too, leaving the icon centred.
+const NO_GAP = '@max-[560px]/header:-ml-6'
 /** The button's words for a space with no folder yet. */
 export const NO_FOLDER_LABEL = 'Add a folder'
 
@@ -55,6 +58,8 @@ type Props = {
   terminalErrors?: State['terminalErrors']
   /** The desktop app's pickers (`window.kothar`); a browser tab has none and types paths instead. */
   pickers?: Pickers
+  /** In the chat header: the button's words give way as the header narrows (HEADER_GIVES_WAY), leaving its icon. */
+  narrows?: boolean
 }
 
 /**
@@ -79,7 +84,7 @@ export function SpaceFolders(props: Props) {
   const drop = useFolderDrop({ chatId: chat.id, canAdd: !readOnly && connected, send, pickers, open })
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Hint text={first} whenCut side="bottom" align="start">
+      <Hint text={first ?? NO_FOLDER_LABEL} whenCut side="bottom" align="start">
         <Popover.Trigger asChild>
           <Button
             variant="ghost"
@@ -90,8 +95,10 @@ export function SpaceFolders(props: Props) {
             {...drop.handlers}
           >
             <FolderIcon />
-            <span className={`min-w-0 truncate ${first && paths.header ? 'font-mono' : ''}`}>{label}</span>
-            {folders.length > 1 && <span className="shrink-0 text-faint">+{folders.length - 1}</span>}
+            <span className={`min-w-0 truncate ${first && paths.header ? 'font-mono' : ''} ${props.narrows ? `${HEADER_GIVES_WAY.folderWords} ${NO_GAP}` : ''}`}>
+              {label}
+            </span>
+            {folders.length > 1 && <span className={`shrink-0 text-faint ${props.narrows ? HEADER_GIVES_WAY.folderCount : ''}`}>+{folders.length - 1}</span>}
           </Button>
         </Popover.Trigger>
       </Hint>
