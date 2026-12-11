@@ -47,7 +47,7 @@ If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
   queued messages or subagents.
 - **Inbox:** every permission request and question waiting on you, from every space and subagent, in one popup (⌘⇧I).
 - **Home:** the main chat, a personal assistant that sees every space and can make new ones.
-- **Subagents:** a lead runs tasks in parallel, each on its own branch and copy of the repo. Their changes come back with their
+- **Subagents:** a lead runs tasks in parallel, each on its own branch and worktree of the repo. Their changes come back with their
   report for you to review.
 - **Memory Tree:** every chat remembers its whole conversation, as summaries an agent can zoom back into. Ask an agent to
   forget something and it removes it for good, after you confirm.

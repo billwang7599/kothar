@@ -1076,11 +1076,15 @@ export type ExtensionView =
   // between sections.
   // maxHeight: at most this tall (px); past it the children scroll inside, and the top and bottom edges fade where
   // there's more to see. For a list that can grow long in a narrow panel, such as a section's rules.
+  // group: names the stack as one group of a tab, such as a list of summary cards: a quiet label (small mono capitals)
+  // sits 8 px above its children, and a section in it draws as a soft filled card of its own, with no line above it.
+  // Put groups in a stack with gap 'loose', so space alone tells them apart.
   | {
       type: 'stack'
       children: ExtensionView[]
       gap?: 'tight' | 'normal' | 'relaxed' | 'loose'
       maxHeight?: number
+      group?: string
       header?: (Extract<ExtensionView, { type: 'button' }> | Extract<ExtensionView, { type: 'menu' }>)[]
     }
   | { type: 'row'; children: ExtensionView[]; justify?: 'start' | 'between' | 'end' }

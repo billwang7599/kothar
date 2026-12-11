@@ -8,9 +8,9 @@ it never commits, pushes or merges.
 
 ## The Git tab
 
-- **One card per checkout:** the space's own, then each subagent's, with one plain line on how much changed and its
+- **One card per checkout:** the space's own, then each subagent's worktree, with one plain line on how much changed and its
   pull request, if the GitHub CLI (`gh`) is signed in. Hover a card for the git details. A subagent's card counts
-  only what that subagent changed, even when its copy sits on top of other work still waiting for your review.
+  only what that subagent changed, even when its worktree sits on top of other work still waiting for your review.
 - **Click a card** to review it the way you'd review a pull request (see below). Every checkout of the space is
   listed down the side of that view, so you can switch between them.
 - **Run checks** sits at the top of the tab, beside Refresh. It runs your repo's checks and puts each problem on its
@@ -23,7 +23,7 @@ it never commits, pushes or merges.
 Every card opens the same review, like a pull request's page but read from git on your Mac, so it works offline.
 
 - **Overview:** what the work is for, in its commits' own words, the checks' results, and its files. A subagent's
-  copy also says what to do with its work. Click a file to jump to its changes.
+  worktree also says what to do with its work. Click a file to jump to its changes.
 - **Files:** every file's changes in one scroll, including work not committed yet, which is marked **not committed**.
   Tick a file once you've read it and it folds away. The tick clears if the file changes again. **Collapse all** and
   **Expand all** sit above the files. Click a line to comment on it; **Send** gives all your comments to the space's
