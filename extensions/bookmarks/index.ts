@@ -1,9 +1,10 @@
 // Bookmarks: places in a chat to jump back to. The bookmark beside a message's Copy marks it, on any message the
-// transcript draws (yours, the agent's, a subagent's report), and the bookmark in the chat's header lists them: a
-// click jumps to the message, loading it if it's far back. Nothing about bookmarks is ever sent to an agent: no
+// transcript draws (yours, the agent's, a subagent's report), and the Bookmarks tab in the right sidebar (⌘⇧B) lists
+// them: a click jumps to the message, loading it if it's far back. Nothing about bookmarks is ever sent to an agent: no
 // instructions, no context, no tools. Built only on the public extension API.
-import type { ChatDetail, Extension, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionMessage, ExtensionView } from '@kothar/extension-api'
-import { messageEntries, migratePins, readBookmarks, toggleBookmark, writeBookmarks, type Bookmark } from './store.ts'
+import type { ChatDetail, Extension, ExtensionContext, ExtensionHost, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
+import { askedOf, autoLabelsOf, labelsOf, sharedOpenings, TITLE_MAX_CHARS } from './excerpt.ts'
+import { labelBookmark, messageEntries, migratePins, orderBookmarks, readBookmarks, toggleBookmark, writeBookmarks, type Bookmark } from './store.ts'
 
 // Chats whose old pins were looked at this run, by host (one per Kothar), so it's done once per chat.
 const migrated = new WeakMap<ExtensionHost, Set<string>>()
@@ -26,7 +27,7 @@ export function storageOf(host: ExtensionHost, chatId: string) {
   return storage
 }
 
-/** The chat's bookmarks, in chat order. */
+/** The chat's bookmarks, in the user's order (new ones at the end). */
 export function bookmarksOf(host: ExtensionHost, chatId: string): Bookmark[] {
   try {
     return readBookmarks(storageOf(host, chatId)) ?? []
@@ -40,20 +41,14 @@ const redraw = (host: ExtensionHost, chatId?: string) => {
 }
 
 export const BOOKMARKS_PANEL_ID = 'list'
-/** How long a bookmark's label gets, cut at a word, with …; the whole message is a click away. */
-export const LABEL_MAX_CHARS = 90
+/** Shows the Bookmarks tab in the right sidebar, opening the sidebar if it's closed. ⌘⇧B on macOS, Ctrl+Shift+B elsewhere. */
+export const BOOKMARKS_SHORTCUT = 'Mod+Shift+B'
+/** How long a bookmark's excerpt gets, cut at a word, with …; the whole message is a click away. */
+export const LABEL_MAX_CHARS = TITLE_MAX_CHARS
 export const EMPTY_TITLE = 'No bookmarks yet'
 export const EMPTY_TEXT = 'Click the bookmark beside a message’s Copy to come back to it here.'
-const WHO: Record<ExtensionMessage['kind'], string> = { user: 'You', talk: 'Agent', work: 'Subagent' }
-
-/** A message's first line with words, cut at a word boundary to LABEL_MAX_CHARS. */
-export function labelOf(text: string): string {
-  const line = text.split('\n').map((l) => l.replace(/[#>*_`]+/g, ' ').replace(/\s+/g, ' ').trim()).find(Boolean) ?? ''
-  if (line.length <= LABEL_MAX_CHARS) return line
-  const cut = line.slice(0, LABEL_MAX_CHARS - 1)
-  const space = cut.lastIndexOf(' ')
-  return `${(space > LABEL_MAX_CHARS / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:–—-]+$/, '')}…`
-}
+// How many of the chat's latest log entries show which opening lines its messages share (a fixed greeting, say).
+const OPENINGS_FROM = 400
 
 /** When a message was sent, short: the time today, else the day. */
 export function whenOf(at: string, now: Date): string {
@@ -64,28 +59,62 @@ export function whenOf(at: string, now: Date): string {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) })
 }
 
-// The header's list: each bookmark by its message's first words, who sent it and when, in chat order. A click jumps
-// there; the filled bookmark at its end takes it away.
+/**
+ * The chat's bookmarks as the list draws them, in the user's order, each with its message, its label (the name the user
+ * gave it, else what was asked: a reply's question, or its own words once a row above says that question) and auto,
+ * what it says without a name. Bookmarks whose message is gone are left out.
+ */
+export function rowsOf(host: ExtensionHost, chatId: string) {
+  const messageAt = (entry: number) => host.message(chatId, entry)
+  const marked = bookmarksOf(host, chatId).flatMap((bookmark) => {
+    const message = messageAt(bookmark.entry)
+    return message ? [{ bookmark, message }] : []
+  })
+  if (!marked.length) return []
+  const recent = host.read(chatId, { last: OPENINGS_FROM }).flatMap((entry) =>
+    entry.type === 'text.completed' || entry.type === 'user.message' || entry.type === 'worker.report' ? [(entry as { text: string }).text] : [],
+  )
+  const shared = sharedOpenings([...new Set([...recent, ...marked.map((m) => m.message.text)])])
+  const rows = marked.map(({ bookmark, message }) => ({ message, asked: askedOf(message, messageAt), ...(bookmark.label && { label: bookmark.label }) }))
+  const labels = labelsOf(rows, shared)
+  const autos = autoLabelsOf(rows, shared)
+  return marked.map(({ bookmark, message }, i) => ({ bookmark, message, label: labels[i]!, auto: autos[i]! }))
+}
+
+// The tab's list, one line a bookmark: its label and when, in the user's order. A click jumps there; the filled
+// bookmark at its end takes it away; the grip at its start (or ⌥↑ ⌥↓) moves it; the pencil over its time on hover (or a
+// right-click, or F2) renames it.
 function render(chat: ChatDetail, context: ExtensionContext): ExtensionView {
   const host = context.host
   const now = host.now()
-  const items = bookmarksOf(host, chat.id).flatMap((bookmark): ExtensionListItem[] => {
-    const message = host.message(chat.id, bookmark.entry)
-    if (!message) return []
-    const when = whenOf(message.at, now)
-    return [
-      {
-        key: `e${bookmark.entry}`,
-        label: labelOf(message.text) || 'A message with no text',
-        detail: when ? `${WHO[message.kind]} · ${when}` : WHO[message.kind],
-        action: { name: 'go', value: bookmark.entry },
-        button: { label: 'Remove bookmark', icon: 'bookmark', pressed: true, action: { name: 'remove', value: bookmark.entry } },
-      },
-    ]
-  })
-  if (!items.length) return { type: 'empty', title: EMPTY_TITLE, text: EMPTY_TEXT }
-  return { type: 'list', label: 'Bookmarks', items }
+  const rows = rowsOf(host, chat.id)
+  if (!rows.length) return { type: 'empty', title: EMPTY_TITLE, text: EMPTY_TEXT }
+  const items = rows.map(
+    ({ bookmark, message, label, auto }): ExtensionListItem => ({
+      key: `e${message.entry}`,
+      label,
+      detail: whenOf(message.at, now) || undefined,
+      oneLine: true,
+      action: { name: 'go', value: message.entry },
+      button: { label: 'Remove bookmark', icon: 'bookmark', pressed: true, action: { name: 'remove', value: message.entry } },
+      rename: { value: bookmark.label ?? '', placeholder: auto },
+    }),
+  )
+  return { type: 'list', label: 'Bookmarks', items, reorder: REORDER, rename: RENAME }
 }
+
+/** Names the bookmark at entry (empty takes its name away), saved in the chat's bookmarks.json. */
+function nameBookmark(host: ExtensionHost, chatId: string, entry: number, text: unknown) {
+  const storage = storageOf(host, chatId)
+  const bookmarks = readBookmarks(storage) ?? []
+  if (!bookmarks.some((b) => b.entry === entry)) return
+  const named = labelBookmark(bookmarks, entry, text)
+  if (named.some((b, i) => b.label !== bookmarks[i]!.label)) writeBookmarks(storage, named)
+}
+
+const REORDER = 'reorder'
+const RENAME = 'rename'
+const entryOfKey = (key: unknown) => (typeof key === 'string' && /^e\d+$/.test(key) ? Number(key.slice(1)) : undefined)
 
 const extension: Extension = {
   id: 'bookmarks',
@@ -94,20 +123,45 @@ const extension: Extension = {
   docs: 'https://kothar.sh/docs/extensions/bookmarks/',
   description: 'Bookmark any message to jump back to it later. Bookmarks are only for you: agents never see them.',
   enabledByDefault: true,
-  // The bookmark in the chat's header: this chat's bookmarks, in a popover.
+  // A tab in the right sidebar: this chat's bookmarks, beside the chat while you read it. The arrows move along the
+  // rows and Enter jumps; the keys show the tab as other tabs' keys do.
   panels: [
     {
       id: BOOKMARKS_PANEL_ID,
       title: 'Bookmarks',
       icon: 'bookmark',
-      placement: 'header',
+      placement: 'tab',
+      shortcut: BOOKMARKS_SHORTCUT,
       render,
       onAction(action, chat, context) {
         const host = context.host
+        if (action.name === REORDER) {
+          // The list's new order, its rows' keys top first; saved for this chat, in its own folder.
+          if (!Array.isArray(action.value)) return
+          const entries = action.value.flatMap((key) => {
+            const entry = entryOfKey(key)
+            return entry === undefined ? [] : [entry]
+          })
+          const storage = storageOf(host, chat.id)
+          const bookmarks = readBookmarks(storage) ?? []
+          const ordered = orderBookmarks(bookmarks, entries)
+          if (ordered.some((b, i) => b.entry !== bookmarks[i]!.entry)) writeBookmarks(storage, ordered)
+          redraw(host, chat.id)
+          return
+        }
+        if (action.name === RENAME) {
+          // A row renamed in place: { key, text }, text '' to go back to its own words.
+          const { key, text } = (action.value ?? {}) as { key?: unknown; text?: unknown }
+          const entry = entryOfKey(key)
+          if (entry === undefined) return
+          nameBookmark(host, chat.id, entry, text)
+          redraw(host, chat.id)
+          return
+        }
         const entry = Number(action.value)
         if (!Number.isInteger(entry)) return
         if (action.name === 'go') {
-          // Opens the chat scrolled to the message (loading it if it's far back) and flashes it; the popover closes.
+          // Scrolls the chat to the message (loading it if it's far back) and flashes it; the tab stays open.
           if (host.message(chat.id, entry)) host.openChat(chat.id, { entry })
           return
         }
@@ -133,6 +187,15 @@ const extension: Extension = {
         const storage = storageOf(host, chat.id)
         writeBookmarks(storage, toggleBookmark(readBookmarks(storage) ?? [], message.entry, host.now().toISOString()))
         redraw(host, chat.id)
+      },
+      // A new bookmark can be named right away, in a small field beside it; the words it says without a name show
+      // greyed in it. Nothing typed keeps those words.
+      naming: {
+        label: 'Bookmark name',
+        placeholder: (message, chat, context) => rowsOf(context.host, chat.id).find((row) => row.message.entry === message.entry)?.auto ?? '',
+        save(message, text, chat, context) {
+          nameBookmark(context.host, chat.id, message.entry, text)
+        },
       },
     },
   ],

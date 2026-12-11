@@ -7,8 +7,8 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import type { Extension } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import bookmarks, { EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS, labelOf, whenOf } from './index.ts'
-import { BOOKMARKS_FILE, LEGACY_PINS_FILE, legacyPinEntries, pinnedIds, PINNED_FILE, readBookmarks, toggleBookmark } from './store.ts'
+import bookmarks, { BOOKMARKS_SHORTCUT, EMPTY_TEXT, EMPTY_TITLE, LABEL_MAX_CHARS, whenOf } from './index.ts'
+import { BOOKMARKS_FILE, LEGACY_PINS_FILE, legacyPinEntries, moveBookmark, orderBookmarks, pinnedIds, PINNED_FILE, readBookmarks, toggleBookmark } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -48,7 +48,7 @@ async function start(extensions: Extension[] = [bookmarks]) {
   const kothar = await startCore({ env, adapters: [engine], extensions, machine: sandboxingMachine })
   kothar.core.onMessage((m) => messages.push(m))
   cleanups.push(() => kothar.close(true))
-  const handle = (message: Parameters<typeof kothar.core.handle>[0]) => kothar.core.handle(message, () => {})
+  const handle = (message: Parameters<typeof kothar.core.handle>[0], reply: (m: CoreMessage) => void = () => {}) => kothar.core.handle(message, reply)
   const send = (chatId: string, text: string) => {
     handle({ type: 'chat.send', chatId, text })
     return sessions.at(-1)!
@@ -113,11 +113,12 @@ describe('bookmarking messages', () => {
     const reply = t.entryOf(chatId, 'text.completed', 'Noted, thanks')
     await t.toggle(chatId, reply)
     await t.toggle(chatId, mine)
-    // In chat order, by log entry, with when; nothing of the messages' words is copied out.
-    expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([mine, reply])
+    // In the order they were bookmarked, a new one at the end, by log entry, with when; nothing of the messages' words
+    // is copied out.
+    expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply, mine])
     expect(t.file(chatId, BOOKMARKS_FILE)).not.toContain('staging')
     expect(t.saved(chatId)!.every((b) => !Number.isNaN(Date.parse(b.at)))).toBe(true)
-    expect(t.action(chatId)!.marked).toEqual([mine, reply])
+    expect(t.action(chatId)!.marked).toEqual([reply, mine])
     await t.toggle(chatId, mine)
     expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply])
     expect(t.action(chatId)!.marked).toEqual([reply])
@@ -229,25 +230,45 @@ describe('never sent to agents', () => {
 })
 
 describe('the bookmarks file', () => {
-  it('reads a broken or odd file safely, in chat order, without repeats', () => {
+  it('reads a broken or odd file safely, in its saved order, without repeats', () => {
     const storage = (text?: string) => ({ dir: '', read: () => text, write() {}, append() {}, remove() {}, list: () => [] })
     expect(readBookmarks(storage())).toBeUndefined()
     expect(readBookmarks(storage('{nope'))).toEqual([])
     expect(readBookmarks(storage('{"entry":1}'))).toEqual([])
     expect(readBookmarks(storage('[{"entry":9,"at":"t"},{"entry":2},{"entry":9},{"entry":-3},null]'))).toEqual([
-      { entry: 2, at: '' },
       { entry: 9, at: 't' },
+      { entry: 2, at: '' },
     ])
+    // A file from before reordering was written in chat order, and reads in it.
+    expect(readBookmarks(storage('[{"entry":2,"at":"a"},{"entry":5,"at":"b"},{"entry":9,"at":"c"}]'))!.map((b) => b.entry)).toEqual([2, 5, 9])
+    // A new bookmark goes at the end, wherever its message is.
     expect(toggleBookmark([{ entry: 4, at: 'a' }], 1, 'b')).toEqual([
-      { entry: 1, at: 'b' },
       { entry: 4, at: 'a' },
+      { entry: 1, at: 'b' },
     ])
     expect(toggleBookmark([{ entry: 4, at: 'a' }], 4, 'b')).toEqual([])
   })
+
+  it('moves a bookmark up, down and past either end, clamped', () => {
+    const list = [2, 5, 9].map((entry) => ({ entry, at: '' }))
+    const order = (l: { entry: number }[]) => l.map((b) => b.entry)
+    expect(order(moveBookmark(list, 5, 0))).toEqual([5, 2, 9])
+    expect(order(moveBookmark(list, 5, 2))).toEqual([2, 9, 5])
+    expect(order(moveBookmark(list, 2, -1))).toEqual([2, 5, 9])
+    expect(order(moveBookmark(list, 9, 7))).toEqual([2, 5, 9])
+    expect(moveBookmark(list, 4, 0)).toBe(list)
+  })
+
+  it('takes a whole order from the list, keeping ones it left out and ignoring ones that are gone', () => {
+    const list = [2, 5, 9].map((entry) => ({ entry, at: String(entry) }))
+    expect(orderBookmarks(list, [9, 2, 5])).toEqual([list[2], list[0], list[1]])
+    expect(orderBookmarks(list, [9, 40, 9]).map((b) => b.entry)).toEqual([9, 2, 5])
+    expect(orderBookmarks(list, [])).toEqual(list)
+  })
 })
 
-describe('the list in the chat header', () => {
-  type Item = { key: string; label: string; detail?: string; action: { name: string; value: number }; button: { label: string; icon: string; pressed: boolean } }
+describe('the list in the right sidebar', () => {
+  type Item = { key: string; label: string; detail?: string; oneLine?: boolean; action: { name: string; value: number }; button: { label: string; icon: string; pressed: boolean } }
   const view = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
     t.handle({ type: 'extension.panel.get', chatId, extension: 'bookmarks', panel: 'list' } as never)
     await tick()
@@ -259,8 +280,22 @@ describe('the list in the chat header', () => {
     await tick()
   }
 
-  it('is a header button with the bookmark icon', () => {
-    expect(bookmarks.panels).toEqual([expect.objectContaining({ id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'header' })])
+  it('is a right sidebar tab with the bookmark icon and ⌘⇧B, not a header button', () => {
+    expect(bookmarks.panels).toEqual([expect.objectContaining({ id: 'list', title: 'Bookmarks', icon: 'bookmark', placement: 'tab', shortcut: 'Mod+Shift+B' })])
+    expect(BOOKMARKS_SHORTCUT).toBe('Mod+Shift+B')
+    expect(bookmarks.panels!.some((p) => p.placement === 'header')).toBe(false)
+  })
+
+  it('reaches the window as a sidebar tab named Bookmarks, keys and all', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const replies: CoreMessage[] = []
+    t.handle({ type: 'context.get', chatId }, (m) => replies.push(m))
+    await until(() => replies.some((m) => m.type === 'chat.extensions'))
+    const shown = replies.find((m) => m.type === 'chat.extensions') as Extract<CoreMessage, { type: 'chat.extensions' }>
+    expect(shown.panels.filter((p) => p.extension === 'bookmarks')).toEqual([
+      { extension: 'bookmarks', id: 'list', title: 'Bookmarks', icon: 'bookmark', shortcut: 'Mod+Shift+B' },
+    ])
   })
 
   it('says how to add one while there are none', async () => {
@@ -269,24 +304,42 @@ describe('the list in the chat header', () => {
     expect(await view(t, chatId)).toEqual({ type: 'empty', title: EMPTY_TITLE, text: EMPTY_TEXT })
   })
 
-  it("lists each bookmark in chat order by its message's first words, who and when, each with a filled bookmark to remove it", async () => {
+  it("lists each bookmark in the order bookmarked by its message's first words, who and when, each with a filled bookmark to remove it", async () => {
     const t = await start()
     const chatId = t.space()
     t.send(chatId, '## Release plan\nShip on Friday').end(`Sure. ${'word '.repeat(40)}`)
     const mine = t.entryOf(chatId, 'user.message', '## Release plan\nShip on Friday')
     const reply = t.entryOf(chatId, 'text.completed', `Sure. ${'word '.repeat(40)}`)
-    await t.toggle(chatId, reply)
     await t.toggle(chatId, mine)
+    await t.toggle(chatId, reply)
     const { items } = await view(t, chatId)
-    expect(items!.map((i) => i.label)).toEqual(['Release plan', expect.stringMatching(/^Sure\. word( word)+…$/)])
+    // The user's message says itself; the reply to it, with that question already shown above, says its own words.
+    expect(items!.map((i) => i.label)).toEqual(['Release plan Ship on Friday', expect.stringMatching(/^Sure\. word( word)+…$/)])
     expect(items![1]!.label.length).toBeLessThanOrEqual(LABEL_MAX_CHARS)
-    expect(items!.map((i) => i.detail!.split(' · ')[0])).toEqual(['You', 'Agent'])
+    expect(items!.every((i) => i.oneLine && /\d/.test(i.detail!))).toBe(true)
     expect(items![0]!.action).toEqual({ name: 'go', value: mine })
     expect(items![0]!.button).toMatchObject({ label: 'Remove bookmark', icon: 'bookmark', pressed: true })
 
     await act(t, chatId, { name: 'remove', value: mine })
     expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply])
     expect((await view(t, chatId)).items!.map((i) => i.key)).toEqual([`e${reply}`])
+  })
+
+  it('saves the order the list sends, keeps it after a reload, and puts a new bookmark at the end', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'first').end('one')
+    t.send(chatId, 'second').end('two')
+    t.send(chatId, 'third').end('three')
+    const [a, b, c] = ['first', 'second', 'third'].map((text) => t.entryOf(chatId, 'user.message', text))
+    for (const e of [a!, b!]) await t.toggle(chatId, e)
+    expect((await view(t, chatId) as { reorder?: string }).reorder).toBe('reorder')
+    t.handle({ type: 'extension.panel.action', chatId, extension: 'bookmarks', panel: 'list', action: { name: 'reorder', value: [`e${b}`, `e${a}`, 'e999', 'nope'] } } as never)
+    await tick()
+    expect(t.saved(chatId)!.map((x) => x.entry)).toEqual([b, a])
+    expect((await view(t, chatId)).items!.map((i) => i.key)).toEqual([`e${b}`, `e${a}`])
+    await t.toggle(chatId, c!)
+    expect((await view(t, chatId)).items!.map((i) => i.key)).toEqual([`e${b}`, `e${a}`, `e${c}`])
   })
 
   it('a click opens the chat at the message, however far back, for the window to load and flash it', async () => {
@@ -300,11 +353,7 @@ describe('the list in the chat header', () => {
     expect(t.messages.filter((m) => m.type === 'extension.chat.open')).toEqual([{ type: 'extension.chat.open', chatId, extension: 'bookmarks', entry: old }])
   })
 
-  it('cuts a label only at a word, and says when in short', () => {
-    expect(labelOf('one two three')).toBe('one two three')
-    const long = labelOf(`${'alpha '.repeat(30)}`)
-    expect(long.endsWith('alpha…')).toBe(true)
-    expect(labelOf('\n\n> **Quoted** text\nmore')).toBe('Quoted text')
+  it('says when in short', () => {
     const now = new Date('2026-12-04T15:00:00')
     expect(whenOf('2026-12-04T09:05:00', now)).toMatch(/9:05/)
     expect(whenOf('2026-11-02T09:05:00', now)).toMatch(/Nov|11/)
@@ -312,3 +361,69 @@ describe('the list in the chat header', () => {
     expect(whenOf('nope', now)).toBe('')
   })
 })
+
+describe('naming a bookmark', () => {
+  const view = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
+    t.handle({ type: 'extension.panel.get', chatId, extension: 'bookmarks', panel: 'list' } as never)
+    await tick()
+    const shown = [...t.messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && (m as { extension?: string }).extension === 'bookmarks')
+    return (shown as unknown as { view: { rename?: string; items: { key: string; label: string; rename?: { value: string; placeholder?: string } }[] } }).view
+  }
+  const bookmark = async (t: Awaited<ReturnType<typeof start>>, chatId: string, entry: number) => {
+    const replies: CoreMessage[] = []
+    t.handle({ type: 'extension.message.action', chatId, extension: 'bookmarks', action: 'bookmark', entry }, (m) => replies.push(m))
+    await tick()
+    return replies.find((m) => m.type === 'extension.message.naming') as Extract<CoreMessage, { type: 'extension.message.naming' }> | undefined
+  }
+
+  it('offers a name field after bookmarking, its placeholder the words the row says, and none after unbookmarking', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'How do I deploy?').end('Run the deploy script.')
+    const reply = t.entryOf(chatId, 'text.completed', 'Run the deploy script.')
+    const naming = await bookmark(t, chatId, reply)
+    expect(naming).toEqual({ type: 'extension.message.naming', chatId, extension: 'bookmarks', action: 'bookmark', entry: reply, label: 'Bookmark name', placeholder: 'How do I deploy?' })
+    // Saved before anything is typed: the field never holds the bookmark up.
+    expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply])
+    expect(await bookmark(t, chatId, reply)).toBeUndefined()
+  })
+
+  it('saves what is typed, and nothing typed keeps the words it says', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'How do I deploy?').end('Run the deploy script.')
+    const reply = t.entryOf(chatId, 'text.completed', 'Run the deploy script.')
+    await bookmark(t, chatId, reply)
+    t.handle({ type: 'extension.message.name', chatId, extension: 'bookmarks', action: 'bookmark', entry: reply, text: '   ' })
+    await tick()
+    expect(t.saved(chatId)).toEqual([{ entry: reply, at: expect.any(String) }])
+    t.handle({ type: 'extension.message.name', chatId, extension: 'bookmarks', action: 'bookmark', entry: reply, text: ' Deploy steps ' })
+    await tick()
+    expect(t.saved(chatId)).toEqual([{ entry: reply, at: expect.any(String), label: 'Deploy steps' }])
+    const shown = await view(t, chatId)
+    expect(shown.rename).toBe('rename')
+    expect(shown.items[0]).toMatchObject({ label: 'Deploy steps', rename: { value: 'Deploy steps', placeholder: 'How do I deploy?' } })
+  })
+
+  it('renames a row from the list, and clearing the name brings its own words back', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.send(chatId, 'How do I deploy?').end('Run the deploy script.')
+    const reply = t.entryOf(chatId, 'text.completed', 'Run the deploy script.')
+    await bookmark(t, chatId, reply)
+    const rename = async (text: string) => {
+      t.handle({ type: 'extension.panel.action', chatId, extension: 'bookmarks', panel: 'list', action: { name: 'rename', value: { key: `e${reply}`, text } } } as never)
+      await tick()
+    }
+    await rename('Deploy')
+    expect((await view(t, chatId)).items[0]!.label).toBe('Deploy')
+    await rename('')
+    expect((await view(t, chatId)).items[0]).toMatchObject({ label: 'How do I deploy?', rename: { value: '' } })
+    expect(t.saved(chatId)![0]).not.toHaveProperty('label')
+    // A name for a message that isn't bookmarked is ignored.
+    t.handle({ type: 'extension.panel.action', chatId, extension: 'bookmarks', panel: 'list', action: { name: 'rename', value: { key: 'e999', text: 'x' } } } as never)
+    await tick()
+    expect(t.saved(chatId)!.map((b) => b.entry)).toEqual([reply])
+  })
+})
+

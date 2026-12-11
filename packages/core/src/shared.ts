@@ -92,6 +92,8 @@ export const ICONS = [
   'collapse',
   'expand',
   'eye',
+  'grip',
+  'pencil',
 ] as const satisfies readonly BuiltinIcon[]
 // And the list misses none of them.
 const _everyIcon: readonly (typeof ICONS)[number][] = [] as BuiltinIcon[]
@@ -1323,6 +1325,8 @@ export type ClientMessage =
   | { type: 'extension.command'; chatId: string; extension: string; command: string }
   // One of an extension's message actions, on the message at entry in the chat's log.
   | { type: 'extension.message.action'; chatId: string; extension: string; action: string; entry: number }
+  // The name the user typed in a message action's field (ExtensionMessageAction.naming), for the message at entry.
+  | { type: 'extension.message.name'; chatId: string; extension: string; action: string; entry: number; text: string }
   // Draws one of an extension's message details for the message at entry; replies with extension.detail.
   | { type: 'extension.detail.get'; chatId: string; extension: string; detail: string; entry: number }
   // A tool call's page (ToolFrameRef.id), and a request its page made (the MCP Apps tools/call or resources/read), each
@@ -1523,6 +1527,9 @@ export type CoreMessage =
     }
   | { type: 'extension.panel'; chatId: string; extension: string; panel: string; view?: ExtensionView; error?: string }
   | { type: 'extension.detail'; chatId: string; extension: string; detail: string; entry: number; view?: ExtensionView; error?: string }
+  // A message action just marked a message and offers to name it (ExtensionMessageAction.naming): the asking window
+  // opens a field beside the button. label: the field's name for screen readers; placeholder: what shows without a name.
+  | { type: 'extension.message.naming'; chatId: string; extension: string; action: string; entry: number; label: string; placeholder: string }
   | { type: 'toolFrame'; chatId: string; frame: string; page?: ToolFramePage; error?: string }
   // ask: the request needs the user's leave first (ToolFrameReply).
   | { type: 'toolFrame.reply'; requestId: string; result?: unknown; ask?: string; error?: string }

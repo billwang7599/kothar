@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
-import { DropdownMenu } from 'radix-ui'
+import { ContextMenu, DropdownMenu } from 'radix-ui'
 import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
@@ -20,6 +20,8 @@ import { PathLabel } from './path-label.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
 import { ActionsView } from './actions-list.tsx'
+import { WordClamp } from './word-clamp.tsx'
+import { useReorder } from './reorder.ts'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -241,8 +243,8 @@ function RowHint({ hint, children }: { hint?: string; children: ReactElement }) 
   const [cut, setCut] = useState<string[]>([])
   const measure = (e: { currentTarget: Element }) => {
     const parts = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row-label], [data-path], [data-detail], [data-detail-under], [data-description]')]
-      .filter((el) => el.offsetParent !== null && [el, ...el.querySelectorAll('[data-path-dir], [data-path-name]')].some(overflows))
-      .map((el) => (el.textContent ?? '').replaceAll('\u200e', ''))
+      .filter((el) => el.offsetParent !== null && (el.dataset.full !== undefined || [el, ...el.querySelectorAll('[data-path-dir], [data-path-name]')].some(overflows)))
+      .map((el) => (el.dataset.full ?? el.textContent ?? '').replaceAll('\u200e', ''))
     if (parts.join('\n') !== cut.join('\n')) setCut(parts)
   }
   const text = cut.length ? (
@@ -679,10 +681,26 @@ export function Marked({ text, marks }: { text: string; marks?: [number, number]
 
 function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; act: Act }) {
   const extension = useContext(ExtensionIdContext)
+  const reorder = useReorder(
+    node.items.map((item) => item.key),
+    (order) => node.reorder && act({ name: node.reorder, value: order }),
+  )
+  const [renaming, setRenaming] = useState<string | undefined>(undefined)
+  // The row whose field just closed: its button takes focus back as it's drawn again.
+  const refocus = useRef<string | undefined>(undefined)
+  const endRename = (key: string, text?: string) => {
+    refocus.current = key
+    setRenaming(undefined)
+    if (text !== undefined && node.rename) act({ name: node.rename, value: { key, text: text.trim() } })
+  }
   if (!node.items.length) return node.empty ? <p className="text-sm text-faint">{node.empty}</p> : null
-  return (
-    <ul className="@container flex flex-col" aria-label={node.label} onKeyDown={moveAlong}>
-      {node.items.map((item) => {
+  const byKey = new Map(node.items.map((item) => [item.key, item]))
+  const items = node.reorder ? reorder.order.flatMap((key) => (byKey.has(key) ? [byKey.get(key)!] : [])) : node.items
+  // A row renamed in place (list.rename): its key while its field is open.
+  const canRename = (item: ExtensionListItem) => !!node.rename && !!item.rename
+  const list = (
+    <ul className="@container flex flex-col" aria-label={node.label} onKeyDown={moveAlong} ref={node.reorder ? reorder.list : undefined}>
+      {items.map((item, place) => {
         // Label and badges share the first line (the badges wrap under it when the row is narrow); the excerpt and the
         // description sit below. Nothing in a row keeps its width, so a long text is cut or wrapped, never pushed past
         // the row's end over the buttons after it.
@@ -691,9 +709,14 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             {item.dot && <span className={`size-7 shrink-0 self-start mt-7 rounded-full ${DOTS[item.dot]}`} data-tone={item.dot} />}
             <span className="flex min-w-0 flex-1 flex-col gap-2">
               {/* A path's row stays one line, its folders giving way, unless the list is narrow: then its badges wrap under it. */}
-              <span className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.path ? '@max-[360px]:flex-wrap' : 'flex-wrap'}`} data-row-head>
+              <span
+                className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.oneLine ? '' : item.path ? '@max-[360px]:flex-wrap' : 'flex-wrap'}`}
+                data-row-head
+              >
                 {item.path ? (
                   <PathLabel path={item.label} className="max-w-full" />
+                ) : item.oneLine ? (
+                  <WordClamp text={item.label} />
                 ) : (
                   <span
                     className={`min-w-0 max-w-full ${item.mono ? 'font-mono text-xs wrap-anywhere' : 'wrap-break-word'}`}
@@ -708,7 +731,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                   </span>
                 ) : null}
               </span>
-              {item.detail && item.since === undefined && (
+              {item.detail && item.since === undefined && !item.oneLine && (
                 <span className="hidden min-w-0 truncate text-xs text-faint @max-[360px]:block" data-detail-under>
                   {item.detail}
                 </span>
@@ -727,38 +750,80 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             {item.since !== undefined ? (
               <Elapsed since={item.since} className="shrink-0 self-start mt-2 font-mono text-xs text-faint" />
             ) : (
-              item.detail && (
+              item.detail &&
+              (item.oneLine ? (
+                <span className={`shrink-0 whitespace-nowrap text-xs text-faint tabular-nums ${canRename(item) ? UNDER_PENCIL : ''}`} data-detail>
+                  {item.detail}
+                </span>
+              ) : (
                 <span
-                  className="min-w-0 max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden"
+                  className={`min-w-0 max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden ${canRename(item) ? UNDER_PENCIL : ''}`}
                   data-detail
                 >
                   {item.detail}
                 </span>
-              )
+              ))
             )}
           </>
         )
         const row = 'flex w-full min-w-0 items-center gap-8 rounded px-6 py-4 text-left'
         const actions = item.button || item.link
-        return (
+        const renameable = canRename(item)
+        const li = (
           // A prose row in a narrow list puts its actions under the text instead of beside it, so the text keeps the width.
           <li
             key={item.key}
-            className={`flex min-w-0 items-start gap-8 ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''}`}
+            className={`flex min-w-0 items-start gap-8 ${renameable ? 'group/listrow' : ''} ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''} ${reorder.dragging === item.key ? 'rounded bg-raised shadow-raised' : ''}`}
+            style={node.reorder ? reorder.style(item.key, place) : undefined}
+            onKeyDown={node.reorder ? reorder.onKeyDown(item.key) : undefined}
+            data-dragging={reorder.dragging === item.key || undefined}
           >
-            <div className="flex min-w-0 flex-1 flex-col">
+            {node.reorder && (
+              // The grip it's dragged by, always shown so the rows read as movable; quiet until it's pointed at. Out of
+              // the tab order: the row's own ⌥↑ / ⌥↓ move it from the keyboard.
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={`Move ${item.label}`}
+                className="-mr-4 flex min-h-[calc(1lh+8px)] w-16 shrink-0 cursor-grab touch-none items-center justify-center text-faint hover:text-muted active:cursor-grabbing"
+                data-grip
+                onKeyDown={reorder.onKeyDown(item.key)}
+                {...reorder.grip(item.key)}
+              >
+                <PanelIcon icon="grip" title="Move" />
+              </button>
+            )}
+            <div className={`flex min-w-0 flex-1 flex-col ${renameable ? 'relative' : ''}`}>
               {/* The hint goes on the row itself, so a row with one still takes the full width. */}
+              {renaming === item.key && renameable ? (
+                <RenameField item={item} end={(text) => endRename(item.key, text)} />
+              ) : (
               <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
                 {item.action ? (
                   <button
                     data-row
-                    className={`${row} ${ROW_PRESSABLE}`}
+                    className={`${row} ${ROW_PRESSABLE} ${renameable ? ROW_WASH_WITH_PENCIL : ''}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
+                    aria-keyshortcuts={[node.reorder && 'Alt+ArrowUp Alt+ArrowDown', renameable && 'F2'].filter(Boolean).join(' ') || undefined}
+                    ref={(el) => {
+                      if (!el || refocus.current !== item.key) return
+                      refocus.current = undefined
+                      el.focus({ preventScroll: true })
+                    }}
                     onClick={() => {
                       act(item.action!)
                       if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
                     }}
+                    onKeyDown={
+                      renameable
+                        ? (e) => {
+                            if (e.key !== 'F2') return
+                            e.preventDefault()
+                            setRenaming(item.key)
+                          }
+                        : undefined
+                    }
                   >
                     {body}
                   </button>
@@ -766,6 +831,8 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                   <div className={fresh(item.hint, item.label, item.description, item.detail) ? `${row} cursor-help` : row}>{body}</div>
                 )}
               </RowHint>
+              )}
+              {renameable && renaming !== item.key && <Pencil label={item.label} rename={() => setRenaming(item.key)} />}
             </div>
             {actions && (
               // As tall as the row's first line with its padding (py-4), and centred in it, so a switch or button lines
@@ -777,8 +844,131 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
             )}
           </li>
         )
+        return renameable ? (
+          <RowMenu key={item.key} rename={() => setRenaming(item.key)}>
+            {li}
+          </RowMenu>
+        ) : (
+          li
+        )
       })}
     </ul>
+  )
+  if (!node.reorder) return list
+  return (
+    <>
+      {list}
+      {/* Where a moved row landed, said once to a screen reader. */}
+      <span className="sr-only" aria-live="polite" data-reorder-said>
+        {reorder.said}
+      </span>
+    </>
+  )
+}
+
+// A renameable row (list.rename) shows its Rename pencil where its time is, on hover and on keyboard focus, so the pencil
+// takes no width of its own: the time fades out under it, and back when the pointer leaves. Keyboard focus only
+// (:focus-visible), as a sidebar row's ⋯, so a clicked row doesn't keep it up.
+const PENCIL_SHOWN = 'group-hover/listrow:opacity-100 group-has-[:focus-visible]/listrow:opacity-100'
+const UNDER_PENCIL = 'transition-opacity duration-120 ease-out motion-reduce:transition-none group-hover/listrow:opacity-0 group-has-[:focus-visible]/listrow:opacity-0'
+// The row keeps its hover wash while the pointer is on its pencil, which sits over the row but isn't part of its button.
+const ROW_WASH_WITH_PENCIL = 'group-hover/listrow:not-aria-pressed:bg-raised/50'
+
+/** A row's Rename pencil, over its time at the row's end; it opens the row's field and never jumps to the row. */
+function Pencil({ label, rename }: { label: string; rename: () => void }) {
+  return (
+    <span className="pointer-events-none absolute top-0 right-2 flex h-[calc(1lh+8px)] items-center" data-row-pencil>
+      <Hint text="Rename">
+        <Button
+          size="icon"
+          variant="ghost"
+          className={`pointer-events-auto text-faint opacity-0 transition-opacity duration-120 ease-out hover:text-text focus-visible:opacity-100 motion-reduce:transition-none ${PENCIL_SHOWN}`}
+          aria-label={`Rename ${label}`}
+          onClick={rename}
+        >
+          <PanelIcon icon="pencil" title="Rename" />
+        </Button>
+      </Hint>
+    </span>
+  )
+}
+
+/** A right-click on a renameable row: Rename, which opens its field as the pencil does. */
+function RowMenu({ rename, children }: { rename: () => void; children: ReactElement }) {
+  return (
+    <ContextMenu.Root modal={false}>
+      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        {/* The field takes focus as it opens, so the closing menu mustn't hand focus back to the row. */}
+        <ContextMenu.Content asChild onCloseAutoFocus={(e) => e.preventDefault()}>
+          <m.div
+            aria-label="Row"
+            className="z-50 flex min-w-140 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
+            initial={MOTION.menu.initial}
+            animate={MOTION.menu.animate}
+            transition={MOTION.menu.transition}
+            data-row-menu
+          >
+            <ContextMenu.Item
+              onSelect={rename}
+              className="flex h-26 items-center rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-highlighted:bg-raised"
+            >
+              Rename
+            </ContextMenu.Item>
+          </m.div>
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  )
+}
+
+/**
+ * A list row's label as a text field, renaming it in place (ExtensionListItem.rename): focused with its text selected,
+ * the row's own words greyed in it while empty. Enter, or clicking away, saves what's typed ('' goes back to the row's
+ * own words); Esc puts the row back unchanged. Its keys stay in it: they never move the row or jump to it.
+ */
+function RenameField({ item, end }: { item: ExtensionListItem; end: (text?: string) => void }) {
+  // Closed once: Enter or Esc unmounts the field, and the blur that follows mustn't act again.
+  const done = useRef(false)
+  const finish = (text?: string) => {
+    if (done.current) return
+    done.current = true
+    end(text)
+  }
+  return (
+    <div className="flex w-full min-w-0 items-center gap-8 py-2 pr-6 pl-2" data-row-rename>
+      <input
+        type="text"
+        aria-label={`Rename ${item.label}`}
+        defaultValue={item.rename?.value ?? ''}
+        placeholder={item.rename?.placeholder}
+        spellCheck={false}
+        autoComplete="off"
+        maxLength={200}
+        className="field-in h-24 min-w-0 flex-1 rounded px-4 text-sm focus:border-accent"
+        ref={(el) => {
+          if (!el || el === document.activeElement) return
+          el.focus({ preventScroll: true })
+          el.select()
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            finish(e.currentTarget.value)
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            finish()
+          }
+        }}
+        onBlur={(e) => finish(e.currentTarget.value)}
+      />
+      {item.detail && (
+        <span className="shrink-0 whitespace-nowrap text-xs text-faint tabular-nums" data-detail>
+          {item.detail}
+        </span>
+      )}
+    </div>
   )
 }
 
