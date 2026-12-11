@@ -517,12 +517,27 @@ export function sameRow<P extends { chat: ChatView }>(before: P, after: P) {
     if (key === 'chat' || key === 'enter') return true
     if (key === 'row') return sameFold(before[key] as Fold, after[key] as Fold)
     if (key === 'steps') return sameItems(before[key] as Item[], after[key] as Item[])
+    // Only a message's attached files read the context (whether each is pinned): it arrives just after a chat opens,
+    // and every other row drew again for it.
+    if (key === 'contextItems') return Object.is(before[key], after[key]) || !itemsOfRow(after).some(hasAttachments)
+    // A row draws only the details offered for its own messages: a chat just opened borrows the last chat's until its
+    // own arrive, which differ only in which messages they're for.
+    if (key === 'messageDetails') {
+      const [was, now] = [before[key], after[key]] as (readonly MessageDetailInfo[] | undefined)[]
+      return Object.is(was, now) || detailsOfRow(was, itemsOfRow(after)) === detailsOfRow(now, itemsOfRow(after))
+    }
     return Object.is(before[key], after[key])
   })
   return ok && sameInfo(before.chat, after.chat) && sameStanding(before.chat, after.chat, itemsOfRow(after))
 }
 
 type Fold = { at: number; item: Item; step?: true } | { at: number; steps: Item[] }
+const hasAttachments = (item: Item) => item.kind === 'user' && !!item.attachments?.length
+/** The details as these items' row sees them (detailsFor): each with only the entries among the items'. */
+function detailsOfRow(details: readonly MessageDetailInfo[] | undefined, items: readonly Item[]) {
+  const entries = new Set(items.flatMap((item) => ('entry' in item && item.entry !== undefined ? [item.entry] : [])))
+  return JSON.stringify(details?.map((d) => (d.entries ? { ...d, entries: d.entries.filter((e) => entries.has(e)) } : d)))
+}
 const sameItems = (a: readonly Item[], b: readonly Item[]) => a === b || (a.length === b.length && a.every((item, i) => item === b[i]))
 function sameFold(a: Fold, b: Fold) {
   if (a === b) return true

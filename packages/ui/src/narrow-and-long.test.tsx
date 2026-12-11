@@ -82,6 +82,27 @@ test('a wide block fades only on the side with more to see, and not at all when 
   expect([table.hasAttribute('data-fade-start'), table.hasAttribute('data-fade-end')]).toEqual([true, false])
 })
 
+test('wide blocks drawn at once are all measured before any is marked, by one observer', () => {
+  render(<Markdown className="assistant" text={['```\nx\n```', '| a | b |\n|---|---|\n| 1 | 2 |', '```\ny\n```'].join('\n\n')} />)
+  const blocks = [...host.querySelectorAll<HTMLElement>('pre, table')]
+  expect(blocks).toHaveLength(3)
+  // Marking a block changes the page's layout; a read after that would make the browser lay it all out again.
+  const steps: string[] = []
+  for (const block of blocks) {
+    Object.defineProperty(block, 'scrollWidth', { configurable: true, get: () => (steps.push('read'), 600) })
+    Object.defineProperty(block, 'clientWidth', { configurable: true, value: 300 })
+    const mark = block.toggleAttribute.bind(block)
+    block.toggleAttribute = (name, force) => (steps.push('mark'), mark(name, force))
+  }
+  const entries = blocks.map((target) => ({ target })) as unknown as ResizeObserverEntry[]
+  act(() => {
+    for (const callback of observed) callback(entries, {} as ResizeObserver)
+  })
+  expect(steps.lastIndexOf('read')).toBeLessThan(steps.indexOf('mark'))
+  expect(steps.filter((s) => s === 'read')).toHaveLength(3)
+  expect(blocks.every((block) => block.hasAttribute('data-fade-end'))).toBe(true)
+})
+
 test('Wrap lines shows while a code line overflows, and toggles wrapping with a name and a pressed state', () => {
   render(<Markdown className="assistant" text={'```\n' + 'x'.repeat(400) + '\n```'} />)
   const pre = host.querySelector('pre')!
