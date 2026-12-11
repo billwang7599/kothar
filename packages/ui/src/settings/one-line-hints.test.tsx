@@ -42,8 +42,8 @@ const ACCOUNTS: EngineAccounts[] = [
     active: 'a',
     apiKeys: true,
     accounts: [
-      { id: 'a', name: 'Work', kind: 'login', signedIn: true },
-      { id: 'b', name: 'Home', kind: 'login', signedIn: true },
+      { id: 'a', kind: 'login', signedIn: true },
+      { id: 'b', kind: 'login', signedIn: true },
     ],
   },
 ]

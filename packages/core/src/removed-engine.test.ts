@@ -53,7 +53,7 @@ describe('an engine that is no longer built in', () => {
     // Saved while Gemini CLI was a built-in engine: on, with an active API key, and a chat that runs on it.
     const before = open(garage, [fake, gone])
     for (const engine of ['fake', 'gemini']) before.handle({ type: 'engine.setEnabled', engine, enabled: true })
-    before.handle({ type: 'account.addApiKey', engine: 'gemini', name: 'Work', key: 'AIza-key-1234' })
+    before.handle({ type: 'account.addApiKey', engine: 'gemini', key: 'AIza-key-1234' })
     before.handle({ type: 'chat.create', name: 'On Gemini', engine: 'gemini' })
     const chat = before.core.chats().find((c) => c.name === 'On Gemini')!
     expect(chat.engine).toBe('gemini')

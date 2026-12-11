@@ -494,16 +494,10 @@ export function openProtocol(deps: ProtocolDeps) {
 
     // Accounts
     'account.login': (message) =>
-      accounts.login(
-        String(message.engine),
-        String(message.name ?? ''),
-        optionalText(message.provider),
-        optionalText(message.method),
-      ),
+      accounts.login(String(message.engine), optionalText(message.provider), optionalText(message.method)),
     'account.addApiKey': (message) =>
       accounts.addApiKey(
         String(message.engine),
-        String(message.name ?? ''),
         String(message.key ?? ''),
         optionalText(message.provider),
         optionalText(message.method),

@@ -1903,7 +1903,7 @@ describe('Try again', () => {
   test('a usage limit names when it resets, and offers Switch account when the engine has another', () => {
     const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
     const opened: (string | undefined)[] = []
-    const account = (id: string) => ({ id, name: id }) as EngineAccounts['accounts'][number]
+    const account = (id: string) => ({ id, kind: 'login' }) as EngineAccounts['accounts'][number]
     const accounts: EngineAccounts = { engine: 'fake', active: 'a', apiKeys: false, accounts: [account('a'), account('b')] }
     render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { accounts, openSettings: (p) => opened.push(p) })
     expect(container.textContent).toMatch(/usage limit is reached\. It resets (at|tomorrow at) /)
@@ -1929,8 +1929,8 @@ describe('Try again', () => {
   test('an expired login offers Sign in again for that account right in the chat, then just says Signed in!', () => {
     const sent: ClientMessage[] = []
     const expired = 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login`'
-    const work = { id: 'work', name: 'Work', kind: 'login', signedIn: false, expired: true } as const
-    const accounts: EngineAccounts = { engine: 'fake', active: 'work', apiKeys: false, accounts: [{ id: 'default', name: 'Default', kind: 'login' }, work] }
+    const work = { id: 'work', kind: 'login', signedIn: false, expired: true } as const
+    const accounts: EngineAccounts = { engine: 'fake', active: 'work', apiKeys: false, accounts: [{ id: 'default', kind: 'login' }, work] }
     const chat = failedChat(expired, { errorKind: 'auth' })
     render(chat, (m) => sent.push(m), { accounts })
     expect(container.textContent).toContain('sign-in expired or was refused')
@@ -1940,7 +1940,7 @@ describe('Try again', () => {
     act(() => button('Sign in again')!.click())
     expect(sent.at(-1)).toEqual({ type: 'account.signInAgain', engine: 'fake', accountId: 'work' })
 
-    render(chat, (m) => sent.push(m), { accounts: { ...accounts, login: { name: 'Work', accountId: 'work', url: 'https://example.com/sign-in' } } })
+    render(chat, (m) => sent.push(m), { accounts: { ...accounts, login: { accountId: 'work', url: 'https://example.com/sign-in' } } })
     expect(container.querySelector('a[href="https://example.com/sign-in"]')).not.toBeNull()
     expect(button('Sign in again')).toBeUndefined()
     act(() => button('Cancel')!.click())
@@ -1956,17 +1956,17 @@ describe('Try again', () => {
   })
 
   test('an API key that is refused keeps Try again, and never says Signed in!', () => {
-    const key = { id: 'k', name: 'Key', kind: 'apiKey', signedIn: true } as const
+    const key = { id: 'k', kind: 'apiKey', signedIn: true } as const
     render(failedChat('Invalid API key', { errorKind: 'auth' }), () => {}, { accounts: { engine: 'fake', active: 'k', apiKeys: true, accounts: [key] } })
     expect(container.textContent).not.toContain('Signed in!')
     expect(button('Try again')).toBeDefined()
   })
 
   test('no Sign in again for an API key, or another engine’s accounts', () => {
-    const key = { id: 'k', name: 'Key', kind: 'apiKey', signedIn: false } as const
+    const key = { id: 'k', kind: 'apiKey', signedIn: false } as const
     render(failedChat('Invalid API key', { errorKind: 'auth' }), () => {}, { accounts: { engine: 'fake', active: 'k', apiKeys: true, accounts: [key] } })
     expect(button('Sign in again')).toBeUndefined()
-    const other: EngineAccounts = { engine: 'other', active: 'w', apiKeys: false, accounts: [{ id: 'w', name: 'W', kind: 'login', signedIn: false }] }
+    const other: EngineAccounts = { engine: 'other', active: 'w', apiKeys: false, accounts: [{ id: 'w', kind: 'login', signedIn: false }] }
     render(failedChat('Invalid API key', { errorKind: 'auth' }), () => {}, { accounts: other })
     expect(button('Sign in again')).toBeUndefined()
   })
@@ -1985,7 +1985,7 @@ describe('the usage meter in the top bar, beside the cost', () => {
     engine: 'fake',
     active: 'a',
     apiKeys: false,
-    accounts: [{ id: 'a', name: 'a', kind: 'login', ...(limits && { limits }) }],
+    accounts: [{ id: 'a', kind: 'login', ...(limits && { limits }) }],
   })
   const meter = () => container.querySelector<HTMLButtonElement>('header [data-usage-meter]')
 

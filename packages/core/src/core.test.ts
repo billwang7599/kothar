@@ -3548,8 +3548,8 @@ describe('accounts', () => {
   const accountsOf = (core: Core) => core.accounts().find((a) => a.engine === 'fake')!
   const accountDir = (garage: string, id: string) => join(garage, 'accounts', 'fake', id)
 
-  async function signIn(t: ReturnType<typeof setupAccounts>, name: string) {
-    t.handle({ type: 'account.login', engine: 'fake', name })
+  async function signIn(t: ReturnType<typeof setupAccounts>) {
+    t.handle({ type: 'account.login', engine: 'fake' })
     await until(() => accountsOf(t.core).login?.url !== undefined)
     t.handle({ type: 'account.code', engine: 'fake', code: 'ok' })
     await until(() => !accountsOf(t.core).login)
@@ -3595,15 +3595,15 @@ describe('accounts', () => {
 
     it('puts them on the account the turn ran on', async () => {
       const t = setupAccounts(limitsScript)
-      await signIn(t, 'Work')
-      t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
+      await signIn(t)
+      t.handle({ type: 'account.use', engine: 'fake', accountId: 'account' })
       const chat = createChat(t)
       t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
       await until(() => accountsOf(t.core).accounts.some((a) => a.limits?.windows.some((w) => w.status === 'warning')))
       const [first, work] = accountsOf(t.core).accounts
       expect(first!.limits).toBeUndefined()
       expect(work!.limits?.windows).toEqual([weekly, short])
-      expect(existsSync(join(accountDir(t.garage, 'work'), 'usage.json'))).toBe(true)
+      expect(existsSync(join(accountDir(t.garage, 'account'), 'usage.json'))).toBe(true)
     })
   })
 
@@ -3615,38 +3615,69 @@ describe('accounts', () => {
         engine: 'fake',
         active: 'default',
         apiKeys: true,
-        accounts: [{ id: 'default', name: 'Default', kind: 'login', label: 'default@fake.test', signedIn: true }],
+        accounts: [{ id: 'default', kind: 'login', label: 'default@fake.test', signedIn: true }],
       },
     ])
   })
 
   it('signs in a new account in its own folder and keeps it across a restart', async () => {
     const t = setupAccounts()
-    t.handle({ type: 'account.login', engine: 'fake', name: 'Work' })
-    expect(t.messages.at(-1)).toMatchObject({ type: 'accounts.updated', accounts: { login: { name: 'Work' } } })
+    t.handle({ type: 'account.login', engine: 'fake' })
+    expect(t.messages.at(-1)).toMatchObject({ type: 'accounts.updated', accounts: { login: {} } })
     await until(() => accountsOf(t.core).login?.url !== undefined)
-    expect(() => t.handle({ type: 'account.login', engine: 'fake', name: 'Other' })).toThrow(/already/)
+    expect(() => t.handle({ type: 'account.login', engine: 'fake' })).toThrow(/already/)
     t.handle({ type: 'account.code', engine: 'fake', code: 'ok' })
     await until(() => !accountsOf(t.core).login)
 
-    const work = { id: 'work', name: 'Work', kind: 'login', label: 'work@fake.test', signedIn: true }
+    const work = { id: 'account', kind: 'login', label: 'account@fake.test', signedIn: true }
     expect(accountsOf(t.core).accounts.at(-1)).toEqual(work)
-    expect(existsSync(accountDir(t.garage, 'work'))).toBe(true)
-    await signIn(t, 'work')
-    expect(accountsOf(t.core).accounts.map((a) => a.id)).toEqual(['default', 'work', 'work-2'])
+    expect(existsSync(accountDir(t.garage, 'account'))).toBe(true)
+    await signIn(t)
+    expect(accountsOf(t.core).accounts.map((a) => a.id)).toEqual(['default', 'account', 'account-2'])
 
     const reopened = setupAccounts(textScript, t.garage)
     await reopened.core.refreshAccounts()
-    expect(accountsOf(reopened.core).accounts.map((a) => a.id)).toEqual(['default', 'work', 'work-2'])
+    expect(accountsOf(reopened.core).accounts.map((a) => a.id)).toEqual(['default', 'account', 'account-2'])
+  })
+
+  it('keeps accounts saved with a name of their own working, and drops only the name', async () => {
+    const garage = tempDir()
+    const saved = {
+      active: 'work',
+      accounts: [
+        { id: 'work', name: 'Work', kind: 'login', label: 'me@work.test', plan: 'Claude Max' },
+        { id: 'billing', name: 'Billing', kind: 'apiKey', label: 'API key ••••abcd' },
+      ],
+    }
+    mkdirSync(join(garage, 'accounts', 'fake', 'billing'), { recursive: true })
+    mkdirSync(join(garage, 'accounts', 'fake', 'work'), { recursive: true })
+    writeFileSync(join(garage, 'accounts', 'fake', 'billing', 'api-key'), 'sk-billing-abcd')
+    writeFileSync(join(garage, 'accounts', 'fake.json'), JSON.stringify(saved))
+    const t = setupAccounts(textScript, garage)
+    expect(accountsOf(t.core).active).toBe('work')
+    expect(accountsOf(t.core).accounts).toEqual([
+      { id: 'default', kind: 'login' },
+      { id: 'work', kind: 'login', label: 'me@work.test', plan: 'Claude Max' },
+      { id: 'billing', kind: 'apiKey', label: 'API key ••••abcd' },
+    ])
+    // The next save writes them without the name; their folders, keys and the one in use stay.
+    t.handle({ type: 'account.use', engine: 'fake', accountId: 'billing' })
+    const file = JSON.parse(readFileSync(join(garage, 'accounts', 'fake.json'), 'utf8'))
+    expect(file).toEqual({ active: 'billing', accounts: saved.accounts.map(({ name: _, ...rest }) => rest) })
+    expect(readFileSync(join(garage, 'accounts', 'fake', 'billing', 'api-key'), 'utf8')).toBe('sk-billing-abcd')
+    const chat = folderChat(t)
+    t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
+    expect(t.calls[0]?.options).toMatchObject({ accountDir: accountDir(garage, 'billing'), apiKey: 'sk-billing-abcd' })
+    await until(() => statusOf(t.core, chat.id) === 'idle')
   })
 
   it('reports a failed sign-in, removes its folder and clears it on cancel', async () => {
     const t = setupAccounts()
-    t.handle({ type: 'account.login', engine: 'fake', name: 'Work' })
+    t.handle({ type: 'account.login', engine: 'fake' })
     await until(() => accountsOf(t.core).login?.url !== undefined)
     t.handle({ type: 'account.code', engine: 'fake', code: 'fail' })
     await until(() => accountsOf(t.core).login?.error !== undefined)
-    expect(existsSync(accountDir(t.garage, 'work'))).toBe(false)
+    expect(existsSync(accountDir(t.garage, 'account'))).toBe(false)
     t.handle({ type: 'account.cancelLogin', engine: 'fake' })
     expect(accountsOf(t.core).login).toBeUndefined()
     expect(accountsOf(t.core).accounts.map((a) => a.id)).toEqual(['default'])
@@ -3654,13 +3685,13 @@ describe('accounts', () => {
 
   it('starts sessions with the active account and switches only while idle', async () => {
     const t = setupAccounts(permissionScript)
-    await signIn(t, 'Work')
+    await signIn(t)
     const chat = folderChat(t)
 
-    t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
-    expect(accountsOf(t.core).active).toBe('work')
+    t.handle({ type: 'account.use', engine: 'fake', accountId: 'account' })
+    expect(accountsOf(t.core).active).toBe('account')
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
-    expect(t.calls[0]?.options.accountDir).toBe(accountDir(t.garage, 'work'))
+    expect(t.calls[0]?.options.accountDir).toBe(accountDir(t.garage, 'account'))
     await until(() => statusOf(t.core, chat.id) === 'waiting')
     expect(() => t.handle({ type: 'account.use', engine: 'fake', accountId: 'default' })).toThrow(/turn/)
     expect(() => t.handle({ type: 'account.use', engine: 'fake', accountId: 'nope' })).toThrow(/Unknown account/)
@@ -3676,33 +3707,33 @@ describe('accounts', () => {
 
   it('removes an account: logs it out, deletes its folder and falls back to the default', async () => {
     const t = setupAccounts()
-    await signIn(t, 'Work')
-    t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
+    await signIn(t)
+    t.handle({ type: 'account.use', engine: 'fake', accountId: 'account' })
     expect(() => t.handle({ type: 'account.remove', engine: 'fake', accountId: 'default' })).toThrow(/default/)
-    t.handle({ type: 'account.remove', engine: 'fake', accountId: 'work' })
+    t.handle({ type: 'account.remove', engine: 'fake', accountId: 'account' })
     await until(() => accountsOf(t.core).accounts.length === 1)
-    expect(t.logouts).toEqual([accountDir(t.garage, 'work')])
-    expect(existsSync(accountDir(t.garage, 'work'))).toBe(false)
+    expect(t.logouts).toEqual([accountDir(t.garage, 'account')])
+    expect(existsSync(accountDir(t.garage, 'account'))).toBe(false)
     expect(accountsOf(t.core).active).toBe('default')
   })
 
   it('rejects account messages for an engine without accounts', () => {
     const t = setupAccounts()
-    expect(() => t.handle({ type: 'account.login', engine: 'plain', name: 'Work' })).toThrow(/accounts/)
+    expect(() => t.handle({ type: 'account.login', engine: 'plain' })).toThrow(/accounts/)
   })
 
   describe('API keys', () => {
     const key = 'sk-ant-test-0000-secret-1234abcd'
-    const addKey = (t: ReturnType<typeof setupAccounts>, name = 'Billing', apiKey = `  ${key}\n`) =>
-      t.handle({ type: 'account.addApiKey', engine: 'fake', name, key: apiKey })
+    const addKey = (t: ReturnType<typeof setupAccounts>, apiKey = `  ${key}\n`) =>
+      t.handle({ type: 'account.addApiKey', engine: 'fake', key: apiKey })
 
     it('keeps the key in a 0600 file in its own folder and shows only its last 4 characters', async () => {
       const t = setupAccounts()
       addKey(t)
       const label = 'API key ••••abcd'
-      const billing = { id: 'billing', name: 'Billing', kind: 'apiKey', label, signedIn: true }
+      const billing = { id: 'api-key', kind: 'apiKey', label, signedIn: true }
       expect(accountsOf(t.core).accounts.at(-1)).toEqual(billing)
-      const keyFile = join(accountDir(t.garage, 'billing'), 'api-key')
+      const keyFile = join(accountDir(t.garage, 'api-key'), 'api-key')
       expect(readFileSync(keyFile, 'utf8')).toBe(key)
       expect(statSync(keyFile).mode & 0o777).toBe(0o600)
       expect(readFileSync(join(t.garage, 'accounts', 'fake.json'), 'utf8')).not.toContain(key)
@@ -3718,9 +3749,9 @@ describe('accounts', () => {
       const t = setupAccounts()
       addKey(t)
       const chat = folderChat(t)
-      t.handle({ type: 'account.use', engine: 'fake', accountId: 'billing' })
+      t.handle({ type: 'account.use', engine: 'fake', accountId: 'api-key' })
       t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
-      expect(t.calls[0]?.options).toMatchObject({ accountDir: accountDir(t.garage, 'billing'), apiKey: key })
+      expect(t.calls[0]?.options).toMatchObject({ accountDir: accountDir(t.garage, 'api-key'), apiKey: key })
       await until(() => statusOf(t.core, chat.id) === 'idle')
       const log = readFileSync(join(t.garage, 'chats', chat.id, 'log.jsonl'), 'utf8')
       expect(log).not.toContain(key)
@@ -3730,32 +3761,31 @@ describe('accounts', () => {
     it('removes a key account without signing out', async () => {
       const t = setupAccounts()
       addKey(t)
-      t.handle({ type: 'account.remove', engine: 'fake', accountId: 'billing' })
+      t.handle({ type: 'account.remove', engine: 'fake', accountId: 'api-key' })
       await until(() => accountsOf(t.core).accounts.length === 1)
       expect(t.logouts).toEqual([])
-      expect(existsSync(accountDir(t.garage, 'billing'))).toBe(false)
+      expect(existsSync(accountDir(t.garage, 'api-key'))).toBe(false)
     })
 
     it('rejects an empty or spaced key without echoing it, and engines without key support', () => {
       const t = setupAccounts()
-      expect(() => addKey(t, 'Billing', '   ')).toThrow(/Paste/)
+      expect(() => addKey(t, '   ')).toThrow(/Paste/)
       let error = ''
       try {
-        addKey(t, 'Billing', 'sk-ant one')
+        addKey(t, 'sk-ant one')
       } catch (e) {
         error = String(e)
       }
       expect(error).toMatch(/space/)
       expect(error).not.toContain('sk-ant')
-      expect(() => addKey(t, ' ')).toThrow(/name/)
       expect(accountsOf(t.core).accounts.map((a) => a.id)).toEqual(['default'])
-      expect(existsSync(join(t.garage, 'accounts', 'fake', 'billing'))).toBe(false)
+      expect(existsSync(join(t.garage, 'accounts', 'fake', 'api-key'))).toBe(false)
 
       const fake = createFakeAdapter(textScript, 0)
       const noKeys: Adapter = { ...fake, id: 'nokeys', accounts: { ...fake.accounts!, apiKeys: false } }
       const plain = open(tempDir(), [noKeys], 'nokeys')
       expect(plain.core.accounts()[0]?.apiKeys).toBe(false)
-      const message = { type: 'account.addApiKey', engine: 'nokeys', name: 'Billing', key } as const
+      const message = { type: 'account.addApiKey', engine: 'nokeys', key } as const
       expect(() => plain.handle(message)).toThrow(/API keys/)
     })
 
@@ -3765,9 +3795,9 @@ describe('accounts', () => {
       const keysOnly: Adapter = { ...fake, id: 'keysonly', accounts: { ...rest, apiKeys: true } }
       const t = open(tempDir(), [keysOnly], 'keysonly')
       expect(t.core.accounts()[0]).toMatchObject({ apiKeys: true, keysOnly: true })
-      expect(() => t.handle({ type: 'account.login', engine: 'keysonly', name: 'Work' })).toThrow(/add an API key/)
+      expect(() => t.handle({ type: 'account.login', engine: 'keysonly' })).toThrow(/add an API key/)
       expect(t.core.accounts()[0]?.accounts.map((a) => a.id)).toEqual(['default'])
-      t.handle({ type: 'account.addApiKey', engine: 'keysonly', name: 'Work', key: 'AIza-key-1234' })
+      t.handle({ type: 'account.addApiKey', engine: 'keysonly', key: 'AIza-key-1234' })
       expect(t.core.accounts()[0]?.accounts.at(-1)).toMatchObject({ kind: 'apiKey', label: 'API key ••••1234' })
       // A plain engine with a sign-in isn't keys-only.
       expect(open(tempDir(), [fake], 'fake').core.accounts()[0]?.keysOnly).toBeUndefined()
@@ -3826,29 +3856,29 @@ describe('accounts', () => {
       await t.core.refreshAccounts()
       expect(accountsOf(t.core).providers?.map((p) => p.id)).toEqual(['acme', 'globex'])
       const add = (provider?: string, method?: string) =>
-        t.handle({ type: 'account.addApiKey', engine: 'fake', name: 'Work', key: 'sk-1', provider, method })
+        t.handle({ type: 'account.addApiKey', engine: 'fake', key: 'sk-1', provider, method })
       expect(() => add()).toThrow(/provider/)
       expect(() => add('initech')).toThrow(/provider/)
       expect(() => add('globex', 'browser')).toThrow(/how/)
-      expect(() => t.handle({ type: 'account.login', engine: 'fake', name: 'Work', provider: 'acme' })).toThrow(/how/)
+      expect(() => t.handle({ type: 'account.login', engine: 'fake', provider: 'acme' })).toThrow(/how/)
       expect(t.keys).toEqual([])
     })
 
     it('has the engine save a key in the account folder, and starts sessions with the folder only', async () => {
       const t = setupProviders()
       await t.core.refreshAccounts()
-      t.handle({ type: 'account.addApiKey', engine: 'fake', name: 'Work', key: ' sk-acme-1 ', provider: 'acme' })
-      expect(accountsOf(t.core).login).toEqual({ name: 'Work', adding: true })
+      t.handle({ type: 'account.addApiKey', engine: 'fake', key: ' sk-acme-1 ', provider: 'acme' })
+      expect(accountsOf(t.core).login).toEqual({ adding: true })
       await until(() => !accountsOf(t.core).login)
-      const dir = accountDir(t.garage, 'work')
+      const dir = accountDir(t.garage, 'api-key')
       expect(t.keys).toEqual([{ dir, key: 'sk-acme-1', choice: { provider: 'acme', method: 'api' } }])
       expect(existsSync(join(dir, 'api-key'))).toBe(false)
-      const work = { id: 'work', name: 'Work', kind: 'apiKey', label: 'acme API key', signedIn: true, provider: 'acme' }
+      const work = { id: 'api-key', kind: 'apiKey', label: 'acme API key', signedIn: true, provider: 'acme' }
       expect(accountsOf(t.core).accounts.at(-1)).toEqual(work)
       expect(readFileSync(join(t.garage, 'accounts', 'fake.json'), 'utf8')).not.toContain('sk-acme-1')
 
       const chat = folderChat(t)
-      t.handle({ type: 'account.use', engine: 'fake', accountId: 'work' })
+      t.handle({ type: 'account.use', engine: 'fake', accountId: 'api-key' })
       t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
       expect(t.calls[0]?.options.accountDir).toBe(dir)
       expect(t.calls[0]?.options.apiKey).toBeUndefined()
@@ -3865,11 +3895,11 @@ describe('accounts', () => {
     it('shows why a key was refused and leaves no folder behind', async () => {
       const t = setupProviders()
       await t.core.refreshAccounts()
-      const message = { type: 'account.addApiKey', engine: 'fake', name: 'Work', key: 'sk-refused' } as const
+      const message = { type: 'account.addApiKey', engine: 'fake', key: 'sk-refused' } as const
       t.handle({ ...message, provider: 'globex', method: 'key' })
       await until(() => accountsOf(t.core).login?.error !== undefined)
       expect(accountsOf(t.core).login?.error).toMatch(/Unknown provider/)
-      expect(existsSync(accountDir(t.garage, 'work'))).toBe(false)
+      expect(existsSync(accountDir(t.garage, 'api-key'))).toBe(false)
       expect(JSON.stringify(t.messages)).not.toContain('sk-refused')
       t.handle({ type: 'account.cancelLogin', engine: 'fake' })
       expect(accountsOf(t.core).login).toBeUndefined()
@@ -3878,16 +3908,16 @@ describe('accounts', () => {
     it('signs in with the chosen way, showing the code to enter, and removes the account with its folder', async () => {
       const t = setupProviders()
       await t.core.refreshAccounts()
-      t.handle({ type: 'account.login', engine: 'fake', name: 'Plus', provider: 'globex', method: 'browser' })
+      t.handle({ type: 'account.login', engine: 'fake', provider: 'globex', method: 'browser' })
       await until(() => accountsOf(t.core).login?.url !== undefined)
       expect(accountsOf(t.core).login).toMatchObject({ url: 'https://example.com/device', instructions: 'Enter code: AB-12' })
       expect(t.logins[0]?.choice).toEqual({ provider: 'globex', method: 'browser' })
       t.handle({ type: 'account.code', engine: 'fake', code: 'ok' })
       await until(() => !accountsOf(t.core).login)
-      expect(accountsOf(t.core).accounts.at(-1)).toMatchObject({ id: 'plus', provider: 'globex', label: 'globex sign-in' })
-      t.handle({ type: 'account.remove', engine: 'fake', accountId: 'plus' })
+      expect(accountsOf(t.core).accounts.at(-1)).toMatchObject({ id: 'account', provider: 'globex', label: 'globex sign-in' })
+      t.handle({ type: 'account.remove', engine: 'fake', accountId: 'account' })
       await until(() => accountsOf(t.core).accounts.length === 1)
-      expect(existsSync(accountDir(t.garage, 'plus'))).toBe(false)
+      expect(existsSync(accountDir(t.garage, 'account'))).toBe(false)
     })
   })
 })
@@ -4831,12 +4861,12 @@ describe('usage limits', () => {
   ]
   type Seen = { limit: LimitReached; status?: string; host: ExtensionHost }
 
-  // Chats whose work folder is listed wait on a permission; the rest run out of usage on every account but `spare`.
+  // Chats whose work folder is listed wait on a permission; the rest run out of usage on every account but the API key added (api-key).
   const asking = new Set<string>()
   const byAccount = (options: SessionOptions) =>
     asking.has(basename(options.cwd))
       ? permissionScript
-      : basename(options.accountDir ?? '') === 'spare'
+      : basename(options.accountDir ?? '') === 'api-key'
         ? textScript
         : limitedScript
 
@@ -4907,7 +4937,7 @@ describe('usage limits', () => {
       host.note(limit.chat.id, `Switched to ${next.name}`)
       host.retry(limit.chat.id)
     })
-    t.handle({ type: 'account.addApiKey', engine: 'fake', name: 'Spare', key: 'sk-spare' })
+    t.handle({ type: 'account.addApiKey', engine: 'fake', key: 'sk-spare' })
     const busy = createChat(t, { name: 'Busy' })
     const chat = createChat(t)
     asking.add(busy.id)
@@ -4921,10 +4951,10 @@ describe('usage limits', () => {
 
     expect(t.seen[0]!.host.accounts('fake')).toEqual({
       engine: 'fake',
-      active: 'spare',
+      active: 'api-key',
       accounts: [
-        { id: 'default', name: 'Default', signedIn: true },
-        { id: 'spare', name: 'Spare', signedIn: true },
+        { id: 'default', name: 'default@fake.test', signedIn: true },
+        { id: 'api-key', name: 'API key ending pare', signedIn: true },
       ],
     })
     expect(t.seen[0]!.host.accounts('nope')).toBeUndefined()
@@ -4934,12 +4964,12 @@ describe('usage limits', () => {
     )
     expect(shown).toEqual([
       'user.message: Go',
-      'extension.note: Switched to Spare',
+      'extension.note: Switched to API key ending pare',
       'user.message: Go',
       'user.message: And then this',
     ])
     expect(entries.at(-1)).toEqual({ at: expect.any(String), type: 'turn.completed' })
-    expect(basename(t.calls.at(-1)!.options.accountDir!)).toBe('spare')
+    expect(basename(t.calls.at(-1)!.options.accountDir!)).toBe('api-key')
     expect(statusOf(t.core, busy.id)).toBe('waiting')
     expect(t.calls[0]!.options.accountDir).toBeUndefined()
   })
@@ -4976,12 +5006,12 @@ describe('usage limits', () => {
   it('lets an extension continue a stopped turn as a turn of its own, ahead of queued messages', async () => {
     let continued = false
     const t = setupLimits(({ limit, host }) => {
-      host.useAccount('fake', 'spare')
+      host.useAccount('fake', 'api-key')
       expect(() => host.continue(limit.chat.id, ' ')).toThrow('A continuation needs a prompt')
       continued = true
       host.continue(limit.chat.id, 'Carry on')
     })
-    t.handle({ type: 'account.addApiKey', engine: 'fake', name: 'Spare', key: 'sk-spare' })
+    t.handle({ type: 'account.addApiKey', engine: 'fake', key: 'sk-spare' })
     t.handle({ type: 'account.use', engine: 'fake', accountId: 'default' })
     const chat = createChat(t)
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })

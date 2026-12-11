@@ -22,7 +22,7 @@ import {
   type Item,
   type State,
 } from './state.ts'
-import { accountLabel, listedAccounts } from './accounts.ts'
+import { accountDetail, accountName, listedAccounts } from './accounts.ts'
 import { formatBytes } from './format.ts'
 import { COLUMN_PX, columnSlider, dockedPanels, MIN_WINDOW_PX, PANEL_PX, storedColumn } from './layout.ts'
 
@@ -344,10 +344,10 @@ describe('reduce', () => {
   })
 
   it('loads accounts from the snapshot and replaces one engine on update', () => {
-    const accounts: Account[] = [{ id: 'default', name: 'Default', kind: 'login' }]
+    const accounts: Account[] = [{ id: 'default', kind: 'login' }]
     const fake: EngineAccounts = { engine: 'fake', active: 'default', apiKeys: true, accounts }
     const other: EngineAccounts = { ...fake, engine: 'other' }
-    const work: Account = { id: 'work', name: 'Work', kind: 'login', label: 'me@work.test', signedIn: true }
+    const work: Account = { id: 'work', kind: 'login', label: 'me@work.test', signedIn: true }
     const state = run(
       { ...(snapshot([]) as Extract<Action, { type: 'snapshot' }>), accounts: [fake, other] },
       { type: 'accounts.updated', accounts: { ...fake, active: 'work', accounts: [...fake.accounts, work] } },
@@ -360,26 +360,29 @@ describe('reduce', () => {
     ])
   })
 
-  it('labels an account with its email or key ending and sign-in state', () => {
-    const work: Account = { id: 'work', name: 'Work', kind: 'login', label: 'me@work.test', signedIn: true }
-    expect(accountLabel(work)).toBe('Work (me@work.test)')
-    expect(accountLabel({ id: 'default', name: 'Default', kind: 'login', label: 'me@home.test', signedIn: true })).toBe(
-      'me@home.test',
-    )
-    expect(accountLabel({ id: 'default', name: 'Default', kind: 'login' })).toBe('Not signed in')
-    expect(accountLabel({ id: 'default', name: 'Default', kind: 'login', label: 'me@home.test', signedIn: false })).toBe(
-      'Not signed in',
-    )
-    expect(accountLabel({ ...work, id: 'old', name: 'Old', signedIn: false })).toBe('Old (signed out)')
-    const billing: Account = { id: 'billing', name: 'Billing', kind: 'apiKey', label: 'API key ••••abcd', signedIn: true }
-    expect(accountLabel(billing)).toBe('Billing (API key ••••abcd)')
-    expect(accountLabel({ ...billing, signedIn: false })).toBe('Billing (key file missing)')
+  it('names an account by its email or key ending, with what it is on the line under it', () => {
+    const work: Account = { id: 'work', kind: 'login', label: 'me@work.test', plan: 'Claude Max', signedIn: true }
+    expect(accountName(work)).toBe('me@work.test')
+    expect(accountDetail(work)).toBe('Claude Max · added in Kothar')
+    const own: Account = { id: 'default', kind: 'login', label: 'me@home.test', signedIn: true }
+    expect(accountName(own)).toBe('me@home.test')
+    expect(accountDetail(own)).toBe('Your terminal login')
+    expect(accountDetail({ ...own, plan: 'Claude Pro' })).toBe('Claude Pro · your terminal login')
+    expect(accountName({ id: 'default', kind: 'login' })).toBe('Not signed in')
+    expect(accountDetail({ ...work, id: 'old', signedIn: false })).toBe('Signed out')
+    expect(accountDetail({ ...work, expired: true, signedIn: false })).toBe('Sign-in expired')
+    expect(accountName({ id: 'old', kind: 'login', signedIn: false })).toBe('Signed-out account')
+    const billing: Account = { id: 'billing', kind: 'apiKey', label: 'API key ••••abcd', signedIn: true }
+    expect(accountName(billing)).toBe('API key ending abcd')
+    expect(accountDetail(billing)).toBe('Added in Kothar')
+    expect(accountDetail({ ...billing, signedIn: false })).toBe('Key file missing')
+    expect(accountDetail({ ...billing, label: 'acme API key', provider: 'acme' }, 'Acme')).toBe('Acme · added in Kothar')
   })
 
   it("lists the engine's own login once when a saved account is the same login", () => {
-    const own: Account = { id: 'default', name: 'Default', kind: 'login', label: 'me@work.test', signedIn: true }
-    const work: Account = { id: 'work', name: 'Work', kind: 'login', label: 'me@work.test', signedIn: true }
-    const home: Account = { id: 'home', name: 'Home', kind: 'login', label: 'me@home.test', signedIn: true }
+    const own: Account = { id: 'default', kind: 'login', label: 'me@work.test', signedIn: true }
+    const work: Account = { id: 'work', kind: 'login', label: 'me@work.test', signedIn: true }
+    const home: Account = { id: 'home', kind: 'login', label: 'me@home.test', signedIn: true }
     const engine = (active: string, accounts: Account[]): EngineAccounts => ({ engine: 'fake', active, apiKeys: false, accounts })
 
     expect(listedAccounts(engine('default', [own, work, home]))).toEqual({ active: 'work', accounts: [work, home] })
@@ -387,13 +390,13 @@ describe('reduce', () => {
     expect(listedAccounts(engine('default', [own, home]))).toEqual({ active: 'default', accounts: [own, home] })
     const signedOut = { ...work, signedIn: false }
     expect(listedAccounts(engine('default', [own, signedOut])).accounts).toEqual([own, signedOut])
-    const key: Account = { id: 'key', name: 'Key', kind: 'apiKey', label: 'me@work.test', signedIn: true }
+    const key: Account = { id: 'key', kind: 'apiKey', label: 'me@work.test', signedIn: true }
     expect(listedAccounts(engine('default', [own, key])).accounts).toEqual([own, key])
-    const ownSignedOut: Account = { id: 'default', name: 'Default', kind: 'login' }
+    const ownSignedOut: Account = { id: 'default', kind: 'login' }
     expect(listedAccounts(engine('default', [ownSignedOut, work])).accounts).toEqual([ownSignedOut, work])
     // On engines with providers a label names the provider, so two ChatGPT sign-ins aren't the same person.
-    const ownPlus: Account = { id: 'default', name: 'Default', kind: 'login', label: 'OpenAI sign-in', signedIn: true }
-    const plus: Account = { ...ownPlus, id: 'plus', name: 'Plus', provider: 'openai' }
+    const ownPlus: Account = { id: 'default', kind: 'login', label: 'OpenAI sign-in', signedIn: true }
+    const plus: Account = { ...ownPlus, id: 'plus', provider: 'openai' }
     expect(listedAccounts(engine('default', [ownPlus, plus])).accounts).toEqual([ownPlus, plus])
   })
 

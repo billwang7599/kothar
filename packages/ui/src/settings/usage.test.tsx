@@ -47,12 +47,12 @@ const ACCOUNTS: EngineAccounts[] = [
     active: 'default',
     apiKeys: true,
     accounts: [
-      { id: 'default', name: 'Default', kind: 'login', label: 'me@work.test', signedIn: true, limits: claude },
-      { id: 'home', name: 'Home', kind: 'login', label: 'me@home.test', signedIn: true },
+      { id: 'default', kind: 'login', label: 'me@work.test', signedIn: true, limits: claude },
+      { id: 'home', kind: 'login', label: 'me@home.test', signedIn: true },
     ],
   },
-  { engine: 'codex', active: 'default', apiKeys: true, accounts: [{ id: 'default', name: 'Default', kind: 'login', label: 'me@codex.test', signedIn: true, limits: codex }] },
-  { engine: 'pi', active: 'default', apiKeys: true, accounts: [{ id: 'default', name: 'Default', kind: 'login', signedIn: true }] },
+  { engine: 'codex', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', label: 'me@codex.test', signedIn: true, limits: codex }] },
+  { engine: 'pi', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', signedIn: true }] },
 ]
 
 function render(engines = ENGINES, accounts = ACCOUNTS) {

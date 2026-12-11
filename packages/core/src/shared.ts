@@ -320,8 +320,10 @@ export interface Session {
   close(): void
 }
 
-// note: why a login the engine has can't be used by Kothar's sessions, shown on its account row.
-export type AccountStatus = { signedIn: boolean; label?: string; note?: string }
+// label: who it's signed in as (an email), or on engines with providers, the provider. plan: the subscription it's on,
+// in the maker's words ("Claude Max"). note: why a login the engine has can't be used by Kothar's sessions, shown on its
+// account row.
+export type AccountStatus = { signedIn: boolean; label?: string; plan?: string; note?: string }
 
 // noCode: the sign-in finishes on its own once the browser redirects back, with no code for the user to paste.
 // instructions: what the sign-in page will ask for, such as a device code to type in.
@@ -383,11 +385,14 @@ export interface Adapter {
   }
 }
 
+// Accounts have no names of their own: each is called by who it's signed in as, or the end of its key (accountName).
 export type Account = {
   id: string
-  name: string
   kind: 'login' | 'apiKey'
+  // The email it's signed in as, the provider on engines with providers, or "API key ••••1234".
   label?: string
+  // The subscription it's on ("Claude Max"), when the engine says.
+  plan?: string
   signedIn?: boolean
   note?: string
   // The provider it's for, on engines that offer providers.
@@ -402,6 +407,15 @@ export type Account = {
 // An account's usage-limit windows, one per kind, and when the engine last reported on any of them (ISO).
 export type AccountLimits = { windows: UsageWindow[]; at: string }
 
+/** What an account is called everywhere: the email it's signed in as, or "API key ending 1234". */
+export function accountName(account: Account): string {
+  const keyEnd = account.kind === 'apiKey' && account.label?.match(/••••(\S+)$/)?.[1]
+  if (keyEnd) return `API key ending ${keyEnd}`
+  if (account.label) return account.label
+  if (account.kind === 'apiKey') return 'API key'
+  return account.id === 'default' ? 'Not signed in' : 'Signed-out account'
+}
+
 export type EngineAccounts = {
   engine: string
   active: string
@@ -411,7 +425,7 @@ export type EngineAccounts = {
   accounts: Account[]
   // instructions: what the sign-in page asks for, such as a device code. adding: a key being saved, with no link.
   // accountId: an account already saved being signed in again, rather than a new one.
-  login?: { name: string; accountId?: string; url?: string; noCode?: boolean; instructions?: string; error?: string; adding?: boolean }
+  login?: { accountId?: string; url?: string; noCode?: boolean; instructions?: string; error?: string; adding?: boolean }
   providers?: AccountProvider[]
 }
 
@@ -1392,11 +1406,11 @@ export type ClientMessage =
   | { type: 'app.restart' }
   | { type: 'models.setList'; role: ModelRole; models: ModelRow[] }
   | { type: 'memory.set'; engine?: string; model?: string }
-  | { type: 'account.login'; engine: string; name: string; provider?: string; method?: string }
+  | { type: 'account.login'; engine: string; provider?: string; method?: string }
   | { type: 'account.code'; engine: string; code: string }
-  | { type: 'account.addApiKey'; engine: string; name: string; key: string; provider?: string; method?: string }
+  | { type: 'account.addApiKey'; engine: string; key: string; provider?: string; method?: string }
   | { type: 'account.cancelLogin'; engine: string }
-  // Reruns the engine's sign-in into the same account's folder: same id, name and usage history.
+  // Reruns the engine's sign-in into the same account's folder: same id and usage history.
   | { type: 'account.signInAgain'; engine: string; accountId: string }
   | { type: 'account.use'; engine: string; accountId: string }
   | { type: 'account.remove'; engine: string; accountId: string }
