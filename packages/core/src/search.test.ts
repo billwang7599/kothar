@@ -44,6 +44,39 @@ describe('searchChats', () => {
     expect(hit!.snippet.slice(hit!.match.start, hit!.match.start + 6)).toBe('needle')
   })
 
+  it('previews Markdown as plain text, keeping the match highlighted in place', () => {
+    const one = (text: string, query: string) => {
+      const [hit] = searchChats([{ id: 'm', name: 'M', entries: [reply('2026-01-04T00:00:00Z', text)] }], query)
+      return { snippet: hit!.snippet, match: hit!.snippet.slice(hit!.match.start, hit!.match.start + hit!.match.length) }
+    }
+    expect(one('**Changed:** the `login` form, see [the docs](https://x.dev/a "Docs")', 'login')).toEqual({
+      snippet: 'Changed: the login form, see the docs',
+      match: 'login',
+    })
+    expect(one('## Summary\n\n- [x] fixed *the* bug\n> quoted ~~old~~ note\n1. step one', 'bug')).toEqual({
+      snippet: 'Summary fixed the bug quoted old note step one',
+      match: 'bug',
+    })
+    expect(one('| File | Change |\n|---|:---:|\n| a.ts | adds **login** |\n\n```ts\nconst x = 1\n```\n---\nend', 'login')).toEqual({
+      snippet: 'File Change a.ts adds login const x = 1 end',
+      match: 'login',
+    })
+    // A match across marks keeps only its words; snake_case, 2 * 3 and a query of marks alone stay as they are.
+    expect(one('**Changed:** it', 'Changed:**')).toEqual({ snippet: 'Changed: it', match: 'Changed:' })
+    expect(one('run read_file_now with 2 * 3', 'file')).toEqual({ snippet: 'run read_file_now with 2 * 3', match: 'file' })
+    expect(one('**bold** text', '**')).toEqual({ snippet: '**bold** text', match: '**' })
+  })
+
+  it('reads only the lines around a match in a very long message, marking the cuts', () => {
+    const long = `${'# head\n'.repeat(200)}**needle** here\n${'tail line\n'.repeat(200)}`
+    const [hit] = searchChats([{ id: 'l', name: 'L', entries: [user('2026-01-05T00:00:00Z', long)] }], 'needle')
+    expect(hit!.snippet.startsWith('…')).toBe(true)
+    expect(hit!.snippet.endsWith('…')).toBe(true)
+    expect(hit!.snippet).not.toContain('*')
+    expect(hit!.snippet).not.toContain('#')
+    expect(hit!.snippet.slice(hit!.match.start, hit!.match.start + hit!.match.length)).toBe('needle')
+  })
+
   it('takes the query literally, ignores a blank one and caps the results', () => {
     expect(searchChats(chats, 'log.in')).toEqual([])
     expect(searchChats(chats, '   ')).toEqual([])
