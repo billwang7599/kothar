@@ -36,7 +36,8 @@ async function setup(options: { origin?: string } = {}) {
 async function paired(options: { origin?: string } = {}) {
   const s = await setup(options)
   await s.agent.pair(s.relay.code)
-  await until(() => s.relay.connected)
+  // The relay takes the connection before its answer reaches the extension, so wait for both ends.
+  await until(() => s.relay.connected && s.agent.status === 'connected')
   return s
 }
 

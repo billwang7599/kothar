@@ -22,7 +22,9 @@ import { until } from './test-wait.ts'
 const cwd = process.cwd()
 const node = process.execPath
 const TEST_KILL_GRACE_MS = 100
-const fast = createLocalMachine({ killGraceMs: TEST_KILL_GRACE_MS, runTimeoutMs: 300 })
+// A run's timer starts at spawn, and under load node can take longer than a short timeout just to start, so runs that
+// aren't about timing out get plenty of time; tests of the timeout pass a short one.
+const fast = createLocalMachine({ killGraceMs: TEST_KILL_GRACE_MS, runTimeoutMs: 10_000 })
 
 // kill(pid, 0) still succeeds on a process that has exited (Z) or is exiting (E) until its new parent reaps it.
 const alive = (pid: number) => {
@@ -123,31 +125,36 @@ describe('localMachine', () => {
 
   it('force-kills a started process that ignores SIGTERM after the engine has exited', async (context) => {
     needs(context, cantPs)
-    const stubborn = `process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)`
-    const grandchild = spawnGrandchild(stubborn, `{ stdio: 'ignore' }`)
-    const parent = `const c = ${grandchild}; setTimeout(() => console.log(c.pid), 200); setInterval(() => {}, 1000)`
-    const proc = fast.spawn(node, ['-e', parent], { cwd })
+    // A grace long enough that the engine's exit is seen before the SIGKILL lands, however slow the machine is.
+    const machine = createLocalMachine({ killGraceMs: 1000 })
+    // The grandchild says when its SIGTERM handler is set; killed before then, it would die of the SIGTERM.
+    const stubborn = `process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)`
+    const grandchild = spawnGrandchild(stubborn, `{ stdio: ['ignore', 'pipe', 'ignore'] }`)
+    const parent = `const c = ${grandchild}; c.stdout.once('data', () => console.log(c.pid)); setInterval(() => {}, 1000)`
+    const proc = machine.spawn(node, ['-e', parent], { cwd })
     const pid = await new Promise<number>((resolve) => proc.onStdout((chunk) => resolve(Number(chunk.trim()))))
     leftovers.push(pid)
     const exited = new Promise<number | null>((resolve) => proc.onExit(resolve))
     proc.kill()
     await exited
     expect(alive(pid)).toBe(true)
-    await waitFor(() => !alive(pid))
+    await waitFor(() => !alive(pid), 5000)
   })
 
   it('sends SIGTERM to a run that times out and SIGKILL only after the kill grace', async () => {
-    const machine = createLocalMachine({ killGraceMs: 200, runTimeoutMs: 100 })
+    // The timeout must outlast node's start under load: a SIGTERM before the handler is set kills it outright.
+    const machine = createLocalMachine({ killGraceMs: 200, runTimeoutMs: 1000 })
     const hang = `process.on('SIGTERM', () => console.log('term')); setInterval(() => {}, 1000)`
     const start = performance.now()
     const result = await machine.run(node, ['-e', hang], { cwd })
     expect(result.code).toBeNull()
     expect(result.stdout.trim()).toBe('term')
-    expect(performance.now() - start).toBeGreaterThanOrEqual(290)
+    expect(performance.now() - start).toBeGreaterThanOrEqual(1190)
   })
 
   it('lets one run take longer than the default timeout', async () => {
-    const result = await fast.run(node, ['-e', 'setTimeout(() => console.log("done"), 500)'], { cwd, timeoutMs: 2000 })
+    const short = createLocalMachine({ runTimeoutMs: 300 })
+    const result = await short.run(node, ['-e', 'setTimeout(() => console.log("done"), 500)'], { cwd, timeoutMs: 2000 })
     expect(result).toMatchObject({ code: 0, stdout: 'done\n' })
   })
 
@@ -155,7 +162,7 @@ describe('localMachine', () => {
     needs(context, cantPs)
     const start = performance.now()
     const hang = `process.on('SIGTERM', () => {}); console.log(process.pid); setInterval(() => {}, 1000)`
-    const result = await fast.run(node, ['-e', hang], { cwd })
+    const result = await fast.run(node, ['-e', hang], { cwd, timeoutMs: 300 })
     expect(result.code).toBeNull()
     expect(result.stderr).toMatch(/timed out after 300ms/)
     expect(performance.now() - start).toBeLessThan(RUN_TIMEOUT_MS)
