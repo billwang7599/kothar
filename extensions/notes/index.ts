@@ -629,6 +629,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         {
           type: 'list',
           label: 'Shared with',
+          grouped: true,
           items: [
             {
               key: 'all',

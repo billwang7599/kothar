@@ -1234,7 +1234,10 @@ export type ExtensionView =
   // with value the rows' keys in their new order, top first; save it and draw the list in that order.
   // rename: rows with rename can be renamed in place (ExtensionListItem.rename); Enter sends this action with value
   // { key, text }, text as typed, trimmed ('' when the user cleared it: go back to the row's own label).
-  | { type: 'list'; items: ExtensionListItem[]; empty?: string; label?: string; reorder?: string; rename?: string }
+  // grouped: drawn as a Settings group, for a list of named switches: thin lines between the rows (inset to the text),
+  // one hover wash that spans each whole row, name to switch, and glides between rows, and at most 480 px wide, so a
+  // switch never sits far from its name on a wide panel.
+  | { type: 'list'; items: ExtensionListItem[]; empty?: string; label?: string; reorder?: string; rename?: string; grouped?: boolean }
   // language 'diff' colours added and removed lines; javascript (js, mjs, cjs), jsx, typescript (ts, mts, cts), tsx,
   // html (htm, svg, xml), css, scss, sass, json, python (py, pyi), go and yaml (yml) get syntax colours in the theme's;
   // others are shown plain. follow: for output that
