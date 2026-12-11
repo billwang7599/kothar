@@ -11,7 +11,6 @@ memory summaries.
 | Engine | Tokens | Cost |
 |---|---|---|
 | Claude Code | Yes, per model | Yes |
-| pi | Yes | Yes |
 | OpenCode | Yes | Yes |
 | Codex | Yes | No |
 | Antigravity CLI | Yes | No |

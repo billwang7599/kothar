@@ -139,7 +139,7 @@ describe('the permission chip', () => {
     const hint = chipHint('read-only')
     expect(hint).toContain('Permissions in this chat: Read only.')
     expect(hint).toContain('Shift+Tab in the message box switches between Always ask and Read only')
-    expect(hint).toContain('such as pi, never ask')
+    expect(hint).toContain('Some engines never ask')
     expect(chipHint('careful', [careful])).toContain('Careful. Without asking: commands. Sandboxed.')
   })
 

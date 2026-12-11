@@ -51,7 +51,7 @@ export const BASE_SETTINGS: ExtensionSetting[] = [
     key: 'askEachAction',
     label: 'Ask before each browser action',
     description:
-      'Each browser tool call waits for your approval. Off, the agent browses without asking. pi never asks.',
+      'Each browser tool call waits for your approval. Off, the agent browses without asking.',
     type: 'boolean',
     default: false,
   },

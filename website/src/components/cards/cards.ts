@@ -6,8 +6,6 @@ import cxClip from '../../assets/cards/cx.mp4?url'
 import cxPoster from '../../assets/cards/cx.webp?url'
 import ocClip from '../../assets/cards/oc.mp4?url'
 import ocPoster from '../../assets/cards/oc.webp?url'
-import piClip from '../../assets/cards/pi.mp4?url'
-import piPoster from '../../assets/cards/pi.webp?url'
 import acpClip from '../../assets/cards/acp.mp4?url'
 import acpPoster from '../../assets/cards/acp.webp?url'
 
@@ -44,13 +42,6 @@ export const cards: Card[] = [
     clip: ocClip,
     poster: ocPoster,
     label: 'OpenCode is asked to document the new idempotency key, reads the checkout code, edits docs/checkout.md, and replies with the three points the new Idempotency section makes.',
-  },
-  {
-    tag: 'PI',
-    engine: 'pi',
-    clip: piClip,
-    poster: piPoster,
-    label: 'pi is asked to add a test for the double charge. While it works, the user queues “Then add it to the changelog.”, which waits above the message box until the turn ends; pi replies that the test passes, then the queued message is sent and pi adds the line to CHANGELOG.md.',
   },
   {
     tag: 'ACP',

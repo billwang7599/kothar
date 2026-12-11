@@ -79,7 +79,7 @@ folders.
   discarding a subagent's changes.
 - **Refused:** edits outside the space, since the sandbox would fail them anyway, and edits in a Read only folder.
 - The sandbox limits where commands write, not what they read, so a command can still read a file outside the space.
-  On engines that never ask, such as pi, only the sandbox applies.
+  On engines that never ask, only the sandbox applies.
 
 Your own profiles from **Settings → Permissions** follow, under **Your profiles**, and **Manage profiles…** opens that
 page with the chat's profile picked. A profile is only a set of the switches below: picking one writes its values onto the chat, and
@@ -87,7 +87,7 @@ never changes Settings. Changing one of the chat's switches by hand takes it off
 match no profile, as an older chat's do, the chip says **Custom**, and nothing about the chat changes until you pick one.
 
 **Shift+Tab** in the message box switches between Always ask and Read only, never into Allow all. On a list line it
-still outdents the line, and while a card waits for your answer it still leaves the box to reach the card. Some engines, such as pi, never ask before running a tool; for them only the
+still outdents the line, and while a card waits for your answer it still leaves the box to reach the card. Some engines never ask before running a tool; for them only the
 sandbox and Allow all make a difference.
 
 ### Profiles in Settings
@@ -153,7 +153,3 @@ every engine, by the sandbox and by Kothar's answers, until you approve the plan
   all spaces. A space trusts both lists together.
 - A card for a command that reaches an SSH server offers **Always allow &lt;host&gt;**, for this space or for all
   spaces. It approves the command and adds the server to that list.
-
-## Engines that never ask
-
-pi never asks before running a tool, so pi sessions get no permission cards. Only the sandbox limits them.

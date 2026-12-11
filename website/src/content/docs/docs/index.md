@@ -4,7 +4,7 @@ description: What Kothar is and where to start.
 ---
 
 Kothar is a desktop app for running coding agents. You bring the engines: coding-agent CLIs like Claude Code, Codex,
-OpenCode and pi, or any agent that speaks the Agent Client Protocol (ACP). Kothar gives you one place to drive them all.
+OpenCode and Antigravity, or any agent that speaks the Agent Client Protocol (ACP). Kothar gives you one place to drive them all.
 
 Kothar keeps a small core and does the rest with **extensions**. An extension is written once and works with every
 engine.
@@ -16,7 +16,7 @@ steps, each with a screenshot of what you'll see.
 
 | Word | Meaning |
 |---|---|
-| **Engine** | A coding agent Kothar drives: Claude Code, Codex, OpenCode, pi or an ACP agent. |
+| **Engine** | A coding agent Kothar drives: Claude Code, Codex, OpenCode, Antigravity or an ACP agent. |
 | **Space** | A named chat with its own folders, files and `AGENTS.md`. Most work happens in a space. |
 | **Chat** | A conversation. Each space is a chat, and so are Home and subagents. Chats never run out and survive restarts. |
 | **Home** | Your personal assistant: one chat that sees every space and can make new ones. |

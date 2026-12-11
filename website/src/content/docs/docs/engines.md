@@ -1,6 +1,6 @@
 ---
 title: Engines
-description: Turn on Claude Code, Codex, OpenCode, pi, Antigravity CLI or any ACP agent, sign in, and manage accounts.
+description: Turn on Claude Code, Codex, OpenCode, Antigravity CLI or any ACP agent, sign in, and manage accounts.
 ---
 
 An **engine** is a coding-agent CLI that Kothar drives in the background. Kothar never opens an engine's own terminal
@@ -11,7 +11,6 @@ UI. You do everything in Kothar.
 | **Claude Code** | Asks before tools run, so permission cards work fully. Reports tokens and cost. |
 | **Codex** | Reports tokens, not cost. |
 | **OpenCode** | Runs with providers and API keys you add in Kothar. Reports tokens and cost. |
-| **pi** | Never asks before running a tool, so only the sandbox limits it. Reports tokens and cost. |
 | **Antigravity CLI** | Google's agent that replaces Gemini CLI for personal accounts. Asks before edits, commands and extension tools. Runs with the Google sign-in you made with `agy` in a terminal, or a Gemini API key you add in Kothar. Reports tokens, not cost. |
 | **Any ACP agent** | Any agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), added by you. |
 

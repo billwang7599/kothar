@@ -25,7 +25,7 @@ import type { ChatView } from '../state.ts'
 export const CUSTOM = { name: 'Custom', about: 'This chat’s switches match no profile. Pick one to use it; until then nothing changes.' }
 
 export const NEVER_ASKS =
-  'Some engines, such as pi, never ask before running a tool: there, only the sandbox and Allow all make a difference.'
+  'Some engines never ask before running a tool: there, only the sandbox and Allow all make a difference.'
 
 type View = { chat: ChatView; above: ChatView[]; workFolder: WorkFolder }
 
