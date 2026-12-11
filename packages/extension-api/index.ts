@@ -356,7 +356,7 @@ export type ExtensionProcess = {
 export type ExtensionSpawnOptions = { cwd?: string; env?: Record<string, string>; chat?: string }
 
 // Plain files of the extension's own, in <garage>/extensions/<id>/. Names are relative to that folder and can't leave
-// it.
+// it. Only for what's shared across spaces: what belongs to one space goes in its folder (ExtensionHost.chatStorage).
 export type ExtensionStorage = {
   dir: string
   read(name: string): string | undefined
@@ -531,7 +531,8 @@ export type ExtensionHost = {
   // chatId is no longer used: a space keeps no instructions of its own (its memory keeps what the user said there), so
   // the line always goes to the global ones.
   addInstruction(text: string, chatId?: string): void
-  // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. The
+  // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. For a
+  // space's data, chatStorage(spaceId), under a subfolder named for the extension (artifacts/, processes/). The
   // core's own files there (chat.json, log.jsonl, parent-view.md, attachments/) are out of reach. Once the
   // chat is gone, writes and appends are dropped.
   chatStorage(chatId: string): ExtensionStorage

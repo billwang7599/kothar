@@ -3,13 +3,14 @@
 // work folder and files, and its folder in the garage (attachments). Anything else is refused, checked through
 // symlinks, so a link can't point the user's apps anywhere else.
 import { existsSync, statSync } from 'node:fs'
-import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Chat } from './chat.ts'
 import { editorLaunch, type FileSpot } from './editors.ts'
 import { realOr } from './folder-access.ts'
 import type { Machine } from './shared.ts'
 import { within } from './util.ts'
+import { WORKERS_DIR } from './worker-checkouts.ts'
 
 // How long a check's answer is kept: files come and go while agents work, but a transcript asks about the same paths
 // every time it renders.
@@ -38,8 +39,12 @@ export const MAX_CHAT_IMAGE_BYTES = 25 * 1024 * 1024
 export const CHAT_FILE_TYPES: Record<string, string> = { '.pdf': 'application/pdf' }
 export const MAX_CHAT_FILE_BYTES = 500 * 1024 * 1024
 
-/** Why a chat's image wasn't served: each becomes its own HTTP status, which the window turns into a message. */
-export type ChatImageRefusal = 'not-found' | 'not-image' | 'too-big'
+/**
+ * Why a chat's image wasn't served: each becomes its own HTTP status, which the window turns into a message.
+ * cleaned-up: inside a subagent's own copy that has since been removed, which only links written before replies' pictures
+ * were kept (chat-pictures.ts) still point at.
+ */
+export type ChatImageRefusal = 'not-found' | 'not-image' | 'too-big' | 'cleaned-up'
 export type ChatImage = { path: string; mimeType: string; size: number } | { error: ChatImageRefusal }
 
 export type FileLinkDeps = {
@@ -50,6 +55,8 @@ export type FileLinkDeps = {
   chainOf: (chat: Chat) => Chat[]
   // A chat's folders, its space's work folder and the checkouts (folder-access.ts).
   terminalRoots: (chat: Chat) => string[]
+  // The scratch folder an extension's own chat (Home) works in, <work>/home, where its relative links are looked for.
+  extensionWorkDir?: () => string
   openTerminalAt: (dir: string) => Promise<void>
   // settings.json's editor and its custom command, read each time.
   editor: () => { choice?: string; command?: string }
@@ -60,6 +67,8 @@ export function openFileLinks(deps: FileLinkDeps) {
   const { home, platform = process.platform, exists = existsSync } = deps
   const cache = new Map<string, { path: string | null; at: number }>()
 
+  // An extension's own chat (Home) works in <work>/home, which no chat's info names.
+  const scratch = (chat: Chat) => (deps.chainOf(chat)[0]?.info.extension && deps.extensionWorkDir ? [deps.extensionWorkDir()] : [])
   // Where a relative path may be, in the order it's looked for: checkouts first, where agents edit, then the work
   // folder, the folders themselves and the chat's own folder in the garage.
   const bases = (chat: Chat) => {
@@ -162,7 +171,7 @@ export function openFileLinks(deps: FileLinkDeps) {
     const mimeType = types[extname(path).toLowerCase()]
     if (!mimeType) return { error: 'not-image' }
     const found = find(chat, path)
-    if (!found) return { error: 'not-found' }
+    if (!found) return { error: missing(chat, path) }
     const real = realOr(found)
     if (types[extname(real).toLowerCase()] !== mimeType) return { error: 'not-image' }
     let stat
@@ -175,10 +184,35 @@ export function openFileLinks(deps: FileLinkDeps) {
     if (stat.size > maxBytes) return { error: 'too-big' }
     return { path: real, mimeType, size: stat.size }
   }
+  // Why a path wasn't found: in a subagent's copy that's gone, or just not there (outside the chat's places too).
+  const missing = (chat: Chat, raw: string): ChatImageRefusal => {
+    const path = expand(raw)
+    if (!isAbsolute(path) || path.length > MAX_PATH || path.includes('\0') || !inRoots(chat, path)) return 'not-found'
+    for (const { info } of deps.chainOf(chat)) {
+      if (!info.workDir) continue
+      for (const workers of new Set([join(info.workDir, WORKERS_DIR), join(realOr(info.workDir), WORKERS_DIR)])) {
+        const inside = relative(workers, resolve(path))
+        const worker = inside.split(sep)[0]
+        if (worker && worker !== '..' && !isAbsolute(inside) && inside !== worker && !exists(join(workers, worker))) return 'cleaned-up'
+      }
+    }
+    return 'not-found'
+  }
+
   // A picture a reply shows inline.
   const image = (chat: Chat, rawPath: unknown) => served(chat, rawPath, CHAT_IMAGE_TYPES, MAX_CHAT_IMAGE_BYTES)
   // A file an extension's file view shows (a PDF); 'not-image' then means not a kind it shows.
   const file = (chat: Chat, rawPath: unknown) => served(chat, rawPath, CHAT_FILE_TYPES, MAX_CHAT_FILE_BYTES)
 
-  return { checkPaths, checked, openFile, openTerminalAtFile, image, file }
+  // Where a picture a reply links is right now, for keeping a copy of it (chat-pictures.ts): an absolute path (~/…,
+  // file://…) wherever it is, since the copy, not the original, is what the window shows later; a relative one in the
+  // chat's places, as a file link is, and Home's scratch folder.
+  const locate = (chat: Chat, raw: string): string | undefined => {
+    const path = expand(raw.trim())
+    if (!path || path.length > MAX_PATH || path.includes('\0')) return undefined
+    if (isAbsolute(path)) return exists(path) ? resolve(path) : undefined
+    return [...new Set([...bases(chat), ...scratch(chat)])].map((base) => join(base, path)).find((candidate) => exists(candidate))
+  }
+
+  return { checkPaths, checked, openFile, openTerminalAtFile, image, file, locate }
 }

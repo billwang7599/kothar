@@ -363,6 +363,12 @@ See [Settings per space](settings.md#settings-per-space).
 `storage` keeps plain files of the extension's own, in `extensions/<id>/` in Kothar's main folder. Names are relative to
 that folder and can't leave it; they may include subfolders.
 
+**Where to keep what:** anything that belongs to one space goes in that space's own folder, with
+`chatStorage(spaceId)` (the space's id is `host.space(chatId)?.id`), under a subfolder named for your extension, such
+as `chatStorage(spaceId).write('my-extension/state.json', text)`. It then goes when the space is deleted, and renaming
+the space changes nothing. Keep only what's shared across spaces in `storage`, such as the user's own library or a
+sort choice. Don't name files or folders in `storage` after a space.
+
 | Member | What it does |
 |---|---|
 | `dir` | The folder's absolute path. |

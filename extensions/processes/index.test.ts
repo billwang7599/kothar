@@ -94,7 +94,8 @@ async function start(options: { logMaxBytes?: number; undoMs?: number } = {}) {
     const found = extension.tools!.find((t) => t.name === name)!
     return found.run(input, { caller: caller(from), values: {}, host: host! })
   }
-  const logDir = join(garage, 'extensions', 'processes')
+  // A space's logs, in its own folder: logDir(space id).
+  const logDir = (id: string) => join(garage, 'chats', id, 'processes')
   const tabs = (chatId = spaceId) => {
     handle({ type: 'context.get', chatId })
     const listed = replies.findLast((m) => m.type === 'chat.extensions' && m.chatId === chatId)
@@ -281,7 +282,7 @@ describe('logs', () => {
   it('go to a plain file per process, moved aside once past the cap', async () => {
     const t = await start({ logMaxBytes: 2000 })
     await t.tool('start_process', { command: 'for i in $(seq 1 300); do echo "line $i"; done; sleep 300' })
-    const log = join(t.logDir, t.spaceId, 'p1.log')
+    const log = join(t.logDir(t.spaceId), 'p1.log')
     await until(() => existsSync(log) && readFileSync(log, 'utf8').includes('line 300'))
     expect(readFileSync(log, 'utf8').length).toBeLessThanOrEqual(2000)
     expect(readFileSync(`${log}.1`, 'utf8').length).toBeLessThanOrEqual(2000)
@@ -293,7 +294,7 @@ describe('logs', () => {
     const t = await start({ logMaxBytes: 1000 })
     // One write of 1500 bytes, so it arrives as one chunk.
     await t.tool('start_process', { command: "printf 'START%01495dEND'; exec sleep 300", name: 'burst' })
-    const log = join(t.logDir, t.spaceId, 'p1.log')
+    const log = join(t.logDir(t.spaceId), 'p1.log')
     await until(() => existsSync(log) && readFileSync(log, 'utf8').endsWith('END'))
     expect(readFileSync(`${log}.1`, 'utf8')).toMatch(/^START0+$/)
     expect(readFileSync(`${log}.1`, 'utf8').length + readFileSync(log, 'utf8').length).toBe(1503)
@@ -311,7 +312,7 @@ describe('stopping', () => {
     const pid = await running(t)
     t.handle({ type: 'chat.delete', chatId: t.spaceId })
     await until(() => !alive(pid))
-    await until(() => !existsSync(join(t.logDir, t.spaceId)))
+    await until(() => !existsSync(t.logDir(t.spaceId)))
   })
 
   it('happens when the space is archived', async () => {
@@ -675,6 +676,7 @@ it('stops a process its space lost while it was still starting, and lets the spa
     space: () => space,
     spawn: () => new Promise((resolve) => (spawned = resolve)),
     storage: { dir: join(dir, 'store') },
+    chatStorage: (id: string) => ({ dir: join(dir, 'chats', id) }),
     chats: () => [],
     chat: () => undefined,
     refresh: () => {},
@@ -690,7 +692,7 @@ it('stops a process its space lost while it was still starting, and lets the spa
   expect(stops).toEqual(['stop'])
   // Once it ended, the deleted space's list and logs went.
   await until(() => processes('s1').length === 0)
-  expect(existsSync(join(dir, 'store', 's1'))).toBe(false)
+  expect(existsSync(join(dir, 'chats', 's1', 'processes'))).toBe(false)
 })
 
 it('counts whatever ends after onStop as stopped by Kothar, with no note, until it starts again', async () => {
@@ -705,6 +707,7 @@ it('counts whatever ends after onStop as stopped by Kothar, with no note, until 
     space: () => space,
     spawn: async () => handle(),
     storage: { dir: join(dir, 'store') },
+    chatStorage: (id: string) => ({ dir: join(dir, 'chats', id) }),
     chats: () => [space],
     chat: () => space,
     refresh: () => {},

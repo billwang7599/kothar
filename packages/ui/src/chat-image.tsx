@@ -43,15 +43,18 @@ export const keepImageSrc =
   (url: string, key: string): string =>
     key === 'src' ? url : fallback(url)
 
-type Failure = 'missing' | 'too-big' | 'not-image' | 'failed'
+// cleaned-up: a picture in a subagent's own copy that's since been removed, which only replies from before pictures were
+// kept with the space link (the core's 410).
+type Failure = 'missing' | 'cleaned-up' | 'too-big' | 'not-image' | 'failed'
 const FAILURES: Record<Failure, string> = {
   missing: 'Image not found',
+  'cleaned-up': "This picture was in a subagent's copy that's been cleaned up",
   'too-big': 'Image too big to show (over 25 MB)',
   'not-image': 'Not an image',
   failed: "Couldn't load image",
 }
-const failureOf = (status: number): Failure =>
-  status === 404 ? 'missing' : status === 413 ? 'too-big' : status === 415 ? 'not-image' : 'failed'
+const STATUSES: Record<number, Failure> = { 404: 'missing', 410: 'cleaned-up', 413: 'too-big', 415: 'not-image' }
+const failureOf = (status: number): Failure => STATUSES[status] ?? 'failed'
 
 const NOTE = 'flex max-w-full items-center gap-8 rounded-lg border bg-raised px-10 py-6 text-sm text-muted'
 const IMAGE = 'block max-h-480 max-w-full rounded-lg border object-contain'
@@ -166,11 +169,17 @@ export function ToolImages({ paths }: { paths: string[] }) {
 function ToolThumbnail({ path }: { path: string }) {
   const scope = useContext(ChatImages)
   const [open, setOpen] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<Failure>()
   if (!scope) return null
   const name = path.split('/').at(-1) ?? path
-  if (failed) return <span className={NOTE}>Image not found: {name}</span>
   const url = windowChatImageUrl(scope.chatId, path)
+  if (failure) {
+    return (
+      <span className={NOTE} role="note" data-image-failure={failure}>
+        {FAILURES[failure]}: {name}
+      </span>
+    )
+  }
   return (
     <>
       <button
@@ -184,7 +193,12 @@ function ToolThumbnail({ path }: { path: string }) {
           alt={name}
           decoding="async"
           className="block h-64 max-w-160 rounded-lg border bg-raised object-cover"
-          onError={() => setFailed(true)}
+          onError={() =>
+            void fetch(url, { method: 'HEAD' }).then(
+              (response) => setFailure(response.ok ? 'failed' : failureOf(response.status)),
+              () => setFailure('failed'),
+            )
+          }
         />
       </button>
       <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={name} path={path} />

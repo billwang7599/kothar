@@ -97,6 +97,18 @@ describe('a chat image', () => {
     expect(t.image('folder.png')).toEqual({ error: 'not-found' })
     expect(t.image('huge.png')).toEqual({ error: 'too-big' })
   })
+
+  it("says when it was in a subagent's own copy that's since been removed", () => {
+    const t = space()
+    const copy = join(t.workDir, 'workers', 'ab12cd34', 'app')
+    write(join(copy, 'shot.png'))
+    expect(t.image(join(copy, 'shot.png'))).toMatchObject({ path: join(copy, 'shot.png') })
+    // Still there, but not this file: just not found.
+    expect(t.image(join(copy, 'other.png'))).toEqual({ error: 'not-found' })
+    rmSync(join(t.workDir, 'workers', 'ab12cd34'), { recursive: true })
+    expect(t.image(join(copy, 'shot.png'))).toEqual({ error: 'cleaned-up' })
+    expect(t.image(join(t.workDir, 'workers', 'ab12cd34'))).toEqual({ error: 'not-image' })
+  })
 })
 
 it("opens a picture with the system's default app when asked, whatever editor is set", async () => {

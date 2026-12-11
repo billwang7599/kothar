@@ -44,6 +44,9 @@ own space.
   waiting for you, with a count when it's more than one.
 - **Archive** in a space's **⋯** menu moves it to the **Archived** fold at the bottom of the sidebar. Opening an
   archived space, from search for example, opens the fold.
+- Everything a space keeps (its chats, uploads, pictures, artifacts, research and process logs) is stored together,
+  in its own folder in Kothar's main folder. Renaming a space moves nothing, two spaces can share a name, and
+  deleting a space deletes all of it. Only what you share across spaces, such as notes and skills, is kept apart.
 
 ## Search and commands
 
@@ -204,7 +207,11 @@ Its role prompt is editable in **Settings → Agents → Advanced → Prompts**,
   itself, marked **No changes**, with **Open in editor**. Otherwise click opens it in your editor (**Settings →
   General → Open files with**). ⌘-click (Ctrl-click on Windows and Linux) shows it in Finder; right-click lists the
   rest: Changes, your editor, Terminal, Finder and **Copy path**.
-- Images an agent writes as `![caption](path)` show inline.
+- Images an agent writes as `![caption](path)` show inline, from anywhere on your Mac. When the reply arrives,
+  Kothar copies each picture into the space's own folder, so it keeps showing as it was then, even after the file is
+  changed, moved or deleted, or the subagent copy it was in is cleaned up. Deleting the space deletes them. Pictures
+  over 20 MB, or files that aren't really pictures, get a short note instead. A file that was already gone says
+  **Image not found**.
 - Replies render math with KaTeX, bundled so nothing loads from the web.
 - A table, code block or formula wider than the chat scrolls sideways inside itself, and its edge fades while there's
   more to see. A code block with a line too long to fit has **Wrap lines** next to **Copy code**.
