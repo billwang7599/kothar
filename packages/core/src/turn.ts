@@ -39,6 +39,7 @@ import {
   failedTurn,
   IMAGE_TYPES,
   LARGE_ATTACHMENT_BYTES,
+  subagentName,
   tooBigReason,
   type Adapter,
   type Answers,
@@ -474,7 +475,7 @@ export function openTurns(deps: TurnDeps) {
     const { changes: lines, summary } = changes ?? {}
     return {
       text,
-      report: { chatId: chat.info.id, name: chat.info.name, ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
+      report: { chatId: chat.info.id, name: subagentName(chat.info.name).name, ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
     }
   }
 

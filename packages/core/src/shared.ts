@@ -659,6 +659,50 @@ export function changeSummary(c: WorkerRepoChanges) {
 export const changesSummary = (changes: WorkerRepoChanges[] = []) =>
   changes.map((c) => (changes.length > 1 ? `${c.folder.split('/').at(-1)}: ${changeSummary(c)}` : changeSummary(c)))
 
+// The name a subagent's task gives it ("Name: COREDEAD. Goal: …", "bill wang. You are MEMSPLIT2. Never…" or
+// "MEMSPLIT2: Bill wants…" → COREDEAD, MEMSPLIT2), if it gives one.
+const givenName = (text: string) =>
+  text.match(/^\s*Name:\s*([\p{L}\p{N}_-]+)\s*[.:]/u)?.[1] ??
+  text.match(/\bYou are ([\p{L}\p{N}_-]+)/u)?.[1] ??
+  text.match(/^\s*(\p{Lu}[\p{Lu}\p{N}_-]{2,}):\s/u)?.[1]
+
+// A subagent's name longer than this is cut at the last word that fits, with an ellipsis.
+export const SUBAGENT_NAME_MAX = 48
+// Subagents named before names were cut at words had their task cut at this many characters, often mid-word.
+const OLD_NAME_CUT = 40
+
+/**
+ * A subagent's short name, from its task or the name it was given: the name the task gives it ("COREDEAD"), else the
+ * text on one line, cut after the last whole word that fits, never mid-word. The chat, its report, the Changes tab and
+ * the merge all say this. cut: only then is there more to read (the whole text, in a hint).
+ */
+export function subagentName(text: string): { name: string; cut: boolean } {
+  const given = givenName(text)
+  if (given) return { name: given, cut: false }
+  let whole = text.replace(/\s+/g, ' ').trim()
+  // An old name, cut mid-word at OLD_NAME_CUT: its last, maybe partial, word goes.
+  if (whole.endsWith('…') && whole.length <= OLD_NAME_CUT + 1 && whole.length > OLD_NAME_CUT - 4) {
+    const space = whole.lastIndexOf(' ')
+    if (space > 0) return { name: `${whole.slice(0, space).replace(/[\s.,;:·–—-]+$/, '')}…`, cut: true }
+  }
+  if (whole.length <= SUBAGENT_NAME_MAX) return { name: whole, cut: false }
+  // Up to the last space that fits; one long word with no space to cut at is cut itself rather than dropped.
+  const room = whole.slice(0, SUBAGENT_NAME_MAX + 1)
+  const space = room.lastIndexOf(' ')
+  whole = (space > 0 ? room.slice(0, space) : whole.slice(0, SUBAGENT_NAME_MAX)).replace(/[\s.,;:·–—-]+$/, '')
+  return { name: `${whole}…`, cut: true }
+}
+
+// What the user did with a subagent's changes once it reported, as its report card says it once its branches are gone
+// (a kept one's stay, and its review bar says so; Done leaves work already sent for review, which its summary says).
+export type WorkerReviewed = { action: 'merge' | 'squash' | 'discard'; into?: string[] }
+export function reviewedWords({ action, into = [] }: WorkerReviewed) {
+  const where = [...new Set(into)].join(', ')
+  if (action === 'discard') return 'Discarded'
+  const done = action === 'merge' ? 'Merged' : 'Squashed'
+  return where ? `${done} into ${where}` : done
+}
+
 // A worker's branches, kept on its space (ChatInfo.workerBranches) since the worker goes once it reports. working: the
 // worker runs; review: it's gone and its changes wait for Merge, Squash, Discard or Keep; kept: the user left them.
 export type WorkerBranchState = 'working' | 'review' | 'kept'

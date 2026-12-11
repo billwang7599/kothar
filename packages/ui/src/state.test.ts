@@ -236,6 +236,23 @@ describe('reduce', () => {
     ])
   })
 
+  it('names a subagent’s report by its short name, and says what became of its changes once the user chose', () => {
+    const state = run(
+      snapshot([
+        chat('a', [
+          { at, type: 'worker.report', chatId: 'w1', name: 'Name: LEDGER. Goal: check the ledger…', text: 'Done' },
+          { at, type: 'worker.report', chatId: 'w2', name: 'Audit ledger code and check ledger.ts s…', text: 'Done' },
+          { at, type: 'extension.note', text: 'Merged subagent "LEDGER"’s changes into main (app).', reviewed: { worker: 'w1', action: 'merge', into: ['main'] } },
+        ]),
+      ]),
+    )
+    expect(items(state)).toEqual([
+      { kind: 'report', chatId: 'w1', name: 'LEDGER', text: 'Done', reviewed: { action: 'merge', into: ['main'] }, entry: 0 },
+      { kind: 'report', chatId: 'w2', name: 'Audit ledger code and check ledger.ts…', text: 'Done', entry: 1 },
+      { kind: 'note', text: 'Merged subagent "LEDGER"’s changes into main (app).', entry: 2 },
+    ])
+  })
+
   it('keeps which extension an extension’s report is from', () => {
     const state = run(snapshot([chat('a', [])]), entry('a', { type: 'worker.report', chatId: 'deep-research', name: 'Deep research: X', text: 'Found it', from: 'deep-research' }))
     expect(items(state)).toEqual([{ kind: 'report', chatId: 'deep-research', name: 'Deep research: X', text: 'Found it', from: 'deep-research', entry: 0 }])

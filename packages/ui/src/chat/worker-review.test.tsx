@@ -148,6 +148,28 @@ test("once its copy is gone, the report keeps what it changed, as it said it", (
   expect(container.querySelector('[data-worker-summary]')!.textContent).toBe(summary[0])
 })
 
+test('once its changes are merged, squashed or discarded, the report says so instead of where they waited', () => {
+  const summary = ['Changed 1 file in its own worktree.']
+  const shown = (reviewed: Extract<Item, { kind: 'report' }>['reviewed']) => {
+    act(() =>
+      root.render(
+        <MotionConfig reducedMotion="always">
+          <LazyMotion features={domAnimation}>
+            <Tooltip.Provider>
+              <ItemView item={{ ...report, summary, reviewed }} chat={chatOf()} connected send={() => {}} />
+            </Tooltip.Provider>
+          </LazyMotion>
+        </MotionConfig>,
+      ),
+    )
+    expect(container.querySelector('[data-worker-summary]')).toBeNull()
+    return container.querySelector('[data-worker-reviewed]')!.textContent
+  }
+  expect(shown({ action: 'merge', into: ['main'] })).toBe('Merged into main')
+  expect(shown({ action: 'squash', into: ['main'] })).toBe('Squashed into main')
+  expect(shown({ action: 'discard' })).toBe('Discarded')
+})
+
 test('shows nothing once the changes are merged or discarded, or while the subagent still runs', () => {
   render(chatOf(), () => {})
   expect(container.querySelector('section[aria-label="Report from subagent Fix the bug"]')).not.toBeNull()

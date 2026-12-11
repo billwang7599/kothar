@@ -6,10 +6,9 @@ import { fromJsonSchema, McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import { answersText, questionsFrom, QUESTIONS_SCHEMA } from './ask-user.ts'
 import { reaches } from './reach.ts'
-import type { Answers, ChatInfo, ChatState, ModelRole, Question } from './shared.ts'
+import { subagentName, type Answers, type ChatInfo, type ChatState, type ModelRole, type Question } from './shared.ts'
 
 const READ_CHAT_DEFAULT_LAST = 20
-export const WORKER_NAME_MAX_CHARS = 40
 
 type Hub = {
   chats(): ChatState[]
@@ -51,10 +50,8 @@ export const summaryOf = ({ id, name, engine, parentId, worker }: ChatInfo): Cha
   ...(worker && { worker }),
 })
 
-export const workerName = (task: string) => {
-  const line = task.trim().replace(/\s+/g, ' ')
-  return line.length > WORKER_NAME_MAX_CHARS ? `${line.slice(0, WORKER_NAME_MAX_CHARS).trimEnd()}…` : line
-}
+// A new subagent's name, from its task: the one the task gives it, else the task cut at a word (subagentName).
+export const workerName = (task: string) => subagentName(task).name
 
 function messages(chat: ChatState) {
   return chat.entries.flatMap((entry) => {

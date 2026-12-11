@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ExtensionHost, ExtensionTool, ExtensionValues } from '@kothar/extension-api'
-import { openKotharMcp, WORKER_NAME_MAX_CHARS } from './kothar-mcp.ts'
+import { openKotharMcp } from './kothar-mcp.ts'
 import type { ChatEntry, ChatState, NewChat } from './shared.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -387,9 +387,10 @@ describe('Kothar MCP server', () => {
       })
       const search = { task: 'Search', engine: 'pi', role: 'searching' }
       expect(await json(grant('main'), 'spawn_subagent', search)).toEqual({ chatId: 'dddd0001' })
-      const long = `Lint   every file\nin ${'x'.repeat(WORKER_NAME_MAX_CHARS)}`
+      // A long task with no name of its own is cut after its last whole word that fits, never mid-word.
+      const long = 'Lint   every file\nin the packages folder, then fix whatever the linter says about unused imports'
       expect(await json(grant('bbbb0001'), 'spawn_subagent', { task: long })).toEqual({ chatId: 'dddd0001' })
-      const name = `${`Lint every file in ${'x'.repeat(WORKER_NAME_MAX_CHARS)}`.slice(0, WORKER_NAME_MAX_CHARS)}…`
+      const name = 'Lint every file in the packages folder, then fix…'
       const worker = { worker: true }
       expect(calls).toEqual([
         ['createChat', { parentId: 'aaaa0001', name: 'Read the tests', ...worker }],

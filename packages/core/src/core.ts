@@ -39,6 +39,7 @@ import {
   type MemoryMessage,
   type ExtensionInfo,
   changesSummary,
+  subagentName,
 } from './shared.ts'
 import { followModels as followChatModels, nameModels, openModels } from './models.ts'
 import { openModelRoles } from './model-roles.ts'
@@ -681,7 +682,9 @@ function assembleCore(options: {
     const workerCheckouts = Object.entries(workerBranches).flatMap(([worker, entry]) =>
       entry.repos.map(({ folder, path, branch, into }) => {
         const countFrom = entry.changes?.find((c) => c.folder === folder)?.from
-        return { folder, path, branch, from: into, worker, name: entry.name, state: entry.state, ...(countFrom && { countFrom }) }
+        // Its short name, also for subagents named before names were cut at a word; the rest in about.
+        const { name, cut } = subagentName(entry.name)
+        return { folder, path, branch, from: into, worker, name, ...(cut && { about: entry.name }), state: entry.state, ...(countFrom && { countFrom }) }
       }),
     )
     return {
@@ -1293,8 +1296,16 @@ function assembleCore(options: {
       else if (action === 'discard') await workerCheckouts.discard(space, workerId)
       else if (action === 'done') await workerCheckouts.done(space, workerId)
       else workerCheckouts.keep(space, workerId)
-      const text = reviewText(entry.name, action, result?.into?.length ? result.into : into, result)
-      append(space, { at: now().toISOString(), type: 'extension.note', text })
+      const branches = result?.into?.length ? result.into : into
+      const text = reviewText(subagentName(entry.name).name, action, branches, result)
+      // Its report then says what became of its changes: merged or squashed only when something went in.
+      const reviewed =
+        action === 'discard'
+          ? { worker: workerId, action }
+          : (action === 'merge' || action === 'squash') && result?.merged.length
+            ? { worker: workerId, action, into: [...new Set(branches)] }
+            : undefined
+      append(space, { at: now().toISOString(), type: 'extension.note', text, ...(reviewed && { reviewed }) })
       return text
     } finally {
       reviewing.delete(workerId)

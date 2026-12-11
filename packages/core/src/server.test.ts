@@ -1282,6 +1282,8 @@ it("lets Allow all approve a lead's review_worker merge without a card to answer
   expect(card.name).toBe(`Merge subagent "Fix the bug"'s changes`)
   expect(chatIn(core, spaceId).entries.find((e) => e.type === 'permission.resolved' && e.requestId === card.requestId)).toMatchObject({ allow: true, auto: true })
   expect(events.find((e) => e.kind === 'permission' && e.detail?.startsWith('Merge subagent'))).toMatchObject({ decision: 'allowed', rule: 'Switch: Allow all' })
-  expect(chatIn(core, spaceId).entries.some((e) => e.type === 'extension.note' && e.text.startsWith('Merged subagent'))).toBe(true)
+  const note = chatIn(core, spaceId).entries.findLast((e) => e.type === 'extension.note' && e.text.startsWith('Merged subagent'))
+  // The note also says, for the subagent's report, what became of its changes.
+  expect(note).toMatchObject({ reviewed: { worker: chatId, action: 'merge', into: [expect.any(String)] } })
   sessionOf(spaceId).end('Done')
 })

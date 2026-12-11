@@ -2,7 +2,7 @@
 import type { ExtensionAction, ExtensionNoteCard, ExtensionNoteCardButton } from '@kothar/extension-api'
 import { Fragment, memo, useContext, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
-import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
+import { reviewedWords, type ClientMessage, type ContextItem, type MessageActionInfo, type MessageDetailInfo, type NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
 import { Button, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION, motionTransition } from '../controls.tsx'
@@ -632,8 +632,13 @@ function ItemBody(props: ItemProps) {
             review={
               branch ? (
                 <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />
+              ) : item.reviewed ? (
+                // Its changes were merged, squashed or discarded: that, not where they waited.
+                <div className="text-sm text-muted" data-worker-reviewed>
+                  {reviewedWords(item.reviewed)}
+                </div>
               ) : (
-                // Its copy is gone (its work sent for review, or merged): what it changed, as it reported it.
+                // Its copy is gone (its work sent for review): what it changed, as it reported it.
                 item.summary && (
                   <div className="flex flex-col text-sm text-muted" data-worker-summary>
                     {item.summary.map((line) => (
