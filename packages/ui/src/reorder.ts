@@ -16,6 +16,9 @@
 // - Into another group: the list draws the item anew there and drops the old row. Its old row leaves at once, unseen,
 //   since the rows that slid already closed the room it left (`dragging` stays on that leaving copy, so a list hides
 //   it); the new one appears whole (`landed`) and settles in from where it was let go, so nothing's drawn twice.
+// - Into a folded group (`folded`): it has no row there to settle into, so it glides up into that group's header and
+//   fades as it arrives (`--base`), while every row below where it was closes its room on the same beat; the header
+//   stays lit until then. Only then is the move sent, so the list's new order lands on rows already where it puts them.
 // - Reduced motion: no lift, no slide, no settle; the dragged row still follows the pointer.
 //
 // No effect hooks: everything happens in the event handlers, and the one hand-over from a held drop to its settle is
@@ -132,6 +135,10 @@ const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 const SLIDE = `translate 180ms ${EASE}`
 const LIFT_IN = `scale 180ms ${EASE}, box-shadow 180ms ${EASE}`
 const SETTLE = `200ms ${EASE}`
+// Into a folded group: the row glides into its header (`--base`) and fades out over its last part (`--fast`). The fade
+// is a filter, since a list's rows may have their opacity driven by Motion (a space's row opening and closing).
+export const TUCK_MS = 220
+const TUCK = `translate ${TUCK_MS}ms ${EASE}, scale ${TUCK_MS}ms ${EASE}, filter 150ms ${EASE} 40ms, box-shadow 150ms ${EASE}`
 // The lifted row: a step up in shadow, on the panel's colour so it reads as picked up off the list.
 const LIFTED: CSSProperties = { scale: '1.02', boxShadow: 'var(--shadow-floating)', background: 'var(--panel)', borderRadius: 6 }
 // How near the scrolling list's edge the pointer must be for it to scroll while dragging, and by how much per move.
@@ -156,6 +163,8 @@ type Options = {
   // Finds the rows, for a list that doesn't mark them; by default the rows marked `data-reorder-row="<id>"` (and
   // headers `data-reorder-fixed="<group>"`) inside the pressed row's `data-reorder` list.
   scan?: (from: HTMLElement) => ReorderEl[] | null
+  // Whether a group is folded, so its items aren't drawn: an item dropped into one glides into its header instead.
+  folded?: (group: string) => boolean
 }
 
 type Drag = {
@@ -173,8 +182,9 @@ type Drag = {
   room: number[]
 }
 // A drop waiting for its list's new order: the rows stay where it left them. `key` is the order it was dropped on;
-// `back` once it waited too long, so the row goes back where it was.
-type Held = { drag: Drag; key: string; token: number; back?: boolean }
+// `back` once it waited too long, so the row goes back where it was. Into a folded group, `tuck` is how far the row
+// glides to reach that group's header, and `sent` says the glide is over and the move went out.
+type Held = { drag: Drag; key: string; token: number; back?: boolean; tuck?: number; sent?: boolean }
 // A dropped (or sent back) row sliding home from `from` px off its place. `n` restarts the animation for a new drop.
 type Settle = { id: string; from: number; n: number }
 
@@ -244,11 +254,17 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   const startSettle = (id: string, from: number) => settleFrom(id, from, ++live.current.n)
   // The new order is here: the held drop settles into its place from where it was let go. Or nothing came back in
   // time (offline, or the move was refused): it goes back where it was.
-  if (held && (held.back || held.key !== key)) {
+  if (held && (held.back || (held.key !== key && (held.tuck === undefined || held.sent)))) {
     const { drag: d } = held
     setHeld(null)
-    if (landed !== d.id) setLanded(d.id)
-    settleFrom(d.id, held.back && held.key === key ? d.dy : d.dy - shift(d.room, d.from, d.to), held.token)
+    if (held.tuck === undefined) {
+      if (landed !== d.id) setLanded(d.id)
+      settleFrom(d.id, held.back && held.key === key ? d.dy : d.dy - shift(d.room, d.from, d.to), held.token)
+    } else if (held.key === key) {
+      // Tucked into a folded group but the move never came back: it comes back out of the header.
+      settleFrom(d.id, held.tuck, held.token)
+    }
+    // Tucked and moved: it's in the folded group now, drawn nowhere; the rows are already where the new order puts them.
   }
   const announce = (text: string) => setSaid((was) => (was === text ? `${text} ` : text))
 
@@ -388,16 +404,29 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
       }
       // The rows stay where the drop left them until the list's new order is drawn, then the row settles in.
       const token = ++live.current.n
-      const hold: Held = { drag, key, token }
-      flushSync(() => {
-        setDrag(null)
-        setHeld(hold)
+      const send = () => {
         move(id, to, 'drag')
         const of = items.filter((i) => groupOf(i) === to.group).length + (to.group === groupOf(item!) ? 0 : 1)
         announce(movedWords(item!.label, to.index + 1, of))
-      })
-      // Nothing came back (offline, or the move was refused): the row goes back where it was.
-      setTimeout(() => setHeld((h) => (h?.token === token ? { ...h, back: true } : h)), HOLD_MS)
+        // Nothing came back (offline, or the move was refused): the row goes back where it was.
+        setTimeout(() => setHeld((h) => (h?.token === token ? { ...h, back: true } : h)), HOLD_MS)
+      }
+      const tuck = to.group !== groupOf(item!) && !reduce && options.folded?.(to.group) ? tuckBy(drag, to.group) : undefined
+      if (tuck === undefined) {
+        flushSync(() => {
+          setDrag(null)
+          setHeld({ drag, key, token })
+          send()
+        })
+        return
+      }
+      // Into a folded group: it glides into the header first, and the move goes out once it's there.
+      setDrag(null)
+      setHeld({ drag, key, token, tuck })
+      setTimeout(() => {
+        setHeld((h) => (h?.token === token ? { ...h, sent: true } : h))
+        send()
+      }, TUCK_MS)
     },
     onPointerCancel() {
       press.current = null
@@ -412,13 +441,19 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   })
 
   const shown = drag ?? held?.drag ?? null
-  const offset = (at: number) => (shown ? slide(at, shown.from, shown.to, shown.room[shown.from]!) : 0)
+  const tucking = !drag && held?.tuck !== undefined ? held.tuck : undefined
+  // Gliding into a folded group, the row leaves the list: everything below where it was closes its room.
+  const offset = (at: number) =>
+    !shown ? 0 : tucking !== undefined ? (at > shown.from ? -shown.room[shown.from]! : 0) : slide(at, shown.from, shown.to, shown.room[shown.from]!)
 
   /** The style for an item's row: lifted and following the pointer, making room, settling home, or nothing. */
   const style = (id: string): CSSProperties | undefined => {
     if (shown) {
       const at = shown.stops.findIndex((s) => 'id' in s && s.id === id)
       if (at < 0) return undefined
+      if (at === shown.from && tucking !== undefined) {
+        return { translate: `0px ${tucking}px`, position: 'relative', zIndex: 1, ...LIFTED, scale: '0.96', boxShadow: 'none', filter: 'opacity(0)', transition: TUCK }
+      }
       if (at === shown.from) {
         return { translate: `0px ${shown.dy}px`, position: 'relative', zIndex: 1, ...(!reduce && { ...LIFTED, transition: LIFT_IN }) }
       }
@@ -457,9 +492,18 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   }
 
   /** Where the dragged item would land right now, for a list that marks the group it's going into. */
-  const over = drag ? target(drag.stops, drag.from, drag.to) : null
+  // Gliding into a folded group, it still is (so the header stays lit until it's there).
+  const aiming = drag ?? (tucking !== undefined ? held!.drag : null)
+  const over = aiming ? target(aiming.stops, aiming.from, aiming.to) : null
 
   return { dragging: shown?.id, settling: settle?.id, landed, over, said, row, style, fixed, handlers, onKeyDown, canStep, step }
+}
+
+/** How far a dragged row glides to reach a folded group's header, once the rows below it have closed its room. */
+function tuckBy(drag: Drag, group: string): number | undefined {
+  const at = drag.stops.findIndex((s) => 'fixed' in s && s.fixed === group)
+  if (at < 0) return undefined
+  return drag.tops[at]! - (at > drag.from ? drag.room[drag.from]! : 0) - drag.tops[drag.from]!
 }
 
 /**
