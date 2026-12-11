@@ -362,7 +362,8 @@ export function ChatNav({
       const into = pinned ? undefined : to.group || null
       move(chat, pinned, to.index, pinned || into === (groupOf(chat, groups)?.id ?? null) ? undefined : into)
     },
-    { lanes: (group) => (group === GROUPS ? [GROUPS] : places) },
+    // A space dropped onto a folded group glides into its header (its rows aren't drawn to settle among).
+    { lanes: (group) => (group === GROUPS ? [GROUPS] : places), folded: (group) => collapsed.has(group) },
   )
   const reorder = (row: TreeRow): Reorder | undefined => {
     const space = rootOf(row.chat)

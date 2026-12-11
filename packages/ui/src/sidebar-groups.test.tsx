@@ -9,6 +9,7 @@ import { collapseGroup, reloadCollapsed } from './collapsed-groups.ts'
 import { nthSpace, spaceOrder, stepSpace } from './nav.ts'
 import { ChatNav } from './sidebar.tsx'
 import { dragOnto, stackRows } from './reorder-test-rows.ts'
+import { TUCK_MS } from './reorder.ts'
 import { initialState, reduce, type ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -325,6 +326,58 @@ test('a space dropped into another group settles there whole, leaving no lifted 
   expect(copies.filter((el) => groupEl('Work')!.contains(el)).every((el) => el.style.display === 'none')).toBe(true)
   // The row in Play is there at full height from the start (its room was already made), not opening from nothing.
   expect(drawn[0]!.style.height).not.toBe('0px')
+})
+
+test('a space dropped onto a folded group glides into its header while the rows below close up, then moves', () => {
+  stackRows()
+  vi.useFakeTimers()
+  collapseGroup('g2', true)
+  render([A, B, C, D])
+  const header = groupRow('Play').closest<HTMLElement>('[data-reorder-fixed]')!
+  const alpha = rowOf('a').closest<HTMLElement>('[data-reorder-row]')!
+  const gap = header.getBoundingClientRect().top - 30 - alpha.getBoundingClientRect().top
+  dragOnto(rowOf('a'), groupRow('Play'), 'after')()
+  // Not sent yet: first it glides up into Play's header (whose rows aren't drawn) and fades as it arrives.
+  expect(sent.filter((m) => m.type === 'chat.move')).toEqual([])
+  expect(alpha.style.translate).toBe(`0px ${gap}px`)
+  expect(alpha.style.filter).toBe('opacity(0)')
+  expect(groupRow('Play').closest('[data-reorder-fixed]')!.className).toContain('ring-accent')
+  // Every row below where it was closes its room on the same beat, those past Play too.
+  const below = rowOf('c').closest<HTMLElement>('[data-reorder-row]')!
+  expect(rowOf('b').closest<HTMLElement>('[data-reorder-row]')!.style.translate).toBe('0px -30px')
+  expect(below.style.translate).toBe('0px -30px')
+  expect(header.style.translate).toBe('0px -30px')
+  // Once there, the move goes out: first in Play.
+  act(() => vi.advanceTimersByTime(TUCK_MS))
+  expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'a', pinned: false, index: 0, group: 'g2' })
+  // The core's new order: Alpha is in folded Play, drawn nowhere, and the rows are already where it puts them: nothing
+  // slides back or settles, and the header goes back to rest.
+  render([{ ...A, group: 'g2', order: 0 }, B, C, { ...D, order: 1 }])
+  expect([...container.querySelectorAll<HTMLElement>('[data-reorder-row="a"]')].every((el) => el.style.display === 'none')).toBe(true)
+  expect(rowOf('c').closest<HTMLElement>('[data-reorder-row]')!.style.translate).toBe('')
+  expect(container.querySelector('[data-settling]')).toBeNull()
+  expect(groupRow('Play').closest('[data-reorder-fixed]')!.className).not.toContain('ring-accent')
+  expect(groupRow('Play').textContent).toContain('2')
+  // Opened later, Play shows it like any other row, with no settle left over from the drop.
+  act(() => collapseGroup('g2', false))
+  expect(names(groupEl('Play'))).toEqual(['a', 'd'])
+  expect(container.querySelector('[data-settling]')).toBeNull()
+})
+
+test('a space dropped onto a folded group comes back out of its header if the move never comes back', () => {
+  stackRows()
+  vi.useFakeTimers()
+  collapseGroup('g2', true)
+  render([A, B, C, D])
+  dragOnto(rowOf('a'), groupRow('Play'), 'after')()
+  act(() => vi.advanceTimersByTime(TUCK_MS))
+  expect(sent.at(-1)).toMatchObject({ type: 'chat.move', chatId: 'a', group: 'g2' })
+  act(() => vi.advanceTimersByTime(1_000))
+  const alpha = rowOf('a').closest<HTMLElement>('[data-reorder-row]')!
+  expect(groupEl('Work')!.contains(alpha)).toBe(true)
+  expect(alpha.style.filter).toBe('')
+  expect(alpha.hasAttribute('data-settling')).toBe(true)
+  expect(rowOf('c').closest<HTMLElement>('[data-reorder-row]')!.style.translate).toBe('')
 })
 
 test('the keyboard moves a space within its group', () => {
