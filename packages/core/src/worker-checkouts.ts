@@ -16,7 +16,7 @@
 // branch with commits of its own.
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import type { ChatInfo, Machine, WorkerBranch, WorkerRepo, WorkerRepoChanges, Worktree } from './shared.ts'
+import { subagentName, type ChatInfo, type Machine, type WorkerBranch, type WorkerRepo, type WorkerRepoChanges, type Worktree } from './shared.ts'
 import { freeName } from './checkouts.ts'
 import { messageOf } from './util.ts'
 
@@ -262,7 +262,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     ): Promise<{ worktree: Worktree; made: boolean }> {
       const id = worker.info.id
       const entry: WorkerBranch = branchesOf(space)[id] ?? {
-        name: worker.info.name,
+        name: subagentName(worker.info.name).name,
         createdAt: now().toISOString(),
         state: 'working',
         repos: [],
@@ -328,7 +328,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
       }
       // It sent all its work for review on branches of its own, pushed, with nothing left uncommitted: its copies go,
       // and that review is where its work goes in.
-      if (changes.every((c) => c.head !== undefined && !whyNotDone(entry.name, c))) {
+      if (changes.every((c) => c.head !== undefined && !whyNotDone(nameOf(entry), c))) {
         await letGo(space, workerId, entry)
         return undefined
       }
@@ -356,7 +356,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         if (!target || !existsSync(target.path)) {
           throw new Error(
             repo.inPlace
-              ? `${repo.folder} is gone, so nothing was merged. Subagent "${entry.name}"'s branch ${repo.branch} is kept`
+              ? `${repo.folder} is gone, so nothing was merged. Subagent "${nameOf(entry)}"'s branch ${repo.branch} is kept`
               : `The space's checkout of ${repo.folder} is gone. Send the space a message to check it out again, then merge`,
           )
         }
@@ -379,17 +379,17 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         const work = await workOf(repo)
         if (work.moved) {
           throw new Error(
-            `Subagent "${entry.name}" sent its work in ${name} for review on a branch of its own, so it goes in through that review, ` +
+            `Subagent "${nameOf(entry)}" sent its work in ${name} for review on a branch of its own, so it goes in through that review, ` +
               'not a merge here. Nothing was merged. Use "Done" to remove its worktree, or Keep',
           )
         }
-        await commitLeftovers(repo, `${entry.name}: work left uncommitted`, true)
+        await commitLeftovers(repo, `${nameOf(entry)}: work left uncommitted`, true)
         const own = new Set((await workOf(repo)).own)
         const incoming = (await run(target.path, ['rev-list', `HEAD..${repo.branch}`])).split('\n').filter(Boolean)
         const others = incoming.filter((commit) => !own.has(commit)).length
         if (others) {
           throw new Error(
-            `Subagent "${entry.name}"'s branch in ${name} also holds ${others} commit${others === 1 ? '' : 's'} that aren't ${repo.inPlace ? `on ${on}` : 'its own'}, ` +
+            `Subagent "${nameOf(entry)}"'s branch in ${name} also holds ${others} commit${others === 1 ? '' : 's'} that aren't ${repo.inPlace ? `on ${on}` : 'its own'}, ` +
               `so merging it would bring those in too. Nothing was merged. ${repo.inPlace ? `Switch ${name} back to ${repo.into}, Keep it, or Discard it` : 'Keep it, or Discard it'}`,
           )
         }
@@ -401,7 +401,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
           if (clash.length) {
             const shown = clash.slice(0, 3).join(', ') + (clash.length > 3 ? ` and ${clash.length - 3} more` : '')
             throw new Error(
-              `${name} has uncommitted edits to ${shown}, which subagent "${entry.name}" changed too, so nothing was merged. ` +
+              `${name} has uncommitted edits to ${shown}, which subagent "${nameOf(entry)}" changed too, so nothing was merged. ` +
                 'Commit or stash them first. Its branch is kept',
             )
           }
@@ -422,9 +422,9 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         try {
           if (how === 'squash') {
             await run(target.path, [...ids, 'merge', '--squash', repo.branch])
-            await run(target.path, [...ids, 'commit', '-q', '--no-verify', '-m', entry.name])
+            await run(target.path, [...ids, 'commit', '-q', '--no-verify', '-m', nameOf(entry)])
           } else {
-            await run(target.path, [...ids, 'merge', '--no-ff', '--no-edit', '-m', `Merge subagent "${entry.name}"`, repo.branch])
+            await run(target.path, [...ids, 'merge', '--no-ff', '--no-edit', '-m', `Merge subagent "${nameOf(entry)}"`, repo.branch])
           }
           result.merged.push(repo.folder)
           result.into!.push(target.branch)
@@ -454,7 +454,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         const c = await changesOfRepo(repo)
         if (c.head !== undefined && c.unpushed) {
           throw new Error(
-            `Subagent "${entry.name}" has ${c.unpushed} commit${c.unpushed === 1 ? '' : 's'} in ${basename(repo.folder)} not pushed anywhere yet. ` +
+            `Subagent "${nameOf(entry)}" has ${c.unpushed} commit${c.unpushed === 1 ? '' : 's'} in ${basename(repo.folder)} not pushed anywhere yet. ` +
               'Nothing was discarded. Push them, or Keep its worktree',
           )
         }
@@ -477,9 +477,9 @@ export function openWorkerCheckouts<S extends Space>(deps: {
         if (!existsSync(repo.path)) continue
         const c = await changesOfRepo(repo)
         if (c.head === undefined) {
-          throw new Error(`Subagent "${entry.name}"'s work in ${basename(repo.folder)} is on its own branch, not sent for review. Merge, Keep or Discard it`)
+          throw new Error(`Subagent "${nameOf(entry)}"'s work in ${basename(repo.folder)} is on its own branch, not sent for review. Merge, Keep or Discard it`)
         }
-        const why = whyNotDone(entry.name, c)
+        const why = whyNotDone(nameOf(entry), c)
         if (why) throw new Error(why)
       }
       await letGo(space, workerId, entry)
@@ -500,7 +500,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     async removeAll(space: S) {
       for (const entry of Object.values(branchesOf(space))) {
         for (const repo of entry.repos) {
-          await commitLeftovers(repo, `${entry.name}: work left uncommitted`).catch(() => false)
+          await commitLeftovers(repo, `${nameOf(entry)}: work left uncommitted`).catch(() => false)
           const ahead = Number(await tryRun(repo.folder, ['rev-list', '--count', `${repo.base}..${repo.branch}`])) || 0
           await removeWorktree(repo, ahead === 0)
         }
@@ -508,6 +508,9 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     },
   }
 }
+
+// A subagent's short name in what Kothar says and commits, also for one named before names were cut at a word.
+const nameOf = (entry: Pick<WorkerBranch, 'name'>) => subagentName(entry.name).name
 
 const ACTION_DONE: Record<ReviewAction, string> = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept', done: 'Done' }
 

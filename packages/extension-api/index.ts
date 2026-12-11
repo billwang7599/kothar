@@ -186,7 +186,9 @@ export type Checkout = { folder: string; path: string; branch: string; from?: st
 // whether it still runs ('working') or its changes wait for review ('review', or 'kept' by the user).
 // countFrom: the commit its own work is counted from, once Kothar has counted it (the worker may have moved its worktree
 // onto a branch above others still waiting for review, which aren't its work); count from `from` without it.
-export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; state: 'working' | 'review' | 'kept'; countFrom?: string }
+// name: the subagent's short name (the one its task gave it, else its task cut at a word); about: the whole of what it
+// was named after, only when name is a cut of it.
+export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; about?: string; state: 'working' | 'review' | 'kept'; countFrom?: string }
 
 // The space a chat belongs to: its work folder (absent until its first message picks one), its folders (git: has a
 // .git) and its checkouts, then its workers' own checkouts. Kothar makes and removes those; an extension's cleanup
@@ -229,6 +231,9 @@ export type ChatEntry = { at: string } & (
       view?: ExtensionNoteViewRef
       // Shown in place of the error the turn before it ended with (ExtensionNoteOptions.replacesError).
       replacesError?: true
+      // Kothar's own note on a subagent's changes: the user merged, squashed or discarded them (into: the branches
+      // they went into), so that subagent's report says so.
+      reviewed?: { worker: string; action: 'merge' | 'squash' | 'discard'; into?: string[] }
     }
   // The user typed /usage: what the engine's usage command said for the chat's engine and account, or why it couldn't
   // say. It never starts a turn, and memory leaves it out: it's for the user, not the agent. engineName and

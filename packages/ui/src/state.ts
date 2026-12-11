@@ -1,7 +1,7 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
 import { kotharToolName } from './tool-labels.ts'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind, LimitsReport } from '@kothar/extension-api'
-import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES } from '@kothar/core/shared'
+import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES, subagentName } from '@kothar/core/shared'
 import type {
   RestartState,
   Answers,
@@ -44,6 +44,7 @@ import type {
   WorkFolder,
   ChatWait,
   UsageTotals,
+  WorkerReviewed,
 } from '@kothar/core/shared'
 
 export type Permission = {
@@ -69,7 +70,8 @@ export type Permission = {
 export type Item =
   | { kind: 'user'; text: string; attachments?: Attachment[]; midTurn?: true; entry?: number }
   // from: an extension's report of its own background work (such as a research run), not a worker's.
-  | { kind: 'report'; chatId: string; name: string; text: string; error?: string; from?: string; summary?: string[]; entry?: number }
+  // reviewed: what the user did with its changes since (merged, squashed, discarded), from Kothar's note saying so.
+  | { kind: 'report'; chatId: string; name: string; text: string; error?: string; from?: string; summary?: string[]; reviewed?: WorkerReviewed; entry?: number }
   | { kind: 'text'; text: string; entry?: number }
   | { kind: 'thinking'; text: string }
   | {
@@ -282,6 +284,9 @@ const OLD_REPORT = /^\[subagent "(.*)" \(([0-9a-f]+)\)\] ([\s\S]*?)(?: \(The tur
 const NO_REPLY = '(No reply)'
 
 // logged: where the entry is in the chat's log.
+type Report = Extract<Item, { kind: 'report' }>
+const doneOf = ({ worker: _, ...done }: { worker: string } & WorkerReviewed): WorkerReviewed => done
+
 function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
   const at = logged === undefined ? {} : { entry: logged }
   switch (entry.type) {
@@ -305,7 +310,9 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
       ]
     }
     case 'worker.report': {
-      const { chatId, name, text, error, from, summary } = entry
+      const { chatId, text, error, from, summary } = entry
+      // A subagent's short name, also for reports from before names were cut at a word; an extension's is its own.
+      const name = from === undefined ? subagentName(entry.name).name : entry.name
       return [
         ...items,
         { kind: 'report', chatId, name, text, ...(error && { error }), ...(from !== undefined && { from }), ...(summary?.length && { summary }), ...at },
@@ -407,12 +414,15 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
       return [...settled, { kind: 'error', text: entry.error, ...(entry.errorKind && { errorKind: entry.errorKind }), ...at }]
     }
     case 'extension.note': {
-      const { text, extension, panel, action, card, view, replacesError } = entry
+      const { text, extension, panel, action, card, view, replacesError, reviewed } = entry
+      // Kothar's note on a subagent's changes: its last report says what became of them too.
+      const report = reviewed ? items.findLastIndex((i) => i.kind === 'report' && i.from === undefined && i.chatId === reviewed.worker) : -1
+      const before = report < 0 || !reviewed ? items : items.with(report, { ...(items[report] as Report), reviewed: doneOf(reviewed) })
       // The error it replaces: the last one since the turn's message, if any.
-      const since = items.findLastIndex((i) => i.kind === 'user' || i.kind === 'report')
-      const error = replacesError ? items.findLastIndex((i, at) => at > since && i.kind === 'error') : -1
+      const since = before.findLastIndex((i) => i.kind === 'user' || i.kind === 'report')
+      const error = replacesError ? before.findLastIndex((i, at) => at > since && i.kind === 'error') : -1
       return [
-        ...(error < 0 ? items : items.toSpliced(error, 1)),
+        ...(error < 0 ? before : before.toSpliced(error, 1)),
         {
           kind: 'note',
           text,

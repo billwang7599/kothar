@@ -42,7 +42,7 @@ A **space** is a chat with no `parentId` and no `extension`.
 | `workDir` | The folder its agents work in. Absent until the space's first message picks one. |
 | `folders` | `{ path, git }[]`: its folders, and whether each is a git repository. |
 | `checkouts` | `{ folder, path, branch, from? }[]`: each git folder's checkout in the work folder. `path` and `branch` are the checkout's; `from` is the branch the folder was on when Kothar checked it out. |
-| `workerCheckouts?` | `{ folder, path, branch, from, worker, name, state, countFrom? }[]`: subagents' own checkouts (Settings → Agents → Subagents → Own worktree per subagent). `from` is the space's branch the subagent's branch merges into; `worker` and `name` are the subagent's id and name; `state` is `working`, or `review` / `kept` once it reported and its changes wait. `countFrom`, once Kothar has counted the subagent's work, is the commit its own work starts after: count from it rather than `from`, since a subagent may have moved its copy onto a branch above others still waiting for review. Kothar makes and removes them; leave them out of any cleanup. |
+| `workerCheckouts?` | `{ folder, path, branch, from, worker, name, about?, state, countFrom? }[]`: subagents' own checkouts (Settings → Agents → Subagents → Own worktree per subagent). `from` is the space's branch the subagent's branch merges into; `worker` and `name` are the subagent's id and short name (the name its task gave it, else its task cut at a word), with `about` holding the whole text only when `name` is a cut of it; `state` is `working`, or `review` / `kept` once it reported and its changes wait. `countFrom`, once Kothar has counted the subagent's work, is the commit its own work starts after: count from it rather than `from`, since a subagent may have moved its copy onto a branch above others still waiting for review. Kothar makes and removes them; leave them out of any cleanup. |
 
 ## Log entries
 
@@ -55,7 +55,7 @@ A **space** is a chat with no `parentId` and no `extension`.
 | `permission.resolved` | `requestId`, `allow`, `auto?` | A permission request was answered. `auto` is set when Kothar or an extension answered it. |
 | `permission.requested` | the engine event's fields, plus `sshHost?` and `buttons?` | As the engine sent it. `sshHost` (`{ host, key? }`) is set by Kothar when the command reaches one SSH server that its card can offer to always allow. `buttons` (`{ allow, deny, danger? }`) is set on Kothar's own cards that ask in their own words: `forget`'s Forget and Cancel, and a subagent review's Merge, Squash or Discard and Cancel. `danger` marks a yes that can't be undone (Forget, Discard), drawn red; without it the yes is the card's primary button. |
 | `question.resolved` | `requestId`, `answers?` | An agent's question was answered, or declined if there are no answers. |
-| `extension.note` | `text`, `extension?`, `panel?`, `replacesError?` | A note from [`host.note`](host.md#notes). `replacesError` is `true` when it shows in place of its turn's error. |
+| `extension.note` | `text`, `extension?`, `panel?`, `replacesError?`, `reviewed?` | A note from [`host.note`](host.md#notes). `replacesError` is `true` when it shows in place of its turn's error. `reviewed` is only on Kothar's own note that the user merged, squashed or discarded a subagent's changes: `{ worker, action, into? }`. |
 | Any engine event | | Every [engine event](#engine-events) except streamed deltas and steering. Completed text is logged as `text.completed`. |
 
 ## Memory messages
