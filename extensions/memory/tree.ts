@@ -1,5 +1,5 @@
 import type { CompletionRequest, MemoryMessage, ExtensionStorage } from '@kothar/extension-api'
-import { type JobOutcome, openJobQueue, type Timers } from './queue.ts'
+import { type JobOutcome, openJobQueue, sleptThrough, timedOutAwake, type Timers } from './queue.ts'
 
 // The zoomable summary tree: every message, and every aligned block of 2^k messages, gets a one-line summary in the
 // chat's summaries.jsonl. A session's view shows the latest messages in full and older ones as id+n|text lines that
@@ -25,6 +25,8 @@ export const LEAF_INPUT_MAX_CHARS = 12_000
 export const BATCH_MAX_ITEMS = 24
 export const BATCH_MAX_INPUT_CHARS = 60_000
 export const ITEM_MAX_ATTEMPTS = 3
+// A lone item that runs out its whole time awake this many times is reported (once is quietly retried).
+export const ITEM_TIMEOUTS_REPORTED = 2
 export const COMPACT_DEBOUNCE_MS = 2_000
 export const RETRY_BASE_MS = 10_000
 export const RETRY_MAX_MS = 600_000
@@ -69,23 +71,6 @@ outcomes, findings and open questions, and drop the steps that led to them. Neve
 - No newlines, no preamble.
 
 Reply with JSON only: {"summaries":[{"key":"<the item's key>","text":"<summary>"}]}, one entry per item.`
-
-const SUMMARIES_SCHEMA = {
-  type: 'object',
-  properties: {
-    summaries: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { key: { type: 'string' }, text: { type: 'string' } },
-        required: ['key', 'text'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['summaries'],
-  additionalProperties: false,
-}
 
 export type Summary = { id: number; n: number; text: string; at: string }
 export type Summaries = ReturnType<typeof openSummaries>
@@ -500,10 +485,14 @@ export function openCompactor(options: {
   timers?: Timers
 }) {
   const minChars = options.minChars ?? COMPACT_MIN_CHARS
-  // After a failed call a chat's next batch is half the size, down to one item; a success resets it.
+  // A chat's batch size, when below BATCH_MAX_ITEMS. A failed call halves it, down to one item; each success grows it
+  // back by a quarter (at least one), so a chat whose batches are too big doesn't jump straight back to failing.
   const batchMaxItems = new Map<string, number>()
-  // mark: how many calls had succeeded at the item's first failed try, then at its last try alone.
-  const items = new Map<string, { tries: number; mark: number; alone: boolean }>()
+  // Chats whose last call failed: they take one call at a time until one works.
+  const failingChats = new Set<string>()
+  // mark: how many calls had succeeded at the item's first failed try, then at its last try alone. timeouts: how many
+  // times it ran out its time awake, sent alone.
+  const items = new Map<string, { tries: number; mark: number; alone: boolean; timeouts?: number }>()
   let successes = 0
   // Each chat's items in a call that hasn't committed yet, so its next call takes the items after them. A ready item
   // never waits on another ready one (pendingOf lists a block only once both its halves are written), so calls on
@@ -526,8 +515,9 @@ export function openCompactor(options: {
       const pending = chat && chars > minChars ? pendingOf(chat.messages, chat.summaries) : []
       const failedAlone = (block: Block) => items.get(`${chatId}:${keyOf(block.id, block.n)}`)?.alone === true
       const sent = inFlight.get(chatId)
-      // A chat whose calls are failing takes one at a time, while its batches shrink.
-      if (sent?.size && batchMaxItems.has(chatId)) return undefined
+      // A chat whose calls are failing takes one at a time, while its batches shrink. A batch split for running out of
+      // time isn't a failure: both halves go at once.
+      if (sent?.size && failingChats.has(chatId)) return undefined
       const ready = pending.filter((b) => !sent?.has(keyOf(b.id, b.n)))
       if (!chat || !ready.length) return undefined
       return { ...chat, pending: [...ready.filter((b) => !failedAlone(b)), ...ready.filter(failedAlone)] }
@@ -547,12 +537,15 @@ export function openCompactor(options: {
       for (const { id, n } of batch) sent.add(keyOf(id, n))
       let lines: Map<string, string> | undefined
       let reason = ''
+      let slept = false
+      let timedOut = false
       try {
         const prompt = batch.map((item) => item.input).join('\n\n')
         const reply = await options.complete({
           system: options.system?.() ?? COMPACTOR_INSTRUCTIONS,
+          // No schema: asked for one, Claude Code answers in two turns (the reply, then the schema's tool call), which
+          // doubles the time; the instructions ask for JSON, and parseReply takes it from plain text.
           prompt,
-          schema: SUMMARIES_SCHEMA,
           timeoutMs: COMPLETE_TIMEOUT_MS,
           chatId,
         })
@@ -560,11 +553,20 @@ export function openCompactor(options: {
         if (!lines) reason = `the reply wasn't JSON (${clip(oneLine(reply), 200) || 'empty'})`
       } catch (error) {
         reason = error instanceof Error ? error.message : String(error)
+        slept = sleptThrough(error)
+        timedOut = timedOutAwake(error)
       }
 
       return (): JobOutcome => {
         for (const { id, n } of batch) sent.delete(keyOf(id, n))
         if (!sent.size) inFlight.delete(chatId)
+        // The computer slept through the call: nothing failed, so it runs again as it was, at once.
+        if (slept) return 'again'
+        // Too big to finish in time: split it, and send both halves now.
+        if (timedOut && batch.length > 1) {
+          batchMaxItems.set(chatId, Math.floor(batch.length / 2))
+          return 'again'
+        }
         if (lines) successes++
         const written: Summary[] = []
         for (const { id, n } of batch) {
@@ -586,7 +588,7 @@ export function openCompactor(options: {
           const tries = (item?.tries ?? 0) + (counts ? 1 : 0)
           if (tries < ITEM_MAX_ATTEMPTS) {
             const mark = alone || !item ? successes : item.mark
-            items.set(itemKey, { tries, mark, alone: alone || item?.alone === true })
+            items.set(itemKey, { ...item, tries, mark, alone: alone || item?.alone === true })
             continue
           }
           items.delete(itemKey)
@@ -598,10 +600,25 @@ export function openCompactor(options: {
           return 'drop'
         }
         if (lines && written.length) {
-          batchMaxItems.delete(chatId)
+          failingChats.delete(chatId)
+          const size = batchMaxItems.get(chatId)
+          if (size !== undefined) {
+            const grown = size + Math.max(1, Math.ceil(size / 4))
+            if (grown >= BATCH_MAX_ITEMS) batchMaxItems.delete(chatId)
+            else batchMaxItems.set(chatId, grown)
+          }
           return 'done'
         }
+        failingChats.add(chatId)
         batchMaxItems.set(chatId, Math.max(1, Math.floor(batch.length / 2)))
+        // One item alone that ran out its time awake: retried quietly once, reported if it does it again.
+        if (timedOut) {
+          const itemKey = `${chatId}:${keyOf(batch[0]!.id, batch[0]!.n)}`
+          const item = items.get(itemKey)
+          const timeouts = (item?.timeouts ?? 0) + 1
+          if (item) items.set(itemKey, { ...item, timeouts })
+          return { failed: reason, quiet: timeouts < ITEM_TIMEOUTS_REPORTED }
+        }
         return { failed: reason || 'the model left every item out' }
       }
     },

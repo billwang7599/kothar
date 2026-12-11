@@ -4,7 +4,7 @@
 // the chat's learned-items.md, plain Markdown; the user forgets, edits or moves lines into an AGENTS.md (their own)
 // from the Memory tab. (The user's own marks on messages are Bookmarks, which no session gets.)
 import type { ChatEntry, CompletionRequest, ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
-import { openJobQueue, type JobOutcome, type Timers } from './queue.ts'
+import { openJobQueue, sleptThrough, type JobOutcome, type Timers } from './queue.ts'
 
 export const LEARNED_FILE = 'learned-items.md'
 // The cursor (the first message not read yet), the lines the user deleted, and the chat's own switch.
@@ -42,6 +42,8 @@ const TALK_TEXT_MAX = 600
 const BATCH_MAX_CHARS = 24_000
 const DISMISSED_MAX = 200
 const TIMEOUT_MS = 180_000
+// How many times Tidy asks again for a call the computer slept through.
+const TIDY_SLEEP_RETRIES = 3
 
 // by: 'user' for a message the user pinned, as the shared pinned.md had them (migrateLearned leaves those behind).
 // topic: the heading it's under in learned-items.md; none is General.
@@ -188,37 +190,6 @@ export const PIN_DESCRIPTION =
   'this chat gets. Call it yourself, without asking, as soon as the user states one. Only if a session that ' +
   "doesn't know it would get something wrong; events, plans, dates, task details and secrets stay in memory. " +
   'replaces: an earlier line (its number or words) this one replaces. topic: its Learned heading, or a new short one.'
-
-// Tidy's lines the user's own instructions already say or contradict.
-const COVERED_SCHEMA = {
-  type: 'array',
-  items: {
-    type: 'object',
-    properties: { text: { type: 'string' }, why: { type: 'string' }, conflict: { type: 'boolean' } },
-    required: ['text'],
-  },
-}
-const LINES_SCHEMA = {
-  type: 'object',
-  properties: {
-    lines: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { text: { type: 'string' }, from: { type: 'array', items: { type: 'integer' } }, topic: { type: 'string' } },
-        required: ['text'],
-      },
-    },
-    removed: { type: 'array', items: { type: 'integer' } },
-    covered: COVERED_SCHEMA,
-  },
-  required: ['lines'],
-}
-const MERGE_SCHEMA = {
-  type: 'object',
-  properties: { topic: { type: 'string' }, same: { type: 'array', items: { type: 'integer' } }, covered: { type: 'boolean' } },
-  required: ['topic'],
-}
 
 // Text that looks like a credential. Learned never keeps one, and the background pass never sends one to the model.
 const SECRET_PATTERNS: RegExp[] = [
@@ -628,11 +599,11 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
       const global = globalText(deps.global?.())
       let reply: Record<string, unknown> | undefined
       let reason = ''
+      let slept = false
       try {
         const text = await deps.complete({
           system: EXTRACT_INSTRUCTIONS,
           prompt: extractPrompt(lines, state.dismissed ?? [], chat.messages.slice(job.from, job.to), global),
-          schema: LINES_SCHEMA,
           timeoutMs: TIMEOUT_MS,
           chatId,
         })
@@ -640,8 +611,11 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
         if (!reply) reason = `the reply wasn't JSON (${clip(oneLine(text), 120) || 'empty'})`
       } catch (error) {
         reason = error instanceof Error ? error.message : String(error)
+        slept = sleptThrough(error)
       }
       return (): JobOutcome => {
+        // The computer slept through the call: not a try, so it runs again at once.
+        if (slept) return 'again'
         // Read again: the user or the learn tool may have changed the list while the call ran.
         const all = readLines(chat.storage)
         const now = agentLines(all)
@@ -695,6 +669,7 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
       const candidates = line ? mergeCandidates(lines, line) : []
       const global = globalText(deps.global?.())
       let reply: Record<string, unknown> | undefined
+      let slept = false
       // The user's instructions say it word for word: it goes with no call.
       if (line && saidIn(global, line.text)) reply = { covered: true }
       // Nothing to compare with (neither rules of its topic nor the user's instructions) and a topic already: no call.
@@ -704,16 +679,18 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
             await deps.complete({
               system: mergeInstructions(!!global),
               prompt: mergePrompt(lines, candidates, line, global),
-              schema: MERGE_SCHEMA,
               timeoutMs: TIMEOUT_MS,
               chatId,
             }),
           )
-        } catch {
+        } catch (error) {
           reply = undefined
+          slept = sleptThrough(error)
         }
       }
       return (): JobOutcome => {
+        // The computer slept through the call: the rule stays waiting, and its check runs again at once.
+        if (slept) return 'again'
         unqueueMerge(chat.storage, text)
         if (!reply) return 'done'
         // Read again; the lines it named are matched by their words, so a list that changed meanwhile is safe.
@@ -780,19 +757,19 @@ export async function runTidy(
   const global = options.global ?? ''
   let failed = 0
   const removed: CoveredLine[] = []
-  const call = async (system: string, prompt: string) => {
+  const call = async (system: string, prompt: string, sleeps = 0): Promise<Record<string, unknown> | undefined> => {
     try {
       return parseJson(
         await options.complete({
           system: tidyInstructions(system, !!global),
           prompt: global ? `${prompt}\n\n${instructionsBlock(global)}` : prompt,
-          schema: LINES_SCHEMA,
           timeoutMs: TIMEOUT_MS,
           ...(options.chatId && { chatId: options.chatId }),
         }),
       )
-    } catch {
-      return undefined
+    } catch (error) {
+      // The computer slept through it: asked again, a few times, rather than counted as failed.
+      return sleptThrough(error) && sleeps < TIDY_SLEEP_RETRIES ? call(system, prompt, sleeps + 1) : undefined
     }
   }
   // A reply applied: the lines it names in covered go to removed (once Tidy keeps its result).

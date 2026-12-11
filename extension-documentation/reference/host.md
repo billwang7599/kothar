@@ -342,6 +342,14 @@ Don't notify for every step: a note in the chat is for the record, a notificatio
 Engines → Models → Summaries** (the cheapest available unless the user picks one), on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
 that shape where the engine supports it. It rejects when no engine that's on can make the call.
 
+When Kothar can tell why a call failed, the error carries a `kind` (`CompletionErrorKind`):
+
+- `'slept'`: the computer slept during the call and cut it short. Nothing is wrong with the engine or your request,
+  so call again, without backing off or telling the user.
+- `'timeout'`: the call ran its whole `timeoutMs` with the computer awake. Asking for less in one call usually helps.
+
+Any other failure (a usage limit, a sign-in, an engine error) has no `kind`.
+
 ```ts
 import type { ExtensionHost } from '@kothar/extension-api'
 

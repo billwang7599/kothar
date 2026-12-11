@@ -125,6 +125,7 @@ export type SpawnOptions = { cwd: string; env?: Record<string, string>; sandbox?
 export interface Machine {
   canSandbox: boolean
   spawn(command: string, args: string[], options: SpawnOptions): EngineProcess
+  // slept in the result: it timed out, and the computer slept while it ran (machine.ts watchSleep).
   run(
     command: string,
     args: string[],
@@ -134,7 +135,7 @@ export interface Machine {
       onStdout?: (chunk: string) => void
       signal?: AbortSignal
     },
-  ): Promise<{ code: number | null; stdout: string; stderr: string }>
+  ): Promise<{ code: number | null; stdout: string; stderr: string; slept?: true }>
   stopAll(): Promise<void>
 }
 

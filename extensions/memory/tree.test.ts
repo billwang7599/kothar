@@ -354,23 +354,30 @@ describe('openCompactor', () => {
       omit?: string[]
       failures?: number
       fail?: (request: CompletionRequest) => boolean
+      // An error to throw for this request, as host.complete would (with its kind), or undefined to answer.
+      error?: (request: CompletionRequest) => Error | undefined
       reply?: string
       text?: (key: string) => string
     } = {},
   ) {
-    const requests: (CompletionRequest & { atMs: number; settled: boolean })[] = []
+    // startSeq, settleSeq: when it started and came back, in one count, to tell which calls overlapped.
+    const requests: (CompletionRequest & { atMs: number; settled: boolean; startSeq: number; settleSeq?: number })[] = []
+    let seq = 0
     let active = 0
     let maxActive = 0
     let failures = options.failures ?? 0
     const complete = async (request: CompletionRequest) => {
-      const sent = { ...request, atMs: Date.now(), settled: false }
+      const sent: (typeof requests)[number] = { ...request, atMs: Date.now(), settled: false, startSeq: seq++ }
       requests.push(sent)
       active++
       maxActive = Math.max(maxActive, active)
       await new Promise((resolve) => setTimeout(resolve, 1))
       active--
       sent.settled = true
+      sent.settleSeq = seq++
       if (failures-- > 0 || options.fail?.(request)) throw new Error('rate limited')
+      const error = options.error?.(request)
+      if (error) throw error
       if (options.reply !== undefined) return options.reply
       const keys = keysOf(request).filter((key) => !options.omit?.includes(key))
       const text = options.text ?? ((key: string) => wide(`summary of ${key}`, Number(key.split('+')[1])))
@@ -404,7 +411,8 @@ describe('openCompactor', () => {
       const keys = keysOf(request)
       expect(keys.length).toBeLessThanOrEqual(BATCH_MAX_ITEMS)
       if (keys.length > 1) expect(request.prompt.length).toBeLessThanOrEqual(BATCH_MAX_INPUT_CHARS)
-      expect(request.schema).toBeDefined()
+      // JSON in plain text, no schema: a schema makes Claude Code take two turns.
+      expect(request.schema).toBeUndefined()
     }
     expect(summaries.get(3, 1)?.text).toMatch(new RegExp(`^${messages[3]!.kind}: summary of 3\\+1 \\.+$`))
     expect(summaries.get(0, 256)?.text).toMatch(/^summary of 0\+256 \.+$/)
@@ -490,7 +498,7 @@ describe('openCompactor', () => {
     expect(model.requests[0]!.atMs - start).toBeGreaterThanOrEqual(20 + debounceMs - 2)
   })
 
-  it('retries with backoff and a smaller batch after a failure', async () => {
+  it('retries with backoff and a smaller batch after a failure, then grows the batch back a quarter at a time', async () => {
     const messages = longChat(300)
     const summaries = store()
     const model = summarizer({ failures: 2 })
@@ -505,13 +513,92 @@ describe('openCompactor', () => {
     compactor.touch('a')
     await until(() => pendingOf(messages, summaries).length === 0)
     compactor.close()
-    const [one, two, three, four] = model.requests
+    const [one, two, three] = model.requests
     expect(two!.atMs - one!.atMs).toBeGreaterThanOrEqual(retryBaseMs - 2)
     expect(three!.atMs - two!.atMs).toBeGreaterThanOrEqual(2 * retryBaseMs - 2)
+    // 24 fails, 12 fails, 6 works; then 8, 10, 13, 17, 22 and back to 24, not straight back to 24.
+    expect(model.requests.slice(0, 10).map((r) => keysOf(r).length)).toEqual([24, 12, 6, 8, 10, 13, 17, 22, 24, 24])
+  })
+
+  const sleptError = () =>
+    Object.assign(new Error('claude timed out after 180000ms while the computer slept'), { kind: 'slept' })
+  const timeoutError = () => Object.assign(new Error('claude timed out after 180000ms'), { kind: 'timeout' })
+
+  it('runs a call the computer slept through again at once, at the same size, and reports nothing', async () => {
+    const messages = longChat(300)
+    const summaries = store()
+    let slept = 0
+    const model = summarizer({ error: () => (slept++ < 2 ? sleptError() : undefined) })
+    const reports: string[] = []
+    const compactor = openCompactor({
+      chat: () => ({ messages, summaries }),
+      complete: model.complete,
+      debounceMs: 0,
+      minChars: 0,
+      retryBaseMs: 60_000,
+      onFailure: (reason) => reports.push(reason),
+    })
+    compactor.touch('a')
+    await until(() => pendingOf(messages, summaries).length === 0)
+    compactor.close()
+    const [one, two, three] = model.requests
+    expect([one, two, three].map((r) => keysOf(r!))).toEqual([keysOf(one!), keysOf(one!), keysOf(one!)])
     expect(keysOf(one!)).toHaveLength(BATCH_MAX_ITEMS)
-    expect(keysOf(two!)).toHaveLength(BATCH_MAX_ITEMS / 2)
-    expect(keysOf(three!)).toHaveLength(BATCH_MAX_ITEMS / 4)
-    expect(keysOf(four!)).toHaveLength(BATCH_MAX_ITEMS)
+    expect(reports).toEqual([])
+  })
+
+  it('splits a batch that ran out of time awake into halves sent at once, and reports nothing', async () => {
+    // 24 long messages, the only items ready until they're summarized: one batch.
+    const messages = longChat(72)
+    const summaries = store()
+    let timeouts = 1
+    const model = summarizer({ error: () => (timeouts-- > 0 ? timeoutError() : undefined) })
+    const reports: string[] = []
+    const compactor = openCompactor({
+      chat: () => ({ messages, summaries }),
+      complete: model.complete,
+      debounceMs: 0,
+      minChars: 0,
+      limit: () => 3,
+      retryBaseMs: 60_000,
+      onFailure: (reason) => reports.push(reason),
+    })
+    compactor.touch('a')
+    await until(() => pendingOf(messages, summaries).length === 0)
+    compactor.close()
+    const first = model.requests[0]!
+    const keys = keysOf(first)
+    expect(keys).toHaveLength(BATCH_MAX_ITEMS)
+    const [left, right] = model.requests.slice(1)
+    expect([...keysOf(left!), ...keysOf(right!)]).toEqual(keys)
+    expect(keysOf(left!)).toHaveLength(BATCH_MAX_ITEMS / 2)
+    // Both halves went out at once, without waiting out a backoff: the second before the first came back.
+    expect(right!.startSeq).toBeLessThan(left!.settleSeq!)
+    expect(reports).toEqual([])
+  })
+
+  it('retries one item that ran out of time awake quietly, and reports it only the second time', async () => {
+    const messages = longChat(1)
+    const summaries = store()
+    const model = summarizer({ error: () => timeoutError() })
+    const reports: string[] = []
+    const compactor = openCompactor({
+      chat: () => ({ messages, summaries }),
+      complete: model.complete,
+      debounceMs: 0,
+      minChars: 0,
+      retryBaseMs: 50,
+      retryMaxMs: 50,
+      onFailure: (reason) => reports.push(reason),
+    })
+    compactor.touch('a')
+    await until(() => model.requests.filter((r) => r.settled).length >= 1)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(reports).toEqual([])
+    await until(() => model.requests.filter((r) => r.settled).length >= 3)
+    compactor.close()
+    expect(reports).toEqual(['claude timed out after 180000ms'])
+    expect(model.requests.every((r) => keysOf(r).join() === '0+1')).toBe(true)
   })
 
   it('backs off only the chat whose call failed', async () => {

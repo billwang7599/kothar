@@ -225,7 +225,7 @@ describe('Summary tree mode, saved by the user', () => {
     })
     await until(() => t.completions.length >= 3)
     expect(t.messages.filter((m) => m.type === 'error')).toEqual([
-      { type: 'error', message: `${MEMORY_NAME}: summaries are failing: usage limit reached. Retrying.` },
+      { type: 'error', message: `${MEMORY_NAME}: summaries paused: usage limit reached. They'll resume on their own.` },
     ])
   })
 

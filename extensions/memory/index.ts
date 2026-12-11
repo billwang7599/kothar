@@ -309,7 +309,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     if (kept.length !== lines.length || (state.cursor ?? 0) > firstMessage) touchLearned(chatId)
   }
 
-  const failing = (reason: string) => host?.error(`summaries are failing: ${reason}. Retrying.`)
+  // Only real trouble reaches here (a usage limit, a sign-in, a reply that won't parse, one message that keeps running
+  // out of time): a call the computer slept through, or a batch too big for its time, is retried quietly.
+  const failing = (reason: string) => host?.error(`summaries paused: ${reason}. They'll resume on their own.`)
   const compactorFor = <M extends MemoryMode>(host: ExtensionHost, mode: M): NonNullable<typeof compactors>[M] => {
     const shared = {
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),

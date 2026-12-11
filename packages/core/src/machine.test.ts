@@ -9,8 +9,12 @@ import {
   NO_DIALOG_SERVICES,
   RUN_TIMEOUT_MS,
   sandboxed,
+  SLEEP_GAP_MS,
+  type SleepClock,
   STDERR_TAIL_CHARS,
   STRIPPED_ENV_KEYS,
+  watchedCall,
+  watchSleep,
 } from './machine.ts'
 import { cantPs, cantSandbox, needs } from './test-env.ts'
 import { until } from './test-wait.ts'
@@ -188,6 +192,21 @@ describe('localMachine', () => {
     expect(result.stderr).toMatch(/ENOENT/)
   })
 
+  it('says a run that timed out while the computer slept slept, and one that timed out awake not', async () => {
+    let jump = 0
+    const sleepClock: SleepClock = { wall: () => performance.now() + jump, awake: () => performance.now(), every: () => () => {} }
+    const machine = createLocalMachine({ runTimeoutMs: 100, sleepClock })
+    const hang = `setInterval(() => {}, 1000)`
+    const awake = await machine.run(node, ['-e', hang], { cwd })
+    expect(awake.slept).toBeUndefined()
+    expect(awake.stderr).toMatch(/timed out after 100ms$/)
+    const running = machine.run(node, ['-e', hang], { cwd })
+    jump = 15 * 60_000
+    const slept = await running
+    expect(slept).toMatchObject({ code: null, slept: true })
+    expect(slept.stderr).toMatch(/timed out after 100ms while the computer slept$/)
+  })
+
   it('stopAll waits for an engine that ignores SIGTERM until it is force-killed', async (context) => {
     needs(context, cantPs)
     const machine = createLocalMachine({ killGraceMs: 200 })
@@ -226,6 +245,92 @@ describe('localMachine', () => {
     const options = { cwd, sandbox: { writable: [cwd] } }
     expect(() => linux.spawn(node, ['-e', ''], options)).toThrow(/can't sandbox engines on linux/)
     await expect(linux.run(node, ['-e', ''], options)).rejects.toThrow(/can't sandbox engines on linux/)
+  })
+})
+
+describe('watching for sleep', () => {
+  // A clock the test moves: wall and awake time, with the heartbeat due every 5 s while the computer is awake.
+  const fakeClock = () => {
+    const clock = { wall: 0, awake: 0, beat: undefined as (() => void) | undefined, stopped: false }
+    const sleepClock: SleepClock = {
+      wall: () => clock.wall,
+      awake: () => clock.awake,
+      every: (beat) => {
+        clock.beat = beat
+        return () => (clock.stopped = true)
+      },
+    }
+    // asleep: wall time passes, the awake clock and the heartbeat don't. frozen: both clocks pass (an awake clock that
+    // counts sleep) but no heartbeat comes.
+    const pass = (ms: number, { asleep = false, frozen = false } = {}) => {
+      if (asleep || frozen) {
+        clock.wall += ms
+        if (frozen) clock.awake += ms
+        return
+      }
+      for (let left = ms; left > 0; left -= 5_000) {
+        const step = Math.min(5_000, left)
+        clock.wall += step
+        clock.awake += step
+        if (step === 5_000) clock.beat?.()
+      }
+    }
+    return { clock, sleepClock, pass }
+  }
+
+  it('sees no sleep while the computer stays awake, however long the call', () => {
+    const { clock, sleepClock, pass } = fakeClock()
+    const watch = watchSleep(sleepClock)
+    expect(clock.beat).toBeDefined()
+    pass(300_000)
+    expect(watch.slept()).toBe(false)
+    expect(watch.awakeMs()).toBe(300_000)
+  })
+
+  it('sees sleep when wall time runs ahead of the awake clock', () => {
+    const { sleepClock, pass } = fakeClock()
+    const watch = watchSleep(sleepClock)
+    pass(60_000)
+    pass(15 * 60_000, { asleep: true })
+    pass(120_000)
+    expect(watch.slept()).toBe(true)
+    expect(watch.awakeMs()).toBe(180_000)
+  })
+
+  it('sees sleep from a late heartbeat even when the awake clock counted the sleep too', () => {
+    const { sleepClock, pass } = fakeClock()
+    const watch = watchSleep(sleepClock)
+    pass(5_000)
+    pass(10 * 60_000, { frozen: true })
+    pass(5_000)
+    expect(watch.slept()).toBe(true)
+  })
+
+  it('ignores a short nap under the threshold', () => {
+    const { sleepClock, pass } = fakeClock()
+    const watch = watchSleep(sleepClock)
+    pass(10_000, { asleep: true })
+    expect(watch.slept()).toBe(false)
+    expect(SLEEP_GAP_MS).toBeGreaterThan(10_000)
+  })
+
+  it('marks a failed call slept, timed out, or neither, and stops watching once it settles', async () => {
+    const failAfter = (fake: ReturnType<typeof fakeClock>, ms: number, asleep = false) => () => {
+      fake.pass(ms, { asleep })
+      return Promise.reject(new Error('claude timed out after 180000ms'))
+    }
+    const slept = fakeClock()
+    await expect(watchedCall(failAfter(slept, 20 * 60_000, true), 180_000, slept.sleepClock)).rejects.toMatchObject({ kind: 'slept' })
+    expect(slept.clock.stopped).toBe(true)
+    const late = fakeClock()
+    await expect(watchedCall(failAfter(late, 180_000), 180_000, late.sleepClock)).rejects.toMatchObject({ kind: 'timeout' })
+    const quick = fakeClock()
+    const error = await watchedCall(failAfter(quick, 2_000), 180_000, quick.sleepClock).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as { kind?: string }).kind).toBeUndefined()
+    const fine = fakeClock()
+    expect(await watchedCall(async () => 'ok', 180_000, fine.sleepClock)).toBe('ok')
+    expect(fine.clock.stopped).toBe(true)
   })
 })
 

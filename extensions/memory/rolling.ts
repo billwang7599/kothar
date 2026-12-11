@@ -12,7 +12,7 @@ import {
   TAIL_MAX_CHARS,
   VIEW_MAX_CHARS,
 } from './tree.ts'
-import { type JobOutcome, openJobQueue, type Timers } from './queue.ts'
+import { type JobOutcome, openJobQueue, sleptThrough, type Timers } from './queue.ts'
 
 // The rolling summary: one summary of everything older than the latest messages, rewritten as messages leave them.
 // Cheaper than the tree (one call per fold instead of one per message and block), but it can't be zoomed back into
@@ -185,14 +185,18 @@ export function openRollingCompactor(options: {
     async work(chatId, { chat, fold }) {
       let reason = ''
       let text = ''
+      let slept = false
       try {
         const reply = await options.complete({ system: options.system?.() ?? FOLD_INSTRUCTIONS, prompt: fold.prompt, timeoutMs: COMPLETE_TIMEOUT_MS, chatId })
         text = reply.trim()
         if (!text) reason = 'the reply was empty'
       } catch (error) {
         reason = error instanceof Error ? error.message : String(error)
+        slept = sleptThrough(error)
       }
       return (): JobOutcome => {
+        // The computer slept through the call: not a failure, so it runs again at once.
+        if (slept) return 'again'
         if (!text) return { failed: reason }
         const rolling: Rolling = { upTo: fold.upTo, at: fold.at, text: clip(text, ROLLING_SUMMARY_MAX_CHARS) }
         try {

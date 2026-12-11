@@ -361,6 +361,11 @@ export type ExtensionComposerToggle = {
 // lists the call under that chat; without one it's listed as not tied to a chat.
 export type CompletionRequest = { system: string; prompt: string; schema?: object; timeoutMs: number; chatId?: string }
 
+// Why host.complete rejected, as the error's `kind`, when Kothar can tell. 'slept': the computer slept during the
+// call, which cut it short; nothing is wrong with the engine or the request, so try again (without backing off).
+// 'timeout': it ran its whole timeoutMs with the computer awake. Any other failure has no kind.
+export type CompletionErrorKind = 'slept' | 'timeout'
+
 // An extension's chat is pinned, can't be renamed, archived or deleted, and keeps no folders, files or AGENTS.md of its
 // own. prompt: the id of one of the extension's prompts (where 'instructions') that holds these instructions, so the
 // user can edit them in Settings; Kothar then sends the user's edit, else instructions.
