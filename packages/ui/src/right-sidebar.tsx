@@ -10,7 +10,7 @@ import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { iconShown, rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
-import { chooseSideTab, extensionTabId, usePanelTab } from './panel-tab.ts'
+import { chooseSideTab, extensionTabId, spaceOf, usePanelTab } from './panel-tab.ts'
 import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { revealLater } from './search.tsx'
@@ -53,7 +53,9 @@ export function opensWith(view: ExtensionView | undefined, title: string): boole
 export function RightSidebar(props: SidebarProps) {
   const { chatId, chats, hide } = props
   const chat = chats.find((c) => c.id === chatId)
-  const tab = usePanelTab()
+  // Each space keeps its own tab (panel-tab.ts); a subagent's chat, its space's.
+  const space = spaceOf(chats, chatId)
+  const tab = usePanelTab(space)
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   const panels = extensionUi?.panels ?? []
   // The icons that sit on this side (panel-sides.ts), as the user arranged them.
@@ -68,7 +70,7 @@ export function RightSidebar(props: SidebarProps) {
   // saved tab isn't overwritten, so it opens again where it exists.
   const shown = here.includes(tab) && chat ? tab : (here.find((id) => iconShown(id, choices)) ?? here[0] ?? '')
   const width = usePanelWidth('context')
-  const movable = useRowItems(items)
+  const movable = useRowItems(items, space)
   const tabs: TabEntry[] = rowEntries(sideEntries(arranged.right, panels, keys), shown, choices)
   // With one tab, the bar has nothing to pick (sidebar-nav.tsx); it shows as icons or a list, as Appearance says.
   const bar = useTabBarShown('right', tabs)
@@ -82,7 +84,7 @@ export function RightSidebar(props: SidebarProps) {
         style={style}
         tabs={tabs}
         active={shown}
-        choose={(id) => chooseSideTab('right', id)}
+        choose={(id) => chooseSideTab('right', id, space)}
         move={(id, side, index) => movePanel(movable, id, side, index)}
         hide={(id) => showIcon(id, false)}
         toggle={hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}

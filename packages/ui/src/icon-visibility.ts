@@ -92,10 +92,10 @@ export function rowEntries<T extends { id: string; badge?: number }>(entries: T[
  * The movable icons both rows draw (shown ones, and either sidebar's open tab), for moving: a drop's index counts only
  * the icons in the row.
  */
-export function useRowItems<T extends { id: string }>(items: T[]): T[] {
+export function useRowItems<T extends { id: string }>(items: T[], space?: string): T[] {
   const choices = useIconChoices()
-  const left = useSideTab('left')
-  const right = useSideTab('right')
+  const left = useSideTab('left', space)
+  const right = useSideTab('right', space)
   return items.filter((i) => i.id === left || i.id === right || iconShown(i.id, choices))
 }
 
