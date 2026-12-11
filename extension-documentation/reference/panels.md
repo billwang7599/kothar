@@ -694,6 +694,12 @@ or F2 on the row turns its label into a text field in place, starting with `rena
 row back unchanged. An unchanged name sends nothing. Keys typed in the field never move or open the row. Lists without
 `rename` never offer it. It's the same field Kothar renames spaces and groups with.
 
+A `list` with `grouped: true` is drawn as a Settings group, for a list of named switches (rows whose `button` has
+`switch`): thin lines between the rows, inset to where the text starts; one hover wash that spans each whole row, name
+to switch, and glides from row to row; and at most 480 px wide, so a switch never sits far from its name on a wide
+panel. A row's `description` reads as its subtitle. As anywhere, only the switch toggles; the row's name doesn't. The
+built-in Notes draws a note's "Shared with" list this way.
+
 ### Renaming a heading
 
 A `heading` with `rename` (an action name) is the name of what the panel shows, such as the note or artifact open in a

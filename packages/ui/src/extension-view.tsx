@@ -17,6 +17,7 @@ import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
+import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ActionsView, usableKeys } from './actions-list.tsx'
 import { formatBinding } from './shortcuts.ts'
 import { ExtensionIdContext } from './extension-id.ts'
@@ -699,8 +700,17 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
   const items = node.reorder ? reorder.order.flatMap((key) => (byKey.has(key) ? [byKey.get(key)!] : [])) : node.items
   // A row renamed in place (list.rename): its key while its field is open.
   const canRename = (item: ExtensionListItem) => !!node.rename && !!item.rename
+  const grouped = !!node.grouped
   const list = (
-    <ul className="@container flex flex-col" aria-label={node.label} onKeyDown={moveAlong} ref={node.reorder ? reorder.list : undefined}>
+    <ul
+      className={`@container flex flex-col ${grouped ? 'relative isolate max-w-[480px]' : ''}`}
+      aria-label={node.label}
+      onKeyDown={moveAlong}
+      ref={node.reorder ? reorder.list : undefined}
+      data-grouped={grouped || undefined}
+    >
+      {/* A grouped list's one hover wash, gliding from row to row under the whole row, name to switch. */}
+      {grouped && <HoverGlide />}
       {items.map((item, place) => {
         // Label and badges share the first line (the badges wrap under it when the row is narrow); the excerpt and the
         // description sit below. Nothing in a row keeps its width, so a long text is cut or wrapped, never pushed past
@@ -774,10 +784,11 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
           // A prose row in a narrow list puts its actions under the text instead of beside it, so the text keeps the width.
           <li
             key={item.key}
-            className={`flex min-w-0 items-start gap-8 ${renameable ? 'group/listrow' : ''} ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''} ${reorder.dragging === item.key ? 'rounded bg-raised shadow-raised' : ''}`}
+            className={`flex min-w-0 items-start gap-8 ${grouped ? GROUPED_ROW : ''} ${renameable ? 'group/listrow' : ''} ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''} ${reorder.dragging === item.key ? 'rounded bg-raised shadow-raised' : ''}`}
             style={node.reorder ? reorder.style(item.key, place) : undefined}
             onKeyDown={node.reorder ? reorder.onKeyDown(item.key) : undefined}
             data-dragging={reorder.dragging === item.key || undefined}
+            {...(grouped && GLIDE_ROW)}
           >
             {node.reorder && (
               // The grip it's dragged by, always shown so the rows read as movable; quiet until it's pointed at. Out of
@@ -803,7 +814,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 {item.action ? (
                   <button
                     data-row
-                    className={`${row} ${ROW_PRESSABLE} ${renameable ? ROW_WASH_WITH_PENCIL : ''}`}
+                    className={`${row} ${grouped ? ROW_PRESSED : ROW_PRESSABLE} ${renameable ? ROW_WASH_WITH_PENCIL : ''}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
                     aria-keyshortcuts={[node.reorder && 'Alt+ArrowUp Alt+ArrowDown', renameable && 'F2'].filter(Boolean).join(' ') || undefined}
@@ -858,6 +869,20 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
     </>
   )
 }
+
+// A grouped list's row (list.grouped), as in a Settings group: room at its end so the switch never touches the wash's
+// edge, and a hairline above it (not the first), inset to where the text starts. The lines on either side of the row
+// under the pointer fade, as the wash covers that row.
+const GROUPED_ROW = [
+  'relative py-2 pr-6',
+  'before:pointer-events-none before:absolute before:top-0 before:right-6 before:left-6 before:h-px before:bg-border',
+  'before:transition-opacity before:duration-150 before:ease-out motion-reduce:before:transition-none',
+  'first-of-type:before:hidden hover:before:opacity-0 [&:hover+li]:before:opacity-0',
+].join(' ')
+// The open row's look without the row's own hover wash: a grouped list's HoverGlide draws that.
+const ROW_PRESSED = ROW_PRESSABLE.split(' ')
+  .filter((name) => !name.startsWith('hover:'))
+  .join(' ')
 
 // A renameable row (list.rename) shows its Rename pencil where its time is, on hover and on keyboard focus, so the pencil
 // takes no width of its own: the time fades out under it, and back when the pointer leaves. Keyboard focus only

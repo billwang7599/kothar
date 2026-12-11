@@ -259,6 +259,34 @@ test('a list row’s switch button sends its own action, never the row’s', () 
   expect(sent.at(-1)).toEqual({ name: 'open', value: 'gh' })
 })
 
+test('a grouped list is a Settings group: capped width, one gliding wash under whole rows, hairlines, and only the switch toggles', () => {
+  const sent = showActing({
+    type: 'list',
+    grouped: true,
+    items: [
+      { key: 'all', label: 'All spaces', description: 'New spaces too', button: { label: 'All spaces', switch: true, pressed: false, action: { name: 'share', value: 'all' } } },
+      { key: 'gym', label: 'gym', button: { label: 'gym', switch: true, pressed: true, action: { name: 'share', value: 'gym' } } },
+    ],
+  })
+  const list = host.querySelector('ul[data-grouped]') as HTMLElement
+  expect(list.className).toContain('max-w-[480px]')
+  expect(list.firstElementChild!.tagName).toBe('SPAN')
+  const rows = [...list.querySelectorAll('li')]
+  // Each whole row (name and switch) is what the wash covers, and each row past the first has its hairline.
+  expect(rows.every((row) => row.hasAttribute('data-glide-row') && row.querySelector('[role="switch"]'))).toBe(true)
+  expect(rows[0]!.className).toContain('before:h-px')
+  // The subtitle sits in its row, under the name.
+  expect(rows[0]!.querySelector('[data-description]')!.textContent).toBe('New spaces too')
+  act(() => (rows[1]!.querySelector('[data-row-label]') as HTMLElement).click())
+  expect(sent).toEqual([])
+  act(() => (rows[1]!.querySelector('[role="switch"]') as HTMLButtonElement).click())
+  expect(sent).toEqual([{ name: 'share', value: 'gym' }])
+  // A plain list keeps its own look.
+  showActing({ type: 'list', items: [{ key: 'a', label: 'A' }] })
+  expect(host.querySelector('ul[data-grouped]')).toBeNull()
+  expect(host.querySelector('li[data-glide-row]')).toBeNull()
+})
+
 test('a stack with maxHeight scrolls inside past it, with the up-and-down edge fade; without, it grows', () => {
   showActing({ type: 'stack', children: [{ type: 'stack', maxHeight: 240, children: [{ type: 'text', text: 'One' }, { type: 'text', text: 'Two' }] }] })
   const capped = host.querySelector('[data-max-height]') as HTMLElement
