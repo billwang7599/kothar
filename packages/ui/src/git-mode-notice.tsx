@@ -8,12 +8,12 @@ import { Banner } from './banners.tsx'
 
 export const GIT_MODE_NOTICE = 'Agents now edit your git folders directly, and each subagent gets its own worktree for you to review.'
 
-/** The clause for spaces left on their copy, or none. */
+/** The clause for spaces left on their worktree, or none. */
 export const keptText = (kept: number) =>
   kept === 1
-    ? 'One space stays on its copy, since it holds work you haven’t merged.'
+    ? 'One space stays on its worktree, since it holds work you haven’t merged.'
     : kept > 1
-      ? `${kept} spaces stay on their copies, since they hold work you haven’t merged.`
+      ? `${kept} spaces stay on their worktrees, since they hold work you haven’t merged.`
       : ''
 
 type Props = {
