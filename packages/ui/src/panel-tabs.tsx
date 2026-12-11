@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import type { ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { ContextMenu, DropdownMenu } from 'radix-ui'
@@ -11,6 +11,7 @@ import { HAIRLINE, layout, nearestGap, press, registerRow, takeSwallowedClick, u
 import type { Kind, Side } from './panel-sides.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { isMac, type Binding } from './shortcuts.ts'
+import { endWords, movedWords } from './reorder.ts'
 
 /**
  * A sidebar's icon row (the left one's and the right one's): its tabs, which show a panel in the sidebar, then a
@@ -95,13 +96,18 @@ type PanelTabsProps = {
   move?: (id: string, side: Side, index: number) => void
   // Hides an icon from its row (Settings → Appearance → Icons): a right-click on one offers "Hide icon".
   hide?: (id: string) => void
+  // The side's order: whether it differs from out of the box, and putting it back (a right-click's Reset order).
+  order?: SideOrder
 }
+
+/** A side's order as a sidebar's right-click menu needs it. */
+export type SideOrder = { reordered: boolean; reset: () => void }
 
 // The icons sliding aside for a dragged one: short, and instant under reduced motion (MotionConfig, main.tsx).
 const SLIDE = { duration: 0.16, ease: [0.16, 1, 0.3, 1] } as const
 const NO_SLIDE = { duration: 0 } as const
 
-export function PanelTabs({ tabs: given, active, choose, side = 'right', move, hide }: PanelTabsProps) {
+export function PanelTabs({ tabs: given, active, choose, side = 'right', move, hide, order }: PanelTabsProps) {
   const tabs = [...given.filter((t) => !t.open), ...given.filter((t) => t.open)]
   const row = useRef<HTMLDivElement>(null)
   const ruler = useRef<HTMLDivElement>(null)
@@ -109,7 +115,6 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
   const [widths, setWidths] = useState<number[]>([])
   const [current, setCurrent] = useState<string | null>(null)
   const [said, setSaid] = useState('')
-  const refocus = useRef<string | null>(null)
   const drag = useDrag()
   const key = tabs.map((t) => `${t.id}\t${t.icon ?? ''}`).join('\n')
   // Measured before paint, from an invisible copy of every tab and the More button, so the row never shows a frame of
@@ -164,15 +169,6 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
     })
   }, [move, side])
 
-  // Focus stays on an icon the keyboard moved, though React moved its node.
-  useLayoutEffect(() => {
-    const id = refocus.current
-    if (!id) return
-    refocus.current = null
-    const el = row.current?.querySelector<HTMLElement>(`[data-roving="${CSS.escape(id)}"]`)
-    if (el && document.activeElement !== el) el.focus()
-  })
-
   // Where each icon sits while something is dragged: the dragged one leaves a hole, the others close up around it and
   // open a gap where it would land. The row's own layout never changes mid-drag, only these offsets, so the slots a drop
   // is measured against stay put.
@@ -197,12 +193,16 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
   const step = (t: TabEntry, by: -1 | 1) => {
     const target = stepTarget(movable, t.id, by)
     if (!target) {
-      announce(`${t.label} is already ${by < 0 ? 'first' : 'last'}`)
+      announce(endWords(t.label, by < 0))
       return
     }
-    refocus.current = t.id
-    move!(t.id, side, target.index)
-    announce(`${t.label} moved, ${target.place + 1} of ${target.of}`)
+    flushSync(() => {
+      move!(t.id, side, target.index)
+      announce(movedWords(t.label, target.place + 1, target.of))
+    })
+    // Focus stays on the icon, though React moved its node.
+    const el = document.querySelector<HTMLElement>(`[data-side="${side}"] [data-roving="${CSS.escape(t.id)}"]`)
+    if (el && document.activeElement !== el) el.focus()
   }
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return
@@ -275,7 +275,16 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
     ) : (
       t.label
     )
-    const hideable = !!hide && !ALWAYS_SHOWN.has(t.id)
+    const menu: RowMenuActions = {
+      across: true,
+      ...(!!hide && !ALWAYS_SHOWN.has(t.id) && { hide: () => hide(t.id) }),
+      ...(canDrag && {
+        earlier: stepTarget(movable, t.id, -1) ? () => step(t, -1) : null,
+        later: stepTarget(movable, t.id, 1) ? () => step(t, 1) : null,
+      }),
+      ...(order?.reordered && { reset: order.reset }),
+    }
+    const hideable = hasRowMenu(menu)
     const hint = (
       <Hint
         text={
@@ -295,7 +304,13 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
     )
     return (
       <Slot key={t.id} id={t.id} offset={offsetOf(t.id)} sliding={!!drag}>
-        {hideable ? <HideMenu label={t.label} hide={() => hide(t.id)}>{hint}</HideMenu> : hint}
+        {hideable ? (
+          <RowMenu label={t.label} {...menu}>
+            {hint}
+          </RowMenu>
+        ) : (
+          hint
+        )}
       </Slot>
     )
   }
@@ -351,8 +366,29 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
 
 const MORE = 'more'
 
-/** A right-click on a hideable icon: "Hide icon", which Settings → Appearance → Icons undoes. */
-export function HideMenu({ label, hide, children }: { label: string; hide: () => void; children: ReactNode }) {
+/**
+ * What a right-click on a sidebar icon or row offers: Move up / Move down (Move left / Move right in an icon row; dimmed
+ * at either end), Reset order (only while the side's order isn't the one out of the box), and Hide icon, which Settings
+ * → Appearance → Icons undoes. Each is left out when not given.
+ */
+export type RowMenuActions = {
+  hide?: () => void
+  // Moves the row one place; null at that end of its group (shown dimmed), undefined when it can't move at all.
+  earlier?: (() => void) | null
+  later?: (() => void) | null
+  reset?: () => void
+  // Up/down for a list of rows, left/right for an icon row.
+  across?: boolean
+}
+
+export const hasRowMenu = ({ hide, earlier, later, reset }: RowMenuActions) =>
+  !!hide || earlier !== undefined || later !== undefined || !!reset
+
+const MENU_ITEM =
+  'flex h-26 items-center rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-disabled:text-faint data-highlighted:bg-raised'
+
+export function RowMenu({ label, children, hide, earlier, later, reset, across }: RowMenuActions & { label: string; children: ReactNode }) {
+  const moves = earlier !== undefined || later !== undefined
   return (
     <ContextMenu.Root modal={false}>
       {children}
@@ -365,12 +401,29 @@ export function HideMenu({ label, hide, children }: { label: string; hide: () =>
             animate={MOTION.menu.animate}
             transition={MOTION.menu.transition}
           >
-            <ContextMenu.Item
-              onSelect={hide}
-              className="flex h-26 items-center rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-highlighted:bg-raised"
-            >
-              Hide icon
-            </ContextMenu.Item>
+            {moves && (
+              <>
+                <ContextMenu.Item disabled={!earlier} onSelect={() => earlier?.()} className={MENU_ITEM}>
+                  {across ? 'Move left' : 'Move up'}
+                </ContextMenu.Item>
+                <ContextMenu.Item disabled={!later} onSelect={() => later?.()} className={MENU_ITEM}>
+                  {across ? 'Move right' : 'Move down'}
+                </ContextMenu.Item>
+              </>
+            )}
+            {reset && (
+              <ContextMenu.Item onSelect={reset} className={MENU_ITEM}>
+                Reset order
+              </ContextMenu.Item>
+            )}
+            {hide && (
+              <>
+                {(moves || reset) && <ContextMenu.Separator className="my-4 h-px bg-border" />}
+                <ContextMenu.Item onSelect={hide} className={MENU_ITEM}>
+                  Hide icon
+                </ContextMenu.Item>
+              </>
+            )}
           </m.div>
         </ContextMenu.Content>
       </ContextMenu.Portal>

@@ -3,11 +3,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, SpaceGroup } from '@kothar/core/shared'
 import { collapseGroup, reloadCollapsed } from './collapsed-groups.ts'
 import { nthSpace, spaceOrder, stepSpace } from './nav.ts'
 import { ChatNav } from './sidebar.tsx'
+import { dragOnto, stackRows } from './reorder-test-rows.ts'
 import { initialState, reduce, type ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -29,6 +30,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 const chat = (change: Partial<ChatView>): ChatView => ({
@@ -98,8 +101,6 @@ const typeIn = (input: HTMLInputElement, value: string) => {
     input.value = value
   })
 }
-const drag = (el: Element, type: string, clientY = 0) =>
-  act(() => void el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientY })))
 
 test('groups list their spaces in the groups’ order, above the ungrouped spaces, one step further in', () => {
   render([C, D, B, WORKER, A])
@@ -283,41 +284,49 @@ test('opening a space in a collapsed group (from search, say) expands the group'
   expect(groupRow('Work').getAttribute('aria-expanded')).toBe('false')
 })
 
-test('drag and drop moves spaces into and out of groups, and reorders groups', () => {
+test('dragging moves spaces into and out of groups, and reorders groups', () => {
+  stackRows()
+  vi.useFakeTimers()
   render([A, B, C, D])
-  // Onto a group's row: into that group, at its end.
-  drag(rowOf('c'), 'dragstart')
-  drag(groupRow('Work'), 'dragover')
-  expect(groupEl('Work')!.firstElementChild!.className).toContain('ring-accent')
-  drag(groupRow('Work'), 'drop')
-  expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'c', pinned: false, index: Number.MAX_SAFE_INTEGER, group: 'g1' })
-  // Onto a space in another group: next to it, in that group.
-  drag(rowOf('a'), 'dragstart')
-  drag(rowOf('d'), 'dragover', 0)
-  drag(rowOf('d'), 'drop', 0)
+  // Into a group: after its last space.
+  dragOnto(rowOf('c'), rowOf('b'), 'after')()
+  expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'c', pinned: false, index: 2, group: 'g1' })
+  // Nothing came back from the core here, so the row goes back after a second.
+  act(() => vi.advanceTimersByTime(1_000))
+  // Next to a space in another group: into that group.
+  dragOnto(rowOf('a'), rowOf('d'), 'before')()
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'a', pinned: false, index: 0, group: 'g2' })
+  act(() => vi.advanceTimersByTime(1_000))
   // Within its own group: no group change.
-  drag(rowOf('a'), 'dragstart')
-  drag(rowOf('b'), 'dragover', 100)
-  drag(rowOf('b'), 'drop', 100)
+  dragOnto(rowOf('a'), rowOf('b'), 'after')()
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'a', pinned: false, index: 1 })
-  // Onto the Spaces label: out of its group.
-  drag(rowOf('b'), 'dragstart')
-  const label = container.querySelector('#spaces-label')!
-  drag(label, 'dragover')
-  drag(label, 'drop')
+  act(() => vi.advanceTimersByTime(1_000))
+  // Right under the Spaces label: out of its group.
+  dragOnto(rowOf('b'), container.querySelector('#spaces-label')!, 'after')()
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'b', pinned: false, index: 0, group: null })
-  // A group onto another: before or after it.
-  drag(groupRow('Play'), 'dragstart')
-  drag(groupRow('Work'), 'dragover', 0)
-  expect(groupEl('Work')!.querySelector('[data-drop="before"]')).not.toBeNull()
-  drag(groupRow('Work'), 'drop', 0)
+  act(() => vi.advanceTimersByTime(1_000))
+  // A group above another: it moves among the groups, its spaces with it.
+  dragOnto(groupRow('Play'), groupRow('Work'), 'before')()
   expect(sent.at(-1)).toEqual({ type: 'group.move', groupId: 'g2', index: 0 })
-  // Spaces never land on a space's row while a group is dragged.
-  const count = sent.length
-  drag(groupRow('Play'), 'dragstart')
-  drag(rowOf('c'), 'drop')
-  expect(sent).toHaveLength(count)
+})
+
+test('a space dropped into another group settles there whole, leaving no lifted copy behind', () => {
+  stackRows()
+  vi.useFakeTimers()
+  render([A, B, C, D])
+  dragOnto(rowOf('a'), rowOf('d'), 'before')()
+  expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'a', pinned: false, index: 0, group: 'g2' })
+  // The core's new order: Alpha is first in Play now.
+  render([{ ...A, group: 'g2', order: 0 }, B, C, { ...D, order: 1 }])
+  // Its old row in Work doesn't fold away still lifted: it's gone from view at once (the room it left was already
+  // closed by the rows that slid), and nothing of it is drawn.
+  const copies = [...container.querySelectorAll<HTMLElement>('[data-reorder-row="a"]')]
+  const drawn = copies.filter((el) => el.style.display !== 'none')
+  expect(drawn).toHaveLength(1)
+  expect(groupEl('Play')!.contains(drawn[0]!)).toBe(true)
+  expect(copies.filter((el) => groupEl('Work')!.contains(el)).every((el) => el.style.display === 'none')).toBe(true)
+  // The row in Play is there at full height from the start (its room was already made), not opening from nothing.
+  expect(drawn[0]!.style.height).not.toBe('0px')
 })
 
 test('the keyboard moves a space within its group', () => {

@@ -146,6 +146,25 @@
   --animate-blink: blink 1.2s steps(12) infinite;
 }
 
+/* A dropped row sliding home from where it was let go (reorder.ts): from its offset, still lifted, to its place. Two
+   names, so a second drop on the same row starts the slide again. */
+@keyframes reorder-settle-a {
+  from {
+    translate: 0 var(--reorder-from);
+    scale: 1.02;
+    box-shadow: var(--shadow-floating);
+    background: var(--panel);
+  }
+}
+@keyframes reorder-settle-b {
+  from {
+    translate: 0 var(--reorder-from);
+    scale: 1.02;
+    box-shadow: var(--shadow-floating);
+    background: var(--panel);
+  }
+}
+
 @keyframes blink {
   50% {
     opacity: 0.35;

@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog, DropdownMenu, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { collapsedGroups, collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
-import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, NAV_LABEL, showToast, SPRING, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, familyOf, folderName, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
@@ -11,6 +11,7 @@ import type { Binding } from './shortcuts.ts'
 import { showsUnread } from './unread.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
+import { useReorderRows, type ReorderItem } from './reorder.ts'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion.
@@ -57,6 +58,8 @@ const LABEL_ACTION =
 const FOLD_SLOT_WIDE = '@min-[216px]:min-w-[33px]'
 const MENU_SLOT_WIDE = 'hidden @min-[216px]:block w-[26px] shrink-0'
 
+// The groups move among themselves, as one more group of the shared reorder's items (no space's place is this).
+const GROUPS = '\u0000groups'
 // After a keyboard move, the row is focused again for this long, while the core's updates reorder the list.
 const REFOCUS_MS = 1000
 // A folded group's spaces pop out beside it on hover. The delays let the pointer cross from the row into the popup
@@ -133,18 +136,12 @@ function RowMenu({
   )
 }
 
-type Reorder = {
-  dragging: boolean
-  // The dragged space (or one of its subagents) while it's over a new place: its row folds away as that place opens.
-  lifted?: boolean
-  drop?: 'before' | 'after'
-  start: (e: DragEvent) => void
-  over: (e: DragEvent) => void
-  // after: where it lands beside this row, when the drop wasn't on the row itself (the gap opened beside it).
-  land: (e: DragEvent, after?: boolean) => void
-  end: () => void
-  key: (e: KeyboardEvent) => void
-}
+// The shared reorder (reorder.ts), as a space's rows take it: the space they move with (a subagent's row moves with its
+// space), and whether this row is the one that's pressed to drag it.
+type Mover = ReturnType<typeof useReorderRows>
+// How a dropped space's old row leaves when it lands in another group: straight away, as it's already out of view.
+const GONE = { opacity: 0, transition: { duration: 0 } }
+type Reorder = { mover: Mover; space: string; drags: boolean }
 
 type RowProps = {
   row: TreeRow
@@ -168,30 +165,30 @@ type RowProps = {
 
 function ChatRow(props: RowProps) {
   const { row, animate, title, selected, status: own, unread, narrowable = true, select, menu, fold, reorder, inGroup } = props
-  const reduce = useReducedMotionConfig()
   const { chat } = row
   const depth = row.depth + (inGroup ? 1 : 0)
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
   const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_GLIDE}` : `text-muted hover:text-text ${ROW_GLIDE}`
   const words = statusWords(status, unread)
   const described = `${title} · ${chat.engine}${chat.worker ? ' (worker)' : ''}${words ? ` · ${words}` : ''}`
-  // While a space is dragged, the place it would land opens (DropGap) and its own row folds away, both on the layout
-  // spring, so the rows slide apart instead of a line marking the spot (INTERACTIONS.md [19]).
-  const layout = reduce ? { duration: 0 } : SPRING.layout
-  const gap = (side: 'before' | 'after') => (
-    <AnimatePresence initial={false}>{reorder?.drop === side && <DropGap key={side} side={side} reorder={reorder} layout={layout} />}</AnimatePresence>
-  )
+  // Dragged, the space (with its subagents' rows) lifts and follows the pointer while the rows it passes slide out of
+  // its way, the same as every list (reorder.ts, INTERACTIONS.md [19]). Dropped into another group (or Pinned), it's
+  // drawn anew there: the old row, leaving with the lift it had when let go, goes at once and unseen, since the rows that
+  // slid already closed its room; the new one appears whole, where room was made for it, and settles in.
+  const present = useIsPresent()
+  const left = !present && !!reorder && reorder.mover.dragging === reorder.space
+  const landed = !!reorder && reorder.mover.landed === reorder.space
+  const moved = reorder?.mover.row(reorder.space)
   return (
-    <>
-    {gap('before')}
     <m.div
-      className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight} ${reorder?.dragging && !reorder.lifted ? 'opacity-50' : ''}`}
+      className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight}`}
       {...GLIDE_ROW}
       {...MOTION.collapse}
-      initial={animate && MOTION.collapse.initial}
-      animate={reorder?.lifted ? LIFTED : MOTION.collapse.animate}
-      {...(reorder?.lifted !== undefined && { transition: layout })}
-      data-lifted={reorder?.lifted || undefined}
+      initial={animate && !landed && MOTION.collapse.initial}
+      exit={left ? GONE : MOTION.collapse.exit}
+      data-reorder-row={reorder?.space}
+      {...moved}
+      style={left ? { display: 'none' } : moved?.style}
     >
       <Hint text={chat.name} whenCut align="start">
         <button
@@ -199,12 +196,8 @@ function ChatRow(props: RowProps) {
           aria-description={described}
           onClick={select}
           data-chat-id={chat.id}
-          draggable={reorder && row.depth === 0 ? true : undefined}
-          onDragStart={reorder?.start}
-          onDragOver={reorder?.over}
-          onDrop={reorder?.land}
-          onDragEnd={reorder?.end}
-          onKeyDown={reorder?.key}
+          data-movable={reorder?.drags ? '' : undefined}
+          {...(reorder?.drags && { ...reorder.mover.handlers(reorder.space), onKeyDown: reorder.mover.onKeyDown(reorder.space) })}
         >
           <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} data-status={status} />
           {chat.extension === 'home' && <HouseIcon />}
@@ -237,44 +230,6 @@ function ChatRow(props: RowProps) {
         )}
       </span>
       {menu ? <RowMenu label={chat.name} items={menu} /> : narrowable && <span aria-hidden className={MENU_SLOT_WIDE} />}
-    </m.div>
-    {gap('after')}
-    </>
-  )
-}
-
-const LIFTED = { height: 0, opacity: 0, overflow: 'hidden' } as const
-const LANDING_MS = 1_000
-
-type Drag = {
-  id: string
-  kind: 'space' | 'group'
-  over?: { id: string; after: boolean } | { into: string }
-  // Dropped: the chats as they were, so the gap stays until they change.
-  landed?: ChatView[]
-}
-
-/**
- * The room a dragged space would take where it's about to land: a row's height, opening and closing on the layout
- * spring, with a faint accent slot so it reads as "here". Dropping on it lands the space there.
- */
-function DropGap({ side, reorder, layout }: { side: 'before' | 'after'; reorder: Reorder; layout: object }) {
-  return (
-    <m.div
-      aria-hidden
-      data-drop={side}
-      className="shrink-0 overflow-hidden"
-      initial={{ height: 0 }}
-      animate={{ height: 'auto' }}
-      exit={{ height: 0 }}
-      transition={layout}
-      onDragOver={(e) => {
-        e.preventDefault()
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-      }}
-      onDrop={(e) => reorder.land(e, side === 'after')}
-    >
-      <div className="h-control rounded bg-accent/10 ring-1 ring-accent/30 ring-inset" />
     </m.div>
   )
 }
@@ -361,10 +316,6 @@ export function ChatNav({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- on a new open chat only, not on every move or collapse
   }, [selectedId])
 
-  const [dragState, setDrag] = useState<Drag | null>(null)
-  // A dropped space keeps its gap open until the sidebar's new order arrives (chats change), so it settles into the
-  // gap rather than popping back to where it was first.
-  const drag = dragState?.landed && dragState.landed !== chats ? null : dragState
   // Naming a group inline: a new one (with the space that goes in it, from a space's menu) or a rename.
   const [naming, setNaming] = useState<{ kind: 'new'; chatId?: string } | { kind: 'rename'; groupId: string } | null>(
     null,
@@ -386,92 +337,36 @@ export function ChatNav({
       ...(index !== undefined && { index }),
       ...(group !== undefined && { group }),
     })
-  // Moves a space one place up or down where it sits, keeping it focused when done from the keyboard.
-  const step = (chat: ChatView, by: -1 | 1, keyboard = false) => {
-    const place = spacesIn(placeOf(chat))
-    const index = place.findIndex((c) => c.id === chat.id) + by
-    if (index < 0 || index >= place.length) return
-    // oxlint-disable-next-line react/purity -- step runs only from key and menu handlers, never during render
-    if (keyboard) refocus.current = { id: chat.id, until: Date.now() + REFOCUS_MS }
-    move(chat, !!chat.pinned, index)
-  }
-  const stepGroup = (group: SpaceGroup, by: -1 | 1, keyboard = false) => {
-    const index = groups.findIndex((g) => g.id === group.id) + by
-    if (index < 0 || index >= groups.length) return
-    // oxlint-disable-next-line react/purity -- stepGroup runs only from key and menu handlers, never during render
-    if (keyboard) refocus.current = { id: group.id, until: Date.now() + REFOCUS_MS }
-    send({ type: 'group.move', groupId: group.id, index })
-  }
-  const after = (e: DragEvent) => {
-    const box = e.currentTarget.getBoundingClientRect()
-    return e.clientY > box.top + box.height / 2
-  }
-  // Where a dragged space would land, if that moves it: over a row of another space, and not right beside where it
-  // already is (that drop changes nothing, so nothing opens and its row stays).
-  const landsBeside = (drag: Drag) => {
-    const over = drag.over && 'id' in drag.over ? drag.over : undefined
-    const dragged = chats.find((c) => c.id === drag.id)
-    const overChat = over && chats.find((c) => c.id === over.id)
-    if (!over || !dragged || !overChat) return undefined
-    const space = rootOf(overChat)
-    if (space.id === dragged.id) return undefined
-    if (placeOf(space) === placeOf(dragged)) {
-      const place = spacesIn(placeOf(space))
-      const gap = place.findIndex((c) => c.id === space.id) + (over.after ? 1 : 0)
-      const at = place.findIndex((c) => c.id === dragged.id)
-      if (gap === at || gap === at + 1) return undefined
-    }
-    return over
-  }
+  // Spaces and groups move through the shared reorder (reorder.ts), like every list: dragged, ⌥↑ / ⌥↓, or the ⋯
+  // menu's Move up / Move down. A space moves within Pinned, a group or the ungrouped ones, and can be dragged into any
+  // of the others (the labels and group rows between them slide too); a group moves among the groups, its spaces with it.
+  const places: Place[] = ['pinned', '', ...groups.map((g) => g.id)]
+  const items: ReorderItem[] = connected
+    ? [
+        ...groups.map((g) => ({ id: g.id, label: g.name, group: GROUPS })),
+        ...places.flatMap((place) => spacesIn(place).map((c) => ({ id: c.id, label: c.name, group: place }))),
+      ]
+    : []
+  const mover = useReorderRows(
+    items,
+    (id, to, how) => {
+      // From the keyboard the row keeps focus while the core's new order redraws the list.
+      // oxlint-disable-next-line react/purity -- runs only from key, pointer and menu handlers, never during render
+      if (how === 'key') refocus.current = { id, until: Date.now() + REFOCUS_MS }
+      if (to.group === GROUPS) return send({ type: 'group.move', groupId: id, index: to.index })
+      const chat = chats.find((c) => c.id === id)
+      if (!chat) return
+      // Into Pinned it pins; among unpinned spaces it joins their group (or none). Its own group is left as it is.
+      const pinned = to.group === 'pinned'
+      const into = pinned ? undefined : to.group || null
+      move(chat, pinned, to.index, pinned || into === (groupOf(chat, groups)?.id ?? null) ? undefined : into)
+    },
+    { lanes: (group) => (group === GROUPS ? [GROUPS] : places) },
+  )
   const reorder = (row: TreeRow): Reorder | undefined => {
-    if (!connected || row.chat.archived || row.chat.extension) return undefined
     const space = rootOf(row.chat)
-    const isAfter = (e: DragEvent) => row.depth > 0 || after(e)
-    const over = drag?.over && 'id' in drag.over ? drag.over : undefined
-    const target = drag?.kind === 'space' ? landsBeside(drag) : undefined
-    return {
-      dragging: drag?.id === row.chat.id,
-      ...(drag?.kind === 'space' && space.id === drag.id && { lifted: !!target }),
-      drop: target && over?.id === row.chat.id ? (over.after ? 'after' : 'before') : undefined,
-      start: (e) => {
-        if (row.depth > 0) return e.preventDefault()
-        e.dataTransfer?.setData('text/plain', row.chat.name)
-        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
-        setDrag({ id: row.chat.id, kind: 'space' })
-      },
-      over: (e) => {
-        if (drag?.kind !== 'space' || drag.landed) return
-        e.preventDefault()
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-        const below = isAfter(e)
-        // The indicator sits on the row the space lands next to: below a space's last worker when after it.
-        const family = rowsIn(placeOf(space)).filter((r) => rootOf(r.chat).id === space.id && shown(r))
-        const id = below ? family.at(-1)!.chat.id : space.id
-        if (over?.id !== id || over.after !== below) setDrag({ ...drag, over: { id, after: below } })
-      },
-      land: (e, below = isAfter(e)) => {
-        if (drag?.kind !== 'space' || drag.landed) return
-        e.preventDefault()
-        const dragged = chats.find((c) => c.id === drag.id)
-        if (!dragged || dragged.id === space.id || !landsBeside(drag)) return setDrag(null)
-        // Held open until the new order arrives, or a second at most (offline, or the core said no).
-        const landing = { ...drag, landed: chats }
-        setDrag(landing)
-        setTimeout(() => setDrag((now) => (now === landing ? null : now)), LANDING_MS)
-        const pinned = !!space.pinned
-        const place = spacesIn(placeOf(space)).filter((c) => c.id !== dragged.id)
-        const index = place.findIndex((c) => c.id === space.id) + (below ? 1 : 0)
-        // Dropped among unpinned spaces, it joins their group (or none); in Pinned, it keeps its own.
-        const target = groupOf(space, groups)?.id ?? null
-        move(dragged, pinned, index, pinned || target === (groupOf(dragged, groups)?.id ?? null) ? undefined : target)
-      },
-      end: () => setDrag((now) => (now?.landed ? now : null)),
-      key: (e) => {
-        if (!e.altKey || row.depth > 0 || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
-        e.preventDefault()
-        step(row.chat, e.key === 'ArrowUp' ? -1 : 1, true)
-      },
-    }
+    if (!items.some((i) => i.id === space.id)) return undefined
+    return { mover, space: space.id, drags: row.depth === 0 }
   }
 
   const chatMenu = (chat: ChatView): MenuItem[] => {
@@ -525,9 +420,9 @@ export function ChatNav({
             ? { label: 'Unpin', disabledReason: offline, run: () => move(chat, false) }
             : { label: 'Pin', disabledReason: offline, run: () => move(chat, true, spacesIn('pinned').length) },
           ...grouping,
-          ...(index > 0 ? [{ label: 'Move up', disabledReason: offline, run: () => step(chat, -1) }] : []),
+          ...(index > 0 ? [{ label: 'Move up', disabledReason: offline, run: () => mover.step(chat.id, -1) }] : []),
           ...(index < place.length - 1
-            ? [{ label: 'Move down', disabledReason: offline, run: () => step(chat, 1) }]
+            ? [{ label: 'Move down', disabledReason: offline, run: () => mover.step(chat.id, 1) }]
             : []),
         ]
     return [
@@ -601,13 +496,13 @@ export function ChatNav({
       !r.chat.worker && workerRequests(chats, r.chat.id).length > 0 ? 'waiting' : r.chat.status,
     )
     const unread = rows.some((r) => r.depth === 0 && showsUnread(r.chat, looking && r.chat.id === selectedId))
-    const into = drag?.over && 'into' in drag.over && drag.over.into === group.id
-    const between = drag?.over && 'id' in drag.over && drag.over.id === group.id ? drag.over : undefined
+    // A space dragged over a folded group goes in at its top: the group lights up, since its rows can't open a gap.
+    const into = isCollapsed && !!mover.dragging && mover.over?.group === group.id
     const menu: MenuItem[] = [
       { label: 'Rename…', disabledReason: offline, run: () => setNaming({ kind: 'rename', groupId: group.id }) },
-      ...(index > 0 ? [{ label: 'Move up', disabledReason: offline, run: () => stepGroup(group, -1) }] : []),
+      ...(index > 0 ? [{ label: 'Move up', disabledReason: offline, run: () => mover.step(group.id, -1) }] : []),
       ...(index < groups.length - 1
-        ? [{ label: 'Move down', disabledReason: offline, run: () => stepGroup(group, 1) }]
+        ? [{ label: 'Move down', disabledReason: offline, run: () => mover.step(group.id, 1) }]
         : []),
       { label: 'Delete group', danger: true, disabledReason: offline, run: () => deleteGroup(group, index) },
     ]
@@ -627,7 +522,7 @@ export function ChatNav({
             selected: r.chat.id === selectedId,
           }
         }),
-      blocked: !!drag,
+      blocked: !!mover.dragging,
       select: (chatId) => {
         // Picked from the popup, the group stays folded: the user chose to keep it that way.
         keepFolded.current = chatId
@@ -639,7 +534,14 @@ export function ChatNav({
     const top = BUSIEST.find((s) => statuses.includes(s)) ?? 'idle'
     const needing = peek.spaces.filter((space) => (top === 'idle' ? space.unread : space.status === top)).length
     return (
-      <div key={`group:${group.id}`} role="group" aria-label={group.name} className="flex flex-col gap-1">
+      <div
+        key={`group:${group.id}`}
+        role="group"
+        aria-label={group.name}
+        className="flex flex-col gap-1 rounded"
+        data-reorder-row={connected ? group.id : undefined}
+        {...(connected && mover.row(group.id))}
+      >
         <GroupRow
           group={group}
           animate={settled.current}
@@ -654,70 +556,16 @@ export function ChatNav({
           rename={nameGroup}
           cancelRename={() => setNaming(null)}
           peek={peek}
-          dragging={drag?.id === group.id}
-          into={!!into}
-          drop={between && drag?.id !== group.id ? (between.after ? 'after' : 'before') : undefined}
-          drag={
-            connected
-              ? {
-                  start: (e) => {
-                    e.dataTransfer?.setData('text/plain', group.name)
-                    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
-                    setDrag({ id: group.id, kind: 'group' })
-                  },
-                  over: (e) => {
-                    if (!drag || drag.id === group.id) return
-                    e.preventDefault()
-                    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-                    const next = drag.kind === 'space' ? { into: group.id } : { id: group.id, after: after(e) }
-                    if (JSON.stringify(next) !== JSON.stringify(drag.over)) setDrag({ ...drag, over: next })
-                  },
-                  land: (e) => {
-                    if (!drag || drag.id === group.id) return
-                    e.preventDefault()
-                    setDrag(null)
-                    if (drag.kind === 'space') {
-                      const dragged = chats.find((c) => c.id === drag.id)
-                      if (dragged) move(dragged, false, Number.MAX_SAFE_INTEGER, group.id)
-                      return
-                    }
-                    const rest = groups.filter((g) => g.id !== drag.id)
-                    const at = rest.findIndex((g) => g.id === group.id) + (after(e) ? 1 : 0)
-                    send({ type: 'group.move', groupId: drag.id, index: at })
-                  },
-                  end: () => setDrag(null),
-                  key: (e) => {
-                    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
-                    e.preventDefault()
-                    stepGroup(group, e.key === 'ArrowUp' ? -1 : 1, true)
-                  },
-                }
-              : undefined
-          }
+          into={into}
+          slide={mover.fixed(group.id)}
+          drag={connected ? { press: mover.handlers(group.id), onKeyDown: mover.onKeyDown(group.id) } : undefined}
         />
         <AnimatePresence>{isCollapsed ? null : rows.filter(shown).map(row)}</AnimatePresence>
       </div>
     )
   }
-  // The Spaces label takes a dragged space out of its group, to the top of the ungrouped ones.
-  const intoUngrouped = {
-    onDragOver: (e: DragEvent) => {
-      if (drag?.kind !== 'space') return
-      e.preventDefault()
-      if (!drag.over || !('into' in drag.over) || drag.over.into !== '') setDrag({ ...drag, over: { into: '' } })
-    },
-    onDrop: (e: DragEvent) => {
-      if (drag?.kind !== 'space') return
-      e.preventDefault()
-      const dragged = chats.find((c) => c.id === drag.id)
-      setDrag(null)
-      if (dragged) move(dragged, false, 0, null)
-    },
-  }
-  const overUngrouped = !!drag?.over && 'into' in drag.over && drag.over.into === ''
-
   return (
-    <nav className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8">
+    <nav className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8" data-reorder>
       {/* One hover wash for the whole list, gliding from row to row (the launchers have their own). */}
       <HoverGlide />
       {launchers}
@@ -731,7 +579,7 @@ export function ChatNav({
       <AnimatePresence>{tree.active.slice(0, split).filter(shown).map(row)}</AnimatePresence>
       {pinnedRows.length > 0 && (
         <>
-          <h2 id="pinned-label" className={NAV_LABEL}>
+          <h2 id="pinned-label" className={NAV_LABEL} data-reorder-fixed="pinned" style={mover.fixed('pinned')}>
             Pinned
           </h2>
           <div role="group" aria-labelledby="pinned-label" className="flex flex-col gap-1">
@@ -739,12 +587,8 @@ export function ChatNav({
           </div>
         </>
       )}
-      <div className="group/label flex items-center rounded" {...intoUngrouped}>
-        <h2
-          id="spaces-label"
-          className={`${NAV_LABEL} flex-1 rounded ${overUngrouped ? 'text-accent' : ''}`}
-          data-drop-into={overUngrouped || undefined}
-        >
+      <div className="group/label flex items-center rounded" data-reorder-fixed="" style={mover.fixed('')}>
+        <h2 id="spaces-label" className={`${NAV_LABEL} flex-1 rounded`}>
           {CHAT_NOUN.many}
         </h2>
         <Hint text="New group" side="right">
@@ -793,11 +637,15 @@ export function ChatNav({
           <AnimatePresence>{tree.archived.filter(shown).map(row)}</AnimatePresence>
         </details>
       )}
+      <span role="status" aria-live="polite" className="sr-only" data-reorder-said>
+        {mover.said}
+      </span>
     </nav>
   )
 }
 
-type GroupDrag = Omit<Reorder, 'dragging' | 'drop'>
+// What a group's row needs to be dragged (reorder.ts): the press handlers and ⌥↑ / ⌥↓.
+type GroupDrag = { press: ReturnType<Mover['handlers']>; onKeyDown: (e: KeyboardEvent<HTMLElement>) => void }
 
 type PeekSpace = { chat: ChatView; title: string; status: ChatStatus; unread: boolean; selected: boolean }
 /** A folded group's popup: its spaces, whether something (a drag) keeps it shut, and what picking one does. */
@@ -821,10 +669,10 @@ type GroupRowProps = {
   renaming: boolean
   rename: (name: string) => void
   cancelRename: () => void
-  dragging: boolean
-  // A space dragged over it goes in; a group dragged over it lands before or after it.
+  // A space dragged over it while it's folded goes in.
   into: boolean
-  drop?: 'before' | 'after'
+  // Its offset while a space dragged across it makes it slide (reorder.ts fixed).
+  slide?: CSSProperties
   drag?: GroupDrag
   peek?: Peek
 }
@@ -850,8 +698,7 @@ function useAlive() {
 
 /** A group's row: its chevron and name; collapsed, how many spaces it holds and a dot when one is busy or unread. */
 function GroupRow(props: GroupRowProps) {
-  const { group, animate, collapsed, count, status, unread, toggle, menu, renaming, dragging, into, drop, drag, peek } =
-    props
+  const { group, animate, collapsed, count, status, unread, toggle, menu, renaming, into, slide, drag, peek } = props
   // Collapsed, a busy space inside shows its status here; unread with nothing busy shows a plain dot.
   const dot = collapsed && status !== 'idle' ? DOTS[status] : collapsed && unread ? 'bg-text' : undefined
   const dotLabel = props.needing > 1 ? needingLabel(props.needing, status) : statusWords(status, true)
@@ -888,8 +735,10 @@ function GroupRow(props: GroupRowProps) {
     >
       <HoverCard.Trigger asChild>
         <m.div
-          className={`group/row relative flex min-w-0 shrink-0 items-center rounded text-muted transition-colors hover:text-text ${ROW_GLIDE} ${dragging ? 'opacity-50' : ''} ${into ? 'bg-accent/15 text-text ring-1 ring-accent' : ''}`}
+          className={`group/row relative flex min-w-0 shrink-0 items-center rounded text-muted transition-colors hover:text-text ${ROW_GLIDE} ${into ? 'bg-accent/15 text-text ring-1 ring-accent' : ''}`}
           {...GLIDE_ROW}
+          data-reorder-fixed={group.id}
+          style={slide}
           {...MOTION.collapse}
           initial={animate && MOTION.collapse.initial}
         >
@@ -901,12 +750,9 @@ function GroupRow(props: GroupRowProps) {
               data-open={collapsed ? undefined : ''}
               data-group-id={group.id}
               onClick={toggle}
-              draggable={drag ? true : undefined}
-              onDragStart={drag?.start}
-              onDragOver={drag?.over}
-              onDrop={drag?.land}
-              onDragEnd={drag?.end}
-              onKeyDown={drag?.key}
+              data-movable={drag ? '' : undefined}
+              {...drag?.press}
+              onKeyDown={drag?.onKeyDown}
             >
               <Chevron />
               <span className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
@@ -939,13 +785,6 @@ function GroupRow(props: GroupRowProps) {
               if (open) setPeeking(false)
             }}
           />
-          {drop && (
-            <span
-              aria-hidden
-              data-drop={drop}
-              className={`pointer-events-none absolute inset-x-4 h-2 rounded-full bg-accent ${drop === 'before' ? '-top-2' : '-bottom-2'}`}
-            />
-          )}
         </m.div>
       </HoverCard.Trigger>
       {peek && (
