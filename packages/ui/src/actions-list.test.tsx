@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionAction, ExtensionMenuItem, ExtensionView } from '@kothar/extension-api'
-import { ActionsScope, arrange, usableKeys } from './actions-list.tsx'
+import { ActionsScope, arrange, SEARCH_FROM, usableKeys } from './actions-list.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { formatBinding, normalize, reloadShortcuts, setBinding, shortcutActions } from './shortcuts.ts'
 import { currentPopup, openPopup } from './panel-tab.ts'
@@ -300,3 +300,39 @@ test("an icon button's tooltip names the keys its Actions entry has, and none it
 function tooltipText() {
   return document.querySelector('[role="tooltip"]')?.textContent ?? null
 }
+
+test('a short list opens without a search field: the list takes focus and the same keys', () => {
+  const one: ExtensionMenuItem[] = [{ label: 'Delete', action: { name: 'delete' }, danger: true }]
+  show(view(one))
+  open()
+  // A reply's ⋯ with only Delete showed a search box for its one entry.
+  expect(document.querySelector('[data-actions-search]')).toBeNull()
+  expect(document.activeElement).toBe(list())
+  expect(list()!.getAttribute('aria-activedescendant')).toBe(rows()[0]!.id)
+  act(() => void list()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  expect(sent).toEqual([{ name: 'delete' }])
+})
+
+test(`lists of ${SEARCH_FROM} or more keep the search field`, () => {
+  show(view())
+  open()
+  expect(rows()).toHaveLength(SEARCH_FROM)
+  expect(document.activeElement).toBe(search())
+  expect(list()!.hasAttribute('tabindex')).toBe(false)
+})
+
+test('arrows move through a short list without a field, wrapping at the ends', () => {
+  const three: ExtensionMenuItem[] = [
+    { label: 'Copy', action: { name: 'copy' } },
+    { label: 'Edit', action: { name: 'edit' } },
+    { label: 'Delete', action: { name: 'delete' }, danger: true },
+  ]
+  show(view(three))
+  open()
+  const key = (k: string) => act(() => void list()!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })))
+  key('ArrowUp')
+  expect(list()!.getAttribute('aria-activedescendant')).toBe(rows()[2]!.id)
+  key('ArrowDown')
+  key('Enter')
+  expect(sent).toEqual([{ name: 'copy' }])
+})

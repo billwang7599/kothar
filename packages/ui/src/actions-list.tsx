@@ -164,7 +164,7 @@ export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
           className="z-30 flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[min(320px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border bg-panel shadow-floating outline-none"
           onOpenAutoFocus={(e) => {
             e.preventDefault()
-            ;(e.currentTarget as HTMLElement | null)?.querySelector<HTMLInputElement>('input')?.focus()
+            focusList(e.currentTarget)
           }}
           onCloseAutoFocus={(e) => {
             if (kept.current) e.preventDefault()
@@ -176,6 +176,11 @@ export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
       </Popover.Portal>
     </Popover.Root>
   )
+}
+
+/** Focuses an opened list's search field, or a short list's listbox, which has none. */
+export function focusList(content: EventTarget | null) {
+  ;(content as HTMLElement | null)?.querySelector<HTMLElement>('[data-actions-search], [data-actions-keys]')?.focus()
 }
 
 type ButtonProps = { label?: string; ref?: (el: HTMLButtonElement | null) => void } & React.ComponentProps<'button'>
@@ -209,11 +214,21 @@ type ListProps = {
   iconOf?: (entry: Entry) => ReactNode
 }
 
-/** The search field and the entries under it, as one listbox; what's typed filters by name (commandScore). */
+/**
+ * Lists this short or shorter are read at a glance, so they open without a search field (a reply's ⋯ with only
+ * Delete showed one); the list itself takes focus and the keys. Longer ones get the field.
+ */
+export const SEARCH_FROM = 4
+
+/**
+ * The search field and the entries under it, as one listbox; what's typed filters by name (commandScore). A short
+ * list (under SEARCH_FROM entries) has no field: the listbox takes focus and the same keys.
+ */
 export function ActionsList({ label, entries, firstDanger, keys, run, iconOf }: ListProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const listId = useId()
+  const searchable = entries.length >= SEARCH_FROM
   const ticks = entries.some((entry) => entry.checked !== undefined)
   const shown = query.trim()
     ? entries
@@ -226,7 +241,7 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf }: 
   const divider = query.trim() ? -1 : firstDanger
   const at = Math.min(active, shown.length - 1)
   const move = (to: number) => setActive((to + shown.length) % shown.length)
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       if (shown.length) move(at + (e.key === 'ArrowDown' ? 1 : -1))
@@ -244,26 +259,36 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf }: 
   }
   // The active row stays in view as keys move it; the list's HoverGlide draws its highlight.
   const measure = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' })
+  const activeId = shown.length ? `${listId}-${at}` : undefined
   return (
     <>
-      <input
-        role="combobox"
-        aria-label={`Search ${label}`}
-        aria-expanded="true"
-        aria-controls={listId}
-        aria-activedescendant={shown.length ? `${listId}-${at}` : undefined}
-        placeholder="Search actions"
-        className="h-34 w-full shrink-0 border-b bg-transparent px-12 text-sm outline-none placeholder:text-faint"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          setActive(0)
-        }}
-        onKeyDown={onKeyDown}
-        data-actions-search
-      />
+      {searchable && (
+        <input
+          role="combobox"
+          aria-label={`Search ${label}`}
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-activedescendant={activeId}
+          placeholder="Search actions"
+          className="h-34 w-full shrink-0 border-b bg-transparent px-12 text-sm outline-none placeholder:text-faint"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(0)
+          }}
+          onKeyDown={onKeyDown}
+          data-actions-search
+        />
+      )}
       {shown.length ? (
-        <ul id={listId} role="listbox" aria-label={label} className="relative isolate min-h-0 flex-1 overflow-y-auto p-4">
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label={label}
+          className="relative isolate min-h-0 flex-1 overflow-y-auto p-4 outline-none"
+          // Without the field, the list is what's focused as it opens; the highlighted row shows where the keys are.
+          {...(!searchable && { tabIndex: -1, 'aria-activedescendant': activeId, onKeyDown, 'data-actions-keys': '' })}
+        >
           <HoverGlide follow='[aria-selected="true"]' className="rounded-sm bg-raised" />
           {shown.map((entry, i) => {
             const keysOf = usableKeys(entry.keys, keys)

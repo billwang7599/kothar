@@ -14,7 +14,7 @@
 // row. Menus open dozens of times a day, so they appear and go at once (INTERACTIONS.md [07]): no fade, rise or scale.
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { ContextMenu as ContextPrimitive, DropdownMenu, Popover } from 'radix-ui'
-import { ActionsList, arrange } from './actions-list.tsx'
+import { ActionsList, arrange, focusList } from './actions-list.tsx'
 import { Hint } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { Icon } from './panel-icons.tsx'
@@ -352,7 +352,7 @@ export function MoreMenu(props: MoreMenuProps) {
           className="z-50 flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[min(280px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border bg-panel text-text shadow-floating outline-none"
           onOpenAutoFocus={(e) => {
             e.preventDefault()
-            ;(e.currentTarget as HTMLElement | null)?.querySelector<HTMLInputElement>('input')?.focus()
+            focusList(e.currentTarget)
           }}
           onCloseAutoFocus={focus.onCloseAutoFocus}
           data-menu

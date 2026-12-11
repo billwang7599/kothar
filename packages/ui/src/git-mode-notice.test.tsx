@@ -38,12 +38,12 @@ test('says once that agents edit git folders directly, with the spaces kept on t
 
   const { host, sent, opened, button } = render(2)
   expect(host.querySelector('[role="status"]')?.textContent).toContain(`${GIT_MODE_NOTICE} ${keptText(2)}`)
-  expect(keptText(2)).toBe('2 spaces stay on their copies, since they hold work you haven’t merged.')
+  expect(keptText(2)).toBe('2 spaces stay on their worktrees, since they hold work you haven’t merged.')
   act(() => button('Change…').click())
   expect(opened).toEqual([['general', ANCHORS.gitMode]])
   act(() => button('OK').click())
   expect(sent).toEqual([{ type: 'gitMode.dismissNotice' }])
 
   expect(render(0).host.textContent).not.toContain('stay')
-  expect(keptText(1)).toBe('One space stays on its copy, since it holds work you haven’t merged.')
+  expect(keptText(1)).toBe('One space stays on its worktree, since it holds work you haven’t merged.')
 })

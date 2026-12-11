@@ -130,6 +130,7 @@ test("a row's ⋯ opens the searchable Actions list: typing filters, Enter runs,
       items={[
         { label: 'Delete', danger: true, run: del },
         { label: 'Edit', run: edit },
+        { label: 'Copy', run: () => {} },
         { label: 'Undo', disabled: 'Stop the chat first', run: () => {} },
       ]}
     />,
@@ -139,9 +140,9 @@ test("a row's ⋯ opens the searchable Actions list: typing filters, Enter runs,
   const search = document.querySelector<HTMLInputElement>('[data-actions-search]')!
   expect(document.activeElement).toBe(search)
   const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
-  expect(options().map((o) => o.textContent)).toEqual(['Edit', 'Undo', 'Delete'])
-  expect(options()[1]!.getAttribute('aria-disabled')).toBe('true')
-  expect(options()[2]!.dataset.danger).toBe('true')
+  expect(options().map((o) => o.textContent)).toEqual(['Edit', 'Copy', 'Undo', 'Delete'])
+  expect(options()[2]!.getAttribute('aria-disabled')).toBe('true')
+  expect(options()[3]!.dataset.danger).toBe('true')
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'del')
     search.dispatchEvent(new Event('input', { bubbles: true }))
