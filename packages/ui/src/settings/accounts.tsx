@@ -4,13 +4,15 @@ import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared
 import { Button, confirm, ErrorText, GROUP, Select, useEscCancels } from '../controls.tsx'
 import { accountLabel, listedAccounts } from '../accounts.ts'
 import { SettingRow } from './rows.tsx'
+import { needsSignIn, SignInAgain } from '../sign-in-again.tsx'
 
 type EngineAccountsProps = { accounts: EngineAccounts; connected: boolean; send: (m: ClientMessage) => void }
 
 /** One engine's accounts; `engineName` is how the UI names the engine, its id when not given. */
 export function EngineAccountsSection({ accounts, engineName = accounts.engine, connected, send }: EngineAccountsProps & { engineName?: string }) {
   const id = accounts.engine
-  const login = accounts.login
+  // A new account's sign-in; one signing in again shows on its own row.
+  const login = accounts.login?.accountId ? undefined : accounts.login
   const listed = listedAccounts(accounts)
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
@@ -68,9 +70,14 @@ export function EngineAccountsSection({ accounts, engineName = accounts.engine, 
             name={accountLabel(a)}
             description={
               a.note ??
-              (a.id === 'default' && (a.signedIn ? `Signed in through ${engineName} itself` : `No one is signed in to ${engineName} itself`))
+              (a.expired
+                ? 'Its sign-in expired'
+                : a.id === 'default' && (a.signedIn ? `Signed in through ${engineName} itself` : `No one is signed in to ${engineName} itself`))
             }
           >
+            {needsSignIn(accounts, a) && (a.expired || a.id !== 'default') && (
+              <SignInAgain accounts={accounts} account={a} connected={connected} send={send} />
+            )}
             {a.id === listed.active ? (
               <span className="rounded-full bg-green/14 px-8 py-2 text-xs text-green">Active</span>
             ) : (

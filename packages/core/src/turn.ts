@@ -152,6 +152,8 @@ export type TurnDeps = {
   usage?: (chat: Chat, usage: Usage, engine: string, turn?: string) => void
   // The engine said where the usage limits of the account the turn runs on stand (usage.updated).
   limits?: (engine: string, account: string | undefined, windows: UsageWindow[]) => void
+  // A turn failed because the login of the account it ran on expired or was refused (errorKind auth).
+  signedOut?: (engine: string, account: string | undefined) => void
   // The user's message took the chat's composer mode, which went back off: the picker redraws.
   modesTaken?: (chat: Chat) => void
 }
@@ -973,6 +975,7 @@ export function openTurns(deps: TurnDeps) {
         const tool = chat.turn?.tools[(toolIds.get(event.toolId) ?? 0) - 1]
         if (tool) tool.isError = true
       }
+      if ((event.type === 'turn.completed' || event.type === 'session.ended') && event.errorKind === 'auth') deps.signedOut?.(engine, chat.account)
       if (event.type === 'turn.completed' || event.type === 'session.ended') return endTurn(chat, { at, ...event })
       if (event.type === 'steer.landed') return landSteer(chat, event.id, at)
       if (event.type === 'steer.returned') return unsteer(chat, event.id)

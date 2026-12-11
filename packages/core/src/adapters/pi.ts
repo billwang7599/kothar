@@ -9,7 +9,7 @@ import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
 
 // pi's own wording (pi-ai 1.1): a provider stream cut off ("Anthropic stream ended before message_stop").
-export const PI_ERRORS: EngineErrors = { network: /stream ended (?:without|before)/i }
+export const PI_ERRORS: EngineErrors = { network: /stream ended (?:without|before)/i, auth: /no api key found/i }
 
 const KINDS: Record<string, ToolKind> = {
   bash: 'shell',

@@ -369,7 +369,8 @@ export interface Adapter {
   accounts?: {
     status(machine: Machine, accountDir?: string): Promise<AccountStatus>
     // Without it, new accounts can only be API keys (an engine whose sign-in Kothar can't run, such as Antigravity CLI's).
-    login?(machine: Machine, accountDir: string, emit: (event: LoginEvent) => void, choice?: AccountChoice): LoginFlow
+    // No accountDir: the engine's own login (the Default account), signed in again where the engine keeps it.
+    login?(machine: Machine, accountDir: string | undefined, emit: (event: LoginEvent) => void, choice?: AccountChoice): LoginFlow
     logout(machine: Machine, accountDir: string): Promise<void>
     apiKeys?: boolean
     // The providers an account can be for. Adding one then takes a provider and one of its methods.
@@ -391,6 +392,9 @@ export type Account = {
   provider?: string
   // Where its usage limits stood when the engine last said (usage.updated), kept in usage.json in its folder.
   limits?: AccountLimits
+  // A turn on it failed because its login expired or was refused (TurnErrorKind auth), even if the engine's own status
+  // still says signed in. Kept until it's signed in again (account.signInAgain).
+  expired?: true
 }
 
 // An account's usage-limit windows, one per kind, and when the engine last reported on any of them (ISO).
@@ -404,7 +408,8 @@ export type EngineAccounts = {
   keysOnly?: true
   accounts: Account[]
   // instructions: what the sign-in page asks for, such as a device code. adding: a key being saved, with no link.
-  login?: { name: string; url?: string; noCode?: boolean; instructions?: string; error?: string; adding?: boolean }
+  // accountId: an account already saved being signed in again, rather than a new one.
+  login?: { name: string; accountId?: string; url?: string; noCode?: boolean; instructions?: string; error?: string; adding?: boolean }
   providers?: AccountProvider[]
 }
 
@@ -1387,6 +1392,8 @@ export type ClientMessage =
   | { type: 'account.code'; engine: string; code: string }
   | { type: 'account.addApiKey'; engine: string; name: string; key: string; provider?: string; method?: string }
   | { type: 'account.cancelLogin'; engine: string }
+  // Reruns the engine's sign-in into the same account's folder: same id, name and usage history.
+  | { type: 'account.signInAgain'; engine: string; accountId: string }
   | { type: 'account.use'; engine: string; accountId: string }
   | { type: 'account.remove'; engine: string; accountId: string }
   // Replies with marketplace.catalog.

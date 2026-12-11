@@ -10,8 +10,10 @@ import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
 
 // Claude Code's own wording (2.1): "Unable to connect to API", but not its TLS and certificate errors, which waiting
-// won't fix; and the service shedding load in words that would otherwise read as a usage limit.
+// won't fix; the service shedding load in words that would otherwise read as a usage limit; and a login that can't be
+// renewed ("this login reached its time limit and cannot be renewed. Run `claude auth login`").
 export const CLAUDE_ERRORS: EngineErrors = {
+  auth: /cannot be renewed|run `?claude (?:auth )?login|invalid api key/i,
   network: /unable to connect to api(?!: ssl)/i,
   notLimit: /temporarily limiting requests|not your usage limit/i,
 }
@@ -334,7 +336,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       status: authStatus,
 
       login(machine, accountDir, emit) {
-        const options = { cwd: accountDir, ...accountEnv(accountDir) }
+        const options = { cwd: accountDir ?? '/', ...accountEnv(accountDir) }
         const proc = machine.spawn('claude', ['auth', 'login', '--claudeai'], options)
         let output = ''
         let sentUrl = false

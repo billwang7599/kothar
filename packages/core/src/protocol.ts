@@ -118,7 +118,7 @@ export type ProtocolDeps = {
   corePrompts: Pick<CorePrompts, 'set'>
   models: Pick<ReturnType<typeof openModels>, 'setList'>
   followModels: () => void
-  accounts: Pick<Accounts, 'login' | 'addApiKey' | 'submitCode' | 'cancelLogin' | 'use' | 'remove'>
+  accounts: Pick<Accounts, 'login' | 'addApiKey' | 'submitCode' | 'signInAgain' | 'cancelLogin' | 'use' | 'remove'>
 
   // Extensions
   extensionFor: (id: string) => Extension
@@ -505,6 +505,7 @@ export function openProtocol(deps: ProtocolDeps) {
       ),
     'account.code': (message) => accounts.submitCode(String(message.engine), String(message.code ?? '')),
     'account.cancelLogin': (message) => accounts.cancelLogin(String(message.engine)),
+    'account.signInAgain': (message) => accounts.signInAgain(String(message.engine), String(message.accountId)),
     'account.use': (message) => accounts.use(String(message.engine), String(message.accountId)),
     'account.remove': (message, reply) =>
       accounts.remove(String(message.engine), String(message.accountId), reply),

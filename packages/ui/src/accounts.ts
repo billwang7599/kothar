@@ -3,7 +3,10 @@ import type { Account, EngineAccounts } from '@kothar/core/shared'
 
 /** An account's name in a picker, with who it's signed in as, or why it can't be used. */
 export function accountLabel(account: Account) {
-  if (account.id === 'default') return (account.signedIn && account.label) || 'Not signed in'
+  if (account.id === 'default') {
+    if (account.expired && account.label) return `${account.label} (signed out)`
+    return (account.signedIn && account.label) || 'Not signed in'
+  }
   const missing = account.kind === 'apiKey' ? 'key file missing' : 'signed out'
   if (account.signedIn === false) return `${account.name} (${missing})`
   return account.label ? `${account.name} (${account.label})` : account.name

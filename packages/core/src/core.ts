@@ -892,6 +892,7 @@ function assembleCore(options: {
     toolsListed: (engine, names) => engineTools.record(engine, names),
     usage: (chat, usage, engine, turn) => recordUsage(chat, usage, { engine, source: 'turn', turn }),
     limits: (engine, account, windows) => accounts.recordLimits(engine, account, windows, now().toISOString()),
+    signedOut: (engine, account) => accounts.markExpired(engine, account),
     modesTaken: (chat) => {
       if (shown(chat)) broadcast(extensionsOf(chat))
     },

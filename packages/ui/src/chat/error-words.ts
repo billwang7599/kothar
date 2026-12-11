@@ -1,7 +1,7 @@
 import type { TurnErrorKind } from '@kothar/extension-api'
 
 /** Why a turn failed, as the transcript says it: the engine's kinds, plus two it doesn't tell apart. */
-export type ErrorReason = Exclude<TurnErrorKind, 'other'> | 'signIn' | 'tooLong' | 'other'
+export type ErrorReason = Exclude<TurnErrorKind, 'other' | 'auth'> | 'signIn' | 'tooLong' | 'other'
 
 const SIGN_IN = /not (?:logged|signed) in|log ?in again|sign ?in again|please (?:log|sign) ?in|unauthori[sz]ed|\b401\b|invalid (?:api[ _-]?key|x-api-key|token)|authentication(?:_error| failed| required)|oauth token (?:has )?expired|credentials? (?:expired|invalid|missing)/i
 const TOO_LONG = /prompt is too long|context (?:length|window)|maximum context|too many tokens|input (?:is )?too long|request (?:entity )?too large|\b413\b|exceeds? the (?:model's )?(?:maximum|context)/i
@@ -12,6 +12,7 @@ const OVERLOADED = /overloaded|service unavailable|bad gateway|gateway time-?out
 
 export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
   if (kind === 'interrupted' || text === 'Interrupted') return 'interrupted'
+  if (kind === 'auth') return 'signIn'
   if (kind && kind !== 'other') return kind
   if (SIGN_IN.test(text)) return 'signIn'
   if (TOO_LONG.test(text)) return 'tooLong'
@@ -23,7 +24,7 @@ export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
 
 const SENTENCES: Record<Exclude<ErrorReason, 'other' | 'interrupted'>, string> = {
   rate_limit: 'This engine’s usage limit is reached. Try again once it resets.',
-  signIn: 'The engine isn’t signed in. Sign in again under Settings → Engines.',
+  signIn: 'This engine’s sign-in expired or was refused. Sign in again to keep going.',
   network: 'Kothar lost the connection to the engine’s service. Check your connection and try again.',
   overloaded: 'The engine’s service is overloaded right now. Try again in a moment.',
   tooLong: 'This message and its context are too long for the model. Try a shorter message or fewer files.',

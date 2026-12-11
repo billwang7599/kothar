@@ -71,6 +71,18 @@ You can keep more than one account per engine.
 
 Saved accounts stay in Kothar's main folder.
 
+### When a sign-in expires
+
+Engine logins don't last forever. When a message fails because its account's sign-in expired or was refused, Kothar
+marks that account **Signed out** and puts a **Sign in again** button on the failed message, and on the account's row
+in **Settings → Engines → Accounts**.
+
+- **Sign in again** runs the same sign-in as **Add account**, into the same account, so its name, settings and usage
+  history stay. Finish in the browser; paste the code there if the engine asks for one.
+- Once it's signed in, the message's note just says **Signed in!**. Send your message again to keep going.
+- Kothar never switches to another account by itself. API key accounts can't sign in again: remove the key and add a
+  new one.
+
 ## Usage limits
 
 The **Usage limits** extension (off by default) keeps a chat going when it hits a usage limit:
