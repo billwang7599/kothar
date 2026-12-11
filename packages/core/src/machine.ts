@@ -121,10 +121,75 @@ function engineEnv(extra: Record<string, string> = {}) {
   return { ...env, ...extra }
 }
 
+// The computer sleeping through a run. A run's timer counts only the time the computer is awake (macOS's monotonic
+// clock stops in sleep), so a timeout after the lid closes lands minutes or hours of wall time later, on a call that
+// never had the chance to finish. Two signs, so either clock behaviour is caught: wall time ran ahead of the awake
+// clock, or a heartbeat came far later than it was due (the process was frozen in between).
+export const SLEEP_GAP_MS = 30_000
+const SLEEP_BEAT_MS = 5_000
+
+export type SleepClock = {
+  wall(): number
+  awake(): number
+  // Calls beat every ms until the returned stop is called.
+  every(beat: () => void, ms: number): () => void
+}
+
+const realSleepClock: SleepClock = {
+  wall: () => Date.now(),
+  awake: () => performance.now(),
+  every(beat, ms) {
+    const timer = setInterval(beat, ms)
+    timer.unref()
+    return () => clearInterval(timer)
+  },
+}
+
+/** Watches for sleep from now until stop(): slept() says whether the computer slept meanwhile, awakeMs() how long it was
+ * awake. */
+export function watchSleep(clock: SleepClock = realSleepClock) {
+  const wallStart = clock.wall()
+  const awakeStart = clock.awake()
+  let lastBeat = wallStart
+  let slept = false
+  const beat = () => {
+    const wall = clock.wall()
+    if (wall - lastBeat > SLEEP_GAP_MS) slept = true
+    lastBeat = wall
+  }
+  const stop = clock.every(beat, SLEEP_BEAT_MS)
+  return {
+    slept() {
+      beat()
+      if (clock.wall() - wallStart - (clock.awake() - awakeStart) > SLEEP_GAP_MS) slept = true
+      return slept
+    },
+    awakeMs: () => clock.awake() - awakeStart,
+    stop,
+  }
+}
+
+// Why a model call failed, when Kothar can tell (CompletionErrorKind): it slept, or it ran out its time awake.
+/** Runs call, and if it rejects, marks the error with its kind: 'slept' when the computer slept during it, 'timeout'
+ * when it was awake for its whole timeoutMs. Other errors pass as they are. */
+export async function watchedCall<T>(call: () => Promise<T>, timeoutMs: number, clock?: SleepClock): Promise<T> {
+  const watch = watchSleep(clock)
+  try {
+    return await call()
+  } catch (error) {
+    const kind = watch.slept() ? 'slept' : watch.awakeMs() >= timeoutMs ? 'timeout' : undefined
+    if (!kind) throw error
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { kind })
+  } finally {
+    watch.stop()
+  }
+}
+
 export function createLocalMachine({
   killGraceMs = KILL_GRACE_MS,
   runTimeoutMs = RUN_TIMEOUT_MS,
   platform = process.platform,
+  sleepClock = realSleepClock,
 } = {}) {
   const running = new Set<{ kill(): void; settled: Promise<void> }>()
 
@@ -195,12 +260,15 @@ export function createLocalMachine({
 
   function run(command: string, args: string[], options: Parameters<Machine['run']>[2]) {
     const timeoutMs = options.timeoutMs ?? runTimeoutMs
-    return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+    return new Promise<{ code: number | null; stdout: string; stderr: string; slept?: true }>((resolve) => {
       const child = spawnProcess(command, args, options)
       let stdout = ''
       let timedOut = false
+      let slept = false
+      const watch = watchSleep(sleepClock)
       const timeout = setTimeout(() => {
         timedOut = true
+        slept = watch.slept()
         child.kill()
       }, timeoutMs)
       child.onStdout((chunk) => {
@@ -210,8 +278,10 @@ export function createLocalMachine({
       options.signal?.addEventListener('abort', child.kill, { once: true })
       child.onExit((code, stderr) => {
         clearTimeout(timeout)
+        watch.stop()
         if (!timedOut) return resolve({ code, stdout, stderr })
-        resolve({ code: null, stdout, stderr: `${stderr}${command} timed out after ${timeoutMs}ms` })
+        const why = `${command} timed out after ${timeoutMs}ms${slept ? ' while the computer slept' : ''}`
+        resolve({ code: null, stdout, stderr: `${stderr}${why}`, ...(slept && { slept: true as const }) })
       })
       if (options.input) child.write(options.input)
       child.closeStdin()

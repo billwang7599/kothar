@@ -59,6 +59,7 @@ import { pageOf } from './history.ts'
 import { reaches } from './reach.ts'
 import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
+import { watchedCall } from './machine.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
 import { openFileLinks } from './file-links.ts'
 import { keepPictures, PICTURES_DIR } from './chat-pictures.ts'
@@ -563,7 +564,8 @@ function assembleCore(options: {
         })
       }
       const options = { ...call, cwd, model, ...accounts.sessionFor(adapter.id), ...(sandbox && { sandbox }), onUsage }
-      const result = await adapter.complete(machine, options)
+      // A call the computer slept through rejects with kind 'slept', so callers retry it rather than count a failure.
+      const result = await watchedCall(() => adapter.complete!(machine, options), call.timeoutMs)
       record({ result })
       return result
     } catch (error) {

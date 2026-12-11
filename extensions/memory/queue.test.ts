@@ -107,6 +107,52 @@ describe('openJobQueue', () => {
     expect(failures).toEqual(['first', 'again'])
   })
 
+  it("runs a chat again at once after 'again': no backoff, nothing reported", async () => {
+    const { clock, queue, ran, failures } = scriptedQueue({ a: ['again', 'again', 'done'] }, { debounceMs: 0 })
+    queue.touch('a')
+    await clock.advance(0)
+    expect(ran.map((r) => r.atMs)).toEqual([0, 0, 0])
+    expect(failures).toEqual([])
+  })
+
+  it("leaves a failing chat's standing as it was after 'again': its next failure backs off further, unreported", async () => {
+    const { clock, queue, ran, failures } = scriptedQueue(
+      { a: [{ failed: 'down' }, 'again', { failed: 'still down' }, 'done'] },
+      { debounceMs: 0, retryBaseMs: 1_000 },
+    )
+    queue.touch('a')
+    await clock.advance(10_000)
+    // Fails at 0, retries at 1,000 (again), runs at once, fails a second time (2,000 backoff), done at 3,000.
+    expect(ran.map((r) => r.atMs)).toEqual([0, 1_000, 1_000, 3_000])
+    expect(failures).toEqual(['down'])
+  })
+
+  it("never runs a chat forgotten while its job ran, even after 'again'", async () => {
+    const script: Script = { a: ['again', 'done'] }
+    const clock = fakeClock()
+    const ran: string[] = []
+    let release = () => {}
+    const queue = openJobQueue<JobOutcome>({
+      find: (chatId) => script[chatId]?.[0],
+      async work(chatId, outcome) {
+        ran.push(chatId)
+        await new Promise<void>((resolve) => (release = resolve))
+        return () => (script[chatId]!.shift(), outcome)
+      },
+      debounceMs: 0,
+      retryBaseMs: 1_000,
+      retryMaxMs: 10_000,
+      now: clock.now,
+      timers: clock.timers,
+    })
+    queue.touch('a')
+    await clock.advance(0)
+    queue.forget('a')
+    release()
+    await clock.advance(1_000)
+    expect(ran).toEqual(['a'])
+  })
+
   it('works on other chats while one backs off', async () => {
     const { clock, queue, ran } = scriptedQueue({ a: [{ failed: 'down' }, 'done'], b: ['done'] }, { debounceMs: 0 })
     queue.touch('b')

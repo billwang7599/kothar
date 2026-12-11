@@ -3,9 +3,22 @@
 // work (one per chat first, then more for a chat only up to `perChat`), backs a chat off exponentially when its job
 // fails, and tells waiters when nothing is left to do.
 
+import type { CompletionErrorKind } from '@kothar/extension-api'
+
 // What a job's commit step reports. 'done': it worked (the chat's backoff is cleared). 'drop': give up on this chat
-// until it's touched again (e.g. its storage couldn't be written). { failed }: retry the chat later, with backoff.
-export type JobOutcome = 'done' | 'drop' | { failed: string }
+// until it's touched again (e.g. its storage couldn't be written). 'again': nothing went wrong that waiting would fix
+// (the computer slept through the call, or a batch was too big and was split), so the chat's next job runs at once:
+// no backoff, no failure reported, and the chat's standing is left as it was. { failed }: retry the chat later, with
+// backoff.
+// quiet: back off, but don't report it (a single slow call that may well pass next time); a later failure that isn't
+// quiet is still reported.
+export type JobOutcome = 'done' | 'drop' | 'again' | { failed: string; quiet?: boolean }
+
+// What host.complete's error says about why it failed (CompletionErrorKind): the computer slept through the call, or
+// it ran its whole time with the computer awake.
+const kindOf = (error: unknown) => (error !== null && typeof error === 'object' ? (error as { kind?: unknown }).kind : undefined)
+export const sleptThrough = (error: unknown) => kindOf(error) === ('slept' satisfies CompletionErrorKind)
+export const timedOutAwake = (error: unknown) => kindOf(error) === ('timeout' satisfies CompletionErrorKind)
 
 export type Timers = {
   set(run: () => void, delayMs: number): unknown
@@ -100,9 +113,10 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
     }
   }
 
-  const fail = (chatId: string, reason: string) => {
+  const fail = (chatId: string, reason: string, quiet = false) => {
     const failures = (backoffs.get(chatId)?.failures ?? 0) + 1
     backoffs.set(chatId, { failures, retryAtMs: now() + Math.min(retryMaxMs, retryBaseMs * 2 ** (failures - 1)) })
+    if (quiet) return
     if (!failing) options.onFailure?.(reason)
     failing = true
   }
@@ -120,11 +134,13 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
       }
       if (outcome === 'drop') {
         touched.delete(chatId)
+      } else if (outcome === 'again') {
+        // Nothing to note: the chat is still touched (unless forgotten meanwhile), and the pump below starts its next job.
       } else if (outcome === 'done') {
         backoffs.delete(chatId)
         failing = false
       } else {
-        fail(chatId, outcome.failed)
+        fail(chatId, outcome.failed, outcome.quiet === true)
       }
     } finally {
       running--
