@@ -160,7 +160,7 @@ test('the left sheet has a named close toggle, which closes it and gives focus b
   render()
   const opener = await openBy('toggle', 'left')
   const close = sheet('left')!.querySelector<HTMLButtonElement>('header button[aria-label="Left sidebar"]')!
-  expect(close.getAttribute('aria-pressed')).toBe('true')
+  expect(close.getAttribute('aria-expanded')).toBe('true')
   act(() => close.focus())
   act(() => close.click())
   await settle()

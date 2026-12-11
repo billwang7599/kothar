@@ -266,3 +266,12 @@ describe('the permission chip', () => {
     expect(chip().disabled).toBe(true)
   })
 })
+
+test('the chip reacts to hover on every profile, Allow all included, as the other message-box controls do', () => {
+  for (const own of [{}, { allowAll: true }] as Partial<ChatView>[]) {
+    show(own, [])
+    const cls = chip().getAttribute('class') ?? ''
+    expect(cls).toMatch(/(^|\s)enabled:hover:\S+/)
+    expect(cls).toMatch(/(^|\s)data-\[state=open\]:\S+/)
+  }
+})
