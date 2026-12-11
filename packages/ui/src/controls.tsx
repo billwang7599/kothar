@@ -830,6 +830,15 @@ const SWITCH_SIZES = {
 // A transparent strip 24 px tall, centred on the track, makes every size a 24 px target without changing its look.
 const SWITCH_HIT = "before:absolute before:inset-x-0 before:top-1/2 before:h-24 before:-translate-y-1/2 before:content-['']"
 
+// A round pill with a round knob, as on Apple's switches, so off never reads as a checkbox: off, the track is the
+// theme's faint grey at 50% (it shows on bg, panel and a picked row alike) and the knob a near-white disc with a soft
+// shadow; on, the track fills with the accent. The knob slides and the track's colour fades together, at once under
+// reduced motion.
+const SWITCH_TRACK =
+  'shrink-0 rounded-full border border-transparent bg-[color-mix(in_srgb,var(--faint)_50%,transparent)] transition-[background-color,border-color] duration-(--base) ease-(--ease) motion-reduce:transition-none data-[state=checked]:border-accent data-[state=checked]:bg-accent'
+const SWITCH_KNOB =
+  'rounded-full bg-[color-mix(in_srgb,var(--text)_4%,white)] shadow-[0_1px_2px_rgb(0_0_0/0.28),0_0_0_0.5px_rgb(0_0_0/0.08)] transition-transform duration-(--base) ease-(--ease) motion-reduce:transition-none'
+
 export function Switch({ label, checked, disabled, onChange, size = 'normal' }: SwitchProps) {
   const sized = SWITCH_SIZES[size]
   return (
@@ -838,9 +847,9 @@ export function Switch({ label, checked, disabled, onChange, size = 'normal' }: 
       checked={checked}
       disabled={disabled}
       onCheckedChange={onChange}
-      className={`relative ${sized.root} ${SWITCH_HIT} shrink-0 rounded-sm border bg-hover shadow-sunken transition-[background-color] duration-150 focus-visible:outline-offset-2 disabled:opacity-50 data-[state=checked]:border-accent data-[state=checked]:bg-accent`}
+      className={`relative ${sized.root} ${SWITCH_HIT} ${SWITCH_TRACK} focus-visible:outline-offset-2 disabled:opacity-50`}
     >
-      <SwitchPrimitive.Thumb className={`absolute top-2 left-2 ${sized.thumb} rounded-[1px] bg-muted shadow-raised transition-transform duration-150 data-[state=checked]:bg-on-accent`} />
+      <SwitchPrimitive.Thumb className={`absolute top-2 left-2 ${sized.thumb} ${SWITCH_KNOB}`} />
     </SwitchPrimitive.Root>
   )
 }
