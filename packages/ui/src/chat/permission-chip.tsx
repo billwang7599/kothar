@@ -178,9 +178,10 @@ export function PermissionChip(props: ChipProps) {
         aria-label={`Permissions: ${label}`}
         data-permission-chip={profile}
         data-loose={loose || undefined}
-        className={`grid size-26 shrink-0 place-items-center rounded transition-[background-color,color] disabled:cursor-default disabled:opacity-50 ${
+        className={`grid size-26 shrink-0 place-items-center rounded transition-[background-color,color,filter] disabled:cursor-default disabled:opacity-50 ${
           profile === 'allow-all'
-            ? 'bg-warning-bg text-amber'
+            ? // Already amber-filled, so hover deepens it, as the header's Allow all chip does.
+              'bg-warning-bg text-amber enabled:hover:brightness-95 data-[state=open]:brightness-95'
             : loose
               ? 'text-amber enabled:hover:bg-warning-bg data-[state=open]:bg-warning-bg'
               : 'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'

@@ -263,3 +263,13 @@ test('an overlaid right sidebar fills a window too narrow to leave a useful stri
     `min(max(100vw, 375px), max(320px, min(max(100vw, 375px), calc((${320 + OVERLAY_STRIP_PX}px - max(100vw, 375px)) * 1000))))`,
   )
 })
+
+test('the sidebar toggles tell screen readers whether their sidebar is open', () => {
+  const header = renderHeader()
+  for (const name of ['Left sidebar', 'Right sidebar']) {
+    const toggle = header.querySelector(`button[aria-label="${name}"]`)!
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    // Not also a pressed toggle, which a screen reader would read out as well.
+    expect(toggle.hasAttribute('aria-pressed')).toBe(false)
+  }
+})

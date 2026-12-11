@@ -349,9 +349,10 @@ export function PanelToggle({ side, label, noun, open, toggle, action }: PanelTo
       <Button
         variant="ghost"
         size="icon"
-        className="relative z-20 grid place-items-center aria-pressed:text-text"
+        className="relative z-20 grid place-items-center aria-expanded:text-text"
         aria-label={label}
-        aria-pressed={open}
+        // A disclosure: screen readers say whether the sidebar it shows is open.
+        aria-expanded={open}
         onClick={toggle}
       >
         <svg

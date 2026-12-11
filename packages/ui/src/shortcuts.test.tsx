@@ -297,7 +297,7 @@ describe('in the window', () => {
     )
   }
   const pressed = (label: string) =>
-    container.querySelector(`[aria-label="${label}"]`)!.getAttribute('aria-pressed') === 'true'
+    container.querySelector(`[aria-label="${label}"]`)!.getAttribute('aria-expanded') === 'true'
 
   test('⌘[ and ⌘] show and hide the sidebar and the context panel, even from the composer', () => {
     act(() => root.render(<Panels />))
