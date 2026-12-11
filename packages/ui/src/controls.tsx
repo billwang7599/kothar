@@ -458,14 +458,19 @@ export function useEdgeFade<T extends HTMLElement>(axis: 'x' | 'y' = 'x') {
     if (!element) return
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    const measure = () => {
-      frame = 0
-      timer = undefined
+    const read = () => {
       const hidden = axis === 'x' ? element.scrollWidth - element.clientWidth : element.scrollHeight - element.clientHeight
-      const scrolled = axis === 'x' ? element.scrollLeft : element.scrollTop
+      return { hidden, scrolled: axis === 'x' ? element.scrollLeft : element.scrollTop }
+    }
+    const write = ({ hidden, scrolled }: ReturnType<typeof read>) => {
       element.toggleAttribute('data-fade-start', hidden > 1 && scrolled > 1)
       element.toggleAttribute('data-fade-end', hidden > 1 && hidden - scrolled > 1)
       setOverflows(hidden > 1)
+    }
+    const measure = () => {
+      frame = 0
+      timer = undefined
+      write(read())
     }
     // Content changed (a code block streaming in): measured just after the next frame is drawn, when its layout is
     // already done, rather than inside the frame, where reading sizes forced a layout of its own.
@@ -473,14 +478,15 @@ export function useEdgeFade<T extends HTMLElement>(axis: 'x' | 'y' = 'x') {
       frame ||= requestAnimationFrame(() => void (timer ??= setTimeout(measure)))
     }
     element.addEventListener('scroll', measure, { passive: true })
-    // A ResizeObserver reports once as it starts, and whenever the box changes size, window resizes included.
-    const resized = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    const resized = fadeObserver()
+    fading.set(element, { read, write })
     resized?.observe(element)
     const changed = new MutationObserver(later)
     changed.observe(element, { childList: true, subtree: true, characterData: true })
     return () => {
       element.removeEventListener('scroll', measure)
-      resized?.disconnect()
+      resized?.unobserve?.(element)
+      fading.delete(element)
       changed.disconnect()
       cancelAnimationFrame(frame)
       clearTimeout(timer)
@@ -488,6 +494,31 @@ export function useEdgeFade<T extends HTMLElement>(axis: 'x' | 'y' = 'x') {
   }, [axis])
   return [ref, overflows] as const
 }
+
+// Every edge-faded block shares one ResizeObserver. It reports once as a block starts, and whenever its box changes
+// size, window resizes included. With one observer, the blocks a chat draws at once arrive in one callback, which
+// reads all their sizes before marking any of them: a ResizeObserver each had every block read the layout the block
+// before it had just changed, a layout of the whole page per block (most of opening a long chat). Made again if
+// ResizeObserver itself changes, as tests stub their own.
+type Fading = { read: () => { hidden: number; scrolled: number }; write: (at: { hidden: number; scrolled: number }) => void }
+const fading = new WeakMap<Element, Fading>()
+let fadeObserving: { observer: ResizeObserver; made: typeof ResizeObserver } | undefined
+function fadeObserver() {
+  if (typeof ResizeObserver === 'undefined') return undefined
+  if (fadeObserving?.made !== ResizeObserver) {
+    const observer = new ResizeObserver((entries) => {
+      const blocks = entries.flatMap(({ target }) => fading.get(target) ?? [])
+      const sizes = blocks.map((block) => block.read())
+      blocks.forEach((block, i) => block.write(sizes[i]!))
+    })
+    fadeObserving = { observer, made: ResizeObserver }
+  }
+  return fadeObserving.observer
+}
+// Made as the app loads, so it reports before any observer made later: the transcript rows' (chat/row-heights.ts)
+// marks rows measured, which lets those off screen skip drawing, and a block read in a row that skips drawing made the
+// browser lay that row out just for the read, once per block.
+fadeObserver()
 
 export const GROUP = 'flex flex-col rounded-lg border bg-panel px-14 shadow-raised'
 

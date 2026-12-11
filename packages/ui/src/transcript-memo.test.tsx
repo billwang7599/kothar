@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // The transcript's rows are memoized: a streamed chunk redraws the streaming reply, not every loaded row.
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Chat } from './chat.tsx'
-import type { ChatView, Item } from './state.ts'
+import type { ChatView, ExtensionUi, Item } from './state.ts'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 
@@ -64,7 +64,7 @@ const base: ChatView = {
   queue: [],
 }
 
-function render(chat: Partial<ChatView>, chats?: (view: ChatView) => ChatView[]) {
+function render(chat: Partial<ChatView>, chats?: (view: ChatView) => ChatView[], more: Partial<ComponentProps<typeof Chat>> = {}) {
   const view: ChatView = { ...base, ...chat }
   act(() =>
     root.render(
@@ -86,6 +86,7 @@ function render(chat: Partial<ChatView>, chats?: (view: ChatView) => ChatView[])
               columnPx={720}
               notify={noop}
               workFolder={workFolder}
+              {...more}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -117,4 +118,23 @@ test('a new item, or a change to the chats a row can name, still redraws the row
   const other: ChatView = { id: 'c2', name: 'Other', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'idle', items: [], draft: '', queue: [] }
   render({ items: [...history, { kind: 'text', text: 'The reply', entry: 80 }] }, (view) => [view, { ...other, name: 'Renamed' }])
   expect(rendered.rows).toBeGreaterThan(0)
+})
+
+test("a chat just opened redraws no row as its own context and extension buttons arrive, the same as the last chat's", () => {
+  // Shown first with the last chat's, borrowed (state.ts follow): the same buttons, and details for that chat's messages.
+  const ui = (entries: number[], stale?: true): ExtensionUi => ({
+    chatId: 'c1',
+    panels: [],
+    commands: [],
+    messageActions: [{ extension: 'bookmarks', id: 'mark', label: 'Bookmark', icon: 'bookmark', kinds: ['user', 'talk'], marked: [] }],
+    messageDetails: [{ extension: 'inspector', id: 'sent', label: 'What was sent', kinds: ['user'], entries }],
+    ...(stale && { stale }),
+  })
+  render({ status: 'idle' }, undefined, { contextStale: true, extensionUi: ui([500, 502], true) })
+  rendered.rows = 0
+  render({ status: 'idle' }, undefined, { contextItems: [], extensionUi: ui([500, 502], true) })
+  render({ status: 'idle' }, undefined, { contextItems: [], extensionUi: ui([78]) })
+  // Only the message the new details are for draws again.
+  expect(rendered.rows).toBeLessThanOrEqual(1)
+  expect(container.textContent).toContain('Answer 39')
 })

@@ -302,6 +302,12 @@ const rowKeyOf = (row: ReturnType<typeof foldSteps>[number], at: number) => {
 
 type ItemProps = Omit<TranscriptRowProps, 'row' | 'rowKey' | 'part' | 'shift' | 'position' | 'enter'>
 
+/** A value the core sent (plain JSON), kept the same object while its JSON is the same. */
+function useSameJson<T>(value: T): T {
+  const json = JSON.stringify(value ?? null)
+  return useMemo(() => (JSON.parse(json) ?? undefined) as T, [json])
+}
+
 /** One row of the transcript, in the window or the latest part. */
 function transcriptRow(
   row: ReturnType<typeof foldSteps>[number],
@@ -731,6 +737,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const pageMoved = useRef(0)
   const heldFrame = useRef(0)
   const heldStep = useRef<(n: number) => number>(() => 0)
+  // Whether what's loaded has been checked since the chat opened.
+  const opened = useRef(false)
   /** The first row in view, kept in place while what's above it changes. */
   const viewAnchor = (list: HTMLElement, rows: HTMLElement[]) => {
     const node = rows.find((row) => topIn(list, row) + row.offsetHeight > list.scrollTop)
@@ -851,6 +859,17 @@ export const Chat = memo(function Chat(props: ChatProps) {
         setFront((f) => (f.held === held ? { ...f, held: heldStep.current(held) } : f)),
       )
       return
+    }
+    // A chat just opened: checked once its first frame is drawn, when the layout is done already. Checked here, reading
+    // where its rows sit made the browser lay the whole chat out a frame early, and again once the rest had drawn.
+    if (!opened.current) {
+      opened.current = true
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const frame = requestAnimationFrame(() => void (timer = setTimeout(() => latest.current.keepWindow())))
+      return () => {
+        cancelAnimationFrame(frame)
+        clearTimeout(timer)
+      }
     }
     latest.current.keepWindow()
   }, [firstFrom, windowEnd, from, loadingOlder, held])
@@ -1065,9 +1084,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
   liveChat.current = chat
   const contextItems = props.contextStale ? undefined : props.contextItems
   const ui = props.extensionUi?.chatId === chat.id ? props.extensionUi : undefined
-  const messageActions = ui?.messageActions ?? NO_ACTIONS
-  const messageDetails = ui?.messageDetails
-  const noteViews = ui?.noteViews
+  // Each the same object while what it says is: a chat just opened shows the last chat's until its own arrive, nearly
+  // always the same, and every row drew again for the new copy.
+  const messageActions = useSameJson(ui?.messageActions ?? NO_ACTIONS)
+  const messageDetails = useSameJson(ui?.messageDetails)
+  const noteViews = useSameJson(ui?.noteViews)
   const detailViews = props.detailViews
   const rowSpace = viewOnly && space !== chat ? space : undefined
   const itemProps: ItemProps = useMemo(
