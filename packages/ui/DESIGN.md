@@ -161,10 +161,10 @@ Default theme (`THEMES.default` in `themes.tsx`):
 | `--border` | `#2c2f38` (Wiki dark hairline) | `#cfcdc4` (Wiki light hairline) | Every hairline |
 | `--text` | `#edece6` (site `--paper`) | `#0e1016` (site `--ink`) | Text |
 | `--muted` | `#a9a8a2` (site `--on-ink-muted`) | `#4a4f5c` (site `--ink-muted`) | Secondary text, section kickers |
-| `--faint` | `#85847e` | `#5e626c` | Placeholders, hints, group labels |
+| `--faint` | `#878680` | `#5e626c` | Placeholders, hints, group labels |
 | `--accent` | `#8a9dc4` (site `--field`) | `#2563d9` (site `--blue`) | Primary buttons, focus, links, switches, the open tab and chat |
 | `--on-accent` | `#0e1016` | `#ffffff` | Text on the accent |
-| `--green` | `#73b07f` | `#3f7a4a` (site `--green`) | Done |
+| `--green` | `#73b07f` | `#3c7446` (a shade under the site's `#3f7a4a`, for 4.5:1 on the panel) | Done |
 | `--amber` | `#d9a24a` | `#9a6400` (site `--amber`) | Needs you: approvals, questions, warnings |
 | `--red` | `#e2685f` | `#b3362f` | Errors, Deny, Stop |
 

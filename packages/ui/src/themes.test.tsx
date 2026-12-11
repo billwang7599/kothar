@@ -217,6 +217,15 @@ describe('theme table', () => {
     }
   })
 
+  it("keeps the default theme's faint text and green labels readable on raised rows and panels", () => {
+    // The sweep's two faint labels: a picked Notes row's "All spaces · 14m" (faint on raised, dark) and a tool step's
+    // "Allowed automatically" (green on the panel, light).
+    const { dark, light } = THEMES.default
+    for (const surface of [dark.bg, dark.panel, dark.raised])
+      expect(contrast(dark.faint, surface), `dark faint on ${surface}`).toBeGreaterThanOrEqual(4.5)
+    for (const surface of [light.bg, light.panel]) expect(contrast(light.green, surface), `light green on ${surface}`).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('keeps button labels readable on the built-in accents', () => {
     for (const id of ['default', 'glass'] as const)
       for (const scheme of SCHEMES) {

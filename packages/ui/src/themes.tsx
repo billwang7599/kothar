@@ -46,7 +46,8 @@ export const THEMES = {
       border: '#2c2f38',
       text: '#edece6',
       muted: '#a9a8a2',
-      faint: '#85847e',
+      // 4.5:1 on raised rows too (a picked Notes row), not only on bg.
+      faint: '#878680',
       accent: '#8a9dc4',
       'on-accent': '#0e1016',
       green: '#73b07f',
@@ -64,7 +65,8 @@ export const THEMES = {
       faint: '#5e626c',
       accent: '#2563d9',
       'on-accent': '#ffffff',
-      green: '#3f7a4a',
+      // 4.5:1 on the panel too (the Allowed pill on a tool step), a shade under the site's #3f7a4a.
+      green: '#3c7446',
       amber: '#9a6400',
       red: '#b3362f',
     },
