@@ -1,5 +1,4 @@
 import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
-import { ContextMenu } from 'radix-ui'
 import { ALWAYS_SHOWN } from './icon-visibility.ts'
 import { useDrag } from './panel-drag.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
@@ -171,7 +170,7 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
         if (!hasRowMenu(menu)) return row
         return (
           <RowMenu key={entry.id} label={entry.label} {...menu}>
-            <ContextMenu.Trigger asChild>{row}</ContextMenu.Trigger>
+            {row}
           </RowMenu>
         )
       })}

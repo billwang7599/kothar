@@ -72,12 +72,8 @@ describe('the sidebar', () => {
     const groups: SpaceGroup[] = [{ id: 'g1', name: 'Work' }, { id: 'g2', name: 'Play' }]
     const chats = [chat({ id: 'a', name: 'Alpha', order: 1, group: 'g2' }), chat({ id: 'c', name: 'Gamma', order: 0 })]
     render(<ChatNav chats={chats} selectedId="" connected send={() => {}} select={() => {}} askName={() => {}} groups={groups} />)
-    act(() =>
-      void container
-        .querySelector('[aria-label="More for Play"]')!
-        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
-    )
-    act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === 'Delete group')!.click())
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="More for Play"]')!.click())
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((i) => i.textContent === 'Delete group')!.click())
     act(() => root.unmount())
     mounted = false
     act(() => void vi.advanceTimersByTime(1))

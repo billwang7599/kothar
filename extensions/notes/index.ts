@@ -46,7 +46,6 @@ import {
   saveNote,
   searchNotes,
   setSpaces,
-  shortTime,
   slugOf,
   snippetOf,
   SORTS,
@@ -85,12 +84,16 @@ const NOTE_SORTS = [byNameSort('title', 'Name'), byDate('created', 'Created'), b
 // A new note's name while it has none of its own; its first line names it as the user types.
 const UNTITLED = 'Untitled'
 const MAX_TITLE = 60
+// The open note renamed in place from its heading: the new name.
+const RENAME_OPEN = 'rename-open'
 // Actions that work on the open note: once the user takes one, the note is no longer one the popup opened by itself.
-const NOTE_ACTIONS = ['today', 'template', 'write', 'keep', 'jump', 'picture', 'link-mention', 'rename', 'cancel', 'renamed', 'pin', 'sharing', 'share', 'shared', 'context', 'reveal']
+const NOTE_ACTIONS = ['today', 'template', 'write', 'keep', 'jump', 'picture', 'link-mention', RENAME_OPEN, 'describe', 'cancel', 'described', 'pin', 'sharing', 'share', 'shared', 'context', 'reveal']
 // Actions the editor sends by itself, such as a save as it closes, which aren't the user moving on.
 const EDITOR_SENT = ['write', 'keep', 'picture']
 // Actions that only change what the list shows, which leave the Undo line and the notice in place.
 const LOOKING = ['search', 'tag', 'sort-notes', 'rows']
+// A list row renamed in place: { key, text }.
+const RENAME_ROW = 'rename-row'
 // How many notes a list section draws before a Show all button, so a big folder opens at once; search reaches the rest.
 export const MAX_LISTED = 200
 // A note with this many headings gets an outline to jump by.
@@ -170,7 +173,10 @@ type PopupState = {
   open?: string
   doc?: string
   query: string
-  renaming?: { error?: string }
+  // The open note's description being edited, and why saving it failed.
+  describing?: { error?: string }
+  // Why renaming the open note in place failed, under its heading until the next action.
+  renameError?: string
   // The open note was made here and is still named Untitled: its first line names it.
   auto?: string
   // The last note deleted here, to bring back, and the notes still linking to it.
@@ -405,10 +411,10 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
   }
 
   // query: what a search typed, to highlight in the name, and in snippet (the line of text it matched), shown under it.
-  const row = (note: Note, open: string | undefined, sort: NoteSort, snippet?: string, query = ''): ExtensionListItem => {
+  const row = (host: ExtensionHost, note: Note, open: string | undefined, sort: NoteSort, snippet?: string, query = ''): ExtensionListItem => {
     const time = sort === 'created' ? note.created : note.edited
     // Just a short time on the row; the folder a note sits in shows on hover, with its description.
-    const detail = sort !== 'title' && time ? shortTime(time, now()) : undefined
+    const detail = sort !== 'title' && time ? host.time.ago(time, now()) : undefined
     const hint = [note.description, note.folder && `In ${note.folder}`].filter(Boolean).join('\n')
     const words = wordRanges(note.name, query)
     // A name that holds the words gets them marked; one found by its letters in order, those letters.
@@ -448,14 +454,15 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const pinned = filtered ? [] : shown.filter((note) => note.pinned)
     const rest = shown.filter((note) => !pinned.includes(note))
     // Each row says where its note shows, then (in a date order) when it was changed or made; the name always wins room.
+    // Each note in the list renames in place (double-click, F2, or Rename on right-click), as a space does.
     const rowOf = (note: Note) => {
-      const item = row(note, state.open, sort, snippet(note), parsed.text)
-      return { ...item, detail: [whereLabel(host, note), item.detail].filter(Boolean).join(' · ') }
+      const item = row(host, note, state.open, sort, snippet(note), parsed.text)
+      return { ...item, detail: [whereLabel(host, note), item.detail].filter(Boolean).join(' · '), rename: { value: note.name } }
     }
     // At most MAX_LISTED rows until Show all; search reaches the rest.
     const drawn = state.allRows ? rest : rest.slice(0, MAX_LISTED)
     const cut = rest.length - drawn.length
-    const listing: ExtensionView = { type: 'list', label: 'Notes', items: drawn.map(rowOf), ...(filtered && { empty: 'Nothing matches' }) }
+    const listing: ExtensionView = { type: 'list', label: 'Notes', items: drawn.map(rowOf), rename: RENAME_ROW, ...(filtered && { empty: 'Nothing matches' }) }
     const showAll: ExtensionView[] = cut
       ? [
           {
@@ -563,7 +570,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
         ...(pinned.length
           ? [
               { type: 'heading' as const, text: 'Pinned', hint: 'Pinned notes stay on top' },
-              { type: 'list' as const, label: 'Pinned', items: pinned.map((note) => rowOf(note)) },
+              { type: 'list' as const, label: 'Pinned', items: pinned.map((note) => rowOf(note)), rename: RENAME_ROW },
             ]
           : []),
         listing,
@@ -659,7 +666,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     const body = bodyOf(note)
     know(note.path, body)
     const words = wordCount(body)
-    const edited = note.edited ? `Edited ${shortTime(note.edited, now())}${/^\d/.test(shortTime(note.edited, now())) ? ' ago' : ''}` : ''
+    const edited = note.edited ? `Edited ${host.time.agoSentence(note.edited, now())}` : ''
     const meta = [edited, `${words} ${words === 1 ? 'word' : 'words'}`].filter(Boolean).join(' · ')
     // Only the name and one ⋯ menu stay in view; where the note is kept, when it was edited and how long it is show on
     // hovering the name.
@@ -674,7 +681,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       type: 'row',
       justify: 'between',
       children: [
-        { type: 'heading', text: note.name, ...(about && { hint: about }) },
+        // Renamed in place: F2 or a double-click on it, or Rename in its ⋯.
+        { type: 'heading', text: note.name, rename: RENAME_OPEN, ...(about && { hint: about }) },
         {
           type: 'row',
           children: [
@@ -695,7 +703,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                       },
                     ]),
                 { label: note.pinned ? 'Unpin' : 'Pin', action: { name: 'pin', value: note.key } },
-                { label: 'Rename…', action: { name: 'rename' } },
+                { label: 'Rename', rename: RENAME_OPEN },
+                { label: note.description ? 'Edit description…' : 'Add description…', action: { name: 'describe' } },
                 { label: 'Show in Finder', action: { name: 'reveal', value: note.key }, hint: note.path },
                 { type: 'divider' as const },
                 { label: 'Delete', action: { name: 'delete', value: note.key }, danger: true },
@@ -706,21 +715,22 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       ],
     }
     if (state.sharing === note.key) return { type: 'stack', gap: 'normal', children: [header, sharingList(host, note, ownId)] }
-    const rename: ExtensionView[] = state.renaming
-      ? [
-          ...(state.renaming.error ? [{ type: 'text' as const, text: state.renaming.error, tone: 'error' as const }] : []),
-          {
-            type: 'form',
-            key: `rename:${note.key}`,
-            fields: [
-              { name: 'name', label: 'Name', value: note.name },
-              { name: 'description', label: 'Description', value: note.description, placeholder: 'One line, optional' },
-            ],
-            submit: { label: 'Rename', action: 'renamed' },
-            cancel: { label: 'Cancel', action: { name: 'cancel' } },
-          },
-        ]
-      : []
+    // The name renames in place on the heading; the one-line description, shown on hovering it, is edited here.
+    const describe: ExtensionView[] = [
+      ...(state.renameError ? [{ type: 'text' as const, text: state.renameError, tone: 'error' as const }] : []),
+      ...(state.describing
+        ? [
+            ...(state.describing.error ? [{ type: 'text' as const, text: state.describing.error, tone: 'error' as const }] : []),
+            {
+              type: 'form' as const,
+              key: `describe:${note.key}`,
+              fields: [{ name: 'description', label: 'Description', value: note.description, placeholder: 'One line, optional' }],
+              submit: { label: 'Save', action: 'described' },
+              cancel: { label: 'Cancel', action: { name: 'cancel' } },
+            },
+          ]
+        : []),
+    ]
     const reach = reachOf(host, chat, note)
     const backlinks = backlinksOf(reach, note, safeBody)
     const mentions = mentionsOf(reach, note, safeBody)
@@ -753,7 +763,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
       gap: 'normal',
       children: [
         header,
-        ...rename,
+        ...describe,
         ...outline,
         {
           type: 'editor',
@@ -764,7 +774,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           tags: 'tag',
           label: note.name,
           placeholder: 'Start typing. The first line names the note. [[Another note]] links, #tag tags',
-          autofocus: !state.renaming && !state.quiet,
+          autofocus: !state.describing && !state.quiet,
           completions: [...new Set(reach.filter((n) => n.key !== note.key).map((n) => n.name))].sort((a, b) => a.localeCompare(b)),
           keep: 'keep',
           // Pictures sit beside the note, in attachments/; pasted ones are saved there.
@@ -782,7 +792,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                 title: 'Linked from',
                 open: false,
                 badges: [{ text: String(backlinks.length), tone: 'muted' as const, hint: 'Notes with a [[link]] to this one' }],
-                children: [{ type: 'list' as const, label: 'Linked from', items: backlinks.map((n) => row(n, undefined, 'title')) }],
+                children: [{ type: 'list' as const, label: 'Linked from', items: backlinks.map((n) => row(host, n, undefined, 'title')) }],
               },
             ]
           : []),
@@ -798,7 +808,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                     type: 'list' as const,
                     label: 'Mentioned in',
                     items: mentions.map((n) => ({
-                      ...row(n, undefined, 'title', snippetOf(safeBody(n), note.name), note.name),
+                      ...row(host, n, undefined, 'title', snippetOf(safeBody(n), note.name), note.name),
                       button: { label: 'Link', action: { name: 'link-mention', value: n.key }, hint: `Make its first mention a [[link]] to “${note.name}”` },
                     })),
                   },
@@ -829,7 +839,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
     state.open = key
     state.doc = key
     delete state.jump
-    delete state.renaming
+    delete state.describing
     delete state.auto
     delete state.quiet
     delete state.sharing
@@ -1024,7 +1034,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           if (state.open && !open) {
             delete state.open
             delete state.doc
-            delete state.renaming
+            delete state.describing
             delete state.auto
           }
           return {
@@ -1042,7 +1052,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
           state.opens = (state.opens ?? 0) + 1
           delete state.deleted
           delete state.notice
-          delete state.renaming
+          delete state.describing
           delete state.importing
           delete state.allRows
           delete state.sharing
@@ -1060,8 +1070,26 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
             if (!note) throw new Error('That note is gone')
             return note
           }
+          // Renames a note, its links to itself and every link to it following the new name; the open note stays open.
+          const renameNote = (note: Note, fields: Record<string, unknown>) => {
+            const name = oneLine(fields.name)
+            const reach = reachOf(host, chat, note)
+            const body = relink(bodyOf(note), (target) => resolveLink(reach, target)?.key === note.key, name)
+            const saved = saveNote(host, as, { ...fields, body, scope: note.scope }, note, 'refuse', true)
+            if (state.open === note.key) {
+              state.open = saved.key
+              delete state.auto
+              // The editor gets the relinked text as a new note's would.
+              if (body !== bodyOf(saved)) state.doc = saved.key
+            }
+            if (saved.name !== note.name) {
+              const changed = relinkEverywhere(host, note, saved.name, saved.key)
+              if (changed) state.notice = { text: `Updated links in ${changed} ${changed === 1 ? 'note' : 'notes'}`, tone: 'muted' }
+            }
+          }
           // An action before the first look picks what's open itself.
           delete state.fresh
+          delete state.renameError
           // Most actions leave the notice and the Undo line from before behind.
           if (!['write', ...LOOKING].includes(action.name)) delete state.notice
           if (![...LOOKING, ...EDITOR_SENT, 'undo'].includes(action.name)) delete state.deleted
@@ -1207,8 +1235,8 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               state.notice = { text: `Linked “${other.name}” to “${open.name}”`, tone: 'muted' }
               break
             }
-            case 'rename':
-              state.renaming = {}
+            case 'describe':
+              state.describing = {}
               return
             case 'pin': {
               const note = noteOf(action.value)
@@ -1287,30 +1315,43 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
               break
             }
             case 'cancel':
-              delete state.renaming
+              delete state.describing
               return
-            case 'renamed': {
+            case 'described': {
+              const { description } = (action.value ?? {}) as Record<string, unknown>
               const note = noteOf(state.open)
-              const fields = (action.value ?? {}) as Record<string, unknown>
-              const name = oneLine(fields.name)
               try {
-                // The note's own links to itself follow the new name too.
-                const reach = reachOf(host, chat, note)
-                const body = relink(bodyOf(note), (target) => resolveLink(reach, target)?.key === note.key, name)
-                const saved = saveNote(host, as, { ...fields, body, scope: note.scope }, note, 'refuse', true)
-                state.open = saved.key
-                delete state.renaming
-                delete state.auto
-                if (saved.name !== note.name) {
-                  const changed = relinkEverywhere(host, note, saved.name, saved.key)
-                  if (changed) state.notice = { text: `Updated links in ${changed} ${changed === 1 ? 'note' : 'notes'}`, tone: 'muted' }
-                }
-                // The editor gets the relinked text as a new note's would.
-                if (body !== bodyOf(saved)) state.doc = saved.key
+                renameNote(note, { name: note.name, description })
+                delete state.describing
               } catch (error) {
-                // Shown above the form, which keeps what the user typed (same key, same starting values).
-                state.renaming = { error: errorText(error) }
+                // Shown above the form, which keeps what the user typed (same key, same starting value).
+                state.describing = { error: errorText(error) }
                 return
+              }
+              break
+            }
+            // The open note renamed in place from its heading: its description kept. A clash shows under the heading.
+            case RENAME_OPEN: {
+              const note = noteOf(state.open)
+              const name = oneLine(action.value)
+              if (!name || name === note.name) return
+              try {
+                renameNote(note, { name, description: note.description })
+              } catch (error) {
+                state.renameError = errorText(error)
+              }
+              break
+            }
+            // A row renamed in place in the list: a new name, its description kept. A clash shows as a notice.
+            case RENAME_ROW: {
+              const { key, text } = (action.value ?? {}) as { key?: unknown; text?: unknown }
+              const note = noteOf(key)
+              const name = oneLine(text)
+              if (!name || name === note.name) return
+              try {
+                renameNote(note, { name, description: note.description })
+              } catch (error) {
+                state.notice = { text: errorText(error), tone: 'error' }
               }
               break
             }
@@ -1323,7 +1364,7 @@ export function createNotesExtension({ pollMs = 2000, now = () => Date.now() }: 
                 delete state.open
                 delete state.doc
               }
-              delete state.renaming
+              delete state.describing
               break
             }
             case 'undo': {

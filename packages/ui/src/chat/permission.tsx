@@ -1,8 +1,8 @@
 // A permission request waiting in the chat (or a worker's, in its space), and the verdict pill once it's answered.
 import { useId } from 'react'
-import { DropdownMenu } from 'radix-ui'
 import type { ClientMessage, ToolKind } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Chevron, Hint } from '../controls.tsx'
+import { Menu } from '../menu.tsx'
 import type { ChatView, Permission } from '../state.ts'
 import { BODY } from './parts.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
@@ -178,33 +178,17 @@ export const REMOVE_HOST = 'Remove it on its profile in Settings → Permissions
 function AlwaysAllow({ host, disabled, trust }: AlwaysAllowProps) {
   const what = host.key ? `${host.host} with the key ${host.key}` : host.host
   return (
-    <DropdownMenu.Root modal={false}>
-      <Hint
-        text={`Approve, and add ${what} to Allowed SSH hosts, so ssh, scp and rsync to it run without asking. ${REMOVE_HOST}`}
-      >
-        <DropdownMenu.Trigger asChild>
-          <Button disabled={disabled} className="flex min-w-0 items-center gap-6" data-always-allow={host.host}>
-            <span className="truncate">Always allow {host.host}</span>
-            {/* Pointing down: it opens a menu. */}
-            <span className="inline-flex rotate-90">
-              <Chevron />
-            </span>
-          </Button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={4} className="z-20 flex min-w-120 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none">
-          {SCOPES.map(({ scope, label }) => (
-            <DropdownMenu.Item
-              key={scope}
-              onSelect={() => trust(scope)}
-              className="flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-highlighted:bg-raised"
-            >
-              {label}
-            </DropdownMenu.Item>
-          ))}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <Menu
+      hint={`Approve, and add ${what} to Allowed SSH hosts, so ssh, scp and rsync to it run without asking. ${REMOVE_HOST}`}
+      items={SCOPES.map(({ scope, label }) => ({ label, run: () => trust(scope) }))}
+    >
+      <Button disabled={disabled} className="flex min-w-0 items-center gap-6" data-always-allow={host.host}>
+        <span className="truncate">Always allow {host.host}</span>
+        {/* Pointing down: it opens a menu. */}
+        <span className="inline-flex rotate-90">
+          <Chevron />
+        </span>
+      </Button>
+    </Menu>
   )
 }

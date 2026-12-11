@@ -1,10 +1,9 @@
 // The ⋯ beside a message's Copy: what the user can do to the message itself, such as Delete. Shown on hover or keyboard
 // focus like Copy, and kept in view while its menu is open.
 import { useState } from 'react'
-import { DropdownMenu } from 'radix-ui'
-import { m } from 'motion/react'
 import type { ClientMessage } from '@kothar/core/shared'
-import { Button, confirm, COPY_REVEAL, Hint, MOTION } from '../controls.tsx'
+import { Button, confirm, COPY_REVEAL } from '../controls.tsx'
+import { MoreMenu, type MenuItem } from '../menu.tsx'
 import type { ChatView, Item } from '../state.ts'
 
 export type MessageMenuItem = { label: string; run: () => void; danger?: boolean; disabledReason?: string }
@@ -119,54 +118,24 @@ export function EditBox({ text: initial, save, cancel, canSave }: EditProps) {
 // items: what the menu offers, or a function giving it as the menu opens (so it's read from the chat as it is then).
 type Props = { label: string; items: MessageMenuItem[] | (() => MessageMenuItem[]); connected: boolean; className?: string }
 
-/** The menu's items, drawn as it opens: a function's are read then, from the chat as it is at that moment. */
-function MenuItems({ items }: Pick<Props, 'items'>) {
-  return (typeof items === 'function' ? items() : items).map((item) => (
-    <Hint key={item.label} text={item.disabledReason} side="left">
-      <DropdownMenu.Item
-        disabled={!!item.disabledReason}
-        onSelect={item.run}
-        className={`flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint ${item.danger ? 'text-red data-highlighted:bg-red/10' : 'data-highlighted:bg-raised'}`}
-      >
-        {item.label}
-      </DropdownMenu.Item>
-    </Hint>
-  ))
-}
+const asEntry = ({ label, run, danger, disabledReason }: MessageMenuItem): MenuItem => ({
+  label,
+  run,
+  ...(danger && { danger }),
+  ...(disabledReason && { disabled: disabledReason }),
+})
 
+/** The message's ⋯: the shared searchable Actions list (MoreMenu), its items read from the chat as it opens. */
 export function MessageMenu({ label, items, connected, className = '' }: Props) {
   if (Array.isArray(items) && !items.length) return null
   return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text="More">
-        <DropdownMenu.Trigger asChild>
-          <button
-            type="button"
-            className={`grid size-24 shrink-0 place-items-center rounded text-muted transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text disabled:cursor-default data-[state=open]:bg-raised data-[state=open]:text-text data-[state=open]:opacity-100 ${COPY_REVEAL} ${className}`}
-            aria-label={label}
-            disabled={!connected}
-            data-message-menu
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <circle cx="3.5" cy="8" r="1.25" />
-              <circle cx="8" cy="8" r="1.25" />
-              <circle cx="12.5" cy="8" r="1.25" />
-            </svg>
-          </button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="start" sideOffset={4}>
-          <m.div
-            className="z-20 flex min-w-120 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            <MenuItems items={items} />
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <MoreMenu
+      label={label}
+      align="start"
+      disabled={!connected}
+      className={`${COPY_REVEAL} ${className}`}
+      data={{ 'data-message-menu': '' }}
+      items={() => (typeof items === 'function' ? items() : items).map(asEntry)}
+    />
   )
 }

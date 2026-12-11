@@ -1,6 +1,7 @@
 import { memo, startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { ExtensionAction, ExtensionDiffAnnotation, ExtensionDiffComment, ExtensionView } from '@kothar/extension-api'
 import { Button, Hint, showToast } from './controls.tsx'
+import { Callout, type NoticeTone } from './banners.tsx'
 import { highlightLines, languageOfPath, type Run } from './highlight.ts'
 import { changedWords, type Span } from './word-diff.ts'
 
@@ -409,10 +410,12 @@ function removeComment(comment: ExtensionDiffComment, node: DiffNode, act: Act) 
   showToast({ message: 'Comment deleted', action: { label: 'Undo', run: () => act({ name: node.comment!, value: { id: comment.id, text: comment.text } }) } })
 }
 
-const SEVERITY: Record<ExtensionDiffAnnotation['severity'], { icon: string; word: string; tone: string; box: string }> = {
-  error: { icon: '⊗', word: 'Error', tone: 'text-red', box: 'border-red/30 bg-red/5' },
-  warning: { icon: '⚠', word: 'Warning', tone: 'text-amber', box: 'border-amber/30 bg-amber/5' },
-  info: { icon: 'ⓘ', word: 'Info', tone: 'text-accent', box: 'border-accent/30 bg-accent/5' },
+// Each severity's tone is the shared notice's (banners.tsx), so a warning here is the same amber as anywhere else. The
+// glyph gives each a shape of its own, so the severity never rests on colour alone.
+const SEVERITY: Record<ExtensionDiffAnnotation['severity'], { icon: string; word: string; tone: NoticeTone }> = {
+  error: { icon: '⊗', word: 'Error', tone: 'error' },
+  warning: { icon: '⚠', word: 'Warning', tone: 'warning' },
+  info: { icon: 'ⓘ', word: 'Info', tone: 'info' },
 }
 
 const problemName = (a: ExtensionDiffAnnotation) => `${SEVERITY[a.severity].word}: ${a.message} (${a.source}${a.rule ? ` ${a.rule}` : ''})`
@@ -421,36 +424,48 @@ const problemName = (a: ExtensionDiffAnnotation) => `${SEVERITY[a.severity].word
 function Problem({ a, k, node, act, at }: { a: ExtensionDiffAnnotation; k: number; node: DiffNode; act: Act; at?: number }) {
   const s = SEVERITY[a.severity]
   return (
-    <div
+    <Callout
+      flush
+      dot={false}
+      tone={s.tone}
+      role="group"
       tabIndex={-1}
       data-problem={k}
       aria-label={problemName(a)}
-      className={`flex min-w-0 flex-wrap items-center gap-x-8 gap-y-2 border-y px-8 py-4 font-sans text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${s.box}`}
+      className="font-sans focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      lead={
+        <>
+          {at !== undefined &&
+            (node.open ? (
+              <Button size="small" variant="ghost" onClick={() => act({ name: node.open!, value: { line: at } })} aria-label={openHint(at)}>
+                Line {at}
+              </Button>
+            ) : (
+              <span className="shrink-0 text-xs text-faint">Line {at}</span>
+            ))}
+          <span className="shrink-0 font-medium">
+            <span aria-hidden="true">{s.icon}</span> {s.word}
+          </span>
+        </>
+      }
+      action={
+        <>
+          <span className="min-w-0 text-xs wrap-break-word text-faint">
+            {a.source}
+            {a.rule ? ` · ${a.rule}` : ''}
+          </span>
+          {node.annotationButton && a.id && (
+            <Hint text={node.annotationButton.hint}>
+              <Button size="small" variant="ghost" onClick={() => act({ name: node.annotationButton!.action, value: a.id })}>
+                {node.annotationButton.label}
+              </Button>
+            </Hint>
+          )}
+        </>
+      }
     >
-      {at !== undefined &&
-        (node.open ? (
-          <Button size="small" variant="ghost" onClick={() => act({ name: node.open!, value: { line: at } })} aria-label={openHint(at)}>
-            Line {at}
-          </Button>
-        ) : (
-          <span className="shrink-0 text-xs text-faint">Line {at}</span>
-        ))}
-      <span className={`shrink-0 font-medium ${s.tone}`}>
-        <span aria-hidden="true">{s.icon}</span> {s.word}
-      </span>
-      <span className="min-w-0 flex-1 wrap-break-word text-text">{a.message}</span>
-      <span className="min-w-0 text-xs wrap-break-word text-faint">
-        {a.source}
-        {a.rule ? ` · ${a.rule}` : ''}
-      </span>
-      {node.annotationButton && a.id && (
-        <Hint text={node.annotationButton.hint}>
-          <Button size="small" variant="ghost" onClick={() => act({ name: node.annotationButton!.action, value: a.id })}>
-            {node.annotationButton.label}
-          </Button>
-        </Hint>
-      )}
-    </div>
+      {a.message}
+    </Callout>
   )
 }
 

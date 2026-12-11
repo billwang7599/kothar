@@ -272,15 +272,6 @@ test('without a folder, the space is made with its name alone and the dialog clo
   expect(t.close).toHaveBeenCalled()
 })
 
-test('Rename has no Folder row and no taken-name note', () => {
-  nameDialog({ kind: 'rename', chatId: 's1', name: 'storefront' }, { chats: [madeSpace], pickFolder: async () => null })
-  expect(dialog()!.textContent).toContain('Rename space')
-  expect(dialog()!.textContent).not.toContain('Folder')
-  expect(button('Choose…', dialog()!)).toBeUndefined()
-  expect(dialog()!.querySelectorAll('input')).toHaveLength(1)
-  expect(dialog()!.textContent).not.toContain('with this name exists')
-})
-
 test('a taken name shows a note under the field, and the space is still made', () => {
   const home = { ...madeSpace, id: 'main', name: 'Home', extension: 'home' } as ChatInfo
   const t = nameDialog({ kind: 'new' }, { chats: [madeSpace, home] })

@@ -638,16 +638,8 @@ export function createDeepResearchExtension(options: DeepResearchOptions = {}): 
     return chat ? `${chat.name} in ${space}` : space
   }
 
-  // When a run started: the time today, the day this year, else the date.
-  const whenOf = (h: ExtensionHost, iso: string) => {
-    const at = new Date(iso)
-    const now = h.now()
-    if (Number.isNaN(at.getTime())) return ''
-    if (at.toDateString() === now.toDateString()) return at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-    const day: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
-    if (at.getFullYear() !== now.getFullYear()) day.year = 'numeric'
-    return at.toLocaleDateString('en-US', day)
-  }
+  // When a run started, as Kothar words a moment: the time today, Yesterday, else the day (in the user's locale).
+  const whenOf = (h: ExtensionHost, iso: string) => h.time.moment(iso)
 
   const statusOf = (run: RunSummary): { text: string; tone: ExtensionListItem['dot'] } => {
     if (ACTIVE.includes(run.phase)) return { text: PHASE_LABELS[run.phase], tone: 'accent' }

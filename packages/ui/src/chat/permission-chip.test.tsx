@@ -195,7 +195,7 @@ describe('the permission chip', () => {
   test('a Custom chat lists Custom, ticked and not pickable', () => {
     show({}, [])
     open()
-    expect(item('custom')!.textContent).toContain('✓')
+    expect(item('custom')!.getAttribute('aria-checked')).toBe('true')
     expect(item('custom')!.hasAttribute('data-disabled')).toBe(true)
   })
 

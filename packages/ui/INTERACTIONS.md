@@ -83,7 +83,7 @@ Each entry: what happens, its timing as tokens, how to build it, the reduced-mot
 | **How** | One absolutely placed element per list, not one per row. On `pointerenter` of a row, read `event.currentTarget.offsetTop` and `offsetHeight` and set them as the wash's target; `m.div` animates `y` and `height`. The list's `pointerleave` clears it. A `skipGlide` flag, set when the wash was hidden, makes the next move jump (`transition={{ duration: 0 }}`). This is the Actions list's highlight (actions-list.tsx), made into one shared `HoverGlide` |
 | **Reduced motion** | The wash jumps to the new row; no fade |
 | **Avoid** | `layoutId` per row for this (layout projection on every row of a long list costs frames); a wash that lags a fast sweep by more than one row; gliding across a list's gap or group heading (the wash hides there and reappears in place) |
-| **Today** | ✓ `HoverGlide` (hover-glide.tsx): the sidebar's spaces and groups, its launcher and tab rows, Settings nav (pointer); ⌘O, ⌘P, the Actions list and every `Select` (pointer and keys, `follow`). Rows in those lists use `GLIDE_ROW` and `ROW_GLIDE` instead of a `hover:` wash. Extension lists and Radix dropdown menus still light per row |
+| **Today** | ✓ `HoverGlide` (hover-glide.tsx): the sidebar's spaces and groups, its launcher and tab rows, Settings nav (pointer); ⌘O, ⌘P, the Actions list and every `Select` (pointer and keys, `follow`). Rows in those lists use `GLIDE_ROW` and `ROW_GLIDE` instead of a `hover:` wash. Every menu on `menu.tsx` (`Menu`, `ContextMenu`, and each ⋯'s Actions list) too, the sidebar's, tabs' and extensions' included. Extension lists still light per row |
 
 ```tsx
 // One wash per list. No effects: the target is set in the pointer handler, so it moves the frame the pointer does.
@@ -179,7 +179,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | Drop `MOTION.menu` from frequent surfaces; popups use `MOTION.fade` with an exit of 0 |
 | **Reduced motion** | Already instant |
 | **Avoid** | Animating closes (people close to get on with something); a popup that scales from its trigger |
-| **Today** | ✓ Menus and tooltips (`MOTION.menu`) fade in over `--quick`, with no rise. Popups vary |
+| **Today** | ✓ Menus on `menu.tsx` appear and go at once. Tooltips and the menus not yet moved there (`MOTION.menu`) fade in over `--quick`, with no rise. Popups vary |
 
 #### [08] Collapse and expand
 
@@ -397,6 +397,28 @@ These come from the [signature ideas](DESIGN.md#signature-ideas): moments only K
 |---|---|
 | **Behaviour** | When a subagent finishes, its row in the sidebar gives one green tick-draw (as [10]) before its dot goes, and its report folds into the lead's chat as one quiet row |
 | **Timing** | Tick 220 ms; fold `SPRING.layout` |
+
+#### [29] Bars fill
+
+| | |
+|---|---|
+| **Behaviour** | A bar for how full (a usage limit) or how far (an install) fills from the left to its value and springs to each new one. 0% is an empty track; any amount that reads 1% or more shows at least a sliver, so the bar never disagrees with the number beside it. Its colour follows the level, one rule everywhere (`limitLevel`, `LEVEL_TONE` in usage-limits.ts): accent while fine, amber from 80% used (or when the engine warns), red only once reached. The top bar's ring is the exception: it turns red as soon as the session or a weekly limit is close, so it's seen from any chat. With no steps to count, a band slides across instead ([12]) |
+| **Timing** | Fill `SPRING.layout`; a bar that stands for time (the setup intro) eases over that time |
+| **How** | `Meter` in controls.tsx: `scaleX` to `barFill(value)`, 6 px (`normal`) or 4 px (`small`), on `bg-raised`. Pages get `k-meter` from the kit |
+| **Reduced motion** | The fill jumps to its value; the band stays still |
+| **Avoid** | Animating `width`; a second bar with its own height, track or timing |
+| **Today** | ✓ Settings → Usage, the `/usage` card, extension and Marketplace installs, the setup intro |
+
+#### [30] Renaming in place
+
+| | |
+|---|---|
+| **Behaviour** | A row's name turns into a field where it stood, as in Finder: the row keeps its place, dot and chevron, nothing around it moves, and no dialog opens. It opens focused with the whole name selected, so typing replaces it. Enter or clicking away saves; Esc puts the name back; an unchanged or empty name saves nothing (an extension row's empty name goes back to its own words). Enter while an input method composes finishes the composition. Focus goes back to the row after |
+| **How it starts** | Rename in the row's ⋯ or right-click, or F2 on the focused row. A double-click too where a row's click only selects it (spaces); where a click acts (a group folds, a bookmark jumps) it doesn't, so a double-click never renames after the first click did something. Extension rows also have the pencil over their time. A popup's name heading (an open note or artifact) starts it from Rename in its ⋯ or Actions, F2 on the heading, or a double-click, since clicking a heading does nothing else |
+| **Timing** | At once: the name and the field swap in place, with no fade or slide |
+| **How** | `NameField` and `renameKeys` in name-field.tsx; one length limit, `NAME_MAX` (200). Extension headings: `heading.rename` and a menu entry's `rename`, through `HeadingRenameContext` |
+| **Avoid** | A dialog or a form with a Rename button; a field that shifts the row; a second rename field with its own keys or limits |
+| **Today** | ✓ Spaces and groups in the sidebar, Bookmarks, Notes and Artifacts list rows, any extension list with `rename`, the open note's and artifact's name in their popups, any extension heading with `rename`. ✗ A permission profile's name is a Settings field; a note's one-line description is edited in a small form of its own |
 
 ## Audit and backlog
 

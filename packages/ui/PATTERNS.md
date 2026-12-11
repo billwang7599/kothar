@@ -149,9 +149,25 @@ the way in stays visible and shows its keys.
   chosen one on ↵, and closes on Escape. It opens and closes with no animation; only the highlight glides. Danger
   actions sit last, under a divider, in red. Names wrap between words; the keys column gives way first. An entry's
   keys run it from anywhere in the popup or dock, unless an app shortcut or text editing has them.
-- **Rows:** a row's secondary actions open the same list from a ⋯ icon, shown on the selected row and on hover or
+- **Menus:** every dropdown and right-click menu is `Menu` or `ContextMenu` from `menu.tsx`, fed a list of entries
+  (`label`, `run`, `danger`, `disabled` with its reason, `checked`, `icon`, `detail`, `keys`, headings and dividers).
+  One panel, rows 26 tall with 8 at the sides, names that wrap between words, a gliding wash, no open animation;
+  danger rows are red and sit last under a divider; a ticked row is a checked item for screen readers. The ⋯ is always
+  `MoreButton`. Never style a Radix menu by hand.
+- **Rows:** a row's secondary actions open the same list from a ⋯ icon (`MoreMenu` in `menu.tsx`, which feeds a
+  row's entries to `actions-list.tsx`), shown on the selected row and on hover or
   focus, or from ⌘K while the row is selected. ⋯ and Actions are one component, so a mouse user and a keyboard
-  user see the same list.
+  user see the same list. Every ⋯ is a `MoreMenu`: messages, accounts, the sidebar's spaces and groups, the panel's
+  hidden tabs (with their icons), an extension's `menu` view and the Marketplace's. The list is flat, so a choice that
+  would be a submenu becomes one entry per target, named so typing finds it ("Move to Work", "Move to new group…",
+  "Remove from Work"). A right-click on the same row is a `ContextMenu` with the same entries in the same order. An
+  entry whose run opens a field in place (Rename) sets `focuses`, so the closing list leaves focus in the field.
+- **Renaming:** always in place, never in a dialog: `NameField` (name-field.tsx) replaces the row's name where it
+  stood ([INTERACTIONS.md [30]](INTERACTIONS.md#30-renaming-in-place)). Rename in the ⋯ or right-click, F2, and a
+  double-click on rows whose click only selects (spaces) start it. Spaces, groups and every extension list with
+  `rename` (Bookmarks, Notes, Artifacts) use it; extensions get it by giving a list `rename` and its rows
+  `rename: { value }`. The name of what a popup shows (an open note or artifact) is a `heading` with `rename`: F2 or
+  a double-click on it, or a ⋯ / Actions entry `{ label: 'Rename', rename }`, turns it into the same field.
 - **Never four text buttons in a row.** Research's Beside chat, Copy, Download and Evidence become Beside chat
   (primary) and Actions.
 - **One look per kind:** every button is `Button` (sentence case). Icon buttons are `Button size="icon"` with a `Hint`
@@ -218,6 +234,13 @@ with paths and ids. Hidden by default, never unreachable.
 
 ## Notices and toasts
 
+- A notice that stays until it's dealt with is one shared piece (`banners.tsx`), in two shapes: `Banner`, a line across
+  the top of a pane (the chat column, an extension's tab), and `Callout`, the same notice boxed in with what it's about
+  (a Settings page, the editor, a diff's row with `flush`). Never paste their classes into a new notice.
+- Three tones, each with one fill, edge and dot: `info` (accent, news that needs nothing), `warning` (amber, needs you,
+  always `--color-warning-bg`) and `error` (red, something failed). Words stay in the text colour; the dot carries the
+  tone, and the action buttons sit at the end and wrap under the words when narrow.
+- It's a `status`; `urgent` makes it an `alert`, for work that's stopped until it changes.
 - A toast (`showToast`) reports something the user did or something that broke. It says what happened in plain
   words and offers one action (Retry, Undo, Open). It never shows an exception message ("Cannot read properties of
   undefined"); that goes to the log, behind a "Details" link.
@@ -249,7 +272,7 @@ Run it on every PR that changes what the user sees, and say in the PR which item
   passes.
 - [ ] No raw paths, ids, slugs or Markdown source shown; full values in a `Hint` or Copy.
 - [ ] Explanations longer than one line moved to a `Hint`, the options page or the wiki.
-- [ ] Shared pieces used: `Button`, `Switch`, `Select`, `SortControl`, `Hint`, `Chevron`, `PathLabel`, row states,
+- [ ] Shared pieces used: `Button`, `Switch`, `Select`, `Meter`, `SortControl`, `Hint`, `Chevron`, `PathLabel`, row states,
       `PopupFrame`. No new one-off control where one exists.
 - [ ] Toggle rows: row opens, only the switch toggles.
 - [ ] Spacing on the scale (2, 4, 6, 8, 12, 16, 20, 32, 48); 20 between sections; pane padding 16, never under 12

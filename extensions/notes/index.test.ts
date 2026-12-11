@@ -24,7 +24,6 @@ import {
   noteText,
   relink,
   resolveLink,
-  shortTime,
   snippetOf,
   tagsIn,
   titleFrom,
@@ -275,11 +274,12 @@ it('makes, writes, renames and deletes notes from the popup', async () => {
   expect(named).toContain(`"key":"global:untitled.md","text"`)
   expect(named).toContain('"label":"Ship it"')
 
-  const renamed = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'Releases', description: 'Shipping' } }))
+  await panel(app, { name: 'rename-open', value: 'Releases' })
+  const renamed = JSON.stringify(await panel(app, { name: 'described', value: { description: 'Shipping' } }))
   expect(existsSync(join(dir, 'ship-it.md'))).toBe(false)
   expect(readFileSync(join(dir, 'releases.md'), 'utf8')).toContain(`description: Shipping\nspaces: [${app}]\n---\n\n# Ship it\n\n`)
   expect(renamed).toContain(`"key":"global:releases.md"`)
-  expect(renamed).not.toContain('"key":"rename:')
+  expect(renamed).not.toContain('"key":"describe:')
   // Once renamed by hand, its first line no longer names it.
   await panel(app, { name: 'write', value: '# Other\n' })
   expect(existsSync(join(dir, 'releases.md'))).toBe(true)
@@ -299,7 +299,7 @@ it('makes, writes, renames and deletes notes from the popup', async () => {
   // Home has no space: it sees every note, and says where each one shows.
   const home = JSON.stringify(await panel('main'))
   expect(home).not.toContain('This space')
-  expect(home).toContain('"text":"Releases","hint":"Shipping')
+  expect(home).toContain('"text":"Releases","rename":"rename-open","hint":"Shipping')
   expect(home).toContain('"label":"App","variant":"ghost","action":{"name":"sharing"')
 })
 
@@ -339,25 +339,25 @@ it('never lets one note overwrite another whose name makes the same file', async
   expect(clash.text).toContain('"C tests"')
   expect(readFileSync(join(dir, 'c-tests.md'), 'utf8')).toContain('make test')
 
-  // From the popup: renaming a note to the clashing name keeps the form open with the reason, and writes nothing.
+  // From the popup: renaming the open note in place to the clashing name shows the reason under its heading, and
+  // writes nothing.
   await panel(app, { name: 'new', value: 'space' })
   await panel(app, { name: 'write', value: 'ctest' })
   expect(readFileSync(join(dir, 'ctest.md'), 'utf8')).toContain('name: ctest')
-  const refused = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'C++ tests', description: '' } }))
-  expect(refused).toContain('"type":"form"')
+  const refused = JSON.stringify(await panel(app, { name: 'rename-open', value: 'C++ tests' }))
+  expect(refused).toContain('"rename":"rename-open"')
   expect(refused).toContain('share the file c-tests.md with the note \\"C tests\\"')
   expect(readFileSync(join(dir, 'c-tests.md'), 'utf8')).toContain('make test')
   // Renaming to an existing note's exact name is refused too, rather than replacing it; both notes stay.
-  const same = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'C tests', description: '' } }))
+  const same = JSON.stringify(await panel(app, { name: 'rename-open', value: 'C tests' }))
   expect(same).toContain('A note named \\"C tests\\" already exists in this space')
   expect(readFileSync(join(dir, 'c-tests.md'), 'utf8')).toContain('make test')
   expect(readFileSync(join(dir, 'ctest.md'), 'utf8')).toContain('ctest')
-  await panel(app, { name: 'cancel' })
+  // The reason goes with the next action.
+  expect(JSON.stringify(await panel(app, { name: 'search', value: '' }))).not.toContain('already exists')
 
   // Renaming to its own name in other letter case still renames it.
-  await panel(app, { name: 'rename' })
-  const kept = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'CTEST', description: '' } }))
-  expect(kept).not.toContain('"type":"form"')
+  await panel(app, { name: 'rename-open', value: 'CTEST' })
   expect(readFileSync(join(dir, 'ctest.md'), 'utf8')).toContain('name: CTEST')
 })
 
@@ -644,7 +644,7 @@ it('reads notes in sub-folders, and saves a note in its own file and folder', as
   expect(readFileSync(join(dir, 'Projects', 'Kothar Plan.md'), 'utf8')).toBe(`---\nspaces: [${app}]\n---\n\nFrom the agent\n`)
   expect((await tool(app, 'read_note', { name: 'kothar plan' })).text).toContain('From the agent')
   // Renamed, it gets a file from its new name, in the same folder.
-  await panel(app, { name: 'renamed', value: { name: 'Roadmap', description: '' } })
+  await panel(app, { name: 'rename-open', value: 'Roadmap' })
   expect(readFileSync(join(dir, 'Projects', 'roadmap.md'), 'utf8')).toBe(`---\nname: Roadmap\nspaces: [${app}]\n---\n\nFrom the agent\n`)
   expect(existsSync(join(dir, 'Projects', 'Kothar Plan.md'))).toBe(false)
 })
@@ -664,7 +664,7 @@ it('points links at a renamed note in every note that sees it, never in code or 
   await tool(third, 'write_note', { name: 'Style', body: 'Ours' })
   await tool(third, 'write_note', { name: 'Uses', body: '[[Style]]' })
   await panel(app, { name: 'open', value: 'global:style.md' })
-  const shown = JSON.stringify(await panel(app, { name: 'renamed', value: { name: 'Writing style', description: '' } }))
+  const shown = JSON.stringify(await panel(app, { name: 'rename-open', value: 'Writing style' }))
   expect(shown).toContain('Updated links in 2 notes')
   expect(readFileSync(join(garage, 'extensions', 'notes', 'index.md'), 'utf8')).toContain(
     'Read [[Writing style|the style]] and [[Writing style#Words]]\n```\n[[Style]]\n```',
@@ -794,17 +794,12 @@ it('finds notes by letters in order and by text with a snippet, and offers to ma
   expect(made).toContain('"value":""')
 })
 
-it('names a note from its first line, counts words and shows times as a notes list does', () => {
+it('names a note from its first line, and counts words', () => {
   expect(titleFrom('\n# **Trip** to [[Lisbon|Lisboa]]\nmore')).toBe('Trip to Lisboa')
   expect(titleFrom('- [ ] buy milk')).toBe('buy milk')
   expect(titleFrom('a/b: c')).toBe('a b c')
   expect(titleFrom('word '.repeat(30)).length).toBeLessThanOrEqual(60)
   expect(wordCount('# Hello, world — it’s **two** things')).toBe(5)
-  const now = new Date(2026, 5, 15, 12).getTime()
-  expect(shortTime(now - 10_000, now)).toBe('just now')
-  expect(shortTime(now - 5 * 60_000, now)).toBe('5m')
-  expect(shortTime(now - 3 * 3_600_000, now)).toBe('3h')
-  expect(shortTime(now - 30 * 3_600_000, now)).toBe('yesterday')
 })
 
 it('opens the best match on Enter in the search box, or makes the note typed, and offers note names to [[', async () => {
@@ -997,7 +992,8 @@ it('keeps the popup quiet: New note and Today and Actions for the rest, a note h
   expect(noteMenu?.type === 'menu' && noteMenu.items.map((i) => ('label' in i ? i.label : '—'))).toEqual([
     'Add to context',
     'Pin',
-    'Rename…',
+    'Rename',
+    'Edit description…',
     'Show in Finder',
     '—',
     'Delete',
@@ -1199,4 +1195,29 @@ describe('how a note reads', () => {
     await until(() => latest()?.width === 'narrow' && latest()?.size === 'large')
     expect(latest()).toMatchObject({ label: 'Deploys', width: 'narrow', size: 'large' })
   })
+})
+
+it('renames a note in place from its row in the list, keeping its description; a clash shows why and writes nothing', async () => {
+  const { garage, create, tool, panel } = await start()
+  const app = create('App')
+  const dir = join(garage, 'extensions', 'notes')
+  expect((await tool(app, 'write_note', { name: 'Deploys', description: 'How we ship', body: 'Fridays' })).isError).toBe(false)
+  expect((await tool(app, 'write_note', { name: 'Style', description: 'Tone', body: 'Plain words' })).isError).toBe(false)
+  const listed = JSON.stringify(await panel(app, { name: 'search', value: '' }))
+  // The list lets its rows rename in place, each starting from the note's name.
+  expect(listed).toContain('"rename":"rename-row"')
+  expect(listed).toContain('"rename":{"value":"Deploys"}')
+
+  await panel(app, { name: 'rename-row', value: { key: 'global:deploys.md', text: 'Releases' } })
+  expect(existsSync(join(dir, 'deploys.md'))).toBe(false)
+  expect(readFileSync(join(dir, 'releases.md'), 'utf8')).toContain('name: Releases\ndescription: How we ship')
+
+  // Taken: a notice says why, and both notes stay as they were.
+  const refused = JSON.stringify(await panel(app, { name: 'rename-row', value: { key: 'global:releases.md', text: 'Style' } }))
+  expect(refused).toContain('A note named \\"Style\\" already exists')
+  expect(readFileSync(join(dir, 'releases.md'), 'utf8')).toContain('Fridays')
+  expect(readFileSync(join(dir, 'style.md'), 'utf8')).toContain('Plain words')
+  // An empty name keeps the note's name.
+  await panel(app, { name: 'rename-row', value: { key: 'global:releases.md', text: '  ' } })
+  expect(existsSync(join(dir, 'releases.md'))).toBe(true)
 })

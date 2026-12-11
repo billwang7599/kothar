@@ -181,11 +181,12 @@ function topLevel(list: string) {
 test("the kit's styles all lose to the page's own: one cascade layer, and no specificity", () => {
   expect(KIT_CSS.startsWith('@layer theme, base, kothar, components, utilities;\n@layer kothar {')).toBe(true)
   const body = KIT_CSS.slice(KIT_CSS.indexOf('@layer kothar {') + '@layer kothar {'.length)
-  // Every rule's selector, outside at-rules: each is :root (custom properties only) or wrapped in :where().
+  // Every rule's selector, outside at-rules: each is :root (custom properties only) or wrapped in :where(). A
+  // keyframe's stops (from, to, n%) aren't selectors.
   const selectors = [...body.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(^|[{}])\s*([^{}@]+?)\s*\{/g)].map((m) => m[2]!.trim())
   expect(selectors.length).toBeGreaterThan(60)
   for (const selector of selectors) {
-    if (selector === ':root') continue
+    if (selector === ':root' || /^(from|to|[\d.]+%)$/.test(selector)) continue
     for (const part of topLevel(selector)) expect(part).toMatch(/^:where\(.*\)(::?[a-z-]+)?$/)
   }
 })
@@ -195,7 +196,7 @@ test("the kit draws plain HTML and every piece the docs name, and every one of K
     expect(KIT_CSS).toContain(selector)
   expect(KIT_CSS).toMatch(/:where\(button, \.k-button\)/)
   expect(KIT_CSS).toMatch(/textarea, select\)/)
-  for (const piece of ['k-primary', 'k-ghost', 'k-danger', 'k-small', 'k-icon-button', 'k-switch', 'k-card', 'k-row', 'k-row-text', 'k-row-subtitle', 'k-badge', 'k-empty', 'k-label', 'k-icon'])
+  for (const piece of ['k-primary', 'k-ghost', 'k-danger', 'k-small', 'k-icon-button', 'k-switch', 'k-card', 'k-row', 'k-row-text', 'k-row-subtitle', 'k-badge', 'k-meter', 'k-empty', 'k-label', 'k-icon'])
     expect(KIT_CSS).toContain(`.${piece}`)
   for (const icon of ICONS) expect(KIT_CSS).toContain(`.k-icon[data-icon='${icon}']`)
   expect(KIT_CSS).toContain('scrollbar-color: var(--k-border) transparent')

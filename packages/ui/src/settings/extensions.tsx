@@ -5,7 +5,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { AlertDialog } from 'radix-ui'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
-import { Button, ErrorText, GROUP, Hint, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
+import { Button, ErrorText, GROUP, Hint, Meter, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, NavRow, SettingRow } from './rows.tsx'
@@ -94,16 +94,7 @@ function SetupStatus({ extension }: { extension: ExtensionInfo }) {
     <>
       {setup.status === 'installing' && (
         <div className="flex flex-col gap-6">
-          <div
-            role="progressbar"
-            aria-label={`Installing ${extension.name}`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            className="h-6 overflow-hidden rounded-full bg-raised shadow-sunken"
-          >
-            <div className="h-full bg-accent transition-[width]" style={{ width: `${percent}%` }} />
-          </div>
+          <Meter value={setup.progress ?? 0} role="progressbar" label={`Installing ${extension.name}`} valueText={`${percent}%`} />
           <span className="text-sm text-muted">{setup.progressText ?? 'Installing…'}</span>
         </div>
       )}

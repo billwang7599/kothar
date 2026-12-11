@@ -95,7 +95,7 @@ it('holds a dropped turn as waiting, checks the network, and continues once it i
   t.send('Build it')
   await until(() => t.chat().status === 'waiting')
   expect(t.chat().waits).toEqual([
-    expect.objectContaining({ extension: 'reconnect', text: expect.stringMatching(/^Offline\. Checking again in \d+ s \(gives up at .+\)$/) }),
+    expect.objectContaining({ extension: 'reconnect', text: expect.stringMatching(/^Offline\. Checking again in \d+s \(gives up at .+\)$/) }),
   ])
   await until(() => t.net.probes >= 3)
   // Still offline: nothing more has run.
@@ -199,13 +199,13 @@ it('gives up after the longest wait', async () => {
   await until(() => t.chat().status === 'waiting')
   t.clock.now += 2 * 60_000
   await t.settled()
-  expect(t.shown().at(-1)).toBe('Still offline after 1 min, so Kothar stopped waiting. Send a message to try again.')
+  expect(t.shown().at(-1)).toBe('Still offline after 1m, so Kothar stopped waiting. Send a message to try again.')
   expect(t.prompts).toHaveLength(1)
   expect(t.notified).toEqual([
     {
       chatId: t.chatId,
       title: 'Reconnect gave up',
-      body: 'Still offline after 1 min, so Kothar stopped waiting. Send a message to try again.',
+      body: 'Still offline after 1m, so Kothar stopped waiting. Send a message to try again.',
     },
   ])
 })

@@ -183,9 +183,9 @@ describe('a new step or message', () => {
     render()
     status('running')
     const more = container.querySelectorAll('[aria-label="More for this message"]')[0]!
-    act(() => void more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-    const edit = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === 'Edit')!
-    expect(edit.dataset.disabled).toBe('')
+    act(() => (more as HTMLElement).click())
+    const edit = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((i) => i.textContent === 'Edit')!
+    expect(edit.getAttribute('aria-disabled')).toBe('true')
   })
 
   test('the streaming reply starts without redrawing the rows above it', () => {

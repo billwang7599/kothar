@@ -3,7 +3,7 @@
 // (what a model was sent, its reply) stored once by hash; the file is compacted to the last turns kept now and then.
 // Drawing happens only for a chat whose Activity tab is open.
 import { createHash } from 'node:crypto'
-import type { ActivityEvent, ActivityKind, ExtensionStorage, ExtensionView } from '@kothar/extension-api'
+import type { ActivityEvent, ActivityKind, ExtensionStorage, ExtensionView, TimeWords } from '@kothar/extension-api'
 import { localTime } from './time.ts'
 
 export const ACTIVITY_FILE = 'inspector/activity.jsonl'
@@ -105,10 +105,10 @@ const short = (chars: number) => {
   return tokens >= 1000 ? `~${(tokens / 1000).toFixed(tokens >= 10_000 ? 0 : 1)}k` : `~${tokens}`
 }
 
-export function eventView(event: StoredEvent, text: (hash: string) => string, where?: string, now = Date.now()): ExtensionView {
+export function eventView(event: StoredEvent, text: (hash: string) => string, time: TimeWords, where?: string): ExtensionView {
   const children: ExtensionView[] = []
   const line = (value: string, tone: 'muted' | 'normal' | 'warning' = 'muted') => children.push({ type: 'text', text: value, small: true, tone })
-  line([filterLabel(filterOf(event)), ...(where ? [`in ${where}`] : []), localTime(event.at, { now }).full].join(' · '))
+  line([filterLabel(filterOf(event)), ...(where ? [`in ${where}`] : []), localTime(time, event.at).full].join(' · '))
   if (event.rule) line(`Decided by: ${event.rule}`, 'normal')
   if (event.model) line(`Model: ${event.model}`)
   if (event.detail) children.push({ type: 'code', text: event.detail, maxLines: 8 })
@@ -139,7 +139,7 @@ export function eventView(event: StoredEvent, text: (hash: string) => string, wh
       { text: event.by.name, tone: event.by.extension ? 'normal' : 'accent', hint: event.by.extension ? 'An extension' : 'Kothar itself' },
       ...(event.decision ? [{ text: event.decision === 'allowed' ? 'Allowed' : 'Denied', tone: event.decision === 'allowed' ? ('success' as const) : ('warning' as const) }] : []),
       ...(event.error ? [{ text: 'Failed', tone: 'warning' as const }] : []),
-      { text: localTime(event.at, { now, seconds: true, today: false }).short, tone: 'faint', hint: localTime(event.at, { now }).full },
+      { text: localTime(time, event.at, { seconds: true, today: false }).short, tone: 'faint', hint: localTime(time, event.at).full },
     ],
     children: children.length ? children : [{ type: 'text', text: 'Nothing more to show.', small: true, tone: 'faint' }],
   }
@@ -157,7 +157,7 @@ export function activityView(
   events: { event: StoredEvent; text: (hash: string) => string; where?: string }[],
   scope: Scope,
   kind: string,
-  now = Date.now(),
+  time: TimeWords,
 ): ExtensionView {
   const filtered = events.filter(({ event }) => kind === 'all' || filterOf(event) === kind)
   const shown = filtered.slice(-SHOWN_EVENTS).reverse()
@@ -189,7 +189,7 @@ export function activityView(
         ? [{ type: 'text' as const, text: `The newest ${SHOWN_EVENTS} of ${filtered.length}.`, small: true, tone: 'muted' as const }]
         : []),
       ...(shown.length
-        ? shown.map(({ event, text, where }) => eventView(event, text, where, now))
+        ? shown.map(({ event, text, where }) => eventView(event, text, time, where))
         : [{ type: 'empty' as const, text: 'Nothing yet. Model calls, permission answers and what extensions do on their own show here.' }]),
     ],
   }

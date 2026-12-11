@@ -12,7 +12,7 @@ import { Composer } from './chat/composer.tsx'
 import { engineCommands } from './chat/slash-skills.tsx'
 import { UsageCard, resetLine } from './chat/usage-card.tsx'
 import { initialState, reduce, type ChatView, type Item, type modelMenu } from './state.ts'
-import { barFill, MIN_BAR_FILL, meterState } from './usage-limits.ts'
+import { barFill, CLOSE_FRACTION, LEVEL_TEXT, LEVEL_TONE, limitLevel, MIN_BAR_FILL, meterState } from './usage-limits.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -113,9 +113,10 @@ test('the card lists each limit with its percent, a bar and when it resets, and 
   expect(container.querySelector('header')!.textContent).toContain('Claude Code · me@example.com')
   expect(limitRows().map((r) => r.querySelector('[data-usage-percent]')?.textContent)).toEqual(['30%', '86%', '10%'])
   expect(limitRows()[0]!.textContent).toMatch(/^Current session30%Resets (at|tomorrow at) /)
-  // Close to the limit reads red; the others stay quiet.
-  expect(limitRows()[1]!.querySelector('[data-usage-percent]')!.className).toContain('text-red')
-  expect(limitRows()[0]!.querySelector('[data-usage-percent]')!.className).not.toContain('text-red')
+  // 86% is getting close: amber, as Settings → Usage shows it; red only once a limit is reached.
+  expect(limitRows()[1]!.querySelector('[data-usage-percent]')!.className).toContain('text-amber')
+  expect(limitRows()[1]!.querySelector('[data-usage-percent]')!.className).not.toContain('text-red')
+  expect(limitRows()[0]!.querySelector('[data-usage-percent]')!.className).toContain('text-muted')
   // A reset Kothar couldn't read keeps the engine's words.
   expect(limitRows()[2]!.textContent).toContain('Resets soon')
   expect(container.querySelector('pre')).toBeNull()
@@ -176,9 +177,23 @@ test('a limit at 0% draws no fill; a little use still shows a sliver', async () 
     ),
   )
   await act(() => new Promise((done) => setTimeout(done, 100)))
-  const fill = (row: Element) => (row.querySelector('[aria-hidden] > div') as HTMLElement).style.transform
+  const fill = (row: Element) => (row.querySelector('[data-meter] > span') as HTMLElement).style.transform
   expect(fill(limitRows()[0]!)).toMatch(/scaleX\(0\)/)
   expect(fill(limitRows()[1]!)).toMatch(/scaleX\(0\.3\)/)
+})
+
+test('one rule colours a limit everywhere: amber from getting close, red only once reached', () => {
+  expect(CLOSE_FRACTION).toBe(0.8)
+  expect(limitLevel(undefined)).toBe('fine')
+  expect(limitLevel(0.79)).toBe('fine')
+  expect(limitLevel(0.8)).toBe('close')
+  expect(limitLevel(0.86)).toBe('close')
+  expect(limitLevel(0.99)).toBe('close')
+  expect(limitLevel(1)).toBe('reached')
+  expect(limitLevel(0.2, 'warning')).toBe('close')
+  expect(limitLevel(0.5, 'reached')).toBe('reached')
+  expect([LEVEL_TONE.fine, LEVEL_TONE.close, LEVEL_TONE.reached]).toEqual(['accent', 'amber', 'red'])
+  expect([LEVEL_TEXT.fine, LEVEL_TEXT.close, LEVEL_TEXT.reached]).toEqual(['text-muted', 'text-amber', 'text-red'])
 })
 
 test('a past reset reads as reset', () => {

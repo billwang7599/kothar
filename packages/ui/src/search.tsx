@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, SearchHit } from '@kothar/core/shared'
+import { agoWords } from '@kothar/core/shared'
 import { MOTION, useReturnFocus } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import type { IssueKind } from './report-issue.ts'
@@ -40,15 +41,8 @@ export const takeReveal = (chatId: string): Reveal | null => {
 
 const lastActive = (c: ChatView) => [c.doneAt, c.readAt, c.createdAt].filter(Boolean).sort().at(-1)!
 
-/** How long ago, short: "just now", "5m", "3h", "2d", else the date. */
-export function ago(iso: string, now = Date.now()) {
-  const s = Math.max(0, (now - Date.parse(iso)) / 1000)
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)}m`
-  if (s < 86400) return `${Math.floor(s / 3600)}h`
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
+/** How long ago, short: "just now", "5m", "3h", "2d", else the day. The shared wording (time-words.ts). */
+export const ago = (iso: string, now = Date.now()) => agoWords(iso, now)
 
 type Result = { key: string; chat: ChatView; hit?: SearchHit }
 

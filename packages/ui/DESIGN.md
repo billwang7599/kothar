@@ -262,7 +262,18 @@ sizes, model names and buttons are Archivo.
 Any number that updates in place or lines up in a column uses `tabular-nums`: counts, ≈tokens, elapsed times, sizes,
 percentages, table columns of figures. (12 places today; every count badge and timer needs it.)
 
-### Wrap or cut
+### Times
+
+One wording for times, everywhere (`time-words.ts`, from `@kothar/core/shared`; extensions use `host.time`). Never
+format a time by hand with `toLocaleString`, and never with a fixed locale: words are English, clock times and dates
+follow the user's locale.
+
+- **How long ago, in a row:** `just now`, `5m`, `3h`, `2d`, then `Dec 3` (with the year only for another year).
+- **The same in a sentence:** `Edited 3h ago`, `on Dec 3`.
+- **When something happened:** `3:40 PM` today, `Yesterday`, `Dec 3`; with the time where it matters.
+- **When something ahead happens:** `Resets at 6:00 PM`, `tomorrow at 9:30 AM`, `on Monday at 6:00 PM`.
+- **How long:** `waiting 5m`, `in 40s`, `1h 30m`.
+
 
 - **Names never cut.** A space, chat, artifact, note, extension or branch title wraps (`break-words`, `text-wrap:
   pretty`). If a name is too long to wrap well, the fix is a shorter name ([Paths, ids and raw text](PATTERNS.md#paths-ids-and-raw-text)),
@@ -493,7 +504,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale | `MOTION.menu`: 150 ms rise of 4 px |
 | Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | Varies |
 | Selection moving between rows (keyboard ↑↓ in ⌘O, Actions, popup lists) | The highlight glides to the new row with a spring without bounce | ✓ ⌘O, ⌘P, Actions, selects |
-| Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | ✓ sidebar, launchers, Settings nav, selects, ⌘O; extension lists and dropdown menus still per row |
+| Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | ✓ sidebar, launchers, Settings nav, selects, ⌘O, every menu and ⋯ list; extension lists still per row |
 | The open item's marker (row accent edge, tab underline) | Slides to the newly opened item (`layoutId`, default spring) | Switches in place |
 | Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
 | Scroll jumps (↓ to the bottom, jump to a message) | Ease-in-out, 250–450 ms by distance; any wheel, touch or key stops it | Instant |
@@ -547,7 +558,7 @@ copying it by hand. Extension design has three layers, and this is the third:
    - **Base styles** that draw plain HTML as the app does (text, headings as in `.markdown`, links, `<button>` as the
      default `Button`, fields, tables, code, focus rings, scrollbars), and **pieces** matching the app's components:
      `k-primary` / `k-ghost` / `k-danger` / `k-small` / `k-icon-button` buttons, `k-switch`, `k-card` (`GROUP`),
-     `k-row`, `k-badge`, `k-empty`, `k-label` (`label-k`) and `k-icon` (the same paths as `Icon`, from icon-paths.ts).
+     `k-row`, `k-badge`, `k-meter` (`Meter`), `k-empty`, `k-label` (`label-k`) and `k-icon` (the same paths as `Icon`, from icon-paths.ts).
      A React page imports them from `'kothar'`.
    - **The fonts**, Latin Archivo and IBM Plex Mono written into the kit's script as `data:` URLs, so the sandbox
      loads nothing.

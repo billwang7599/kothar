@@ -114,8 +114,8 @@ test('the context line is the reply’s last line, as plain text', () => {
 
 test('waiting times read in words', () => {
   expect(waitedFor(NOW - 20_000, NOW)).toBe('waiting under a minute')
-  expect(waitedFor(NOW - 4 * 60_000, NOW)).toBe('waiting 4 min')
-  expect(waitedFor(NOW - 130 * 60_000, NOW)).toBe('waiting 2 h')
+  expect(waitedFor(NOW - 4 * 60_000, NOW)).toBe('waiting 4m')
+  expect(waitedFor(NOW - 130 * 60_000, NOW)).toBe('waiting 2h')
 })
 
 test('Open goes where the card shows: a worker’s permission in its space, its question in its own view', () => {

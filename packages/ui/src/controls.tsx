@@ -18,7 +18,8 @@ import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tool
 import { formatBinding, useBindings } from './shortcuts.ts'
 import { useSheet } from './sheet.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
-import { EASE_OUT } from './motion-tokens.ts'
+import { EASE_OUT, SPRING } from './motion-tokens.ts'
+import { barFill } from './usage-limits.ts'
 
 const TOAST_MS = 6_000
 const LONG_TOAST_MS = 10_000
@@ -808,6 +809,61 @@ export function Switch({ label, checked, disabled, onChange, size = 'normal' }: 
     >
       <SwitchPrimitive.Thumb className={`absolute top-2 left-2 ${sized.thumb} rounded-[1px] bg-muted shadow-raised transition-transform duration-150 data-[state=checked]:bg-on-accent`} />
     </SwitchPrimitive.Root>
+  )
+}
+
+export type MeterTone = 'accent' | 'amber' | 'red' | 'faint'
+
+type MeterProps = {
+  /** How full, 0 to 1. Left out, the bar only says something is under way (no steps to count): a band slides across. */
+  value?: number
+  /** accent while fine, amber when getting close (a warning), red once reached or failed, faint when it no longer holds. */
+  tone?: MeterTone
+  /** normal: 6 px, a bar on its own row (Settings, an install). small: 4 px, inside a card or under a line of text. */
+  size?: 'normal' | 'small'
+  /** What it measures, for screen readers. Without one the bar is decoration (the words beside it say it all). */
+  label?: string
+  /** What screen readers hear for the value, such as "30% used". */
+  valueText?: string
+  /** meter: how much of something is used (a limit). progressbar: how far a job has got (an install). */
+  role?: 'meter' | 'progressbar'
+  /** Fills from empty to value over this many seconds, easing in and out, instead of springing: a bar that stands for time. */
+  over?: number
+  /** Width and placement only (the bar fills its box). */
+  className?: string
+}
+
+const METER_HEIGHT = { normal: 'h-6', small: 'h-4' }
+const METER_FILL: Record<MeterTone, string> = { accent: 'bg-accent', amber: 'bg-amber', red: 'bg-red', faint: 'bg-faint' }
+
+/**
+ * Kothar's one bar for how full or how far: a round track that fills from the left, springing to each new value (at
+ * once with Reduce Motion). 0% stays empty and a little shows at least a sliver, as the number beside it reads
+ * (barFill). Without a value it slides a band across instead.
+ */
+export function Meter({ value, tone = 'accent', size = 'normal', label, valueText, role = 'meter', over, className = '' }: MeterProps) {
+  const known = value !== undefined
+  const a11y = label
+    ? {
+        role,
+        'aria-label': label,
+        ...(known && { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(Math.min(1, Math.max(0, value)) * 100) }),
+        ...(known && valueText && { 'aria-valuetext': valueText }),
+      }
+    : { 'aria-hidden': true }
+  return (
+    <span {...a11y} data-meter={known ? 'determinate' : 'indeterminate'} className={`relative block ${METER_HEIGHT[size]} shrink-0 overflow-hidden rounded-full bg-raised ${className}`}>
+      {known ? (
+        <m.span
+          className={`absolute inset-0 origin-left rounded-full transition-colors ${METER_FILL[tone]}`}
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: barFill(value) }}
+          transition={over ? { duration: over, ease: 'easeInOut' } : SPRING.layout}
+        />
+      ) : (
+        <span className={`indeterminate absolute inset-y-0 left-0 w-1/3 rounded-full ${METER_FILL[tone]}`} />
+      )}
+    </span>
   )
 }
 

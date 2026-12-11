@@ -2,8 +2,8 @@
 // the engines report (Account.limits) is in accounts/<engine>/<id>/usage.json; Settings → Usage and the meter and cost
 // card in a chat's top bar all draw from here.
 import type { Account, AccountLimits, UsageWindow } from '@kothar/core/shared'
-import { resetWords } from './chat/error-words.ts'
-import { confirm } from './controls.tsx'
+import { resetWords } from '@kothar/core/shared'
+import { confirm, type MeterTone } from './controls.tsx'
 
 /** Each kind's name, as Claude's own usage page names them, in the order Settings → Usage lists them. */
 export const WINDOW_NAMES: Record<UsageWindow['kind'], string> = {
@@ -27,10 +27,22 @@ export type Level = 'fine' | 'close' | 'reached' | 'reset'
 
 export function levelOf(window: UsageWindow, now: Date): Level {
   if (window.resetsAt && Date.parse(window.resetsAt) <= now.getTime()) return 'reset'
-  if (window.status === 'reached' || (window.usedFraction ?? 0) >= 1) return 'reached'
-  if (window.status === 'warning' || (window.usedFraction ?? 0) >= CLOSE_FRACTION) return 'close'
+  return limitLevel(window.usedFraction, window.status)
+}
+
+/**
+ * The one rule for how close a limit is, wherever usage shows (Settings → Usage, the /usage card): reached once the
+ * engine says so or it's all used, getting close from CLOSE_FRACTION on (or when the engine warns), fine otherwise.
+ */
+export function limitLevel(fraction: number | undefined, status?: UsageWindow['status']): Exclude<Level, 'reset'> {
+  if (status === 'reached' || (fraction ?? 0) >= 1) return 'reached'
+  if (status === 'warning' || (fraction ?? 0) >= CLOSE_FRACTION) return 'close'
   return 'fine'
 }
+
+/** A level's colour, for its bar (the shared Meter) and its percent: amber when getting close, red only once reached. */
+export const LEVEL_TONE: Record<Level, MeterTone> = { fine: 'accent', close: 'amber', reached: 'red', reset: 'faint' }
+export const LEVEL_TEXT: Record<Level, string> = { fine: 'text-muted', close: 'text-amber', reached: 'text-red', reset: 'text-muted' }
 
 export const LEVEL_WORDS: Record<Level, string> = {
   fine: 'Fine',
@@ -94,9 +106,9 @@ export function meterState(limits: AccountLimits | undefined, now: Date): MeterS
 }
 
 /**
- * One window as a short line for the meter's hover: "Weekly, all models: 86% · resets Fri 3:00 pm", "Current session:
- * reached · resets 4:10 pm". The amount is the percent when the engine says one, else how close in words. The reset
- * keeps together (no-break spaces), so a wrapped line never splits "3:00 / pm".
+ * One window as a short line for the meter's hover: "Weekly, all models: 86% · resets Fri 3:00 PM", "Current session:
+ * reached · resets 4:10 PM". The amount is the percent when the engine says one, else how close in words. The reset
+ * keeps together (no-break spaces), so a wrapped line never splits "3:00 / PM".
  */
 export function meterLine(window: UsageWindow, now: Date): string {
   const fraction = fractionOf(window, now)
@@ -107,7 +119,7 @@ export function meterLine(window: UsageWindow, now: Date): string {
   return [`${name}${amount ? `: ${amount}` : ''}`, reset?.replace(/^Resets (on )?/, 'resets ').replace(/ /g, '\u00a0')].filter(Boolean).join(' · ')
 }
 
-/** When a window resets, as a sentence: "Resets at 3:40 pm", "Resets tomorrow at 9:00 am"; none if unknown or past. */
+/** When a window resets, as a sentence: "Resets at 3:40 PM", "Resets tomorrow at 9:00 AM" (the shared time-words.ts); none if unknown or past. */
 export function resetSentence(window: UsageWindow, now: Date): string | undefined {
   if (!window.resetsAt) return undefined
   const at = new Date(window.resetsAt)
@@ -115,7 +127,7 @@ export function resetSentence(window: UsageWindow, now: Date): string | undefine
   return `Resets ${resetWords(at, now)}`
 }
 
-/** The same, short enough for the top bar: "Resets 3:40 pm", "Resets tomorrow 9:00 am". */
+/** The same, short enough for the top bar: "Resets 3:40 PM", "Resets tomorrow 9:00 AM". */
 export const shortReset = (window: UsageWindow, now: Date) => resetSentence(window, now)?.replace(/(^Resets |\s)at /, '$1')
 
 /** A fraction as a whole percent, never 100% before the engine says the window is full. */

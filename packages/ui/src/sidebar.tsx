@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
-import { Dialog, DropdownMenu, HoverCard } from 'radix-ui'
+import { Dialog, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { collapsedGroups, collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
 import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
@@ -12,6 +12,8 @@ import { showsUnread } from './unread.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
 import { useReorderRows, type ReorderItem } from './reorder.ts'
+import { ContextMenu, MoreMenu, type MenuItem } from './menu.tsx'
+import { NameField, renameKeys } from './name-field.tsx'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion.
@@ -67,72 +69,28 @@ const REFOCUS_MS = 1000
 const PEEK_OPEN_MS = 200
 const PEEK_CLOSE_MS = 150
 
-type MenuItem = { label: string; run?: () => void; danger?: boolean; disabledReason?: string; items?: MenuItem[] }
-
-const MENU_ITEM = 'flex h-26 items-center rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint'
+// The peek popup's panel (a folded group's spaces), quiet like a menu's.
 const MENU_PANEL = 'z-20 flex min-w-140 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none'
 
-function MenuItems({ items }: { items: MenuItem[] }) {
-  return items.map((item) =>
-    item.items ? (
-      <DropdownMenu.Sub key={item.label}>
-        <DropdownMenu.SubTrigger
-          disabled={!!item.disabledReason}
-          className={`${MENU_ITEM} justify-between gap-12 after:text-faint after:content-['›'] data-highlighted:bg-raised data-[state=open]:bg-raised`}
-        >
-          {item.label}
-        </DropdownMenu.SubTrigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.SubContent sideOffset={2} alignOffset={-4} className={MENU_PANEL}>
-            <MenuItems items={item.items} />
-          </DropdownMenu.SubContent>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Sub>
-    ) : (
-      <Hint key={item.label} text={item.disabledReason} side="left">
-        <DropdownMenu.Item
-          disabled={!!item.disabledReason}
-          onSelect={item.run}
-          className={`${MENU_ITEM} ${item.danger ? 'text-red data-highlighted:bg-red/10' : 'data-highlighted:bg-raised'}`}
-        >
-          {item.label}
-        </DropdownMenu.Item>
-      </Hint>
-    ),
+/**
+ * A row's ⋯ (the shared searchable Actions list, menu.tsx), its place kept at rest and shown on hover or focus. A
+ * right-click on the row (RowContext) lists the same entries in the same order.
+ */
+function RowMenu({ label, items, onOpenChange }: { label: string; items: MenuItem[]; onOpenChange?: (open: boolean) => void }) {
+  return (
+    <div className={`mr-2 shrink-0 ${ROW_ACTION}`} data-row-action>
+      <MoreMenu label={`More for ${label}`} items={items} onOpenChange={onOpenChange} />
+    </div>
   )
 }
 
-function RowMenu({
-  label,
-  items,
-  onOpenChange,
-}: {
-  label: string
-  items: MenuItem[]
-  onOpenChange?: (open: boolean) => void
-}) {
+/** The row's right-click: the ⋯'s entries, in its order. */
+function RowContext({ label, items, children }: { label: string; items?: MenuItem[]; children: ReactNode }) {
+  if (!items) return children
   return (
-    <DropdownMenu.Root modal={false} onOpenChange={onOpenChange}>
-      <div className={`mr-2 shrink-0 ${ROW_ACTION}`} data-row-action>
-        <DropdownMenu.Trigger asChild>
-          <Button variant="ghost" size="icon" aria-label={`More for ${label}`}>
-            ⋯
-          </Button>
-        </DropdownMenu.Trigger>
-      </div>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="end" sideOffset={4}>
-          <m.div
-            className={MENU_PANEL}
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            <MenuItems items={items} />
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <ContextMenu label={label} items={items}>
+      {children}
+    </ContextMenu>
   )
 }
 
@@ -161,10 +119,23 @@ type RowProps = {
   reorder?: Reorder
   // Inside a sidebar group: one step further in.
   inGroup?: boolean
+  // Renamed in place (name-field.tsx): its name turns into a field while active.
+  rename?: Rename
+}
+
+/** A row renamed in place: whether its field is open, what opens it, and what saving or cancelling does. */
+type Rename = { active: boolean; start: () => void; done: (name: string) => void; cancel: () => void }
+
+// The row whose name field just closed takes focus back as its button is drawn again (a ref, so no effect).
+let refocusRow: string | null = null
+const takeFocus = (id: string) => (el: HTMLElement | null) => {
+  if (!el || refocusRow !== id) return
+  refocusRow = null
+  el.focus({ preventScroll: true })
 }
 
 function ChatRow(props: RowProps) {
-  const { row, animate, title, selected, status: own, unread, narrowable = true, select, menu, fold, reorder, inGroup } = props
+  const { row, animate, title, selected, status: own, unread, narrowable = true, select, menu, fold, reorder, inGroup, rename } = props
   const { chat } = row
   const depth = row.depth + (inGroup ? 1 : 0)
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
@@ -180,6 +151,7 @@ function ChatRow(props: RowProps) {
   const landed = !!reorder && reorder.mover.landed === reorder.space
   const moved = reorder?.mover.row(reorder.space)
   return (
+    <RowContext label={chat.name} items={menu}>
     <m.div
       className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight}`}
       {...GLIDE_ROW}
@@ -190,14 +162,38 @@ function ChatRow(props: RowProps) {
       {...moved}
       style={left ? { display: 'none' } : moved?.style}
     >
+      {rename?.active ? (
+        // The name turns into its field where it stood, the dot kept, so nothing else in the row moves.
+        <span className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-2 ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`} data-renaming={chat.id}>
+          <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} />
+          <NameField
+            label={`Rename ${chat.name}`}
+            initial={chat.name}
+            className="-ml-5"
+            done={(name) => {
+              refocusRow = chat.id
+              rename.done(name)
+            }}
+            cancel={() => {
+              refocusRow = chat.id
+              rename.cancel()
+            }}
+          />
+        </span>
+      ) : (
       <Hint text={chat.name} whenCut align="start">
         <button
+          ref={takeFocus(chat.id)}
           className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-8 text-left whitespace-nowrap ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`}
           aria-description={described}
+          aria-keyshortcuts={[reorder?.drags && 'Alt+ArrowUp Alt+ArrowDown', rename && 'F2'].filter(Boolean).join(' ') || undefined}
           onClick={select}
           data-chat-id={chat.id}
           data-movable={reorder?.drags ? '' : undefined}
-          {...(reorder?.drags && { ...reorder.mover.handlers(reorder.space), onKeyDown: reorder.mover.onKeyDown(reorder.space) })}
+          {...(reorder?.drags && reorder.mover.handlers(reorder.space))}
+          {...(rename
+            ? renameKeys<HTMLButtonElement>(rename.start, reorder?.drags ? reorder.mover.onKeyDown(reorder.space) : undefined, true)
+            : reorder?.drags && { onKeyDown: reorder.mover.onKeyDown(reorder.space) })}
         >
           <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} data-status={status} />
           {chat.extension === 'home' && <HouseIcon />}
@@ -211,6 +207,7 @@ function ChatRow(props: RowProps) {
           {words && <span className="sr-only" data-status-words>, {words}</span>}
         </button>
       </Hint>
+      )}
       <span className={`flex shrink-0 justify-end ${narrowable ? FOLD_SLOT_WIDE : ''}`}>
         {fold && (
           <Hint text={fold.folded ? 'Show subagents' : 'Hide subagents'}>
@@ -231,6 +228,7 @@ function ChatRow(props: RowProps) {
       </span>
       {menu ? <RowMenu label={chat.name} items={menu} /> : narrowable && <span aria-hidden className={MENU_SLOT_WIDE} />}
     </m.div>
+    </RowContext>
   )
 }
 
@@ -242,7 +240,8 @@ function HouseIcon() {
   )
 }
 
-export type NameRequest = { kind: 'new' } | { kind: 'rename'; chatId: string; name: string }
+/** What the New space dialog is asked for. Renaming a space happens in place in the sidebar (name-field.tsx). */
+export type NameRequest = { kind: 'new' }
 
 type SidebarProps = {
   chats: ChatView[]
@@ -320,6 +319,8 @@ export function ChatNav({
   const [naming, setNaming] = useState<{ kind: 'new'; chatId?: string } | { kind: 'rename'; groupId: string } | null>(
     null,
   )
+  // The space whose name is a field in its row, renamed in place.
+  const [renamingSpace, setRenamingSpace] = useState<string | null>(null)
   const refocus = useRef<{ id: string; until: number } | null>(null)
   useEffect(() => {
     const pending = refocus.current
@@ -371,7 +372,7 @@ export function ChatNav({
 
   const chatMenu = (chat: ChatView): MenuItem[] => {
     const family = familyOf(chats, chat.id)
-    const disabledReason = offline ?? (family.some((c) => c.status !== 'idle') ? CHAT_BUSY : undefined)
+    const busy = offline ?? (family.some((c) => c.status !== 'idle') ? CHAT_BUSY : undefined)
     const remove = async () => {
       const workers = family.length - 1
       const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'subagent' : 'subagents'},` : 'Its messages and memory'
@@ -394,52 +395,54 @@ export function ChatNav({
     const place = spacesIn(placeOf(chat))
     const index = place.findIndex((c) => c.id === chat.id)
     const group = groupOf(chat, groups)
-    // Pinned spaces sit in Pinned whatever their group, so they're grouped once unpinned.
+    // Pinned spaces sit in Pinned whatever their group, so they're grouped once unpinned. One flat list, so each group
+    // it can go to is its own entry ("Move to Work"), found by typing the group's name.
     const grouping: MenuItem[] =
       chat.archived || chat.pinned
         ? []
         : [
+            ...groups
+              .filter((g) => g.id !== group?.id)
+              .map((g) => ({
+                label: `Move to ${g.name}`,
+                disabled: offline,
+                run: () => move(chat, false, Number.MAX_SAFE_INTEGER, g.id),
+                data: { 'data-group-target': g.id },
+              })),
             {
-              label: 'Move to group',
-              disabledReason: offline,
-              items: [
-                ...groups
-                  .filter((g) => g.id !== group?.id)
-                  .map((g) => ({ label: g.name, run: () => move(chat, false, Number.MAX_SAFE_INTEGER, g.id) })),
-                { label: 'New group…', run: () => setNaming({ kind: 'new', chatId: chat.id }) },
-              ],
+              label: 'Move to new group…',
+              disabled: offline,
+              run: () => setNaming({ kind: 'new', chatId: chat.id }),
+              focuses: true,
             },
-            ...(group
-              ? [{ label: 'Remove from group', disabledReason: offline, run: () => move(chat, false, 0, null) }]
-              : []),
+            ...(group ? [{ label: `Remove from ${group.name}`, disabled: offline, run: () => move(chat, false, 0, null) }] : []),
           ]
     const placing: MenuItem[] = chat.archived
       ? []
       : [
           chat.pinned
-            ? { label: 'Unpin', disabledReason: offline, run: () => move(chat, false) }
-            : { label: 'Pin', disabledReason: offline, run: () => move(chat, true, spacesIn('pinned').length) },
+            ? { label: 'Unpin', disabled: offline, run: () => move(chat, false) }
+            : { label: 'Pin', disabled: offline, run: () => move(chat, true, spacesIn('pinned').length) },
           ...grouping,
-          ...(index > 0 ? [{ label: 'Move up', disabledReason: offline, run: () => mover.step(chat.id, -1) }] : []),
-          ...(index < place.length - 1
-            ? [{ label: 'Move down', disabledReason: offline, run: () => mover.step(chat.id, 1) }]
-            : []),
+          ...(index > 0 ? [{ label: 'Move up', disabled: offline, run: () => mover.step(chat.id, -1) }] : []),
+          ...(index < place.length - 1 ? [{ label: 'Move down', disabled: offline, run: () => mover.step(chat.id, 1) }] : []),
         ]
     return [
-      {
-        label: 'Rename…',
-        disabledReason: offline,
-        run: () => askName({ kind: 'rename', chatId: chat.id, name: chat.name }),
-      },
+      { label: 'Rename', disabled: offline, run: () => setRenamingSpace(chat.id), focuses: true },
       ...placing,
-      {
-        label: chat.archived ? 'Unarchive' : 'Archive',
-        disabledReason,
-        run: archive,
-      },
-      { label: 'Delete…', danger: true, disabledReason, run: remove },
+      { label: chat.archived ? 'Unarchive' : 'Archive', disabled: busy, run: archive },
+      { label: 'Delete…', danger: true, disabled: busy, run: () => void remove() },
     ]
   }
+  const spaceRename = (chat: ChatView): Rename => ({
+    active: renamingSpace === chat.id,
+    start: () => setRenamingSpace(chat.id),
+    done: (name) => {
+      setRenamingSpace(null)
+      send({ type: 'chat.rename', chatId: chat.id, name })
+    },
+    cancel: () => setRenamingSpace(null),
+  })
   const pinnedRows = rowsIn('pinned')
   const row = (row: TreeRow) => {
     const { chat } = row
@@ -462,6 +465,7 @@ export function ChatNav({
         fold={below.length ? { folded: isFolded, hidden: below, toggle: () => foldChat(chat.id, !isFolded) } : undefined}
         reorder={reorder(row)}
         inGroup={!root.archived && !root.extension && placeOf(root) !== 'pinned' && placeOf(root) !== ''}
+        rename={chat.extension || chat.worker || !connected ? undefined : spaceRename(chat)}
       />
     )
   }
@@ -499,12 +503,15 @@ export function ChatNav({
     // A space dragged over a folded group goes in at its top: the group lights up, since its rows can't open a gap.
     const into = isCollapsed && !!mover.dragging && mover.over?.group === group.id
     const menu: MenuItem[] = [
-      { label: 'Rename…', disabledReason: offline, run: () => setNaming({ kind: 'rename', groupId: group.id }) },
-      ...(index > 0 ? [{ label: 'Move up', disabledReason: offline, run: () => mover.step(group.id, -1) }] : []),
-      ...(index < groups.length - 1
-        ? [{ label: 'Move down', disabledReason: offline, run: () => mover.step(group.id, 1) }]
-        : []),
-      { label: 'Delete group', danger: true, disabledReason: offline, run: () => deleteGroup(group, index) },
+      {
+        label: 'Rename',
+        disabled: offline,
+        run: () => setNaming({ kind: 'rename', groupId: group.id }),
+        focuses: true,
+      },
+      ...(index > 0 ? [{ label: 'Move up', disabled: offline, run: () => mover.step(group.id, -1) }] : []),
+      ...(index < groups.length - 1 ? [{ label: 'Move down', disabled: offline, run: () => mover.step(group.id, 1) }] : []),
+      { label: 'Delete group', danger: true, disabled: offline, run: () => deleteGroup(group, index) },
     ]
     const renaming = naming?.kind === 'rename' && naming.groupId === group.id
     // What the folded group's popup lists: its spaces, each showing the busiest status among it and its workers.
@@ -555,6 +562,7 @@ export function ChatNav({
           renaming={renaming}
           rename={nameGroup}
           cancelRename={() => setNaming(null)}
+          startRename={connected ? () => setNaming({ kind: 'rename', groupId: group.id }) : undefined}
           peek={peek}
           into={into}
           slide={mover.fixed(group.id)}
@@ -669,6 +677,8 @@ type GroupRowProps = {
   renaming: boolean
   rename: (name: string) => void
   cancelRename: () => void
+  // F2 on the row opens its name field (a double-click folds it); none while offline.
+  startRename?: () => void
   // A space dragged over it while it's folded goes in.
   into: boolean
   // Its offset while a space dragged across it makes it slide (reorder.ts fixed).
@@ -733,6 +743,7 @@ function GroupRow(props: GroupRowProps) {
       openDelay={PEEK_OPEN_MS}
       closeDelay={PEEK_CLOSE_MS}
     >
+      <RowContext label={group.name} items={menu}>
       <HoverCard.Trigger asChild>
         <m.div
           className={`group/row relative flex min-w-0 shrink-0 items-center rounded text-muted transition-colors hover:text-text ${ROW_GLIDE} ${into ? 'bg-accent/15 text-text ring-1 ring-accent' : ''}`}
@@ -751,8 +762,9 @@ function GroupRow(props: GroupRowProps) {
               data-group-id={group.id}
               onClick={toggle}
               data-movable={drag ? '' : undefined}
+              aria-keyshortcuts={[drag && 'Alt+ArrowUp Alt+ArrowDown', props.startRename && 'F2'].filter(Boolean).join(' ') || undefined}
               {...drag?.press}
-              onKeyDown={drag?.onKeyDown}
+              {...(props.startRename ? renameKeys<HTMLButtonElement>(props.startRename, drag?.onKeyDown) : { onKeyDown: drag?.onKeyDown })}
             >
               <Chevron />
               <span className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
@@ -787,6 +799,7 @@ function GroupRow(props: GroupRowProps) {
           />
         </m.div>
       </HoverCard.Trigger>
+      </RowContext>
       {peek && (
         <HoverCard.Portal>
           <HoverCard.Content asChild side="right" align="start" sideOffset={gap} collisionPadding={8} alignOffset={-4}>
@@ -827,45 +840,12 @@ function GroupRow(props: GroupRowProps) {
   )
 }
 
-/** Names a group in place: Enter or leaving the box saves, Escape (or an empty name) cancels. */
-function GroupNameInput({
-  label,
-  initial,
-  done,
-  cancel,
-}: {
-  label: string
-  initial: string
-  done: (name: string) => void
-  cancel: () => void
-}) {
-  const finished = useRef(false)
-  const finish = (value: string | null) => {
-    if (finished.current) return
-    finished.current = true
-    if (value?.trim() && value.trim() !== initial) done(value.trim())
-    else cancel()
-  }
+/** Names a group in place (the shared NameField), its chevron kept: Enter or clicking away saves, Esc cancels. */
+function GroupNameInput({ label, initial, done, cancel }: { label: string; initial: string; done: (name: string) => void; cancel: () => void }) {
   return (
-    <div className="flex h-control shrink-0 items-center gap-8 pr-8 pl-6">
+    <div className="flex h-control shrink-0 items-center gap-8 pr-8 pl-6" data-group-naming>
       <Chevron />
-      <input
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the user just asked to name it
-        autoFocus
-        aria-label={label}
-        defaultValue={initial}
-        maxLength={80}
-        className="h-24 min-w-0 flex-1 px-6"
-        onFocus={(e) => e.currentTarget.select()}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') finish(e.currentTarget.value)
-          else if (e.key === 'Escape') {
-            e.stopPropagation()
-            finish(null)
-          }
-        }}
-        onBlur={(e) => finish(e.currentTarget.value)}
-      />
+      <NameField label={label} initial={initial} done={done} cancel={cancel} className="-ml-4" />
     </div>
   )
 }
@@ -902,7 +882,7 @@ export const nameTaken = (chats: NonNullable<NameDialogProps['chats']>, name: st
   return !!wanted && chats.some((c) => !c.parentId && !c.extension && c.name.trim().toLowerCase() === wanted)
 }
 
-/** New space (its name, then an optional folder that can fill the name in) and Rename (the name alone). */
+/** New space: its name, then an optional folder that can fill the name in. Spaces are renamed in place, not here. */
 export function NameDialog({ request, chats = [], toasts = [], pickFolder, connected, send, close, importProjects }: NameDialogProps) {
   const [shown, setShown] = useState<NameRequest | null>(null)
   const [name, setName] = useState('')
@@ -912,7 +892,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
   const [sent, setSent] = useState<{ after: number; known: Set<string> } | null>(null)
   if (request && request !== shown) {
     setShown(request)
-    setName(request.kind === 'rename' ? request.name : '')
+    setName('')
     setFolder('')
     setNamed(false)
     setSent(null)
@@ -920,10 +900,9 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
   const focus = useReturnFocus()
   // A space just made takes focus in its message box, unless another dialog is still open under this one.
   const created = useRef(false)
-  const isNew = shown?.kind === 'new'
   const takenId = useId()
   const errorId = useId()
-  const taken = isNew && nameTaken(chats, name)
+  const taken = nameTaken(chats, name)
   const error = sent ? toasts.findLast((t) => t.id > sent.after && t.kind === 'error')?.message : undefined
   const made = !!sent && !error && chats.some((c) => !sent.known.has(c.id))
   const waiting = !!sent && !error && !made
@@ -944,13 +923,12 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!request || !connected || !name.trim() || waiting) return
-    if (request.kind === 'rename') send({ type: 'chat.rename', chatId: request.chatId, name })
-    else if (folder.trim()) {
+    if (folder.trim()) {
       setSent({ after: toasts.at(-1)?.id ?? 0, known: new Set(chats.map((c) => c.id)) })
       send({ type: 'chat.create', name, folders: [folder.trim()] })
       return
     } else send({ type: 'chat.create', name })
-    created.current = request.kind === 'new'
+    created.current = true
     close()
   }
   return (
@@ -980,7 +958,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                 onSubmit={submit}
               >
                 <Dialog.Title className="display text-[16px] leading-[1.2]">
-                  {isNew ? `New ${CHAT_NOUN.one}` : `Rename ${CHAT_NOUN.one}`}
+                  New {CHAT_NOUN.one}
                 </Dialog.Title>
                 <div className="flex flex-col gap-4">
                   <label className="flex flex-col gap-4">
@@ -1001,39 +979,37 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                     </p>
                   )}
                 </div>
-                {isNew && (
-                  <div className="flex flex-col gap-4">
-                    <label className="flex flex-col gap-4">
-                      <span className="flex items-baseline gap-8">
-                        <span className="text-muted">Folder</span>
-                        <span className="text-sm text-faint">Optional</span>
-                      </span>
-                      <span className="flex gap-6">
-                        <input
-                          className="min-w-0 flex-1 font-mono text-sm"
-                          value={folder}
-                          placeholder="~/code/project"
-                          spellCheck={false}
-                          aria-invalid={error ? true : undefined}
-                          aria-describedby={error ? errorId : undefined}
-                          onChange={(e) => chooseFolder(e.target.value)}
-                        />
-                        {pickFolder && (
-                          <Button type="button" disabled={!connected} onClick={() => void pick()}>
-                            Choose…
-                          </Button>
-                        )}
-                      </span>
-                    </label>
-                    {error && (
-                      <div id={errorId}>
-                        <ErrorText>{error}</ErrorText>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <div className="flex flex-col gap-4">
+                  <label className="flex flex-col gap-4">
+                    <span className="flex items-baseline gap-8">
+                      <span className="text-muted">Folder</span>
+                      <span className="text-sm text-faint">Optional</span>
+                    </span>
+                    <span className="flex gap-6">
+                      <input
+                        className="min-w-0 flex-1 font-mono text-sm"
+                        value={folder}
+                        placeholder="~/code/project"
+                        spellCheck={false}
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? errorId : undefined}
+                        onChange={(e) => chooseFolder(e.target.value)}
+                      />
+                      {pickFolder && (
+                        <Button type="button" disabled={!connected} onClick={() => void pick()}>
+                          Choose…
+                        </Button>
+                      )}
+                    </span>
+                  </label>
+                  {error && (
+                    <div id={errorId}>
+                      <ErrorText>{error}</ErrorText>
+                    </div>
+                  )}
+                </div>
                 <div className="flex flex-wrap justify-end gap-8">
-                  {isNew && importProjects && (
+                  {importProjects && (
                     <Hint text="Folders, MCP servers, skills and instructions">
                       <Button type="button" variant="ghost" className="mr-auto" disabled={!connected} onClick={importProjects}>
                         Import from your setup…
@@ -1046,7 +1022,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                       <Button type="button">Cancel</Button>
                     </Dialog.Close>
                     <Button variant="primary" disabled={!connected || !name.trim() || waiting}>
-                      {isNew ? (waiting ? 'Creating…' : 'Create') : 'Rename'}
+                      {waiting ? 'Creating…' : 'Create'}
                     </Button>
                   </span>
                 </div>

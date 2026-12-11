@@ -1,8 +1,6 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
-import { m } from 'motion/react'
-import { ContextMenu, DropdownMenu } from 'radix-ui'
-import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, MOTION, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
+import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { highlightLines } from './highlight.ts'
 import { HtmlFrame } from './html-frame.tsx'
@@ -22,6 +20,8 @@ import { ROW_PRESSABLE } from './row-states.ts'
 import { ActionsView } from './actions-list.tsx'
 import { WordClamp } from './word-clamp.tsx'
 import { useReorder } from './reorder.ts'
+import { ContextMenu, MoreMenu } from './menu.tsx'
+import { HeadingRenameContext, NameField, renameKeys } from './name-field.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -815,15 +815,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                       act(item.action!)
                       if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
                     }}
-                    onKeyDown={
-                      renameable
-                        ? (e) => {
-                            if (e.key !== 'F2') return
-                            e.preventDefault()
-                            setRenaming(item.key)
-                          }
-                        : undefined
-                    }
+                    {...(renameable && renameKeys<HTMLButtonElement>(() => setRenaming(item.key)))}
                   >
                     {body}
                   </button>
@@ -893,75 +885,30 @@ function Pencil({ label, rename }: { label: string; rename: () => void }) {
   )
 }
 
-/** A right-click on a renameable row: Rename, which opens its field as the pencil does. */
+/** A right-click on a renameable row (the shared ContextMenu): Rename, which opens its field as the pencil does. */
 function RowMenu({ rename, children }: { rename: () => void; children: ReactElement }) {
   return (
-    <ContextMenu.Root modal={false}>
-      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        {/* The field takes focus as it opens, so the closing menu mustn't hand focus back to the row. */}
-        <ContextMenu.Content asChild onCloseAutoFocus={(e) => e.preventDefault()}>
-          <m.div
-            aria-label="Row"
-            className="z-50 flex min-w-140 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-            data-row-menu
-          >
-            <ContextMenu.Item
-              onSelect={rename}
-              className="flex h-26 items-center rounded-sm px-8 text-sm whitespace-nowrap text-text outline-none data-highlighted:bg-raised"
-            >
-              Rename
-            </ContextMenu.Item>
-          </m.div>
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+    <ContextMenu label="Row" items={[{ label: 'Rename', run: rename, focuses: true }]} data={{ 'data-row-menu': '' }}>
+      {children}
+    </ContextMenu>
   )
 }
 
 /**
- * A list row's label as a text field, renaming it in place (ExtensionListItem.rename): focused with its text selected,
+ * A list row's label as the shared name field (name-field.tsx), renaming it in place (ExtensionListItem.rename),
  * the row's own words greyed in it while empty. Enter, or clicking away, saves what's typed ('' goes back to the row's
- * own words); Esc puts the row back unchanged. Its keys stay in it: they never move the row or jump to it.
+ * own words); Esc puts the row back unchanged.
  */
 function RenameField({ item, end }: { item: ExtensionListItem; end: (text?: string) => void }) {
-  // Closed once: Enter or Esc unmounts the field, and the blur that follows mustn't act again.
-  const done = useRef(false)
-  const finish = (text?: string) => {
-    if (done.current) return
-    done.current = true
-    end(text)
-  }
   return (
     <div className="flex w-full min-w-0 items-center gap-8 py-2 pr-6 pl-2" data-row-rename>
-      <input
-        type="text"
-        aria-label={`Rename ${item.label}`}
-        defaultValue={item.rename?.value ?? ''}
+      <NameField
+        label={`Rename ${item.label}`}
+        initial={item.rename?.value ?? ''}
         placeholder={item.rename?.placeholder}
-        spellCheck={false}
-        autoComplete="off"
-        maxLength={200}
-        className="field-in h-24 min-w-0 flex-1 rounded px-4 text-sm focus:border-accent"
-        ref={(el) => {
-          if (!el || el === document.activeElement) return
-          el.focus({ preventScroll: true })
-          el.select()
-        }}
-        onKeyDown={(e) => {
-          e.stopPropagation()
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-            e.preventDefault()
-            finish(e.currentTarget.value)
-          } else if (e.key === 'Escape') {
-            e.preventDefault()
-            finish()
-          }
-        }}
-        onBlur={(e) => finish(e.currentTarget.value)}
+        emptySaves
+        done={(text) => end(text)}
+        cancel={() => end()}
       />
       {item.detail && (
         <span className="shrink-0 whitespace-nowrap text-xs text-faint tabular-nums" data-detail>
@@ -1267,64 +1214,93 @@ function Segmented({ node, act }: { node: SegmentedNode; act: Act }) {
   )
 }
 
-// A ⋯ button and its menu: each entry acts as a button does, asking first or picking a path where it says to.
-function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }>; act: Act }) {
-  const items = node.items.map((item) =>
-    'type' in item || !item.pick || pickerFor(item.pick.kind) ? item : { ...item, disabled: true, hint: NEEDS_DESKTOP },
-  )
-  // No divider at either end or twice in a row, once entries are gone.
-  const shown = items.filter(
-    (item, i) => !('type' in item) || (i > 0 && i < items.length - 1 && !('type' in items[i - 1]!)),
-  )
-  if (!shown.some((item) => !('type' in item))) return null
-  const run = async (item: Exclude<ExtensionMenuItem, { type: 'divider' }>) => {
-    if (item.confirm && !(await confirm(item.confirm))) return
-    if (!item.pick) return act(item.action)
-    const path = await pickerFor(item.pick.kind)!(item.pick.title)
-    if (path) act({ name: item.action.name, value: path })
+/**
+ * A heading; with rename, the name of what the panel shows, renamed in place (INTERACTIONS.md [30]): F2 on it, a
+ * double-click (its click does nothing else), or a menu entry with its rename turns it into the shared NameField, as
+ * big and bold as the heading. Enter or Esc puts focus back on the heading; clicking away leaves it where it went.
+ */
+function Heading({ node, act }: { node: Extract<ExtensionView, { type: 'heading' }>; act: Act }) {
+  const panel = useContext(HeadingRenameContext)
+  const refocus = useRef(false)
+  const action = node.rename
+  if (!action || !panel) {
+    return (
+      <Hinted hint={node.hint}>
+        <h3 className="font-semibold">{node.text}</h3>
+      </Hinted>
+    )
+  }
+  if (panel.open === action) {
+    // Enter and Esc close the field while it still has focus; a click away has already moved it.
+    const end = (name?: string) => {
+      refocus.current = document.activeElement?.hasAttribute('data-name-field') ?? false
+      panel.stop()
+      if (name !== undefined) act({ name: action, value: name })
+    }
+    return (
+      <h3 className="flex min-w-0 flex-1 font-semibold" data-heading-rename>
+        <NameField
+          label={`Rename ${node.text}`}
+          initial={node.text}
+          className="-mx-4 h-[calc(1lh+4px)] text-[length:inherit] font-semibold"
+          done={(name) => end(name)}
+          cancel={() => end()}
+        />
+      </h3>
+    )
   }
   return (
-    <DropdownMenu.Root modal={false}>
-      <Hint text={node.label}>
-        <DropdownMenu.Trigger asChild>
-          <Button variant="ghost" size="icon" className="shrink-0" aria-label={node.label}>
-            ⋯
-          </Button>
-        </DropdownMenu.Trigger>
-      </Hint>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content asChild align="end" sideOffset={4}>
-          <m.div
-            className="z-30 flex min-w-160 flex-col rounded-lg border bg-panel p-4 shadow-floating outline-none"
-            initial={MOTION.menu.initial}
-            animate={MOTION.menu.animate}
-            transition={MOTION.menu.transition}
-          >
-            {shown.map((item, i) =>
-              'type' in item ? (
-                <DropdownMenu.Separator key={`divider:${i}`} className="my-4 border-t border-border" />
-              ) : (
-                <Hinted key={`${i}:${item.label}`} hint={fresh(item.hint, item.label)}>
-                  <DropdownMenu.Item
-                    disabled={item.disabled}
-                    onSelect={() => void run(item)}
-                    className={`flex h-26 items-center gap-6 rounded-sm px-12 text-sm whitespace-nowrap outline-none data-disabled:text-faint ${item.danger ? 'text-red data-highlighted:bg-red/10' : 'data-highlighted:bg-raised'}`}
-                  >
-                    {node.items.some((x) => !('type' in x) && x.checked !== undefined) && (
-                      <span aria-hidden="true" className="w-12 shrink-0">
-                        {item.checked ? '✓' : ''}
-                      </span>
-                    )}
-                    {item.checked && <span className="sr-only">(selected) </span>}
-                    {item.label}
-                  </DropdownMenu.Item>
-                </Hinted>
-              ),
-            )}
-          </m.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <Hinted hint={node.hint}>
+      <h3
+        tabIndex={0}
+        aria-keyshortcuts="F2"
+        className="cursor-default rounded-sm font-semibold"
+        data-heading-renamable
+        ref={(el) => {
+          if (!el || !refocus.current) return
+          refocus.current = false
+          el.focus({ preventScroll: true })
+        }}
+        {...renameKeys<HTMLHeadingElement>(() => panel.start(action), undefined, true)}
+      >
+        {node.text}
+      </h3>
+    </Hinted>
+  )
+}
+
+// A ⋯ and its entries, in the shared searchable Actions list (menu.tsx MoreMenu): each entry acts as a button does,
+// asking first or picking a path where it says to.
+function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }>; act: Act }) {
+  const headings = useContext(HeadingRenameContext)
+  const entries = node.items.filter((item): item is Exclude<ExtensionMenuItem, { type: 'divider' }> => !('type' in item))
+  if (!entries.length) return null
+  const run = async (item: (typeof entries)[number]) => {
+    if (item.rename !== undefined) return headings?.start(item.rename)
+    if (item.confirm && !(await confirm(item.confirm))) return
+    if (!item.pick) return act(item.action)
+    const path = await pickerFor(item.pick.kind)?.(item.pick.title)
+    if (path) act({ name: item.action.name, value: path })
+  }
+  const ticks = entries.some((item) => item.checked !== undefined)
+  return (
+    <MoreMenu
+      label={node.label}
+      hint={node.label}
+      items={entries.map((item) => {
+        const picks = !item.pick || !!pickerFor(item.pick.kind)
+        return {
+          label: item.label,
+          run: () => void run(item),
+          // Rename opens a field in place, so the closing list leaves focus there.
+          ...(item.rename !== undefined && { focuses: true }),
+          ...(item.danger && { danger: true }),
+          ...(ticks && { checked: !!item.checked }),
+          ...(!picks ? { disabled: NEEDS_DESKTOP } : item.disabled ? { disabled: fresh(item.hint, item.label) ?? true } : {}),
+          ...(picks && !item.disabled && fresh(item.hint, item.label) && { hint: fresh(item.hint, item.label) }),
+        }
+      })}
+    />
   )
 }
 
@@ -1405,11 +1381,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
         </div>
       )
     case 'heading':
-      return (
-        <Hinted hint={node.hint}>
-          <h3 className="font-semibold">{node.text}</h3>
-        </Hinted>
-      )
+      return <Heading node={node} act={act} />
     case 'text': {
       const text = (
         <Hinted hint={node.hint}>
@@ -1699,9 +1671,12 @@ function Failed({ name, error, retry }: { name?: string; error: string; retry?: 
 export const whileStale = (stale: boolean | undefined) => (stale ? { inert: true, 'aria-busy': true } : {})
 
 export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry }: ViewerProps) {
+  // Which renamable heading's field is open (HeadingRenameContext), by its rename action.
+  const [renaming, setRenaming] = useState<string | undefined>(undefined)
   if (error) return <Failed name={name} error={error} retry={retry} />
   if (!view) return <Loading />
   return (
+    <HeadingRenameContext.Provider value={{ open: renaming, start: setRenaming, stop: () => setRenaming(undefined) }}>
     <SetValueContext.Provider value={set}>
       <RevealContext.Provider value={reveal}>
         <ExtensionIdContext.Provider value={extension}>
@@ -1711,5 +1686,6 @@ export function ExtensionViewer({ view, error, act, set, reveal, extension, show
         </ExtensionIdContext.Provider>
       </RevealContext.Provider>
     </SetValueContext.Provider>
+    </HeadingRenameContext.Provider>
   )
 }
