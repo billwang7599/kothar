@@ -637,7 +637,7 @@ describe('the host', () => {
         title: 'Page',
         buttons: [
           { label: `  Expand\n ${'x'.repeat(60)}`, icon: 'maximize', panel: 'big', action: { name: 'expand', value: 1 }, hint: 'Fills the window' },
-          { label: 'Open', icon: 'external', open: false, action: { name: 'browser' } },
+          { label: 'Open', icon: 'external', open: false, action: { name: 'browser' }, keys: ' Mod+Shift+F ' },
           { label: 'Mine', icon: 'spark', action: { name: 'mine' } },
         ],
       },
@@ -646,7 +646,7 @@ describe('the host', () => {
     expect(made.card.buttons).toEqual([
       { label: `Expand ${'x'.repeat(33)}`, icon: 'maximize', panel: 'big', action: { name: 'expand', value: 1 }, hint: 'Fills the window' },
       // The note's panel when it names none.
-      { label: 'Open', icon: 'external', open: false, action: { name: 'browser' } },
+      { label: 'Open', icon: 'external', open: false, action: { name: 'browser' }, keys: 'Mod+Shift+F' },
       { label: 'Mine', icon: expect.stringMatching(/^data:image\/svg\+xml,/), action: { name: 'mine' } },
     ])
     const card = (buttons: unknown[], panel: string | null = 'info') => () =>

@@ -17,7 +17,9 @@ import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { ROW_PRESSABLE } from './row-states.ts'
-import { ActionsView } from './actions-list.tsx'
+import { ActionsView, usableKeys } from './actions-list.tsx'
+import { formatBinding } from './shortcuts.ts'
+import { ExtensionIdContext } from './extension-id.ts'
 import { WordClamp } from './word-clamp.tsx'
 import { useReorder } from './reorder.ts'
 import { ContextMenu, MoreMenu } from './menu.tsx'
@@ -92,8 +94,6 @@ function Link({ text, url, small = false }: { text: string; url: string; small?:
     </a>
   )
 }
-// The extension whose view this is, so its pictures can be read from its own folders (an editor's files).
-const ExtensionIdContext = createContext<string | undefined>(undefined)
 // Inside a stack with a group name: its sections draw as soft filled cards, set apart by space, not by a line above.
 const InGroupContext = createContext(false)
 // A grouped section's card: a faint fill that deepens under the pointer, rounded, with no line of its own.
@@ -612,7 +612,8 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
         <PanelIcon icon={node.icon} title={node.label} />
       </Button>
     )
-    return <Hint text={node.hint ?? node.label}>{iconButton}</Hint>
+    const keys = usableKeys(node.keys)
+    return <Hint text={`${node.hint ?? node.label}${keys ? ` (${formatBinding(keys)})` : ''}`}>{iconButton}</Hint>
   }
   const button = (
     <Button
@@ -1273,14 +1274,19 @@ function Heading({ node, act }: { node: Extract<ExtensionView, { type: 'heading'
 // asking first or picking a path where it says to.
 function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }>; act: Act }) {
   const headings = useContext(HeadingRenameContext)
+  const extension = useContext(ExtensionIdContext)
   const entries = node.items.filter((item): item is Exclude<ExtensionMenuItem, { type: 'divider' }> => !('type' in item))
   if (!entries.length) return null
   const run = async (item: (typeof entries)[number]) => {
     if (item.rename !== undefined) return headings?.start(item.rename)
     if (item.confirm && !(await confirm(item.confirm))) return
-    if (!item.pick) return act(item.action)
-    const path = await pickerFor(item.pick.kind)?.(item.pick.title)
-    if (path) act({ name: item.action.name, value: path })
+    if (!item.pick) act(item.action)
+    else {
+      const path = await pickerFor(item.pick.kind)?.(item.pick.title)
+      if (!path) return
+      act({ name: item.action.name, value: path })
+    }
+    if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
   }
   const ticks = entries.some((item) => item.checked !== undefined)
   return (

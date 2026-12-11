@@ -138,7 +138,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `text` | `text`, `tone?`, `mono?`, `small?`, `hint?`, `copy?`, `reveal?` | A line of text. With `copy`, a button beside it copies the text, such as a path. With `reveal`, a **Show in Finder** button shows the path the text is, by [`host.reveal`](host.md#reveal)'s rule: a path outside Kothar's folders shows an error when clicked. |
 | `badge` | `text`, `tone?`, `hint?` | A small label. |
 | `elapsed` | `since` (epoch ms), `tone?`, `mono?`, `small?`, `hint?` | A live time since that moment, such as an uptime. Kothar ticks it, so you needn't redraw. |
-| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?`, `icon?`, `pressed?`, `switch?` | A button. With `switch: true`, it's drawn as the standard on/off switch (see [On/off switches](#onoff-switches)). With `icon` (any [icon](#icons), such as `'refresh'`), it's drawn as that icon alone, a small square ghost button; `label` is its name for screen readers and its tooltip when there's no `hint`. A `pick` button ignores `icon`. With `pressed` (`true` or `false`) it's a toggle, such as a file's Read tick: screen readers hear whether it's on, and an icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does (**Mark as read** / **Mark as unread**). With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
+| `button` | `label`, `action`, `variant?: 'normal' \| 'primary' \| 'ghost'`, `disabled?`, `hint?`, `confirm?`, `pick?`, `icon?`, `pressed?`, `switch?`, `popup?`, `keys?` | A button. With `popup`, it also opens your popup panel with that id after sending its action. `keys` are those of the [Actions entry](#an-actions-entry-that-opens-a-popup) that does the same thing: the button shows them after its name on hover (only when the entry could have them) and doesn't take them itself. With `switch: true`, it's drawn as the standard on/off switch (see [On/off switches](#onoff-switches)). With `icon` (any [icon](#icons), such as `'refresh'`), it's drawn as that icon alone, a small square ghost button; `label` is its name for screen readers and its tooltip when there's no `hint`. A `pick` button ignores `icon`. With `pressed` (`true` or `false`) it's a toggle, such as a file's Read tick: screen readers hear whether it's on, and an icon toggle is drawn faint when off and in the accent colour when on. Name it for what a click does (**Mark as read** / **Mark as unread**). With `confirm: { text, body?, ok?, danger? }`, Kothar asks first in its own dialog and sends the action only if the user confirms. With `pick: { kind: 'folder' \| 'file', title? }`, it opens the system's picker and sends the action with `value`: the picked path (nothing if the user cancels). The picker is only in the desktop app; in a browser tab a pick button is drawn disabled, with **Needs the desktop app** on hover, so offer another way too, such as a form for a typed path. A menu entry with `pick` behaves the same. |
 | `link` | `text`, `url` | A link that opens in the browser. |
 | `list` | `items`, `empty?`, `label?` | A list of rows. `empty` is shown when there are none. |
 | `code` | `text`, `language?`, `maxLines?`, `follow?`, `lineNumbers?`, `fill?`, `goTo?` | Code or output. See below. With `goTo: { key, line }`, it scrolls that line (from 1) to the middle and marks it, moving past `maxLines` if it has to; each new `key` does it once. |
@@ -159,7 +159,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
 | `copy` | `text`, `label`, `hint?` | A button that copies `text` to the clipboard, such as a file's contents. |
 | `download` | `text`, `filename`, `label`, `mimeType?`, `hint?` | A button that saves `text` as a file through the browser's download (a save dialog in the desktop app). `mimeType` defaults to `text/plain`. |
-| `actions` | `items`, `label?` | The view's **Actions** button, reading Actions ⌘K: it opens a list of `items` (menu entries: `label`, `action`, `hint?`, `disabled?`, `checked?`, `danger?`, `confirm?`, `pick?`, `keys?`, or `{ type: 'divider' }`, or a Rename entry `{ label, rename }`: see [Renaming a heading](#renaming-a-heading)). Typing filters the list by name, each row shows its `keys`, ↵ runs the highlighted entry and Esc closes it. ⌘K opens it while focus is in its popup or dock (the first one there). Put everything but the view's one main action here; danger entries go last, under a divider. An entry's `keys`, such as `'Mod+Shift+C'`, run it while focus is in the popup or dock; they need Mod, Ctrl or Alt, and keys an app shortcut has or that edit text (⌘C, ⌘V, ⌘Z, ⌘A, ⌘⌫…) are left off. `label` names the list for screen readers, such as `'Actions for Plan.md'`. |
+| `actions` | `items`, `label?` | The view's **Actions** button, reading Actions ⌘K: it opens a list of `items` (menu entries: `label`, `action`, `hint?`, `disabled?`, `checked?`, `danger?`, `confirm?`, `pick?`, `keys?`, `popup?`, or `{ type: 'divider' }`, or a Rename entry `{ label, rename }`: see [Renaming a heading](#renaming-a-heading)). Typing filters the list by name, each row shows its `keys`, ↵ runs the highlighted entry and Esc closes it. ⌘K opens it while focus is in its popup or dock (the first one there). Put everything but the view's one main action here; danger entries go last, under a divider. An entry's `keys`, such as `'Mod+Shift+C'`, run it while focus is in the popup or dock; they need Mod, Ctrl or Alt, and keys an app shortcut has or that edit text (⌘C, ⌘V, ⌘Z, ⌘A, ⌘⌫…) are left off. `label` names the list for screen readers, such as `'Actions for Plan.md'`. An entry's `popup` opens your popup panel with that id after its action is sent, as a button's does (see [An Actions entry that opens a popup](#an-actions-entry-that-opens-a-popup)); a `menu` entry's works the same. |
 
 `hint` is a tooltip. Give one only where it earns it: a button of symbols or an icon (its name), a disabled button
 whose reason isn't on screen, or a consequence that isn't obvious and doesn't fit the label. Don't repeat the label or
@@ -715,6 +715,31 @@ export const header: ExtensionView = {
   children: [
     { type: 'heading', text: name, rename: 'rename-open' },
     { type: 'menu', label: `More for ${name}`, items: [{ label: 'Rename', rename: 'rename-open' }] },
+  ],
+}
+```
+
+### An Actions entry that opens a popup
+
+An Actions (or `menu`) entry with `popup` sends its action, then opens your popup panel with that id, as a button's
+`popup` does. Give it `keys` and they open the popup too, while focus is in the popup or dock the Actions are in. When
+an icon button does the same thing, give it the same `keys`: it shows them on hover, so the user learns them. The
+Artifacts extension's **Expand** works this way, on ⌘⇧F (Ctrl+Shift+F off macOS).
+
+```ts
+import type { ExtensionView } from '@kothar/extension-api'
+
+const at = { slug: 'lesson', version: 2 }
+// onAction gets { name: 'expand', value: at }, then the 'page' popup (size: 'full') opens and draws it.
+export const header: ExtensionView = {
+  type: 'row',
+  children: [
+    { type: 'button', label: 'Expand', icon: 'maximize', action: { name: 'expand', value: at }, popup: 'page', keys: 'Mod+Shift+F' },
+    {
+      type: 'actions',
+      label: 'Actions for Lesson',
+      items: [{ label: 'Expand', action: { name: 'expand', value: at }, popup: 'page', keys: 'Mod+Shift+F' }],
+    },
   ],
 }
 ```

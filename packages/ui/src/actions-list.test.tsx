@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionAction, ExtensionMenuItem, ExtensionView } from '@kothar/extension-api'
 import { ActionsScope, arrange, usableKeys } from './actions-list.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
-import { reloadShortcuts, setBinding, shortcutActions } from './shortcuts.ts'
+import { formatBinding, normalize, reloadShortcuts, setBinding, shortcutActions } from './shortcuts.ts'
+import { currentPopup, openPopup } from './panel-tab.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -226,3 +227,76 @@ test('arrange keeps the order but puts danger entries last', () => {
   expect(firstDanger).toBe(3)
   expect(arrange([{ label: 'Delete', action: { name: 'd' }, danger: true }]).firstDanger).toBe(-1)
 })
+
+// ─── An entry that opens a popup (ExtensionMenuItem.popup), such as an artifact's Expand on ⌘⇧F ──────────────────
+
+const EXPAND: ExtensionMenuItem = { label: 'Expand', action: { name: 'expand', value: 1 }, popup: 'page', keys: 'Mod+Shift+F' }
+
+const showFor = (extension: string, node: ExtensionView) =>
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>
+            <ActionsScope>
+              <ExtensionViewer extension={extension} view={node} act={(action) => sent.push(action)} />
+            </ActionsScope>
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+
+test('⌘⇧F (Ctrl+Shift+F off macOS) is free: no app shortcut has it, so an entry may', () => {
+  expect(shortcutActions().some((a) => a.defaultKeys && normalize(a.defaultKeys) === 'Mod+Shift+F')).toBe(false)
+  expect(usableKeys('Mod+Shift+F')).toBe('Mod+Shift+F')
+})
+
+test("an entry's popup opens after its action is sent, from a click and from its keys", () => {
+  showFor('artifacts', view([EXPAND, { label: 'Show folder', action: { name: 'folder' } }]))
+  open()
+  expect(rows()[0]!.textContent).toContain('Expand')
+  expect(rows()[0]!.textContent).toContain(formatBinding('Mod+Shift+F'))
+  act(() => rows()[0]!.click())
+  expect(sent).toEqual([{ name: 'expand', value: 1 }])
+  expect(currentPopup()).toBe('extension:artifacts/page')
+  act(() => openPopup(null))
+
+  press(host.querySelector('input')!, 'F', { ctrlKey: true, shiftKey: true })
+  expect(sent).toEqual([
+    { name: 'expand', value: 1 },
+    { name: 'expand', value: 1 },
+  ])
+  expect(currentPopup()).toBe('extension:artifacts/page')
+  act(() => openPopup(null))
+})
+
+test("a ⋯ menu's entry opens its popup too", async () => {
+  showFor('artifacts', { type: 'menu', label: 'More', items: [EXPAND] })
+  act(() => host.querySelector<HTMLButtonElement>('button')!.click())
+  const row = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((r) => r.textContent?.includes('Expand'))!
+  await act(async () => row.click())
+  expect(sent).toEqual([{ name: 'expand', value: 1 }])
+  expect(currentPopup()).toBe('extension:artifacts/page')
+  act(() => openPopup(null))
+})
+
+test("an icon button's tooltip names the keys its Actions entry has, and none it couldn't have", () => {
+  showFor('artifacts', {
+    type: 'row',
+    children: [
+      { type: 'button', label: 'Expand', icon: 'maximize', action: { name: 'expand' }, popup: 'page', keys: 'Mod+Shift+F' },
+      { type: 'button', label: 'Copy it', icon: 'copy', action: { name: 'copy' }, keys: 'Mod+C' },
+    ],
+  })
+  const hint = (icon: string) => host.querySelector(`[data-icon-button="${icon}"]`)!
+  act(() => (hint('maximize') as HTMLElement).focus())
+  expect(tooltipText()).toBe(`Expand (${formatBinding('Mod+Shift+F')})`)
+  act(() => (hint('maximize') as HTMLElement).blur())
+  act(() => (hint('copy') as HTMLElement).focus())
+  expect(tooltipText()).toBe('Copy it')
+})
+
+function tooltipText() {
+  return document.querySelector('[role="tooltip"]')?.textContent ?? null
+}

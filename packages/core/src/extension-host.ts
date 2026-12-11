@@ -55,7 +55,7 @@ function noteAction(action: unknown, panel: string | undefined): ExtensionAction
 }
 
 const CARD_BUTTONS = 3
-const BUTTON_CHARS = { label: 40, hint: 120 }
+const BUTTON_CHARS = { label: 40, hint: 120, keys: 40 }
 
 const oneLine = (value: unknown, max: number) => (value === undefined ? undefined : String(value).replace(/\s+/g, ' ').trim().slice(0, max))
 
@@ -74,6 +74,8 @@ function cardButtons(buttons: unknown, extension: Pick<Extension, 'name' | 'pane
     if (panel === undefined) throw new Error('A note card’s button goes to one of the extension’s panels: give its panel, or the note’s')
     if (!extension.panels?.some((p) => p.id === panel)) throw new Error(`${extension.name} has no panel "${panel}"`)
     const hint = oneLine(given.hint, BUTTON_CHARS.hint)
+    // The window decides whether they're usable (actions-list.tsx usableKeys); here they're only a short string.
+    const keys = oneLine(given.keys, BUTTON_CHARS.keys)
     return {
       label,
       icon,
@@ -81,6 +83,7 @@ function cardButtons(buttons: unknown, extension: Pick<Extension, 'name' | 'pane
       ...(given.panel !== undefined && { panel }),
       ...(given.open === false && { open: false }),
       ...(hint && { hint }),
+      ...(keys && { keys }),
     }
   })
 }
