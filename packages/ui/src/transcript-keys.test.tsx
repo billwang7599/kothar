@@ -103,6 +103,7 @@ function render(items: Item[] = ITEMS) {
 }
 
 const quoteButton = () => document.querySelector<HTMLButtonElement>('[data-quote-selection]')
+const quoteCards = () => [...document.querySelectorAll('[data-composer] [data-quote-card]:not([data-leaving]) [data-quote-text]')].map((el) => el.textContent)
 const box = () => container.querySelector<HTMLTextAreaElement>('textarea')!
 const press = (key: string, code: string, more: KeyboardEventInit = {}, target: EventTarget = document.body) =>
   act(() => {
@@ -131,21 +132,22 @@ test('the Quote shortcut quotes the selected text, and shows on the button', () 
   expect(quoteButton()?.textContent).toBe("QuoteCtrl+'")
   expect(quoteButton()?.getAttribute('aria-keyshortcuts')).toBe("Control+'")
   press("'", 'Quote')
-  expect(box().value).toBe('> Everything else looks ready.\n\n')
+  expect(box().value).toBe('')
+  expect(quoteCards()).toEqual(['Quote: Everything else looks ready.'])
   expect(quoteButton()).toBeNull()
 })
 
 test('the Quote shortcut does nothing without a selection, and can be remapped', () => {
   render()
   press("'", 'Quote')
-  expect(box().value).toBe('')
+  expect(quoteCards()).toEqual([])
   act(() => setBinding('quote', 'Mod+Shift+Q'))
   selectText('integer division')
   expect(quoteButton()?.textContent).toBe('QuoteCtrl+Shift+Q')
   press("'", 'Quote')
-  expect(box().value).toBe('')
+  expect(quoteCards()).toEqual([])
   press('Q', 'KeyQ', { shiftKey: true })
-  expect(box().value).toBe('> integer division\n\n')
+  expect(quoteCards()).toEqual(['Quote: integer division'])
   act(() => resetAllBindings())
 })
 

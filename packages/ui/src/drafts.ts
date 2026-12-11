@@ -65,9 +65,58 @@ export function pruneDrafts(chatIds: Iterable<string>) {
   const drafts = read()
   const kept = new Set(chatIds)
   const stale = Object.keys(drafts).filter((id) => !kept.has(id))
+  const quotes = readQuotes()
+  const staleQuotes = Object.keys(quotes).filter((id) => !kept.has(id))
+  if (staleQuotes.length) {
+    for (const id of staleQuotes) delete quotes[id]
+    writeQuotes(quotes)
+  }
   if (!stale.length) return
   for (const id of stale) delete drafts[id]
   write(drafts)
+}
+
+/* Quotes waiting in a chat's message box (chat/quote.tsx), kept beside its typed draft. They change only when one is
+   added or removed, never per keystroke, so each change is written at once. */
+const QUOTES_KEY = 'kothar.draftQuotes'
+/** A quote card in the box: its text, and the log entry of the message it came from. */
+export type DraftQuote = { text: string; entry?: number }
+
+const isQuote = (q: unknown): q is DraftQuote =>
+  !!q && typeof q === 'object' && typeof (q as DraftQuote).text === 'string' && ((q as DraftQuote).entry === undefined || typeof (q as DraftQuote).entry === 'number')
+
+function readQuotes(): Record<string, DraftQuote[]> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(QUOTES_KEY) ?? '{}')
+    if (!saved || typeof saved !== 'object') return {}
+    return Object.fromEntries(
+      Object.entries(saved).flatMap(([id, quotes]) => {
+        const kept = Array.isArray(quotes) ? quotes.filter(isQuote) : []
+        return kept.length ? [[id, kept]] : []
+      }),
+    )
+  } catch {
+    return {}
+  }
+}
+
+function writeQuotes(quotes: Record<string, DraftQuote[]>) {
+  if (Object.keys(quotes).length) localStorage.setItem(QUOTES_KEY, JSON.stringify(quotes))
+  else localStorage.removeItem(QUOTES_KEY)
+}
+
+/** The quotes waiting in the chat's message box, oldest first. */
+export function draftQuotesOf(chatId: string): DraftQuote[] {
+  return readQuotes()[chatId] ?? []
+}
+
+/** Saves the quotes waiting in the chat's message box now; none clears them. */
+export function saveDraftQuotes(chatId: string, quotes: readonly DraftQuote[]) {
+  const all = readQuotes()
+  if (quotes.length) all[chatId] = quotes.map((q) => ({ text: q.text, ...(q.entry !== undefined && { entry: q.entry }) }))
+  else if (all[chatId]) delete all[chatId]
+  else return
+  writeQuotes(all)
 }
 
 // A reload or quit mid-word still keeps the draft.
