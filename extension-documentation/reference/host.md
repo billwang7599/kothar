@@ -254,7 +254,7 @@ the user otherwise, or when the file isn't there. A `diff` view's `open` sends t
 
 ## Notes
 
-`note(chatId, text, { panel? })` writes a short line into the chat's transcript, for you. Agents don't see it. With
+`note(chatId, text, { panel?, action?, card? })` writes a short line into the chat's transcript, for you. Agents don't see it. With
 `panel`, clicking the note opens that panel of your extension's; it must be one of your extension's panel ids. With
 `view: { id, key }`, the note is a live card your extension draws (see
 [Live cards](panels.md#live-cards)); `text` shows only while it can't be drawn.
@@ -272,6 +272,38 @@ function tellUser(host: ExtensionHost, chatId: string) {
 }
 
 export { tellUser }
+```
+
+With `card: { title, badge?, detail? }`, the note is a card with your extension's icon: `title` in bold, then `text`,
+with `badge` (such as a kind) and a quieter `detail` (such as a version) beside the title. Clicking it opens `panel`,
+sending `action` first. A card can also carry up to three icon `buttons` at its end, for the quick things it's opened
+for, such as an artifact's **Expand** and **Open in browser**. Each has a `label` (its name for screen readers and on
+hover, with `hint` after it), an `icon` (Kothar's or one of your own), and an `action` it sends to `panel` (the note's
+when it names none), then opens that panel, as a click on the card does. `open: false` only sends the action.
+
+```ts
+import type { ExtensionHost } from '@kothar/extension-api'
+
+function madeChart(host: ExtensionHost, chatId: string) {
+  const chart = { slug: 'sales', version: 2 }
+  host.note(chatId, 'Made a chart', {
+    panel: 'library',
+    action: { name: 'show', value: chart },
+    card: {
+      title: 'Sales chart',
+      badge: 'Chart',
+      detail: 'v2',
+      buttons: [
+        // Opens the full-window popup (size: 'full') on the chart.
+        { label: 'Expand', icon: 'maximize', panel: 'page', action: { name: 'expand', value: chart } },
+        // Sends only: the extension opens it in the browser itself.
+        { label: 'Open in browser', icon: 'external', panel: 'page', open: false, action: { name: 'browser', value: chart } },
+      ],
+    },
+  })
+}
+
+export { madeChart }
 ```
 
 ## Errors

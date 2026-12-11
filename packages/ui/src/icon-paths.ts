@@ -44,4 +44,8 @@ export const ICON_PATHS: Record<BuiltinIcon, string> = {
   grip: 'M4.5 5.5h7M4.5 8h7M4.5 10.5h7',
   // A pencil on a slant, for Rename (a list's renameable row).
   pencil: 'M10.5 3l2.5 2.5-7 7H3.5V10zM9 4.5l2.5 2.5',
+  // Arrows out to two corners, as the popup's own Fill the window: Expand, something shown at full size.
+  maximize: 'M10 2.5h3.5V6M6 13.5H2.5V10M13.5 2.5L9 7M2.5 13.5L7 9',
+  // An arrow leaving a box: open outside Kothar, such as in the browser.
+  external: 'M9.5 2.5h4v4M13.5 2.5L8 8M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3',
 }

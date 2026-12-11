@@ -13,6 +13,7 @@ import type {
   ExtensionContext,
   ExtensionHost,
   ExtensionNoteCard,
+  ExtensionNoteCardButton,
   ExtensionPermissionAnswer,
   ExtensionReport,
   ExtensionTool,
@@ -28,6 +29,7 @@ import type {
 import type { openAccounts } from './accounts.ts'
 import { isLive, modeKey, toggleOf, withOnly } from './composer-toggles.ts'
 import { guardHost } from './extensions.ts'
+import { iconRef } from './icons.ts'
 import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'
 import { messageAt } from './message-actions.ts'
@@ -52,16 +54,46 @@ function noteAction(action: unknown, panel: string | undefined): ExtensionAction
   return { name, ...(value !== undefined && { value }) }
 }
 
-function noteCard(card: unknown): ExtensionNoteCard {
-  const field = (key: keyof typeof CARD_CHARS) => {
-    const value = (card as Record<string, unknown> | null)?.[key]
-    return value === undefined ? undefined : String(value).replace(/\s+/g, ' ').trim().slice(0, CARD_CHARS[key])
-  }
+const CARD_BUTTONS = 3
+const BUTTON_CHARS = { label: 40, hint: 120 }
+
+const oneLine = (value: unknown, max: number) => (value === undefined ? undefined : String(value).replace(/\s+/g, ' ').trim().slice(0, max))
+
+// A card's icon buttons: each goes to one of the extension's panels (the note's when it names none), with one of its
+// icons, Kothar's or its own.
+function cardButtons(buttons: unknown, extension: Pick<Extension, 'name' | 'panels' | 'icons'>, notePanel: string | undefined): ExtensionNoteCardButton[] {
+  if (!Array.isArray(buttons)) throw new Error('A note card’s buttons are a list')
+  if (buttons.length > CARD_BUTTONS) throw new Error(`A note card has at most ${CARD_BUTTONS} buttons`)
+  return buttons.map((button) => {
+    const given = (button ?? {}) as Record<string, unknown>
+    const label = oneLine(given.label, BUTTON_CHARS.label)
+    if (!label) throw new Error('A note card’s button needs a label')
+    const icon = iconRef(extension, given.icon)
+    if (!icon) throw new Error(`A note card’s button needs an icon, one of Kothar’s or ${extension.name}’s own`)
+    const panel = given.panel === undefined ? notePanel : String(given.panel)
+    if (panel === undefined) throw new Error('A note card’s button goes to one of the extension’s panels: give its panel, or the note’s')
+    if (!extension.panels?.some((p) => p.id === panel)) throw new Error(`${extension.name} has no panel "${panel}"`)
+    const hint = oneLine(given.hint, BUTTON_CHARS.hint)
+    return {
+      label,
+      icon,
+      action: noteAction(given.action, panel),
+      ...(given.panel !== undefined && { panel }),
+      ...(given.open === false && { open: false }),
+      ...(hint && { hint }),
+    }
+  })
+}
+
+function noteCard(card: unknown, extension: Pick<Extension, 'name' | 'panels' | 'icons'>, panel: string | undefined): ExtensionNoteCard {
+  const given = card as Record<string, unknown> | null
+  const field = (key: keyof typeof CARD_CHARS) => oneLine(given?.[key], CARD_CHARS[key])
   const title = field('title')
   if (!title) throw new Error('A note’s card needs a title')
   const badge = field('badge')
   const detail = field('detail')
-  return { title, ...(badge && { badge }), ...(detail && { detail }) }
+  const buttons = given?.buttons === undefined ? undefined : cardButtons(given.buttons, extension, panel)
+  return { title, ...(badge && { badge }), ...(detail && { detail }), ...(buttons?.length && { buttons }) }
 }
 
 // A note's live card: one of the extension's noteViews, for a key of at most 200 characters.
@@ -395,7 +427,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           throw new Error(`${extension.name} has no panel "${panel}"`)
         }
         const action = options?.action === undefined ? undefined : noteAction(options.action, panel)
-        const card = options?.card === undefined ? undefined : noteCard(options.card)
+        const card = options?.card === undefined ? undefined : noteCard(options.card, extension, panel)
         const view = options?.view === undefined ? undefined : noteView(extension, options.view)
         if (view && (card || panel !== undefined)) throw new Error('A note with a view is a card of its own: give it no card or panel')
         const at = deps.now().toISOString()

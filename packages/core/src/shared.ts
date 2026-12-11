@@ -97,6 +97,8 @@ export const ICONS = [
   'eye',
   'grip',
   'pencil',
+  'maximize',
+  'external',
 ] as const satisfies readonly BuiltinIcon[]
 // And the list misses none of them.
 const _everyIcon: readonly (typeof ICONS)[number][] = [] as BuiltinIcon[]
@@ -1212,6 +1214,8 @@ export type PanelTab = {
   // Without one the tab shows the title's first letter.
   icon?: IconRef
   placement?: 'tab' | 'popup' | 'dock' | 'header'
+  // A popup that fills the window (ExtensionPanel.size).
+  size?: 'full'
   shortcut?: string
   launcher?: boolean
   // A dock kept out of the right sidebar's tabs (ExtensionPanel.tab false).

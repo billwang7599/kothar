@@ -1,5 +1,5 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
-import type { ExtensionAction, ExtensionNoteCard } from '@kothar/extension-api'
+import type { ExtensionAction, ExtensionNoteCard, ExtensionNoteCardButton } from '@kothar/extension-api'
 import { Fragment, memo, useContext, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
 import type { ClientMessage, ContextItem, MessageActionInfo, MessageDetailInfo, NoteViewInfo } from '@kothar/core/shared'
@@ -210,9 +210,22 @@ type ItemProps = {
 
 /**
  * An extension's note drawn as a card, such as an artifact an agent made, wearing the extension's icon: click to open it
- * in the extension's panel.
+ * in the extension's panel. Its icon buttons (ExtensionNoteCard.buttons), such as an artifact's Expand and Open in
+ * browser, sit at its end; the click on the rest of it still opens the panel.
  */
-function NoteCard({ card, text, extension, open }: { card: ExtensionNoteCard; text: string; extension?: string; open?: () => void }) {
+function NoteCard({
+  card,
+  text,
+  extension,
+  open,
+  press,
+}: {
+  card: ExtensionNoteCard
+  text: string
+  extension?: string
+  open?: () => void
+  press?: (button: ExtensionNoteCardButton) => void
+}) {
   const icon = useExtensionIcon(extension)
   const body = (
     <>
@@ -241,6 +254,30 @@ function NoteCard({ card, text, extension, open }: { card: ExtensionNoteCard; te
     </>
   )
   const box = 'flex w-full max-w-420 min-w-0 items-center gap-10 rounded-lg border bg-bg px-10 py-8 text-left shadow-raised'
+  const buttons = press ? (card.buttons ?? []) : []
+  if (buttons.length) {
+    // The card's own click is a button that covers it all; its icon buttons sit above that, at its end.
+    return (
+      <div className={`${box} relative transition-colors has-[[data-card-open]:hover]:bg-hover`} data-note-card>
+        {open ? (
+          <button className="flex min-w-0 flex-1 items-center gap-10 text-left after:absolute after:inset-0 after:rounded-lg" data-card-open onClick={open}>
+            {body}
+          </button>
+        ) : (
+          <span className="flex min-w-0 flex-1 items-center gap-10">{body}</span>
+        )}
+        <span className="relative flex shrink-0 items-center gap-2" data-card-buttons>
+          {buttons.map((button) => (
+            <Hint key={button.label} text={button.hint ? `${button.label}: ${button.hint}` : button.label}>
+              <Button variant="ghost" size="icon" className="grid place-items-center" aria-label={button.label} data-card-button={button.icon} onClick={() => press!(button)}>
+                <PanelIcon icon={button.icon} title={button.label} />
+              </Button>
+            </Hint>
+          ))}
+        </span>
+      </div>
+    )
+  }
   return open ? (
     <button className={`${box} transition-colors hover:bg-hover`} data-note-card onClick={open}>
       {body}
@@ -673,7 +710,17 @@ function ItemBody(props: ItemProps) {
         )
       }
       const open = extension && panel && openPanel ? () => openPanel(extension, panel, item.action) : undefined
-      if (card) return <NoteCard card={card} text={item.text} extension={extension} open={open} />
+      // A card's button sends its action to its panel (the note's), then opens that panel, unless it says not to.
+      const press =
+        extension && openPanel
+          ? (button: ExtensionNoteCardButton) => {
+              const to = button.panel ?? panel
+              if (!to) return
+              if (button.open !== false) return openPanel(extension, to, button.action)
+              if (connected) send({ type: 'extension.panel.action', chatId: chat.id, extension, panel: to, action: button.action })
+            }
+          : undefined
+      if (card) return <NoteCard card={card} text={item.text} extension={extension} open={open} press={press} />
       if (!open) return <div className="text-sm text-muted">{item.text}</div>
       return (
         <button

@@ -134,6 +134,7 @@ export function panelTabOf(extension: string | Pick<Extension, 'id' | 'icons'>, 
     title: inSidebar || !own ? name : own,
     ...(icon && { icon }),
     ...((placement === 'popup' || placement === 'dock' || placement === 'header') && { placement }),
+    ...(placement === 'popup' && panel.size === 'full' && { size: 'full' as const }),
     // A header button has no keys or launcher: it's in view in the chat's header.
     ...(placement !== 'header' && typeof shortcut === 'string' && shortcut.trim() && { shortcut: shortcut.trim() }),
     ...(placement !== 'header' && launcher === true && { launcher }),

@@ -126,9 +126,19 @@ const SEND_BRIDGE = `<script>window.kothar=Object.freeze({send:(text)=>{try{pare
 export const FRAME_LINK_CHARS = 2000
 const LINK_KEY = 'kotharLink'
 
+// Esc pressed in a page that didn't use it (preventDefault) is posted up, so a popup the page is in closes as Esc
+// anywhere else in it would: key presses inside a frame never reach Kothar's window. Checked once the page's own
+// handlers have all run.
+const ESCAPE_KEY = 'kotharEscape'
+// Part of the page's guard script (LINK_GUARD), not a script of its own.
+const ESCAPE_PASS = `addEventListener('keydown',(e)=>{if(e.key!=='Escape'||!e.isTrusted)return;setTimeout(()=>{if(!e.defaultPrevented)try{parent.postMessage({${ESCAPE_KEY}:1},'*')}catch(x){}})});`
+
+/** Whether a message from a frame is its page passing on an Esc it didn't use. */
+export const frameEscapeOf = (data: unknown) => (data as Record<string, unknown> | null)?.[ESCAPE_KEY] === 1
+
 // Runs first in every page: a click on a link never navigates the frame. A real click on an http(s) link posts its URL
-// up; javascript: and #fragment links are left to the page.
-const LINK_GUARD = `<script>addEventListener('click',(e)=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;const h=(a.getAttribute('href')||'').trim();if(!h||h[0]==='#'||/^javascript:/i.test(h))return;e.preventDefault();if(!e.isTrusted)return;try{const u=new URL(h,document.baseURI);if(u.protocol==='http:'||u.protocol==='https:')parent.postMessage({${LINK_KEY}:u.href},'*')}catch(x){}},true)</script>`
+// up; javascript: and #fragment links are left to the page. It also passes an unused Esc up (ESCAPE_PASS).
+const LINK_GUARD = `<script>${ESCAPE_PASS}addEventListener('click',(e)=>{const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;const h=(a.getAttribute('href')||'').trim();if(!h||h[0]==='#'||/^javascript:/i.test(h))return;e.preventDefault();if(!e.isTrusted)return;try{const u=new URL(h,document.baseURI);if(u.protocol==='http:'||u.protocol==='https:')parent.postMessage({${LINK_KEY}:u.href},'*')}catch(x){}},true)</script>`
 
 // Tailwind's theme on a themed page: Kothar's tokens as its colours, fonts, sizes, radii and shadows, beside its own
 // palette, so bg-panel, text-muted, border-border, rounded-kothar and shadow-raised draw in the app's look.
@@ -249,6 +259,11 @@ export function HtmlFrame({ html, label, web, height, onError, onSend, theme, li
     const onMessage = (e: MessageEvent) => {
       // Only this frame's own page; any other window's message is ignored.
       if (!frame.current || e.source !== frame.current.contentWindow) return
+      // In a popup, the page's unused Esc is pressed on the frame, for the popup to close; elsewhere it's dropped.
+      if (frameEscapeOf(e.data)) {
+        if (frame.current.closest('[role="dialog"]')) frame.current.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+        return
+      }
       const url = frameLinkOf(e.data)
       if (url !== undefined) return setLink({ doc, url })
       const text = send ? frameSendOf(e.data) : undefined

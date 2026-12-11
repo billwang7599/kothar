@@ -155,7 +155,7 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   // ⌘K and the Actions' own keys work while focus is anywhere in the popup: its keys reach the scope through the portal.
   return (
     <ActionsScope>
-      <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content}>
+      <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content} full={panel?.size === 'full'}>
         {panel && (
           <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
             <ExtensionViewer
@@ -193,6 +193,8 @@ type PopupFrameProps = {
   onClose?: () => void
   // Header actions beside maximise and close, as icon buttons (refresh, ⋯).
   actions?: React.ReactNode
+  // Fills the window but a narrow margin (ExtensionPanel.size 'full'): no resize corner or maximise, and Esc closes it.
+  full?: boolean
   children: React.ReactNode
 }
 
@@ -202,10 +204,12 @@ type PopupFrameProps = {
  * maximised popup, then closes it. Opening it puts focus in the popup itself; closing it puts focus back where it was,
  * or in the message box when that's gone.
  */
-export function PopupFrame({ id, title, chatId, content: given, focusTaken, onClose = () => openPopup(null), actions, children }: PopupFrameProps) {
+export function PopupFrame({ id, title, chatId, content: given, focusTaken, onClose = () => openPopup(null), actions, full = false, children }: PopupFrameProps) {
   const own = useRef<HTMLDivElement>(null)
   const content = given ?? own
-  const size = usePopupSize(id)
+  const saved = usePopupSize(id)
+  // A full popup is always as big as the window allows, whatever size the id was left at.
+  const size: PopupSize = full ? { max: true } : saved
   // Where focus was before the popup opened: read before anything in the popup can take it.
   const opener = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
@@ -238,7 +242,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                 else if (chatId) wantComposerFocus(chatId)
               }}
               onEscapeKeyDown={(e) => {
-                if (escapeClaimed(e) || !size.max) return
+                if (escapeClaimed(e) || !size.max || full) return
                 e.preventDefault()
                 maximise(false)
               }}
@@ -247,7 +251,9 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                 ref={content}
                 tabIndex={-1}
                 className={`@container fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-panel text-text shadow-overlay outline-none ${
-                  size.max
+                  full
+                    ? 'inset-16 max-[640px]:inset-8'
+                    : size.max
                     ? 'inset-8'
                     : // In a narrow window it fills nearly all of it, whatever size it was left at.
                       'inset-x-0 top-[6vh] mx-auto h-[88vh] w-[min(1080px,calc(100vw-32px))] max-[640px]:inset-8 max-[640px]:mx-0 max-[640px]:h-auto! max-[640px]:w-auto!'
@@ -262,9 +268,13 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                 }
                 data-popup={id}
                 data-maximised={size.max || undefined}
+                data-full={full || undefined}
                 {...MOTION.pop}
               >
-                <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12" onDoubleClick={(e) => e.target === e.currentTarget && maximise(!size.max)}>
+                <header
+                  className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12"
+                  onDoubleClick={(e) => !full && e.target === e.currentTarget && maximise(!size.max)}
+                >
                   {/* Not a heading: what's inside (a Settings page, a note) has its own. It names the dialog all the same. */}
                   <Dialog.Title asChild>
                     <div className="min-w-0 flex-1 truncate font-semibold" data-popup-title>
@@ -272,6 +282,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                     </div>
                   </Dialog.Title>
                   {actions}
+                  {!full && (
                   <Hint text={size.max ? 'Back to its own size (Esc)' : 'Fill the window'}>
                     <Button
                       variant="ghost"
@@ -290,6 +301,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                       </svg>
                     </Button>
                   </Hint>
+                  )}
                   <Dialog.Close asChild>
                     <Button variant="ghost" size="icon" aria-label={`Close ${title}`}>
                       <PanelIcon icon="close" title="Close" />
