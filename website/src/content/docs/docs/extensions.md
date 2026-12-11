@@ -70,18 +70,15 @@ The reviewer's instructions are under **Prompts** on its Settings page.
 
 ### Other spaces' notes, artifacts and research
 
-Notes, the Artifacts library and Research all open on the space you're in, with its name at the top: **All › Kothar**.
+The Artifacts library and Research open on the space you're in, with its name at the top: **All › Kothar**.
 Click **All**, the ← before it, or press Backspace or ⌘↑ (when you aren't typing in a box) to go up a level. There,
-each space is a folder with how many items it holds and when one last changed, your space first. Notes also has an
-**All spaces** folder for notes every space sees, and **Not shared** for notes shared with none. Click a folder to open it. In Notes, if the open note isn't in the folder
-you pick, that folder's last edited note opens instead. In Home, which sees every note, they
-open at **All**.
+each space is a folder with how many items it holds and when one last changed, your space first. In Home they open at
+**All**.
 
 - **Search** looks in the folder you're in. At **All** it looks in every folder and shows where each result is.
-- **Another space's notes** open to read and edit as your own do. A new note made there is shared with that space, and
-  its `[[links]]` point to that space's notes. A note shared with several spaces is in each of their folders.
-- **Pinned notes for all spaces** stay on top in every space's folder.
 - **Opening a popup again** starts on your space, whatever folder you left it in.
+
+Notes has no folders: its list is every note, each row saying which spaces see it. See [Notes](/docs/extensions/notes/).
 
 Each session is told what it can use: Kothar's tools and every extension's, one line each. Agents use them when they
 help with what you asked, such as handing a long research run to a subagent, and do simple work themselves. You can

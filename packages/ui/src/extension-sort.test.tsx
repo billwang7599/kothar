@@ -56,7 +56,7 @@ test('a sort shows Sort by, the option picked, and an arrow named for its direct
 
 test('in a row, the search box beside a sort takes the room', () => {
   show({ type: 'row', children: [{ type: 'search', action: 'search', placeholder: 'Search all research' }, sort('desc')] })
-  const row = host.querySelector('input[type="search"]')!.parentElement!
-  expect(row.className).toContain('[&>input[type=search]]:flex-1')
+  const row = host.querySelector('[data-search]')!.parentElement!
+  expect(row.className).toContain('[&>[data-search]]:flex-1')
   expect(row.querySelector('[data-sort]')).not.toBeNull()
 })
