@@ -72,6 +72,8 @@ export type ChatLifecycleDeps = {
   viewOf: (chat: Chat, messages: MemoryMessage[], tools: boolean) => string
   takesMcp: (engine: string) => boolean
   callExtensions: (hook: ExtensionHook, run: (extension: Extension, context: ExtensionContext) => unknown) => void
+  /** A new space: extensions' one-off upgrades from before it count as done there (extension-upgrades.ts). */
+  spaceCreated?: (chat: Chat) => void
   // What ends with a removed chat: its session, its panels, its work folder.
   stopSession: (chat: Chat) => void
   forgetChat: (chatId: string) => void
@@ -250,6 +252,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (parent && parentMessages?.length) {
       writeFileSync(join(chat.dir, PARENT_VIEW_FILE), deps.viewOf(parent, parentMessages, deps.takesMcp(engine)))
     }
+    if (!parent) deps.spaceCreated?.(chat)
     broadcast({ type: 'chat.added', chat: deps.shownState(chat) })
     deps.callExtensions('onChatCreated', (extension, context) => extension.onChatCreated!(deps.detailOf(chat), context))
     return chat.info

@@ -162,6 +162,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   folder (about 330 MB with the model); without npm, the Mac's own `say` reads the episode. Gaps it hit in the
   extension API: no audio view (the player is an html view holding the sound as a data: URL), `host.complete` always
   runs on the summaries model, and no progress bar view.
+- **Extensions' one-off upgrades are offered, never run on their own** (`extension-upgrades.ts`, `Extension.upgrades`),
+  like the app's updates: a notice in the extension's tab with Update and Not now (which mutes that version), and an
+  Update in its Settings until done. Kothar sends nothing the user didn't ask for, and an upgrade may call a model.
+  Done versions are plain files: the extension's folder, and `chats/<space id>/<id>/` per space.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google

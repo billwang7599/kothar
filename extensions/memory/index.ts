@@ -47,6 +47,7 @@ import {
   type LearnedLine,
 } from './learned.ts'
 import { createMemoryPanels, TAB_ID } from './panel.ts'
+import { learnedUpgrade } from './upgrade.ts'
 import { search, SEARCH_INSTRUCTIONS, SEARCH_MAX_LIMIT } from './search.ts'
 import { deleteSummaries, storageView } from './storage.ts'
 import {
@@ -777,6 +778,15 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       return statusLineOf(mode, summarizedOf(chat.id, messages, treeOf(host, chat.id)), conversationIn(messages, 0, messages.length))
     },
     panels: view.panels,
+    // One-off upgrades, run when the user clicks Update (upgrade.ts).
+    upgrades: [
+      learnedUpgrade({
+        storage: (context, spaceId) => learnedStorage(remember(context), spaceId),
+        complete: (context, request) => context.host.complete(request),
+        global: (context) => globalOf(remember(context)),
+        changed: (context, spaceId) => afterChange(context.host, spaceId),
+      }),
+    ],
     // The card under a reply that saved to Learned: a row opens Learned at its item, Undo takes the save back.
     noteViews: [
       {

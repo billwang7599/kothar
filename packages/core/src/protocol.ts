@@ -30,6 +30,8 @@ import {
   type CarryOver,
   type ToolCost,
   type Upload,
+  type UpgradeAction,
+  UPGRADE_ACTIONS,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
@@ -142,6 +144,7 @@ export type ProtocolDeps = {
   setPrompt: (extension: Extension, id: string, text: string | undefined) => void
   install: (extension: Extension) => void
   cancelInstall: (extension: Extension) => void
+  upgrade: (extension: Extension, action: UpgradeAction) => void
   settingsViewChanged: (extension: Extension) => void
   settingsViewAction: (extension: Extension, action: ExtensionAction) => Promise<void>
   marketView: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
@@ -488,6 +491,9 @@ export function openProtocol(deps: ProtocolDeps) {
       void deps.marketAction(deps.extensionFor(String(message.extensionId)), String(message.item), message.action).then(reply, (error) => reply({ type: 'error', message: messageOf(error) })),
     'extension.market.uninstall': (message, reply) =>
       void deps.marketUninstall(deps.extensionFor(String(message.extensionId)), String(message.item)).then(reply, (error) => reply({ type: 'error', message: messageOf(error) })),
+    'extension.upgrade': (message) => {
+      if (UPGRADE_ACTIONS.includes(message.action)) deps.upgrade(deps.extensionFor(String(message.extensionId)), message.action)
+    },
     'extension.cancelInstall': (message) => deps.cancelInstall(deps.extensionFor(String(message.extensionId))),
     'communityExtensions.setEnabled': (message) => deps.setCommunityExtensions(message.enabled === true),
     'marketplace.setEnabled': (message) => deps.setMarketplace(message.enabled === true),

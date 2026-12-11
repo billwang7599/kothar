@@ -61,7 +61,7 @@ extension and before you turn it on, and holds the extension to it:
 | `chats` | Adds chats of its own | `chats` |
 | `panels` | Adds panels | `panels`, `messageDetails`, `marketplace`, `processes`, `onProcessAction`, `onProcessesChanged`, `onWaitAction`, `host.wait`, `host.endWait`, `host.askUser`, `host.processes`, `host.processAction`, `host.processesChanged` |
 | `commands` | Adds commands | `commands`, `statusLine`, `messageActions`, `composerToggles`, `host.toggled`, `host.setToggle` |
-| `settings` | Has settings | `settings`, `spaceSettings`, `settingsVersion`/`migrateSettings`, `settingsView`, `onSettingsChanged`, `host.spaceValues`, `host.setSpaceValue` |
+| `settings` | Has settings | `settings`, `spaceSettings`, `settingsVersion`/`migrateSettings`, `upgrades`, `settingsView`, `onSettingsChanged`, `host.spaceValues`, `host.setSpaceValue` |
 
 `host.note`, `host.error`, `host.notify`, `host.storage` and `host.refresh` need nothing listed. Any other host call
 needs its use, and a host call that's new to Kothar is refused to community extensions until Kothar gives it one. An empty list, such as `tools: []`, counts as

@@ -1205,3 +1205,33 @@ describe('settings migration', () => {
     expect(read(garage, 'chats', 'aaaa0001', 'chat.json').extensionValues).toEqual({ test: { size: 'big' } })
   })
 })
+
+describe('one-off upgrades (Extension.upgrades)', () => {
+  const infoOf = (t: ReturnType<typeof start>) => t.core.extensions().find((e) => e.id === 'test')!.upgrade
+  it('are offered in Settings, run when the user clicks Update, and a space made since has nothing waiting', async () => {
+    const ran: string[] = []
+    const t = start({
+      upgrades: [
+        { version: 1, title: 'Tidy the files', done: 'Files tidied', run: () => void ran.push('kothar'), undo: () => void ran.push('undo') },
+        { version: 2, title: 'Sort each space', done: 'Spaces sorted', per: 'space', run: ({ spaceId }) => void ran.push(spaceId!) },
+      ],
+    })
+    const id = t.create('Alpha')
+    expect(readFileSync(join(t.garage, 'chats', id, 'test', 'upgrades.json'), 'utf8')).toContain('"done": 2')
+    expect(infoOf(t)).toEqual({ status: 'available', version: 1, title: 'Tidy the files' })
+    expect(ran).toEqual([])
+    t.handle({ type: 'extension.upgrade', extensionId: 'test', action: 'run' })
+    await until(() => infoOf(t)?.status === 'done')
+    expect(ran).toEqual(['kothar'])
+    expect(infoOf(t)).toEqual({ status: 'done', title: 'Files tidied', undo: true })
+    expect(t.messages.some((m) => m.type === 'extension.updated' && m.extension.upgrade?.status === 'done')).toBe(true)
+    t.handle({ type: 'extension.upgrade', extensionId: 'test', action: 'undo' })
+    await until(() => infoOf(t)?.status === 'current')
+    expect(ran).toEqual(['kothar', 'undo'])
+  })
+
+  it('a community extension lists them under settings', async () => {
+    const { usesOf } = await import('./extensions.ts')
+    expect(usesOf({ id: 'x', name: 'X', description: '', enabledByDefault: true, upgrades: [{ version: 1, title: 'A', done: 'B', run: () => undefined }] })).toContain('settings')
+  })
+})
