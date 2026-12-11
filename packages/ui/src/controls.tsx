@@ -52,7 +52,8 @@ export function SidePanel({ side, overlay, children }: { side: 'left' | 'right';
   const ref = useRef<HTMLDivElement>(null)
   const present = useIsPresent()
   useSheet(ref, overlay && present)
-  const position = overlay ? `absolute inset-y-0 z-20 shadow-overlay ${side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
+  // Above the chat header's panel toggles (z-20, so they stay clickable over the backdrop): the open sheet covers them.
+  const position = overlay ? `absolute inset-y-0 z-30 shadow-overlay ${side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
   const sheet = overlay && {
     role: 'dialog',
     'aria-modal': true,

@@ -14,7 +14,8 @@ import type { EngineAccounts } from '@kothar/core/shared'
 import { ChatHeader } from './chat/header.tsx'
 import { HEADER_GIVES_WAY } from './chat/header-gives-way.ts'
 import { ExtensionViewer } from './extension-view.tsx'
-import { RightSidebar } from './right-sidebar.tsx'
+import { OVERLAY_STRIP_PX, overlayWidth, RightSidebar } from './right-sidebar.tsx'
+import { PanelToggle, SidePanel } from './controls.tsx'
 import { panelKey, type ChatView } from './state.ts'
 import { usageFor } from './usage.tsx'
 
@@ -198,4 +199,67 @@ test("a row's switch or buttons are centred on the name's first line, at any tex
   expect(classes(actions)).toContain('items-center')
   // No fixed nudge, which only matched one text size.
   expect(classes(actions)).not.toMatch(/(^|\s|:)pt-\d+/)
+})
+
+test("below the folders' breakpoint the folder button keeps its icon, so a space's folders stay a click away", () => {
+  const header = renderHeader()
+  const folders = header.querySelector('[data-header-folders]')!
+  // It never leaves the header (the sweep at 360 and 640 px found no way to see or change a space's folders).
+  expect(classes(folders)).not.toMatch(/(^|\s)@max-\[\d+px\]\/header:hidden(\s|$)/)
+  expect(classes(folders)).toContain(HEADER_GIVES_WAY.folders)
+  const button = folders.querySelector('[data-space-folders-button]')!
+  const [words, count] = [...button.querySelectorAll('span')]
+  // The words squeeze to nothing (still cut off, so the tooltip names the folder); the +N count goes.
+  expect(classes(words!)).toContain(HEADER_GIVES_WAY.folderWords)
+  expect(classes(words!)).toContain('truncate')
+  expect(classes(count!)).toContain(HEADER_GIVES_WAY.folderCount)
+  for (const cls of [HEADER_GIVES_WAY.folderWords, HEADER_GIVES_WAY.folderCount, HEADER_GIVES_WAY.narrowName])
+    expect(breakpoint(cls)).toBe(breakpoint(HEADER_GIVES_WAY.folders))
+  // The name leaves the icon its room there, rather than pushing it out of the header.
+  expect(classes(header.querySelector('[data-chat-name]')!)).toContain(HEADER_GIVES_WAY.narrowName)
+})
+
+test("an overlaid sidebar covers the header's panel toggles instead of showing them through", () => {
+  render(
+    <>
+      <PanelToggle side="left" label="Left sidebar" noun="sidebar" open={false} toggle={() => {}} />
+      <SidePanel side="left" overlay>
+        <aside />
+      </SidePanel>
+    </>,
+  )
+  const z = (el: Element) => Number(/(^|\s)z-(\d+)(\s|$)/.exec(classes(el))?.[2])
+  const toggle = host.querySelector('button[aria-label="Left sidebar"]')!
+  const sheet = host.querySelector('[data-sheet]')!
+  expect(z(sheet)).toBeGreaterThan(z(toggle))
+})
+
+test('an overlaid right sidebar fills a window too narrow to leave a useful strip of chat, and keeps its width otherwise', () => {
+  render(
+    <RightSidebar
+      chatId="space"
+      items={[]}
+      chats={[space]}
+      workFolder={{ defaultPath: '/w', canSandbox: true }}
+      readOnly={false}
+      connected={false}
+      send={() => {}}
+      hide={() => {}}
+      extensions={[]}
+    />,
+  )
+  const aside = host.querySelector<HTMLElement>('aside[aria-label="Right sidebar"]')!
+  // Set (the browser accepted it), from the window's width; jsdom reorders the calc, so only its parts are checked.
+  expect(aside.style.width).toMatch(/^min\(max\(100vw, 375px\), max\(320px, /)
+  // jsdom can't work the CSS out, so this does: below the panel plus the strip, the whole window; above, the panel.
+  const solve = (px: number, windowPx: number) => {
+    const room = Math.max(windowPx, 375)
+    return Math.min(room, Math.max(px, Math.min(room, (px + OVERLAY_STRIP_PX - room) * 1000)))
+  }
+  expect(solve(320, 360)).toBe(375)
+  expect(solve(320, 320 + OVERLAY_STRIP_PX - 1)).toBe(320 + OVERLAY_STRIP_PX - 1)
+  expect(solve(320, 640)).toBe(320)
+  expect(overlayWidth(320)).toBe(
+    `min(max(100vw, 375px), max(320px, min(max(100vw, 375px), calc((${320 + OVERLAY_STRIP_PX}px - max(100vw, 375px)) * 1000))))`,
+  )
 })

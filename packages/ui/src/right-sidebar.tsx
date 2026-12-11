@@ -8,6 +8,7 @@ import { PanelToggle } from './controls.tsx'
 import type { Pickers } from './context-panel.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { sideEntries } from './extension-popups.tsx'
+import { MIN_WINDOW_PX } from './layout.ts'
 import { iconShown, rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, movePanel, resetSide, sideItems, sideReordered, useSides } from './panel-sides.ts'
 import { chooseSideTab, extensionTabId, spaceOf, usePanelTab } from './panel-tab.ts'
@@ -51,6 +52,19 @@ export function opensWith(view: ExtensionView | undefined, title: string): boole
   return text !== undefined && text.trim().toLowerCase() === title.trim().toLowerCase()
 }
 
+/** The thinnest strip of chat an overlaid right sidebar leaves beside it; any thinner, and it takes the whole window. */
+export const OVERLAY_STRIP_PX = 160
+
+/**
+ * The right sidebar's width while it lies over the chat. A strip of chat narrower than OVERLAY_STRIP_PX is only
+ * cut-off fragments, so in a window that narrow the sidebar fills it instead; wider, it keeps its own width. Pure CSS
+ * (the window's width, never under the app's minimum), so nothing is measured while drawing.
+ */
+export function overlayWidth(px: number) {
+  const room = `max(100vw, ${MIN_WINDOW_PX.width}px)`
+  return `min(${room}, max(${px}px, min(${room}, calc((${px + OVERLAY_STRIP_PX}px - ${room}) * 1000))))`
+}
+
 export function RightSidebar(props: SidebarProps) {
   const { chatId, chats, hide } = props
   const chat = chats.find((c) => c.id === chatId)
@@ -78,7 +92,7 @@ export function RightSidebar(props: SidebarProps) {
   const bar = useTabBarShown('right', tabs)
   const style = useNavStyle('right')
   return (
-    <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width }} aria-label="Right sidebar">
+    <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width: hide ? overlayWidth(width) : width }} aria-label="Right sidebar">
       <ResizeHandle panel="context" />
       <SidebarTabBar
         side="right"

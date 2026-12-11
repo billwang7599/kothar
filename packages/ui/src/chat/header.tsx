@@ -101,9 +101,9 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
           align="start"
         >
           {/* As wide as the name itself, so the folders button sits right after it. It never shrinks: the folders give way
-              first, and the name is cut off only past its cap, the row's width, or once the folders show, half the row
-              but never under 16 characters. */}
-          <span className={`max-w-full shrink-0 truncate font-semibold ${HEADER_GIVES_WAY.wideName}`} data-chat-name>
+              first, and the name is cut off only past its cap, the row's width less the folder icon, or once the
+              folders' words show, half the row but never under 16 characters. */}
+          <span className={`max-w-full shrink-0 truncate font-semibold ${HEADER_GIVES_WAY.wideName} ${HEADER_GIVES_WAY.narrowName}`} data-chat-name>
             {chat.name}
           </span>
         </Hint>
@@ -120,6 +120,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
               send={send}
               terminalErrors={props.terminalErrors}
               pickers={props.pickers}
+              narrows
             />
           </span>
         )}
