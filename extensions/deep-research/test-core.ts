@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach } from 'vitest'
+import { afterEach, onTestFinished } from 'vitest'
 import type { ExtensionHost, ExtensionView } from '@kothar/extension-api'
 import { createFakeAdapter } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
@@ -96,3 +96,13 @@ export const listed = (view: ExtensionView) => nodeOf(view, 'list')?.items.map((
 export const button = (view: ExtensionView, label: string) => nodes(view).find((n): n is Extract<ExtensionView, { type: 'button' }> => n.type === 'button' && n.label === label)
 export const texts = (view: ExtensionView) =>
   nodes(view).flatMap((n) => (n.type === 'text' || n.type === 'heading' || n.type === 'markdown' ? [n.text] : n.type === 'empty' ? [n.title ?? '', n.text] : []))
+
+/** Runs the rest of the test with the machine's time zone set to zone, and puts it back after. */
+export function inZone(zone: string) {
+  const was = process.env.TZ
+  process.env.TZ = zone
+  onTestFinished(() => {
+    if (was === undefined) delete process.env.TZ
+    else process.env.TZ = was
+  })
+}

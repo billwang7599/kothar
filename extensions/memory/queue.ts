@@ -91,14 +91,14 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
   }
 
   // The newest touched chat with a job that may start: first among chats with nothing running, then among those
-  // with room for one more.
-  const nextJob = () => {
+  // with room for one more. at is the pump's one reading of the clock (see pump).
+  const nextJob = (at: number) => {
     const room = perChat()
     for (const pass of [0, 1]) {
       if (pass === 1 && room === 1) break
       for (const chatId of [...touched].reverse()) {
         const busy = active.get(chatId) ?? 0
-        if ((pass === 0 ? busy > 0 : busy >= room) || (backoffs.get(chatId)?.retryAtMs ?? 0) > now()) continue
+        if ((pass === 0 ? busy > 0 : busy >= room) || (backoffs.get(chatId)?.retryAtMs ?? 0) > at) continue
         let job: Job | undefined
         try {
           job = options.find(chatId)
@@ -154,15 +154,19 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
   // Starts jobs while there's room. work() is called at once, so a job can note what it's doing before the next find.
   function pump() {
     if (closed) return settleIdle()
-    for (let next = running < limit() ? nextJob() : undefined; next; next = running < limit() ? nextJob() : undefined) {
+    // One reading of the clock for both questions below: is a chat still backing off, and when to wake for it. Read
+    // twice, a retry falling due in between was skipped as not yet due and then left out of the wake-up as already
+    // due, and the chat sat with nothing scheduled until it was touched again.
+    const at = now()
+    for (let next = running < limit() ? nextJob(at) : undefined; next; next = running < limit() ? nextJob(at) : undefined) {
       running++
       active.set(next.chatId, (active.get(next.chatId) ?? 0) + 1)
       void runJob(next.chatId, next.job)
     }
     // Chats backing off: wake for the earliest retry. Chats that could run now wait for a job to end, which pumps again.
-    const later = [...touched].map((chatId) => backoffs.get(chatId)?.retryAtMs ?? Infinity).filter((at) => at > now())
+    const later = [...touched].map((chatId) => backoffs.get(chatId)?.retryAtMs ?? Infinity).filter((retryAt) => retryAt > at)
     const retryAtMs = Math.min(...later)
-    if (retryAtMs < Infinity && timer === undefined) schedule(retryAtMs - now())
+    if (retryAtMs < Infinity && timer === undefined) schedule(Math.max(0, retryAtMs - now()))
     settleIdle()
   }
 

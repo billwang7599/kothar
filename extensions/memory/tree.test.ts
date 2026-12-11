@@ -675,7 +675,7 @@ describe('openCompactor', () => {
       `${messages[3]!.kind}: ${messages[3]!.text}`.slice(0, LINE_MAX_CHARS - 1) + '…',
     )
     expect(pendingOf(messages, summaries)).toEqual([])
-  }, 30_000)
+  })
 
   it('reports a failure once per streak, not once per retry', async () => {
     const messages = longChat(30)
@@ -740,7 +740,7 @@ describe('openCompactor', () => {
     compactor.close()
     expect(model.requests.filter((r) => keysOf(r).includes('3+1'))).toHaveLength(ITEM_MAX_ATTEMPTS)
     expect(summaries.get(3, 1)?.text).toBe(`${messages[3]!.kind}: ${messages[3]!.text}`.slice(0, LINE_MAX_CHARS - 1) + '…')
-  }, 30_000)
+  })
 
   it('clips a summary that runs past its line length', async () => {
     const messages = longChat(4)

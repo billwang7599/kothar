@@ -8,6 +8,7 @@ import type { ClientMessage, CoreMessage, EngineEvent } from '@kothar/core/share
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
 import { afterEach, describe, expect, it } from 'vitest'
+import { inZone } from './test-core.ts'
 import home from '../home/index.ts'
 import { createPlanExtension } from '../plan/index.ts'
 import { createDeepResearchExtension, PLAN_SCHEMA, WRITE_SCHEMA, type Outcome } from './index.ts'
@@ -741,6 +742,8 @@ describe('the Research popup', () => {
   })
 
   it('lists every run in every space and Home, newest first, with its status, where it is and its date', async () => {
+    // The dates below read as UTC's: pinned, so a machine far east or west of it doesn't show them a day off.
+    inZone('UTC')
     const t = await core({}, [home])
     await until(() => t.chats().some((c) => c.extension === 'home'))
     const main = t.chats().find((c) => c.extension === 'home')!.id
