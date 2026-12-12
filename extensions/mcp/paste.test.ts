@@ -259,8 +259,10 @@ describe('the Settings page', () => {
     const p = page({ oauth, detect: async (s) => (answers[s.url as keyof typeof answers] === 'unreachable' ? { kind: 'unreachable', reason: 'No server has that name' } : { kind: answers[s.url as keyof typeof answers] as 'oauth' }) })
     await p.act('pastePreview', { text: 'https://o.dev/mcp' })
     await p.act('pasteAdd')
-    expect(p.state.message?.text).toContain('It needs you to sign in')
+    // The card's notice offers Sign in, so the message only says it was added.
+    expect(p.state.message?.text).toBe('Added. It stays off until you turn it on.')
     expect(p.view()).toContain('"description":"Needs sign-in","selected":true,"action":{"name":"close","value":"o"},"button":{"label":"Sign in"')
+    expect(p.view()).toContain('"type":"notice","tone":"warning","text":"Sign in to use it"')
     await p.act('signin', 'o')
     expect(signIns).toEqual(['o'])
     await p.act('pastePreview', { text: 'https://t.dev/mcp' })

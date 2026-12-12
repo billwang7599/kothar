@@ -526,6 +526,7 @@ Reduced motion turns every row above into an instant change. Everything not list
 | Hover, colour, Motion's default | `--base` 220 ms; `TRANSITION` 0.22 s | styles.css, controls.tsx |
 | Menus and tooltips | 80 ms fade, no rise (they open dozens of times a day) | `MOTION.menu` |
 | A card arriving under a reply (Memory's saves) | `--base` 220 ms rise of 4 px, once | styles.css `note-rise` |
+| A notice stepping to its next state (Sign in → Waiting… → Signed in) | The same 4 px rise, each time its tone or busy changes | styles.css `[data-notice]` |
 | Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |
 | Hover washes | on at once, off over 150 ms (`--hover-in`, `--hover-out`) | styles.css base rules |
 
@@ -548,6 +549,28 @@ Reduced motion turns every row above into an instant change. Everything not list
   holds still while the window is unfocused or hidden (`window-focus.ts` sets `html[data-unfocused]`). Smooth loops
   repainted every display frame for as long as a chat ran: with three running chats, about 25% CPU against 4% stepped
   and 0.5% paused (kothar-ci). `window-focus.test.ts` checks both.
+
+## Waiting on something outside Kothar
+
+A step that waits on the user somewhere else (signing in to an MCP server in the browser) is one notice, in one place,
+that steps through its states rather than a pile of lines and buttons that appear and vanish. An extension draws it
+as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off styled text.
+
+| State | Looks | Says | Actions |
+|---|---|---|---|
+| Needs you | `warning` Callout | "Sign in to use it" | One primary button, **Sign in** |
+| Starting (asking the server) | `info`, busy (pulsing dots for the dot) | "Opening your browser…" | None |
+| Waiting | `info`, busy, live time after the words | "Waiting for your browser…" | **Open again** (a link) and ghost **Cancel** |
+| Failed | `error` Callout | Why, in plain words ("Signing in took too long.") | Primary **Try again** |
+| Done | No notice: one quiet line in the success colour | "Signed in" | Sign in again and Sign out in the ⋯ menu |
+
+- **One state at a time.** The row in a list says the same in its subtitle and keeps the step's action (Sign in, then
+  Cancel) where its switch would be, so the switch never flashes back halfway.
+- **Cancel is not a failure.** Cancelling goes straight back to "needs you", with no error.
+- **Never an exception message.** A raw error ("TypeError: fetch failed") becomes a sentence ("Couldn't reach
+  Notion."); the raw text goes to the log.
+- **Success is quiet.** No toast, no tool list, no explanation of where the token is kept.
+- **Moving between states** rises the new notice in by 4 px over `--base`; with Reduce Motion it just changes.
 
 ## Custom pages
 
