@@ -194,6 +194,7 @@ describe('keeping the computer awake in the core', () => {
     await t.core.refreshEngines()
     t.send('hi')
     await until(() => t.status() === 'running')
+    expect(t.h.held()).toBe(true)
     await t.core.close(true)
     expect(t.h.held()).toBe(false)
   })
