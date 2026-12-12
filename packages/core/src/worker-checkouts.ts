@@ -224,9 +224,10 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     return changes
   }
 
-  // Whether the worker's own branch holds nothing past where it was made (it moved off it at once).
+  // Whether the worker's own branch holds nothing past where it was made (it moved off it at once). A count git can't
+  // make isn't taken for empty, so a branch is never deleted on a guess.
   const branchEmpty = async (repo: WorkerRepo) =>
-    (Number(await tryRun(repo.folder, ['rev-list', '--count', `${repo.base}..refs/heads/${repo.branch}`])) || 0) === 0
+    (await tryRun(repo.folder, ['rev-list', '--count', `${repo.base}..refs/heads/${repo.branch}`])) === '0'
 
   /**
    * Whether a worker that moved its worktree onto a branch of its own can let its copy go: nothing uncommitted there,
@@ -320,9 +321,18 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     async settle(space: S, workerId: string) {
       const entry = branchesOf(space)[workerId]
       if (!entry || entry.state !== 'working') return entry
-      const changes = await changesOf(entry).catch(() => entry.changes ?? [])
+      // A count that fails (the space deleted under it, its worktree gone midway) says nothing about the work, so then
+      // what's left is committed and only a branch holding nothing past its base goes, as when the space is deleted.
+      let counted = true
+      const changes = await changesOf(entry).catch(() => {
+        counted = false
+        return entry.changes ?? []
+      })
       if (!hasChanges(changes)) {
-        for (const repo of entry.repos) await removeWorktree(repo, true)
+        for (const repo of entry.repos) {
+          if (!counted) await commitLeftovers(repo, `${nameOf(entry)}: work left uncommitted`).catch(() => false)
+          await removeWorktree(repo, counted || (await branchEmpty(repo)))
+        }
         save(space, workerId, undefined)
         return undefined
       }
