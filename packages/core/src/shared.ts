@@ -855,8 +855,8 @@ export type ExtensionInfo = {
   loadError?: string
   // It has a chat of its own (Home). A setup can't leave it out of that chat, so setup forms don't list it.
   ownsChat?: boolean
-  // Part of Kothar (Extension.alwaysOn, such as Home): always on, with no switch, so it isn't listed among the
-  // extensions; its page sits under Options.
+  // Part of Kothar (Extension.alwaysOn, such as Skills or Home): always on, with no switch. Settings lists it first,
+  // under Part of Kothar, with no switch.
   alwaysOn?: true
   // Its prompts the user can edit (Extension.prompts, and each tool's description), as sent now.
   prompts?: PromptInfo[]

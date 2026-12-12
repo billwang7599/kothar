@@ -361,6 +361,8 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     docs: 'https://kothar.sh/docs/extensions/#your-own-mcp-servers',
     description: 'Connect MCP servers (GitHub, Linear, a filesystem, …) to your chats, on every engine, through Kothar.',
     enabledByDefault: true,
+    // Part of Kothar: always on, with no switch.
+    alwaysOn: true,
     settings: [
       {
         key: 'idleMinutes',

@@ -13,7 +13,7 @@ import { ENGINE_TOOLS_OFF } from './engine-tools.tsx'
 import { ModelListsSection, SummaryModelRow } from './models.tsx'
 import { NavRow, Section, SettingRow } from './rows.tsx'
 import { optionsId } from './extensions.tsx'
-import { ACCOUNT_ROTATION, ANCHORS, settingAnchor } from './search.ts'
+import { ACCOUNT_ROTATION, ANCHORS, ROTATION_SWITCH, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 const ACCOUNTS_HINT = 'Each engine runs as its Active account. Accounts show while their engine is on.'
@@ -83,7 +83,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
               openId={optionsId(ACCOUNT_ROTATION)}
               name="Usage limits"
               summary={
-                rotation.enabled
+                rotation.values[ROTATION_SWITCH] === true
                   ? 'On. At a usage limit, the chat moves to the next account you picked, then to the next model in its list.'
                   : 'Off. A turn that hits a usage limit stops.'
               }

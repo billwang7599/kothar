@@ -3,7 +3,7 @@ title: Plan
 description: Plan first, then build, on every engine.
 ---
 
-**Plan** is a built-in extension, on by default. It lets you see and approve a plan before an agent changes anything.
+**Plan** is part of Kothar: always on, with no switch. It lets you see and approve a plan before an agent changes anything.
 
 ## Plan first
 

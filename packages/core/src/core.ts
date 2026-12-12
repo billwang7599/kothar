@@ -205,14 +205,7 @@ function assembleCore(options: {
   const savedApprovals = readApprovals(garage) ?? {}
   const heldOn = [...community].filter(([id, c]) => c.held && settings.extensions?.[id]?.enabled === true)
   for (const [id] of heldOn) settings.extensions = { ...settings.extensions, [id]: { ...settings.extensions?.[id], enabled: false } }
-  // An always-on extension's switch from when it had one (Home could be turned off) is dropped, so Settings never
-  // holds an "off" that does nothing.
-  const switchless = extensions.filter((e) => e.alwaysOn && !community.has(e.id) && settings.extensions?.[e.id]?.enabled !== undefined)
-  for (const { id } of switchless) {
-    const { enabled: _, ...rest } = settings.extensions![id]!
-    settings.extensions = { ...settings.extensions, [id]: rest }
-  }
-  if (heldOn.length || switchless.length) saveSettings()
+  if (heldOn.length) saveSettings()
   const brokenExtensions = options.brokenExtensions ?? []
   // Extensions whose saved settings failed to migrate at load, and why; shown on the extension like a load error.
   const settingsErrors = new Map<string, string>()
@@ -1060,6 +1053,15 @@ function assembleCore(options: {
   })
 
   migrateExtensionSettings({ extensions, settings, saveSettings, chats: () => chats.values(), saveChat, settingsErrors, extensionError })
+  // An always-on extension's switch from when it had one (Home, Skills, Plan, Usage limits… could be turned off) is
+  // dropped once its settings have migrated (a migration may read it, as Usage limits does), so Settings never holds
+  // an "off" that does nothing. Its other settings and data stay. switchedOn ignores it until then.
+  const switchless = extensions.filter((e) => e.alwaysOn && !community.has(e.id) && settings.extensions?.[e.id]?.enabled !== undefined)
+  for (const { id } of switchless) {
+    const { enabled: _, ...rest } = settings.extensions![id]!
+    settings.extensions = { ...settings.extensions, [id]: rest }
+  }
+  if (switchless.length) saveSettings()
 
   const updateChat = (chat: Chat, change: Partial<ChatInfo>) => {
     const merged = Object.entries({ ...chat.info, ...change }).filter(([, value]) => value !== undefined)

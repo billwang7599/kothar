@@ -53,6 +53,7 @@ const home: ExtensionInfo = {
   description: 'The main chat.',
   enabled: true,
   alwaysOn: true,
+  ownsChat: true,
   settings: [],
   values: {},
   prompts: [{ id: 'role', label: 'Home’s role', where: 'instructions', default: 'Assist.', text: 'Assist.' }],

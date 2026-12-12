@@ -2,8 +2,9 @@
 
 Each folder here is one extension that ships with Kothar. `<id>/index.ts` default-exports an `Extension` whose `id`
 is the folder name, written only against the public [`@kothar/extension-api`](../packages/extension-api/README.md), the
-same API community extensions use. The core loads them all at startup. Turn each on or off, and change its settings,
-on its page in Settings; switches and settings apply from the next message.
+same API community extensions use. The core loads them all at startup. The parts of Kothar (`alwaysOn`: Home, Skills, Plan,
+Usage limits, MCP servers, Processes, Reconnect) are always on, with no switch; turn each of the others on or off, and
+change any one's settings, on its page in Settings. Switches and settings apply from the next message.
 
 | Folder | Extension | What it does | On by default |
 |---|---|---|---|
@@ -14,16 +15,16 @@ on its page in Settings; switches and settings apply from the next message.
 | `deep-research` | Research | Long, multi-source research that ends in a cited report, every claim backed by a quote from its page | Yes |
 | `git` | Git | A Changes tab: each checkout's branch, its changed files and diffs, and its pull request if `gh` is signed in; a pop-out view where you comment on diff lines and send them all to the agent | Yes |
 | `inspector` | Inspector | What Kothar sent the engine each turn, folded under your message, and an Activity tab of what Kothar and extensions did on their own | Yes |
-| `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Yes |
+| `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Always on |
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what it learned (Learned) in every session | Yes |
 | `notes` | Notes | Markdown notes, each shared with every space, some or none, in a popup (⌘⇧N) with search, pins, tags and `[[links]]`; agents use them only through tools | Yes |
-| `plan` | Plan | A Plan first mode: the agent can only read until you approve its plan, then the Plan tab shows its progress and opens the full plan in a popup | Yes |
+| `plan` | Plan | A Plan first mode: the agent can only read until you approve its plan, then the Plan tab shows its progress and opens the full plan in a popup | Always on |
 | `podcast` | Podcast | A research report as a short podcast of two hosts talking it through: your engine writes the script, a voice on your Mac reads it (Kokoro, downloaded the first time, or the Mac's own), and it plays beside the chat with its transcript | No |
-| `processes` | Processes | Dev servers, watchers and other long-running commands that keep going between messages | Yes |
-| `reconnect` | Reconnect | When a turn ends because the connection dropped or the service was down, waits and carries the turn on | Yes |
-| `skills` | Skills | Agent Skills (a folder with a `SKILL.md`) on every engine | Yes |
+| `processes` | Processes | Dev servers, watchers and other long-running commands that keep going between messages | Always on |
+| `reconnect` | Reconnect | When a turn ends because the connection dropped or the service was down, waits and carries the turn on | Always on |
+| `skills` | Skills | Agent Skills (a folder with a `SKILL.md`) on every engine | Always on |
 | `second-opinion` | Second opinion | A read-only reviewer on a different engine checks a finished change or answer and reports back as a subagent; its models are the Review list in Settings → Models | No |
-| `account-rotation` | Usage limits | At a usage limit, switches to the next saved account, then to the next model in the list on another engine, and carries on | No |
+| `account-rotation` | Usage limits | With **Switch automatically** on (off by default), at a usage limit switches to the next saved account, then to the next model in the list on another engine, and carries on | Always on |
 
 Each extension's settings, prompts and tool descriptions are listed, and editable, on its Settings page.
 

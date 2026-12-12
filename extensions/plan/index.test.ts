@@ -344,16 +344,15 @@ describe('Plan', () => {
     expect(session?.options.instructions).toContain('Your lead is working through this approved plan')
   })
 
-  it('without Show Plan first toggle, the chip goes; turned off, the chip and tools go', async () => {
+  it('without Show Plan first toggle, the chip goes; Plan itself has no switch', async () => {
     const t = await start()
     const id = t.create('Space')
     expect(t.toggles(id)?.some((x) => x.extension === 'plan')).toBe(true)
     t.handle({ type: 'extension.setValue', extensionId: 'plan', key: 'showToggle', value: false })
     expect(t.toggles(id)?.some((x) => x.extension === 'plan')).toBe(false)
     t.handle({ type: 'extension.setValue', extensionId: 'plan', key: 'showToggle', value: true })
-    t.handle({ type: 'extension.setEnabled', extensionId: 'plan', enabled: false })
-    expect(t.toggles(id)?.some((x) => x.extension === 'plan')).toBe(false)
-    await expect(t.host().callTool(id, 'read_plan', {})).rejects.toThrow()
+    expect(() => t.handle({ type: 'extension.setEnabled', extensionId: 'plan', enabled: false })).toThrow("can't be turned off")
+    expect(t.toggles(id)?.some((x) => x.extension === 'plan')).toBe(true)
   })
 
   it('removes the plan with its chat', async () => {
