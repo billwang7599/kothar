@@ -4,8 +4,8 @@ import { flushSync } from 'react-dom'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint } from '../controls.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
-import { bindingOf, formatBinding } from '../shortcuts.ts'
-import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon } from '../drafts.ts'
+import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
+import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon, setStashInBox, stashDraft, stashedCount, takeStashedDraft } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
 import { type ChatView, type modelMenu } from '../state.ts'
 import { FILE_CHIP, FileName, PaperclipIcon, type Pending } from './attachments.tsx'
@@ -179,6 +179,34 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     return true
   }
   const pastedFileShown = !!bigPaste && pending.some((p) => p.name === bigPaste.name)
+  // Drafts set aside with ⌘S (drafts.ts): how many this chat has, read as the box mounts; only the box changes them.
+  const [stashed, setStashed] = useState(() => stashedCount(chat.id))
+  /** ⌘S: sets what's typed and its quote cards aside and empties the box; on an empty box, takes the newest back. */
+  const toggleStash = (fromKeys = false) => {
+    const node = box.current
+    // Keys pressed while typing somewhere else, such as a note, are that field's ⌘S, not the chat's draft.
+    const at = document.activeElement
+    if (fromKeys && at !== node && at instanceof HTMLElement && (at.isContentEditable || at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement)) return
+    const stashing = text.trim() !== '' || quotes.length > 0
+    const back = stashing ? { text: '', quotes: [] } : takeStashedDraft(chat.id)
+    if (!back) return
+    setStashed(stashing ? stashDraft(chat.id, { text, quotes }) : stashedCount(chat.id))
+    browsing.current = undefined
+    setBigPaste(undefined)
+    flushSync(() => {
+      setText(back.text)
+      setQuotes(back.quotes)
+    })
+    node?.focus()
+    node?.setSelectionRange(back.text.length, back.text.length)
+  }
+  // The latest ⌘S, for the command palette's Stash after this render (drafts.ts stashInOpenBox); none while it can't.
+  const latestStash = useRef<(() => void) | undefined>(undefined)
+  const canStash = (canSend || canQueue) && !chat.archived
+  useShortcuts({ stashDraft: canStash ? () => toggleStash(true) : undefined })
+  // oxlint-disable-next-line react/refs -- the latest handler, for the palette's command after this render
+  latestStash.current = canStash ? () => toggleStash() : undefined
+  const keys = useBindings()
   // After a chat switch, the cursor goes in here (composer-focus.ts).
   useEffect(() => takeComposerFocus(chat.id, () => box.current, () => touched.current), [chat.id])
   // oxlint-disable-next-line react/refs -- the latest addQuote, for Quote's click after this render
@@ -199,8 +227,10 @@ export const Composer = memo(function Composer(props: ComposerProps) {
       // Capture, so a popup that stops the key still gets noted before it closes.
       window.addEventListener('keydown', noteEsc, true)
       if (quoteRef) quoteRef.current = (quote: Quote) => latestQuote.current(quote)
+      const letGoStash = setStashInBox(() => latestStash.current?.())
       return () => {
         window.removeEventListener('keydown', noteEsc, true)
+        letGoStash()
         if (quoteRef) quoteRef.current = null
         box.current = null
       }
@@ -393,6 +423,13 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             modesDisabled={!connected || archived}
             setMode={(mode, on) => props.send?.({ type: 'extension.toggle', chatId: chat.id, extension: mode.extension, toggle: mode.id, on })}
           />
+          {stashed > 0 && !text.trim() && !quotes.length && canAttach && !archived && (
+            <Hint text={['Bring back the newest', formatBinding(keys.stashDraft ?? null)].filter(Boolean).join(' · ')}>
+              <Button variant="ghost" size="small" className="shrink-0 text-muted" onClick={() => toggleStash()} data-stashed>
+                {stashed > 1 ? `${stashed} stashed` : 'Stashed'}
+              </Button>
+            </Hint>
+          )}
           <input
             ref={fileInput}
             type="file"

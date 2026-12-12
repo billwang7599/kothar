@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The message box's helpers: ↑/↓ through the messages sent in the chat, and a very large paste as a file.
+// The message box's helpers: ↑/↓ through the messages sent in the chat, a very large paste as a file, and ⌘S's stash.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -10,7 +10,8 @@ import { historyStep, sentMessages } from './chat/message-history.ts'
 import type { ChatView, Item, modelMenu } from './state.ts'
 import type { Pending } from './chat/attachments.tsx'
 import { BIG_PASTE_CHARS, BIG_PASTE_LINES, isBigPaste, pasteName } from './chat/big-paste.ts'
-import { isMac } from './shortcuts.ts'
+import { isMac, shortcutActions } from './shortcuts.ts'
+import { saveDraftQuotes, stashedCount, stashInOpenBox } from './drafts.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -238,4 +239,76 @@ test('once the box changes after a large paste, ⌘Z is the usual undo and the f
   expect(pasteNote()).toBeNull()
   expect(undo().defaultPrevented).toBe(false)
   expect(files.map((f) => f.name)).toEqual(['Pasted text.txt'])
+})
+
+const stashKeys = () => {
+  act(() => box().focus())
+  return press('s', { code: 'KeyS', ...(isMac() ? { metaKey: true } : { ctrlKey: true }) })
+}
+const stashButton = () => container.querySelector<HTMLButtonElement>('[data-stashed]')
+
+test('⌘S is a remappable shortcut', () => {
+  expect(shortcutActions().find((a) => a.id === 'stashDraft')?.defaultKeys).toBe('Mod+S')
+})
+
+test('⌘S sets the draft and its quotes aside and empties the box; ⌘S on the empty box brings them back', () => {
+  saveDraftQuotes('c1', [{ text: 'a quoted line' }])
+  renderComposer()
+  type('half a thought')
+  expect(stashKeys().defaultPrevented).toBe(true)
+  expect(box().value).toBe('')
+  expect(quoteCards()).toHaveLength(0)
+  expect(stashedCount('c1')).toBe(1)
+  expect(stashButton()?.textContent).toBe('Stashed')
+  stashKeys()
+  expect(box().value).toBe('half a thought')
+  expect(box().selectionStart).toBe('half a thought'.length)
+  expect(quoteCards()).toHaveLength(1)
+  expect(stashedCount('c1')).toBe(0)
+  expect(stashButton()).toBeNull()
+})
+
+test('several stashes come back newest first, and the button brings one back too', () => {
+  renderComposer()
+  type('first draft')
+  stashKeys()
+  type('second draft')
+  stashKeys()
+  expect(stashButton()?.textContent).toBe('2 stashed')
+  act(() => stashButton()!.click())
+  expect(box().value).toBe('second draft')
+  // With text in the box the button steps aside, so it never swaps a draft away unseen.
+  expect(stashButton()).toBeNull()
+  type('')
+  stashKeys()
+  expect(box().value).toBe('first draft')
+})
+
+test('stashes are kept per chat across a remount, and ⌘S on an empty box with none does nothing', () => {
+  renderComposer()
+  expect(stashKeys().defaultPrevented).toBe(true)
+  expect(box().value).toBe('')
+  type('keep me')
+  stashKeys()
+  act(() => root.unmount())
+  root = createRoot(container)
+  renderComposer()
+  expect(stashButton()?.textContent).toBe('Stashed')
+  stashKeys()
+  expect(box().value).toBe('keep me')
+})
+
+test('⌘S typed in another field leaves the draft alone; the palette command still runs it', () => {
+  renderComposer()
+  type('my draft')
+  const other = document.body.appendChild(document.createElement('input'))
+  act(() => other.focus())
+  act(() => {
+    other.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', bubbles: true, cancelable: true, ...(isMac() ? { metaKey: true } : { ctrlKey: true }) }))
+  })
+  expect(box().value).toBe('my draft')
+  act(() => stashInOpenBox())
+  expect(box().value).toBe('')
+  expect(stashedCount('c1')).toBe(1)
+  other.remove()
 })

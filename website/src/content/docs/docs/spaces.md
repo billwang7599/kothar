@@ -131,6 +131,10 @@ messages are saved and sent when Kothar starts again.
 - A very large paste (over 16,000 characters or 300 lines, such as a long log) is attached as a text file,
   **Pasted text.txt**, so the box stays quick to type in. The agent gets it like any attached file. Press **⌘Z**
   (**Ctrl+Z**) right after to put the text in the box instead, or remove the file with its **×**.
+- **⌘S** (**Ctrl+S**) stashes your draft: its text and quotes are set aside and the box empties, so you can send
+  something else first. **⌘S** in the empty box brings the newest one back, and so does **Stashed** beside the
+  attach button. Each chat keeps its own stashes (up to 20) in this window, and attached files stay in the box. It's
+  also in the command palette, and you can change its keys in **Settings → Shortcuts**.
 
 ## While a turn runs
 
