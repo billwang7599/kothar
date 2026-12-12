@@ -81,7 +81,7 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |
 | Memory Tree | Summaries that let every chat remember its whole conversation, and Learned: rules every session gets | Yes |
-| Notes | Obsidian-style Markdown notes in a popup (⌘⇧N), with `[[links]]`, tags and search | Yes |
+| Notes | Obsidian-style Markdown notes in a popup (⌘⇧N), with `[[links]]`, tags and search ([its own repo](https://github.com/billwang7599/kothar-notes)) | Yes |
 | Plan | A Plan first mode: the agent only reads until you approve its plan | Yes |
 | Processes | Dev servers and watchers that keep running between messages | Yes |
 | Reconnect | Carries a turn on when the connection or the engine's service comes back | Yes |
@@ -159,6 +159,7 @@ Kothar is source-available: you can read, run and change all of its code.
 - **Kothar's core, app and built-in extensions:** [Functional Source License 1.1, Apache 2.0 future licence](LICENSE.md)
   (FSL-1.1-ALv2). You may use, copy, modify and redistribute it for any purpose except a competing commercial
   product or service. Two years after each version is released, that version becomes Apache 2.0.
-- **Git, which comes with Kothar but lives in [its own repo](https://github.com/billwang7599/kothar-git):** MIT.
+- **Git and Notes, which come with Kothar but live in their own repos
+  ([kothar-git](https://github.com/billwang7599/kothar-git), [kothar-notes](https://github.com/billwang7599/kothar-notes)):** MIT.
 - **The extension API (`packages/extension-api`):** [MIT](packages/extension-api/LICENSE), so extensions can use any
   licence they like.
