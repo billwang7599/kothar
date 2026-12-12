@@ -12,7 +12,7 @@ import { showsUnread } from './unread.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
 import { useReorderRows, type ReorderItem } from './reorder.ts'
-import { ContextMenu, MoreMenu, type MenuItem } from './menu.tsx'
+import { ContextMenu, MoreMenu, PickerList, type MenuItem } from './menu.tsx'
 import { NameField, renameKeys } from './name-field.tsx'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
@@ -115,6 +115,8 @@ type RowProps = {
   narrowable?: boolean
   select: () => void
   menu?: MenuItem[]
+  // The menu's Move to…: the places the space can go, listed under its row while open.
+  moveTo?: { open: boolean; items: MenuItem[]; close: () => void }
   fold?: { folded: boolean; hidden: ChatView[]; toggle: () => void }
   reorder?: Reorder
   // Inside a sidebar group: one step further in.
@@ -135,7 +137,7 @@ const takeFocus = (id: string) => (el: HTMLElement | null) => {
 }
 
 function ChatRow(props: RowProps) {
-  const { row, animate, title, selected, status: own, unread, narrowable = true, select, menu, fold, reorder, inGroup, rename } = props
+  const { row, animate, title, selected, status: own, unread, narrowable = true, select, menu, moveTo, fold, reorder, inGroup, rename } = props
   const { chat } = row
   const depth = row.depth + (inGroup ? 1 : 0)
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
@@ -227,6 +229,9 @@ function ChatRow(props: RowProps) {
         )}
       </span>
       {menu ? <RowMenu label={chat.name} items={menu} /> : narrowable && <span aria-hidden className={MENU_SLOT_WIDE} />}
+      {moveTo && (
+        <PickerList open={moveTo.open} onClose={moveTo.close} label={`Move ${chat.name} to`} items={moveTo.items} placeholder="Search groups" />
+      )}
     </m.div>
     </RowContext>
   )
@@ -319,6 +324,8 @@ export function ChatNav({
   const [naming, setNaming] = useState<{ kind: 'new'; chatId?: string } | { kind: 'rename'; groupId: string } | null>(
     null,
   )
+  // The space whose Move to… list is open under its row.
+  const [movingSpace, setMovingSpace] = useState<string | null>(null)
   // The space whose name is a field in its row, renamed in place.
   const [renamingSpace, setRenamingSpace] = useState<string | null>(null)
   const refocus = useRef<{ id: string; until: number } | null>(null)
@@ -338,8 +345,8 @@ export function ChatNav({
       ...(index !== undefined && { index }),
       ...(group !== undefined && { group }),
     })
-  // Spaces and groups move through the shared reorder (reorder.ts), like every list: dragged, ⌥↑ / ⌥↓, or the ⋯
-  // menu's Move up / Move down. A space moves within Pinned, a group or the ungrouped ones, and can be dragged into any
+  // Spaces and groups move through the shared reorder (reorder.ts), like every list: dragged or ⌥↑ / ⌥↓ (a
+  // space's Move to… only changes its group). A space moves within Pinned, a group or the ungrouped ones, and can be dragged into any
   // of the others (the labels and group rows between them slide too); a group moves among the groups, its spaces with it.
   const places: Place[] = ['pinned', '', ...groups.map((g) => g.id)]
   const items: ReorderItem[] = connected
@@ -393,46 +400,37 @@ export function ChatNav({
         action: { label: 'Undo', run: () => send({ type: 'chat.archive', chatId: chat.id, archived: false }) },
       })
     }
-    const place = spacesIn(placeOf(chat))
-    const index = place.findIndex((c) => c.id === chat.id)
-    const group = groupOf(chat, groups)
-    // Pinned spaces sit in Pinned whatever their group, so they're grouped once unpinned. One flat list, so each group
-    // it can go to is its own entry ("Move to Work"), found by typing the group's name.
-    const grouping: MenuItem[] =
-      chat.archived || chat.pinned
-        ? []
-        : [
-            ...groups
-              .filter((g) => g.id !== group?.id)
-              .map((g) => ({
-                label: `Move to ${g.name}`,
-                disabled: offline,
-                run: () => move(chat, false, Number.MAX_SAFE_INTEGER, g.id),
-                data: { 'data-group-target': g.id },
-              })),
-            {
-              label: 'Move to new group…',
-              disabled: offline,
-              run: () => setNaming({ kind: 'new', chatId: chat.id }),
-              focuses: true,
-            },
-            ...(group ? [{ label: `Remove from ${group.name}`, disabled: offline, run: () => move(chat, false, 0, null) }] : []),
-          ]
+    // Pinned spaces sit in Pinned whatever their group, so they're grouped once unpinned. Where a space can go is one
+    // entry, Move to…, which opens its list under the row (moveTargets); the order within a place is dragged or ⌥↑ / ⌥↓.
     const placing: MenuItem[] = chat.archived
       ? []
       : [
           chat.pinned
             ? { label: 'Unpin', disabled: offline, run: () => move(chat, false) }
             : { label: 'Pin', disabled: offline, run: () => move(chat, true, spacesIn('pinned').length) },
-          ...grouping,
-          ...(index > 0 ? [{ label: 'Move up', disabled: offline, run: () => mover.step(chat.id, -1) }] : []),
-          ...(index < place.length - 1 ? [{ label: 'Move down', disabled: offline, run: () => mover.step(chat.id, 1) }] : []),
+          ...(chat.pinned ? [] : [{ label: 'Move to…', disabled: offline, run: () => setMovingSpace(chat.id), focuses: true }]),
         ]
     return [
       { label: 'Rename', disabled: offline, run: () => setRenamingSpace(chat.id), focuses: true },
       ...placing,
       { label: chat.archived ? 'Unarchive' : 'Archive', disabled: busy, run: archive },
       { label: 'Delete…', danger: true, disabled: busy, run: () => void remove() },
+    ]
+  }
+  // Move to…'s list: the other groups in their order, No group while it's in one, then New group… (named in place).
+  const moveTargets = (chat: ChatView): MenuItem[] => {
+    const group = groupOf(chat, groups)
+    return [
+      ...groups
+        .filter((g) => g.id !== group?.id)
+        .map((g) => ({
+          label: g.name,
+          disabled: offline,
+          run: () => move(chat, false, Number.MAX_SAFE_INTEGER, g.id),
+          data: { 'data-group-target': g.id },
+        })),
+      ...(group ? [{ label: 'No group', disabled: offline, run: () => move(chat, false, 0, null) }] : []),
+      { label: 'New group…', disabled: offline, run: () => setNaming({ kind: 'new', chatId: chat.id }), focuses: true },
     ]
   }
   const spaceRename = (chat: ChatView): Rename => ({
@@ -463,6 +461,12 @@ export function ChatNav({
         unread={showsUnread(chat, looking && chat.id === selectedId)}
         select={() => select(chat.id)}
         menu={chat.extension || chat.worker ? undefined : chatMenu(chat)}
+        // Kept mounted, so closing hands focus back to the row; the list is worked out only while open.
+        moveTo={
+          chat.extension || chat.worker
+            ? undefined
+            : { open: movingSpace === chat.id, items: movingSpace === chat.id ? moveTargets(chat) : [], close: () => setMovingSpace(null) }
+        }
         fold={below.length ? { folded: isFolded, hidden: below, toggle: () => foldChat(chat.id, !isFolded) } : undefined}
         reorder={reorder(row)}
         inGroup={!root.archived && !root.extension && placeOf(root) !== 'pinned' && placeOf(root) !== ''}
@@ -510,8 +514,6 @@ export function ChatNav({
         run: () => setNaming({ kind: 'rename', groupId: group.id }),
         focuses: true,
       },
-      ...(index > 0 ? [{ label: 'Move up', disabled: offline, run: () => mover.step(group.id, -1) }] : []),
-      ...(index < groups.length - 1 ? [{ label: 'Move down', disabled: offline, run: () => mover.step(group.id, 1) }] : []),
       { label: 'Delete group', danger: true, disabled: offline, run: () => deleteGroup(group, index) },
     ]
     const renaming = naming?.kind === 'rename' && naming.groupId === group.id

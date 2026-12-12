@@ -39,6 +39,13 @@ const FIXED_KEYS: { where: string; keys: { label: string; keys: Binding }[] }[] 
     ],
   },
   {
+    where: 'On a space, a group or a row in a sidebar.',
+    keys: [
+      { label: 'Move up', keys: 'Alt+ArrowUp' },
+      { label: 'Move down', keys: 'Alt+ArrowDown' },
+    ],
+  },
+  {
     where: 'On an icon in a sidebar’s row.',
     keys: [
       { label: 'Move icon left', keys: 'Alt+ArrowLeft' },

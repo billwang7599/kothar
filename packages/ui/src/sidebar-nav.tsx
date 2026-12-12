@@ -62,8 +62,7 @@ type SidebarNavProps = {
   // The open tab, for tabs (entries without `open`); launchers are never open.
   active?: string
   choose?: (id: string) => void
-  // Moves an entry to a place among the side's movable entries shown here (less itself): dragged, ⌥ and the arrows, or
-  // a right-click's Move.
+  // Moves an entry to a place among the side's movable entries shown here (less itself): dragged, or ⌥ and the arrows.
   move?: (id: string, side: Side, index: number) => void
   // Hides an entry (right-click → Hide icon), which Settings → Appearance → Icons undoes.
   hide?: (id: string) => void
@@ -88,8 +87,8 @@ export const moveRowKeys = (mac = isMac()) => moveKeysFor(mac)
 /**
  * Entries as rows: icon, name, a count, and the keys, right-aligned. A tab's row is lit while it's open; a launcher's
  * opens its popup. ↑/↓ move focus between rows. With `move`, a movable row can be put elsewhere among the rows of its
- * kind: dragged (it lifts and the rows it passes slide aside, reorder.ts, as every list does), ⌥↑ / ⌥↓, or Move up / Move down on a
- * right-click, which also offers Reset order while the order isn't the one out of the box. A row's keys go with it.
+ * kind: dragged (it lifts and the rows it passes slide aside, reorder.ts, as every list does) or ⌥↑ / ⌥↓. A right-click
+ * offers Reset order while the order isn't the one out of the box. A row's keys go with it.
  */
 export function NavRows({ side, entries, active, choose, move, hide, order }: Required<Pick<SidebarNavProps, 'side' | 'entries' | 'active' | 'choose'>> & {
   move?: (id: string, side: Side, index: number) => void
@@ -161,13 +160,10 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
         )
         const menu: RowMenuActions = {
           ...(!!hide && !ALWAYS_SHOWN.has(entry.id) && { hide: () => hide(entry.id) }),
-          ...(movable && {
-            earlier: mover.canStep(entry.id, -1) ? () => mover.step(entry.id, -1) : null,
-            later: mover.canStep(entry.id, 1) ? () => mover.step(entry.id, 1) : null,
-          }),
           ...(movable && order?.reordered && { reset: order.reset }),
         }
-        if (!hasRowMenu(menu)) return row
+        // A movable row keeps its right-click wrapper even while it offers nothing yet (Reset order comes with a move).
+        if (!hasRowMenu(menu) && !movable) return row
         return (
           <RowMenu key={entry.id} label={entry.label} {...menu}>
             {row}

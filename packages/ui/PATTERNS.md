@@ -184,9 +184,11 @@ the way in stays visible and shows its keys.
   row's entries to `actions-list.tsx`), shown on the selected row and on hover or
   focus, or from ⌘K while the row is selected. ⋯ and Actions are one component, so a mouse user and a keyboard
   user see the same list. Every ⋯ is a `MoreMenu`: messages, accounts, the sidebar's spaces and groups, the panel's
-  hidden tabs (with their icons), an extension's `menu` view and the Marketplace's. The list is flat, so a choice that
-  would be a submenu becomes one entry per target, named so typing finds it ("Move to Work", "Move to new group…",
-  "Remove from Work"). A right-click on the same row is a `ContextMenu` with the same entries in the same order. An
+  hidden tabs (with their icons), an extension's `menu` view and the Marketplace's. The list is flat: a choice with
+  several targets is one entry ending in "…" ("Move to…") whose run opens a `PickerList` (menu.tsx) under the row,
+  the same searchable list holding the targets ("Work", "Play", "No group", "New group…"). Never one entry per target
+  ("Move to Work", "Move to Play"…): they crowd the menu. No menu offers Move up / Move down either; a row's place is
+  dragged or moved with ⌥↑ / ⌥↓. A right-click on the same row is a `ContextMenu` with the same entries in the same order. An
   entry whose run opens a field in place (Rename) sets `focuses`, so the closing list leaves focus in the field.
 - **Renaming:** always in place, never in a dialog: `NameField` (name-field.tsx) replaces the row's name where it
   stood ([INTERACTIONS.md [30]](INTERACTIONS.md#30-renaming-in-place)). Rename in the ⋯ or right-click, F2, and a

@@ -1,7 +1,7 @@
 // The one way to put a list's rows in a new order, used by every reorderable list in the app: spaces and their groups
 // (sidebar.tsx), the sidebars' labelled rows (sidebar-nav.tsx) and extension lists such as Bookmarks (extension-view.tsx,
 // through useReorder below). INTERACTIONS.md [19] is the spec. Lists hand it their items and a move; it owns the drag,
-// the keyboard, the menu's Move up / Move down, what a screen reader hears and all the motion, so every list looks and
+// the keyboard (⌥↑ / ⌥↓), a step asked for in code, what a screen reader hears and all the motion, so every list looks and
 // behaves the same.
 //
 // - Drag: a press that travels DRAG_SLOP px lifts the row (scale 1.02, the floating shadow, the panel's colour) and it
@@ -152,7 +152,7 @@ const EDGE_STEP = 8
 export type ReorderItem = { id: string; label?: string; group?: string }
 /** Where an item goes: its group and its place among that group's items (itself left out), from 0. */
 export type ReorderTo = { group: string; index: number }
-/** How a move was made: dragged, ⌥ and an arrow, or the menu's Move up / Move down. */
+/** How a move was made: dragged, ⌥ and an arrow, or a step asked for in code (`step`). */
 export type ReorderHow = 'drag' | 'key' | 'menu'
 /** A row on screen and the item (or header) it shows; an item may have several (a space and its subagents). */
 export type ReorderEl = { el: HTMLElement } & ({ id: string } | { fixed: string })
@@ -221,8 +221,8 @@ function focusable(root: ParentNode, id: string): HTMLElement | null {
  * The reorder for one list. `items` are its movable items in the order shown; `move` puts one at a place in a group
  * (always its own unless `lanes` says otherwise). Returns what each row needs: `row(id)` (its style and data
  * attributes, spread on every element marked for it), `handlers(id)` (on what's pressed to drag it: the row, or a
- * grip), `onKeyDown(id)`, `fixed(group)` for a header that slides with the rows, and `canStep` / `step` for a menu's
- * Move up / Move down. Render `said` in a polite live region (role "status", sr-only).
+ * grip), `onKeyDown(id)`, `fixed(group)` for a header that slides with the rows, and `canStep` / `step` for a move
+ * one place from code (no menu offers Move up / Move down: dragging and ⌥↑ / ⌥↓ do). Render `said` in a polite live region (role "status", sr-only).
  */
 export function useReorderRows(items: readonly ReorderItem[], move: (id: string, to: ReorderTo, how: ReorderHow) => void, options: Options = {}) {
   const reduce = !!useReducedMotionConfig()

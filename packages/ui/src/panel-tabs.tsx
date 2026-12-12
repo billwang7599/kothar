@@ -276,15 +276,11 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
       t.label
     )
     const menu: RowMenuActions = {
-      across: true,
       ...(!!hide && !ALWAYS_SHOWN.has(t.id) && { hide: () => hide(t.id) }),
-      ...(canDrag && {
-        earlier: stepTarget(movable, t.id, -1) ? () => step(t, -1) : null,
-        later: stepTarget(movable, t.id, 1) ? () => step(t, 1) : null,
-      }),
       ...(order?.reordered && { reset: order.reset }),
     }
-    const hideable = hasRowMenu(menu)
+    // A movable icon keeps its right-click wrapper even while it offers nothing yet (Reset order comes with a move).
+    const hideable = hasRowMenu(menu) || canDrag
     const hint = (
       <Hint
         text={
@@ -367,42 +363,32 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
 const MORE = 'more'
 
 /**
- * What a right-click on a sidebar icon or row offers: Move up / Move down (Move left / Move right in an icon row; dimmed
- * at either end), Reset order (only while the side's order isn't the one out of the box), and Hide icon, which Settings
- * → Appearance → Icons undoes. Each is left out when not given.
+ * What a right-click on a sidebar icon or row offers: Reset order (only while the side's order isn't the one out of the
+ * box) and Hide icon, which Settings → Appearance → Icons undoes. Each is left out when not given. Moving one is dragging
+ * it or ⌥ and an arrow, not a menu entry.
  */
 export type RowMenuActions = {
   hide?: () => void
-  // Moves the row one place; null at that end of its group (shown dimmed), undefined when it can't move at all.
-  earlier?: (() => void) | null
-  later?: (() => void) | null
   reset?: () => void
-  // Up/down for a list of rows, left/right for an icon row.
-  across?: boolean
 }
 
-export const hasRowMenu = ({ hide, earlier, later, reset }: RowMenuActions) =>
-  !!hide || earlier !== undefined || later !== undefined || !!reset
+export const hasRowMenu = ({ hide, reset }: RowMenuActions) => !!hide || !!reset
 
-/** The right-click's entries, in this order everywhere: Move up / Move down (or left / right), Reset order, Hide icon. */
-export function rowMenuItems({ hide, earlier, later, reset, across }: RowMenuActions): MenuItem[] {
-  const moves = earlier !== undefined || later !== undefined
+/** The right-click's entries, in this order everywhere: Reset order, Hide icon. */
+export function rowMenuItems({ hide, reset }: RowMenuActions): MenuItem[] {
   return [
-    ...(moves
-      ? [
-          { label: across ? 'Move left' : 'Move up', disabled: !earlier, run: () => earlier?.() },
-          { label: across ? 'Move right' : 'Move down', disabled: !later, run: () => later?.() },
-        ]
-      : []),
     ...(reset ? [{ label: 'Reset order', run: reset }] : []),
     ...(hide ? [{ type: 'separator' } as const, { label: 'Hide icon', run: hide }] : []),
   ] as MenuItem[]
 }
 
-/** A sidebar icon's or row's right-click (the shared ContextMenu, menu.tsx), wrapping the icon or row itself. */
+/**
+ * A sidebar icon's or row's right-click (the shared ContextMenu, menu.tsx), wrapping the icon or row itself. With
+ * nothing to offer it stays in place but opens nothing, so a movable row isn't drawn anew once Reset order appears.
+ */
 export function RowMenu({ label, children, ...actions }: RowMenuActions & { label: string; children: ReactNode }) {
   return (
-    <ContextMenu label={`${label} icon`} items={rowMenuItems(actions)}>
+    <ContextMenu label={`${label} icon`} items={rowMenuItems(actions)} disabled={!hasRowMenu(actions)}>
       {children}
     </ContextMenu>
   )
