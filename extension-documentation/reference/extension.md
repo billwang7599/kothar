@@ -49,7 +49,7 @@ after it cover each group in detail.
 | `provides` | Capability names it shares an API under, for others to get with `host.use` | [Capabilities](dependencies.md#capabilities-provide-and-use) |
 | `replaces` | Engines' own built-in tools it stands in for, turned off while it's on | [Replacing engines' tools](../working-together.md#replacing-engines-own-tools) |
 | `onStart`, `onStop` | Start and stop background work | [Events and hooks](events.md#background-work) |
-| `onChatCreated`, `onChatRemoved`, `onChatArchived`, `onMessagesRemoved`, `onSpaceRemoved`, `onStatusChanged`, `onTurnStarted`, `onTurnCompleted`, `onSessionEnded`, `onEvent`, `onLimitReached` | Hooks that react to chats as they run | [Events and hooks](events.md) |
+| `onChatCreated`, `onChatRemoved`, `onChatArchived`, `onMessagesRemoved`, `onSpaceRemoved`, `onStatusChanged`, `onTurnStarted`, `onTurnCompleted`, `onSessionEnded`, `onEvent`, `onLimitReached`, `watchesLimits` | Hooks that react to chats as they run | [Events and hooks](events.md) |
 | `onPermissionRequested` | A policy that answers permission requests | [Events and hooks](events.md#onpermissionrequested) |
 | `onTurnSent` | Everything a turn's session was sent, labelled, as it opens | [Events and hooks](events.md#onturnsent) |
 | `onUsage` | What engines reported each turn and one-shot call used | [Events and hooks](events.md#onusage) |

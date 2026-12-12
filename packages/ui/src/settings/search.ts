@@ -216,9 +216,12 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   return entries
 }
 
-/** A part of Kothar (alwaysOn) with only prompts to change, such as Home: they show in Agents › Prompts, with no page. */
+/**
+ * A part of Kothar with a chat of its own (alwaysOn, ownsChat: Home) and only prompts to change: they show in Agents ›
+ * Prompts, with no page. Any other always-on one (Processes) is listed with a page, like the rest of the core pieces.
+ */
 export const promptsOnly = (extension: ExtensionInfo) =>
-  !!extension.alwaysOn && !extension.setup && !extension.settings.length && !extension.settingsView && !!extension.prompts?.length
+  !!extension.alwaysOn && !!extension.ownsChat && !extension.setup && !extension.settings.length && !extension.settingsView && !!extension.prompts?.length
 
 // The same test as extensions.tsx's hasPage, kept here so search doesn't import the pages.
 const hasPageOf = (extension: ExtensionInfo) =>

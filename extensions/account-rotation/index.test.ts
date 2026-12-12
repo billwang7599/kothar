@@ -309,7 +309,7 @@ it('rotates only to accounts of the same provider, or ones whose provider is unk
   const hit = (account: string) =>
     extension.onLimitReached!(
       { engine: 'opencode', account, chat: { id: 'c1' }, message: 'Out of usage', output: false } as never,
-      { values: { accounts: '' }, host } as never,
+      { values: { accounts: '', [SWITCH]: true }, host } as never,
     )
   hit('oa-1')
   expect(used).toEqual(['oa-2'])
@@ -338,7 +338,7 @@ it('from an account whose provider is unknown, rotates only to others whose prov
   const hit = (account: string) =>
     extension.onLimitReached!(
       { engine: 'opencode', account, chat: { id: 'c1' }, message: 'Out of usage', output: false } as never,
-      { values: { accounts: '' }, host } as never,
+      { values: { accounts: '', [SWITCH]: true }, host } as never,
     )
   // The chat's model could be either provider's, so neither saved account is guessed at.
   hit('default')
@@ -374,7 +374,7 @@ function onDefault(chatModel?: string) {
     active = 'default'
     extension.onLimitReached!(
       { engine: 'opencode', account: 'default', ...(model && { model }), chat: { id: 'c1' }, message: 'Out of usage', output: false } as never,
-      { values: { accounts: '' }, host } as never,
+      { values: { accounts: '', [SWITCH]: true }, host } as never,
     )
   }
   return { used, notes, hit }

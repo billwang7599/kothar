@@ -2027,6 +2027,11 @@ export type Extension = {
   transformOutput?(text: string, chat: ChatDetail, context: ExtensionContext): string
   // A turn ran into its account's usage limit. The core stops the turn first, so the chat is idle here.
   onLimitReached?(limit: LimitReached, context: ExtensionContext): void
+  // Whether onLimitReached acts now, asked at each limit. False leaves the limit to the engine (which may wait it out)
+  // as if the extension had no onLimitReached: the core doesn't stop the turn for it. Without it, an extension with
+  // onLimitReached always does. For one that's always on but reacts only once a setting asks it to (Usage limits'
+  // Switch automatically).
+  watchesLimits?(context: ExtensionContext): boolean
   // The user answered this extension's wait on the chat (host.wait). The wait stays until the extension ends it.
   onWaitAction?(chat: ChatDetail, answer: ExtensionWaitAnswer, context: ExtensionContext): void | Promise<void>
   // This extension's rows in the space's Processes tab, now. Called whenever the tab draws.
@@ -2096,7 +2101,8 @@ export type ExtensionUse =
   // transformMessage, transformOutput
   | 'transforms'
   // onEvent, onTurnStarted, onTurnCompleted, onStatusChanged, onSessionEnded, onChatCreated, onChatRemoved,
-  // onChatArchived, onMessagesRemoved, onSpaceRemoved, onLimitReached, onStart, onStop, onDependencyChanged
+  // onChatArchived, onMessagesRemoved, onSpaceRemoved, onLimitReached, watchesLimits, onStart, onStop,
+  // onDependencyChanged
   | 'events'
   // panels, noteViews, marketplace, processes, onProcessAction, onProcessesChanged, onWaitAction, and host.wait, endWait, askUser,
   // processes, processAction, processesChanged

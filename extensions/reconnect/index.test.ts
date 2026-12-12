@@ -261,25 +261,7 @@ it('a worker that gives up reports the error once', async () => {
   ])
 })
 
-it('does nothing while off', async () => {
+it('is part of Kothar: it has no switch to turn off', async () => {
   const t = await start()
-  t.handle({ type: 'extension.setEnabled', extensionId: 'reconnect', enabled: false })
-  t.plans.push(dropped())
-  t.send('Build it')
-  await t.settled()
-  t.net.online = true
-  await pause(40)
-  expect(t.prompts).toHaveLength(1)
-})
-
-it('turning it off while a chat waits lets the turn end', async () => {
-  const t = await start()
-  t.plans.push(dropped())
-  t.send('Build it')
-  await until(() => t.chat().status === 'waiting')
-  t.handle({ type: 'extension.setEnabled', extensionId: 'reconnect', enabled: false })
-  await t.settled()
-  t.net.online = true
-  await pause(40)
-  expect(t.prompts).toHaveLength(1)
+  expect(() => t.handle({ type: 'extension.setEnabled', extensionId: 'reconnect', enabled: false })).toThrow("can't be turned off")
 })

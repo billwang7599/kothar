@@ -52,7 +52,7 @@ export function createAccountRotation(now = () => Date.now()): Extension {
     // The id stays from when it only rotated accounts, so saved settings keep working.
     id: 'account-rotation',
     name: 'Usage limits',
-    summary: 'Keeps going on another account or model at a limit',
+    summary: 'What happens at a usage limit',
     docs: 'https://kothar.sh/docs/extensions/usage-limits/',
     description:
       'What happens when a turn hits its usage limit. With Switch automatically on, it carries on: on the engine’s ' +
@@ -97,6 +97,8 @@ export function createAccountRotation(now = () => Date.now()): Extension {
       render: ({ host }) => (adopt(host), rotationView(host)),
       onAction: (action, { host }) => (adopt(host), rotationAction(host, action)),
     },
+    // Off, a limit is left to the engine as it would be without Kothar: the turn isn't stopped for it.
+    watchesLimits: ({ values }) => values[SWITCH] === true,
     onLimitReached({ account: limitedId, ...limit }, { host, values }) {
       adopt(host)
       if (values[SWITCH] !== true) return

@@ -92,8 +92,7 @@ it('keeps automatic account switching as the user had it: on only if Usage limit
 
 it("refuses to turn a core piece off, and lets Git's switch work", async () => {
   const t = await start()
-  await t.send({ type: 'extension.setEnabled', extensionId: 'skills', enabled: false })
-  expect(t.replies.at(-1)).toMatchObject({ error: expect.stringContaining("can't be turned off") })
+  expect(() => t.core.handle({ type: 'extension.setEnabled', extensionId: 'skills', enabled: false }, () => {})).toThrow("can't be turned off")
   expect(t.info('skills')?.enabled).toBe(true)
   await t.send({ type: 'extension.setEnabled', extensionId: 'git', enabled: false })
   expect(t.info('git')?.enabled).toBe(false)
