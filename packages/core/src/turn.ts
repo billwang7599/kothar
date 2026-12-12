@@ -75,6 +75,8 @@ type Sandbox = { writable: string[]; tmpDir: string; readOnly?: string[] }
 export type TurnDeps = {
   // The page an extension made for a tool call (tool-frames.ts), named on its tool.completed entry.
   frameOf?: (chat: Chat, toolId: string) => ToolFrameRef | undefined
+  // Told each status a chat moves to, after it's set: the core keeps the computer awake while one runs (keep-awake.ts).
+  onStatus?: (chat: Chat, status: ChatStatus) => void
   // Whether a turn can run on this role: Kothar's own, or one an extension that's on declares (model-roles.ts).
   liveRole: (role: unknown) => boolean
   garage: string
@@ -337,6 +339,7 @@ export function openTurns(deps: TurnDeps) {
       broadcast({ type: 'chat.waits', chatId: chat.info.id, waits: [] })
     }
     broadcastStatus(chat)
+    deps.onStatus?.(chat, status)
     callExtensions('onStatusChanged', (extension, context) => extension.onStatusChanged!(detailOf(chat), status, context))
   }
 
