@@ -3,7 +3,7 @@ title: Processes
 description: Dev servers, watchers and other long-running commands that keep going between messages.
 ---
 
-**Processes** is a built-in extension, on by default. It lets agents run dev servers, watchers and other commands that
+**Processes** is part of Kothar: always on, with no switch. It lets agents run dev servers, watchers and other commands that
 keep going after their turn ends.
 
 ## How it works

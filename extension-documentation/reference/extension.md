@@ -17,7 +17,7 @@ after it cover each group in detail.
 | Field | What it adds | Page |
 |---|---|---|
 | `docs` | A page that explains the extension, such as its wiki page or README, as an `https://` address. Its Settings page shows **Docs ↗** beside its kind (an extension with no page shows it under its row on the Extensions tab), opened in the browser. Anything but an http(s) address is ignored | — |
-| `alwaysOn` | Built-in extensions only: part of Kothar, with no switch. It isn't listed on the Extensions page, its page has an entry in the Settings nav, and a saved "off" is ignored. Home sets it. A community extension's is ignored | — |
+| `alwaysOn` | Built-in extensions only: part of Kothar, with no switch. Settings → Extensions lists it first, under Part of Kothar, with no switch (one with nothing to set, Home, isn't listed); a saved "off" is ignored and dropped once its settings have migrated. Home, Skills, Plan, Usage limits, MCP servers, Processes and Reconnect set it. A community extension's is ignored, as only community extensions can be switched | — |
 | `settings` | Settings on the extension's own page in Settings | [Settings and setup](settings.md) |
 | `icons` | Icons of its own, as SVG, for any of its icon fields | [Panels and commands](panels.md#icons) |
 | `spaceSettings` | Settings kept per space, shown in the extension's panels | [Settings and setup](settings.md#settings-per-space) |

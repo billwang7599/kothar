@@ -87,6 +87,32 @@ One short line about it
   `SettingRow` + `Switch` (settings/rows.tsx). Today clicking a `SettingRow`'s name flips its switch; that goes.
 - Don't: put an "Options…" button, a gear and a › on the same row, or flip a switch from a click on its name.
 
+### Always-on rows (core pieces)
+
+The parts of Kothar that ship as extensions but can't be turned off (`Extension.alwaysOn`: Skills, Plan, Usage limits,
+MCP servers, Processes, Reconnect) are the same row with no switch.
+
+```
+PART OF KOTHAR
+Always on.
+┌──────────────────────────────────────────────┐
+│ Skills                                     › │
+│ Saved how-tos agents use when a task fits    │
+└──────────────────────────────────────────────┘
+OPTIONAL
+┌──────────────────────────────────────────────┐
+│ Git                                   ( ●) › │
+```
+
+- On Settings → Extensions → Built-in they come first, in their own `Section` titled "Part of Kothar" with the hint
+  "Always on."; the switchable ones follow under "Optional". Space and the kicker say the difference; no badge, no
+  greyed-out switch, no lock icon.
+- The row is a `NavRow` with no switch: clicking it opens its page, like every other row. The page says "Part of
+  Kothar" where a built-in says "Built-in extension", and has no switch at the top. Its own settings stay.
+- What can still be switched inside one stays switchable there (each MCP server, each skill, Usage limits' Switch
+  automatically). Only the extension as a whole has no switch.
+- One with nothing to set (Home, only prompts) has no row and no page; its prompts are under Agents › Prompts.
+
 ## Settings rows
 
 - A row's `hint` is **one line** at the page's normal width (about 90 characters). **Proposed:** anything longer

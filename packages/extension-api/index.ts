@@ -1863,9 +1863,11 @@ export type Extension = {
   // A page that explains it, such as its wiki page or README: an https:// address. Its Settings page shows a Docs ↗
   // link to it beside its kind, opened in the browser. Anything but an http(s) address is ignored.
   docs?: string
-  // Part of Kothar rather than an add-on, such as Home: always on, with no switch, and not listed among the
-  // extensions. Its page (settings, prompts) shows under Options instead. A saved "off" is ignored. Built-in
-  // extensions only: a community extension's is ignored, as those always start off.
+  // Part of Kothar rather than an add-on (Home, Skills, Plan, Usage limits, MCP servers, Processes, Reconnect): always
+  // on, with no switch. Settings → Extensions lists it first, under Part of Kothar, with no switch; one with nothing to
+  // set (Home) isn't listed. A saved "off" is ignored, and dropped once its settings have migrated (migrateSettings can
+  // still read it, as Usage limits does). Built-in extensions only: a community extension's is ignored, as those always
+  // start off.
   alwaysOn?: boolean
   settings?: ExtensionSetting[]
   // Icons of the extension's own, by name, for any of its icon fields (ExtensionIconName), like Obsidian's addIcon:

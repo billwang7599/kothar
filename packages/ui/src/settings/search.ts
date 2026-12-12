@@ -60,6 +60,8 @@ export const ANCHORS = {
 
 /** The built-in extension that switches accounts at a usage limit, which Accounts points to. */
 export const ACCOUNT_ROTATION = 'account-rotation'
+// Its Switch automatically setting (extensions/account-rotation's SWITCH): the extension is always on, this isn't.
+export const ROTATION_SWITCH = 'switch'
 
 export const settingAnchor = (...parts: string[]) => `setting-${parts.join('-').replace(/[^a-z0-9-]/gi, '-')}`
 
@@ -192,8 +194,10 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   for (const extension of extensions) {
     if (extension.community && !communityExtensions) continue
     const page = `extension:${extension.id}`
-    if (!extension.alwaysOn) {
-      entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section: extension.community ? 'Community extensions' : 'Built-in extensions', label: extension.name, text: extension.description })
+    // Listed on the Extensions page: an always-on one too, with a page (part of Kothar, Home has none).
+    if (!extension.alwaysOn || hasPageOf(extension)) {
+      const section = extension.community ? 'Community extensions' : extension.alwaysOn ? 'Part of Kothar' : 'Built-in extensions'
+      entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section, label: extension.name, text: extension.description })
     }
     if (promptsOnly(extension)) {
       for (const prompt of extension.prompts!) {
