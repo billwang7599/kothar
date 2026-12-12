@@ -1043,6 +1043,8 @@ function reduceAll(state: State, action: Action): State {
     case 'context.reply':
     case 'toolFrame':
     case 'toolFrame.reply':
+    // Routed to the find bar that asked (chat/find.tsx).
+    case 'find.results':
       return state
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }

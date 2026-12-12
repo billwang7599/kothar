@@ -32,6 +32,13 @@ const FIXED_KEYS: { where: string; keys: { label: string; keys: Binding }[] }[] 
     ],
   },
   {
+    where: 'In the find bar.',
+    keys: [
+      { label: 'Next match', keys: 'Enter' },
+      { label: 'Previous match', keys: 'Shift+Enter' },
+    ],
+  },
+  {
     where: 'On an icon in a sidebar’s row.',
     keys: [
       { label: 'Move icon left', keys: 'Alt+ArrowLeft' },
