@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { until as waitUntil } from '@kothar/core/test-wait'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
@@ -38,13 +39,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-async function until(check: () => boolean, timeoutMs = 5000) {
-  const start = Date.now()
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) throw new Error('timed out')
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-}
+const until = (check: () => boolean, timeoutMs = 5000) => waitUntil(check, { timeoutMs })
 
 // What the scripted model gets for Learned: the extractor's prompt (<messages>) or the fold's (<list>).
 type Script = (request: CompleteOptions) => string | Promise<string>
@@ -123,14 +118,19 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
   const lines = (chatId: string) => parseLines(existsSync(join(dir(chatId), LEARNED_FILE)) ? readFileSync(join(dir(chatId), LEARNED_FILE), 'utf8') : '')
   const writeLearned = (chatId: string, text: string) => writeFileSync(join(dir(chatId), LEARNED_FILE), text)
   // Learned's actions, from the Memory tab.
+  // The core draws a panel again once an action in it is done, and when it's asked for.
+  const drawCount = (chatId: string, panel: string) =>
+    messages.filter((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === panel).length
   const panelAction = async (chatId: string, action: { name: string; value?: unknown }) => {
+    const before = drawCount(chatId, 'memory')
     handle({ type: 'extension.panel.action', chatId, extension: 'memory', panel: 'memory', action } as never)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => drawCount(chatId, 'memory') > before)
   }
   type Section = { type: string; title?: string; badges?: { text: string; hint?: string }[]; children: { type: string; text?: string; items?: { key?: string; label: string; detail?: string; hint?: string; action?: { name: string }; button?: { label: string } }[]; children?: { type: string; label?: string; text?: string; hint?: string }[] }[] }
   const drawn = async (chatId: string, panel: string) => {
+    const before = drawCount(chatId, panel)
     handle({ type: 'extension.panel.get', chatId, extension: 'memory', panel } as never)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => drawCount(chatId, panel) > before)
     const shown = [...messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === panel)
     return (shown as { view?: Section }).view!
   }
@@ -198,8 +198,7 @@ describe('the card under a reply that saved to Learned', () => {
     return shown.view?.items ?? []
   }
   const act = async (t: Awaited<ReturnType<typeof start>>, chatId: string, key: string, name: string, value: number) => {
-    t.handle({ type: 'extension.noteView.action', chatId, extension: 'memory', noteView: 'remembered', key, action: { name, value } } as never)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await t.handle({ type: 'extension.noteView.action', chatId, extension: 'memory', noteView: 'remembered', key, action: { name, value } } as never)
   }
   const logOf = (t: Awaited<ReturnType<typeof start>>, chatId: string) =>
     readFileSync(join(t.dir(chatId), 'log.jsonl'), 'utf8')
@@ -274,6 +273,7 @@ describe('the card under a reply that saved to Learned', () => {
     const chatId = t.space()
     t.send(chatId, 'hello').end('hi')
     await until(() => logOf(t, chatId).some((e) => e.type === 'turn.completed'))
+    // real-time: absence check: no note after a turn that learned nothing
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(logOf(t, chatId).some((e) => e.type === 'extension.note')).toBe(false)
   })
@@ -779,6 +779,7 @@ describe('Notice rules (Settings → Memory Tree)', () => {
   // A turn, then long enough for the pass to have run if it was going to.
   const turn = async (t: Awaited<ReturnType<typeof start>>, chatId: string, text: string) => {
     t.send(chatId, text).end('ok')
+    // real-time: absence check: a pass that is off makes no call
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
 

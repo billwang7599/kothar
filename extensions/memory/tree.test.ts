@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { until as waitUntil } from '@kothar/core/test-wait'
 import {
   BATCH_MAX_INPUT_CHARS,
   BATCH_MAX_ITEMS,
@@ -94,13 +95,7 @@ const countBySize = (lines: { n: number }[]) => {
   return counts
 }
 
-async function until(check: () => boolean, timeoutMs = 5000) {
-  const start = Date.now()
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) throw new Error('Timed out waiting')
-    await new Promise((resolve) => setTimeout(resolve, 2))
-  }
-}
+const until = (check: () => boolean, timeoutMs = 5000) => waitUntil(check, { timeoutMs })
 
 describe('openSummaries', () => {
   it('appends JSON lines, lets a later line for the same block win and skips a torn line', () => {
@@ -371,6 +366,7 @@ describe('openCompactor', () => {
       requests.push(sent)
       active++
       maxActive = Math.max(maxActive, active)
+      // real-time: fake model latency, so that calls overlap
       await new Promise((resolve) => setTimeout(resolve, 1))
       active--
       sent.settled = true
@@ -426,6 +422,7 @@ describe('openCompactor', () => {
     const model = summarizer()
     const compactor = openCompactor({ chat: () => ({ messages, summaries }), complete: model.complete, debounceMs: 0 })
     compactor.touch('a')
+    // real-time: absence check: too little to summarize, so no call
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(model.requests).toHaveLength(0)
 
@@ -491,6 +488,7 @@ describe('openCompactor', () => {
     })
     const start = Date.now()
     compactor.touch('a')
+    // real-time: the debounce restart is measured against the clock
     await new Promise((resolve) => setTimeout(resolve, 20))
     compactor.touch('a')
     await until(() => model.requests.length > 0)
@@ -789,8 +787,10 @@ describe('openCompactor', () => {
     await until(() => requests.length === 1)
     compactor.close()
     answer(JSON.stringify({ summaries: keysOf(requests[0]!).map((key) => ({ key, text: 'late' })) }))
+    // real-time: absence check: a late answer after close is not saved
     await new Promise((resolve) => setTimeout(resolve, 20))
     compactor.touch('a')
+    // real-time: absence check: a closed compactor ignores touch
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(requests).toHaveLength(1)
     expect(summaries.get(27, 1)).toBeUndefined()

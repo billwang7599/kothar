@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionContext, ExtensionHost, ExtensionRun } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
+import { until } from '@kothar/core/test-wait'
 import { BUNDLED } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { detectAuth } from './detect.ts'
@@ -290,7 +291,7 @@ describe('the Settings page', () => {
     await p.act('test', 'memory')
     expect(p.state.message).toMatchObject({ tone: 'error', text: expect.stringContaining('Memory needs Node.js') })
     await p.act('install', 'memory')
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => runtimes.status(p.store.server('memory')!).state === 'present')
     expect(runtimes.status(p.store.server('memory')!)).toEqual({ state: 'present' })
     expect(p.view()).not.toContain('Needs Node.js')
   })

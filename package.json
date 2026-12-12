@@ -15,6 +15,7 @@
     "lint": "oxlint",
     "check:doc-samples": "node scripts/check-doc-samples.mjs",
     "check:settings-names": "node scripts/check-settings-names.mjs",
+    "check:test-waits": "node scripts/check-test-waits.mjs",
     "bench:memory": "node bench/memory/run.ts"
   },
   "devDependencies": {

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { until } from './test-wait.ts'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import type { Chat } from './chat.ts'
@@ -219,8 +220,8 @@ describe('in the core', () => {
     t.handle({ type: 'file.open', chatId: t.chatId, path, line: 3 })
     t.handle({ type: 'file.open', chatId: t.chatId, path, in: 'terminal' })
     t.handle({ type: 'file.open', chatId: t.chatId, path: '/etc/hosts' })
-    await new Promise((r) => setTimeout(r, 10))
     const system = systemLaunch(path, process.platform)
+    await until(() => t.ran.some((run) => run[0] === system.command) && t.opened.length > 0 && t.replies.some((r) => r.type === 'error'))
     expect(t.ran).toContainEqual([system.command, ...system.args])
     expect(t.opened).toEqual([join(path, '..')])
     expect(t.replies.filter((r) => r.type === 'error')).toEqual([

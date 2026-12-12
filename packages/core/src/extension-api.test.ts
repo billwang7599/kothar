@@ -233,6 +233,7 @@ describe('permission policies', () => {
   })
 
   it('wait for an extension that answers later', async () => {
+    // real-time: a fake's slow answer; the test awaits the turn, not the clock
     const t = asked(new Promise((resolve) => setTimeout(() => resolve({ allow: true }), 20)))
     const id = t.create()
     await t.send(id)

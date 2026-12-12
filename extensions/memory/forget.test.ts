@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatEntry } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
+import { until as waitUntil } from '@kothar/core/test-wait'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
@@ -18,13 +19,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-async function until(check: () => boolean, timeoutMs = 5000) {
-  const start = Date.now()
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) throw new Error('timed out')
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-}
+const until = (check: () => boolean, timeoutMs = 5000) => waitUntil(check, { timeoutMs })
 
 type Held = { options: SessionOptions; prompt?: string; emit: (event: EngineEvent) => void; end(reply?: string): void }
 

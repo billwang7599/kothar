@@ -1,5 +1,6 @@
 import type { CompletionRequest, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
+import { until } from '@kothar/core/test-wait'
 import {
   foldOf,
   openRollingCompactor,
@@ -94,7 +95,7 @@ describe('openRollingCompactor', () => {
     messages.push(...chat(260).slice(200))
     fail = true
     compactor.touch('a')
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await until(() => failures.length > 0)
     compactor.close()
     expect(failures).toEqual(['rate limited'])
   })

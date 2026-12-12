@@ -262,6 +262,7 @@ it("queues two chats' hand-offs in one space, and drops a queued one whose chat 
   await until(() => waits.has('sales'))
   ask(worker)
   ask(other)
+  // real-time: absence check: nothing signals that a wait didn't appear
   await new Promise((r) => setTimeout(r, 50))
   expect(waits.has('worker')).toBe(false)
   // The third stops before its turn: it never shows.

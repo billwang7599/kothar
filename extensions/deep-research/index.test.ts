@@ -518,6 +518,7 @@ describe('research in the background', () => {
     expect(t.chat(space).waits ?? []).toEqual([])
     await t.handle({ type: 'extension.noteView.action', chatId: space, extension: 'deep-research', noteView: 'run', key: started.run, action: { name: 'cancel' } })
     await until(() => phase() === 'cancelled')
+    // real-time: absence check: a cancelled run posts nothing later
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(t.chat(space).entries.some(fromResearch)).toBe(false)
     expect(t.chat(space).status).toBe('idle')
@@ -530,10 +531,12 @@ describe('research in the background', () => {
     let settled = false
     const done = t.callTool(space, 'Greek letters?', { wait: true }).then((o) => ((settled = true), o))
     await until(() => t.hold.releaseWorkers.length === 2)
+    // real-time: absence check: the call must still be waiting
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(settled).toBe(false)
     for (const release of t.hold.releaseWorkers.splice(0)) release()
     expect(await done).toMatchObject({ status: 'done', sources: 1, summary: 'Alpha is first [1]' })
+    // real-time: absence check: a waited-for run posts nothing later
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(t.chat(space).entries.some(fromResearch)).toBe(false)
   })

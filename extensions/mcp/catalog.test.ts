@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionContext, ExtensionHost } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
+import { until } from '@kothar/core/test-wait'
 import { BUNDLED, checkedEntry, freeId, mergedCatalog, parseCatalog, searched, serverFromEntry } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { marketSection } from './market.ts'
@@ -189,7 +190,7 @@ describe('Settings page', () => {
     signedIn = true
     pending = undefined
     finish()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await until(async () => (await view()).includes('Sign in again'))
     expect(await view()).toContain('Sign in again')
     expect(await view()).toContain('Sign out')
     await p.tab.act('notion', 'signout', id)
