@@ -61,6 +61,7 @@ import { reaches } from './reach.ts'
 import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
 import { watchedCall } from './machine.ts'
+import { openKeepAwake, type KeepAwakeHold } from './keep-awake.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
 import { openFileLinks } from './file-links.ts'
 import { keepPictures, PICTURES_DIR } from './chat-pictures.ts'
@@ -152,6 +153,10 @@ function assembleCore(options: {
   // Extensions installed in the garage from the marketplace or a folder; see loadCommunityExtensions.
   community?: CommunityExtension[]
   stopGraceMs?: number
+  // Keeps the computer awake while a chat runs or a model call is out (keep-awake.ts): the desktop app passes Electron's
+  // powerSaveBlocker, npm run dev on a Mac caffeinate. Without it, nothing holds. keepAwakeGraceMs is for tests.
+  keepAwake?: KeepAwakeHold
+  keepAwakeGraceMs?: number
   marketplaceUrl?: string
   githubToken?: string
   fetch?: Fetch
@@ -173,6 +178,7 @@ function assembleCore(options: {
   // Context paths are saved resolved, so attachment paths must be too for a pin to match its file.
   const garage = realpathSync(options.garage)
   const uploads = openUploads(garage, now)
+  const keepAwake = openKeepAwake(options.keepAwake, options.keepAwakeGraceMs)
   uploads.sweep()
   // Kept in place: the ACP agents the user adds join and leave it (acp-agents.ts), and every module holds this list.
   const adapters = [...options.adapters]
@@ -566,7 +572,7 @@ function assembleCore(options: {
       }
       const options = { ...call, cwd, model, ...accounts.sessionFor(adapter.id), ...(sandbox && { sandbox }), onUsage }
       // A call the computer slept through rejects with kind 'slept', so callers retry it rather than count a failure.
-      const result = await watchedCall(() => adapter.complete!(machine, options), call.timeoutMs)
+      const result = await keepAwake.during(() => watchedCall(() => adapter.complete!(machine, options), call.timeoutMs))
       record({ result })
       return result
     } catch (error) {
@@ -865,6 +871,7 @@ function assembleCore(options: {
     previewSections,
   } = openTurns({
     frameOf: (chat, toolId) => toolFrames.take(chat.info.id, toolId),
+    onStatus: (chat, status) => keepAwake.set(`chat:${chat.info.id}`, status === 'running' || status === 'stopping'),
     liveRole: modelRoles.live,
     garage,
     home,
@@ -1033,7 +1040,10 @@ function assembleCore(options: {
     takesMcp,
     callExtensions,
     stopSession,
-    forgetChat,
+    forgetChat: (chatId) => {
+      keepAwake.set(`chat:${chatId}`, false)
+      forgetChat(chatId)
+    },
     removeWorkDir: (chat) => removeWorkDir(chat),
     queueMessage: (chat, message) => setQueue(chat, [...chat.queue, { id: randomUUID().slice(0, 8), ...message }]),
     hasGroup: spaceGroups.has,
@@ -1787,7 +1797,11 @@ function assembleCore(options: {
         if (chat.status === 'idle') stopSession(chat)
         else interrupt(chat, force)
       }
-      await whenAllStopped()
+      try {
+        await whenAllStopped()
+      } finally {
+        keepAwake.close()
+      }
       await machine.stopAll()
     },
   }

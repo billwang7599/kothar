@@ -1,9 +1,10 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerSaveBlocker, shell } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import electronUpdater from 'electron-updater'
 import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
 import { fixPath } from './shell-path.ts'
+import { powerSaveHold } from './keep-awake.ts'
 import { leavesSrcdoc } from './frame-guard.ts'
 import { editMenu } from './context-menu.ts'
 import { createUpdates, type Updates } from './updates.ts'
@@ -72,6 +73,8 @@ async function start() {
     },
     // Show in Finder: the core has already checked the path is one of Kothar's own (host.reveal).
     reveal: async (path) => shell.showItemInFolder(path),
+    // The Mac stays awake while a reply, a subagent or a memory summary runs; the display may still sleep.
+    keepAwake: powerSaveHold(powerSaveBlocker),
   })
 
   const window = new BrowserWindow({

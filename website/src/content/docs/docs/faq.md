@@ -42,6 +42,12 @@ Only if you let them. Git folders are checked out as worktrees in the work folde
 config stay untouched. Other folders follow their mode: **Edit in place**, **Work on a copy** or **Read only**. See
 [Permissions](/docs/permissions/).
 
+## Will my Mac sleep while agents work?
+
+No. While a reply, a subagent or a memory summary is running, Kothar keeps your Mac from going to sleep, so the work
+isn't cut off halfway. The display can still turn off. Once nothing has been running for half a minute, your Mac
+sleeps as usual. Closing a laptop's lid still puts it to sleep.
+
 ## Why don't my engine's plugins, hooks or MCP servers load?
 
 Sessions start clean on purpose, so every engine sees exactly what Kothar gives it. Add MCP servers with the
