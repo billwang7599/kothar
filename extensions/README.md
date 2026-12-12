@@ -17,7 +17,7 @@ change any one's settings, on its page in Settings. Switches and settings apply 
 | `inspector` | Inspector | What Kothar sent the engine each turn, folded under your message, and an Activity tab of what Kothar and extensions did on their own | Yes |
 | `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Always on |
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what it learned (Learned) in every session | Yes |
-| `notes` | Notes | Markdown notes, each shared with every space, some or none, in a popup (⌘⇧N) with search, pins, tags and `[[links]]`; agents use them only through tools | Yes |
+| `notes` | Notes | Markdown notes, each shared with every space, some or none, in a popup (⌘⇧N) with search, pins, tags and `[[links]]`; agents use them only through tools. Bundled from [kothar-notes](https://github.com/billwang7599/kothar-notes) | Yes |
 | `plan` | Plan | A Plan first mode: the agent can only read until you approve its plan, then the Plan tab shows its progress and opens the full plan in a popup | Always on |
 | `podcast` | Podcast | A research report as a short podcast of two hosts talking it through: your engine writes the script, a voice on your Mac reads it (Kokoro, downloaded the first time, or the Mac's own), and it plays beside the chat with its transcript | No |
 | `processes` | Processes | Dev servers, watchers and other long-running commands that keep going between messages | Always on |
@@ -28,11 +28,12 @@ change any one's settings, on its page in Settings. Switches and settings apply 
 
 ## Bundled community extensions
 
-`git` isn't source here. It's a community extension with its own MIT repo,
-[kothar-git](https://github.com/billwang7599/kothar-git), where its code and tests live. Kothar carries one pinned
-release of it: the folder holds that release's `manifest.json` and `main.mjs`, unchanged, and
-[`bundled.json`](bundled.json) pins it by tag and sha256. The core loads it like the others, so it's on for new
-installs, and holds it to its manifest's `uses` as it holds any community extension. To ship a new release, pin it with
+`git` and `notes` aren't source here. Each is a community extension with its own MIT repo,
+[kothar-git](https://github.com/billwang7599/kothar-git) and [kothar-notes](https://github.com/billwang7599/kothar-notes),
+where its code and tests live. Kothar carries one pinned release of each: the folder holds that release's
+`manifest.json` and `main.mjs`, unchanged, and
+[`bundled.json`](bundled.json) pins each by tag and sha256. The core loads them like the others, so they're on for new
+installs, and holds each to its manifest's `uses` as it holds any community extension. To ship a new release, pin it with
 `node scripts/bundled-extensions.mjs pin <id> <owner/repo> <tag>`; `npm run check:bundled` fails on files that aren't
 the pinned release.
 
