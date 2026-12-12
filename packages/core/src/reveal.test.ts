@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ExtensionHost } from '@kothar/extension-api'
 import { afterEach, expect, it } from 'vitest'
+import { until } from './test-wait.ts'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
@@ -70,7 +71,7 @@ it('answers the UI the same way, with an error for a refused path', async () => 
   const t = start()
   t.handle({ type: 'reveal', path: t.elsewhere })
   t.handle({ type: 'reveal', path: t.folder })
-  await new Promise((r) => setTimeout(r, 10))
+  await until(() => t.revealed.length > 0 && t.replies.some((r) => r.type === 'error'))
   expect(t.revealed).toEqual([t.folder])
   expect(t.replies.filter((r) => r.type === 'error').map((r) => (r as { message: string }).message)).toEqual([
     `${t.elsewhere} isn't in Kothar's main folder, the work folder or a space's folders`,

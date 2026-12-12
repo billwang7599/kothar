@@ -107,6 +107,7 @@ it('an extension paired with the right code connects; pairing again drops it unt
   expect(relay.code).not.toBe(old)
   await until(() => !relay.connected)
   await agent.pair(old)
+  // real-time: absence check: the old code must never connect
   await new Promise((r) => setTimeout(r, 100))
   expect(relay.connected).toBe(false)
   await agent.pair(relay.code)
@@ -249,6 +250,7 @@ it("a popup from an agent's tab joins its group, and Chrome's events reach the s
   const mine = fake.addTab({ url: 'https://mine.example' })
   const theirs = fake.addTab({ url: 'https://other.example', openerTabId: mine.id })
   agent.events.onTabCreated(theirs)
+  // real-time: absence check: the user's own tab is never grouped
   await new Promise((r) => setTimeout(r, 30))
   expect(theirs.groupId).toBe(-1)
 })

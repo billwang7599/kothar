@@ -32,6 +32,7 @@ npm run lint        # oxlint
 npm run typecheck   # tsc for core, cli, ui, desktop, extensions, bench and the website's worker
 npm run check:doc-samples      # the extension docs' TypeScript samples compile, and every page has a wiki description
 npm run check:settings-names   # every Settings path the docs name exists in the app
+npm run check:test-waits       # no test sleeps for a fixed time (see below)
 npm test            # vitest, every package and extension
 npx vitest run packages/core/src/memory.test.ts   # one file
 ```
@@ -42,6 +43,10 @@ npx vitest run packages/core/src/memory.test.ts   # one file
   one, such as when a Kothar agent runs them, `needs()` in `packages/core/src/test-env.ts` skips them with a reason; on
   CI they fail instead of skipping.
 - UI tests run in jsdom, as `*.test.tsx` beside the components.
+- **Tests never sleep for a fixed time.** Wait for the thing itself (an awaited event, a child's "ready" line,
+  `until()` from `@kothar/core/test-wait`, `vi.waitFor()` in the UI) or use fake timers. `npm run check:test-waits`
+  rejects new sleeps; a test that truly needs the clock (a real kill grace, "nothing happens for a while") says why
+  with `// real-time: <why>` on or above that line. Older sleeps are counted per file in the script.
 - **Avoid `useEffect` and `useLayoutEffect` in the UI.** Derive values during render, do work in event handlers, use
   keys and ref callbacks, and `useSyncExternalStore` for subscriptions ([packages/ui/DESIGN.md](packages/ui/DESIGN.md#effects)).
   Lint rejects new ones; the older ones are grandfathered and counted by `effects-baseline.test.ts`.

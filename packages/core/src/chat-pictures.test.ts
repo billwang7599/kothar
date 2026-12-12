@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { until as waitUntil } from './test-wait.ts'
 import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { keepPictures, MAX_KEPT_PICTURE_BYTES, PICTURES_DIR } from './chat-pictures.ts'
@@ -28,13 +29,7 @@ const write = (path: string, data: string | Buffer = PNG) => {
   writeFileSync(path, data)
 }
 
-async function until(check: () => boolean, ms = 5000) {
-  const end = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > end) throw new Error('timed out')
-    await new Promise((r) => setTimeout(r, 5))
-  }
-}
+const until = (check: () => boolean, timeoutMs = 5000) => waitUntil(check, { timeoutMs })
 
 describe('keepPictures', () => {
   function setup() {
