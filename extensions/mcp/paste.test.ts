@@ -291,7 +291,7 @@ describe('the Settings page', () => {
     await p.act('test', 'memory')
     expect(p.state.message).toMatchObject({ tone: 'error', text: expect.stringContaining('Memory needs Node.js') })
     await p.act('install', 'memory')
-    await until(() => runtimes.status(p.store.server('memory')!).state === 'present')
+    await until(() => runtimes.status(p.store.server('memory')!)?.state === 'present')
     expect(runtimes.status(p.store.server('memory')!)).toEqual({ state: 'present' })
     expect(p.view()).not.toContain('Needs Node.js')
   })
