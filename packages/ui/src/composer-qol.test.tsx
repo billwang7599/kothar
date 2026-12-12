@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The message box's keyboard helpers: ↑/↓ through the messages sent in the chat.
+// The message box's helpers: ↑/↓ through the messages sent in the chat, and a very large paste as a file.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -8,6 +8,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Composer } from './chat/composer.tsx'
 import { historyStep, sentMessages } from './chat/message-history.ts'
 import type { ChatView, Item, modelMenu } from './state.ts'
+import type { Pending } from './chat/attachments.tsx'
+import { BIG_PASTE_CHARS, BIG_PASTE_LINES, isBigPaste, pasteName } from './chat/big-paste.ts'
+import { isMac } from './shortcuts.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -27,11 +30,15 @@ const MENU = { value: undefined, choices: [], levels: [], thinking: undefined, r
 const chat = (items: Item[] = []): ChatView =>
   ({ id: 'c1', name: 'demo', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'idle', items, draft: '', queue: [] }) as unknown as ChatView
 
-type Extra = { pending?: Parameters<typeof Composer>[0]['pending']; attach?: (files: File[]) => Promise<void>; unattach?: Parameters<typeof Composer>[0]['unattach'] }
+// The files in the box, as chat.tsx keeps them: attach adds, unattach removes, and each change draws the box again.
+let files: Pending[] = []
+let attached: File[] = []
 
-function renderComposer(items: Item[] = [], extra: Extra = {}) {
+function renderComposer(items: Item[] = []) {
   const submit = vi.fn((_text: string, _steer?: boolean) => true)
-  act(() =>
+  files = []
+  attached = []
+  const draw = () =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
@@ -39,9 +46,16 @@ function renderComposer(items: Item[] = [], extra: Extra = {}) {
             <Composer
               chat={chat(items)}
               connected
-              pending={extra.pending ?? []}
-              unattach={extra.unattach ?? (() => {})}
-              attach={extra.attach ?? (async () => {})}
+              pending={files}
+              unattach={(removed) => {
+                files = files.filter((p) => !removed.includes(p))
+                draw()
+              }}
+              attach={async (added) => {
+                attached.push(...added)
+                files = [...files, ...added.map((f, i) => ({ id: `${files.length + i}`, name: f.name, mimeType: f.type, size: f.size, base64: '' }))]
+                draw()
+              }}
               canSend
               canQueue={false}
               canChange
@@ -56,8 +70,8 @@ function renderComposer(items: Item[] = [], extra: Extra = {}) {
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
-    ),
-  )
+    )
+  act(draw)
   return { submit }
 }
 
@@ -163,4 +177,65 @@ test('a past message with quotes comes back with its quotes as cards, and ↓ br
   press('ArrowDown')
   expect(box().value).toBe('')
   expect(quoteCards()).toHaveLength(0)
+})
+
+/** Pastes text into the box as the browser would: a paste event carrying it, which the box may take over. */
+function paste(text: string) {
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.assign(event, { clipboardData: { types: ['text/plain'], files: [], getData: (type: string) => (type === 'text/plain' ? text : '') } })
+  act(() => {
+    box().dispatchEvent(event)
+  })
+  return event
+}
+const undo = () => press('z', { code: 'KeyZ', ...(isMac() ? { metaKey: true } : { ctrlKey: true }) })
+const pasteNote = () => container.querySelector('[data-big-paste]')
+
+test('isBigPaste: long text or many lines; pasteName counts up past names in the box', () => {
+  expect(isBigPaste('x'.repeat(BIG_PASTE_CHARS))).toBe(false)
+  expect(isBigPaste('x'.repeat(BIG_PASTE_CHARS + 1))).toBe(true)
+  expect(isBigPaste('a\n'.repeat(BIG_PASTE_LINES - 1))).toBe(false)
+  expect(isBigPaste('a\n'.repeat(BIG_PASTE_LINES))).toBe(true)
+  expect(pasteName([])).toBe('Pasted text.txt')
+  expect(pasteName(['Pasted text.txt', 'notes.md'])).toBe('Pasted text 2.txt')
+})
+
+test('a short paste goes in the box as usual', () => {
+  renderComposer()
+  expect(paste('a few words').defaultPrevented).toBe(false)
+  expect(attached).toEqual([])
+})
+
+test('a very large paste becomes an attached text file, and the box stays as it was', async () => {
+  renderComposer()
+  type('see this log: ')
+  const log = 'line of the log\n'.repeat(2_000)
+  expect(paste(log).defaultPrevented).toBe(true)
+  expect(box().value).toBe('see this log: ')
+  expect(attached.map((f) => [f.name, f.type])).toEqual([['Pasted text.txt', 'text/plain']])
+  expect(await attached[0]!.text()).toBe(log)
+  expect(files.map((f) => f.name)).toEqual(['Pasted text.txt'])
+  expect(pasteNote()?.textContent).toMatch(/Pasted as a file/)
+})
+
+test('⌘Z right after a large paste takes the file back and puts the text in the box where it was pasted', () => {
+  renderComposer()
+  type('before  after', 7)
+  const log = 'x'.repeat(BIG_PASTE_CHARS + 10)
+  paste(log)
+  expect(undo().defaultPrevented).toBe(true)
+  expect(files).toEqual([])
+  expect(box().value).toBe(`before ${log} after`)
+  expect(pasteNote()).toBeNull()
+  // A second ⌘Z is the browser's own undo again.
+  expect(undo().defaultPrevented).toBe(false)
+})
+
+test('once the box changes after a large paste, ⌘Z is the usual undo and the file stays', () => {
+  renderComposer()
+  paste('y'.repeat(BIG_PASTE_CHARS + 1))
+  type('and a note')
+  expect(pasteNote()).toBeNull()
+  expect(undo().defaultPrevented).toBe(false)
+  expect(files.map((f) => f.name)).toEqual(['Pasted text.txt'])
 })
