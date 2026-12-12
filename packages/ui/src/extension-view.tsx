@@ -12,6 +12,7 @@ import { Markdown } from './markdown.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
 import { windowChatFileUrl, windowExtensionFileUrl } from './connection.ts'
 import { Dots } from './chat/parts.tsx'
+import { Callout } from './banners.tsx'
 import { DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
@@ -275,6 +276,29 @@ function Badges({ badges }: { badges?: ExtensionListItem['badges'] }) {
       </span>
     </Hinted>
   ))
+}
+
+// The shared Callout (banners.tsx), for an extension's notice: busy swaps the tone's dot for the pulsing dots, and a
+// new tone or busy is a new notice, keyed so it rises in again (styles.css notice-rise) instead of snapping.
+function Notice({ node, act }: { node: Extract<ExtensionView, { type: 'notice' }>; act: Act }) {
+  const words = (
+    <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-6">
+      <span className="min-w-0 wrap-break-word">{node.text}</span>
+      {node.since !== undefined && <Elapsed since={node.since} className="text-muted tabular-nums" />}
+    </span>
+  )
+  return (
+    <Callout
+      key={`${node.tone}-${node.busy ? 'busy' : 'still'}`}
+      data-notice
+      tone={node.tone}
+      dot={!node.busy}
+      lead={node.busy ? <Dots label="Working" className="text-accent" /> : undefined}
+      action={node.buttons?.length ? node.buttons.map((child, i) => <Node key={i} node={child} act={act} />) : undefined}
+    >
+      {node.hint ? <Hinted hint={fresh(node.hint, node.text)}>{words}</Hinted> : words}
+    </Callout>
+  )
 }
 
 // Its own component, so the shared clock redraws only this text.
@@ -1434,6 +1458,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
     }
     case 'badge':
       return <Badges badges={[node]} />
+    case 'notice':
+      return <Notice node={node} act={act} />
     case 'elapsed':
       return (
         <Hinted hint={node.hint}>

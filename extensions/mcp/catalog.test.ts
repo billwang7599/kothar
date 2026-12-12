@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionContext, ExtensionHost } from '@kothar/extension-api'
-import { afterEach, describe, expect, it } from 'vitest'
 import { until } from '@kothar/core/test-wait'
+import { afterEach, describe, expect, it } from 'vitest'
 import { BUNDLED, checkedEntry, freeId, mergedCatalog, parseCatalog, searched, serverFromEntry } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { marketSection } from './market.ts'
@@ -161,12 +161,15 @@ describe('Settings page', () => {
     expect(p.view()).toContain('save tokens')
   })
 
-  it('signs an OAuth server in from its card: Sign in, a link while waiting, then Sign out', async () => {
+  it('signs an OAuth server in from its card: a Sign in notice, waiting for the browser, then a quiet Signed in', async () => {
     let signedIn = false
     let pending: { url: string; done: Promise<void>; cancel: () => void } | undefined
     let finish = () => {}
+    let opened = () => {}
+    const opening = new Promise<void>((resolve) => (opened = resolve))
     const oauth: PageDeps['oauth'] = {
       signIn: async () => {
+        await opening
         pending = { url: 'https://auth.example/authorize?x=1', done: new Promise<void>((resolve) => (finish = resolve)), cancel: () => {} }
         return pending
       },
@@ -176,25 +179,72 @@ describe('Settings page', () => {
     }
     const p = page(oauth)
     const view = () => p.tab.view('notion')
-    expect(await view()).toContain('press Sign in')
+    expect(await view()).toContain('You’ll sign in after adding it.')
     await p.tab.act('notion', 'add', {})
     const id = p.store.servers()[0]!.id
-    expect(await view()).toContain('Not signed in')
-    expect(await view()).toContain('"label":"Sign in"')
+    // One amber notice with one primary Sign in; no second "not signed in" line.
+    expect(await view()).toContain('{"type":"notice","tone":"warning","text":"Sign in to use it","buttons":[{"type":"button","label":"Sign in","variant":"primary"')
+    expect(await view()).not.toContain('Not signed in')
     // Settings' list says so too, with its own Sign in.
     expect(p.view()).toContain('Needs sign-in')
-    await p.tab.act('notion', 'signin', id)
-    expect(await view()).toContain('Open the sign-in page')
-    expect(await view()).toContain('https://auth.example/authorize?x=1')
-    expect(await view()).toContain('Cancel sign-in')
+    // While the server is asked for its sign-in page, the card and the row say the browser is opening.
+    const acting = p.tab.act('notion', 'signin', id)
+    await until(async () => (await view()).includes('Opening your browser…'))
+    opened()
+    await acting
+    const waiting = await view()
+    expect(waiting).toContain('"type":"notice","tone":"info","busy":true,"text":"Waiting for your browser…","since":')
+    expect(waiting).toContain('{"type":"link","text":"Open again","url":"https://auth.example/authorize?x=1"}')
+    expect(waiting).toContain('{"type":"button","label":"Cancel","variant":"ghost","action":{"name":"cancelSignin"')
+    // The row keeps Cancel where Sign in was, so its switch doesn't flash back mid-sign-in.
+    expect(p.view()).toContain('"description":"Waiting for your browser…","selected":false,"action":{"name":"open","value":"notion"},"button":{"label":"Cancel"')
     signedIn = true
     pending = undefined
     finish()
-    await until(async () => (await view()).includes('Sign in again'))
-    expect(await view()).toContain('Sign in again')
-    expect(await view()).toContain('Sign out')
+    await until(async () => (await view()).includes('"text":"Signed in"'))
+    // Quiet: no tool list appended, and signing in again or out wait in the ⋯ menu.
+    expect(await view()).not.toContain('Answered with')
+    expect(await view()).toContain('{"label":"Sign in again","action":{"name":"signin"')
+    expect(await view()).toContain('{"label":"Sign out","action":{"name":"signout"')
     await p.tab.act('notion', 'signout', id)
     expect(await view()).toContain('Signed out')
-    expect(await view()).toContain('Not signed in')
+    expect(await view()).toContain('Sign in to use it')
+  })
+
+  it('says why a sign-in failed in plain words with Try again, and a cancelled one goes back quietly', async () => {
+    let fail: (error: Error) => void = () => {}
+    let pending: { url: string; done: Promise<void>; cancel: () => void } | undefined
+    const oauth: PageDeps['oauth'] = {
+      signIn: async () => {
+        const done = new Promise<void>((_, reject) => (fail = reject))
+        done.catch(() => {})
+        pending = { url: 'https://auth.example/a', done, cancel: () => fail(new Error('Sign-in cancelled')) }
+        return pending
+      },
+      signingIn: () => pending,
+      signedIn: () => false,
+      signOut: () => {},
+    }
+    const p = page(oauth)
+    const view = () => p.tab.view('notion')
+    await p.tab.act('notion', 'add', {})
+    const id = p.store.servers()[0]!.id
+    await p.tab.act('notion', 'signin', id)
+    pending = undefined
+    fail(new Error('Signing in took too long; try again'))
+    await until(async () => (await view()).includes('"tone":"error"'))
+    expect(await view()).toContain('{"type":"notice","tone":"error","text":"Signing in took too long.","buttons":[{"type":"button","label":"Try again","variant":"primary"')
+    // A raw error never shows; the plain sentence does.
+    await p.tab.act('notion', 'signin', id)
+    pending = undefined
+    fail(new Error('TypeError: fetch failed'))
+    await until(async () => (await view()).includes('Couldn’t reach Notion.'))
+    expect(await view()).not.toContain('TypeError')
+    // Cancel: back to Sign in, with no error.
+    await p.tab.act('notion', 'signin', id)
+    await p.tab.act('notion', 'cancelSignin', id)
+    pending = undefined
+    await until(async () => (await view()).includes('Sign in to use it'))
+    expect(await view()).not.toContain('"tone":"error"')
   })
 })
