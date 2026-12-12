@@ -6,6 +6,7 @@ import { createFakeAdapter } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
 import type { CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
+import { until } from '@kothar/core/test-wait'
 import { createAccountRotation, SWITCH } from './account-rotation/index.ts'
 import git from './git/index.ts'
 import { ADD_OWN } from './mcp/market.ts'
@@ -47,10 +48,7 @@ async function start(saved?: object) {
   cleanups.push(() => kothar.close(true))
   const { core } = kothar
   const replies: CoreMessage[] = []
-  const send = async (m: Parameters<typeof core.handle>[0]) => {
-    core.handle(m, (r) => replies.push(r))
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
+  const send = (m: Parameters<typeof core.handle>[0]) => core.handle(m, (r) => replies.push(r))
   const info = (id: string) => core.extensions().find((e) => e.id === id)
   const on = () => Object.fromEntries(core.extensions().map((e) => [e.id, e.enabled]))
   const settings = () => JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')) as { extensions?: Record<string, Record<string, unknown>> }
@@ -105,12 +103,12 @@ it("keeps the Marketplace's Tools section and each server's own switch, after MC
   expect(items()[0]).toMatchObject({ id: ADD_OWN })
   const add = (name: string, value?: unknown) =>
     t.send({ type: 'extension.market.action', extensionId: 'mcp', item: ADD_OWN, action: { name, ...(value !== undefined && { value: value as never }) } })
+  const installed = () => items().filter((i) => i.installed)
   await add('pastePreview', { text: 'https://mcp.example.test/mcp' })
   await add('pasteAdd')
-  const added = items().filter((i) => i.installed)
-  expect(added).toHaveLength(1)
+  await until(() => installed().length === 1)
   // Uninstalling a server still works on its own.
-  await t.send({ type: 'extension.market.uninstall', extensionId: 'mcp', item: added[0]!.id })
-  expect(items().filter((i) => i.installed)).toHaveLength(0)
+  await t.send({ type: 'extension.market.uninstall', extensionId: 'mcp', item: installed()[0]!.id })
+  await until(() => installed().length === 0)
   expect(t.replies.filter((r) => 'error' in r)).toEqual([])
 })
