@@ -19,8 +19,11 @@ const MAX_RECENT = 12
  * `entry` in its log (which the view loads back to first, if it's older than what's loaded).
  */
 export type Reveal = { chatId: string; query: string; nth: number; entry?: number } | MessageReveal
-/** A message the chat view scrolls to by where it is in the chat's log, such as one an extension's view quotes. */
-export type MessageReveal = { chatId: string; entry: number }
+/**
+ * A message the chat view scrolls to by where it is in the chat's log, such as one an extension's view quotes. quiet:
+ * brought into view without the row's flash (Find in this chat marks the match itself).
+ */
+export type MessageReveal = { chatId: string; entry: number; quiet?: boolean }
 let pendingReveal: Reveal | null = null
 const revealListeners = new Set<() => void>()
 export const revealLater = (reveal: Reveal) => {
@@ -429,7 +432,7 @@ export function localNth(entries: readonly { type: string; text?: string }[], fr
  * bring moves the view to it (the chat view glides there); by default it's centred at once, unless it all shows.
  */
 export function revealIn(container: HTMLElement, reveal: Reveal, bring?: (target: HTMLElement) => void) {
-  if (!('query' in reveal)) return flash(messageRow(container, reveal.entry), bring)
+  if (!('query' in reveal)) return flash(messageRow(container, reveal.entry), bring, reveal.quiet)
   const q = reveal.query.toLowerCase()
   const found = [...container.querySelectorAll<HTMLElement>('[data-item-kind="user"],[data-item-kind="text"],[data-item-kind="report"]')].filter(
     (el) => (el.textContent ?? '').replace(/\s+/g, ' ').toLowerCase().includes(q),
@@ -489,10 +492,11 @@ function fullyInView(target: HTMLElement) {
  * Brings the target into view (centred, unless it all shows already) and highlights it briefly. Revealed again while
  * it still shows (Show plan clicked twice), the highlight starts over and lasts its full time from that click.
  */
-function flash(target: HTMLElement | undefined, bring?: (target: HTMLElement) => void) {
+function flash(target: HTMLElement | undefined, bring?: (target: HTMLElement) => void, quiet = false) {
   if (!target) return false
   if (bring) bring(target)
   else if (!fullyInView(target)) centreIn(target)
+  if (quiet) return true
   clearTimeout(unflash.get(target))
   if ('revealed' in target.dataset) {
     delete target.dataset.revealed

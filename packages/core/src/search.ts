@@ -1,4 +1,4 @@
-import type { ChatEntry, SearchHit } from './shared.ts'
+import type { ChatEntry, FindHit, SearchHit } from './shared.ts'
 
 /** What search reads of a chat: its name and its log (as loaded from log.jsonl and appended to since). */
 export type Searchable = { id: string; name: string; entries: readonly ChatEntry[] }
@@ -39,6 +39,34 @@ export function searchChats(chats: readonly Searchable[], query: string, limit =
     }
   }
   return hits.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit)
+}
+
+/** At most this many messages come back from Find in this chat: far more than anyone steps through. */
+export const FIND_LIMIT = 2000
+
+/**
+ * Find in this chat: each message (user message, reply or report) whose text holds `query`, case-insensitively, oldest
+ * first, with how many times it does. A reply or report is counted as the transcript draws it, with Markdown's marks
+ * left out (a search for `**` finds nothing there); your own messages show as you typed them.
+ */
+export function findInChat(entries: readonly ChatEntry[], query: string, limit = FIND_LIMIT): { hits: FindHit[]; capped?: true } {
+  const needle = query.trim().slice(0, MAX_QUERY)
+  if (!needle) return { hits: [] }
+  const pattern = new RegExp(escape(needle), 'giu')
+  const hits: FindHit[] = []
+  for (const [entry, logged] of entries.entries()) {
+    const found = textOf(logged)
+    if (!found) continue
+    // Cheap check first: most messages don't match at all.
+    pattern.lastIndex = 0
+    if (!pattern.test(found.text)) continue
+    const shown = found.kind === 'user' ? found.text : plainText(found.text).text
+    const count = shown.match(pattern)?.length ?? 0
+    if (!count) continue
+    if (hits.length === limit) return { hits, capped: true }
+    hits.push({ entry, count })
+  }
+  return { hits }
 }
 
 // Markdown that previews leave out: a line's leading marks (headings, quotes, list bullets, task boxes), whole lines

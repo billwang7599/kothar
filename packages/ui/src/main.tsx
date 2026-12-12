@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, use
 import { createRoot } from 'react-dom/client'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
+import { findReplied } from './chat/find.tsx'
 import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
@@ -40,7 +41,7 @@ import { useOpenDock } from './extension-dock.tsx'
 import type { PanelTab } from '@kothar/core/shared'
 import { changesText, RestartButton } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
-import { nameMarketplaceAction, panelShortcuts, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
+import { nameMarketplaceAction, panelShortcuts, runShortcut, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
 import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } from './themes.tsx'
 import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
@@ -190,6 +191,7 @@ function App() {
         return
       }
       if (action.type === 'context.reply') return contextReplied(action)
+      if (action.type === 'find.results') return findReplied(action)
       if (action.type === 'toolFrame' || action.type === 'toolFrame.reply') return toolFrameReplied(action)
       if (action.type === 'connection' && !action.connected) {
         dropWaiting()
@@ -538,6 +540,7 @@ function App() {
         ...(connected && { newSpace, importProjects }),
         ...(window.kothar && connected && { newSpaceFromFolder: () => void newChatFromFolder() }),
         search: () => setSearching(true),
+        findInChat: () => runShortcut('findInChat'),
         inbox: toggleInbox,
         openMarketplace: openSkillsAndTools,
         marketplaceOn,

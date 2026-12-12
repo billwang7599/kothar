@@ -32,6 +32,8 @@ export type AppCommandsContext = {
   /** Import from your setup: projects, MCP servers, skills and instructions from other agent apps. Absent while it can't run (no connection). */
   importProjects?: () => void
   search: () => void
+  /** Find in this chat (⌘F): the open chat's find bar. */
+  findInChat?: () => void
   inbox: () => void
   openMarketplace: () => void
   /** The Marketplace's switch: off, its command opens and is named Skills and tools. */
@@ -76,6 +78,9 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
   const chatOpen = !!c.chatId
   const general: PaletteCommand[] = [
     { id: 'search', label: 'Search chats and messages', group: 'General', shortcut: 'search', words: 'find spaces', run: c.search },
+    ...(chatOpen && c.findInChat
+      ? [{ id: 'findInChat', label: 'Find in this chat', group: 'General', shortcut: 'findInChat', words: 'search text word page transcript messages', run: c.findInChat }]
+      : []),
     ...(c.newSpace ? [{ id: 'newSpace', label: 'New space', group: 'General', shortcut: 'newSpace', words: 'create chat', run: c.newSpace }] : []),
     ...(c.newSpaceFromFolder
       ? [{ id: 'newSpaceFromFolder', label: 'New space from folder…', group: 'General', shortcut: 'newSpaceFromFolder', words: 'create chat open', run: c.newSpaceFromFolder }]

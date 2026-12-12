@@ -10,6 +10,9 @@ export type PanelIconName = BuiltinIcon
 // Icons only the core's own entries use, which extensions can't ask for.
 const CORE_PATHS: Record<string, string> = {
   close: 'M4 4l8 8M12 4l-8 8',
+  // One chevron up or down: the previous and next match (Find in this chat).
+  chevronUp: 'M4 10l4-4 4 4',
+  chevronDown: 'M4 6l4 4 4-4',
   inbox: 'M2.5 9.5l1.4-5.1a1 1 0 0 1 1-.9h6.2a1 1 0 0 1 1 .9l1.4 5.1v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM2.5 9.5h3l1 1.5h3l1-1.5h3',
 }
 

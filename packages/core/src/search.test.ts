@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
-import { searchChats, type Searchable } from './search.ts'
+import { findInChat, searchChats, type Searchable } from './search.ts'
 import type { ChatEntry, CoreMessage } from './shared.ts'
 
 const user = (at: string, text: string): ChatEntry => ({ at, type: 'user.message', text })
@@ -132,5 +132,50 @@ describe('the core', () => {
         ],
       },
     ])
+  })
+
+  it('answers find with every matching message of one chat, a subagent too, oldest first', () => {
+    const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-find-')))
+    dirs.push(garage)
+    chatOnDisk(garage, 'space', { name: 'Space' }, [user('2026-01-01T00:00:01Z', 'widget one')])
+    chatOnDisk(garage, 'sub', { name: 'Sub', worker: true, parentId: 'space' }, [
+      user('2026-01-01T00:00:02Z', 'widget task'),
+      reply('2026-01-01T00:00:03Z', 'No match here'),
+      reply('2026-01-01T00:00:04Z', 'A **widget** and a widget'),
+    ])
+    const adapter = createFakeAdapter([], 0)
+    const core = openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions: [] })
+    cores.push(core)
+    const replies: CoreMessage[] = []
+    core.handle({ type: 'find', id: 3, chatId: 'sub', query: 'Widget' }, (r) => replies.push(r))
+    expect(replies).toEqual([
+      { type: 'find.results', id: 3, chatId: 'sub', query: 'Widget', hits: [{ entry: 0, count: 1 }, { entry: 2, count: 2 }] },
+    ])
+  })
+})
+
+describe('findInChat', () => {
+  const at = '2026-01-01T00:00:00Z'
+  const entries: ChatEntry[] = [
+    user(at, 'Fix the login page, then the LOGIN form'),
+    { at, type: 'tool.started', toolId: 't', name: 'Bash', kind: 'shell', input: 'login' } as ChatEntry,
+    reply(at, 'Nothing'),
+    reply(at, 'The `login` form, see [login docs](https://example.com/login)'),
+    { at, type: 'worker.report', chatId: 'w', name: 'Helper', text: 'login fixed' } as ChatEntry,
+  ]
+
+  it('lists each matching message oldest first with how often it matches as drawn, skipping tool calls', () => {
+    // The reply's link address isn't drawn, so its login there doesn't count.
+    expect(findInChat(entries, ' Login ')).toEqual({ hits: [{ entry: 0, count: 2 }, { entry: 3, count: 2 }, { entry: 4, count: 1 }] })
+  })
+
+  it('finds nothing for an empty query, and takes the query literally', () => {
+    expect(findInChat(entries, '   ')).toEqual({ hits: [] })
+    expect(findInChat([user(at, 'a.b and axb')], 'a.b')).toEqual({ hits: [{ entry: 0, count: 1 }] })
+  })
+
+  it('stops at the limit and says so', () => {
+    const many = Array.from({ length: 5 }, () => user(at, 'same'))
+    expect(findInChat(many, 'same', 3)).toEqual({ hits: [{ entry: 0, count: 1 }, { entry: 1, count: 1 }, { entry: 2, count: 1 }], capped: true })
   })
 })

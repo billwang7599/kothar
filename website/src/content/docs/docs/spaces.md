@@ -52,6 +52,10 @@ own space.
 ## Search and commands
 
 - **⌘O** (**Ctrl+O** on Windows and Linux) searches Home and every space by name and by what was said in them.
+- **⌘F** (**Ctrl+F**) finds words in the chat you're reading, its whole history included, even the parts that haven't
+  loaded yet. Every match is marked and the current one is filled in; the bar counts them (**3 of 12**). **Enter** goes
+  to the next match and **Shift+Enter** to the one before, then **Esc** closes the bar and puts you back in the message
+  box. That Esc never stops a running reply. Find looks at what you and the agent wrote, not at tool calls.
 - **⌘P** (**Ctrl+P**) opens the command palette: every action in one list. Type to filter it, even with letters
   skipped ("lft sdbr" finds the left sidebar), then press **Enter** to run one or **Esc** to close it. It lists:
   - the open space's panels, such as Git, Memory Tree, Notes or Activity, including those of extensions you add
