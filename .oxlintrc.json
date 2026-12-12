@@ -6,7 +6,7 @@
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }]
   },
   "env": { "browser": true, "node": true, "es2024": true },
-  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "packages/desktop/build/**", "packages/desktop/release/**", "website/**"],
+  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "packages/desktop/build/**", "packages/desktop/release/**", "website/**", "extensions/*/main.mjs"],
   "overrides": [
     {
       "files": ["packages/ui/src/**"],

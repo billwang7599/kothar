@@ -1,0 +1,10 @@
+{
+  "git": {
+    "repo": "billwang7599/kothar-git",
+    "tag": "v1.0.0",
+    "sha256": {
+      "manifest.json": "f1bd6cd1358f61ba37f35bc003a07c62a312a5c2c6615b13c3cc0e54f2824171",
+      "main.mjs": "590284c14a6f807cbe971ac411240da4595d8df6dafc6cf9fd688c62190f0571"
+    }
+  }
+}

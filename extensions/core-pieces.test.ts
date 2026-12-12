@@ -8,13 +8,15 @@ import type { CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
 import { createAccountRotation, SWITCH } from './account-rotation/index.ts'
-import git from './git/index.ts'
+import { bundled } from './bundled.ts'
 import { ADD_OWN } from './mcp/market.ts'
 import { createMcpExtension } from './mcp/index.ts'
 import { createPlanExtension } from './plan/index.ts'
 import { createProcessesExtension } from './processes/index.ts'
 import { createReconnect } from './reconnect/index.ts'
 import { createSkillsExtension } from './skills/index.ts'
+
+const git = await bundled('git')
 
 // The core pieces (Skills, Plan, Usage limits, MCP servers, Processes, Reconnect) are part of Kothar: always on, with
 // no switch. A garage from when they had one comes back with them on and everything else it held kept. Git stays

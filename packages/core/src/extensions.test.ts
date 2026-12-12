@@ -66,8 +66,48 @@ it('says which package an extension is missing and how to install it', async () 
   ])
 })
 
+// A bundled community extension: a pinned release's manifest.json and main.mjs, as extensions/bundled.json lists.
+function bundledDir(dir: string, id: string, main: string, uses: string[], manifestId = id) {
+  mkdirSync(join(dir, id))
+  const manifest = { id: manifestId, name: `Bundled ${id}`, version: '1.0.0', author: 'Kothar', description: 'A test.', api: 1, uses }
+  writeFileSync(join(dir, id, 'manifest.json'), JSON.stringify(manifest))
+  writeFileSync(join(dir, id, 'main.mjs'), main)
+}
+
+describe('bundled community extensions', () => {
+  const main = (id: string, extra = '') => `${declare(id, extra)}\n`
+
+  it('loads a folder of manifest.json and main.mjs beside source extensions, keeping its manifest', async () => {
+    const dir = extensionsDir({ alpha: declare('alpha') })
+    bundledDir(dir, 'shipped', main('shipped', `, panels: [{ id: 'p', render: () => ({ type: 'empty', text: '' }) }]`), ['panels'])
+    const { extensions, brokenExtensions, bundled } = await loadExtensions(dir)
+    expect(extensions.map((extension) => extension.id)).toEqual(['alpha', 'shipped'])
+    expect(brokenExtensions).toEqual([])
+    expect([...bundled.keys()]).toEqual(['shipped'])
+    expect(bundled.get('shipped')?.uses).toEqual(['panels'])
+  })
+
+  it("refuses one that does more than its manifest lists, or that isn't the extension its manifest names", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const dir = extensionsDir({})
+    bundledDir(dir, 'fields', main('fields', `, panels: [{ id: 'p', render: () => ({ type: 'empty', text: '' }) }]`), [])
+    bundledDir(dir, 'node', `import { execFileSync } from 'node:child_process'\nexecFileSync\n${main('node')}`, [])
+    bundledDir(dir, 'named', main('named'), [], 'other')
+    bundledDir(dir, 'broken', main('broken'), ['no-such-use'])
+    const { extensions, brokenExtensions, bundled } = await loadExtensions(dir)
+    expect(extensions).toEqual([])
+    expect(bundled.size).toBe(0)
+    expect(Object.fromEntries(brokenExtensions.map(({ id, loadError }) => [id, loadError]))).toEqual({
+      broken: expect.stringContaining('no-such-use'),
+      fields: 'it uses "panels" without listing it in its manifest',
+      named: 'its manifest calls it "other"',
+      node: expect.stringContaining(`its main.mjs uses Node's own APIs for "run"`),
+    })
+  })
+})
+
 it('finds no extensions in a missing folder', async () => {
-  expect(await loadExtensions(join(tmpdir(), 'kothar-no-such-extensions'))).toEqual({ extensions: [], brokenExtensions: [] })
+  expect(await loadExtensions(join(tmpdir(), 'kothar-no-such-extensions'))).toEqual({ extensions: [], brokenExtensions: [], bundled: new Map() })
 })
 
 describe('panelTabOf', () => {
@@ -123,12 +163,14 @@ describe('panelTabOf', () => {
   })
 
   it('gives every stock panel an icon', async () => {
-    const { readdirSync } = await import('node:fs')
+    const { existsSync, readdirSync } = await import('node:fs')
     const root = new URL('../../../extensions/', import.meta.url)
     const ids = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'node_modules').map((d) => d.name)
     let checked = 0
     for (const id of ids) {
-      const extension: { panels?: ExtensionPanel[]; icons?: Record<string, string> } | undefined = (await import(new URL(`${id}/index.ts`, root).href)).default
+      // A bundled community extension (extensions/bundled.json) is its release's main.mjs.
+      const entry = existsSync(new URL(`${id}/index.ts`, root)) ? new URL(`${id}/index.ts`, root) : new URL(`${id}/main.mjs`, root)
+      const extension: { panels?: ExtensionPanel[]; icons?: Record<string, string> } | undefined = (await import(entry.href)).default
       for (const panel of extension?.panels ?? []) {
         // Its own icons (Extension.icons) count, as Kothar draws them.
         expect(panelTabOf({ id, ...(extension?.icons && { icons: extension.icons }) }, panel, id).icon, `${id}/${panel.id}`).toBeDefined()

@@ -18,6 +18,7 @@ jobs:
       - run: npm run check:doc-samples
       - run: npm run check:settings-names
       - run: npm run check:test-waits
+      - run: npm run check:bundled
       - run: npm test
   # The website (website/, deployed by Cloudflare Workers Builds) is its own npm project. Builds only when it or the pages it
   # loads (extension-documentation/, CONTRIBUTING.md) changed;

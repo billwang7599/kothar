@@ -73,7 +73,9 @@ export async function startCore(
   const { env = process.env, home, uiDir, machine = localMachine } = options
   const adapters = options.adapters ?? registeredAdapters(env)
   const extensionsDir = options.extensionsDir ?? STOCK_EXTENSIONS_DIR
-  const { extensions, brokenExtensions } = options.extensions ? { extensions: options.extensions, brokenExtensions: [] } : await loadExtensions(extensionsDir)
+  const { extensions, brokenExtensions, bundled } = options.extensions
+    ? { extensions: options.extensions, brokenExtensions: [], bundled: undefined }
+    : await loadExtensions(extensionsDir)
   const port = Number(envVar(env, 'PORT') ?? 4317)
   const garage = envVar(env, 'GARAGE') ?? defaultGarage(home)
   const uiUrl = uiDir ? `http://127.0.0.1:${port}` : (envVar(env, 'UI_ORIGIN') ?? 'http://localhost:4318')
@@ -97,6 +99,7 @@ export async function startCore(
     extensions,
     brokenExtensions,
     community,
+    ...(bundled && { bundled }),
     ...(home && { home }),
     marketplaceUrl,
     githubToken,

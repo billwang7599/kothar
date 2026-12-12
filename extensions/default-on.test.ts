@@ -7,7 +7,9 @@ import { startCore } from '@kothar/core/main'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createBrowserExtension } from './browser/index.ts'
 import deepResearch from './deep-research/index.ts'
-import git from './git/index.ts'
+import { bundled } from './bundled.ts'
+
+const git = await bundled('git')
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
