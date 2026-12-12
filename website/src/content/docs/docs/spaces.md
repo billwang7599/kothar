@@ -122,6 +122,13 @@ A chat is an endless conversation. Each message starts a fresh engine session fe
 [memory](/docs/memory/), so a chat never fills up and survives restarts. Quitting or crashing loses no work: queued
 messages are saved and sent when Kothar starts again.
 
+## Writing a message
+
+- **↑** in an empty message box brings back the last message you sent in this chat, with its quotes as cards. Press
+  it again for older ones. **↓**, with the cursor at the end, steps forward and then back to what the box had before.
+  Edit a message you brought back and it's your draft: Enter sends it. With text in the box, the arrows only move
+  the cursor.
+
 ## While a turn runs
 
 - **Enter** steers your message into the running turn at its next step, on engines that support it. On other
