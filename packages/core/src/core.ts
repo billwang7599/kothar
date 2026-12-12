@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
-import type { ChatDetail, ChatUsage, Extension, ExtensionContext, SentTurn, SpaceDetail, Usage, UsageRecord } from '@kothar/extension-api'
+import type { ChatDetail, ChatUsage, Extension, ExtensionContext, ExtensionManifest, SentTurn, SpaceDetail, Usage, UsageRecord } from '@kothar/extension-api'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { openAccounts } from './accounts.ts'
 import { retireChat, retireSettings } from './retired-engines.ts'
@@ -152,6 +152,9 @@ function assembleCore(options: {
   brokenExtensions?: { id: string; loadError: string }[]
   // Extensions installed in the garage from the marketplace or a folder; see loadCommunityExtensions.
   community?: CommunityExtension[]
+  // The built-in extensions that are bundled community extensions (extensions/bundled.json), with their manifests: their
+  // host calls are held to their manifest's uses, as a community extension's are.
+  bundled?: ReadonlyMap<string, ExtensionManifest>
   stopGraceMs?: number
   // Keeps the computer awake while a chat runs or a model call is out (keep-awake.ts): the desktop app passes Electron's
   // powerSaveBlocker, npm run dev on a Mac caffeinate. Without it, nothing holds. keepAwakeGraceMs is for tests.
@@ -937,7 +940,7 @@ function assembleCore(options: {
     extensionFor,
     isOn,
     valuesOf: extensionValues,
-    usesOf: (extension) => community.get(extension.id)?.manifest.uses,
+    usesOf: (extension) => community.get(extension.id)?.manifest.uses ?? options.bundled?.get(extension.id)?.uses,
     extensionError,
     processesChanged: (from, spaceId) =>
       callExtensions('onProcessesChanged', (other, context) =>

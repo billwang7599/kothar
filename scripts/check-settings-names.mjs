@@ -49,6 +49,13 @@ const pages = pagesBlock.split(/\n  \{\n/).slice(1).map((block) => ({
 const extensionPage = namesIn(filesFrom(join(ui, 'settings/extensions.tsx')))
 for (const dir of readdirSync(join(root, 'extensions'), { withFileTypes: true })) {
   const index = join(root, 'extensions', dir.name, 'index.ts')
+  // A bundled community extension (extensions/bundled.json): its name from its manifest, its words from its main.mjs.
+  const bundled = join(root, 'extensions', dir.name, 'main.mjs')
+  if (dir.isDirectory() && !existsSync(index) && existsSync(bundled)) {
+    const { name } = JSON.parse(read(join(root, 'extensions', dir.name, 'manifest.json')))
+    pages.push({ extension: true, title: name, names: [...stringsOf(read(bundled)), ...extensionPage] })
+    continue
+  }
   if (!dir.isDirectory() || !existsSync(index)) continue
   const source = read(index)
   const own = readdirSync(join(root, 'extensions', dir.name)).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))

@@ -13,7 +13,7 @@ change any one's settings, on its page in Settings. Switches and settings apply 
 | `bookmarks` | Bookmarks | Places in a chat to jump back to: the bookmark beside a message's Copy, listed under the bookmark in the chat's header. Never sent to agents | Yes |
 | `browser` | Browser | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension (`browser/chrome-extension/`) | Yes |
 | `deep-research` | Research | Long, multi-source research that ends in a cited report, every claim backed by a quote from its page | Yes |
-| `git` | Git | A Changes tab: each checkout's branch, its changed files and diffs, and its pull request if `gh` is signed in; a pop-out view where you comment on diff lines and send them all to the agent | Yes |
+| `git` | Git | A Changes tab: each checkout's branch, its changed files and diffs, and its pull request if `gh` is signed in; a pop-out view where you comment on diff lines and send them all to the agent. Bundled from [kothar-git](https://github.com/billwang7599/kothar-git) | Yes |
 | `inspector` | Inspector | What Kothar sent the engine each turn, folded under your message, and an Activity tab of what Kothar and extensions did on their own | Yes |
 | `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Always on |
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what it learned (Learned) in every session | Yes |
@@ -25,6 +25,16 @@ change any one's settings, on its page in Settings. Switches and settings apply 
 | `skills` | Skills | Agent Skills (a folder with a `SKILL.md`) on every engine | Always on |
 | `second-opinion` | Second opinion | A read-only reviewer on a different engine checks a finished change or answer and reports back as a subagent; its models are the Review list in Settings → Models | No |
 | `account-rotation` | Usage limits | With **Switch automatically** on (off by default), at a usage limit switches to the next saved account, then to the next model in the list on another engine, and carries on | Always on |
+
+## Bundled community extensions
+
+`git` isn't source here. It's a community extension with its own MIT repo,
+[kothar-git](https://github.com/billwang7599/kothar-git), where its code and tests live. Kothar carries one pinned
+release of it: the folder holds that release's `manifest.json` and `main.mjs`, unchanged, and
+[`bundled.json`](bundled.json) pins it by tag and sha256. The core loads it like the others, so it's on for new
+installs, and holds it to its manifest's `uses` as it holds any community extension. To ship a new release, pin it with
+`node scripts/bundled-extensions.mjs pin <id> <owner/repo> <tag>`; `npm run check:bundled` fails on files that aren't
+the pinned release.
 
 Each extension's settings, prompts and tool descriptions are listed, and editable, on its Settings page.
 

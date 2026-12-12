@@ -3,7 +3,8 @@ title: Git
 description: The Git tab, which shows what changed in each checkout of a space and reviews its branches.
 ---
 
-**Git** is a built-in extension, on by default. It adds a **Git** tab to spaces with git folders. It only reads:
+**Git** comes with Kothar and is on by default. It's a community extension with
+[its own repo](https://github.com/billwang7599/kothar-git), MIT licensed, where its code lives. It adds a **Git** tab to spaces with git folders. It only reads:
 it never commits, pushes or merges.
 
 ## The Git tab

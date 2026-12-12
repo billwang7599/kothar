@@ -1,7 +1,7 @@
 // Moving the built-in extensions' hidden text onto named prompts must not change a byte of what agents are sent.
 // prompt-defaults.golden.json holds that text as the extensions sent it before the move (captured from their source
 // then); every prompt's default, and what each hook sends with no edits, must match it exactly.
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ChatSummary, Extension, ExtensionContext, ExtensionHost } from '@kothar/extension-api'
 import { instructionsFor, MAKE } from '../artifacts/index.ts'
@@ -16,7 +16,12 @@ const dirs = readdirSync(new URL('..', import.meta.url), { withFileTypes: true }
   .filter((entry) => entry.isDirectory() && entry.name !== 'node_modules')
   .map((entry) => entry.name)
 const builtIns = await Promise.all(
-  dirs.map(async (dir) => (await import(/* @vite-ignore */ new URL(`../${dir}/index.ts`, import.meta.url).href)).default as Extension),
+  // A bundled community extension (extensions/bundled.json) is its release's main.mjs.
+  dirs.map(async (dir) => {
+    const index = new URL(`../${dir}/index.ts`, import.meta.url)
+    const entry = existsSync(index) ? index : new URL(`../${dir}/main.mjs`, import.meta.url)
+    return (await import(/* @vite-ignore */ entry.href)).default as Extension
+  }),
 )
 const byId = (id: string) => builtIns.find((extension) => extension.id === id)!
 const promptText = (id: string, prompt: string) => {

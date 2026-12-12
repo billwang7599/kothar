@@ -77,7 +77,7 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Bookmarks | Bookmark any message and jump back to it from the right sidebar; agents never see them | Yes |
 | Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | Yes |
 | Research | Long, multi-source research that ends in a cited report | Yes |
-| Git | A Git tab with each checkout's branch, diffs and pull request | Yes |
+| Git | A Git tab with each checkout's branch, diffs and pull request ([its own repo](https://github.com/billwang7599/kothar-git)) | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |
 | Memory Tree | Summaries that let every chat remember its whole conversation, and Learned: rules every session gets | Yes |
@@ -159,5 +159,6 @@ Kothar is source-available: you can read, run and change all of its code.
 - **Kothar's core, app and built-in extensions:** [Functional Source License 1.1, Apache 2.0 future licence](LICENSE.md)
   (FSL-1.1-ALv2). You may use, copy, modify and redistribute it for any purpose except a competing commercial
   product or service. Two years after each version is released, that version becomes Apache 2.0.
+- **Git, which comes with Kothar but lives in [its own repo](https://github.com/billwang7599/kothar-git):** MIT.
 - **The extension API (`packages/extension-api`):** [MIT](packages/extension-api/LICENSE), so extensions can use any
   licence they like.
