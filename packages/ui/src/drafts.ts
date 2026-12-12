@@ -71,6 +71,12 @@ export function pruneDrafts(chatIds: Iterable<string>) {
     for (const id of staleQuotes) delete quotes[id]
     writeQuotes(quotes)
   }
+  const stash = readStash()
+  const staleStash = Object.keys(stash).filter((id) => !kept.has(id))
+  if (staleStash.length) {
+    for (const id of staleStash) delete stash[id]
+    writeStash(stash)
+  }
   if (!stale.length) return
   for (const id of stale) delete drafts[id]
   write(drafts)
@@ -118,6 +124,70 @@ export function saveDraftQuotes(chatId: string, quotes: readonly DraftQuote[]) {
   else return
   writeQuotes(all)
 }
+
+/* Drafts set aside with ⌘S (the stashDraft shortcut), per chat, newest last: the text and quote cards the box had. ⌘S
+   on an empty box takes the newest back. Kept in this window's localStorage like the drafts, never sent anywhere. */
+const STASH_KEY = 'kothar.draftStash'
+/** The most drafts a chat keeps set aside; stashing one more lets go of the oldest. */
+export const MAX_STASHED = 20
+export type StashedDraft = { text: string; quotes: DraftQuote[] }
+
+function readStash(): Record<string, StashedDraft[]> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(STASH_KEY) ?? '{}')
+    if (!saved || typeof saved !== 'object') return {}
+    return Object.fromEntries(
+      Object.entries(saved).flatMap(([id, list]) => {
+        const kept = Array.isArray(list)
+          ? list.filter((s): s is StashedDraft => !!s && typeof s.text === 'string' && Array.isArray(s.quotes)).map((s) => ({ text: s.text, quotes: s.quotes.filter(isQuote) }))
+          : []
+        return kept.length ? [[id, kept]] : []
+      }),
+    )
+  } catch {
+    return {}
+  }
+}
+
+function writeStash(all: Record<string, StashedDraft[]>) {
+  if (Object.keys(all).length) localStorage.setItem(STASH_KEY, JSON.stringify(all))
+  else localStorage.removeItem(STASH_KEY)
+}
+
+/** How many drafts the chat has set aside. */
+export const stashedCount = (chatId: string) => readStash()[chatId]?.length ?? 0
+
+/** Sets a draft aside for the chat; returns how many it has set aside now. */
+export function stashDraft(chatId: string, draft: StashedDraft) {
+  const all = readStash()
+  const list = [...(all[chatId] ?? []), { text: draft.text, quotes: draft.quotes.map((q) => ({ text: q.text, ...(q.entry !== undefined && { entry: q.entry }) })) }]
+  all[chatId] = list.slice(-MAX_STASHED)
+  writeStash(all)
+  return all[chatId].length
+}
+
+/** Takes back the chat's newest stashed draft, if it has one. */
+export function takeStashedDraft(chatId: string): StashedDraft | undefined {
+  const all = readStash()
+  const list = all[chatId]
+  const taken = list?.pop()
+  if (!taken) return undefined
+  if (list!.length) all[chatId] = list!
+  else delete all[chatId]
+  writeStash(all)
+  return taken
+}
+
+/** The open message box's ⌘S, for the command palette to run: the box sets it as it mounts, and lets go as it goes. */
+let stashInBox: (() => void) | undefined
+export function setStashInBox(run: () => void) {
+  stashInBox = run
+  return () => {
+    if (stashInBox === run) stashInBox = undefined
+  }
+}
+/** Runs ⌘S's stash or bring-back in the open chat's message box, if one is showing. */
+export const stashInOpenBox = () => stashInBox?.()
 
 // A reload or quit mid-word still keeps the draft.
 if (typeof window !== 'undefined') {
