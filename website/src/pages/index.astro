@@ -1,6 +1,6 @@
 ---
 // The specimen homepage, the site's one page. A blue field with the hero, four engine cards playing short clips of the
-// app and the KOTHAR wordmark; the features as six numbered sections; the builder's story on ink. See DESIGN.md.
+// app and the KOTHAR wordmark; the features as three numbered sections; the builder's story on ink. See DESIGN.md.
 import Site from '../layouts/Site.astro'
 import Spec, { type SpecItem } from '../components/Spec.astro'
 import { cards, CLIP } from '../components/cards/cards'
@@ -10,98 +10,63 @@ import engineSwitch from '../assets/home/engine-switch.webp'
 import engineSwitchClip from '../assets/home/engine-switch.mp4?url'
 import extensionsPlan from '../assets/home/extensions-plan.webp'
 import extensionsPlanClip from '../assets/home/extensions-plan.mp4?url'
-import permissions from '../assets/home/permissions.webp'
-import worker from '../assets/home/worker.png'
 import memory from '../assets/home/memory.webp'
-import usage from '../assets/home/usage.webp'
 
 const release = latestRelease()
 const facts =
   'Claude Code, Codex, OpenCode, Antigravity and any ACP agent in one Mac app. Switch engines mid-chat and keep your history, extensions and settings.'
 
+// Three features, one per part of the pitch: every engine, one memory, extensions for all of them. Approvals and usage
+// fold into Engines, spaces and subagents into Memory. Old anchors (#spaces, #workers, #approvals, #usage) are sent to
+// the section they joined by OLD_ANCHORS in site.ts.
 const specs: SpecItem[] = [
   {
     id: 'engines',
     tag: 'ENG',
     n: '01',
     label: 'Engines',
-    title: 'Claude Code, Codex, OpenCode and Antigravity, each signed in with your own account.',
-    body: 'Kothar drives every engine headless through its own protocol, so your subscription or API key pays for the work. Any agent that speaks the Agent Client Protocol can be added. The chat’s history lives in Kothar, not in the engine, so the next message can go to a different one.',
+    title: 'Claude Code, Codex, OpenCode and any ACP agent, each on your own account.',
+    body: 'Switch engines mid-chat and the next one picks up where the last left off. Every engine works in the same sandboxed folder under one set of permissions, and reports what the chat costs.',
     link: { href: '/docs/engines/', label: 'How engines work' },
     img: engineSwitch,
     clip: { src: engineSwitchClip, width: 560, height: 440 },
     alt: 'A chat where Claude Code fixed receipts to use each store’s timezone. The user switches the model picker from Opus 5.5 on Claude Code to gpt-5.5-codex on Codex and asks “Do the same for refund emails.” Codex edits src/refunds/email.ts and replies that it did it the same way as the receipts above, with the earlier messages still on screen.',
     where: 'Chat · model picker',
+    keys: { caps: ['⌘', '⇧', '↩'], what: 'Go to the approval that’s waiting', spoken: 'Command Shift Return' },
+  },
+  {
+    id: 'memory',
+    tag: 'MEM',
+    n: '02',
+    label: 'Memory',
+    title: 'Every chat remembers its whole conversation, whichever engine answers.',
+    body: 'Weeks in, an agent can still open any older part of it. Each project gets its own space, and subagents you hand work to start with what the chat knows.',
+    link: { href: '/docs/memory/', label: 'How memory works' },
+    img: memory,
+    alt: 'The user asks “Refunds are a cent off sometimes. Round them like receipts.” The agent’s steps show Opened memory 0+2, then an edit to src/refunds/total.ts, and it replies that it used the rule settled for receipts at the start of the chat: round each line half-even, then sum.',
+    where: 'Chat · memory',
+    keys: { caps: ['⌘', 'F'], what: 'Find anything in a chat’s history', spoken: 'Command F' },
   },
   {
     id: 'extensions',
     tag: 'EXT',
-    n: '02',
+    n: '03',
     label: 'Extensions',
     title: 'Write an extension once and it works with every engine.',
-    body: 'Extensions add tools, panels and settings through one API, which is MIT-licensed. Artifacts, Browser, Deep Research, Git, Notes, Plan, MCP servers and more ship built in, each with its own switch. Themes and community extensions install from the Marketplace.',
+    body: 'One MIT-licensed API adds tools, panels and settings. Plan, Browser and MCP servers come with Kothar; Git, Notes, themes and more install from the Marketplace.',
     link: { href: '/docs/extensions/', label: 'Extensions' },
     img: extensionsPlan,
     clip: { src: extensionsPlanClip, width: 700, height: 440 },
     alt: 'The Plan extension’s tab beside a chat. Claude Code’s plan for partial refunds waits for approval; the user approves it, and Claude Code ticks off steps 1 and 2 in the Plan tab. The user switches the model picker from Opus 5.5 on Claude Code to gpt-5.5-codex on Codex and says “Finish the plan.” Codex writes the refund dialog and ticks off step 3 in the same tab, which ends Done, 3 done.',
     where: 'Chat · Plan tab',
-  },
-  {
-    id: 'spaces',
-    tag: 'SPC',
-    n: '03',
-    label: 'Spaces and memory',
-    title: 'A space for each project, and every chat remembers its whole conversation.',
-    body: 'Replies and tool calls stream in live. Each space keeps its own folders, remembers what you tell it, and a chat’s memory carries across restarts: weeks in, the agent can open any older part of it.',
-    link: { href: '/docs/spaces/', label: 'Spaces' },
-    img: memory,
-    alt: 'The user asks “Refunds are a cent off sometimes. Round them like receipts.” The agent’s steps show Opened memory 0+2, then an edit to src/refunds/total.ts, and it replies that it used the rule settled for receipts at the start of the chat: round each line half-even, then sum.',
-    where: 'Chat · memory',
-  },
-  {
-    id: 'workers',
-    tag: 'WRK',
-    n: '04',
-    label: 'Workers',
-    title: 'Hand a task to a worker and keep talking to the lead.',
-    body: 'Each worker runs on its own branch while you carry on. When it reports back, its changes wait in the chat: Merge keeps its commits, Squash lands them as one, or you keep or discard the branch.',
-    link: { href: '/docs/workers/', label: 'Workers' },
-    img: worker,
-    alt: 'A worker report: 2 files changed, +32 −0, 1 commit, with Merge, Squash, Keep and Discard buttons and the worker’s summary',
-    where: 'Chat · worker report',
-  },
-  {
-    id: 'approvals',
-    tag: 'APR',
-    n: '05',
-    label: 'Approvals',
-    title: 'Agents work inside a sandboxed folder. Anything outside it waits for you.',
-    body: 'A push or a network call shows up as a card in the chat with the exact command, and nothing happens until you approve or deny it. Edits outside the work folder are refused unless you let them ask first. Each space sets these switches for itself. The sandbox is macOS’s own.',
-    link: { href: '/docs/permissions/', label: 'Permissions' },
-    img: permissions,
-    alt: 'A space’s Permissions: Allow edits outside the work folder, asking first, Off; Run commands without asking, On; Run network commands without asking, Off; Read anywhere without asking, On',
-    where: 'Message box · permissions',
-    narrow: true,
-  },
-  {
-    id: 'usage',
-    tag: 'USE',
-    n: '06',
-    label: 'Usage',
-    title: 'See what each chat and its workers cost, as the engines report it.',
-    body: 'Tokens in and out, cache reads and writes, and cost per chat, with workers on their own line. A subscription is billed its own way, and the popover says so.',
-    link: { href: '/docs/usage/', label: 'Usage' },
-    img: usage,
-    alt: 'The usage popover from the chat header: this chat $0.22, workers $0.097, input 53k tokens, output 4.2k tokens, cache reads 391k, cache writes 25k, cost $0.32 over 4 turns',
-    where: 'Chat header · usage',
-    narrow: true,
+    keys: { caps: ['⌘', 'P'], what: 'Every action, extensions’ included', spoken: 'Command P' },
   },
 ]
 ---
 
 <Site title="Kothar: Switch agents. Keep everything." description={facts}>
   <!-- ───────────── Hero ───────────── -->
-  <header class="hero field lines">
+  <header class="hero field glow lines">
     <div class="w intro" data-reveal>
       <h1 style="--i: 0">Switch agents.<br />Keep everything.</h1>
       <p class="claim" style="--i: 1">The last agent orchestrator you’ll ever need.</p>
@@ -136,7 +101,13 @@ const specs: SpecItem[] = [
     </div>
 
     <svg class="word hero-word" viewBox="0 0 1000 190" role="img" aria-label="Kothar">
-      <text x="0" y="200" textLength="1000" lengthAdjust="spacingAndGlyphs">KOTHAR</text>
+      <defs>
+        <linearGradient id="word-fade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0.2" style="stop-color: var(--fg)" />
+          <stop offset="1" style="stop-color: var(--word-fade)" />
+        </linearGradient>
+      </defs>
+      <text class="fade" x="0" y="200" textLength="1000" lengthAdjust="spacingAndGlyphs">KOTHAR</text>
       <rect x="0" y="96" width="1000" height="5" class="cut"></rect>
     </svg>
   </header>
@@ -152,7 +123,7 @@ const specs: SpecItem[] = [
           </a>
         ))
       }
-      <a class="ul" href="#maker"><b>[07]</b> Who makes this</a>
+      <a class="ul" href="#maker"><b>[04]</b> Who makes this</a>
     </nav>
 
     {specs.map((s) => <Spec spec={s} />)}
@@ -163,7 +134,7 @@ const specs: SpecItem[] = [
     <div class="w story" data-reveal>
       <div class="num" style="--i: 0">
         <span class="k">[MKR]</span>
-        <span class="big" aria-hidden="true">07</span>
+        <span class="big" aria-hidden="true">04</span>
       </div>
       <div class="copy" style="--i: 1">
         <span class="k">Who makes this</span>
@@ -223,7 +194,7 @@ const specs: SpecItem[] = [
     margin-top: 10px;
     font-size: 15px;
     line-height: 1.5;
-    color: var(--ink-soft);
+    color: var(--fg-soft);
   }
   .cta {
     justify-content: center;
@@ -251,9 +222,10 @@ const specs: SpecItem[] = [
   .clips-toggle {
     flex: none;
     padding: 6px 10px;
-    border: 1px solid var(--ink);
+    border: 1px solid var(--fg);
+    border-radius: var(--radius-key);
     background: none;
-    color: var(--ink);
+    color: var(--fg);
     font: 600 11px/1 var(--mono);
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -264,8 +236,8 @@ const specs: SpecItem[] = [
       transform var(--fast) var(--ease);
   }
   .clips-toggle:hover {
-    background: var(--ink);
-    color: var(--field);
+    background: var(--fg);
+    color: var(--hero-bg);
   }
   .clips-toggle:active {
     transform: scale(0.96);
@@ -279,12 +251,48 @@ const specs: SpecItem[] = [
     gap: clamp(10px, 2.4vw, 40px);
     counter-reset: card;
   }
+  /* Each card is a lit pane: the recording's own paper, a hairline, a soft shadow, and in dark a little of the
+     field's light around it. Cards stay light in dark, since the clips are of the app's light theme. Hover lifts one
+     a hair. */
   .card {
     min-width: 0;
     counter-increment: card;
-    padding: 10px 10px 0;
+    padding: 12px 12px 0;
+    overflow: hidden;
+    border: 1px solid rgb(14 16 22 / 0.1);
+    border-radius: var(--radius);
     background: var(--card);
-    box-shadow: 0 1px 0 rgb(14 16 22 / 0.2);
+    color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 1px 2px rgb(14 16 22 / 0.08),
+      0 22px 44px -26px rgb(14 16 22 / 0.45);
+    /* The reveal's fade and rise, then the hover's lift on translate, so the two never fight. */
+    transition:
+      opacity var(--slow) var(--ease) calc(var(--i, 0) * 80ms),
+      transform var(--slow) var(--ease) calc(var(--i, 0) * 80ms),
+      translate var(--base) var(--ease),
+      box-shadow var(--base) var(--ease);
+  }
+  .card:hover {
+    translate: 0 -3px;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 1px 2px rgb(14 16 22 / 0.08),
+      0 28px 56px -26px rgb(14 16 22 / 0.5);
+  }
+  :root[data-theme='dark'] .card {
+    border-color: rgb(237 236 230 / 0.14);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 0 0 1px rgb(0 0 0 / 0.4),
+      0 30px 70px -30px rgb(138 157 196 / 0.35);
+  }
+  :root[data-theme='dark'] .card:hover {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 0 0 1px rgb(0 0 0 / 0.4),
+      0 34px 80px -28px rgb(138 157 196 / 0.5);
   }
   .card-h {
     display: flex;
@@ -384,6 +392,11 @@ const specs: SpecItem[] = [
     }
     .ask-star {
       padding-left: 10px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card:hover {
+      translate: none;
     }
   }
   @media (max-width: 640px) {

@@ -1,8 +1,10 @@
 # Website design system
 
 The look of kothar.sh: the homepage (`/`, features included) and the Wiki (`/docs/`). We call it the **specimen**
-look, after the type-specimen sheet it started from: a flat muted-blue field, paper and ink, thin paired column
-lines, numbered sections, and an edge-to-edge KOTHAR wordmark.
+look, after the type-specimen sheet it started from: a muted-blue field, paper and ink, thin paired column
+lines, numbered sections, and an edge-to-edge KOTHAR wordmark. Over it sits a calm layer (see
+[Calm surfaces](#calm-surfaces)): light and dark, soft glows, glass surfaces with hairline borders, key caps, and
+restrained hover motion.
 
 This file and the code are kept together. Every token below names the CSS variable and the file it lives in. If you
 change one, change the other in the same PR. The desktop app wears the same look; its
@@ -15,7 +17,7 @@ tokens, type and motion are in [`packages/ui/DESIGN.md`](../packages/ui/DESIGN.m
 | `src/layouts/Site.astro` | Head and social tags (the preview's are in `src/lib/social.mjs`), fonts, the pre-paint script (`.js`, `.motion`, `.still`), footer, star count |
 | `src/components/Nav.astro` | The homepage's sticky nav |
 | `src/components/StarlightHeader.astro` | The Wiki's header, matched to the nav |
-| `src/components/Spec.astro` | One numbered section |
+| `src/components/Spec.astro` | One numbered section, with its shortcut as key caps |
 | `src/components/cards/` | The engine cards: `cards.ts` (clips, posters, labels), `clips.ts` (player); clips in `src/assets/cards/` |
 | `src/scripts/site.ts` | Reveals and smooth in-page jumps, the (K) mark's scroll to the top included |
 | `src/pages/index.astro` | The homepage and its own layout rules |
@@ -23,10 +25,13 @@ tokens, type and motion are in [`packages/ui/DESIGN.md`](../packages/ui/DESIGN.m
 
 ## Colour
 
-There is one scheme on the homepage: paper, with a blue field at the top and an ink band at the bottom.
-There's no theme switch on those pages. The Wiki has light (paper) and dark (ink), chosen by Starlight's theme menu.
+The homepage has light and dark. Light is paper, with a blue field at the top and an ink band at the bottom. Dark is
+a deepened ink, with the field's blue as a glow rather than a fill. `Site.astro`'s pre-paint script sets
+`html[data-theme]`: the Wiki's theme menu choice if one was made (Starlight's `starlight-theme` in localStorage), else
+the system's, followed live. Without JS the page is light. The Wiki has light (paper) and dark (ink), chosen by
+Starlight's theme menu.
 
-Tokens are in `:root` in `src/styles/site.css`.
+Palette tokens are in `:root` in `src/styles/site.css` and never change between themes:
 
 | Token | Hex | Use |
 |---|---|---|
@@ -45,6 +50,26 @@ Tokens are in `:root` in `src/styles/site.css`.
 | `--green` | `#3f7a4a` | A card's done state |
 | `--on-ink-soft` | `#c9c8c2` | Body copy on ink |
 | `--on-ink-muted` | `#a9a8a2` | Secondary text on ink |
+
+**Theme roles** say which part of the palette each part of the page wears; `:root[data-theme='dark']` swaps them.
+Use these, not the palette, for anything that should follow the theme:
+
+| Role | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | `--paper` | `#0b0c11` | The page |
+| `--fg` / `--fg-soft` / `--fg-muted` | `--ink` / `--ink-soft` / `--ink-muted` | `--paper` / `--on-ink-soft` / `--on-ink-muted` | Text, body copy, captions |
+| `--solid-bg` / `--solid-fg` / `--solid-hover` | ink / paper / `--ink-2` | paper / ink / `#fff` | The main button and the nav's Download |
+| `--hero-bg` | `--field` | `#0b0d13` | The hero, the nav above it, the wordmark's cut |
+| `--band` | `--ink` | `#07080c` | The closing band and footer (`.inked`) |
+| `--surface` | `rgb(247 246 242 / 0.78)` | `rgb(255 255 255 / 0.035)` | Glass: figures, key caps, the scrolled nav |
+| `--hairline` / `--hairline-strong` | ink at 12% / 20% | paper at 9% / 18% | Glass borders; a key cap's edge |
+| `--highlight` | white at 80% | white at 9% | The 1 px lit top edge of glass |
+| `--glow` | white at 40% | `--field` at 30% | The hero's light |
+| `--glow-hover` | `--field` at 35% | `--field` at 22% | The light under a hovered figure |
+| `--word-fade` | `--ink` | paper at 28% | The foot of the hero's wordmark |
+
+`.inked` resets `--fg` and the hairlines to their on-ink values, so anything inside the band reads in both themes.
+The engine cards stay light in dark: their clips are of the app's light theme.
 
 Screenshots stay as they are: the app's dark theme on a `#121315` mat (`.shot`).
 
@@ -102,6 +127,10 @@ Scale (sizes in px; `clamp` ranges go from 430 px to 1440 px wide):
 
 Labels in square brackets (`[ENG]`, `[01]`) are part of the look. They're always mono capitals.
 
+Shape: glass surfaces (figures, engine cards) are rounded `--radius` (14 px), buttons and the nav's Download
+`--radius-s` (8 px), key caps and the small Pause buttons `--radius-key` (6 px). The wordmark, the column lines and the
+bands stay square.
+
 ## Grid and spacing
 
 - **Content width:** `--max` (1360 px), with a `--gutter` margin on each side (20 px; 16 px under 640 px). Every band
@@ -112,8 +141,8 @@ Labels in square brackets (`[ENG]`, `[01]`) are part of the look. They're always
 - **Bands:** `.field` (blue), paper (the default), and `.inked` (ink). A page goes field → paper → ink.
 - **Insets:** content inside a band sits 10 px in from a column line (`padding-left: 10px` on `.num` and `.copy`), so
   text never touches a line.
-- **Rhythm:** sections are 48 px above and 52 px below (36/40 px on phones), with a `--line` hairline between them.
-  The contents row ends in a 1.5 px ink rule.
+- **Rhythm:** sections are `clamp(56px, 6vw, 88px)` above and `clamp(60px, 6.4vw, 96px)` below (44/48 px on
+  phones), with a `--line` hairline between them and none after the last. The contents row ends in a 1.5 px ink rule.
 
 ## Numbered sections
 
@@ -121,14 +150,21 @@ Labels in square brackets (`[ENG]`, `[01]`) are part of the look. They're always
 in the ratio 1 : 2 : 3:
 
 1. **Number:** the tag in brackets (`[ENG]`), then the big two-digit number.
-2. **Words:** the label (`.k`), a heading (`h2`), one paragraph, and a "Read more →" link (`.more`) to the Wiki page.
-3. **Figure:** a frame (`.fig`) with a head row (`[ENG] Fig. 01` and where in the app it's from), the screenshot,
-   and a caption.
+2. **Words:** the label (`.k`), a heading (`h2`), one or two sentences, a real shortcut as key caps (`.keys`), and a
+   "Read more →" link (`.more`) to the Wiki page.
+3. **Figure:** a glass frame (`.fig`) with a head row (`[ENG] Fig. 01` and where in the app it's from), the
+   screenshot, and a caption.
 
 Under 1000 px the columns stack, and the number sits on one line beside its tag. The features are one
 `<section id="features">` of these, listed at its top in a **contents row** (`.toc`) of `[NN] Label` links, which
-jump to each section. Number sections in order, with two digits. The closing story continues the count (`07`).
+jump to each section. Number sections in order, with two digits. The closing story continues the count (`04`).
 There is no separate Features page; `/features/` sends readers to `#features`.
+
+**Three features, no more:** Engines (`#engines`), Memory (`#memory`) and Extensions (`#extensions`), one for each
+part of the pitch. Anything else folds into the one it belongs to rather than getting a section: approvals and usage
+are in Engines, spaces and subagents in Memory. The sections they replaced keep working as links: `OLD_ANCHORS` in
+`site.ts` sends `#spaces` and `#workers` to `#memory`, and `#approvals`, `#permissions` and `#usage` to `#engines`, and
+corrects the address.
 
 ## Components
 
@@ -202,10 +238,9 @@ runs when the turn ends; an ACP agent's write outside its space is refused (Deni
 - Where motion is the point, a figure is a clip (`clip` on the section): Fig. 01 records one chat switching from Claude
   Code to Codex (`site-media/tools/flows/engine-switch.mjs`, dark take, ≤15 s, under 1 MB). Its `img` is the poster,
   the final frame. `clips.ts` plays it like the cards, and its caption has its own Pause button, which pauses every
-  clip. Fig. 02 records the Plan extension on two engines (`fig02-plan.mjs`, the same rules): Claude Code ticks off
+  clip. Fig. 03 records the Plan extension on two engines (`fig02-plan.mjs`, the same rules): Claude Code ticks off
   two steps, the chat switches to Codex, and Codex finishes the plan in the same tab. Its Plan tab sits in the left
-  sidebar, so it docks beside the chat in a 700 px window. Fig. 03 and Fig. 05 are stills from `memory-recall.mjs` and
-  `permissions-panel.mjs`.
+  sidebar, so it docks beside the chat in a 700 px window. Fig. 02 is a still from `memory-recall.mjs`.
 - Write an `alt` that says what's on screen.
 
 ### The wordmark (`.word`)
@@ -250,10 +285,30 @@ Messages screenshots the page itself.
   `public/social/`. Bump `VERSION` in `src/lib/social.mjs` with any new render: apps cache a preview by its address.
 - This is the one other thing that loops, beside the engine cards' clips and Fig. 01's, and it never plays on the site.
 
+## Calm surfaces
+
+A layer over the specimen that keeps the page quiet and lets the screenshots lead. The cues were taken from studying
+raycast.com's feel only; none of its assets, copy, illustrations, layouts or colours are used. Kothar keeps its own
+wordmark, blue-and-ink palette and type.
+
+- **Calm dark:** a near-black page (`--bg`) built from Kothar's ink, never pure black, with paper text.
+- **Soft glows, never moving:** one radial light high in the hero (`.glow`), one at the closing band's top-left
+  (`.inked`), and a faint light under a hovered figure. None of them drifts or pulses.
+- **Glass:** figures and the scrolled nav are translucent (`--surface`) with a 12–14 px blur, a 1 px `--hairline`
+  border, a 1 px lit top edge (`inset 0 1px 0 var(--highlight)`) and a soft shadow (`--lift`).
+- **Engine cards** are lit panes: the clip's own paper, a hairline, a long soft shadow, and in dark a little of the
+  field's light around them.
+- **Key caps (`kbd`):** each feature names one real shortcut from the app (⌘⇧↩, ⌘F, ⌘P), drawn as glass caps with a
+  lit top and a darker foot. The `<p class="keys">` has an `aria-label` that says the keys in words; the caps
+  themselves are hidden from screen readers. Only put a shortcut here that the app has today.
+- **Spacing:** sections breathe more (see Rhythm) so each feature reads alone.
+- **Motion:** see Motion. Hovers lift by 2–3 px and light up; that's all.
+
 ## Every visual earns its place
 
 Each image or clip on the homepage has to prove the claim it sits next to, at the size a visitor sees it, within a few
-seconds. A visual that only shows a screen exists doesn't pass. The audit of 2026-11-30, at 1400 px and 420 px:
+seconds. A visual that only shows a screen exists doesn't pass. The audit of 2026-11-30, at 1400 px and 420 px (when
+there were six features; the figure numbers are the old ones):
 
 | Visual | Claim beside it | What a visitor sees | Proves it? | Verdict |
 |---|---|---|---|---|
@@ -282,7 +337,11 @@ seconds. A visual that only shows a screen exists doesn't pass. The audit of 202
 | Reveals | `--slow`: 500 ms, staggered 80 ms per child (`--i`) | site.css, `site.ts` |
 | Smooth jumps | 300–600 ms, longer for longer distances | `site.ts` |
 
-- **Everything lasts 150–600 ms. Nothing loops, except the engine cards' clips and Fig. 01's.**
+- **Everything lasts 150–600 ms. Nothing loops, except the engine cards' clips and the figures' clips.**
+- **Hover:** an engine card lifts 3 px and a figure 2 px, each with its shadow deepening and, for figures, a faint
+  field light under it (`--base`). Lifts use the `translate` property, never `transform`, so they never fight a
+  reveal's own fade and rise. Hovering a feature presses its key caps by 1 px, one after another (60 ms apart).
+- **The nav** turns from the hero's colour to glass over `--base` once the page scrolls.
 - **Reveals:** a block marked `data-reveal` fades in and rises 16 px, child by child, the first time it scrolls
   into view (`.in`). This applies to hero lines, cards, sections and the closing band. The hidden state exists only
   under `html.motion`. If `site.ts` doesn't run within 2.5 s, `Site.astro` drops `.motion`, so nothing stays hidden.
@@ -293,7 +352,7 @@ seconds. A visual that only shows a screen exists doesn't pass. The audit of 202
   - Without JS, `scroll-behavior: smooth` takes over.
   - The Wiki uses the browser's own smooth scroll (`theme.css`).
 - **Reduced motion:** the head script adds `html.still`. Nothing reveals or plays, the cards show their posters,
-  jumps are instant, and every transition is 0 ms. Check this in any new code.
+  jumps are instant, every transition is 0 ms, and nothing lifts or presses on hover. Check this in any new code.
 - **Panes keep their scroll:** the Wiki's sidebar (the menu on narrow screens) and its right-hand contents have
   `overscroll-behavior: contain` (theme.css), so reaching their end never scrolls the page behind them.
 - **No overscroll:** `html, body { overscroll-behavior: none }`, in both site.css and theme.css. There's no
@@ -327,6 +386,6 @@ all three sizes.
 - **No user, download or star counts** in the copy. The Star button's live count is the only exception, and it
   comes from GitHub.
 - Write only what's true on `main`. Each section links to its Wiki page for the detail.
-- Use Kothar's words: Kothar, space, chat, worker, extension, engine. Never "mod".
+- Use Kothar's words: Kothar, space, chat, subagent, extension, engine. Never "mod" or "worker".
 - The closing section is the builder's story, with Star and Download. It is not a repeat of the hero.
 - Plain sentences. No exclamation marks or superlatives outside the hero.

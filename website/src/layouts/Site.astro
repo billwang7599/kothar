@@ -29,7 +29,8 @@ const url = new URL(Astro.url.pathname, Astro.site)
     <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="canonical" href={url} />
-    <meta name="theme-color" content="#8a9dc4" />
+    <meta name="theme-color" content="#8a9dc4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b0d13" media="(prefers-color-scheme: dark)" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Kothar" />
     <meta property="og:title" content={title} />
@@ -41,12 +42,24 @@ const url = new URL(Astro.url.pathname, Astro.site)
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <script is:inline>
-      // Before the first paint: .js marks that scripts run. With reduced motion, .still keeps the engine cards on their
+      // Before the first paint: .js marks that scripts run, and data-theme picks light or dark. With reduced motion, .still keeps the engine cards on their
       // posters and nothing moves. Otherwise .motion hides what will
       // reveal; if site.ts never runs, it is dropped after a moment so nothing stays hidden.
       {
         const root = document.documentElement
         root.classList.add('js')
+        // Light or dark: the Wiki's theme menu if it was used (Starlight keeps it in starlight-theme), else the
+        // system, following it live. Without JS the page stays light.
+        const dark = matchMedia('(prefers-color-scheme: dark)')
+        const theme = () => {
+          let saved = ''
+          try {
+            saved = localStorage.getItem('starlight-theme') || ''
+          } catch {}
+          root.dataset.theme = saved === 'light' || saved === 'dark' ? saved : dark.matches ? 'dark' : 'light'
+        }
+        theme()
+        dark.addEventListener('change', theme)
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('still')
         else {
           root.classList.add('motion')

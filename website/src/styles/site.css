@@ -1,5 +1,6 @@
-/* The homepage: the "specimen" look. A flat muted-blue field, paper and ink, thin paired
-   column lines, numbered sections and an edge-to-edge KOTHAR wordmark. Every token, rule and component here is
+/* The homepage: the "specimen" look. A muted-blue field, paper and ink, thin paired column lines, numbered sections
+   and an edge-to-edge KOTHAR wordmark, in light and dark. Over it, a calm layer: soft glows, glass surfaces with
+   hairline borders and a lit top edge, key caps, and restrained hover motion. Every token, rule and component here is
    written down in website/DESIGN.md; change the two together. The Wiki gets the same palette from theme.css. */
 
 /* ── Tokens ── */
@@ -21,6 +22,32 @@
   --on-ink-muted: #a9a8a2; /* secondary text on ink */
   --on-ink-soft: #c9c8c2; /* body copy on ink */
 
+  /* Theme roles. The palette above never changes; these say which of it each part of the page wears, and dark
+     (html[data-theme='dark'], set before paint in Site.astro) swaps them below. */
+  --bg: var(--paper); /* the page */
+  --fg: var(--ink); /* text, outlines, the wordmark */
+  --fg-soft: var(--ink-soft); /* body copy */
+  --fg-muted: var(--ink-muted); /* captions, secondary text */
+  --solid-bg: var(--ink); /* the main button */
+  --solid-fg: var(--paper);
+  --solid-hover: var(--ink-2);
+  --tint: rgb(14 16 22 / 0.06); /* an outline button's hover fill */
+  --hero-bg: var(--field); /* the hero band and the nav above it */
+  --band: var(--ink); /* the closing band and footer */
+  --surface: rgb(247 246 242 / 0.78); /* glass: figures, key caps, the scrolled nav */
+  --hairline: rgb(14 16 22 / 0.12); /* a glass surface's border */
+  --hairline-strong: rgb(14 16 22 / 0.2); /* a key cap's edge, a hovered surface */
+  --highlight: rgb(255 255 255 / 0.8); /* the 1px lit top edge of a glass surface */
+  --glow: rgb(255 255 255 / 0.4); /* the hero's soft light */
+  --glow-hover: rgb(138 157 196 / 0.35); /* the light under a hovered figure */
+  --lift: 0 1px 2px rgb(14 16 22 / 0.06), 0 18px 40px -24px rgb(14 16 22 / 0.35); /* a glass surface's shadow */
+  --word-fade: var(--ink); /* the wordmark's foot; the same as its top in light */
+
+  /* Shape */
+  --radius: 14px; /* glass surfaces: figures, engine cards */
+  --radius-s: 8px; /* buttons, the nav's Download */
+  --radius-key: 6px; /* key caps */
+
   /* Type */
   --display: 'Archivo Variable', 'Arial Black', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
@@ -41,6 +68,32 @@
   color-scheme: light;
 }
 
+/* Dark: Kothar's ink, deepened, with the field's blue as light rather than fill. Set by Site.astro's pre-paint script
+   from the Wiki's theme menu if it was used, else the system. */
+:root[data-theme='dark'] {
+  --bg: #0b0c11;
+  --fg: var(--paper);
+  --fg-soft: var(--on-ink-soft);
+  --fg-muted: var(--on-ink-muted);
+  --solid-bg: var(--paper);
+  --solid-fg: var(--ink);
+  --solid-hover: #fff;
+  --tint: rgb(237 236 230 / 0.06);
+  --hero-bg: #0b0d13;
+  --band: #07080c;
+  --line: rgb(237 236 230 / 0.07);
+  --line-strong: rgb(237 236 230 / 0.14);
+  --surface: rgb(255 255 255 / 0.035);
+  --hairline: rgb(237 236 230 / 0.09);
+  --hairline-strong: rgb(237 236 230 / 0.18);
+  --highlight: rgb(255 255 255 / 0.09);
+  --glow: rgb(138 157 196 / 0.3);
+  --glow-hover: rgb(138 157 196 / 0.22);
+  --lift: 0 30px 60px -30px rgb(0 0 0 / 0.7);
+  --word-fade: rgb(237 236 230 / 0.28);
+  color-scheme: dark;
+}
+
 /* ── Base ── */
 *,
 *::before,
@@ -55,7 +108,7 @@ body {
   overflow-x: clip;
 }
 html {
-  background: var(--paper);
+  background: var(--bg);
   /* In-page jumps stop below the sticky nav. */
   scroll-padding-top: calc(var(--nav-h) + 16px);
 }
@@ -66,8 +119,8 @@ html {
   }
 }
 body {
-  color: var(--ink);
-  background: var(--paper);
+  color: var(--fg);
+  background: var(--bg);
   font: 16px/1.5 var(--display);
   font-stretch: 100%;
   -webkit-font-smoothing: antialiased;
@@ -136,11 +189,24 @@ a {
   border-right: 1px solid var(--line);
 }
 .field {
-  background: var(--field);
+  background: var(--hero-bg);
+}
+/* A soft light high in a band, behind its words. Static: it never drifts or pulses. */
+.glow {
+  background:
+    radial-gradient(52% 58% at 50% 16%, var(--glow), transparent 72%),
+    var(--hero-bg);
 }
 .inked {
   --line: rgb(237 236 230 / 0.1);
-  background: var(--ink);
+  --fg: var(--paper);
+  --fg-soft: var(--on-ink-soft);
+  --fg-muted: var(--on-ink-muted);
+  --hairline: rgb(237 236 230 / 0.12);
+  --highlight: rgb(255 255 255 / 0.08);
+  background:
+    radial-gradient(46% 70% at 18% 0%, rgb(138 157 196 / 0.12), transparent 70%),
+    var(--band);
   color: var(--paper);
 }
 
@@ -200,9 +266,10 @@ a {
   gap: 8px;
   height: 42px;
   padding: 0 18px;
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--fg);
+  border-radius: var(--radius-s);
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   font: 600 13px/1 var(--mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -219,11 +286,11 @@ a {
 /* Hover lifts a button by a hair and drops a hard shadow under it, like a key; pressing pushes it back down. */
 .btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 2px 0 var(--ink);
+  box-shadow: 0 2px 0 var(--fg);
 }
 .btn:active {
   transform: translateY(0) scale(0.98);
-  box-shadow: 0 0 0 var(--ink);
+  box-shadow: 0 0 0 var(--fg);
   transition-duration: var(--fast);
 }
 .btn svg {
@@ -232,14 +299,21 @@ a {
   flex: none;
 }
 .btn.solid {
-  background: var(--ink);
-  color: var(--paper);
+  border-color: var(--solid-bg);
+  background: var(--solid-bg);
+  color: var(--solid-fg);
 }
 .btn.solid:hover {
-  background: var(--ink-2);
+  background: var(--solid-hover);
+}
+/* In dark the main button also carries a little of the field's light. */
+:root[data-theme='dark'] .btn.solid:hover {
+  box-shadow:
+    0 2px 0 var(--field),
+    0 8px 28px -8px var(--glow);
 }
 .btn.line:hover {
-  background: rgb(14 16 22 / 0.06);
+  background: var(--tint);
 }
 .btn.paper {
   border-color: var(--paper);
@@ -290,8 +364,8 @@ a {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px 28px;
-  padding: 0 0 22px;
+  gap: 8px 32px;
+  padding: 8px 0 26px;
   border-bottom: 1.5px solid var(--ink);
   font: 400 13px/1.3 var(--mono);
 }
@@ -305,8 +379,11 @@ a {
   display: grid;
   grid-template-columns: 1fr 2fr 3fr;
   align-items: start;
-  padding: 48px 0 52px;
+  padding: clamp(56px, 6vw, 88px) 0 clamp(60px, 6.4vw, 96px);
   border-bottom: 1px solid var(--line);
+}
+.spec:last-of-type {
+  border-bottom: 0;
 }
 .num {
   display: flex;
@@ -331,7 +408,7 @@ a {
 }
 .copy p {
   max-width: 34em;
-  color: var(--ink-soft);
+  color: var(--fg-soft);
 }
 .copy p + p {
   margin-top: 12px;
@@ -340,19 +417,87 @@ a {
   margin-top: 18px;
 }
 
+/* ── Key caps ── */
+/* A shortcut drawn as keys: a glass cap with a lit top edge and a darker foot, like a key seen from the front. They
+   name real shortcuts in the app, so a section's keys are a fact, not decoration. Hovering the section presses them,
+   one after another. */
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 6px;
+  margin-top: 20px;
+  font: 400 12px/1.3 var(--mono);
+  color: var(--fg-muted);
+}
+.keys .what {
+  margin-left: 6px;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-key);
+  background: var(--surface);
+  box-shadow:
+    inset 0 1px 0 var(--highlight),
+    inset 0 -2px 0 var(--hairline);
+  color: var(--fg);
+  font: 600 12.5px/1 var(--mono);
+  transition:
+    transform var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+  transition-delay: calc(var(--k, 0) * 60ms);
+}
+.spec:hover kbd {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 1px 0 var(--highlight),
+    inset 0 -1px 0 var(--hairline);
+}
+
 /* ── Figures (screenshots) ── */
+/* Glass: a translucent surface, a hairline border, a lit top edge and a soft shadow. Hover lifts it a hair and lets a
+   little of the field's light out from under it. */
 .fig {
   min-width: 0;
   margin-right: 10px;
-  background: var(--card);
-  border: 1px solid var(--line-strong);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  box-shadow:
+    inset 0 1px 0 var(--highlight),
+    var(--lift);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+/* The lift uses translate, not transform, so it never fights the reveal's own fade and rise. */
+[data-reveal] > .fig {
+  transition:
+    opacity var(--slow) var(--ease) calc(var(--i, 0) * 80ms),
+    transform var(--slow) var(--ease) calc(var(--i, 0) * 80ms),
+    translate var(--base) var(--ease),
+    border-color var(--base) var(--ease),
+    box-shadow var(--base) var(--ease);
+}
+.spec:hover .fig {
+  translate: 0 -2px;
+  border-color: var(--hairline-strong);
+  box-shadow:
+    inset 0 1px 0 var(--highlight),
+    var(--lift),
+    0 24px 60px -28px var(--glow-hover);
 }
 .fig-h {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 12px;
-  border-bottom: 1px solid rgb(14 16 22 / 0.2);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--hairline);
   font: 400 11px/1.3 var(--mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -381,10 +526,10 @@ a {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px 10px;
-  border-top: 1px solid rgb(14 16 22 / 0.2);
+  padding: 9px 14px 11px;
+  border-top: 1px solid var(--hairline);
   font: 400 11px/1.4 var(--mono);
-  color: var(--ink-muted);
+  color: var(--fg-muted);
 }
 
 /* ── The wordmark ── */
@@ -401,10 +546,14 @@ a {
   font-weight: 900;
   font-stretch: 125%;
   font-size: 252px;
-  fill: var(--ink);
+  fill: var(--fg);
+}
+/* The hero's wordmark fades towards its foot in dark (url(#word-fade) in index.astro); in light both stops are ink. */
+.word .fade {
+  fill: url(#word-fade);
 }
 .word .cut {
-  fill: var(--field);
+  fill: var(--hero-bg);
 }
 
 /* ── Reveals ── */
@@ -455,7 +604,7 @@ html.motion [data-reveal].in > * {
     width: 100%;
   }
   .spec {
-    padding: 36px 0 40px;
+    padding: 44px 0 48px;
   }
   .big {
     font-size: 52px;
@@ -470,8 +619,12 @@ html.motion [data-reveal].in > * {
     animation-duration: 0ms !important;
   }
   .btn:hover,
-  .btn:active {
+  .btn:active,
+  .spec:hover kbd {
     transform: none;
+  }
+  .spec:hover .fig {
+    translate: none;
   }
 }
 
@@ -480,15 +633,16 @@ html.motion [data-reveal].in > * {
   flex: none;
   min-height: 24px;
   padding: 4px 8px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--fg);
+  border-radius: var(--radius-key);
   background: none;
-  color: var(--ink);
+  color: var(--fg);
   font: 600 10.5px/1 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
 }
 .fig-toggle:hover {
-  background: var(--ink);
-  color: var(--card);
+  background: var(--fg);
+  color: var(--bg);
 }
