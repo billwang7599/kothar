@@ -234,6 +234,11 @@ export default {
 - `view(request, context)` returns the history as text. Kothar puts it before the new message, as "This is the
   conversation so far". It's also called for a subagent's frozen view of its parent at launch, with the parent's chat and
   messages.
+- `view` may instead return `{ stable, recent }`, so engines can re-read most of the history from their prompt cache.
+  Kothar puts `stable` at the very end of the session's instructions and `recent` before the new message. An engine
+  re-reads a cached prefix for a small part of the price only while it stays byte for byte the same, so keep `stable`
+  unchanged from one message to the next and rebuild it in rare, large steps; put what changes every message in
+  `recent`. The built-in Memory Tree does this. For a subagent's view of its parent, the two parts are joined.
 - `request` has the `chat`, its `messages` oldest first, and `tools`: whether the session has Kothar's MCP server, so
   that tools you offer, such as one to read older messages in full, reach it.
 - Each message is `{ id, kind, at, text }`. `kind` is `user`, `work`, `talk`, `tool`, `echo` or `note`. Ids are numbered
@@ -242,7 +247,7 @@ export default {
   the extensions' texts.
 - To keep something in front of every session whether or not the agent thinks to look, such as house rules for the
   chat, use [`contextInstructions`](#context-instructions); it isn't part of `memory`.
-- If `view` throws or returns something other than text, its error shows and Kothar uses its own window for that
+- If `view` throws or returns something other than text or `{ stable, recent }` text, its error shows and Kothar uses its own window for that
   session.
 - Keep what you work out for a chat in [`host.chatStorage(chatId)`](host.md). It goes when the chat is deleted.
   `host.everyChatStorage()` reaches every chat's, for housekeeping such as showing the disk they take. Both need
