@@ -281,7 +281,7 @@ Messages screenshots the page itself.
   in 24 px mono capitals along the top; in the middle a `--card` model picker (`--radius`, the dark `--lift` and a soft
   field-blue glow) reading `Engine`, the engine's name in Archivo 800 / 104%, 50 px, and `▾`; under it
   `New engine. Every message kept.` in 22 px mono capitals, `--on-ink-muted`; at the foot the KOTHAR wordmark outlined
-  in `--field` at 1.2, as on the closing band. Nothing smaller than 20 px: apps show the picture at a third of its
+  in `--field` at 5 (the closing band's 1.2 vanishes once an app shrinks the picture). Nothing smaller than 20 px: apps show the picture at a third of its
   size or less.
 - **The motes:** the homepage's field (`src/scripts/particles.ts`, "Motes") with the dark hero's colours and strength
   (`--mote`, `--mote-far`, `--mote-accent`, `--mote-alpha` 0.8), one mote per 7000 px² (108), the same depths, sizes and

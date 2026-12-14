@@ -1,7 +1,7 @@
 // The link preview: what Messages, Slack, X, Discord, LinkedIn and WhatsApp show when someone shares a kothar.sh link.
 // The files are rendered by website/social/render.mjs (see DESIGN.md, "Link preview"); this says where they are.
 // Bump VERSION whenever the files change: apps cache a preview by its address, so a new one needs a new address.
-const VERSION = 2
+const VERSION = 3
 const ORIGIN = 'https://kothar.sh'
 
 export const PREVIEW = {
