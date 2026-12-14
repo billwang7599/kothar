@@ -448,6 +448,8 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
     case 'turn.started':
     // A deleted message leaves nothing to show.
     case 'entry.removed':
+    // The changes line isn't drawn yet.
+    case 'turn.changes':
       return items
   }
 }

@@ -33,7 +33,7 @@ import { iconRef } from './icons.ts'
 import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'
 import { messageAt } from './message-actions.ts'
-import type { Answers, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
+import type { Answers, ChangeItem, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
 import { accountName, estimateTokens, formatTokens } from './shared.ts'
 import { timeWords } from './time-words.ts'
 import { within } from './util.ts'
@@ -109,6 +109,49 @@ function noteView(extension: Extension, view: unknown): { id: string; key: strin
   return { id, key }
 }
 
+// What an extension reports it changed (host.changed), checked and cut to what the changes line shows. 'file' is the
+// core's own kind, so an extension's never passes for a file it didn't diff.
+const CHANGE_KIND_CHARS = 40
+const CHANGE_LABEL_CHARS = 300
+const CHANGE_DETAIL_CHARS = 60
+function changeItem(extension: Extension, given: unknown): ChangeItem {
+  const change = (given ?? {}) as Record<string, unknown>
+  const text = (key: string, max: number) => (typeof change[key] === 'string' ? (change[key] as string).trim().slice(0, max) : '')
+  const kind = text('kind', CHANGE_KIND_CHARS).toLowerCase()
+  if (!kind) throw new Error('A change needs a kind, such as "note"')
+  if (kind === 'file') throw new Error('Files are Kothar’s own changes: report what your extension changed, such as a note')
+  const label = text('label', CHANGE_LABEL_CHARS)
+  if (!label) throw new Error('A change needs a label naming what changed')
+  const plural = text('plural', CHANGE_KIND_CHARS)
+  const detail = text('detail', CHANGE_DETAIL_CHARS)
+  const whole = (key: string) => {
+    const value = change[key]
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
+  }
+  const count = whole('count')
+  const added = whole('added')
+  const removed = whole('removed')
+  const panel = change.panel
+  if (panel !== undefined && (typeof panel !== 'string' || !extension.panels?.some((p) => p.id === panel))) {
+    throw new Error(`${extension.name} has no panel "${String(panel)}"`)
+  }
+  const action = change.action === undefined ? undefined : noteAction(change.action, panel as string | undefined)
+  const view = change.view === undefined ? undefined : noteView(extension, change.view)
+  return {
+    kind,
+    label,
+    extension: extension.id,
+    ...(plural && { plural }),
+    ...(detail && { detail }),
+    ...(count !== undefined && count !== 1 && { count }),
+    ...(added !== undefined && { added }),
+    ...(removed !== undefined && { removed }),
+    ...(typeof panel === 'string' && { panel }),
+    ...(action && { action }),
+    ...(view && { view }),
+  }
+}
+
 // An extension's notification (host.notify), cut to what a system notification shows anyway.
 const NOTIFY_TITLE_CHARS = 120
 const NOTIFY_BODY_CHARS = 400
@@ -163,6 +206,8 @@ export type HostDeps<C extends HostChat> = {
   retry: (chat: C) => void
   continueTurn: (chat: C, text: string) => void
   append: (chat: C, entry: ChatEntry) => void
+  /** An extension's report of what it changed in the chat's turn (host.changed), for the turn's changes line. */
+  changed?: (chat: C, item: ChangeItem) => void
   setWait: (chat: C, extensionId: string, wait: ExtensionWait | undefined) => void
   checkWait: (wait: ExtensionWait) => ExtensionWait
   spaceValuesOf: (extension: Extension, chat: C) => ExtensionValues
@@ -446,6 +491,9 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           ...(view && { extension: extension.id, view }),
           ...(options?.replacesError === true && { replacesError: true }),
         })
+      },
+      changed(chatId, change) {
+        deps.changed?.(chatFor(chatId), changeItem(extension, change))
       },
       error: (text) => extensionError(extension, String(text)),
       // The UI decides whether it shows (Settings → Appearance → Notifications) and draws it as the system's notification.
