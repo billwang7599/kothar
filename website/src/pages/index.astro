@@ -375,6 +375,8 @@ const specs: SpecItem[] = [
     max-width: 36em;
     margin-inline: auto;
     color: var(--on-ink-soft);
+    /* Centred lines: never leave one word alone on the last line. */
+    text-wrap: pretty;
   }
   .close .k {
     color: var(--field);
