@@ -4,6 +4,7 @@ import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind, 
 import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES, subagentName } from '@kothar/core/shared'
 import type {
   RestartState,
+  ChangeItem,
   Answers,
   Attachment,
   Upload,
@@ -116,6 +117,9 @@ export type Item =
       // Where it is in the log, so a jump to it (host.openChat with its entry, such as Plan's Show plan) lands on it.
       entry?: number
     }
+
+  // What a turn changed (turn.changes): the quiet changes line under its reply (chat/changes-line.tsx).
+  | { kind: 'changes'; key: string; items: ChangeItem[]; entry?: number }
 
   // What /usage said for the chat's engine and account (usage.report), or why it couldn't. checking: still running,
   // shown until the report is logged (never logged itself).
@@ -448,16 +452,16 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
     case 'turn.started':
     // A deleted message leaves nothing to show.
     case 'entry.removed':
-    // The changes line isn't drawn yet.
-    case 'turn.changes':
       return items
+    case 'turn.changes':
+      return [...items, { kind: 'changes', key: entry.key, items: entry.items, ...at }]
   }
 }
 
 const logged = (entries: readonly Shown[]) => entries.filter((e) => e.type !== 'thinking.shown').length
 
 // The items of the loaded entries, which start at `from` in the log; streamed thinking isn't in the log.
-function itemsOf(entries: readonly Shown[], from: number): Item[] {
+export function itemsOf(entries: readonly Shown[], from: number): Item[] {
   let at = from
   return entries.reduce<Item[]>((items, e) => (e.type === 'thinking.shown' ? applyEntry(items, e) : applyEntry(items, e, at++)), [])
 }
@@ -649,7 +653,9 @@ const askedUser = (item: Item) =>
 const notice = (item: Item) => item.kind === 'note' && item.replacesError === true
 
 const carded = (item: Item) =>
-  (item.kind === 'note' && (item.card !== undefined || item.view !== undefined)) || (item.kind === 'tool' && item.frame !== undefined)
+  (item.kind === 'note' && (item.card !== undefined || item.view !== undefined)) ||
+  (item.kind === 'tool' && item.frame !== undefined) ||
+  item.kind === 'changes'
 
 /** Whether a step failed: a tool call that ended in an error. */
 /** A step refused by a permission answer (the user, a rule or the sandbox): it reads as Denied, not as a failure. */

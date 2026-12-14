@@ -26,6 +26,8 @@ type Props = {
   views?: Record<string, PanelView>
   connected: boolean
   send: (m: ClientMessage) => void
+  // Drawn bare, with no box or icon, inside something else's row (a rule on the changes line).
+  bare?: boolean
 }
 
 const BOX = 'w-full max-w-560 min-w-0 rounded-lg border bg-bg px-12 py-10 text-left shadow-raised'
@@ -35,7 +37,7 @@ export const PENDING_MS = 8000
 const SETTLE_MS = 4000
 const CONTENT_FADE_MS = 120
 
-export function NoteView({ chatId, extension, view, text, offered, views, connected, send }: Props) {
+export function NoteView({ chatId, extension, view, text, offered, views, connected, send, bare = false }: Props) {
   const icon = useExtensionIcon(extension)
   const drawn = offered?.some((v) => v.extension === extension && v.id === view.id) === true
   const { id, key } = view
@@ -77,9 +79,10 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
     observer.observe(content)
     return () => observer.disconnect()
   }, [])
+  const box = bare ? 'min-w-0 flex-1 text-left' : BOX
   if (!drawn) {
     return (
-      <div className={`${BOX} text-sm text-muted`} data-note-view={`${extension}:${id}`}>
+      <div className={`${box} text-sm text-muted`} data-note-view={`${extension}:${id}`}>
         {text}
       </div>
     )
@@ -104,11 +107,11 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
   }
   return (
     <div
-      className={`${BOX} flex items-start gap-10`}
+      className={`${box} flex items-start gap-10`}
       data-note-view={`${extension}:${id}`}
       {...(waiting && { inert: true, 'aria-busy': true, 'data-pending': '' })}
     >
-      {icon && (
+      {icon && !bare && (
         <span aria-hidden="true" className="grid size-24 shrink-0 place-items-center rounded bg-raised text-muted" data-card-icon={icon}>
           <PanelIcon icon={icon} title={extension} />
         </span>

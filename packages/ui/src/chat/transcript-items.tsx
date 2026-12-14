@@ -32,6 +32,7 @@ import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.t
 import { errorWords } from './error-words.ts'
 import { SignInAgain } from '../sign-in-again.tsx'
 import { UsageCard } from './usage-card.tsx'
+import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, sameInfo, sameStanding } from './row-facts.ts'
 
 const INTERRUPTED = 'Interrupted'
@@ -206,6 +207,8 @@ type ItemProps = {
   detailViews?: Record<string, PanelView>
   // Extensions' live cards the chat can draw now (ExtensionNoteView); their views are in detailViews.
   noteViews?: readonly NoteViewInfo[]
+  // Where a changes line's extension rows can open: extensions on, their names, the chat's panels.
+  changeTargets?: ChangeTargets
   failed?: FailedTurnActions
 }
 
@@ -519,6 +522,8 @@ export function sameRow<P extends { chat: ChatView }>(before: P, after: P) {
     if (key === 'steps') return sameItems(before[key] as Item[], after[key] as Item[])
     // Only a message's attached files read the context (whether each is pinned): it arrives just after a chat opens,
     // and every other row drew again for it.
+    // Only a changes line reads where its rows open.
+    if (key === 'changeTargets') return Object.is(before[key], after[key]) || !itemsOfRow(after).some((item) => item.kind === 'changes')
     if (key === 'contextItems') return Object.is(before[key], after[key]) || !itemsOfRow(after).some(hasAttachments)
     // A row draws only the details offered for its own messages: a chat just opened borrows the last chat's until its
     // own arrive, which differ only in which messages they're for.
@@ -726,6 +731,20 @@ function ItemBody(props: ItemProps) {
       )
     case 'usage':
       return <UsageCard item={item} />
+    case 'changes':
+      return (
+        <ChangesLine
+          chatId={chat.id}
+          changeKey={item.key}
+          items={item.items}
+          {...(props.changeTargets && { targets: props.changeTargets })}
+          connected={connected}
+          send={send}
+          {...(openPanel && { openPanel })}
+          {...(props.noteViews && { noteViews: props.noteViews })}
+          {...(props.detailViews && { detailViews: props.detailViews })}
+        />
+      )
     case 'note': {
       const { extension, panel, card } = item
       if (extension && item.view) {
