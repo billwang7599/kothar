@@ -8,6 +8,7 @@ import '@fontsource/ibm-plex-mono/600.css'
 import '../styles/site.css'
 import Nav from '../components/Nav.astro'
 import { ISSUES, NEW_TAB, REPO, RELEASES } from '../lib/release'
+import { imageTags, videoTags } from '../lib/social.mjs'
 
 interface Props {
   title: string
@@ -34,7 +35,9 @@ const url = new URL(Astro.url.pathname, Astro.site)
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={url} />
-    <meta name="twitter:card" content="summary" />
+    {imageTags.map(([key, name, content]) => <meta {...{ [key]: name }} content={content} />)}
+    {videoTags.map(([key, name, content]) => <meta {...{ [key]: name }} content={content} />)}
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <script is:inline>

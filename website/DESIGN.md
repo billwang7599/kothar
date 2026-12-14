@@ -12,7 +12,7 @@ tokens, type and motion are in [`packages/ui/DESIGN.md`](../packages/ui/DESIGN.m
 |---|---|
 | `src/styles/site.css` | Tokens, base, links, buttons, numbered sections, figures, the wordmark, reveals (the homepage) |
 | `src/styles/theme.css` | The Wiki: Starlight's colour, font and motion variables mapped to the same palette |
-| `src/layouts/Site.astro` | Head and social tags, fonts, the pre-paint script (`.js`, `.motion`, `.still`), footer, star count |
+| `src/layouts/Site.astro` | Head and social tags (the preview's are in `src/lib/social.mjs`), fonts, the pre-paint script (`.js`, `.motion`, `.still`), footer, star count |
 | `src/components/Nav.astro` | The homepage's sticky nav |
 | `src/components/StarlightHeader.astro` | The Wiki's header, matched to the nav |
 | `src/components/Spec.astro` | One numbered section |
@@ -225,6 +225,30 @@ runs when the turn ends; an ACP agent's write outside its space is refused (Deni
   renders the app's PNG and ICNS and copies the favicons into `website/public/` (`favicon.svg`, `favicon.png`,
   `apple-touch-icon.png`). Edit the sources and rerun it; don't edit the copies.
 - If `--field` or `--ink` changes, change the icon's hex values with it.
+
+### Link preview (`social/`, `src/lib/social.mjs`)
+
+What Messages, Slack, X, Discord, LinkedIn and WhatsApp show when someone shares a kothar.sh link. Without one,
+Messages screenshots the page itself.
+
+- **The design ("The switch"):** 1200 × 630 on `--field` with the column lines. `(K) Kothar` and `[ENG] Same chat` in
+  24 px mono capitals along the top; the engine's name in Archivo 900 / 112%, 124 px capitals (shrunk only if it would
+  overrun); under it a `--card` chat of three 72 px rows (`CC`, `YOU`, `CX` tags in mono) headed `Chat · refunds` and
+  `History kept`. Nothing smaller than 20 px: apps show the picture at a third of its size or less.
+- **The clip:** 10 s, looping. Every 2.5 s the name rolls up to the next engine (Claude Code → Codex → OpenCode → Any
+  ACP agent) with `--ease`, and that engine's exchange rises into the chat while the rows above stay. The loop ends on
+  the frame it starts with. The still is the Codex moment, and works on its own.
+- **Where it moves:** Messages downloads a direct MP4 in `og:video` and plays it muted and looping in the bubble.
+  Discord shows it as a video with the still as poster. X, Slack, LinkedIn and WhatsApp show the still. So the
+  homepage carries `og:video`; the Wiki carries only the still. No animated GIF or WebP as `og:image`: X uses a GIF's
+  first frame and the others aren't dependable.
+- **Limits it keeps:** the PNG under 300 KB (WhatsApp drops bigger ones), the MP4 under 1 MB (Messages caps a preview's
+  files at 10 MB together), H.264 Main, yuv420p, faststart, no audio.
+- **Rendering:** `social/preview.html` draws it (`?o=a|b|c`, two alternatives kept for comparison: A is the hero's
+  wordmark and headline, still; C is the model picker on ink). `social/render.mjs` sets every frame with `frame(t)` and
+  screenshots it, so renders are reproducible, then encodes with ffmpeg; `--publish b` copies the still and clip to
+  `public/social/`. Bump `VERSION` in `src/lib/social.mjs` with any new render: apps cache a preview by its address.
+- This is the one other thing that loops, beside the engine cards' clips and Fig. 01's, and it never plays on the site.
 
 ## Every visual earns its place
 
