@@ -726,6 +726,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
             `Made by an agent in ${caller.name}`,
           )
           host.refresh()
+          // Listed on the turn's changes line; it lives in the Skills tab.
+          host.changed?.(caller.id, { kind: 'skill', label: String(input.name ?? id), detail: 'new' })
           return `Saved skill ${id}. The user can see, edit, turn off or delete it in the Skills tab (Open Skills).`
         },
       },

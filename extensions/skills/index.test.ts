@@ -406,7 +406,8 @@ async function start(home: string, fetch: Fetch = failingFetch) {
     if (reply?.type !== 'extension.marketView' || !reply.view) throw new Error(`no pane: ${JSON.stringify(reply)}`)
     return reply.view
   }
-  return { garage, create, session, tool, settings, market }
+  const entries = (chatId: string) => core.chats().find((c) => c.id === chatId)?.entries ?? []
+  return { garage, create, session, tool, settings, market, entries }
 }
 
 async function fetch2(url: string, token: string, params: object) {
@@ -476,4 +477,13 @@ it('imports from the Skills tab, counts on the Settings page, lists the index in
 it('adds nothing to instructions with no skills on', async () => {
   const kothar = await start(temp())
   expect(kothar.session(kothar.create('Plain')).instructions).not.toContain('Skills:')
+})
+
+it('lists a skill an agent made on the turn’s changes line', async () => {
+  const kothar = await start(temp())
+  const chat = kothar.create('Plain')
+  await kothar.tool(chat, 'create_skill', { name: 'Tidy Imports', description: 'Sort imports', body: 'Sort them.' })
+  await until(() => kothar.entries(chat).some((e) => e.type === 'turn.changes'))
+  const line = kothar.entries(chat).find((e) => e.type === 'turn.changes')
+  expect(line?.type === 'turn.changes' && line.items).toEqual([{ kind: 'skill', label: 'Tidy Imports', detail: 'new', extension: 'skills' }])
 })
