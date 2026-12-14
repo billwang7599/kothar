@@ -204,9 +204,13 @@ describe('the card under a reply that saved to Learned', () => {
     readFileSync(join(t.dir(chatId), 'log.jsonl'), 'utf8')
       .split('\n')
       .filter(Boolean)
-      .map((line) => JSON.parse(line) as { type: string; text?: string; extension?: string; view?: { id: string; key: string } })
+      .map((line) => JSON.parse(line) as { type: string; text?: string; extension?: string; view?: { id: string; key: string }; items?: ChangeRow[] })
+  type ChangeRow = { kind: string; label: string; count?: number; extension?: string; view?: { id: string; key: string } }
+  // The turn's rules on its changes line: Memory's one row, drawn by its saved view.
+  const rulesOf = (t: Awaited<ReturnType<typeof start>>, chatId: string) =>
+    logOf(t, chatId).flatMap((e) => (e.type === 'turn.changes' ? (e.items ?? []).filter((i) => i.kind === 'rule') : []))
 
-  it('lists every save of the turn in one card after the reply, and Undo takes each back', async () => {
+  it('lists every save of the turn in one row of the changes line after the reply, and Undo takes each back', async () => {
     const t = await start({ notice: false })
     const chatId = t.space()
     t.writeLearned(chatId, '- Never merge PRs (from 0)\n- Use tabs (from 0)\n')
@@ -216,16 +220,20 @@ describe('the card under a reply that saved to Learned', () => {
     await t.tool(token, 'learn', { text: 'PR #621 may be merged', replaces: 'Never merge PRs' })
     await t.tool(token, 'forget_learned', { line: 'Use tabs' })
     s.end('Noted.')
-    await until(() => logOf(t, chatId).some((e) => e.type === 'extension.note'))
+    await until(() => rulesOf(t, chatId).length > 0)
 
     const log = logOf(t, chatId)
-    const notes = log.filter((e) => e.type === 'extension.note')
-    expect(notes).toHaveLength(1)
-    const note = notes[0]!
-    expect(log.indexOf(note)).toBeGreaterThan(log.findIndex((e) => e.type === 'text.completed'))
-    expect(note).toMatchObject({ extension: 'memory', view: { id: 'remembered' } })
-    expect(note.text).toBe('Remembered: Always lint\nUpdated memory: PR #621 may be merged\nForgot: Use tabs')
-    const key = note.view!.key
+    // No card of its own any more: the rules are on the turn's changes line, after the reply.
+    expect(log.some((e) => e.type === 'extension.note')).toBe(false)
+    const lines = log.filter((e) => e.type === 'turn.changes')
+    expect(lines).toHaveLength(1)
+    expect(log.indexOf(lines[0]!)).toBeGreaterThan(log.findIndex((e) => e.type === 'text.completed'))
+    const rules = rulesOf(t, chatId)
+    expect(rules).toHaveLength(1)
+    const row = rules[0]!
+    expect(row).toMatchObject({ kind: 'rule', extension: 'memory', count: 3, view: { id: 'remembered' } })
+    expect(row.label).toBe('Remembered: Always lint · Updated memory: PR #621 may be merged · Forgot: Use tabs')
+    const key = row.view!.key
 
     let items = await card(t, chatId, key)
     expect(items.map((i) => i.label)).toEqual(['Remembered: Always lint', 'Updated memory: PR #621 may be merged', 'Forgot: Use tabs'])
@@ -252,8 +260,11 @@ describe('the card under a reply that saved to Learned', () => {
     const s = t.send(chatId, 'Always lint')
     await t.tool(s.options.kotharMcp!.token, 'learn', { text: 'Always lint' })
     s.end('Noted.')
-    await until(() => logOf(t, chatId).some((e) => e.type === 'extension.note'))
-    const key = logOf(t, chatId).find((e) => e.type === 'extension.note')!.view!.key
+    await until(() => rulesOf(t, chatId).length > 0)
+    const row = rulesOf(t, chatId)[0]!
+    // One save: the row stands for one rule.
+    expect(row.count).toBeUndefined()
+    const key = row.view!.key
 
     await act(t, chatId, key, 'open', 0)
     expect(t.messages.findLast((m) => m.type === 'extension.panel.show')).toMatchObject({ chatId, extension: 'memory', panel: 'memory' })
@@ -268,14 +279,14 @@ describe('the card under a reply that saved to Learned', () => {
     expect((await card(again, chatId, key)).map((i) => i.label)).toEqual(['Remembered: Always lint'])
   })
 
-  it('adds no card to a turn that saved nothing', async () => {
+  it('adds no rule to a turn that saved nothing', async () => {
     const t = await start({ notice: false })
     const chatId = t.space()
     t.send(chatId, 'hello').end('hi')
     await until(() => logOf(t, chatId).some((e) => e.type === 'turn.completed'))
     // real-time: absence check: no note after a turn that learned nothing
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(logOf(t, chatId).some((e) => e.type === 'extension.note')).toBe(false)
+    expect(logOf(t, chatId).some((e) => e.type === 'extension.note' || e.type === 'turn.changes')).toBe(false)
   })
 })
 

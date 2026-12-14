@@ -133,6 +133,10 @@ Rules get into Learned two ways:
   your own login, so it's off for new installs; turn it on under **Notice rules in new messages** (below). A newer message wins: "actually, do merge #621" replaces
   "never merge" instead of sitting next to it. It never keeps anything that looks like a key, token or password.
 
+Whatever the agent notes or forgets in a turn shows on the quiet **changes line** under its reply, with the files and
+notes the turn changed: "Remembered: …" (or "Updated memory", "Forgot") and an **Undo** for each, which takes it back.
+Clicking a rule opens it in the Memory tab. Replies from before this kept their old bordered card, which works the same.
+
 Learned is sent to every session, so it stays small. The test for a line is: would a session that doesn't know it get
 something wrong, even though you never mention it? "Never merge PRs" and "the project is a TypeScript desktop app"
 pass. Events, purchases, plans, dates, one-time personal details and task status don't, such as "started a Spotify
@@ -166,7 +170,8 @@ gets those anyway. Only those global instructions count, not a folder's `AGENTS.
 
 - **When the agent notes a rule:** a rule your instructions say word for word isn't kept at all. Otherwise the check
   above also reads your instructions, in the same call, and takes the rule out again if they already say it in other
-  words. The card under the reply says **Already in your instructions**, and its **Undo** keeps the rule anyway.
+  words. The rule's row on the changes line under the reply says **Already in your instructions**, and its **Undo**
+  keeps the rule anyway.
 - **When you Tidy:** each topic's call reads your instructions too. Rules they already say are listed under **Leaving
   Learned** in the result, each with a short reason. A rule that disagrees with your instructions is marked
   **Conflicts**: your instructions win, so it goes too, but you see it first. Nothing goes until you press **Keep**,

@@ -169,3 +169,15 @@ test('the line is an item of its own after the reply, and stays in view when the
   const kinds = rows.map((r) => ('steps' in r ? 'steps' : r.item.kind))
   expect(kinds).toEqual(['user', 'steps', 'text', 'changes', 'user'])
 })
+
+test('a turn’s saved rules are one row in the list, drawn by Memory with each Undo, and counted on the line', () => {
+  const rules: ChangeItem = { ...rule, label: 'Remembered: tabs · Forgot: spaces', count: 2 }
+  show([file('a.ts'), rules])
+  expect(line().textContent).toContain('1 file · 2 rules changed')
+  act(() => line().click())
+  const row = rows().find((r) => r.dataset.changeRow === 'view')!
+  // Memory can't draw here (no views offered), so the saved wording stands in.
+  expect(row.querySelector('[data-note-view="memory:remembered"]')?.textContent).toBe('Remembered: tabs · Forgot: spaces')
+  show([rules])
+  expect(line().textContent).toContain('2 rules changed')
+})
