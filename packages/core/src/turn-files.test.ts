@@ -1,0 +1,252 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { EngineEvent } from '@kothar/extension-api'
+import { afterEach, describe, expect, it } from 'vitest'
+import { sandboxingMachine } from './adapters/test-machine.ts'
+import { openCore, type Core } from './core.ts'
+import { countLines, unifiedPatch } from './line-diff.ts'
+import { messagesOf } from './memory.ts'
+import type { Adapter, ChangeItem, ChatEntry, CoreMessage } from './shared.ts'
+import { MAX_FILE_BYTES, parsePorcelain } from './turn-files.ts'
+import { until } from './test-wait.ts'
+
+const dirs: string[] = []
+const cores: Core[] = []
+afterEach(async () => {
+  await Promise.all(cores.splice(0).map((core) => core.close(true)))
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+const tempDir = (prefix = 'kothar-files-') => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
+  dirs.push(dir)
+  return dir
+}
+
+const git = (dir: string, ...args: string[]) =>
+  execFileSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { encoding: 'utf8' }).trim()
+
+// An engine whose turns run until the test ends them, so a test can change files between its events.
+function testEngine() {
+  const turns: ((event: EngineEvent) => void)[] = []
+  const adapter: Adapter = {
+    id: 'test',
+    detect: async () => ({ installed: true, signedIn: true }),
+    start(_machine, _options, emit) {
+      return {
+        prompt() {
+          turns.push(emit)
+          emit({ type: 'turn.started' })
+        },
+        interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted', errorKind: 'interrupted' }),
+        respond() {},
+        close() {},
+      }
+    },
+  }
+  return { adapter, emit: (event: EngineEvent) => turns.at(-1)!(event), turns: () => turns.length }
+}
+
+// A core on the test engine with a space on folder, edited in place.
+async function start(folder: string) {
+  const garage = tempDir('kothar-files-garage-')
+  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, gitMode: 'folder' }))
+  const engine = testEngine()
+  const core = openCore({ garage, adapters: [engine.adapter], defaultEngine: 'test', machine: sandboxingMachine, extensions: [] })
+  cores.push(core)
+  const replies: CoreMessage[] = []
+  const handle = (m: Parameters<Core['handle']>[0]) => core.handle(m, (r) => replies.push(r))
+  handle({ type: 'engine.setEnabled', engine: 'test', enabled: true })
+  handle({ type: 'workFolder.set', path: join(garage, 'work') })
+  await core.refreshEngines()
+  handle({ type: 'chat.create', name: 'Space', folders: [folder] })
+  const chatId = core.chats().at(-1)!.id
+  const chat = () => core.chats().find((c) => c.id === chatId)!
+  let tools = 0
+  const turn = async (during: (tool: (kind: 'edit' | 'shell', path?: string) => void) => void, expectLine = true) => {
+    const turns = engine.turns()
+    const logged = changesOf(chat().entries).length
+    handle({ type: 'chat.send', chatId, text: 'Change things' })
+    await until(() => engine.turns() > turns && chat().status === 'running')
+    // The session's folders are looked at as it opens; give their git status a moment, as an engine's start-up does.
+    // real-time: git status runs in a child process with no event to await
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    during((kind, path) => engine.emit({ type: 'tool.started', toolId: `t${++tools}`, name: kind === 'edit' ? 'Edit' : 'Bash', kind, summary: kind, input: {}, ...(path && { path }) }))
+    engine.emit({ type: 'text.completed', text: 'Done.' })
+    engine.emit({ type: 'turn.completed' })
+    await until(() => chat().status === 'idle')
+    // The line comes a moment after the reply, once its files are read (a git status may run).
+    if (expectLine) await until(() => changesOf(chat().entries).length > logged, { timeoutMs: 5000, what: 'the changes line' })
+    // real-time: proving no line comes needs a pause as long as a git status could take
+    else await new Promise((resolve) => setTimeout(resolve, 300))
+    const entry = changesOf(chat().entries).slice(logged).at(0)
+    return entry?.type === 'turn.changes' ? entry : undefined
+  }
+  const diff = async (key: string, index: number, name = 'file') => {
+    const id = Math.floor(Math.random() * 1e9)
+    handle({ type: 'changes.diff', id, chatId, key, diff: index, name })
+    await until(() => replies.some((r) => r.type === 'changes.diffed' && r.id === id))
+    const reply = replies.find((r) => r.type === 'changes.diffed' && r.id === id)
+    return reply?.type === 'changes.diffed' ? reply : undefined
+  }
+  return { core, garage, chat, chatId, turn, diff }
+}
+
+const changesOf = (entries: ChatEntry[]) => entries.filter((e) => e.type === 'turn.changes')
+const files = (items: ChangeItem[] = []) => items.filter((i) => i.kind === 'file')
+
+describe('line diff', () => {
+  it('counts added and removed lines', () => {
+    expect(countLines('a\nb\nc\n', 'a\nB\nc\nd\n')).toEqual({ added: 2, removed: 1 })
+    expect(countLines('', 'one\ntwo\n')).toEqual({ added: 2, removed: 0 })
+    expect(countLines('same\n', 'same\n')).toEqual({ added: 0, removed: 0 })
+  })
+
+  it('writes a unified patch with context, and new and deleted files', () => {
+    const before = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'
+    const after = before.replace('line 10\n', 'line ten\n')
+    const patch = unifiedPatch('src/a.ts', before, after)
+    expect(patch).toContain('--- a/src/a.ts\n+++ b/src/a.ts\n@@ -7,7 +7,7 @@')
+    expect(patch).toContain('-line 10\n+line ten\n')
+    expect(unifiedPatch('n.txt', undefined, 'x\n')).toContain('new file mode 100644\n--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1,1 @@\n+x')
+    expect(unifiedPatch('d.txt', 'x\n', undefined)).toContain('deleted file mode 100644\n--- a/d.txt\n+++ /dev/null')
+  })
+
+  it('reads git status, renames by their new path', () => {
+    const parsed = parsePorcelain(' M a.ts\0?? new.ts\0R  b.ts\0old.ts\0')
+    expect([...parsed.keys()]).toEqual(['a.ts', 'new.ts', 'b.ts'])
+  })
+})
+
+describe('files on the changes line', () => {
+  it('lists a file an edit tool changed, with counts and a diff of how it was when the reply ended', async () => {
+    const folder = tempDir()
+    const file = join(folder, 'pager.ts')
+    writeFileSync(file, 'one\ntwo\nthree\n')
+    const t = await start(folder)
+    const entry = await t.turn((tool) => {
+      tool('edit', file)
+      writeFileSync(file, 'one\n2\nthree\nfour\n')
+    })
+    const [item] = files(entry?.items)
+    expect(item).toMatchObject({ kind: 'file', label: 'pager.ts', path: file, added: 2, removed: 1, diff: 0 })
+    expect(item!.folder).toBe(folder.split('/').at(-1))
+    // Changed again after the reply: the diff still shows the reply's own change.
+    writeFileSync(file, 'something else entirely\n')
+    const diffed = await t.diff(entry!.key, 0, 'pager.ts')
+    expect(diffed?.patch).toContain('-two\n+2\n three\n+four')
+    expect(diffed?.patch).not.toContain('something else')
+  })
+
+  it('takes the copy only at the first edit, marks new and deleted files, and skips a file left as it was', async () => {
+    const folder = tempDir()
+    const kept = join(folder, 'kept.txt')
+    const gone = join(folder, 'gone.txt')
+    const made = join(folder, 'made.txt')
+    writeFileSync(kept, 'k\n')
+    writeFileSync(gone, 'g\nh\n')
+    const t = await start(folder)
+    const entry = await t.turn((tool) => {
+      tool('edit', made)
+      writeFileSync(made, 'a\nb\n')
+      tool('edit', made)
+      writeFileSync(made, 'a\nb\nc\n')
+      tool('edit', gone)
+      unlinkSync(gone)
+      tool('edit', kept)
+    })
+    const items = files(entry?.items)
+    expect(items.map((i) => [i.label, i.state, i.added, i.removed])).toEqual([
+      ['made.txt', 'new', 3, 0],
+      ['gone.txt', 'deleted', 0, 2],
+    ])
+    expect((await t.diff(entry!.key, 1, 'gone.txt'))?.patch).toContain('+++ /dev/null')
+  })
+
+  it('lists binary and too-big files with no counts and no diff', async () => {
+    const folder = tempDir()
+    const picture = join(folder, 'logo.png')
+    const big = join(folder, 'big.txt')
+    writeFileSync(picture, Buffer.from([1, 0, 2]))
+    const t = await start(folder)
+    const entry = await t.turn((tool) => {
+      tool('edit', picture)
+      writeFileSync(picture, Buffer.from([1, 0, 3]))
+      tool('edit', big)
+      writeFileSync(big, 'x'.repeat(MAX_FILE_BYTES + 1))
+    })
+    const items = files(entry?.items)
+    expect(items.map((i) => [i.label, i.binary, i.big, i.added, i.diff])).toEqual([
+      ['logo.png', true, undefined, undefined, undefined],
+      ['big.txt', undefined, true, undefined, undefined],
+    ])
+    expect((await t.diff(entry!.key, 0))?.gone).toBe(true)
+  })
+
+  it('logs no line for a turn that changed nothing, and keeps the line out of what agents see', async () => {
+    const folder = tempDir()
+    const file = join(folder, 'a.txt')
+    writeFileSync(file, 'a\n')
+    const t = await start(folder)
+    expect(await t.turn(() => {}, false)).toBeUndefined()
+    const entry = await t.turn((tool) => {
+      tool('edit', file)
+      writeFileSync(file, 'b\n')
+    })
+    expect(entry).toBeDefined()
+    expect(JSON.stringify(messagesOf(t.chat().entries))).not.toContain('a.txt')
+  })
+
+  it('in a git folder, finds files a command changed, but not lockfiles, nor when no command ran', async () => {
+    const repo = tempDir('kothar-files-repo-')
+    git(repo, 'init', '-q', '-b', 'main')
+    writeFileSync(join(repo, 'style.ts'), 'let a=1\n')
+    writeFileSync(join(repo, 'dirty.ts'), 'v1\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'start')
+    // Already changed before the turn, and left alone by it.
+    writeFileSync(join(repo, 'dirty.ts'), 'v2\n')
+    const t = await start(repo)
+    const entry = await t.turn((tool) => {
+      tool('shell')
+      writeFileSync(join(repo, 'style.ts'), 'let a = 1\n')
+      writeFileSync(join(repo, 'made.ts'), 'new\n')
+      writeFileSync(join(repo, 'package-lock.json'), '{}\n')
+    })
+    const items = files(entry?.items)
+    expect(items.map((i) => [i.label, i.by, i.state, i.added, i.removed]).sort()).toEqual([
+      ['made.ts', 'command', 'new', 1, 0],
+      ['style.ts', 'command', undefined, 1, 1],
+    ])
+    const style = items.find((i) => i.label === 'style.ts')!
+    expect((await t.diff(entry!.key, style.diff!, 'style.ts'))?.patch).toContain('-let a=1\n+let a = 1')
+
+    // A turn that ran no command: a file changed meanwhile (a subagent, the user) isn't this turn's.
+    const quiet = await t.turn(() => writeFileSync(join(repo, 'style.ts'), 'let a = 2\n'), false)
+    expect(quiet).toBeUndefined()
+  })
+
+  it('keeps copies in the chat folder, and a later turn’s line has its own', async () => {
+    const folder = tempDir()
+    const file = join(folder, 'a.txt')
+    writeFileSync(file, '1\n')
+    const t = await start(folder)
+    const first = await t.turn((tool) => {
+      tool('edit', file)
+      writeFileSync(file, '2\n')
+    })
+    const second = await t.turn((tool) => {
+      tool('edit', file)
+      writeFileSync(file, '3\n')
+    })
+    expect(first!.key).not.toBe(second!.key)
+    const kept = join(t.garage, 'chats', t.chatId, 'changes')
+    expect(existsSync(kept) && readdirSync(kept).sort()).toEqual([first!.key, second!.key].sort())
+    expect((await t.diff(first!.key, 0))?.patch).toContain('-1\n+2')
+    expect((await t.diff(second!.key, 0))?.patch).toContain('-2\n+3')
+    // A key that isn't one (a path) is refused.
+    expect((await t.diff('../../x', 0))?.gone).toBe(true)
+  })
+})

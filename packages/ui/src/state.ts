@@ -1047,6 +1047,8 @@ function reduceAll(state: State, action: Action): State {
     case 'toolFrame.reply':
     // Routed to the find bar that asked (chat/find.tsx).
     case 'find.results':
+    // Routed to the changes line that asked (chat/changes-line.tsx).
+    case 'changes.diffed':
       return state
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }

@@ -327,6 +327,11 @@ before calling it, since older hosts don't have it.
   as a rule's **Undo**. `label` stands in for it while your extension is off or gone. `count` says how many things that
   row stands for, when the view lists several.
 
+Kothar finds a turn's files itself: each file an edit tool call names (it keeps a copy of how the file was before the
+call ran), and, in a git folder, files a command changed (it compares `git status` from before the turn with after,
+leaving out lockfiles). Each file shows lines added and removed, and its diff shows it as it was when the reply ended.
+Binary files and files over 1 MB show with no counts.
+
 Called while the turn runs, or from [`onTurnCompleted`](events.md#turns), the change joins that turn's line.
 Called while the chat is idle, it gets a line of its own under the last reply. Report what an agent changed, not what
 the user did in one of your panels.
