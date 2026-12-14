@@ -166,7 +166,8 @@ in the ratio 1 : 2 : 3:
 
 Under 1000 px the columns stack, and the number sits on one line beside its tag. The features are one
 `<section id="features">` of these, listed at its top in a **contents row** (`.toc`) of `[NN] Label` links, which
-jump to each section. Number sections in order, with two digits. The closing story continues the count (`04`).
+jump to each section. Number sections in order, with two digits. The row ends with an unnumbered "Who makes this"
+link (`.toc-end`, muted) to the closing band, which is not a feature and takes no number.
 There is no separate Features page; `/features/` sends readers to `#features`.
 
 **Three features, no more:** Engines (`#engines`), Memory (`#memory`) and Extensions (`#extensions`), one for each
@@ -317,7 +318,7 @@ wordmark, blue-and-ink palette and type.
   - Under reduced motion (`html.still`) it draws one still frame, redrawn only on a resize or theme switch.
   - Each band sets its own `--mote*` values; `.inked` uses the dark ones at half strength. One field per band; don't
     add a cursor spotlight, grain or a second moving layer on top.
-- **Soft glows:** the closing band's top-left (`.inked`) and a faint light under a hovered figure. They don't move.
+- **Soft glows:** the closing band's top centre (`.close`) and a faint light under a hovered figure. They don't move.
 - **Glass:** figures and the scrolled nav are translucent (`--surface`) with a 12–14 px blur, a 1 px `--hairline`
   border, a 1 px lit top edge (`inset 0 1px 0 var(--highlight)`) and a soft shadow (`--lift`).
 - **Engine cards** are lit panes: the clip's own paper, a hairline, a long soft shadow, and in dark a little of the
@@ -390,7 +391,7 @@ The design is checked at **1440, 900 and 430 px**. Breakpoints:
 | Width | What changes |
 |---|---|
 | ≤ 1100 px | 3 engine cards |
-| ≤ 1000 px | Numbered sections and the closing story stack; 4 column lines |
+| ≤ 1000 px | Numbered sections stack; 4 column lines |
 | ≤ 640 px | Phone: 1 card, 2 column lines, 16 px gutter, a short nav. The hero's facts line moves under the buttons |
 
 **Nothing may scroll sideways, at any width.** `overflow-x: clip` on `html` and `body` is only a safety net. The
@@ -413,4 +414,16 @@ all three sizes.
 - Write only what's true on `main`. Each section links to its Wiki page for the detail.
 - Use Kothar's words: Kothar, space, chat, subagent, extension, engine. Never "mod" or "worker".
 - The closing section is the builder's story, with Star and Download. It is not a repeat of the hero.
+
+## The closing band
+
+`#maker` in index.astro: the page's ending, kept apart from the numbered features so it never reads as a fourth one.
+
+- **No number, no tag, no column lines.** It's `.inked` without `.lines` (its own `isolation: isolate` keeps the motes
+  behind), so nothing runs through it and nothing sits on the left edge.
+- **The break:** a full-width 1 px rule at its top, lit `--field` in the middle and fading to nothing at both ends,
+  with a soft `--field` glow centred under it. It reads in dark too, where the page above is nearly as dark.
+- **One centred column:** the "Who makes this" label in `--field`, a larger heading (`clamp(30px, 3.6vw, 52px)`),
+  the story (36em max), then the ask, Star and Download under a short on-ink rule.
+- The quieter motes and the outline wordmark stay behind it.
 - Plain sentences. No exclamation marks or superlatives outside the hero.

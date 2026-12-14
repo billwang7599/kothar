@@ -1,6 +1,7 @@
 ---
 // The specimen homepage, the site's one page. A blue field with the hero, four engine cards playing short clips of the
-// app and the KOTHAR wordmark; the features as three numbered sections; the builder's story on ink. See DESIGN.md.
+// app and the KOTHAR wordmark; the features as three numbered sections; the builder's story on ink, an unnumbered
+// ending of its own. See DESIGN.md.
 import Site from '../layouts/Site.astro'
 import Spec, { type SpecItem } from '../components/Spec.astro'
 import Particles from '../components/Particles.astro'
@@ -129,21 +130,17 @@ const specs: SpecItem[] = [
           </a>
         ))
       }
-      <a class="ul" href="#maker"><b>[04]</b> Who makes this</a>
+      <a class="ul toc-end" href="#maker">Who makes this</a>
     </nav>
 
     {specs.map((s) => <Spec spec={s} />)}
   </section>
 
   <!-- ───────────── Closing: who makes this ───────────── -->
-  <section class="close inked lines" id="maker" aria-labelledby="maker-h">
+  <section class="close inked" id="maker" aria-labelledby="maker-h">
     <Particles />
     <div class="w story" data-reveal>
-      <div class="num" style="--i: 0">
-        <span class="k">[MKR]</span>
-        <span class="big" aria-hidden="true">04</span>
-      </div>
-      <div class="copy" style="--i: 1">
+      <div class="copy" style="--i: 0">
         <span class="k">Who makes this</span>
         <h2 id="maker-h">Kothar is built by one person.</h2>
         <p>
@@ -156,7 +153,7 @@ const specs: SpecItem[] = [
           on GitHub</a>. The code is source-available, so you can read exactly what it does.
         </p>
       </div>
-      <div class="ask-star" style="--i: 2">
+      <div class="ask-star" style="--i: 1">
         <p class="ask">If you want to see where it goes, a star on GitHub helps more than you’d think.</p>
         <div class="cta">
           <a class="btn paper" href={REPO} {...NEW_TAB}><Fragment set:html={starIcon.replace('<svg', '<svg class="star"')} />Star on GitHub<span class="count" data-stars></span></a>
@@ -332,36 +329,70 @@ const specs: SpecItem[] = [
   }
 
   /* ── Sheet ── */
+  /* The contents row's last link jumps to the ending; it has no number, since it isn't a feature. */
+  .toc-end {
+    color: var(--fg-muted);
+  }
   .sheet {
     padding: 44px 0 40px;
   }
 
   /* ── Closing ── */
+  /* The ending, not a fourth feature: no number, no column lines, one centred column on ink. A hairline lit in the
+     middle marks where it starts, so the break reads in dark too, where the page above is nearly as dark. */
   .close {
+    position: relative;
+    isolation: isolate;
     overflow: hidden;
-    padding-top: clamp(96px, 9vw, 136px);
+    padding-top: clamp(112px, 11vw, 168px);
+    background:
+      radial-gradient(42% 60% at 50% 0%, rgb(138 157 196 / 0.14), transparent 70%),
+      var(--band);
+  }
+  .close::before {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    inset: 0 0 auto;
+    height: 1px;
+    background: linear-gradient(to right, transparent, rgb(138 157 196 / 0.5) 50%, transparent);
   }
   .story {
-    display: grid;
-    grid-template-columns: 1fr 2fr 3fr;
-    align-items: start;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .close .copy {
+    max-width: 38em;
+    padding: 0 10px;
   }
   .close .copy h2 {
-    font-size: clamp(28px, 3vw, 44px);
+    margin: 18px 0 28px;
+    font-size: clamp(30px, 3.6vw, 52px);
   }
   .close .copy p {
+    max-width: 36em;
+    margin-inline: auto;
     color: var(--on-ink-soft);
   }
   .close .k {
     color: var(--field);
   }
+  /* The ask sits under a short rule, centred like the story above it. */
   .ask-star {
     max-width: 30em;
-    padding: 44px 10px 0 clamp(16px, 4vw, 64px);
+    margin-top: clamp(48px, 5vw, 72px);
+    padding: clamp(40px, 4vw, 56px) 10px 0;
+    border-top: 1px solid rgb(237 236 230 / 0.14);
   }
   .ask {
     margin-bottom: 26px;
     font: 700 clamp(18px, 1.6vw, 22px)/1.35 var(--display);
+    text-wrap: balance;
+  }
+  .close .cta {
+    margin-top: 0;
   }
   .close .fine {
     margin-top: 14px;
@@ -385,20 +416,6 @@ const specs: SpecItem[] = [
     /* Three cards fit: Claude Code, Codex and OpenCode. */
     .card:nth-child(4) {
       display: none;
-    }
-  }
-  @media (max-width: 1000px) {
-    .story {
-      grid-template-columns: 1fr;
-      gap: 28px;
-    }
-    .close .num {
-      flex-direction: row;
-      align-items: baseline;
-      gap: 14px;
-    }
-    .ask-star {
-      padding: 12px 10px 0;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -443,7 +460,7 @@ const specs: SpecItem[] = [
       margin-bottom: -8px;
     }
     .close {
-      padding-top: 72px;
+      padding-top: 88px;
     }
   }
 </style>
