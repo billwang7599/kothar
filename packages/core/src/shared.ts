@@ -1522,6 +1522,9 @@ export type ClientMessage =
   // Find in this chat (⌘F): every message of one chat (a subagent's too) whose text holds the query, its whole log,
   // loaded in the view or not. Replies find.results with the same id.
   | { type: 'find'; id: number; chatId: string; query: string }
+  // A file's diff on a turn's changes line: diff is its index among the turn's kept copies (key). Replies
+  // changes.diffed with the same id.
+  | { type: 'changes.diff'; id: number; chatId: string; key: string; diff: number; name: string }
   // Opens the user's terminal app at one of the chat's folders: a context folder, its space's work folder or a
   // checkout. Replies terminal.result.
   | { type: 'terminal.open'; chatId: string; path: string }
@@ -1687,6 +1690,9 @@ export type CoreMessage =
   | { type: 'search.results'; id: number; query: string; hits: SearchHit[] }
   // Oldest message first. Capped at FIND_LIMIT messages; capped says some were left out.
   | { type: 'find.results'; id: number; chatId: string; query: string; hits: FindHit[]; capped?: boolean }
+  // A changes line's file diff, as a unified patch of the file before the turn and as it was when the turn ended; gone
+  // when its copies are no longer kept.
+  | { type: 'changes.diffed'; id: number; chatId: string; key: string; diff: number; patch?: string; gone?: true }
   | { type: 'error'; message: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
   | { type: 'notify'; extension: string; title: string; body: string; chatId?: string }

@@ -63,6 +63,7 @@ import {
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
 import type { TurnChanges } from './turn-changes.ts'
+import type { FileRoot, TurnFiles } from './turn-files.ts'
 import { messageOf } from './util.ts'
 
 // Where the Machine can't sandbox (Linux, Windows for now), a chat runs only once the user allows edits anywhere.
@@ -162,6 +163,8 @@ export type TurnDeps = {
   modesTaken?: (chat: Chat) => void
   // What each turn changed, for the changes line under its reply (turn-changes.ts): logged once the turn ends.
   turnChanges?: Pick<TurnChanges, 'ended'>
+  // The files each turn changes (turn-files.ts): told of each session's folders and each edit before it runs.
+  turnFiles?: Pick<TurnFiles, 'opened' | 'edit' | 'command'>
 }
 
 // What the core hands on of a turn as its session opens (kind 'turn'), or of a message steered into it ('steer'), for
@@ -222,6 +225,20 @@ export type TurnPlan = {
 
 /** What a session is told, but where it runs and its checkouts (buildInstructions). */
 export type SessionParts = Omit<InstructionParts, 'workDir' | 'checkouts' | 'folders'>
+
+// The folders a session can change, for its changes line (turn-files.ts): git ones (checkouts, and folders edited in
+// place) are compared by status; the rest only name the files edit tools change in them.
+export function fileRootsOf(plan: Pick<TurnPlan, 'workDir' | 'places'>, checkouts: Checkout[], copies: Record<string, string> = {}): FileRoot[] {
+  return [
+    ...checkouts.map((c): FileRoot => ({ path: c.worktree.path, folder: c.folder, git: true })),
+    ...plan.places.map((place): FileRoot => ({
+      path: (place.mode === 'copy' && copies[place.path]) || place.path,
+      folder: place.path,
+      ...(place.repo && place.mode === 'edit' && { git: true as const }),
+    })),
+    { path: plan.workDir, folder: plan.workDir },
+  ]
+}
 
 // Where a turn's session runs and what it's told, once its checkouts are ready: the first checkout (else the work
 // folder) as its folder, the other folders it may reach, its sandbox widened by the checkouts' git folders, and every
@@ -398,12 +415,14 @@ export function openTurns(deps: TurnDeps) {
       chat.ending = false
     }
     // After onTurnCompleted, so what extensions report there (Memory's saved rules) joins the turn's line.
-    deps.turnChanges?.ended(chat)
+    const changed = deps.turnChanges?.ended(chat)
     if (chat.held) chat.held.error = end.error
     if (limit) reportLimit(chat, account, runModel, limit)
     // An extension sent the message again, so the turn goes on, or holds the chat until it does or lets go.
     if (chat.status !== 'idle') return
-    finishTurn(chat, end.error)
+    // The turn's changes line is logged before what follows (a report, queued messages), so it sits under its reply.
+    if (!changed) return finishTurn(chat, end.error)
+    void changed.then(() => finishTurn(chat, end.error))
   }
 
   // What follows a turn that's over: a worker reports and goes, queued messages run. A worker with its own checkouts
@@ -874,6 +893,7 @@ export function openTurns(deps: TurnDeps) {
   const openSession = (chat: Chat, plan: TurnPlan, checkouts: Checkout[], copies: Record<string, string>) => {
     const { run, adapter, prompt, zoomable, attachments, workDir, readFiles } = plan
     const { cwd, instructions, sections, extraDirs, jail, folderPlaces } = sessionPlaceOf(plan, checkouts, copies)
+    deps.turnFiles?.opened(chat, cwd, fileRootsOf(plan, checkouts, copies))
     // Read at each request, so a switch flipped mid-turn counts at once. Folder modes count from the next turn, as
     // the sandbox does.
     const { readOnly } = plan
@@ -986,6 +1006,8 @@ export function openTurns(deps: TurnDeps) {
       if (event.type === 'usage.updated') return deps.limits?.(engine, chat.account, event.windows)
       if (event.type === 'tool.started') {
         const { name, kind, summary, path } = event
+        if (kind === 'edit' && path !== undefined) deps.turnFiles?.edit(chat, path)
+        if (kind === 'shell') deps.turnFiles?.command(chat)
         chat.turn?.tools.push({ name, kind, summary, ...(path !== undefined && { path }) })
         toolIds.set(event.toolId, chat.turn?.tools.length ?? 0)
       }
@@ -1035,6 +1057,7 @@ export function openTurns(deps: TurnDeps) {
       if (event.kind === 'edit' && event.path !== undefined) {
         const tool = chat.turn?.tools[(toolIds.get(event.toolId ?? '') ?? 0) - 1]
         if (tool && tool.path === undefined) tool.path = event.path
+        deps.turnFiles?.edit(chat, event.path)
       }
       const { requestId } = event
       const settle = (verdict: RuledVerdict | undefined) => {

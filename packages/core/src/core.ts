@@ -83,6 +83,7 @@ import { dropMovedOut, MOVED_OUT } from './moved-out.ts'
 import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { openTurnChanges } from './turn-changes.ts'
+import { openTurnFiles } from './turn-files.ts'
 import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
@@ -507,7 +508,8 @@ function assembleCore(options: {
   }
 
   // What each turn changed, for the changes line under its reply (turn-changes.ts).
-  const turnChanges = openTurnChanges({ now, append })
+  const turnFiles = openTurnFiles({ machine })
+  const turnChanges = openTurnChanges({ now, append, files: turnFiles })
 
   const accounts = openAccounts({
     garage,
@@ -934,6 +936,7 @@ function assembleCore(options: {
       if (shown(chat)) broadcast(extensionsOf(chat))
     },
     turnChanges,
+    turnFiles,
   })
 
   const { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided } = openExtensionHosts<Chat>({
@@ -1602,6 +1605,7 @@ function assembleCore(options: {
 
   const handle = openProtocol({
     broadcast,
+    changesPatch: (chat, key, diff, name) => turnFiles.patch(chat, key, diff, name),
     // Instruction files already linked aren't offered again.
     scanSetup: async () => {
       const found = await importProjects.scan()
