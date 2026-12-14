@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
-import type { ChatDetail, ChatUsage, Extension, ExtensionContext, ExtensionManifest, SentTurn, SpaceDetail, Usage, UsageRecord } from '@kothar/extension-api'
+import type { ChatDetail, ChatUsage, Extension, ExtensionContext, SentTurn, SpaceDetail, Usage, UsageRecord } from '@kothar/extension-api'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { openAccounts } from './accounts.ts'
 import { retireChat, retireSettings } from './retired-engines.ts'
@@ -79,6 +79,7 @@ import {
 import { openFolderCopies } from './folder-copies.ts'
 import { gitModeOf, placeAccess, placesOf } from './folder-modes.ts'
 import { migrateToInPlace } from './git-mode-migration.ts'
+import { dropMovedOut, MOVED_OUT } from './moved-out.ts'
 import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
@@ -152,9 +153,6 @@ function assembleCore(options: {
   brokenExtensions?: { id: string; loadError: string }[]
   // Extensions installed in the garage from the marketplace or a folder; see loadCommunityExtensions.
   community?: CommunityExtension[]
-  // The built-in extensions that are bundled community extensions (extensions/bundled.json), with their manifests: their
-  // host calls are held to their manifest's uses, as a community extension's are.
-  bundled?: ReadonlyMap<string, ExtensionManifest>
   stopGraceMs?: number
   // Keeps the computer awake while a chat runs or a model call is out (keep-awake.ts): the desktop app passes Electron's
   // powerSaveBlocker, npm run dev on a Mac caffeinate. Without it, nothing holds. keepAwakeGraceMs is for tests.
@@ -203,6 +201,8 @@ function assembleCore(options: {
     fetch: options.fetch,
   })
   const { settings, save: saveSettings } = openSettings(garage)
+  // Git or Notes running again, installed from the Marketplace: its "now in the Marketplace" notice is done with.
+  if (MOVED_OUT.filter(({ id }) => community.get(id)?.running !== undefined && dropMovedOut(settings, id)).length) saveSettings()
   // What the user turned on, per community extension (approvals.ts). One whose files aren't those didn't start; its
   // switch goes off, so turning it on again is the user reviewing the new files.
   const savedApprovals = readApprovals(garage) ?? {}
@@ -352,6 +352,7 @@ function assembleCore(options: {
     setTerminal,
     setGitMode,
     dismissGitModeNotice,
+    dismissMovedOut,
     setEditor,
     setAttachmentLimit,
     setShowTokens,
@@ -373,6 +374,7 @@ function assembleCore(options: {
     tokensShownChanged: () => {
       for (const extension of extensions) refreshExtension(extension)
     },
+    running: (id) => community.get(id)?.running !== undefined,
   })
   const sandboxIn = (dir: string) => (machine.canSandbox ? { writable: [dir], tmpDir: join(dir, '.tmp') } : undefined)
   const chats = new Map<string, Chat>()
@@ -940,7 +942,7 @@ function assembleCore(options: {
     extensionFor,
     isOn,
     valuesOf: extensionValues,
-    usesOf: (extension) => community.get(extension.id)?.manifest.uses ?? options.bundled?.get(extension.id)?.uses,
+    usesOf: (extension) => community.get(extension.id)?.manifest.uses,
     extensionError,
     processesChanged: (from, spaceId) =>
       callExtensions('onProcessesChanged', (other, context) =>
@@ -1653,6 +1655,7 @@ function assembleCore(options: {
     setTerminal,
     setGitMode,
     dismissGitModeNotice,
+    dismissMovedOut,
     setMemory,
     workers,
     engineTools,

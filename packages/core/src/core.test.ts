@@ -2451,7 +2451,7 @@ describe('settings', () => {
       type: 'engine.updated',
       engine: { id: 'fake', name: 'Fake', enabled: true, installed: false, signedIn: false, completes: true },
     })
-    expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: work })
+    expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: work, movedOutVersion: 1 })
     t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })
     await until(() => statusOf(t.core, 'main') === 'idle')
     expect(types(entriesOf(t.core, 'main'))).toContain('text.completed')
@@ -2464,6 +2464,7 @@ describe('settings', () => {
     expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({
       engines: { fake: false },
       workFolder: work,
+      movedOutVersion: 1,
       gitMode: 'folder',
       gitModeVersion: 1,
       gitModeNotice: { kept: 0 },
@@ -2484,6 +2485,9 @@ describe('settings', () => {
       gitModeVersion: 1,
       gitModeNotice: { kept: 0 },
       workFolder: join(garage, 'work'),
+      // and offered Git and Notes, which left for the Marketplace, once (moved-out.ts).
+      movedOutVersion: 1,
+      movedOut: ['git', 'notes'],
     })
   })
 

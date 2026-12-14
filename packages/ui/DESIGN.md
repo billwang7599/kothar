@@ -578,6 +578,15 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
 - **Success is quiet.** No toast, no tool list, no explanation of where the token is kept.
 - **Moving between states** rises the new notice in by 4 px over `--base`; with Reduce Motion it just changes.
 
+## Something that moved
+
+When something the user had leaves Kothar (Git and Notes went to the Marketplace), they're told once, in one `info`
+notice (`moved-out-notice.tsx`): what moved and that nothing of theirs was lost. A primary **Install** for each (it asks
+once, as turning on any community extension does) and one ghost **Not now**, which is for good. Kothar never installs
+it on its own. The notice then steps as a wait does: **Installing…** (busy dots), a failure in plain words with
+**Try again**, then **Restart**. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
+banner, and a `Callout` in Settings → Extensions.
+
 ## Custom pages
 
 An extension's page (an html view with `theme`) is part of the app, so it gets the app's look for free rather than

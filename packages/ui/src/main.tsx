@@ -62,6 +62,7 @@ import { useUpdates, type UpdatesBridge } from './updates.ts'
 import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
 import { GitModeNotice } from './git-mode-notice.tsx'
+import { MovedOutNotice } from './moved-out-notice.tsx'
 import { quietWhileClosed, sameChatsButDrafts, useQuiet } from './quiet.ts'
 import './styles.css'
 
@@ -644,6 +645,19 @@ function App() {
             )}
             {!quitting && <UpdateNotice info={updates} running={running} />}
             {!quitting && <GitModeNotice workFolder={state.workFolder} send={send} openSettings={openSettingsLink} />}
+            {!quitting && (
+              <MovedOutNotice
+                shape="banner"
+                workFolder={state.workFolder}
+                extensions={state.extensions}
+                marketFailures={state.marketFailures}
+                communityExtensions={communityExtensions}
+                restart={state.restart}
+                running={running}
+                connected={connected}
+                send={send}
+              />
+            )}
             {state.rejected ? (
               <Banner tone="error" urgent>
                 The core rejected this window. Open the link the core printed; it carries the token.

@@ -7,6 +7,7 @@ import type { ModelSettings } from './models.ts'
 import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { GIT_MODE_VERSION } from './git-mode-migration.ts'
+import { MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
 import { NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 
 export type Settings = PermissionSwitches &
@@ -52,6 +53,10 @@ export type Settings = PermissionSwitches &
     // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
     // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
     showTokens?: boolean
+    // Git and Notes leaving Kothar for the Marketplace (moved-out.ts): 1 once looked at, and which of them an older
+    // install had on, offered in a notice until installed or dismissed.
+    movedOutVersion?: number
+    movedOut?: string[]
   }
 
 /** The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved. */
@@ -65,6 +70,8 @@ export function openSettings(garage: string) {
   // A garage from before Where agents edit was on worktrees. Written with the next save; until then the core reads an
   // absent one the same way. The core then moves it to In the folder once (git-mode-migration.ts).
   if (existed && settings.gitMode === undefined) settings.gitMode = EARLIER_GIT_MODE
+  // Git and Notes left for the Marketplace: written with the next save, and worked out the same way until then.
+  moveOut(settings, existed)
   return { settings, save }
 }
 
@@ -84,7 +91,7 @@ export function seedNewInstall(garage: string, profile: string, extensions: read
   const workers: SavedWorkers = { limit: NEW_INSTALL_WORKER_LIMIT }
   const versions = Object.fromEntries(extensions.flatMap(({ id, settingsVersion }) => (settingsVersion ? [[id, settingsVersion]] : [])))
   const extensionVersions = Object.keys(versions).length ? { extensionVersions: versions } : {}
-  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, gitModeVersion: GIT_MODE_VERSION, ...extensionVersions }, null, 2) + '\n')
+  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, gitModeVersion: GIT_MODE_VERSION, movedOutVersion: MOVED_OUT_VERSION, ...extensionVersions }, null, 2) + '\n')
 }
 
 /** Writes a chat's chat.json: its info. */

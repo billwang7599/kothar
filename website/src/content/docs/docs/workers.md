@@ -122,7 +122,7 @@ find on the diff:
   Rust and `go vet` for Go, each only when the repo is set up for it (its config file, or its entry in `package.json`
   or `pyproject.toml`) and the tool is installed, in the repo's `node_modules` or virtualenv or on your `PATH`. Kothar
   never installs anything; a tool the repo uses but you haven't installed is listed as not run. Add your own commands,
-  such as `npm run lint`, under **Settings → Extensions → Git → Custom check commands**: any `path:line:col` in what
+  such as `npm run lint`, under **Custom check commands** on Git's page in **Settings → Extensions**: any `path:line:col` in what
   they print becomes a problem.
 - Checks run only when you click, unless you turn on **Run checks after each turn** there. **Stop checks** ends a run;
   what it found so far is kept. Each tool has a time limit, and one that fails shows its own error, with its output

@@ -1,0 +1,128 @@
+// The notice that Git and Notes, which used to come with Kothar, are now in the Marketplace (moved-out.ts in the core).
+// An older install that had them on sees it, at the top of the chat pane and in Settings → Extensions, until it
+// installs them or says Not now. Kothar never installs them on its own: Install asks once, then the core installs and
+// turns it on, to run from the next start with everything it had. One notice that steps through its states (DESIGN.md,
+// "Waiting on something outside Kothar"): offered, installing, couldn't install, installed and waiting for a restart.
+import { useState, type ReactNode } from 'react'
+import type { ClientMessage, ExtensionInfo, RestartState, WorkFolder } from '@kothar/core/shared'
+import { Button, confirm } from './controls.tsx'
+import { Banner, Callout, type NoticeTone } from './banners.tsx'
+import { Dots } from './chat/parts.tsx'
+import { RestartButton } from './restart.tsx'
+import { marketKey } from './state.ts'
+
+type Moved = NonNullable<WorkFolder['movedOut']>[number]
+
+type Props = {
+  workFolder: Pick<WorkFolder, 'movedOut'>
+  extensions: readonly ExtensionInfo[]
+  marketFailures: Record<string, { error: string; count: number }>
+  communityExtensions: boolean
+  restart: RestartState
+  running: number
+  connected: boolean
+  send: (m: ClientMessage) => void
+  /** banner: across the top of the chat pane, where the restart banner takes over once it's installed. callout: boxed
+   * in, in Settings → Extensions, through to Restart. */
+  shape: 'banner' | 'callout'
+}
+
+const names = (moved: readonly Moved[]) => moved.map((m) => m.name).join(' and ')
+
+/** The words for one offered or more: what moved, and that nothing of theirs was lost. */
+export const offerText = (moved: readonly Moved[]) =>
+  `${names(moved)} ${moved.length === 1 ? 'is' : 'are'} now in the Marketplace. Everything you had in ${moved.length === 1 ? 'it' : 'them'} is kept.`
+
+/** Asked once before installing: where it's from, that it runs code, and what else turns on. */
+export function installQuestion(moved: Moved, communityExtensions: boolean) {
+  const paragraphs = [
+    `From github.com/${moved.repo}. Like every community extension, it runs code on your computer with your permissions.`,
+    communityExtensions ? undefined : 'Community extensions are off, so this turns them on too. Each other one stays as you left it.',
+    `It starts when Kothar restarts, with everything it had.`,
+  ]
+  return { text: `Install ${moved.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install' }
+}
+
+export function MovedOutNotice({ workFolder, extensions, marketFailures, communityExtensions, restart, running, connected, send, shape }: Props) {
+  // Installs sent, by id, with how many failures the install had then: a new failure ends the wait.
+  const [sent, setSent] = useState<Record<string, number>>({})
+  const moved = workFolder.movedOut ?? []
+  if (!moved.length) return null
+  const failureOf = (id: string) => marketFailures[marketKey('extension', id)]
+  const installedOf = (id: string) => extensions.find((e) => e.id === id && e.community)
+  const stateOf = (m: Moved) => {
+    if (installedOf(m.id)) return 'installed' as const
+    if (sent[m.id] === undefined) return 'offered' as const
+    return (failureOf(m.id)?.count ?? 0) === sent[m.id] ? ('installing' as const) : ('failed' as const)
+  }
+  const install = async (m: Moved) => {
+    if (!(await confirm(installQuestion(m, communityExtensions)))) return
+    setSent((was) => ({ ...was, [m.id]: failureOf(m.id)?.count ?? 0 }))
+    send({ type: 'movedOut.install', id: m.id })
+  }
+  const notNow = (ids: readonly string[]) => ids.forEach((id) => send({ type: 'movedOut.dismiss', id }))
+
+  // One notice at a time, the most pressing first: a failure, then one installing, then the offer, then a restart.
+  const failed = moved.find((m) => stateOf(m) === 'failed')
+  const installing = moved.find((m) => stateOf(m) === 'installing')
+  const offered = moved.filter((m) => stateOf(m) === 'offered')
+  const installed = moved.filter((m) => stateOf(m) === 'installed')
+  let tone: NoticeTone = 'info'
+  let busy = false
+  let words: string
+  let action: ReactNode
+  if (failed) {
+    tone = 'error'
+    words = `Couldn't install ${failed.name}. ${failureOf(failed.id)?.error ?? ''}`.trim()
+    action = (
+      <>
+        <Button variant="ghost" size="small" onClick={() => notNow([failed.id])}>
+          Not now
+        </Button>
+        <Button variant="primary" size="small" disabled={!connected} onClick={() => void install(failed)}>
+          Try again
+        </Button>
+      </>
+    )
+  } else if (installing) {
+    busy = true
+    words = `Installing ${installing.name}…`
+  } else if (offered.length) {
+    words = offerText(offered)
+    action = (
+      <>
+        <Button variant="ghost" size="small" onClick={() => notNow(offered.map((m) => m.id))}>
+          Not now
+        </Button>
+        {offered.map((m) => (
+          <Button key={m.id} variant="primary" size="small" disabled={!connected} onClick={() => void install(m)}>
+            {offered.length === 1 ? 'Install' : `Install ${m.name}`}
+          </Button>
+        ))}
+      </>
+    )
+  } else if (shape === 'callout' && installed.length) {
+    words = `${names(installed)} ${installed.length === 1 ? 'is' : 'are'} installed. Restart Kothar to start ${installed.length === 1 ? 'it' : 'them'}.`
+    action = <RestartButton restart={restart} running={running} connected={connected} send={send} />
+  } else {
+    // In the chat pane, the restart banner says it from here.
+    return null
+  }
+  const Notice = shape === 'banner' ? Banner : Callout
+  return (
+    <Notice
+      // A new state rises in (data-notice), as an extension's notice does.
+      key={`${tone}-${busy ? 'busy' : 'still'}`}
+      data-notice
+      data-moved-out
+      aria-label="Now in the Marketplace"
+      tone={tone}
+      dot={!busy}
+      lead={busy ? <Dots label="Installing" className="text-accent" /> : undefined}
+      action={action}
+      {...(shape === 'callout' && { className: 'mb-12' })}
+    >
+      {words}
+    </Notice>
+  )
+}

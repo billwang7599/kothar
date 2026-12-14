@@ -12,6 +12,7 @@ import { CommunitySection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
 import { ExtensionTabs } from './settings/extension-tabs.tsx'
 import { BuiltInSection, extensionPages, optionsId } from './settings/extensions.tsx'
+import { MovedOutNotice } from './moved-out-notice.tsx'
 import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
@@ -79,6 +80,18 @@ const PAGES = [
     title: 'Extensions',
     intro: 'Turn extensions on or off. Click one to see what it does and change its settings.',
     body: (props: PageProps) => (
+      <>
+      <MovedOutNotice
+        shape="callout"
+        workFolder={props.workFolder}
+        extensions={props.extensions}
+        marketFailures={props.market?.marketFailures ?? {}}
+        communityExtensions={props.communityExtensions ?? false}
+        restart={props.restart ?? { changes: [], canRestart: false }}
+        running={props.running ?? 0}
+        connected={props.connected}
+        send={props.send}
+      />
       <ExtensionTabs
         builtIn={<BuiltInSection {...props} />}
         communityCount={props.extensions.filter((e) => e.community).length}
@@ -97,6 +110,7 @@ const PAGES = [
           </>
         }
       />
+      </>
     ),
   },
 ] as const satisfies readonly Page[]

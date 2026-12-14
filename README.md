@@ -77,16 +77,17 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Bookmarks | Bookmark any message and jump back to it from the right sidebar; agents never see them | Yes |
 | Browser | Lets agents browse in your own Chrome, with your logins, through the Kothar Chrome extension | Yes |
 | Research | Long, multi-source research that ends in a cited report | Yes |
-| Git | A Git tab with each checkout's branch, diffs and pull request ([its own repo](https://github.com/billwang7599/kothar-git)) | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |
 | Memory Tree | Summaries that let every chat remember its whole conversation, and Learned: rules every session gets | Yes |
-| Notes | Obsidian-style Markdown notes in a popup (⌘⇧N), with `[[links]]`, tags and search ([its own repo](https://github.com/billwang7599/kothar-notes)) | Yes |
 | Plan | A Plan first mode: the agent only reads until you approve its plan | Yes |
 | Processes | Dev servers and watchers that keep running between messages | Yes |
 | Reconnect | Carries a turn on when the connection or the engine's service comes back | Yes |
 | Skills | Agent Skills (`SKILL.md` folders) on every engine | Yes |
 | Usage limits | At a usage limit, switches to your next saved account, then to the next model in your list on another engine | No |
+
+Git ([kothar-git](https://github.com/billwang7599/kothar-git)) and Notes ([kothar-notes](https://github.com/billwang7599/kothar-notes))
+are community extensions, in the Marketplace like any other.
 
 Community extensions and themes install from the **Marketplace** (⌘⇧X, or **Browse…** in Settings → Extensions → Community). It has its own
 switch there, on unless you turn it off; while it's off, ⌘⇧X opens your own and the built-in
@@ -159,7 +160,7 @@ Kothar is source-available: you can read, run and change all of its code.
 - **Kothar's core, app and built-in extensions:** [Functional Source License 1.1, Apache 2.0 future licence](LICENSE.md)
   (FSL-1.1-ALv2). You may use, copy, modify and redistribute it for any purpose except a competing commercial
   product or service. Two years after each version is released, that version becomes Apache 2.0.
-- **Git and Notes, which come with Kothar but live in their own repos
+- **Git and Notes, community extensions in their own repos
   ([kothar-git](https://github.com/billwang7599/kothar-git), [kothar-notes](https://github.com/billwang7599/kothar-notes)):** MIT.
 - **The extension API (`packages/extension-api`):** [MIT](packages/extension-api/LICENSE), so extensions can use any
   licence they like.
