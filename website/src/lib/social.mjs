@@ -1,7 +1,7 @@
 // The link preview: what Messages, Slack, X, Discord, LinkedIn and WhatsApp show when someone shares a kothar.sh link.
 // The files are rendered by website/social/render.mjs (see DESIGN.md, "Link preview"); this says where they are.
 // Bump VERSION whenever the files change: apps cache a preview by its address, so a new one needs a new address.
-const VERSION = 1
+const VERSION = 2
 const ORIGIN = 'https://kothar.sh'
 
 export const PREVIEW = {
@@ -9,7 +9,7 @@ export const PREVIEW = {
   video: `${ORIGIN}/social/preview.mp4?v=${VERSION}`,
   width: 1200,
   height: 630,
-  alt: 'Kothar: one chat that moves from Claude Code to Codex, OpenCode and any ACP agent, with every earlier message kept.',
+  alt: 'Kothar: an engine picker that switches from Claude Code to Codex, OpenCode and any ACP agent, with every message kept.',
 }
 
 // The still's tags, for every page (the homepage's Site.astro and the Wiki's Starlight head).

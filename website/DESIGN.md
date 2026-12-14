@@ -276,23 +276,30 @@ runs when the turn ends; an ACP agent's write outside its space is refused (Deni
 What Messages, Slack, X, Discord, LinkedIn and WhatsApp show when someone shares a kothar.sh link. Without one,
 Messages screenshots the page itself.
 
-- **The design ("The switch"):** 1200 × 630 on `--field` with the column lines. `(K) Kothar` and `[ENG] Same chat` in
-  24 px mono capitals along the top; the engine's name in Archivo 900 / 112%, 124 px capitals (shrunk only if it would
-  overrun); under it a `--card` chat of three 72 px rows (`CC`, `YOU`, `CX` tags in mono) headed `Chat · refunds` and
-  `History kept`. Nothing smaller than 20 px: apps show the picture at a third of its size or less.
+- **The design ("The picker"):** 1200 × 630 in the homepage's dark look: `#0b0d13` with the dark hero's haze, the
+  closing band's glow from the top centre, the column lines, and the motes (below). `(K) Kothar` and `[ENG] Same chat`
+  in 24 px mono capitals along the top; in the middle a `--card` model picker (`--radius`, the dark `--lift` and a soft
+  field-blue glow) reading `Engine`, the engine's name in Archivo 800 / 104%, 50 px, and `▾`; under it
+  `New engine. Every message kept.` in 22 px mono capitals, `--on-ink-muted`; at the foot the KOTHAR wordmark outlined
+  in `--field` at 1.2, as on the closing band. Nothing smaller than 20 px: apps show the picture at a third of its
+  size or less.
+- **The motes:** the homepage's field (`src/scripts/particles.ts`, "Motes") with the dark hero's colours and strength
+  (`--mote`, `--mote-far`, `--mote-accent`, `--mote-alpha` 0.8), one mote per 7000 px² (108), the same depths, sizes and
+  halos. For a clip that loops, they're seeded and each drifts round a small circle at its speed on the site, once per
+  loop, and twinkles a whole number of times; no pointer, so no parallax.
 - **The clip:** 10 s, looping. Every 2.5 s the name rolls up to the next engine (Claude Code → Codex → OpenCode → Any
-  ACP agent) with `--ease`, and that engine's exchange rises into the chat while the rows above stay. The loop ends on
-  the frame it starts with. The still is the Codex moment, and works on its own.
+  ACP agent) with `--ease`, the picker easing to the new name's width, while the motes drift. The loop ends on the
+  frame it starts with. The still is the Codex moment, and works on its own.
 - **Where it moves:** Messages downloads a direct MP4 in `og:video` and plays it muted and looping in the bubble.
   Discord shows it as a video with the still as poster. X, Slack, LinkedIn and WhatsApp show the still. So the
   homepage carries `og:video`; the Wiki carries only the still. No animated GIF or WebP as `og:image`: X uses a GIF's
   first frame and the others aren't dependable.
 - **Limits it keeps:** the PNG under 300 KB (WhatsApp drops bigger ones), the MP4 under 1 MB (Messages caps a preview's
   files at 10 MB together), H.264 Main, yuv420p, faststart, no audio.
-- **Rendering:** `social/preview.html` draws it (`?o=a|b|c`, two alternatives kept for comparison: A is the hero's
-  wordmark and headline, still; C is the model picker on ink). `social/render.mjs` sets every frame with `frame(t)` and
-  screenshots it, so renders are reproducible, then encodes with ffmpeg; `--publish b` copies the still and clip to
-  `public/social/`. Bump `VERSION` in `src/lib/social.mjs` with any new render: apps cache a preview by its address.
+- **Rendering:** `social/preview.html` draws it. `social/render.mjs` sets every frame with `frame(t)` and screenshots
+  it, so renders are reproducible, then encodes with ffmpeg (the still as 256 colours with a fine ordered dither: the
+  glow's gradients make a full-colour one too big); `--publish` copies the still and clip to `public/social/`. Bump
+  `VERSION` in `src/lib/social.mjs` with any new render: apps cache a preview by its address.
 - This is the one other thing that loops, beside the engine cards' clips and Fig. 01's, and it never plays on the site.
 
 ## Calm surfaces
