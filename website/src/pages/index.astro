@@ -3,6 +3,7 @@
 // app and the KOTHAR wordmark; the features as three numbered sections; the builder's story on ink. See DESIGN.md.
 import Site from '../layouts/Site.astro'
 import Spec, { type SpecItem } from '../components/Spec.astro'
+import Aurora from '../components/Aurora.astro'
 import { cards, CLIP } from '../components/cards/cards'
 import { ISSUES, latestRelease, NEW_TAB, REPO, RELEASES } from '../lib/release'
 import { starIcon } from '../lib/icons'
@@ -66,7 +67,8 @@ const specs: SpecItem[] = [
 
 <Site title="Kothar: Switch agents. Keep everything." description={facts}>
   <!-- ───────────── Hero ───────────── -->
-  <header class="hero field glow lines">
+  <header class="hero field lines">
+    <Aurora />
     <div class="w intro" data-reveal>
       <h1 style="--i: 0">Switch agents.<br />Keep everything.</h1>
       <p class="claim" style="--i: 1">The last agent orchestrator you’ll ever need.</p>
@@ -106,9 +108,13 @@ const specs: SpecItem[] = [
           <stop offset="0.2" style="stop-color: var(--fg)" />
           <stop offset="1" style="stop-color: var(--word-fade)" />
         </linearGradient>
+        <!-- The stencil bridge is a gap cut out of the letters, so the aurora behind shows through it. -->
+        <mask id="word-cut" maskUnits="userSpaceOnUse" x="0" y="-60" width="1000" height="320">
+          <rect x="0" y="-60" width="1000" height="320" fill="#fff" />
+          <rect x="0" y="96" width="1000" height="5" fill="#000" />
+        </mask>
       </defs>
-      <text class="fade" x="0" y="200" textLength="1000" lengthAdjust="spacingAndGlyphs">KOTHAR</text>
-      <rect x="0" y="96" width="1000" height="5" class="cut"></rect>
+      <text class="fade" x="0" y="200" textLength="1000" lengthAdjust="spacingAndGlyphs" mask="url(#word-cut)">KOTHAR</text>
     </svg>
   </header>
 
@@ -131,6 +137,7 @@ const specs: SpecItem[] = [
 
   <!-- ───────────── Closing: who makes this ───────────── -->
   <section class="close inked lines" id="maker" aria-labelledby="maker-h">
+    <Aurora />
     <div class="w story" data-reveal>
       <div class="num" style="--i: 0">
         <span class="k">[MKR]</span>
@@ -175,7 +182,7 @@ const specs: SpecItem[] = [
     flex-direction: column;
     align-items: center;
     text-align: center;
-    padding: clamp(20px, 4vh, 52px) 0 0;
+    padding: clamp(36px, 7vh, 88px) 0 0;
   }
   h1 {
     font: 900 clamp(32px, 4.4vw, 64px)/0.98 var(--display);
@@ -185,23 +192,23 @@ const specs: SpecItem[] = [
   }
   /* Three ranked lines: the headline, the claim (bold, mid-size), then the facts (regular, small, softer). */
   .claim {
-    margin-top: 16px;
+    margin-top: 22px;
     font: 700 clamp(17px, 1.5vw, 21px)/1.3 var(--display);
     font-stretch: 104%;
   }
   .facts {
     max-width: 36em;
-    margin-top: 10px;
+    margin-top: 14px;
     font-size: 15px;
     line-height: 1.5;
     color: var(--fg-soft);
   }
   .cta {
     justify-content: center;
-    margin-top: 22px;
+    margin-top: 34px;
   }
   .intro .fine {
-    margin-top: 12px;
+    margin-top: 16px;
   }
   .intro .fine :is(span, a) {
     white-space: nowrap;
@@ -209,7 +216,7 @@ const specs: SpecItem[] = [
 
   .bench {
     z-index: 2;
-    margin-top: clamp(22px, 4vh, 48px);
+    margin-top: clamp(40px, 8vh, 96px);
   }
   .clips-bar {
     display: flex;
@@ -326,13 +333,13 @@ const specs: SpecItem[] = [
 
   /* ── Sheet ── */
   .sheet {
-    padding: 28px 0 56px;
+    padding: 44px 0 40px;
   }
 
   /* ── Closing ── */
   .close {
     overflow: hidden;
-    padding-top: 72px;
+    padding-top: clamp(96px, 9vw, 136px);
   }
   .story {
     display: grid;
@@ -350,10 +357,10 @@ const specs: SpecItem[] = [
   }
   .ask-star {
     max-width: 30em;
-    padding: 34px 10px 0 clamp(16px, 4vw, 64px);
+    padding: 44px 10px 0 clamp(16px, 4vw, 64px);
   }
   .ask {
-    margin-bottom: 20px;
+    margin-bottom: 26px;
     font: 700 clamp(18px, 1.6vw, 22px)/1.35 var(--display);
   }
   .close .fine {
@@ -361,7 +368,7 @@ const specs: SpecItem[] = [
     color: var(--on-ink-muted);
   }
   .ghost {
-    margin-top: 64px;
+    margin-top: clamp(80px, 8vw, 120px);
     margin-bottom: calc(-1 * clamp(30px, 8vw, 120px));
   }
   .ghost text {
@@ -383,7 +390,7 @@ const specs: SpecItem[] = [
   @media (max-width: 1000px) {
     .story {
       grid-template-columns: 1fr;
-      gap: 18px;
+      gap: 28px;
     }
     .close .num {
       flex-direction: row;
@@ -391,7 +398,7 @@ const specs: SpecItem[] = [
       gap: 14px;
     }
     .ask-star {
-      padding-left: 10px;
+      padding: 12px 10px 0;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -401,19 +408,19 @@ const specs: SpecItem[] = [
   }
   @media (max-width: 640px) {
     .intro {
-      padding-top: 24px;
+      padding-top: 36px;
     }
     /* On a phone the facts line moves under the buttons, so the headline, claim and Download come first. */
     .facts {
       order: 5;
-      margin-top: 14px;
+      margin-top: 20px;
       font-size: 14px;
     }
     .intro .fine {
       order: 6;
     }
     .cta {
-      margin-top: 18px;
+      margin-top: 26px;
     }
     .cta .btn {
       flex: 1 1 auto;
@@ -436,7 +443,7 @@ const specs: SpecItem[] = [
       margin-bottom: -8px;
     }
     .close {
-      padding-top: 48px;
+      padding-top: 72px;
     }
   }
 </style>

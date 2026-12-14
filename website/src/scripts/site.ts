@@ -82,3 +82,16 @@ document.addEventListener('click', (e) => {
     target.focus({ preventScroll: true })
   }
 })
+
+// The aurora (Aurora.astro) drifts only while it's on screen and the tab is visible, so it never spends battery
+// out of sight. Under reduced motion site.css keeps it still, and there's nothing to pause.
+if (!still) {
+  const auroras = [...document.querySelectorAll<HTMLElement>('[data-aurora]')]
+  const seen = new IntersectionObserver((entries) =>
+    entries.forEach((e) => e.target.classList.toggle('paused', !e.isIntersecting)),
+  )
+  auroras.forEach((a) => seen.observe(a))
+  const tab = () => root.classList.toggle('tab-hidden', document.hidden)
+  document.addEventListener('visibilitychange', tab)
+  tab()
+}
