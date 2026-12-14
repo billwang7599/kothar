@@ -495,8 +495,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     global: (context) => globalOf(remember(context)),
   })
 
-  // What the agent saved to Learned in the turn running now, per chat: one card under the reply once the turn ends
-  // (saved-card.ts).
+  // What the agent saved to Learned in the turn running now, per chat: once the turn ends, its rules join the changes
+  // line under the reply, one row drawn live by the saved view (saved-card.ts) with each save's Undo. A host without
+  // the changes line gets the card as a note instead.
   const saves = new Map<string, Save[]>()
   const saved = (chatId: string, save: Save) => saves.set(chatId, [...(saves.get(chatId) ?? []), save])
   const postSaves = (host: ExtensionHost, chatId: string) => {
@@ -504,7 +505,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     saves.delete(chatId)
     if (!list?.length || !host.chat(chatId)) return
     const key = storeSaves(host.chatStorage(chatId), host.now().toISOString(), list)
-    host.note(chatId, savesText(list), { view: { id: SAVED_VIEW, key } })
+    const view = { id: SAVED_VIEW, key }
+    if (!host.changed) return host.note(chatId, savesText(list), { view })
+    host.changed(chatId, { kind: 'rule', label: savesText(list).replaceAll('\n', ' · '), count: list.length, view })
   }
 
   // The Memory tab and map (panel.ts): what the next session sees of the open chat, read-only.
