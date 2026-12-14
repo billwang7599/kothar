@@ -18,9 +18,10 @@ tokens, type and motion are in [`packages/ui/DESIGN.md`](../packages/ui/DESIGN.m
 | `src/components/Nav.astro` | The homepage's sticky nav |
 | `src/components/StarlightHeader.astro` | The Wiki's header, matched to the nav |
 | `src/components/Spec.astro` | One numbered section, with its shortcut as key caps |
-| `src/components/Aurora.astro` | The aurora behind the hero and the closing band (see Calm surfaces) |
+| `src/components/Particles.astro` | The motes behind the hero and the closing band (see Calm surfaces) |
+| `src/scripts/particles.ts` | Draws the motes on their canvas; pauses them off screen and while the tab is hidden |
 | `src/components/cards/` | The engine cards: `cards.ts` (clips, posters, labels), `clips.ts` (player); clips in `src/assets/cards/` |
-| `src/scripts/site.ts` | Reveals, smooth in-page jumps (the (K) mark's scroll to the top included), pausing the aurora off screen |
+| `src/scripts/site.ts` | Reveals, smooth in-page jumps (the (K) mark's scroll to the top included) |
 | `src/pages/index.astro` | The homepage and its own layout rules |
 | `src/pages/features.astro` | Sends the old `/features/` address to `/#features` (and `/features/#x` to `/#x`) |
 
@@ -66,9 +67,11 @@ Use these, not the palette, for anything that should follow the theme:
 | `--hairline` / `--hairline-strong` | ink at 12% / 20% | paper at 9% / 18% | Glass borders; a key cap's edge |
 | `--highlight` | white at 80% | white at 9% | The 1 px lit top edge of glass |
 | `--glow` | white at 40% | `--field` at 30% | Soft light: the dark main button's hover |
-| `--aurora-1` | near-white blue at 62% | `--field` at 30% | The aurora's bright pool, high behind the headline |
-| `--aurora-2` | deep field blue at 42% | `--blue` at 24% | Its deep pool, low right |
-| `--aurora-3` | `--blue` at 20% | a mid blue at 24% | Its hint of Kothar blue, low left |
+| `--haze` / `--haze-2` | near-white blue at 45% / deep field blue at 22% | `--field` at 10% / `--blue` at 12% | The still glow under the motes: high behind the headline / low right |
+| `--mote` | white | the field's blue lifted toward paper | Near motes (an RGB triple, read by `particles.ts`) |
+| `--mote-far` | a deep blue (`52 70 120`) | `--field` | Far motes, so depth reads in light as well as dark |
+| `--mote-accent` | white | a bright Kothar blue | The halo under a few near motes and around the pointer |
+| `--mote-alpha` | 1 | 0.8 | How strong the motes are (the closing band: 0.5) |
 | `--glow-hover` | `--field` at 35% | `--field` at 22% | The light under a hovered figure |
 | `--word-fade` | `--ink` | paper at 28% | The foot of the hero's wordmark |
 
@@ -254,7 +257,7 @@ runs when the turn ends; an ACP agent's write outside its space is refused (Deni
 - One SVG `<text>` stretched to the content width with `textLength`, so it scales with the window and can't
   overflow it.
 - In the hero, a 5-unit gap cuts across it like a stencil bridge. It's a mask (`#word-cut`), not a painted band, so
-  the aurora shows through it. The band's bottom edge crops the wordmark, and the engine cards sit on its top edge.
+  the motes show through it. The band's bottom edge crops the wordmark, and the engine cards sit on its top edge.
 - The closing band repeats it as an outline in `--field`.
 
 ### The icon
@@ -298,17 +301,22 @@ raycast.com's feel only; none of its assets, copy, illustrations, layouts or col
 wordmark, blue-and-ink palette and type.
 
 - **Calm dark:** a near-black page (`--bg`) built from Kothar's ink, never pure black, with paper text.
-- **The aurora (`Aurora.astro`, `.aurora`):** behind the hero and the closing band, three soft pools of Kothar's
-  blues (`--aurora-1` to `--aurora-3`; the closing band, ink in both themes, always uses quieter dark ones) drift on
-  58–71 s loops, so slowly it reads as light rather than motion. The rules that keep it calm and cheap:
-  - It stays behind everything (`z-index: -1` inside the band's `.lines` stacking context) and never sits behind
-    body copy at a strength that costs contrast. Paper sections (the features) stay plain.
-  - Each pool is a radial gradient that fades to nothing at its edge. No blur filter, no canvas, no WebGL, no video;
-    only `transform` animates, so the compositor does the work.
-  - It fades out over the band's top 120 px, so it never meets the nav's solid colour at a seam.
-  - `site.ts` pauses it (`.paused`) while it's off screen and while the tab is hidden (`html.tab-hidden`).
-  - Under reduced motion (`html.still` or the media query) it doesn't move at all.
-  - One aurora per band at most. Don't add a cursor spotlight, grain or a second moving layer on top.
+- **The motes (`Particles.astro`, `.motes`, `particles.ts`):** behind the hero and the closing band, a field of fine
+  particles drifts slowly at depth over a faint, still glow (`--haze`, `--haze-2`). It reads as dust or distant stars,
+  never as an effect. The rules that keep it calm and cheap:
+  - **Ambient only.** Motes wander on their own and wrap at the edges. They never gather into a shape, a word or the
+    wordmark: particles converging into the title belong only to the app's startup, never to the site.
+  - **Depth:** each mote's depth (0.25–1, weighted toward far) sets its size, brightness and speed (2–6 px/s at the
+    nearest), and far ones wear `--mote-far`. A few near ones carry a soft halo. Each twinkles slowly by a quarter.
+  - **Pointer:** motes shift with the mouse by up to 14 px, near ones most (eased over about a second), and those
+    within 180 px brighten a little. Mouse and pen only; touch gets the plain drift.
+  - It stays behind everything (`z-index: -1` inside the band's `.lines` stacking context) and never costs body copy
+    contrast. Paper sections (the features) stay plain. It fades out over the band's top 120 px, under the nav.
+  - **Cost:** a 2D canvas capped at 1.5× device pixels; one mote per 7,000 px² of band (40–220, so about 60 on a
+    phone); no blur filters. It doesn't draw while off screen (IntersectionObserver) or while the tab is hidden.
+  - Under reduced motion (`html.still`) it draws one still frame, redrawn only on a resize or theme switch.
+  - Each band sets its own `--mote*` values; `.inked` uses the dark ones at half strength. One field per band; don't
+    add a cursor spotlight, grain or a second moving layer on top.
 - **Soft glows:** the closing band's top-left (`.inked`) and a faint light under a hovered figure. They don't move.
 - **Glass:** figures and the scrolled nav are translucent (`--surface`) with a 12–14 px blur, a 1 px `--hairline`
   border, a 1 px lit top edge (`inset 0 1px 0 var(--highlight)`) and a soft shadow (`--lift`).
@@ -353,7 +361,7 @@ there were six features; the figure numbers are the old ones):
 | Reveals | `--slow`: 500 ms, staggered 80 ms per child (`--i`) | site.css, `site.ts` |
 | Smooth jumps | 300–600 ms, longer for longer distances | `site.ts` |
 
-- **Everything lasts 150–600 ms. Nothing loops, except the engine cards' clips, the figures' clips and the aurora's
+- **Everything lasts 150–600 ms. Nothing loops, except the engine cards' clips, the figures' clips and the motes'
   slow drift (paused off screen and still under reduced motion).**
 - **Hover:** an engine card lifts 3 px and a figure 2 px, each with its shadow deepening and, for figures, a faint
   field light under it (`--base`). Lifts use the `translate` property, never `transform`, so they never fight a

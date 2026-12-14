@@ -3,7 +3,7 @@
 // app and the KOTHAR wordmark; the features as three numbered sections; the builder's story on ink. See DESIGN.md.
 import Site from '../layouts/Site.astro'
 import Spec, { type SpecItem } from '../components/Spec.astro'
-import Aurora from '../components/Aurora.astro'
+import Particles from '../components/Particles.astro'
 import { cards, CLIP } from '../components/cards/cards'
 import { ISSUES, latestRelease, NEW_TAB, REPO, RELEASES } from '../lib/release'
 import { starIcon } from '../lib/icons'
@@ -68,7 +68,7 @@ const specs: SpecItem[] = [
 <Site title="Kothar: Switch agents. Keep everything." description={facts}>
   <!-- ───────────── Hero ───────────── -->
   <header class="hero field lines">
-    <Aurora />
+    <Particles />
     <div class="w intro" data-reveal>
       <h1 style="--i: 0">Switch agents.<br />Keep everything.</h1>
       <p class="claim" style="--i: 1">The last agent orchestrator you’ll ever need.</p>
@@ -108,7 +108,7 @@ const specs: SpecItem[] = [
           <stop offset="0.2" style="stop-color: var(--fg)" />
           <stop offset="1" style="stop-color: var(--word-fade)" />
         </linearGradient>
-        <!-- The stencil bridge is a gap cut out of the letters, so the aurora behind shows through it. -->
+        <!-- The stencil bridge is a gap cut out of the letters, so the motes behind show through it. -->
         <mask id="word-cut" maskUnits="userSpaceOnUse" x="0" y="-60" width="1000" height="320">
           <rect x="0" y="-60" width="1000" height="320" fill="#fff" />
           <rect x="0" y="96" width="1000" height="5" fill="#000" />
@@ -137,7 +137,7 @@ const specs: SpecItem[] = [
 
   <!-- ───────────── Closing: who makes this ───────────── -->
   <section class="close inked lines" id="maker" aria-labelledby="maker-h">
-    <Aurora />
+    <Particles />
     <div class="w story" data-reveal>
       <div class="num" style="--i: 0">
         <span class="k">[MKR]</span>

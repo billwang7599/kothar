@@ -39,9 +39,13 @@
   --hairline-strong: rgb(14 16 22 / 0.2); /* a key cap's edge, a hovered surface */
   --highlight: rgb(255 255 255 / 0.8); /* the 1px lit top edge of a glass surface */
   --glow: rgb(255 255 255 / 0.4); /* soft light: the dark main button's hover */
-  --aurora-1: rgb(226 232 244 / 0.62); /* the aurora's bright pool, behind the headline */
-  --aurora-2: rgb(84 104 152 / 0.42); /* its deep pool, low right */
-  --aurora-3: rgb(37 99 217 / 0.2); /* its hint of Kothar blue, low left */
+  --haze: rgb(226 232 244 / 0.45); /* the still glow under the motes, high behind the headline */
+  --haze-2: rgb(84 104 152 / 0.22); /* its deeper partner, low right */
+  /* The motes (RGB triples, read by particles.ts): near ones are paper specks on the field, far ones a deep blue. */
+  --mote: 255 255 255;
+  --mote-far: 52 70 120;
+  --mote-accent: 255 255 255; /* the halo under a few near motes and around the pointer */
+  --mote-alpha: 1;
   --glow-hover: rgb(138 157 196 / 0.35); /* the light under a hovered figure */
   --lift: 0 1px 2px rgb(14 16 22 / 0.06), 0 18px 40px -24px rgb(14 16 22 / 0.35); /* a glass surface's shadow */
   --word-fade: var(--ink); /* the wordmark's foot; the same as its top in light */
@@ -91,9 +95,12 @@
   --hairline-strong: rgb(237 236 230 / 0.18);
   --highlight: rgb(255 255 255 / 0.09);
   --glow: rgb(138 157 196 / 0.3);
-  --aurora-1: rgb(138 157 196 / 0.3);
-  --aurora-2: rgb(37 99 217 / 0.24);
-  --aurora-3: rgb(104 122 170 / 0.24);
+  --haze: rgb(138 157 196 / 0.1);
+  --haze-2: rgb(37 99 217 / 0.12);
+  --mote: 214 222 240; /* the field's blue, lifted toward paper */
+  --mote-far: 138 157 196;
+  --mote-accent: 90 140 235;
+  --mote-alpha: 0.8;
   --glow-hover: rgb(138 157 196 / 0.22);
   --lift: 0 30px 60px -30px rgb(0 0 0 / 0.7);
   --word-fade: rgb(237 236 230 / 0.28);
@@ -197,77 +204,27 @@ a {
 .field {
   background: var(--hero-bg);
 }
-/* The aurora (Aurora.astro): three soft pools of light in Kothar's blues behind a band, drifting on 50–70 s loops so
-   slowly you notice it only after a while. Each pool is a radial gradient that fades to nothing at its edge (no blur
-   filter), and only its transform moves, so the compositor does the work. It fades out at the band's top edge, where
-   the nav sits. site.ts adds .paused while it's off screen or the tab is hidden; under reduced motion it never moves. */
-.aurora {
+/* The motes (Particles.astro, particles.ts): a field of fine particles in Kothar's blues behind a band, drifting
+   slowly at three depths over one faint, still glow. The canvas fills the band behind everything and fades out at
+   its top edge, where the nav sits. particles.ts draws them, pauses off screen and while the tab is hidden, and draws
+   one still frame under reduced motion. Each band says what its motes wear: --mote (the dots), --mote-accent (the
+   halo under a few near ones and around the pointer) and --mote-alpha (how strong they are). */
+.motes {
   position: absolute;
   z-index: -1;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  background:
+    radial-gradient(55% 60% at 30% 12%, var(--haze), transparent),
+    radial-gradient(50% 60% at 88% 90%, var(--haze-2), transparent);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 120px);
   mask-image: linear-gradient(to bottom, transparent, #000 120px);
 }
-.aurora i {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--c), transparent);
-  will-change: transform;
-  animation: var(--drift) var(--t) var(--ease-io) infinite alternate;
-}
-/* High and wide, a little left of centre: the brightest pool, behind the headline. */
-.aurora i:nth-child(1) {
-  --c: var(--aurora-1);
-  --drift: drift-1;
-  --t: 58s;
-  left: -10%;
-  top: 0;
-  width: 85%;
-  height: 80%;
-}
-/* Low right, deeper: gives the band its depth behind the cards. */
-.aurora i:nth-child(2) {
-  --c: var(--aurora-2);
-  --drift: drift-2;
-  --t: 71s;
-  right: -18%;
-  top: 30%;
-  width: 80%;
-  height: 85%;
-}
-/* Low left, a hint of Kothar's brighter blue. */
-.aurora i:nth-child(3) {
-  --c: var(--aurora-3);
-  --drift: drift-3;
-  --t: 64s;
-  left: 5%;
-  bottom: -25%;
-  width: 60%;
-  height: 70%;
-}
-@keyframes drift-1 {
-  to {
-    transform: translate(14%, 8%) scale(1.12);
-  }
-}
-@keyframes drift-2 {
-  to {
-    transform: translate(-16%, -10%) scale(0.9);
-  }
-}
-@keyframes drift-3 {
-  to {
-    transform: translate(18%, -14%) scale(1.15);
-  }
-}
-.aurora.paused i,
-html.tab-hidden .aurora i {
-  animation-play-state: paused;
-}
-html.still .aurora i {
-  animation: none;
+.motes canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .inked {
@@ -280,10 +237,13 @@ html.still .aurora i {
   background:
     radial-gradient(46% 70% at 18% 0%, rgb(138 157 196 / 0.12), transparent 70%),
     var(--band);
-  /* The closing band is ink in both themes, so its aurora always wears the dark pools, a little quieter. */
-  --aurora-1: rgb(138 157 196 / 0.16);
-  --aurora-2: rgb(37 99 217 / 0.1);
-  --aurora-3: rgb(138 157 196 / 0.1);
+  /* The closing band is ink in both themes, so its motes always wear the dark ones, a little quieter. */
+  --haze: transparent;
+  --haze-2: rgb(37 99 217 / 0.06);
+  --mote: 214 222 240;
+  --mote-far: 138 157 196;
+  --mote-accent: 90 140 235;
+  --mote-alpha: 0.5;
   color: var(--paper);
 }
 
@@ -699,9 +659,6 @@ html.motion [data-reveal].in > * {
   }
   .spec:hover .fig {
     translate: none;
-  }
-  .aurora i {
-    animation: none;
   }
 }
 
