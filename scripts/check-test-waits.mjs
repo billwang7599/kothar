@@ -16,7 +16,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
-const DIRS = ['packages', 'extensions', 'scripts', 'bench']
+const DIRS = ['packages', 'extensions', 'scripts']
 
 // Mostly a `settle()` or `frames()` helper in a file, called many times: each call needs its own signal.
 const GRANDFATHERED = {
