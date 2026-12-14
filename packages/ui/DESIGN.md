@@ -585,7 +585,8 @@ notice (`moved-out-notice.tsx`): what moved and that nothing of theirs was lost.
 once, as turning on any community extension does) and one ghost **Not now**, which is for good. Kothar never installs
 it on its own. The notice then steps as a wait does: **Installing…** (busy dots), a failure in plain words with
 **Try again**, then **Restart**. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
-banner, and a `Callout` in Settings → Extensions.
+banner, and a `Callout` in Settings → Extensions. While Settings is open the banner steps aside (it stays mounted, so an
+install it sent is still followed), so the notice is never shown twice; it's back when Settings closes.
 
 ## Custom pages
 

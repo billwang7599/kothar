@@ -25,6 +25,9 @@ type Props = {
   /** banner: across the top of the chat pane, where the restart banner takes over once it's installed. callout: boxed
    * in, in Settings → Extensions, through to Restart. */
   shape: 'banner' | 'callout'
+  /** Settings is open over the chat pane: the banner steps aside for Settings' own callout, so it's said once. It stays
+   * mounted, so an install it sent is still followed when Settings closes. */
+  covered?: boolean
 }
 
 const names = (moved: readonly Moved[]) => moved.map((m) => m.name).join(' and ')
@@ -43,11 +46,11 @@ export function installQuestion(moved: Moved, communityExtensions: boolean) {
   return { text: `Install ${moved.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install' }
 }
 
-export function MovedOutNotice({ workFolder, extensions, marketFailures, communityExtensions, restart, running, connected, send, shape }: Props) {
+export function MovedOutNotice({ workFolder, extensions, marketFailures, communityExtensions, restart, running, connected, send, shape, covered = false }: Props) {
   // Installs sent, by id, with how many failures the install had then: a new failure ends the wait.
   const [sent, setSent] = useState<Record<string, number>>({})
   const moved = workFolder.movedOut ?? []
-  if (!moved.length) return null
+  if (!moved.length || (shape === 'banner' && covered)) return null
   const failureOf = (id: string) => marketFailures[marketKey('extension', id)]
   const installedOf = (id: string) => extensions.find((e) => e.id === id && e.community)
   const stateOf = (m: Moved) => {

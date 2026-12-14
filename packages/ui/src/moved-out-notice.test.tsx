@@ -39,15 +39,17 @@ type Options = {
   failures?: Record<string, { error: string; count: number }>
   communityExtensions?: boolean
   shape?: 'banner' | 'callout'
+  covered?: boolean
 }
 
 const sent: ClientMessage[] = []
-function render({ movedOut, extensions = [], failures = {}, communityExtensions = false, shape = 'callout' }: Options) {
+function render({ movedOut, extensions = [], failures = {}, communityExtensions = false, shape = 'callout', covered }: Options) {
   act(() =>
     root.render(
       <Tooltip.Provider>
         <MovedOutNotice
           shape={shape}
+          covered={covered}
           workFolder={movedOut ? { movedOut } : {}}
           extensions={extensions}
           marketFailures={failures}
@@ -124,4 +126,24 @@ test('once installed, Settings says to restart and the chat pane leaves it to th
   expect(notice()?.textContent).toContain('Notes is installed. Restart Kothar to start it.')
   render({ movedOut: [GIT, NOTES], extensions: [installedNotes], communityExtensions: true, shape: 'banner' })
   expect(notice()?.textContent).toContain('Git is now in the Marketplace.')
+})
+
+test('with Settings open the chat banner steps aside for Settings, and comes back, still installing, when it closes', async () => {
+  render({ movedOut: [NOTES], shape: 'banner' })
+  expect(notice()?.textContent).toContain('Notes is now in the Marketplace.')
+  render({ movedOut: [NOTES], shape: 'banner', covered: true })
+  expect(notice()).toBeNull()
+  // Settings' own callout isn't covered by itself.
+  render({ movedOut: [NOTES], covered: true })
+  expect(notice()?.textContent).toContain('Notes is now in the Marketplace.')
+  render({ movedOut: [NOTES], shape: 'banner', covered: false })
+  expect(notice()?.textContent).toContain('Notes is now in the Marketplace.')
+  // An install sent from the banner is still followed after Settings opens and closes over it.
+  await act(async () => button('Install')!.click())
+  await answer(true)
+  expect(notice()?.textContent).toContain('Installing Notes…')
+  render({ movedOut: [NOTES], shape: 'banner', covered: true })
+  expect(notice()).toBeNull()
+  render({ movedOut: [NOTES], shape: 'banner', covered: false })
+  expect(notice()?.textContent).toContain('Installing Notes…')
 })
