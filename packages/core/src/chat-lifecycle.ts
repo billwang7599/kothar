@@ -11,7 +11,7 @@ import type { DeclaredChat } from './community-load.ts'
 import { checkPath } from './context.ts'
 import type { ExtensionHook } from './extensions.ts'
 import { PARENT_VIEW_FILE } from './instruction-parts.ts'
-import { messagesOf } from './memory.ts'
+import { messagesOf, viewText, type MemoryView } from './memory.ts'
 import type { openModels } from './models.ts'
 import { readQueue } from './queue-store.ts'
 import {
@@ -69,7 +69,7 @@ export type ChatLifecycleDeps = {
   detailOf: (chat: Chat) => ChatDetail
   spaceOf: (chat: Chat) => SpaceDetail
   // A parent's memory as a new worker's frozen view of it.
-  viewOf: (chat: Chat, messages: MemoryMessage[], tools: boolean) => string
+  viewOf: (chat: Chat, messages: MemoryMessage[], tools: boolean) => MemoryView
   takesMcp: (engine: string) => boolean
   callExtensions: (hook: ExtensionHook, run: (extension: Extension, context: ExtensionContext) => unknown) => void
   /** A new space: extensions' one-off upgrades from before it count as done there (extension-upgrades.ts). */
@@ -250,7 +250,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     }
     const chat = loadChat(join(chatsDir, id), info)
     if (parent && parentMessages?.length) {
-      writeFileSync(join(chat.dir, PARENT_VIEW_FILE), deps.viewOf(parent, parentMessages, deps.takesMcp(engine)))
+      writeFileSync(join(chat.dir, PARENT_VIEW_FILE), viewText(deps.viewOf(parent, parentMessages, deps.takesMcp(engine))))
     }
     if (!parent) deps.spaceCreated?.(chat)
     broadcast({ type: 'chat.added', chat: deps.shownState(chat) })

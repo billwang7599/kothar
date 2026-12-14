@@ -212,6 +212,14 @@ const ANSI = /\x1b\][^\x07]*\x07|\x1b\[[0-9;]*[A-Za-z]/g
 const USAGE_ARGS = ['-p', '/usage', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--output-format', 'json', '--max-turns', '1']
 const USAGE_TIMEOUT_MS = 60_000
 
+// How long Claude Code keeps its message cache marks. On a subscription it marks everything for an hour, and an
+// hour's cache write costs twice a plain input token (five minutes': 1.25×). A Kothar session's messages are new each
+// time and only re-read within the turn, seconds apart, so they're marked for five minutes. The system prompt keeps
+// Claude Code's hour: Kothar's instructions and the memory view's stable part end it, and the next message re-reads
+// them (memory.ts memoryInstructionsPart).
+export const MESSAGES_CACHE_TTL = '5m'
+const CACHE_ENV = { CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: MESSAGES_CACHE_TTL }
+
 // Each account is its own config folder; Claude Code keys its keychain login by that folder's path.
 const accountEnv = (accountDir?: string, apiKey?: string): { env?: Record<string, string> } =>
   accountDir ? { env: { CLAUDE_CONFIG_DIR: accountDir, ...(apiKey && { ANTHROPIC_API_KEY: apiKey }) } } : {}
@@ -390,7 +398,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       args.push('--system-prompt', system)
       if (schema) args.push('--json-schema', JSON.stringify(schema))
       const jail = sandbox && jailed(user, sandbox, accountDir)
-      const env = { ...accountEnv(accountDir, apiKey).env, ...jail?.env }
+      // A one-shot call's prompt is never sent again.
+      const env = { ...CACHE_ENV, ...accountEnv(accountDir, apiKey).env, ...jail?.env }
       const options = {
         cwd,
         input: prompt,
@@ -443,7 +452,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       if (thinking) args.push('--effort', thinking)
       for (const dir of extraDirs) args.push('--add-dir', dir)
       const jail = sandbox && jailed(user, sandbox, accountDir)
-      const env: Record<string, string> = { ...accountEnv(accountDir, apiKey).env, ...jail?.env }
+      const env: Record<string, string> = { ...CACHE_ENV, ...accountEnv(accountDir, apiKey).env, ...jail?.env }
       const servers: Record<string, object> = {}
       if (kotharMcp) {
         // Claude Code expands ${VAR} in headers, so the token stays out of `ps`.

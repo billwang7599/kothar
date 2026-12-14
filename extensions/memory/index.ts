@@ -57,7 +57,9 @@ import {
   isConversation,
   isStale,
   MEMORY_INSTRUCTIONS,
-  memoryView,
+  FROZEN_FILE,
+  type Frozen,
+  splitView,
   openCompactor,
   openSummaries,
   summaryFileOf,
@@ -287,6 +289,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     counted.delete(chatId)
     treeOf(host, chatId).drop(({ id, n }) => id + n > firstMessage)
     const storage = host.chatStorage(chatId)
+    // The split view's stable part holds the deleted messages' text (or lines on them) once it reaches them.
+    try {
+      const frozen = JSON.parse(storage.read(FROZEN_FILE) ?? 'null') as Frozen | null
+      if (frozen && !(Number.isInteger(frozen.upTo) && frozen.upTo <= firstMessage)) storage.remove(FROZEN_FILE)
+    } catch {
+      storage.remove(FROZEN_FILE)
+    }
     try {
       const rolling = JSON.parse(storage.read(ROLLING_FILE) ?? 'null') as Rolling | null
       if (rolling && !(Number.isInteger(rolling.upTo) && rolling.upTo <= firstMessage)) storage.remove(ROLLING_FILE)
@@ -758,7 +767,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           checkRolling(host, chat.id, messages)
           return rollingView(messages, readRolling(host.chatStorage(chat.id), messages), tools)
         }
-        return memoryView(messages, treeOf(host, chat.id), { zoom: tools })
+        return splitView(messages, treeOf(host, chat.id), host.chatStorage(chat.id), { zoom: tools })
       },
       instructions({ chat, tools }, context) {
         remember(context)

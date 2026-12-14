@@ -1081,10 +1081,15 @@ export type McpServer = {
 // none, it sends a window of the latest messages in full and says how many older ones it dropped. tools: the session
 // has the Kothar MCP server, so the extension's tools (such as a zoom) reach it.
 export type ExtensionMemoryRequest = { chat: ChatDetail; messages: MemoryMessage[]; tools: boolean }
+// A view split for the prompt cache. stable: the older part, which should stay byte for byte the same from one message
+// to the next (rebuild it in rare, large steps); Kothar puts it at the very end of the session's instructions, where
+// engines cache it and re-read it cheaply. recent: the messages since, put before the new message. Either may be ''.
+export type ExtensionSplitView = { stable: string; recent: string }
 export type ExtensionMemory = {
-  // The history, oldest first, put before the new message as "This is the conversation so far". Also called for a
-  // worker's frozen view of its parent at launch, with the parent's chat and messages.
-  view(request: ExtensionMemoryRequest, context: ExtensionContext): string
+  // The history, oldest first, put before the new message as "This is the conversation so far", or split for the
+  // prompt cache (ExtensionSplitView). Also called for a worker's frozen view of its parent at launch, with the
+  // parent's chat and messages (a split view is joined into one text there).
+  view(request: ExtensionMemoryRequest, context: ExtensionContext): string | ExtensionSplitView
   // How to read the view, for the session's instructions, where the memory goes: after extensions' instructions, before
   // the chat's context.
   instructions?(request: ExtensionInstructionsFor, context: ExtensionContext): string | undefined

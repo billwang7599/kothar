@@ -57,6 +57,9 @@ const treeOf = (garage: string, chatId: string) => {
   const path = summariesFile(garage, chatId)
   return openSummaries({ read: () => (existsSync(path) ? readFileSync(path, 'utf8') : undefined), append() {} })
 }
+// How the core heads the view's stable part at the end of a session's instructions (core memory.ts STABLE_VIEW_HEAD).
+const STABLE_VIEW_HEAD = 'This is the conversation so far, up to the newest messages'
+
 const summarized = (garage: string, chatId: string, count: number) =>
   pendingOf(messagesOfLog(logOf(count)), treeOf(garage, chatId)).length === 0
 
@@ -103,8 +106,11 @@ async function start(
       }
       sessions.push(session)
       return {
+        // What the session gets of its memory: the view's stable part, which ends its instructions, then its prompt.
         prompt(text) {
-          session.prompt = text
+          const instructions = sessionOptions.instructions ?? ''
+          const at = instructions.indexOf(STABLE_VIEW_HEAD)
+          session.prompt = at >= 0 ? `${instructions.slice(at)}\n\n${text}` : text
           emit({ type: 'turn.started' })
         },
         interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted' }),
@@ -178,8 +184,15 @@ describe('Summary tree mode, saved by the user', () => {
     await until(() => summarized(garage, 'aaaa0001', 40))
     expect(t.completions[0]).toMatchObject({ cwd: join(garage, 'work', 'home'), model: SUMMARY_MODEL, timeoutMs: COMPLETE_TIMEOUT_MS })
     expect(t.completions[0]?.prompt).toContain('<item key="39+1" kind="talk"')
-    const prompt = t.send('aaaa0001', 'next').prompt ?? ''
-    expect(prompt).toContain('\n0+1|user: question 0\n1+1|talk: summary of 1+1\n')
+    const next = t.send('aaaa0001', 'next')
+    const prompt = next.prompt ?? ''
+    // The view's stable part ends the instructions, where engines cache it; the prompt has only what's new.
+    const instructions = next.options.instructions ?? ''
+    expect(instructions.slice(instructions.lastIndexOf('\n\nThis is the conversation so far') + 2).startsWith(STABLE_VIEW_HEAD)).toBe(true)
+    expect(instructions.endsWith('</message>')).toBe(true)
+    // Older messages as lines (the view's stable part keeps room for its recent part, so fewer go in full).
+    expect(prompt).toContain('\n0+2|user: question 0 talk: summary of 1+1\n')
+    expect(prompt).toContain('\n10+1|user: question 10\n11+1|talk: summary of 11+1\n')
     expect(prompt).toContain('<message id="39" kind="talk">')
     expect(prompt.endsWith('New message from the user:\n\nnext')).toBe(true)
   })
@@ -327,7 +340,7 @@ describe('Memory extension off', () => {
 
     t.handle({ type: 'extension.setEnabled', extensionId: 'memory', enabled: true })
     const on = t.send('aaaa0001', 'again')
-    expect(on.prompt).toContain('\n1+1|talk: summary of 1+1\n')
+    expect(on.prompt).toMatch(/\n\d+\+\d+\|[^\n]*talk: summary of 1\+1\n/)
     expect(on.options.instructions).toContain(MEMORY_INSTRUCTIONS)
   })
 

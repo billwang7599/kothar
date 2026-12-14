@@ -294,7 +294,13 @@ export function fullMessage({ id, kind, text }: MemoryMessage, zoomable: boolean
 // joins them into the text; the Memory panel (map.ts) draws them.
 export type ViewItem = (ViewLine & { full?: undefined }) | { id: number; n: 1; text: string; full: true }
 
-export function viewItems(messages: MemoryMessage[], summaries: Summaries, { zoom: zoomable }: { zoom: boolean }): ViewItem[] {
+// tailMaxChars: how much of the latest messages go in full (TAIL_MAX_CHARS unless a split view keeps room for its
+// recent part).
+export function viewItems(
+  messages: MemoryMessage[],
+  summaries: Summaries,
+  { zoom: zoomable, tailMaxChars = TAIL_MAX_CHARS }: { zoom: boolean; tailMaxChars?: number },
+): ViewItem[] {
   if (!messages.length) return []
   const asked = messages.findLastIndex((m) => m.kind === 'user' || m.kind === 'work')
   const lastTalk = messages.findLastIndex((m) => m.kind === 'talk')
@@ -302,7 +308,7 @@ export function viewItems(messages: MemoryMessage[], summaries: Summaries, { zoo
   for (const id of new Set([asked, lastTalk > asked ? lastTalk : -1])) {
     if (id >= 0) full.set(id, fullMessage(messages[id]!, zoomable))
   }
-  let budget = TAIL_MAX_CHARS - [...full.values()].reduce((sum, text) => sum + text.length, 0)
+  let budget = tailMaxChars - [...full.values()].reduce((sum, text) => sum + text.length, 0)
   for (let id = messages.length - 1; id >= 0; id--) {
     // Tool calls are never sent, not even the latest turn's: zoom(id, 1, tools) has them.
     if (full.has(id) || !isConversation(messages[id]!.kind)) continue
@@ -332,11 +338,82 @@ export function viewItems(messages: MemoryMessage[], summaries: Summaries, { zoo
 // The text of one view item as the session gets it.
 export const itemText = (item: ViewItem, zoomable: boolean) => (item.full ? item.text : lineText(item, zoomable))
 
-export function memoryView(messages: MemoryMessage[], summaries: Summaries, options: { zoom: boolean }) {
+export function memoryView(messages: MemoryMessage[], summaries: Summaries, options: { zoom: boolean; tailMaxChars?: number }) {
   const items = viewItems(messages, summaries, options)
   return items
     .map((item, i) => (i === 0 ? '' : item.full || items[i - 1]!.full ? '\n\n' : '\n') + itemText(item, options.zoom))
     .join('')
+}
+
+// The view split for the prompt cache. Engines cache the start of what they send and re-read it for a small part of
+// the price, but only while it stays byte for byte the same; a view that changes every message is paid for again in
+// full each time. So the view goes in two parts:
+// - stable: the view as it was at the last rebuild, kept in FROZEN_FILE and sent unchanged message after message.
+//   Kothar puts it at the end of the session's instructions, where engines cache it.
+// - recent: every message since, in full (tool calls left out, as always), put before the new message.
+// The recent part is paid for in full each message, and a rebuild pays for the instructions and the whole stable part
+// again (at a longer-lived cache's price, REBUILD_COST of a recent char's on Claude). So the view is rebuilt once what
+// the recent parts have cost since the last rebuild passes what a rebuild costs, or once the recent part would pass
+// RECENT_MAX_CHARS. A rebuild puts everything so far in the stable part (lines for the older messages, the latest in
+// full), keeping RECENT_MAX_CHARS less of the latest in full, so both parts together are never longer than one whole
+// view. Before the first rebuild the stable part is empty: a short chat goes in full, all of it recent.
+// A summary written since the rebuild shows at the next one; until then its block keeps its stand-in line, and zoom
+// reads the summary.
+export const FROZEN_FILE = 'frozen.json'
+export const RECENT_MAX_CHARS = 16_000
+// A rebuild's cost per char against the recent part's: Claude's hour-long cache write against its five-minute one.
+export const REBUILD_COST = 1.6
+// The instructions a rebuild sends again with the stable part, about (Kothar's own and the engine's, before memory).
+export const INSTRUCTIONS_CHARS = 12_000
+export type Frozen = { upTo: number; at: string; zoom: boolean; text: string }
+export type SplitView = { stable: string; recent: string }
+type FrozenStorage = Pick<ExtensionStorage, 'read' | 'write'>
+
+// The saved stable part, if it still matches the chat: it names its last message's time, so one made before messages
+// were deleted (their ids moved) is rebuilt, and one made for the other zoom setting too.
+export function readFrozen(storage: Pick<ExtensionStorage, 'read'>, messages: readonly MemoryMessage[], zoomable: boolean): Frozen | undefined {
+  try {
+    const saved = JSON.parse(storage.read(FROZEN_FILE) ?? 'null') as Frozen | null
+    if (!saved || !Number.isInteger(saved.upTo) || saved.upTo < 1 || typeof saved.text !== 'string') return undefined
+    if (saved.zoom !== zoomable || saved.upTo > messages.length || messages[saved.upTo - 1]!.at !== saved.at) return undefined
+    return saved
+  } catch {
+    return undefined
+  }
+}
+
+// The recent part from message `from` on, and what the recent parts have come to since `from`: each turn after it saw
+// the messages before its own (a turn starts with a user's or worker's message), and this one sees them all.
+function recentOf(messages: readonly MemoryMessage[], from: number, zoomable: boolean) {
+  const texts: string[] = []
+  let chars = 0
+  let sent = 0
+  for (const message of messages.slice(from)) {
+    if (!isConversation(message.kind)) continue
+    if ((message.kind === 'user' || message.kind === 'work') && chars) sent += chars
+    const text = fullMessage(message, zoomable)
+    texts.push(text)
+    chars += text.length + (texts.length > 1 ? 2 : 0)
+  }
+  return { text: texts.join('\n\n'), sent: sent + chars }
+}
+
+export function splitView(messages: MemoryMessage[], summaries: Summaries, storage: FrozenStorage, { zoom: zoomable }: { zoom: boolean }): SplitView | string {
+  if (!messages.length) return ''
+  const saved = readFrozen(storage, messages, zoomable)
+  const stable = saved?.text ?? ''
+  const recent = recentOf(messages, saved?.upTo ?? 0, zoomable)
+  if (recent.text.length <= RECENT_MAX_CHARS && recent.sent < REBUILD_COST * (stable.length + INSTRUCTIONS_CHARS)) {
+    return { stable, recent: recent.text }
+  }
+  const text = memoryView(messages, summaries, { zoom: zoomable, tailMaxChars: TAIL_MAX_CHARS - RECENT_MAX_CHARS })
+  const frozen: Frozen = { upTo: messages.length, at: messages.at(-1)!.at, zoom: zoomable, text }
+  try {
+    storage.write(FROZEN_FILE, JSON.stringify(frozen) + '\n')
+  } catch {
+    // Not saved: the next message rebuilds it, as this one did.
+  }
+  return { stable: text, recent: '' }
 }
 
 const checkId = (messages: MemoryMessage[], id: number) => {

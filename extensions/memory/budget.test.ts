@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CompletionRequest, MemoryMessage, MessageKind } from '@kothar/extension-api'
-import { memoryView, openCompactor, openSummaries, viewItems, zoom } from './tree.ts'
+import { memoryView, openCompactor, openSummaries, splitView, viewItems, zoom } from './tree.ts'
 
 // Memory's regression check: one fixed coding chat, a fake summarizer, no model. Per turn, what the memory view sends
 // must stay under a budget, tool output must never be in it, and every early fact must still be in the view or one
@@ -13,6 +13,9 @@ const MAX_VIEW_CHARS = 72_000
 const TOTAL_VIEW_CHARS = 22_000_000
 // The last view's size against the whole conversation (what a session carrying it all would send): today 0.43.
 const LAST_VIEW_SHARE = 0.5
+// The split view (what sessions get): its two parts together stay within the same limits, and its stable part, which
+// engines re-read from their cache, changes rarely. Today: 22 rebuilds in 400 turns, at most 57,400 chars.
+const MAX_REBUILDS = 30
 
 const FACTS = ['codename BLUEHERON', 'staging host pg-staging-7.internal:6543', 'rate limit 240 per minute', 'reviewer Priya Raman', 'flag inv_bulk_import_v2', 'error code E4127', 'release 2027-03-03', 'retry helper withBackoff']
 
@@ -73,6 +76,46 @@ describe('memory budget', () => {
       const inView = view.includes(fact)
       const covered = items.some((item) => item.id <= id && id < item.id + item.n)
       expect({ fact, reachable: inView || (covered && zoom(messages, summaries, id, 1).includes(fact)) }).toEqual({ fact, reachable: true })
+    }
+  }, 30_000)
+
+  it('keeps the split view within the same budget, rebuilds its stable part rarely, and keeps every early fact', async () => {
+    const all = chatOf(TURNS)
+    let stored = ''
+    const summaries = openSummaries({ read: () => stored, append: (text) => (stored += text), write: (text) => (stored = text) })
+    const files = new Map<string, string>()
+    const storage = { read: (name: string) => files.get(name), write: (name: string, text: string) => void files.set(name, text) }
+    let messages: MemoryMessage[] = []
+    const compactor = openCompactor({ chat: () => ({ messages, summaries }), complete: summarizer, debounceMs: 0 })
+    let total = 0
+    let largest = 0
+    let rebuilds = 0
+    let stable = ''
+    let view = ''
+    for (let t = 1; t < TURNS; t++) {
+      messages = all.slice(0, t * 4)
+      const split = splitView(messages, summaries, storage, { zoom: true })
+      if (typeof split === 'string') throw new Error('expected a split view')
+      if (split.stable !== stable) rebuilds++
+      stable = split.stable
+      view = `${split.stable}\n\n${split.recent}`
+      total += view.length
+      largest = Math.max(largest, view.length)
+      expect(view).not.toContain('TOOL-OUTPUT')
+      compactor.touch('chat')
+      await compactor.whenIdle()
+    }
+    compactor.close()
+
+    expect(largest).toBeLessThanOrEqual(MAX_VIEW_CHARS)
+    expect(total).toBeLessThanOrEqual(TOTAL_VIEW_CHARS)
+    expect(rebuilds).toBeLessThanOrEqual(MAX_REBUILDS)
+
+    const items = viewItems(messages, summaries, { zoom: true })
+    for (const fact of FACTS) {
+      const id = messages.findIndex((m) => m.kind === 'user' && m.text.includes(fact))
+      const covered = items.some((item) => item.id <= id && id < item.id + item.n)
+      expect({ fact, reachable: view.includes(fact) || (covered && zoom(messages, summaries, id, 1).includes(fact)) }).toEqual({ fact, reachable: true })
     }
   }, 30_000)
 })

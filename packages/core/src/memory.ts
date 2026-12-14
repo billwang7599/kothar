@@ -123,27 +123,50 @@ export function windowView(messages: MemoryMessage[], maxChars = WINDOW_MAX_CHAR
   return [...note, ...shown].join('\n\n')
 }
 
+// What a memory gives a session: its view as one text, or split for the prompt cache (the Memory extension's
+// splitView): a stable part that stays byte for byte the same from message to message until the memory rebuilds it,
+// and the messages since. The stable part goes at the very end of the session's instructions, where engines cache it
+// (memoryInstructionsPart); the recent part starts the prompt.
+export type MemoryView = string | { stable: string; recent: string }
+
+// The view as one text, oldest first (a worker's frozen view of its parent, the Inspector).
+export const viewText = (view: MemoryView) =>
+  typeof view === 'string' ? view : [view.stable, view.recent].filter(Boolean).join('\n\n')
+
+export const STABLE_VIEW_HEAD = "This is the conversation so far, up to the newest messages (they come with the user's message):"
+export const RECENT_VIEW_HEAD = 'The newest messages, after the conversation in your instructions:'
+
+// The stable part as it ends the session's instructions, or '' when the view isn't split.
+export const memoryInstructionsPart = (view: MemoryView) =>
+  typeof view === 'string' || !view.stable ? '' : `${STABLE_VIEW_HEAD}\n\n${view.stable}`
+
 // One labelled part of a turn's prompt, for the Inspector: joined with a blank line they make the prompt exactly.
 // kind: the memory's view, a worker's report, the user's message, or Kothar's own prompt carrying on a turn.
 export type PromptPart = { kind: 'view' | 'report' | 'message' | 'kothar'; text: string }
 
+// The view's part of the prompt: all of it, or with a split view only the messages since the stable part.
+function viewParts(view: MemoryView): PromptPart[] {
+  if (typeof view === 'string') return view ? [{ kind: 'view', text: `This is the conversation so far:\n\n${view}` }] : []
+  if (!view.stable) return view.recent ? [{ kind: 'view', text: `This is the conversation so far:\n\n${view.recent}` }] : []
+  return view.recent ? [{ kind: 'view', text: `${RECENT_VIEW_HEAD}\n\n${view.recent}` }] : []
+}
+
+const hasView = (view: MemoryView) => (typeof view === 'string' ? !!view : !!(view.stable || view.recent))
+
 // The prompt that starts a turn: the history so far, then workers' reports and the user's message.
-export function seededParts(view: string, message: string, reports: Report[] = []): PromptPart[] {
-  if (!reports.length && !view) return [{ kind: 'message', text: message }]
+export function seededParts(view: MemoryView, message: string, reports: Report[] = []): PromptPart[] {
+  if (!reports.length && !hasView(view)) return [{ kind: 'message', text: message }]
   const fromUser = message || !reports.length ? [{ kind: 'message' as const, text: `New message from the user:\n\n${message}` }] : []
   const incoming: PromptPart[] = [...reports.map((report) => ({ kind: 'report' as const, text: reportText(report) })), ...fromUser]
-  return [...(view ? [{ kind: 'view' as const, text: `This is the conversation so far:\n\n${view}` }] : []), ...incoming]
+  return [...viewParts(view), ...incoming]
 }
 
 // A prompt from Kothar that carries on the chat's last turn; the view shows how far that turn got.
-export function continuationParts(view: string, text: string): PromptPart[] {
-  if (!view) return [{ kind: 'kothar', text }]
-  return [
-    { kind: 'view', text: `This is the conversation so far:\n\n${view}` },
-    { kind: 'kothar', text: `From Kothar:\n\n${text}` },
-  ]
+export function continuationParts(view: MemoryView, text: string): PromptPart[] {
+  if (!hasView(view)) return [{ kind: 'kothar', text }]
+  return [...viewParts(view), { kind: 'kothar', text: `From Kothar:\n\n${text}` }]
 }
 
 const joined = (parts: PromptPart[]) => parts.map((part) => part.text).join('\n\n')
-export const seededPrompt = (view: string, message: string, reports: Report[] = []) => joined(seededParts(view, message, reports))
-export const continuationPrompt = (view: string, text: string) => joined(continuationParts(view, text))
+export const seededPrompt = (view: MemoryView, message: string, reports: Report[] = []) => joined(seededParts(view, message, reports))
+export const continuationPrompt = (view: MemoryView, text: string) => joined(continuationParts(view, text))

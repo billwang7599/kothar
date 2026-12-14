@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { continuationPrompt, messagesOf, reportText, seededPrompt, WINDOW_MAX_CHARS, windowView } from './memory.ts'
+import {
+  continuationPrompt,
+  memoryInstructionsPart,
+  messagesOf,
+  RECENT_VIEW_HEAD,
+  reportText,
+  seededPrompt,
+  STABLE_VIEW_HEAD,
+  viewText,
+  WINDOW_MAX_CHARS,
+  windowView,
+} from './memory.ts'
 import type { ChatEntry, MemoryMessage, MessageKind } from './shared.ts'
 
 const at = (id: number) => new Date(Date.UTC(2026, 10, 6) + id * 60_000).toISOString()
@@ -87,6 +98,19 @@ describe('seededPrompt', () => {
   it('carries on a turn with a prompt from Kothar after the view', () => {
     expect(continuationPrompt('', 'go on')).toBe('go on')
     expect(continuationPrompt('VIEW', 'go on')).toBe('This is the conversation so far:\n\nVIEW\n\nFrom Kothar:\n\ngo on')
+  })
+
+  it('puts a split view\'s stable part in the instructions and only the recent part in the prompt', () => {
+    const view = { stable: 'OLD', recent: 'NEW' }
+    expect(memoryInstructionsPart(view)).toBe(`${STABLE_VIEW_HEAD}\n\nOLD`)
+    expect(seededPrompt(view, 'hi')).toBe(`${RECENT_VIEW_HEAD}\n\nNEW\n\nNew message from the user:\n\nhi`)
+    expect(seededPrompt({ stable: 'OLD', recent: '' }, 'hi')).toBe('New message from the user:\n\nhi')
+    expect(continuationPrompt({ stable: 'OLD', recent: '' }, 'go on')).toBe('From Kothar:\n\ngo on')
+    // Nothing stable yet: the recent part is the whole conversation, sent as a plain view would be.
+    expect(memoryInstructionsPart({ stable: '', recent: 'ALL' })).toBe('')
+    expect(seededPrompt({ stable: '', recent: 'ALL' }, 'hi')).toBe(seededPrompt('ALL', 'hi'))
+    expect(memoryInstructionsPart('VIEW')).toBe('')
+    expect(viewText(view)).toBe('OLD\n\nNEW')
   })
 })
 

@@ -623,9 +623,13 @@ function assembleCore(options: {
     const extension = memoryExtension()
     if (extension) {
       try {
-        const view = extension.memory!.view({ chat: detailOf(chat), messages, tools }, contextOf(extension))
-        if (typeof view !== 'string') throw new Error('memory.view must return text')
-        return view
+        const view: unknown = extension.memory!.view({ chat: detailOf(chat), messages, tools }, contextOf(extension))
+        if (typeof view === 'string') return view
+        const split = view as { stable?: unknown; recent?: unknown } | null
+        if (typeof split?.stable !== 'string' || typeof split.recent !== 'string') {
+          throw new Error('memory.view must return text, or { stable, recent } text')
+        }
+        return { stable: split.stable, recent: split.recent }
       } catch (error) {
         extensionError(extension, error)
       }

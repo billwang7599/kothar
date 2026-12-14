@@ -25,7 +25,7 @@ import { placeAccess, placesOf, type FolderPlace } from './folder-modes.ts'
 import { summaryOf } from './kothar-mcp.ts'
 import { instructionSections, type InstructionParts, type InstructionSection } from './instructions.ts'
 import { scrubForgetCall } from './message-edits.ts'
-import { continuationParts, messageEntries, messagesOf, seededParts, withAttachments, type PromptPart, type Report } from './memory.ts'
+import { continuationParts, memoryInstructionsPart, messageEntries, messagesOf, seededParts, withAttachments, type MemoryView, type PromptPart, type Report } from './memory.ts'
 import type { openModels } from './models.ts'
 import type { Uploads } from './uploads.ts'
 import { ALLOW_ALL_RULE, decide, READ_ONLY_REASON, trustableSshHost, type RuledVerdict, type verdictOf } from './permissions.ts'
@@ -141,7 +141,7 @@ export type TurnDeps = {
   keepPictures?: (chat: Chat, text: string) => string
 
   // What a session is told
-  viewOf: (chat: Chat, messages: MemoryMessage[], tools: boolean) => string
+  viewOf: (chat: Chat, messages: MemoryMessage[], tools: boolean) => MemoryView
   instructionPartsOf: (chat: Chat, zoomable: boolean, listing?: boolean) => SessionParts
   // What a turn's session was sent, or a message steered into it, for extensions that watch (onTurnSent).
   turnSent?: (chat: Chat, sent: SentInput) => void
@@ -209,6 +209,8 @@ export type TurnPlan = {
   attachments: Attachment[]
   workDir: string
   parts: SessionParts
+  // The memory view's stable part, which ends the instructions (memoryInstructionsPart), when the view is split.
+  memoryPart?: string
   readFiles: string[]
   attachmentsDir: string
   folders: string[]
@@ -245,7 +247,7 @@ export function fileRootsOf(plan: Pick<TurnPlan, 'workDir' | 'places'>, checkout
 // attached folder's place for the permission answers.
 // copies: each folder set to Work on a copy, by the path of its copy in the work folder.
 export function sessionPlaceOf(
-  plan: Pick<TurnPlan, 'workDir' | 'parts' | 'attachmentsDir' | 'folders' | 'repos' | 'places' | 'sandbox' | 'readOnly'>,
+  plan: Pick<TurnPlan, 'workDir' | 'parts' | 'attachmentsDir' | 'folders' | 'repos' | 'places' | 'sandbox' | 'readOnly' | 'memoryPart'>,
   checkouts: Checkout[],
   copies: Record<string, string> = {},
 ) {
@@ -259,6 +261,8 @@ export function sessionPlaceOf(
     checkouts: checkouts.map(({ folder, worktree, own }) => ({ folder, path: worktree.path, branch: worktree.branch, ...(own && { own }) })),
     folders: places,
   })
+  // Last of all, so everything before it stays a prefix the engine has cached from the message before.
+  if (plan.memoryPart) sections.push({ source: 'core', label: 'The conversation so far', text: plan.memoryPart })
   const instructions = sections.map((section) => section.text).join('\n\n')
   const extraDirs = [
     ...(cwd === workDir ? [] : [workDir]),
@@ -789,7 +793,7 @@ export function openTurns(deps: TurnDeps) {
     const { run, adapter, editAnywhere, roleUsed } = checkCanStart(chat, role)
     const workDir = workDirOf(chat)
     mkdirSync(workDir, { recursive: true })
-    const { prompt, zoomable, parts, rewritten } = logTurn(chat, adapter, { text, attachments, reports, continuation, typed })
+    const { prompt, zoomable, parts, memoryPart, rewritten } = logTurn(chat, adapter, { text, attachments, reports, continuation, typed })
     const session = planSession(chat, workDir, zoomable, editAnywhere)
     const sent = {
       parts,
@@ -798,7 +802,7 @@ export function openTurns(deps: TurnDeps) {
       ...(by.readOnly && { readOnlyBy: by.readOnly }),
       ...(role && by.role && { role: { role, by: by.role, used: roleUsed } }),
     }
-    const plan: TurnPlan = { run, adapter, prompt, zoomable, attachments, ...session, ...(readOnly && { readOnly }), sent }
+    const plan: TurnPlan = { run, adapter, prompt, zoomable, attachments, ...session, ...(memoryPart && { memoryPart }), ...(readOnly && { readOnly }), sent }
     const start = (checkouts: Checkout[], copies: Record<string, string> = {}) => openSession(chat, plan, checkouts, copies)
     const { repos, places, sandbox } = plan
     const copied = places.filter((place) => place.mode === 'copy').map((place) => place.path)
@@ -855,6 +859,7 @@ export function openTurns(deps: TurnDeps) {
     chat.seen = messageEntries(chat.entries)
     const parts = continuation ? continuationParts(view, continuation) : seededParts(view, message, reports)
     const prompt = parts.map((part) => part.text).join('\n\n')
+    const memoryPart = memoryInstructionsPart(view)
     const at = now().toISOString()
     if (!continuation) {
       chat.produced = false
@@ -866,7 +871,7 @@ export function openTurns(deps: TurnDeps) {
     setStatus(chat, 'running')
     const started = { chat: detailOf(chat), text: continuation ?? text, continued: continuation !== undefined }
     callExtensions('onTurnStarted', (extension, context) => extension.onTurnStarted!(started, context))
-    return { prompt, zoomable, parts, rewritten: !continuation && rewrite !== text }
+    return { prompt, zoomable, parts, memoryPart, rewritten: !continuation && rewrite !== text }
   }
 
   // What the session is told, and the folders it reaches.
