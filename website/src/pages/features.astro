@@ -1,6 +1,7 @@
 ---
 // The old Features page's address. Features are a section of the homepage, so /features/ goes to /#features, and
-// /features/#workers to /#workers (#permissions is #approvals there). The meta refresh covers browsers without JS.
+// /features/#x to /#x; the homepage sends an anchor whose section was folded into another (#workers, #permissions, …)
+// to that one (OLD_ANCHORS in site.ts). The meta refresh covers browsers without JS.
 ---
 
 <!doctype html>
@@ -13,9 +14,8 @@
     <meta http-equiv="refresh" content="0; url=/#features" />
     <script is:inline>
       {
-        const old = { permissions: 'approvals' }
         const id = decodeURIComponent(location.hash.slice(1))
-        location.replace(`/#${encodeURIComponent(old[id] ?? (id || 'features'))}`)
+        location.replace(`/#${encodeURIComponent(id || 'features')}`)
       }
     </script>
   </head>

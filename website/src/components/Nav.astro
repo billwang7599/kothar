@@ -1,6 +1,6 @@
 ---
-// The homepage's sticky top bar. It is clear over the blue field at the top of the page and turns to paper with a
-// hairline once the page scrolls under it. The Wiki's header (StarlightHeader.astro) puts the same mark and links in the
+// The homepage's sticky top bar. It wears the hero's colour at the top of the page and turns to glass (the page's
+// colour, translucent and blurred) with a hairline once the page scrolls under it. The Wiki's header (StarlightHeader.astro) puts the same mark and links in the
 // same places, so keep the two in step.
 import { latestRelease, NEW_TAB, REPO } from '../lib/release'
 
@@ -33,15 +33,17 @@ const release = latestRelease()
     top: 0;
     z-index: 20;
     height: var(--nav-h);
-    background: var(--paper);
-    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg) 76%, transparent);
+    -webkit-backdrop-filter: saturate(140%) blur(14px);
+    backdrop-filter: saturate(140%) blur(14px);
+    border-bottom: 1px solid var(--hairline);
     transition:
       background-color var(--base) var(--ease),
       border-color var(--base) var(--ease);
   }
   /* At the very top, the bar shows the band under it. */
   .nav.top {
-    background: var(--field);
+    background: var(--hero-bg);
     border-bottom-color: transparent;
   }
   /* Full width, not the page's 1360 px column, like the Wiki's header, which spans the window above its sidebar. */
@@ -88,8 +90,9 @@ const release = latestRelease()
     align-items: center;
     height: 30px;
     padding: 0 12px;
-    background: var(--ink);
-    color: var(--paper);
+    border-radius: var(--radius-s);
+    background: var(--solid-bg);
+    color: var(--solid-fg);
     text-decoration: none;
     transition:
       background-color var(--base) var(--ease),
@@ -97,7 +100,7 @@ const release = latestRelease()
       box-shadow var(--base) var(--ease);
   }
   .dl:hover {
-    background: var(--ink-2);
+    background: var(--solid-hover);
     transform: translateY(-1px);
     box-shadow: 0 2px 0 var(--field);
   }
