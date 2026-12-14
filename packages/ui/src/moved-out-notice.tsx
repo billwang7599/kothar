@@ -62,7 +62,8 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
   }
   const notNow = (ids: readonly string[]) => ids.forEach((id) => send({ type: 'movedOut.dismiss', id }))
 
-  // One notice at a time, the most pressing first: a failure, then one installing, then the offer, then a restart.
+  // One notice at a time, the most pressing first: a failure, one installing, a restart (in Settings; the chat pane has
+  // the restart banner), then the offer.
   const failed = moved.find((m) => stateOf(m) === 'failed')
   const installing = moved.find((m) => stateOf(m) === 'installing')
   const offered = moved.filter((m) => stateOf(m) === 'offered')
@@ -87,6 +88,10 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
   } else if (installing) {
     busy = true
     words = `Installing ${installing.name}…`
+  } else if (shape === 'callout' && installed.length) {
+    // Restart finishes what's installed; anything still offered comes back after it.
+    words = `${names(installed)} ${installed.length === 1 ? 'is' : 'are'} installed. Restart Kothar to start ${installed.length === 1 ? 'it' : 'them'}.`
+    action = <RestartButton restart={restart} running={running} connected={connected} send={send} />
   } else if (offered.length) {
     words = offerText(offered)
     action = (
@@ -101,9 +106,6 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
         ))}
       </>
     )
-  } else if (shape === 'callout' && installed.length) {
-    words = `${names(installed)} ${installed.length === 1 ? 'is' : 'are'} installed. Restart Kothar to start ${installed.length === 1 ? 'it' : 'them'}.`
-    action = <RestartButton restart={restart} running={running} connected={connected} send={send} />
   } else {
     // In the chat pane, the restart banner says it from here.
     return null

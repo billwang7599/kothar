@@ -119,4 +119,9 @@ test('once installed, Settings says to restart and the chat pane leaves it to th
   expect(button('Restart')).toBeTruthy()
   render({ movedOut: [NOTES], extensions: [installedNotes], communityExtensions: true, shape: 'banner' })
   expect(notice()).toBeNull()
+  // With Git still offered, Settings asks for the restart first; the chat pane keeps offering Git.
+  render({ movedOut: [GIT, NOTES], extensions: [installedNotes], communityExtensions: true })
+  expect(notice()?.textContent).toContain('Notes is installed. Restart Kothar to start it.')
+  render({ movedOut: [GIT, NOTES], extensions: [installedNotes], communityExtensions: true, shape: 'banner' })
+  expect(notice()?.textContent).toContain('Git is now in the Marketplace.')
 })
