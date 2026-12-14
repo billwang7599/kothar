@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { SettingsLinkContext } from './extension-view.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
 import { findReplied } from './chat/find.tsx'
+import { changesDiffed } from './chat/changes-line.tsx'
 import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
@@ -193,6 +194,7 @@ function App() {
       }
       if (action.type === 'context.reply') return contextReplied(action)
       if (action.type === 'find.results') return findReplied(action)
+      if (action.type === 'changes.diffed') return changesDiffed(action)
       if (action.type === 'toolFrame' || action.type === 'toolFrame.reply') return toolFrameReplied(action)
       if (action.type === 'connection' && !action.connected) {
         dropWaiting()
