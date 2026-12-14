@@ -51,6 +51,7 @@ export type {
   ChatUsage,
   BuiltinIcon,
   PanelIcon,
+  ChangeItem,
 } from '@kothar/extension-api'
 
 // A tool call's page as the window draws it: the extension's ToolFrame, with the call's input and the result the page gets.

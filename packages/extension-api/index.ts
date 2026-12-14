@@ -254,6 +254,11 @@ export type ChatEntry = { at: string } & (
   // What's left of an entry the user deleted (a message, or a reply with its tool calls and thinking): only when it was
   // logged, so every later entry keeps its index and no index is used twice. Memory and the transcript skip it.
   | { type: 'entry.removed' }
+  // What a turn changed (the changes line under its reply): files its edit tools and commands changed, which the core
+  // finds itself, and what extensions reported with host.changed, such as a note or a rule. Logged once, as the turn
+  // ends. It's for the user: memory and the agents never see it. key names the turn's kept copies of its files
+  // (chats/<id>/changes/<key>/), which the line's diffs are drawn from.
+  | { type: 'turn.changes'; key: string; items: ChangeItem[] }
   // sshHost: set by the core when the request is a command that reaches one SSH server, and listing that server (with
   // its key) would let it run without asking. The card offers to add it to the space's or Settings' Allowed SSH hosts.
   | (PermissionRequest & { sshHost?: { host: string; key?: string } })
@@ -544,6 +549,12 @@ export type ExtensionHost = {
   // replacesError, it shows in place of the error the chat's last turn ended with, which it got past (such as a usage
   // limit it switched around), and stays in view when the steps fold.
   note(chatId: string, text: string, options?: ExtensionNoteOptions): void
+  // Says the extension changed something for the chat's running turn, such as a note an agent's tool wrote: it's
+  // listed in the quiet changes line under the reply, with the files the turn changed, and kept there. Agents don't
+  // see it. Called while the turn runs or from onTurnCompleted, it joins that turn's line; called while the chat is
+  // idle, it gets a line of its own under the last reply. Report what the agent changed, not what the user did in a
+  // panel. Optional: hosts before it don't have it.
+  changed?(chatId: string, change: ExtensionChange): void
   // An error for the user, shown as one from a hook that throws is: after the extension's name. For background work.
   error(text: string): void
   // A system notification, such as "Reconnect gave up" or "The browser needs you". Kothar shows it as the other
@@ -767,6 +778,58 @@ export type ExtensionNoteOptions = {
   replacesError?: boolean
 }
 export type ExtensionNoteViewRef = { id: string; key: string }
+
+// One thing a turn changed, as the changes line under its reply lists it. kind groups and counts it ('file' is the
+// core's own; an extension's is its own word, such as 'note' or 'rule'), and plural names more than one (kind + 's'
+// without it). label is what the row says, detail a quieter word beside it ("new", "v3"). count: how many things it
+// stands for (one row of a view can list several), 1 without it. added and removed: lines, for a file or anything
+// else with counts.
+// An extension's: extension is its id, and panel and action say what a click opens (as a note's do). view: one of its
+// noteViews, drawn for key inside the opened line, for live state such as Undo; label stands in for it while the
+// extension can't draw it (it's off or gone).
+// A file's: path is where it is, folder the folder it's shown in (its space folder, else its own); state says it's
+// new or deleted; diff is its index among the turn's kept copies (absent when none were kept: binary, too big, or
+// gone); by: 'command' when a shell command changed it, not an edit tool.
+export type ChangeItem = {
+  kind: string
+  plural?: string
+  label: string
+  detail?: string
+  count?: number
+  added?: number
+  removed?: number
+  extension?: string
+  panel?: string
+  action?: ExtensionAction
+  view?: ExtensionNoteViewRef
+  path?: string
+  folder?: string
+  state?: 'new' | 'deleted'
+  diff?: number
+  binary?: true
+  big?: true
+  by?: 'command'
+}
+
+// What an extension reports it changed in a chat's turn (host.changed), as the changes line under the reply lists it.
+// kind is one word for what it is, such as 'note', 'artifact' or 'rule' (never 'file': files are the core's own), and
+// plural its plural when adding s is wrong. label names the thing as the user knows it ("Trip ideas", "Remembered:
+// …"), detail adds a word ("new", "v3"). panel and action: what clicking the row opens, as a note's panel and action
+// do. view: one of the extension's noteViews, drawn for key in the opened line, for live state and its button (such
+// as a rule's Undo); label stands in for it while the extension can't draw it. count: how many things the row stands
+// for, when its view lists several (a turn's saved rules).
+export type ExtensionChange = {
+  kind: string
+  plural?: string
+  label: string
+  detail?: string
+  count?: number
+  added?: number
+  removed?: number
+  panel?: string
+  action?: ExtensionAction
+  view?: ExtensionNoteViewRef
+}
 
 // A live card in the transcript, drawn by the extension as a panel is, such as a research run's progress: host.note
 // with { view: { id, key } } puts one in a chat, and it stays in view when the turn's steps fold. render draws it for
