@@ -148,6 +148,10 @@ test('a lone change says it whole: a file folds straight to its diff, a note ope
 
   show([rule], on, shown)
   expect(container.querySelector('[data-changes-line="lone"] [data-note-view="memory:remembered"]')?.textContent).toBe('Remembered: tabs, not spaces')
+  // Its row takes the column's width: a fit-to-content box squeezed the rule into one letter per line.
+  const lone = container.querySelector<HTMLElement>('[data-changes-line="lone"]')!
+  expect(lone.className).toContain('w-full')
+  expect(lone.className).not.toContain('w-fit')
 })
 
 test('the line is an item of its own after the reply, and stays in view when the turn folds', () => {

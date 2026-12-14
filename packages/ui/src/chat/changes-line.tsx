@@ -132,7 +132,8 @@ export function ChangesLine(props: Props) {
   // A lone rule with a live view (Memory's Remembered … · Undo) is drawn whole on the line, its button in reach.
   if (lone?.view && lone.extension) {
     return (
-      <div className="changes-line flex min-h-28 w-fit max-w-full min-w-0 items-start gap-8 px-6 py-3 text-sm text-muted" data-changes-line="lone">
+      // As wide as the column allows (never w-fit: the rule's text is a flex-1 child, which would shrink to a sliver).
+      <div className="changes-line flex min-h-28 w-full max-w-640 min-w-0 items-start gap-8 px-6 py-3 text-sm text-muted" data-changes-line="lone">
         <span className="flex mt-3 shrink-0"><Icon icon={iconOf(lone.kind)} size={14} /></span>
         <NoteView
           bare
