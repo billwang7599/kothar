@@ -50,7 +50,8 @@ To run it from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md#running-fro
   what they changed.
 - **Inbox:** every question and permission request waiting on you, from every chat, in one place.
 - **Permissions:** you decide what agents may do without asking. On macOS they work in a sandbox.
-- **Usage meter:** tokens, cost and how close you are to your plan's limits.
+- **Usage meter:** tokens, cost and how close you are to your plan's limits, with `/usage` in any chat and a warning
+  as you near a limit.
 - **Command line:** `kothar` drives the app from a terminal or a script. See [the docs](https://kothar.sh/docs/cli/).
 
 The [docs](https://kothar.sh/docs/) cover each of these.
@@ -68,9 +69,15 @@ These come with Kothar and are always on:
   the chat offers Sign in again right there.
 
 Everything else installs from the [Marketplace](https://github.com/billwang7599/kothar-marketplace) (⌘⇧X in the app):
-Artifacts, Bookmarks, Browser, Git, Home, Inspector, Notes, Podcast, Research, Second opinion, automatic account
-switching, themes and community extensions. If you used one of these before it moved, Kothar offers to install it
-once, and your data stays where it was.
+[Account switching](https://github.com/billwang7599/kothar-account-rotation),
+[Artifacts](https://github.com/billwang7599/kothar-artifacts),
+[Bookmarks](https://github.com/billwang7599/kothar-bookmarks),
+[Browser](https://github.com/billwang7599/kothar-browser), [Git](https://github.com/billwang7599/kothar-git),
+[Home](https://github.com/billwang7599/kothar-home), [Inspector](https://github.com/billwang7599/kothar-inspector),
+[Notes](https://github.com/billwang7599/kothar-notes), [Podcast](https://github.com/billwang7599/kothar-podcast),
+[Research](https://github.com/billwang7599/kothar-deep-research),
+[Second opinion](https://github.com/billwang7599/kothar-second-opinion), plus themes and community extensions. If you
+used one of these before it moved, Kothar offers to install it once, and your data stays where it was.
 
 To write your own, start from [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) and read
 [Writing an extension](https://kothar.sh/docs/writing-an-extension/).
