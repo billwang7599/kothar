@@ -1,5 +1,6 @@
-// Git and Notes left Kothar for the Marketplace (moved-out.ts). A new install has neither and is told nothing. An older
-// install keeps everything they saved, is offered each one it had on, and gets it all back by installing it.
+// Extensions left Kothar for the Marketplace (moved-out.ts): Git and Notes, then eight more. A new install has none
+// and is told nothing. An older install keeps everything they saved, is offered each one it had on, and gets it all
+// back by installing it.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -96,9 +97,15 @@ it('keeps what an older install saved, and offers back each one it had on', () =
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, extensions: { git: { enabled: true, cleanup: false }, notes: { sort: 'changed' } } }))
   const { core } = start(garage)
 
+  // Each one it had on: those on by default unless turned off; Podcast, Second opinion and Account switching weren't.
   expect(core.workFolder().movedOut).toEqual([
     { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git' },
     { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes' },
+    { id: 'artifacts', name: 'Artifacts', repo: 'billwang7599/kothar-artifacts' },
+    { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser' },
+    { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research' },
+    { id: 'home', name: 'Home', repo: 'billwang7599/kothar-home' },
+    { id: 'inspector', name: 'Inspector', repo: 'billwang7599/kothar-inspector' },
   ])
   // Their settings stay; only the old switch goes, so each starts off until the user turns it on.
   expect(settingsOf(garage).extensions).toMatchObject({ git: { cleanup: false }, notes: { sort: 'changed' } })
@@ -106,13 +113,15 @@ it('keeps what an older install saved, and offers back each one it had on', () =
   for (const [path, text] of Object.entries(notes)) expect(readFileSync(join(garage, path), 'utf8')).toBe(text)
   expect(readFileSync(join(garage, 'chats/space-1/git/viewed.json'), 'utf8')).toBe('{"a":true}')
   // Asked once: a later start doesn't ask again for one dismissed.
-  expect(settingsOf(garage).movedOutVersion).toBe(1)
+  expect(settingsOf(garage).movedOutVersion).toBe(2)
 })
 
 it("doesn't offer one the install had turned off, and Not now is for good", async () => {
   const garage = tempGarage()
-  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, extensions: { git: { enabled: false } } }))
+  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 1, movedOut: ['notes'] }))
   const first = start(garage)
+  // At round 1 it had already been offered Notes; round 2 adds what it had on (every one on by default).
+  for (const id of ['artifacts', 'browser', 'deep-research', 'home', 'inspector']) first.handle({ type: 'movedOut.dismiss', id })
   expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['notes'])
   first.handle({ type: 'movedOut.dismiss', id: 'notes' })
   expect(first.core.workFolder().movedOut).toBeUndefined()
@@ -133,8 +142,8 @@ it('installs Notes from the Marketplace on Install, and from the next start it h
   const installed = first.core.extensions().find((e) => e.id === 'notes')!
   expect(installed.community).toMatchObject({ source: 'marketplace', repo: 'billwang7599/kothar-notes', version: '1.0.0' })
   expect(first.core.restart().changes).toEqual([{ id: 'notes', name: 'Notes', change: 'start' }])
-  // Installed and waiting for a restart, it's still on the notice (which says to restart, in Settings), beside Git.
-  expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git', 'notes'])
+  // Installed and waiting for a restart, it's still on the notice (which says to restart, in Settings), beside the rest.
+  expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git', 'notes', 'artifacts', 'browser', 'deep-research', 'home', 'inspector'])
   await first.core.close(true)
 
   // What the app does on restart (main.ts).
@@ -145,9 +154,10 @@ it('installs Notes from the Marketplace on Install, and from the next start it h
   await until(() => (globalThis as { kotharNotesSaw?: unknown }).kotharNotesSaw !== undefined)
   expect((globalThis as { kotharNotesSaw?: unknown }).kotharNotesSaw).toEqual({ notes: ['Groceries.md', 'Ideas.md'], sort: 'changed' })
   expect(second.core.extensions().find((e) => e.id === 'notes')).toMatchObject({ enabled: true, community: { running: '1.0.0' } })
-  // Running, Notes is done with the notice; Git is still offered.
-  expect(second.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git'])
-  expect(settingsOf(garage).movedOut).toEqual(['git'])
+  // Running, Notes is done with the notice; the rest are still offered.
+  const rest = ['git', 'artifacts', 'browser', 'deep-research', 'home', 'inspector']
+  expect(second.core.workFolder().movedOut?.map((m) => m.id)).toEqual(rest)
+  expect(settingsOf(garage).movedOut).toEqual(rest)
 })
 
 it('says why when it cannot install, and installs nothing else', async () => {
@@ -157,10 +167,44 @@ it('says why when it cannot install, and installs nothing else', async () => {
   t.handle({ type: 'movedOut.install', id: 'git' })
   await until(() => t.replies.some((r) => r.type === 'market.installFailed'))
   expect(t.replies).toContainEqual({ type: 'market.installFailed', kind: 'extension', id: 'git', error: expect.stringContaining('git') })
-  t.handle({ type: 'movedOut.install', id: 'browser' })
-  expect(t.replies.at(-1)).toMatchObject({ type: 'market.installFailed', id: 'browser' })
+  t.handle({ type: 'movedOut.install', id: 'hello' })
+  expect(t.replies.at(-1)).toMatchObject({ type: 'market.installFailed', id: 'hello' })
   expect(t.core.extensions().some((e) => e.community)).toBe(false)
   expect(settingsOf(garage).communityExtensions).toBeUndefined()
+})
+
+it('offers an install that saw Git and Notes leave only what left since and it had on, keeping what each saved', () => {
+  const garage = tempGarage()
+  write(garage, 'chats/space-1/artifacts/index.json', '{"pages":1}')
+  write(garage, 'extensions/inspector/keep.json', '{"turns":9}')
+  const saved = {
+    engines: {},
+    movedOutVersion: 1,
+    extensions: {
+      // Off by default and turned on: offered. Switch automatically on: Account switching offered, with it kept.
+      podcast: { enabled: true, naturalVoices: false },
+      'account-rotation': { switch: true, nextModel: false },
+      // Turned off, or never turned on: not offered, their settings kept.
+      browser: { enabled: false, approve: true },
+      'second-opinion': { model: 'x' },
+      'deep-research': { enabled: false, depth: 'standard' },
+    },
+  }
+  writeFileSync(join(garage, 'settings.json'), JSON.stringify(saved))
+  const { core } = start(garage)
+  expect(core.workFolder().movedOut?.map((m) => m.id)).toEqual(['account-rotation', 'artifacts', 'home', 'inspector', 'podcast'])
+  expect(core.extensions().some((e) => ['home', 'artifacts', 'browser', 'podcast'].includes(e.id))).toBe(false)
+  const now = settingsOf(garage)
+  expect(now.movedOutVersion).toBe(2)
+  expect(now.extensions).toEqual({
+    podcast: { naturalVoices: false },
+    'account-rotation': { switch: true, nextModel: false },
+    browser: { approve: true },
+    'second-opinion': { model: 'x' },
+    'deep-research': { depth: 'standard' },
+  })
+  expect(readFileSync(join(garage, 'chats/space-1/artifacts/index.json'), 'utf8')).toBe('{"pages":1}')
+  expect(readFileSync(join(garage, 'extensions/inspector/keep.json'), 'utf8')).toBe('{"turns":9}')
 })
 
 it("keeps a chat whose extension isn't here, and its subagents, in the garage and out of sight until it's back", async () => {
@@ -173,7 +217,7 @@ it("keeps a chat whose extension isn't here, and its subagents, in the garage an
   // A subagent Home started, cut off mid-task: with its lead here it would get a report; with its lead away it waits.
   write(garage, 'chats/helper/chat.json', chatJson({ id: 'helper', name: 'Helper', worker: true, parentId: 'main' }))
   write(garage, 'chats/helper/log.jsonl', log('Find the receipt'))
-  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 1 }))
+  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 2 }))
   const files = () => ['chats/main/chat.json', 'chats/main/log.jsonl', 'chats/helper/chat.json', 'chats/helper/log.jsonl'].map((f) => readFileSync(join(garage, f), 'utf8'))
   const before = files()
 

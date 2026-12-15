@@ -15,8 +15,8 @@ Kothar from Applications.
 
 The first time, Kothar opens to its setup screen: a few seconds of drifting dots while it looks for the agents on your
 Mac, then three quick choices: **Pick your AI**, **Pick your tools** (tap a tile to switch a built-in extension off or on)
-and **Where do you want to start?** (**Import from your setup**, **New space**, or **Just chat in Home**). Every step can
-be skipped, and **Skip setup** leaves it for **Get started**, a two-step checklist that opens next time and stays in
+and **Where do you want to start?** (**Import from your setup**, **New space**, or, with Home installed, **Just chat in
+Home**). Every step can be skipped, and **Skip setup** leaves it for **Get started**, a two-step checklist that opens next time and stays in
 **Settings → Engines**. Agents work in a folder Kothar makes for them, `~/Library/Application Support/Kothar/work`;
 change it any time in **Settings → General**.
 

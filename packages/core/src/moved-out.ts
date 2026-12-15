@@ -1,4 +1,4 @@
-// Extensions that used to come with Kothar and are community extensions now, each in its own repo, installed from the
+// Extensions that used to come with Kothar and are community extensions now (Git and Notes, then most of the rest), each in its own repo, installed from the
 // Marketplace like any other; Kothar never downloads them on its own. An older install that had one on is told once,
 // with an Install button, until it installs it or says Not now (settings.movedOut). Nothing of theirs moves: their
 // settings stay under settings.extensions.<id> and their files in <garage>/extensions/<id>/ and chats/<space>/<id>/,
@@ -13,15 +13,28 @@ type MovedOut = { id: string; name: string; repo: string; version: number; wasOn
 
 // On by default, so on unless the install turned it off; Home was always on, so its saved switch never says off.
 const unlessOff = (saved: Saved) => saved?.enabled !== false
+// Off by default, so on only if the install turned it on.
+const ifOn = (saved: Saved) => saved?.enabled === true
+// Usage limits' page was part of Kothar, always on; what left is its Switch automatically, which was on only if set.
+const switching = (saved: Saved) => saved?.switch === true
 
 /** The extensions that left Kothar for the Marketplace, by id, with their names and repos. */
 export const MOVED_OUT: readonly MovedOut[] = [
   { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', version: 1, wasOn: unlessOff },
   { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', version: 1, wasOn: unlessOff },
+  { id: 'account-rotation', name: 'Account switching', repo: 'billwang7599/kothar-account-rotation', version: 2, wasOn: switching },
+  { id: 'artifacts', name: 'Artifacts', repo: 'billwang7599/kothar-artifacts', version: 2, wasOn: unlessOff },
+  { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser', version: 2, wasOn: unlessOff },
+  { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', version: 2, wasOn: unlessOff },
+  { id: 'home', name: 'Home', repo: 'billwang7599/kothar-home', version: 2, wasOn: unlessOff },
+  { id: 'inspector', name: 'Inspector', repo: 'billwang7599/kothar-inspector', version: 2, wasOn: unlessOff },
+  { id: 'podcast', name: 'Podcast', repo: 'billwang7599/kothar-podcast', version: 2, wasOn: ifOn },
+  { id: 'second-opinion', name: 'Second opinion', repo: 'billwang7599/kothar-second-opinion', version: 2, wasOn: ifOn },
 ]
 
-// 1: Git and Notes left Kothar.
-export const MOVED_OUT_VERSION = 1
+// 1: Git and Notes left Kothar. 2: Account switching, Artifacts, Browser, Research, Home, Inspector, Podcast and Second
+// opinion did too.
+export const MOVED_OUT_VERSION = 2
 
 /**
  * Once per round (MOVED_OUT_VERSION): an older install (one with a settings.json from before) is offered each

@@ -2451,7 +2451,7 @@ describe('settings', () => {
       type: 'engine.updated',
       engine: { id: 'fake', name: 'Fake', enabled: true, installed: false, signedIn: false, completes: true },
     })
-    expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: work, movedOutVersion: 1 })
+    expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: work, movedOutVersion: 2 })
     t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })
     await until(() => statusOf(t.core, 'main') === 'idle')
     expect(types(entriesOf(t.core, 'main'))).toContain('text.completed')
@@ -2464,7 +2464,7 @@ describe('settings', () => {
     expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({
       engines: { fake: false },
       workFolder: work,
-      movedOutVersion: 1,
+      movedOutVersion: 2,
       gitMode: 'folder',
       gitModeVersion: 1,
       gitModeNotice: { kept: 0 },
@@ -2485,9 +2485,9 @@ describe('settings', () => {
       gitModeVersion: 1,
       gitModeNotice: { kept: 0 },
       workFolder: join(garage, 'work'),
-      // and offered Git and Notes, which left for the Marketplace, once (moved-out.ts).
-      movedOutVersion: 1,
-      movedOut: ['git', 'notes'],
+      // and offered the extensions that left for the Marketplace and were on by default, once (moved-out.ts).
+      movedOutVersion: 2,
+      movedOut: ['git', 'notes', 'artifacts', 'browser', 'deep-research', 'home', 'inspector'],
     })
   })
 
@@ -4605,7 +4605,7 @@ describe('extensions', () => {
 
   it("lists an extension that didn't load, off with why, and won't turn it on or change its saved switch", () => {
     const garage = tempDir()
-    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { browser: { enabled: true } } }))
+    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { broken: { enabled: true } } }))
     const loadError = "@playwright/mcp isn't installed."
     const core = openCore({
       garage,
@@ -4613,15 +4613,15 @@ describe('extensions', () => {
       defaultEngine: 'fake',
       machine: sandboxingMachine,
       extensions: [tester],
-      brokenExtensions: [{ id: 'browser', loadError }],
+      brokenExtensions: [{ id: 'broken', loadError }],
     })
     cores.push(core)
     expect(core.extensions()).toEqual([
       infoOf(tester, true),
-      { id: 'browser', name: 'browser', description: '', enabled: false, settings: [], values: {}, loadError },
+      { id: 'broken', name: 'broken', description: '', enabled: false, settings: [], values: {}, loadError },
     ])
-    expect(() => core.handle({ type: 'extension.setEnabled', extensionId: 'browser', enabled: true }, () => {})).toThrow(loadError)
-    expect(savedExtensions(garage)).toEqual({ browser: { enabled: true } })
+    expect(() => core.handle({ type: 'extension.setEnabled', extensionId: 'broken', enabled: true }, () => {})).toThrow(loadError)
+    expect(savedExtensions(garage)).toEqual({ broken: { enabled: true } })
   })
 
   it('refuses two extensions with one id', () => {

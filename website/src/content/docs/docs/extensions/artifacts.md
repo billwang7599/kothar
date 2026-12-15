@@ -3,7 +3,8 @@ title: Artifacts
 description: Pages, small apps, diagrams and documents agents make for you, kept per space with every version.
 ---
 
-**Artifacts** is a built-in extension, on by default. An artifact is something an agent makes for you to look at, use
+**Artifacts** is a community extension with [its own repo](https://github.com/billwang7599/kothar-artifacts), MIT licensed.
+Install it from the Marketplace (⌘⇧X), then **Turn on…** and restart Kothar. An artifact is something an agent makes for you to look at, use
 or keep: a page or small app, a React component, an SVG, a diagram, a document or a code file. Agents make an
 interactive page by default, one you can click, scroll and type in, unless a diagram, document, table or code file
 clearly fits better.
@@ -29,7 +30,7 @@ copied, and **Remove from Artifacts** leaves the file alone.
 
 ## Settings
 
-**Settings → Extensions → Artifacts**:
+Artifacts' page in **Settings → Extensions**, once it's installed:
 
 - **Make artifacts:** **Only when asked** (the default) or **When useful**, when agents think one would help.
 

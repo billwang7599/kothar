@@ -3,7 +3,8 @@ title: Inspector
 description: See exactly what Kothar sent the engine each turn, and what Kothar and extensions did on their own.
 ---
 
-**Inspector** is a built-in extension, on by default. It shows what Kothar actually sent the engine, so nothing about a
+**Inspector** is a community extension with [its own repo](https://github.com/billwang7599/kothar-inspector), MIT licensed.
+Install it from the Marketplace (⌘⇧X), then **Turn on…** and restart Kothar. It shows what Kothar actually sent the engine, so nothing about a
 turn is hidden.
 
 ## What was sent
@@ -22,7 +23,7 @@ permission answers and the rule behind each, subagents, retries and more.
 
 ## Settings
 
-**Settings → Extensions → Inspector**:
+Inspector's page in **Settings → Extensions**, once it's installed:
 
 - **Turns to keep:** how many of each chat's latest turns to keep, for both. 30 by default. They're kept in the chat's
   folder, so they go with the chat.

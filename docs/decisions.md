@@ -2,6 +2,12 @@
 
 Short records of why things are the way they are. One line each; link to a plan or PR for the detail.
 
+- **Only Kothar's own parts are built in.** Skills, Plan, MCP servers, Memory, Processes, Reconnect and Bookmarks stay
+  in `extensions/`, with usage limits (meter, `/usage`, warnings) in the core and app. Home, Artifacts, Browser,
+  Research, Inspector, Podcast, Second opinion and Account switching (Usage limits' automatic switching) moved to their
+  own MIT repos and the Marketplace, as Git and Notes did; `moved-out.ts` round 2 offers each to an older install that
+  had it on. Their install-time settings migrations were dropped in their repos (Research's Quick default, Account
+  switching's old switch), since on a Marketplace install they'd run as if for an old garage.
 - **A chat whose extension isn't here waits for it.** A chat.json naming an extension that no loaded extension
   declares (Home, uninstalled or off as a community extension) isn't loaded: it stays in the garage untouched and
   unshown, with every subagent below it, until the extension declares it again. Before, it loaded as an ordinary space

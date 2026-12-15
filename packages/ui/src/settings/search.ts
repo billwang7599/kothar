@@ -52,16 +52,11 @@ export const ANCHORS = {
   sidebarNav: 'section-sidebar-navigation',
   shortcuts: 'section-shortcuts',
   workerModels: 'section-worker-models',
-  accountRotation: 'setting-account-rotation',
   paths: 'section-file-paths',
   tokenCounts: 'section-token-counts',
   usage: 'section-usage',
 } as const
 
-/** The built-in extension that switches accounts at a usage limit, which Accounts points to. */
-export const ACCOUNT_ROTATION = 'account-rotation'
-// Its Switch automatically setting (extensions/account-rotation's SWITCH): the extension is always on, this isn't.
-export const ROTATION_SWITCH = 'switch'
 
 export const settingAnchor = (...parts: string[]) => `setting-${parts.join('-').replace(/[^a-z0-9-]/gi, '-')}`
 
@@ -93,7 +88,6 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'shortcuts', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
   // Engines
   { page: 'engines', anchor: ANCHORS.getStarted, label: 'Get started', text: 'install sign in first space onboarding' },
-  { page: 'engines', anchor: ANCHORS.accountRotation, section: 'Accounts', label: 'Usage limits', aliases: ['Account rotation'], text: 'switch account rotate limit reached usage next model engine fallback' },
   { page: 'usage', anchor: ANCHORS.usage, label: 'Usage', aliases: ['Usage limits', 'Rate limits', 'Limit resets'], text: 'how much used left remaining reset resets weekly session 5-hour five hour quota plan claude codex' },
   { page: 'engines', anchor: ANCHORS.engines, section: 'Engines', label: 'Engines', text: 'turn on harness claude code codex opencode google gemini antigravity agy' },
   { page: 'engines', anchor: 'add-acp-agent', section: 'Engines', label: 'Add ACP agent', text: 'agent client protocol gemini custom engine' },
@@ -168,8 +162,7 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
       (e.anchor !== settingAnchor('updates') || !!window.kothar?.updates) &&
       // Full Disk Access shows only in the packaged Mac app.
       (e.anchor !== ANCHORS.fullDiskAccess || !!window.kothar?.fullDiskAccess) &&
-      (e.anchor !== ANCHORS.getStarted || !setUp) &&
-      (e.anchor !== ANCHORS.accountRotation || extensions.some((x) => x.id === ACCOUNT_ROTATION)),
+      (e.anchor !== ANCHORS.getStarted || !setUp),
   )
   for (const engine of engines) {
     entries.push({ page: 'engines', anchor: settingAnchor('engine', engine.id), section: 'Engines', label: engineName(engine) || engine.id, text: engine.id })

@@ -79,7 +79,7 @@ it('starts the core from the environment and stops it', async () => {
   expect(await firstMessage('http://ui.test', 'wrong')).toBe(BAD_TOKEN_CLOSE_CODE)
 
   kothar.core.handle({ type: 'chat.create', name: 'App', folders: [tempDir()] }, () => {})
-  expect(kothar.core.chats()).toHaveLength(2)
+  expect(kothar.core.chats()).toHaveLength(1)
 
   await kothar.close()
   const again = await startCore({ env, adapters })
@@ -103,9 +103,6 @@ it('starts a new install on the Always ask profile, and leaves an existing garag
   expect(kothar.core.workFolder().defaultProfile).toBe('always-ask')
   expect(saved.autoRunCommands).toBe(false)
   expect(saved.autoRead).toBe(false)
-  // Research starts at its current settings version, so it keeps its new default depth, Quick.
-  expect(saved.extensionVersions['deep-research']).toBe(1)
-  expect(kothar.core.extensions().find((e) => e.id === 'deep-research')!.values.depth).toBe('quick')
   await kothar.close()
 
   const old = tempDir()
@@ -115,8 +112,6 @@ it('starts a new install on the Always ask profile, and leaves an existing garag
   const kept = JSON.parse(readFileSync(join(old, 'settings.json'), 'utf8'))
   expect(kept.defaultProfile).toBeUndefined()
   expect(kept.autoRunCommands).toBe(true)
-  // An install from before keeps Research's old default depth.
-  expect(kept.extensions['deep-research']).toEqual({ depth: 'standard' })
 })
 
 it('takes its token from KOTHAR_TOKEN and hands the UI a link that carries it', async () => {
@@ -169,7 +164,9 @@ async function runCore(engine: string) {
       KOTHAR_WORK: ${JSON.stringify(join(garage, 'work'))},
       KOTHAR_PORT: '4551',
     }
-    const kothar = await startCore({ env, adapters: [engine] })
+    // A chat an extension owns, as Home is: it runs in the scratch folder, work/home.
+    const owner = { id: 'owner', name: 'Owner', description: '', enabledByDefault: true, chats: [{ id: 'main', name: 'Main', instructions: '' }] }
+    const kothar = await startCore({ env, adapters: [engine], extensions: [owner] })
     closeOnSignals(kothar.close)
     kothar.core.handle({ type: 'chat.setPermission', chatId: 'main', name: 'editAnywhere', enabled: true }, () => {})
     kothar.core.handle({ type: 'chat.send', chatId: 'main', text: 'hi' }, () => {})`

@@ -135,6 +135,6 @@ describe('panelTabOf', () => {
         checked++
       }
     }
-    expect(checked).toBeGreaterThanOrEqual(13)
+    expect(checked).toBeGreaterThanOrEqual(7)
   })
 })

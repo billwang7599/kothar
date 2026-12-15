@@ -87,7 +87,7 @@ extension's `id`. Code changes need a restart; on/off and settings apply from th
 | Chat | An endless conversation owned by Kothar, backed by a series of sessions. |
 | Space | A top-level chat with its own folders, files and `AGENTS.md`. Its agent is the **lead**. |
 | Subagent | A child chat for one task (`spawn_subagent`, or `host.createChat({ parentId })`). Its final reply wakes the lead. Core, not an extension. |
-| Home | The main chat (id `main`), always on, written as an extension (`extensions/home`, `alwaysOn`). Skills, Plan, Usage limits, MCP servers, Processes and Reconnect are always on the same way; only the other extensions have a switch. |
+| Home | The main chat (id `main`), a community extension ([kothar-home](https://github.com/billwang7599/kothar-home)). Skills, Plan, MCP servers, Processes and Reconnect are parts of Kothar (`alwaysOn`), with no switch; only the other extensions have one. |
 | Extension | Adds features through the public API. **Built-in** in `extensions/`; **community** from the Marketplace. |
 | Setup | A saved engine, model, thinking level, extensions to leave out and instructions. |
 | Main folder | Kothar's folder of plain files: settings, accounts, every chat. The code and `KOTHAR_GARAGE` still call it the garage. |
@@ -127,10 +127,15 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   folders, and name shared APIs for what they do (`search`), so a community extension can provide them.
 - **Extensions name capabilities, never engine tools** (`replaces: ['background-shell']`). Each adapter maps its own
   tool names (`Adapter.tools`), so engine names stay in adapters.
-- **Kothar ships no community extensions.** Git and Notes live in their own MIT repos and install from the
-  Marketplace like any other; Kothar never downloads one on its own. An older install that had them on keeps their
-  settings (`settings.extensions.<id>`) and files (`<garage>/extensions/<id>/`), which the installed one reads by the
-  same id, and is offered them once (`moved-out.ts`).
+- **Kothar ships no community extensions.** Git, Notes, Home, Artifacts, Browser, Research, Inspector, Podcast,
+  Second opinion and Account switching live in their own MIT repos and install from the Marketplace like any other;
+  Kothar never downloads one on its own. An older install that had them on keeps their settings
+  (`settings.extensions.<id>`) and files (`<garage>/extensions/<id>/`, `chats/<space>/…`), which the installed one reads
+  by the same id, and is offered them once (`moved-out.ts`). A chat one owns (Home's) waits, hidden, until it's back.
+- **A few UI defaults still know moved extensions by id** (a gap in the extension API): Home's chat gets the house icon
+  in the sidebar and Home's starters when it's empty (`chat.extension === 'home'`), and Inspector's Activity icon starts
+  hidden (`icon-visibility.ts`). They're looks only and do nothing until the extension is installed; no extension field
+  can say them yet.
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
 - **Git folders are edited in place** (`gitMode`, folder-modes.ts), as Claude Code does; worktrees are a setting,
@@ -168,7 +173,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **pi is hidden for now** (`HIDDEN_ENGINES` in `main.ts`): it can't say who's signed in, and Claude Code, Codex and
   OpenCode cover its models. Its adapter and tests stay so it can come back in one line; its chats and settings moved to
   Claude Code (`retired-engines.ts`).
-- **Podcast's voices are installed on first use, not shipped** (`extensions/podcast/voices.ts`): Kokoro needs ONNX
+- **Podcast's voices are installed on first use, not shipped** (kothar-podcast's `src/voices.ts`): Kokoro needs ONNX
   Runtime's native code, which the app would have to sign and notarize, so it's installed with npm into the extension's
   folder (about 330 MB with the model); without npm, the Mac's own `say` reads the episode. Gaps it hit in the
   extension API: no audio view (the player is an html view holding the sound as a data: URL), `host.complete` always

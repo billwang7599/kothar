@@ -17,25 +17,19 @@ Obsidian; one with none of those has no page. Each page starts with what the ext
 extension's version and author), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
 with an **Install** button when it isn't.
 
-The built-in extensions today:
+The built-in extensions today (Home, Git, Notes, Artifacts, Browser, Research, Inspector, Podcast, Second opinion and
+Account switching used to be here too; they're community extensions now, installed from the Marketplace, and some are
+still described below):
 
 | Extension | On by default | What it does |
 |---|---|---|
-| Home | Yes | A pinned chat beside your spaces, your personal assistant. It can see every space and make new ones. |
 | Memory | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Learned** list (Memory tab) holds rules the agent notes, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
 | Bookmarks | Yes | Places in a chat to jump back to: the bookmark beside a message's Copy, listed under the bookmark in the chat's header. Agents never see them. |
 | Subagents | Yes | Leads can hand a task to a subagent chat, which reports back when it ends. |
 | Processes | Always on | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. They stop when Kothar quits; after a restart the tab lists them with **Run again**, and nothing starts on its own. |
-| Browser | Yes | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a blue tab group per space, its tabs opened in the background. Until the extension is connected, an agent's browser calls fail and say so. When a page needs you (a sign-in, a CAPTCHA, a payment), or the agent wants to show you something, its tab comes to the front and the agent carries on when you click Done. See [Browser: your own Chrome](#browser-your-own-chrome). |
-| Git | Yes | A Changes tab for spaces with git folders: one card per checkout with how much changed and its pull request, which opens a large view of its files and diffs, kept current while agents work. |
-| Usage limits | Always on | With **Switch automatically** on (off by default), at a usage limit switch to the next saved account, then to the next model in the chat's list on another engine, and carry on. |
-| Notes | Yes | Your own Markdown notes, as in Obsidian, each shared with every space, some or none, in a popup over the chat (⌘⇧N). Agents reach them with tools when you ask. |
-| Artifacts | Yes | What agents make for you, such as pages, small apps, diagrams, documents and code files, kept per space with every version, shown sandboxed beside the chat, and all in a library popup (⌘⇧A). |
 | Plan | Always on | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work. The Plan tab keeps it short: one row with the plan's title (the first line of its goal), its status and a count such as **2 of 5 done**, plus **Approve** while it waits. Click the row to open the whole plan in a popup: the full goal, every step ticked off as the agent goes, files, risks, tests, and Edit, Choose steps and the ⋯ menu (Cancel, Clear). **Choose steps** (on the bar or in the Plan tab) approves only some steps: click a step to send it back, add a note, and the agent does the approved ones, marks the rest skipped with your note, and says how it would change them. Its page in Settings hides the chip, and can stop requiring a tests step. |
 | Reconnect | Always on | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. |
 | Skills | Always on | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. You see, write, edit, turn on or off and import them in the Marketplace's **Skills** tab: from a folder, a .zip or .skill file or a GitHub link. You can also **link** a folder, such as Claude Code's `~/.claude/skills`: its skills are used where they are, read again for each message, so changes made there reach agents with no import, on every engine. Kothar keeps no copy and never changes its files; **Make a Kothar copy** copies one to edit. A name in more than one place goes to your Kothar skill first, then linked folders in the order you linked them; the others show as **Shadowed**. Skills from GitHub start off, so you can read them first. The tab also lists any that agents can't use as **Invalid**, with why, to fix or delete. Its page in Settings only counts them, shows their folder and any linked folders, and has **Open Skills**. Type `/` at the start of a message to pick a skill that's on: the list filters as you type, ↑ and ↓ move, Enter or Tab picks it, and Esc closes it. On send, the skill's `SKILL.md` goes to the agent with your message, the same on every engine. `/` followed by anything else, such as `/usr/bin`, is sent as you typed it. |
-| Inspector | Yes | A folded **What was sent** row under each of your messages: everything Kothar handed the engine for that turn, labelled. Its **Activity** tab lists what Kothar and extensions did on their own. Its page in Settings sets how many turns each chat keeps. See [Inspector](#inspector). |
-| Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Research** in a chat's composer, use **New research** in **Research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, subagents search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
 | MCP servers | Always on | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in the **Tools** tab; its page in Settings lists your servers; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
 
 ### Where Memory keeps its summaries, and cleaning up
@@ -107,6 +101,10 @@ of seconds.
 
 ### Artifacts
 
+A community extension, in [its own repo](https://github.com/billwang7599/kothar-artifacts): install it from the Marketplace
+(see [Community extensions](#community-extensions)). It used to come with Kothar; installing it again picks up
+everything it kept.
+
 Notes are your documents; artifacts are what agents build for you to look at, use or keep: a page or small app, a React
 component, an SVG, a Mermaid diagram, a Markdown document or a code file. Ask for one ("make me a chart of this", "mock
 up the settings page") and the agent makes it with a tool instead of pasting it into its reply.
@@ -142,13 +140,17 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   (each type with its own extension) and `artifact.json` (title, type, description, versions). They go when the space
   is deleted. Home keeps none.
 - **Agents** make one only when you ask for it ("make an artifact", "make me a page I can open"), and change one only
-  when you ask them to. Otherwise they answer in the chat, and code for a coding task goes in files. **Make artifacts** in
-  Settings → Extensions → Artifacts switches this to **When useful**, where agents make one whenever you'd want something
+  when you ask them to. Otherwise they answer in the chat, and code for a coding task goes in files. **Make artifacts** on
+  Artifacts' page in Settings → Extensions switches this to **When useful**, where agents make one whenever you'd want something
   to look at, run or keep. Extensions that save into Artifacts for you, such as Research's reports, aren't affected.
   Agents use `create_artifact`, `update_artifact`, `list_artifacts` and `read_artifact`, which see only their own
   space's; a subagent shares its space's artifacts.
 
 ### Inspector
+
+A community extension, in [its own repo](https://github.com/billwang7599/kothar-inspector): install it from the Marketplace
+(see [Community extensions](#community-extensions)). It used to come with Kothar; installing it again picks up
+everything it kept.
 
 The Inspector shows what Kothar actually sends the engine, so nothing it adds is hidden from you.
 
@@ -173,7 +175,7 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   extension names all of its hidden text as prompts, including what it sends models outside your turn (Memory's
   summarizer, Research's planner, subagents and writer), so its page lists all of it.
 - **Where it's kept:** in each chat's folder, so it goes when the chat is deleted. Each chat keeps its latest 30 turns
-  (Settings → Extensions → Inspector → Turns to keep), and text that repeats from turn to turn, such as the instructions, is stored
+  (**Turns to keep** on Inspector's page in Settings → Extensions), and text that repeats from turn to turn, such as the instructions, is stored
   once.
 - **Activity:** the **Activity** tab lists what Kothar and its extensions did on their own, outside the agent's tool
   calls, newest first, each labelled with who did it and when:
@@ -199,6 +201,10 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
 
 ### Research
 
+A community extension, in [its own repo](https://github.com/billwang7599/kothar-deep-research): install it from the Marketplace
+(see [Community extensions](#community-extensions)). It used to come with Kothar; installing it again picks up
+everything it kept.
+
 Research answers a question from many web sources and writes a report with numbered citations.
 
 - **Starting one:** turn on the **Research** chip beside Attach in a chat's composer. It's off in each chat until you
@@ -207,7 +213,7 @@ Research answers a question from many web sources and writes a report with numbe
   agent to research something in depth; agents have a `deep_research` tool.
 - **The plan:** first it drafts 3 to 8 sub-questions and the kinds of sources to check, and waits: **Start**, **Edit**
   (change the sub-questions in its card in the chat) or **Cancel**. Nothing is searched until you start. Turn off **Ask
-  before starting research** in **Settings → Extensions → Research** to skip this.
+  before starting research** on Research's page in **Settings → Extensions** to skip this.
 - **The research:** each sub-question goes to a subagent, listed under the space while it runs, on your **Searching**
   models (Settings → Engines → Models, a list Research adds) unless you pick another list. Planning models are used only
   while Plan is on, since that list is Plan's. Subagents use web search and fetch first, and a browser only
@@ -306,12 +312,16 @@ with their status, and opens each one's card.
 
 ### Browser: your own Chrome
 
+A community extension, in [its own repo](https://github.com/billwang7599/kothar-browser): install it from the Marketplace
+(see [Community extensions](#community-extensions)). It used to come with Kothar; installing it again picks up
+everything it kept.
+
 Agents browse in the Chrome you use every day, with your logins, Google included, through the Kothar Chrome
 extension. Kothar runs no browser of its own and copies no profile. Setting it up once:
 
 1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and pick the folder Settings → Extensions → Browser shows
-   (`extensions/browser/chrome-extension/` in Kothar).
+2. Click **Load unpacked** and pick the folder Browser's page in Settings → Extensions shows
+   (`<main folder>/extensions/browser/chrome-extension/`, which Browser writes out when it starts).
 3. Click the Kothar extension's icon and paste the pairing code from the same settings page. It turns **Connected**.
 
 Until it's connected, an agent's browser calls fail at once and say so, and the agent asks you instead.

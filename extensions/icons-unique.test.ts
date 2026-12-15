@@ -29,6 +29,5 @@ it('no two built-in extensions wear the same icon, so each reads as itself in th
   const owners = new Map<string, string[]>()
   for (const [extension, icons] of iconsByExtension()) for (const icon of icons) owners.set(icon, [...(owners.get(icon) ?? []), extension])
   expect(owners.get('brain')).toEqual(['memory'])
-  expect(owners.get('layers')).toEqual(['artifacts'])
   expect([...owners].filter(([, extensions]) => extensions.length > 1)).toEqual([])
 })
