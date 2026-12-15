@@ -1192,6 +1192,13 @@ export type ExtensionView =
       reveal?: boolean
     }
   | { type: 'badge'; text: string; tone?: ExtensionTone; hint?: string }
+  // A notice boxed in with what it's about, the same as Kothar's own (Settings' "Restart to apply"): info for news or
+  // something under way (accent), warning for something that needs the user (amber), error for something that failed
+  // (red). One short sentence; buttons (a primary one at most, such as Sign in or Try again) sit at its end and wrap
+  // under it when narrow. busy: work is under way, such as waiting for the browser: three pulsing dots take the tone's
+  // dot. since: a live time since this moment (epoch ms) after the words. hint: more on hover, never the same words.
+  // A notice whose tone or busy changes rises in again, so moving from one state to the next reads as a glide.
+  | { type: 'notice'; tone: 'info' | 'warning' | 'error'; text: string; busy?: boolean; since?: number; hint?: string; buttons?: ExtensionView[] }
   // A live time since this moment (epoch ms), ticked by the UI as ExtensionListItem.since is.
   | { type: 'elapsed'; since: number; tone?: ExtensionTone; mono?: boolean; small?: boolean; hint?: string }
   | {

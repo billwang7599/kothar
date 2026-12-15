@@ -28,6 +28,8 @@ export type PageState = {
   // at: what the message is about (a server's id, 'add', 'paste' or 'pasteDetails'), so it shows beside that action.
   message?: { tone: ExtensionTone; text: string; at: string }
   busy?: string
+  // When each sign-in under way was started (server id → epoch ms), for the waiting notice's live time.
+  signing?: Record<string, number>
   // A local server's first turn-on, waiting for the user to say it may run on their Mac: in every space, or in one.
   trust?: { id: string; space?: string }
 }
@@ -99,12 +101,12 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
     // one switch, On in every space. Clicking the row opens its options, where each space can be switched apart.
     items: servers.map((server): ExtensionListItem => {
       const status = clients.status(server.id)
-      const need = needOf(server, deps)
+      const need = needOf(server, deps, state)
       const everywhere = server.enabled && server.spaces === 'all'
       return {
         key: server.id,
         label: server.name,
-        dot: need ? 'warning' : status.state === 'failed' ? 'error' : !isOn(server) ? 'faint' : status.state === 'stopped' ? 'faint' : TONES[status.state],
+        dot: need ? (need.tone ?? 'warning') : status.state === 'failed' ? 'error' : !isOn(server) ? 'faint' : status.state === 'stopped' ? 'faint' : TONES[status.state],
         description: need ? need.text : summaryOf(server, deps),
         selected: state.open === server.id,
         action: act(state.open === server.id ? 'close' : 'open', server.id),
@@ -161,7 +163,11 @@ function summaryOf(server: ServerConfig, deps: PageDeps) {
 }
 
 // What a server needs before it can work, for its row: its runtime (Node.js, uv, Docker), a sign-in, or its keys.
-function needOf(server: ServerConfig, deps: PageDeps): { text: string; button?: { label: string; action: ExtensionAction }; link?: { text: string; url: string } } | undefined {
+function needOf(
+  server: ServerConfig,
+  deps: PageDeps,
+  state?: PageState,
+): { text: string; tone?: ExtensionTone; button?: { label: string; action: ExtensionAction }; link?: { text: string; url: string } } | undefined {
   const runtime = deps.runtimes?.status(server)
   if (runtime && server.command && (runtime.state === 'missing' || runtime.state === 'installing')) {
     const info = runtimeOf(server.command)
@@ -171,8 +177,11 @@ function needOf(server: ServerConfig, deps: PageDeps): { text: string; button?: 
       ...(info.install ? { button: { label: 'Install', action: act('install', server.id) } } : info.download ? { link: { text: 'Download', url: info.download } } : {}),
     }
   }
-  if (server.transport !== 'stdio' && server.auth === 'oauth' && deps.oauth && !deps.oauth.signedIn(server.id) && !deps.oauth.signingIn(server.id)) {
-    return { text: 'Needs sign-in', button: { label: 'Sign in', action: act('signin', server.id) } }
+  if (server.transport !== 'stdio' && server.auth === 'oauth' && deps.oauth) {
+    // Under way, the row says so and offers Cancel in the Sign in button's place, so the switch never flashes back.
+    if (state?.busy === `signin:${server.id}`) return { text: 'Opening your browser…', tone: 'accent' }
+    if (deps.oauth.signingIn(server.id)) return { text: 'Waiting for your browser…', tone: 'accent', button: { label: 'Cancel', action: act('cancelSignin', server.id) } }
+    if (!deps.oauth.signedIn(server.id)) return { text: 'Needs sign-in', button: { label: 'Sign in', action: act('signin', server.id) } }
   }
   if (server.auth !== 'oauth' && missingKeys(server, deps.store).length) return { text: 'Needs keys' }
   return undefined
@@ -349,6 +358,56 @@ function runtimeViews(server: ServerConfig, deps: PageDeps): ExtensionView[] {
   ]
 }
 
+// A remote server's sign-in, at the top of its card: one notice that steps from Sign in to waiting for the browser to
+// a quiet Signed in (or what went wrong, with Try again). Each step is a new notice, so it rises in rather than snaps.
+export function signInViews(server: ServerConfig, state: PageState, oauth: NonNullable<PageDeps['oauth']>): ExtensionView[] {
+  const signIn = act('signin', server.id)
+  if (state.busy === `signin:${server.id}`) return [{ type: 'notice', tone: 'info', busy: true, text: 'Opening your browser…' }]
+  const pending = oauth.signingIn(server.id)
+  if (pending) {
+    const since = state.signing?.[server.id]
+    return [
+      {
+        type: 'notice',
+        tone: 'info',
+        busy: true,
+        text: 'Waiting for your browser…',
+        ...(since !== undefined && { since }),
+        hint: 'Finish signing in there, then come back',
+        buttons: [
+          { type: 'link', text: 'Open again', url: pending.url },
+          { type: 'button', label: 'Cancel', variant: 'ghost', action: act('cancelSignin', server.id) },
+        ],
+      },
+    ]
+  }
+  const failed = state.message?.at === `signin:${server.id}` ? state.message.text : undefined
+  if (failed) return [{ type: 'notice', tone: 'error', text: failed, buttons: [{ type: 'button', label: 'Try again', variant: 'primary', action: signIn }] }]
+  if (oauth.signedIn(server.id)) return [{ type: 'text', small: true, tone: 'success', text: 'Signed in' }]
+  return [
+    {
+      type: 'notice',
+      tone: 'warning',
+      text: 'Sign in to use it',
+      buttons: [{ type: 'button', label: 'Sign in', variant: 'primary', hint: 'Opens its sign-in page in your browser', action: signIn }],
+    },
+  ]
+}
+
+/** Why a sign-in didn't finish, in plain words; nothing for one the user cancelled. */
+export function signInError(error: unknown, name: string): string | undefined {
+  const text = errorText(error)
+  if (/cancelled/i.test(text)) return undefined
+  if (/took too long/i.test(text)) return 'Signing in took too long.'
+  if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|network/i.test(text)) return `Couldn’t reach ${name}.`
+  if (/state mismatch/i.test(text)) return 'That sign-in didn’t come from Kothar, so it was refused.'
+  if (/gave no sign-in page/i.test(text)) return `${name} didn’t offer a sign-in page.`
+  if (/doesn't allow sign-in/i.test(text)) return text
+  const said = /^The server said no: (.+)$/.exec(text)?.[1]
+  if (said) return `${name} said no: ${said}`
+  return `Couldn’t sign in to ${name}.`
+}
+
 // A server's options. withSwitch: the card stands alone (the Tools tab's pane, with no row above it), so it carries
 // the On in every space switch itself.
 export function serverCard(server: ServerConfig, state: PageState, deps: PageDeps, withSwitch = false): ExtensionView {
@@ -372,6 +431,7 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
           },
         ]
       : []),
+    ...(server.auth === 'oauth' && !local && deps.oauth ? signInViews(server, state, deps.oauth) : []),
     { type: 'text', text: local ? 'Runs on your Mac, as you:' : 'Reaches:', small: true, tone: 'muted' },
     { type: 'code', text: what, maxLines: 4 },
   ]
@@ -395,44 +455,29 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
   // A Test connection result shows by its button; the same error isn't said twice.
   const tested = state.message?.at === server.id && state.message.text === status.error
   children.push(...runtimeViews(server, deps))
-  if (status.error && !tested) children.push({ type: 'text', text: status.error, tone: status.state === 'needs-sign-in' ? 'warning' : 'error', small: true })
   const oauth = server.auth === 'oauth' && server.transport !== 'stdio' ? deps.oauth : undefined
-  const pending = oauth?.signingIn(server.id)
-  if (oauth) {
-    children.push(
-      pending
-        ? {
-            type: 'row',
-            children: [
-              { type: 'text', small: true, tone: 'accent', text: 'Finish signing in in your browser.' },
-              { type: 'link', text: 'Open the sign-in page', url: pending.url },
-            ],
-          }
-        : {
-            type: 'text',
-            small: true,
-            tone: oauth.signedIn(server.id) ? 'muted' : 'warning',
-            text: oauth.signedIn(server.id)
-              ? 'Signed in. Kothar keeps the sign-in in a file only you can read, refreshes it as needed, and never gives it to an engine.'
-              : 'Not signed in. Sign in to use it.',
-          },
-    )
+  const signedIn = !!oauth?.signedIn(server.id) && !oauth.signingIn(server.id)
+  // The sign-in notice says it needs a sign-in; the connection's own words for that aren't said twice.
+  if (status.error && !tested && !(oauth && status.state === 'needs-sign-in')) {
+    children.push({ type: 'text', text: status.error, tone: status.state === 'needs-sign-in' ? 'warning' : 'error', small: true })
   }
   children.push({
     type: 'row',
     children: [
       { type: 'button', label: busy ? 'Testing…' : 'Test connection', disabled: busy, action: act('test', server.id) },
-      ...(oauth && pending ? [{ type: 'button' as const, label: 'Cancel sign-in', variant: 'ghost' as const, action: act('cancelSignin', server.id) }] : []),
-      ...(oauth && !pending
-        ? [{ type: 'button' as const, label: oauth.signedIn(server.id) ? 'Sign in again' : 'Sign in', variant: oauth.signedIn(server.id) ? ('normal' as const) : ('primary' as const), action: act('signin', server.id) }]
-        : []),
-      ...(oauth && !pending && oauth.signedIn(server.id) ? [{ type: 'button' as const, label: 'Sign out', variant: 'ghost' as const, action: act('signout', server.id) }] : []),
       ...(clients.running(server.id) ? [{ type: 'button' as const, label: 'Stop', variant: 'ghost' as const, action: act('stop', server.id) }] : []),
       ...(status.crashes > 0 || status.state === 'failed' ? [{ type: 'button' as const, label: 'Restart', variant: 'ghost' as const, action: act('restart', server.id) }] : []),
       {
         type: 'menu',
         label: `More for ${server.name}`,
         items: [
+          // Signed in, signing in again or out are rare, so they wait here rather than beside Test connection.
+          ...(signedIn
+            ? [
+                { label: 'Sign in again', action: act('signin', server.id) },
+                { label: 'Sign out', action: act('signout', server.id) },
+              ]
+            : []),
           {
             label: 'Remove',
             danger: true,
@@ -560,7 +605,7 @@ export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): 
     })
   }
   if (auth === 'oauth') {
-    children.push({ type: 'text', tone: 'muted', small: true, text: 'After adding it, press Sign in: your browser opens the server’s own sign-in page.' })
+    children.push({ type: 'text', tone: 'muted', small: true, text: 'You’ll sign in after adding it.' })
   }
   const fields = [
     ...(auth === 'token' && entry.auth.token
@@ -648,7 +693,8 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
     const found = !server.catalogId && deps.detect ? await deps.detect(server) : { kind: 'none' as const }
     if (found.kind === 'oauth') {
       store.put({ ...server, auth: 'oauth' })
-      state.message = { tone: 'warning', at: server.id, text: `${added} It needs you to sign in: press Sign in and your browser opens its sign-in page.` }
+      // Its card's notice offers Sign in, so the message only says it was added.
+      state.message = { tone: 'normal', at: server.id, text: `${added} ${OFF_NOTE}` }
     } else if (found.kind === 'token') {
       const given = (server.secretHeaders ?? []).length > 0
       if (!given) store.put({ ...server, auth: 'token', secretHeaders: ['Authorization'] })
@@ -854,7 +900,8 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       if (server.transport !== 'stdio' && !server.catalogId && server.auth !== 'oauth' && clients.status(server.id).state === 'needs-sign-in' && deps.detect) {
         if ((await deps.detect(server)).kind === 'oauth') {
           store.put({ ...server, auth: 'oauth' })
-          state.message = { tone: 'warning', at: server.id, text: 'It needs you to sign in: press Sign in and your browser opens its sign-in page.' }
+          // Its card's notice now offers Sign in.
+          state.message = undefined
         }
       }
       return
@@ -868,22 +915,36 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
     case 'signin': {
       const server = named(id)
       if (!server || !deps.oauth) return
+      const done = () => {
+        const { [server.id]: _, ...rest } = state.signing ?? {}
+        state.signing = rest
+      }
+      // Opening the browser can take a moment (the server is asked where its sign-in page is), so it says so at once.
+      state.busy = `signin:${server.id}`
+      host.refresh()
       try {
         // Returns once the browser is open; the rest happens when the user comes back.
         const started = await deps.oauth.signIn(server)
-        state.message = { tone: 'accent', at: server.id, text: 'Sign in in your browser, then come back here.' }
+        state.signing = { ...state.signing, [server.id]: host.now().getTime() }
         void started.done
           .then(async () => {
+            done()
             await clients.reset(server.id)
             await test(server)
-            if (state.message?.tone === 'success') state.message = { tone: 'success', at: server.id, text: `Signed in. ${state.message.text}` }
+            // Signed in is said by the card itself; only a test that failed has more to say.
+            if (state.message?.at === server.id && state.message.tone === 'success') state.message = undefined
           })
           .catch((error) => {
-            state.message = { tone: 'error', at: server.id, text: `Signing in failed: ${errorText(error)}` }
+            done()
+            const text = signInError(error, server.name)
+            if (text) state.message = { tone: 'error', at: `signin:${server.id}`, text }
           })
           .finally(() => host.refresh())
       } catch (error) {
-        state.message = { tone: 'error', at: server.id, text: `Signing in failed: ${errorText(error)}` }
+        const text = signInError(error, server.name)
+        if (text) state.message = { tone: 'error', at: `signin:${server.id}`, text }
+      } finally {
+        if (state.busy === `signin:${server.id}`) state.busy = undefined
       }
       return
     }

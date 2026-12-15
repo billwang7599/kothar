@@ -1149,6 +1149,13 @@
     animation: note-rise var(--base) var(--ease) both;
   }
 }
+/* An extension's notice (ExtensionView 'notice') rises in the same way when it first shows and each time its state
+   changes (Sign in → Waiting for your browser… → Signed in), so the step reads as a glide, not a snap. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-notice] {
+    animation: note-rise var(--base) var(--ease) both;
+  }
+}
 @keyframes note-rise {
   from {
     opacity: 0;
