@@ -89,6 +89,7 @@ import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
 import { messageOf } from './util.ts'
+import { errorKindOf } from './adapters/error-kind.ts'
 import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
 import { addUsage, appendUsage, carryUsage, cleanUsage, sumTotals, totalsOf as usageTotalsOf, USAGE_FILE, usedText } from './usage.ts'
@@ -585,8 +586,19 @@ function assembleCore(options: {
         })
       }
       const options = { ...call, cwd, model, ...accounts.sessionFor(adapter.id), ...(sandbox && { sandbox }), onUsage }
-      // A call the computer slept through rejects with kind 'slept', so callers retry it rather than count a failure.
-      const result = await keepAwake.during(() => watchedCall(() => adapter.complete!(machine, options), call.timeoutMs))
+      // The computer says it's offline: the call isn't made, and the caller waits for host.whenOnline.
+      if (connectivity.osOffline()) throw Object.assign(new Error("You're offline"), { kind: 'offline' })
+      // A call the computer slept through rejects with kind 'slept', so callers retry it rather than count a failure;
+      // one that failed on the network, with kind 'offline', so they wait until Kothar is back online.
+      const result = await keepAwake.during(() => watchedCall(() => adapter.complete!(machine, options), call.timeoutMs)).catch((error: unknown) => {
+        const kind = error instanceof Object ? (error as { kind?: unknown }).kind : undefined
+        if (kind === undefined && errorKindOf(messageOf(error)) === 'network') {
+          connectivity.networkError()
+          throw Object.assign(error instanceof Error ? error : new Error(String(error)), { kind: 'offline' })
+        }
+        throw error
+      })
+      connectivity.success()
       record({ result })
       return result
     } catch (error) {
@@ -1005,6 +1017,7 @@ function assembleCore(options: {
     skipEngine,
     run: () => runFor(),
     complete: completeFor,
+    whenOnline: () => connectivity.whenOnline(),
     usage: chatUsage,
     activity,
     promptText: prompts.textOf,

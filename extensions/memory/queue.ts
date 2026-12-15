@@ -11,14 +11,16 @@ import type { CompletionErrorKind } from '@kothar/extension-api'
 // no backoff, no failure reported, and the chat's standing is left as it was. { failed }: retry the chat later, with
 // backoff.
 // quiet: back off, but don't report it (a single slow call that may well pass next time); a later failure that isn't
-// quiet is still reported.
-export type JobOutcome = 'done' | 'drop' | 'again' | { failed: string; quiet?: boolean }
+// quiet is still reported. 'offline': Kothar is offline (the call's error has kind 'offline'): nothing failed, the
+// chat's standing is left as it was, and the whole queue pauses until whenOnline resolves, then carries on.
+export type JobOutcome = 'done' | 'drop' | 'again' | 'offline' | { failed: string; quiet?: boolean }
 
 // What host.complete's error says about why it failed (CompletionErrorKind): the computer slept through the call, or
 // it ran its whole time with the computer awake.
 const kindOf = (error: unknown) => (error !== null && typeof error === 'object' ? (error as { kind?: unknown }).kind : undefined)
 export const sleptThrough = (error: unknown) => kindOf(error) === ('slept' satisfies CompletionErrorKind)
 export const timedOutAwake = (error: unknown) => kindOf(error) === ('timeout' satisfies CompletionErrorKind)
+export const offlineFor = (error: unknown) => kindOf(error) === ('offline' satisfies CompletionErrorKind)
 
 export type Timers = {
   set(run: () => void, delayMs: number): unknown
@@ -40,6 +42,9 @@ export type JobQueueOptions<Job> = {
   work(chatId: string, job: Job): Promise<() => JobOutcome>
   // Called with the first failure's reason after a success (or at the start), not on every retry.
   onFailure?(reason: string): void
+  // Resolves once Kothar is back online (host.whenOnline), after a job's outcome was 'offline'. Without it, such a job
+  // backs off quietly as a failure would.
+  whenOnline?(): Promise<void>
   // How many jobs run at once, across chats; read each time a job could start, so a change applies to the next one.
   // 1 when absent.
   limit?(): number
@@ -64,6 +69,8 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
   let timer: unknown
   let closed = false
   let failing = false
+  // Offline: no job starts until whenOnline resolves.
+  let paused = false
   const idleWaiters: (() => void)[] = []
   const whole = (value: number | undefined) => Math.max(1, Math.floor(Number.isFinite(value) ? value! : 1))
   const limit = () => whole(options.limit?.())
@@ -134,6 +141,18 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
       }
       if (outcome === 'drop') {
         touched.delete(chatId)
+      } else if (outcome === 'offline') {
+        if (!options.whenOnline) fail(chatId, 'offline', true)
+        else if (!paused) {
+          paused = true
+          void options.whenOnline().then(
+            () => {
+              paused = false
+              pump()
+            },
+            () => (paused = false),
+          )
+        }
       } else if (outcome === 'again') {
         // Nothing to note: the chat is still touched (unless forgotten meanwhile), and the pump below starts its next job.
       } else if (outcome === 'done') {
@@ -154,6 +173,8 @@ export function openJobQueue<Job>(options: JobQueueOptions<Job>) {
   // Starts jobs while there's room. work() is called at once, so a job can note what it's doing before the next find.
   function pump() {
     if (closed) return settleIdle()
+    // Offline: whenOnline pumps again once it's back.
+    if (paused) return settleIdle()
     // One reading of the clock for both questions below: is a chat still backing off, and when to wake for it. Read
     // twice, a retry falling due in between was skipped as not yet due and then left out of the wake-up as already
     // due, and the chat sat with nothing scheduled until it was touched again.

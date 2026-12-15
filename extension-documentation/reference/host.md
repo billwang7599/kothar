@@ -385,8 +385,31 @@ When Kothar can tell why a call failed, the error carries a `kind` (`CompletionE
 - `'slept'`: the computer slept during the call and cut it short. Nothing is wrong with the engine or your request,
   so call again, without backing off or telling the user.
 - `'timeout'`: the call ran its whole `timeoutMs` with the computer awake. Asking for less in one call usually helps.
+- `'offline'`: Kothar is offline. Either the computer says so and the call wasn't made, or the call failed on the
+  network. Nothing is wrong with your request: wait for `whenOnline()`, then call again, without telling the user.
 
 Any other failure (a usage limit, a sign-in, an engine error) has no `kind`.
+
+`whenOnline()` resolves once Kothar can reach the internet, and at once if it can now. Kothar sends nothing to find
+out. It waits for the computer to say it's back online. If Kothar is offline only because calls failed on the network,
+it also resolves after a wait (30 seconds, doubling up to 5 minutes), so your own call can find out. It needs nothing
+in `uses`.
+
+```ts
+import type { ExtensionHost } from '@kothar/extension-api'
+
+async function summaryOf(host: ExtensionHost, text: string): Promise<string> {
+  try {
+    return await host.complete({ system: 'Summarize in one line.', prompt: text, timeoutMs: 60_000 })
+  } catch (error) {
+    if ((error as { kind?: string }).kind !== 'offline') throw error
+    await host.whenOnline()
+    return summaryOf(host, text)
+  }
+}
+
+export { summaryOf }
+```
 
 ```ts
 import type { ExtensionHost } from '@kothar/extension-api'

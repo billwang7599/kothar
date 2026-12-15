@@ -558,6 +558,43 @@ describe('openCompactor', () => {
     expect(reports).toEqual([])
   })
 
+  it('pauses offline: reports nothing, splits nothing, and sends the same batch once Kothar is back online', async () => {
+    const messages = longChat(300)
+    const summaries = store()
+    let offline = true
+    const model = summarizer({
+      error: () => (offline ? Object.assign(new Error('getaddrinfo ENOTFOUND api.anthropic.com'), { kind: 'offline' }) : undefined),
+    })
+    const reports: string[] = []
+    let back: () => void = () => {}
+    let waits = 0
+    const compactor = openCompactor({
+      chat: () => ({ messages, summaries }),
+      complete: model.complete,
+      debounceMs: 0,
+      minChars: 0,
+      retryBaseMs: 1,
+      onFailure: (reason) => reports.push(reason),
+      whenOnline: () => {
+        waits++
+        return new Promise<void>((resolve) => (back = resolve))
+      },
+    })
+    compactor.touch('a')
+    await until(() => waits === 1)
+    // Paused: with a 1 ms backoff a failure would have been sent again many times over these ticks; nothing is.
+    for (let tick = 0; tick < 20; tick++) await new Promise((resolve) => setTimeout(resolve))
+    expect(model.requests).toHaveLength(1)
+    offline = false
+    back()
+    await until(() => pendingOf(messages, summaries).length === 0)
+    compactor.close()
+    const [one, two] = model.requests
+    expect(keysOf(two!)).toEqual(keysOf(one!))
+    expect(keysOf(one!)).toHaveLength(BATCH_MAX_ITEMS)
+    expect(reports).toEqual([])
+  })
+
   it('splits a batch that ran out of time awake into halves sent at once, and reports nothing', async () => {
     // 24 long messages, the only items ready until they're summarized: one batch.
     const messages = longChat(72)

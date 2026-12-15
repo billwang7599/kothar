@@ -4,7 +4,7 @@
 // the chat's learned-items.md, plain Markdown; the user forgets, edits or moves lines into an AGENTS.md (their own)
 // from the Memory tab. (The user's own marks on messages are Bookmarks, which no session gets.)
 import type { ChatEntry, CompletionRequest, ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
-import { openJobQueue, sleptThrough, type JobOutcome, type Timers } from './queue.ts'
+import { offlineFor, openJobQueue, sleptThrough, type JobOutcome, type Timers } from './queue.ts'
 
 export const LEARNED_FILE = 'learned-items.md'
 // The cursor (the first message not read yet), the lines the user deleted, and the chat's own switch.
@@ -448,6 +448,8 @@ export type LearnedStoreDeps = {
   changed(chatId: string): void
   // A whole warning, ready to show (it starts with "Learned"): only the background pass giving up on new messages.
   onFailure?(message: string): void
+  // Resolves once Kothar is back online (host.whenOnline): the background pass waits for it, with no warning.
+  whenOnline?(): Promise<void>
   // A rule the agent learned took the place of these lines (its check found it repeats or changes them).
   merged?(chatId: string, line: LearnedLine, old: LearnedLine[]): void
   // The user's global instructions as they are now ('' or undefined for none): Learned keeps nothing they say.
@@ -565,6 +567,7 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
     retryMaxMs: 600_000,
     now: deps.now,
     timers,
+    whenOnline: deps.whenOnline,
     // A job's own reasons are whole messages (they start with "Learned"); anything else was thrown while reading.
     onFailure: (reason) => report(reason.startsWith('Learned ') ? reason : `${EXTRACT_FAILED}: ${reason}`),
     find(chatId) {
@@ -600,6 +603,7 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
       let reply: Record<string, unknown> | undefined
       let reason = ''
       let slept = false
+      let offline = false
       try {
         const text = await deps.complete({
           system: EXTRACT_INSTRUCTIONS,
@@ -612,10 +616,13 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
       } catch (error) {
         reason = error instanceof Error ? error.message : String(error)
         slept = sleptThrough(error)
+        offline = offlineFor(error)
       }
       return (): JobOutcome => {
         // The computer slept through the call: not a try, so it runs again at once.
         if (slept) return 'again'
+        // Offline: not a try either; it runs again once Kothar is back online.
+        if (offline) return 'offline'
         // Read again: the user or the learn tool may have changed the list while the call ran.
         const all = readLines(chat.storage)
         const now = agentLines(all)

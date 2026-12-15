@@ -235,6 +235,8 @@ export type HostDeps<C extends HostChat> = {
   run: () => ExtensionRun
   /** A model call for an extension (host.complete); from: the extension, for the Activity record. */
   complete: (request: CompletionRequest, from: Extension) => Promise<string>
+  /** Resolves once Kothar can reach the internet (connectivity.ts, host.whenOnline). */
+  whenOnline: () => Promise<void>
   /** The chat's usage and its space's (host.usage). */
   usage: (chat: C) => ChatUsage
   /** Kothar's activity stream (activity.ts): what extensions do through the host is emitted to it. */
@@ -523,6 +525,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       messages: (chatId) => messagesOf(chatFor(chatId).entries),
       message: (chatId, entry) => messageAt(chatFor(chatId).entries, Number(entry)),
       complete: (request) => deps.complete(request, extension),
+      whenOnline: () => deps.whenOnline(),
       usage: (chatId) => deps.usage(chatFor(String(chatId))),
       refresh: (chatId) => deps.refresh(extension, chatId),
       showPanel(chatId, panel) {
