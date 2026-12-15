@@ -4,7 +4,7 @@ description: How every chat remembers its whole conversation, and how to make it
 ---
 
 Every chat has its own memory. Memory belongs to the chat, not to a folder, and it comes from the built-in
-**Memory Tree** extension, which is on by default.
+**Memory** extension, which is on by default.
 
 ## How it works
 
@@ -21,7 +21,7 @@ needed. By default it's the cheapest model an engine you have on offers (such as
 Engines → Models → Summaries**. If your pick can't run (its engine is off or the model is gone), the cheapest runs
 instead and Settings says so.
 
-**Settings → Extensions → Memory Tree → Older messages** picks how older messages are kept:
+**Settings → Extensions → Memory → Older messages** picks how older messages are kept:
 
 | Mode | What it does |
 |---|---|
@@ -34,13 +34,13 @@ If you picked a mode yourself before, Kothar keeps it.
 more for a long chat's backlog, so catching up after a long session is quicker. More uses your usage limit faster; 1
 runs one call at a time. A rolling summary always takes one call per chat, since each fold builds on the last.
 
-With Memory Tree off, a fresh session sees only the latest messages that fit.
+With Memory off, a fresh session sees only the latest messages that fit.
 
-The **Memory Tree** tab shows what a chat's next session gets of its memory: see below.
+The **Memory** tab shows what a chat's next session gets of its memory: see below.
 
 ## See a chat's memory
 
-The **Memory Tree** tab in the right sidebar shows what the next session will get of the open chat, in two groups:
+The **Memory** tab in the right sidebar shows what the next session will get of the open chat, in two groups:
 
 - **In every message**: **Learned** (see [Learned](#learned)), and how many of the latest messages go in full and how
   many older ones go as summaries or one line.
@@ -188,7 +188,7 @@ in tokens to each check (characters / 4, cut at 8,000 characters), on the same c
 To mark a message so you can find it again, without sending it to any agent, use
 [Bookmarks](/docs/extensions/bookmarks/).
 
-**See and change it** under **In every message** in the chat's **Memory Tree** tab. It holds what the agent noted, as
+**See and change it** under **In every message** in the chat's **Memory** tab. It holds what the agent noted, as
 text, grouped by topic, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
 counts** on). The header shows how many (and their ≈tokens). **Sort by** orders them Newest, A–Z, or Most tokens
 (called **Longest** while token counts are off, as it then goes by length). The agent forgets its own items once
@@ -205,7 +205,7 @@ by line, and kept the old file beside it as `AGENTS.migrated.md`, so nothing you
 
 **Turn off** on Learned stops it for the chat, and nothing new is noted either.
 
-In **Settings → Extensions → Memory Tree**:
+In **Settings → Extensions → Memory**:
 
 - **Learned** sets whether new chats have Learned on.
 - **Notice rules in new messages** turns the background pass on or off. It's off for new installs; installs from

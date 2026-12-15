@@ -49,7 +49,7 @@ If Kothar is useful to you, a ⭐ on GitHub helps more people find it.
 - **Home:** the main chat, a personal assistant that sees every space and can make new ones.
 - **Subagents:** a lead runs tasks in parallel, each on its own branch and worktree of the repo. Their changes come back with their
   report for you to review.
-- **Memory Tree:** every chat remembers its whole conversation, as summaries an agent can zoom back into. Ask an agent to
+- **Memory:** every chat remembers its whole conversation, as summaries an agent can zoom back into. Ask an agent to
   forget something and it removes it for good, after you confirm.
 - **Permissions and sandboxing (macOS):** agents work in a sandboxed work folder. Switches decide what runs without
   asking, per space or everywhere, including trusted SSH hosts. Each attached folder can be edited in place, worked on
@@ -79,7 +79,7 @@ Built in (in [`extensions/`](extensions/README.md)):
 | Research | Long, multi-source research that ends in a cited report | Yes |
 | Inspector | Shows exactly what Kothar sent the engine each turn, and an Activity log | Yes |
 | MCP servers | Connects GitHub, Linear, Notion and other MCP servers to every engine, with keys kept in Kothar | Yes |
-| Memory Tree | Summaries that let every chat remember its whole conversation, and Learned: rules every session gets | Yes |
+| Memory | Summaries that let every chat remember its whole conversation, and Learned: rules every session gets | Yes |
 | Plan | A Plan first mode: the agent only reads until you approve its plan | Yes |
 | Processes | Dev servers and watchers that keep running between messages | Yes |
 | Reconnect | Carries a turn on when the connection or the engine's service comes back | Yes |

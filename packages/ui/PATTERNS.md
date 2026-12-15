@@ -21,7 +21,7 @@ pane, 20 between sections, 12 at most inside one.
 
 ## Popups
 
-Inbox, Artifacts, Research, Notes, Memory Tree, Marketplace and Settings are popups. Extension popups use
+Inbox, Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. Extension popups use
 `PopupFrame` (extension-popups.tsx); the core's own popups match it. They share one layout:
 
 ```

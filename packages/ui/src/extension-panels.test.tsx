@@ -173,7 +173,7 @@ const homeUi: State['extensionUi'] = {
   panels: [
     { extension: 'inspector', id: 'activity', title: 'Inspector' },
     { extension: 'mcp', id: 'servers', title: 'MCP servers' },
-    { extension: 'memory', id: 'memory', title: 'Memory Tree' },
+    { extension: 'memory', id: 'memory', title: 'Memory' },
   ],
   commands: [],
 }

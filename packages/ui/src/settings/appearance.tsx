@@ -236,7 +236,7 @@ const NAV_ROWS: Record<Side, { name: string; hint: string; more: string }> = {
   right: {
     name: 'Right sidebar',
     hint: 'How the panel tabs show: named rows, or a row of icons',
-    more: 'Panel tabs are Git, Plan, Memory Tree and the like. With one tab, none show.',
+    more: 'Panel tabs are Git, Plan, Memory and the like. With one tab, none show.',
   },
 }
 

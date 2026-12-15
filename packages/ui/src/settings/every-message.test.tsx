@@ -43,7 +43,7 @@ const COST: ToolCost = {
         { name: 'Notes: instructions', tokens: 200, source: 'extension' },
         { name: 'Instructions file: /g/AGENTS.md', tokens: 300, source: 'context' },
         { name: 'Instructions file: /Users/me/.claude/CLAUDE.md', tokens: 200, source: 'context' },
-        { name: 'Memory Tree: learned', tokens: 120, source: 'extension', block: { title: 'Learned', counted: 'own', from: 'Memory Tree' } },
+        { name: 'Memory: learned', tokens: 120, source: 'extension', block: { title: 'Learned', counted: 'own', from: 'Memory' } },
         { name: 'Instructions file: /p/api/AGENTS.md', tokens: 300, source: 'context' },
         { name: 'Instructions file: /p/api/CLAUDE.md', tokens: 100, source: 'context' },
         { name: 'File: /p/notes.md', tokens: 500, source: 'context' },
@@ -80,7 +80,7 @@ test('each line is summed directly, and together they add up to what the core co
   expect(parts.others).toEqual([{ name: '~/.claude/CLAUDE.md', tokens: 200 }])
   expect(parts.read).toEqual([{ folder: '/p/api', files: ['AGENTS.md', 'CLAUDE.md'], tokens: 400 }])
   expect(parts.attached).toEqual({ count: 1, tokens: 500 })
-  expect(parts.blocks).toEqual([{ title: 'Learned', from: 'Memory Tree', tokens: 120 }])
+  expect(parts.blocks).toEqual([{ title: 'Learned', from: 'Memory', tokens: 120 }])
   const lines = parts.rules + parts.tools + 26000 + 300 + 200 + 400 + 500 + 120
   expect(lines).toBe(COST.tokens)
 })
@@ -104,7 +104,7 @@ test('the list names the files agents read from each folder, About you with Edit
     '~/.claude/CLAUDE.md≈200',
     'Read from api: AGENTS.md, CLAUDE.md≈400',
     'An attached file≈500',
-    'Learned · Memory Tree≈120',
+    'Learned · Memory≈120',
   ])
   expect(container.querySelector('[data-every-line="DaVinci Resolve"]')!.className).toContain('text-amber')
   expect(TOOLS_HINT).toContain('built-in tools')

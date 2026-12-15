@@ -66,7 +66,7 @@ export const PIN_RULE = [
   'Family plan, billed on the 3rd".',
 ].join(' ')
 
-// The kinds of thing the background pass notices (Settings → Memory Tree → Notice rules), each with the words it adds
+// The kinds of thing the background pass notices (Settings → Memory → Notice rules), each with the words it adds
 // to the pass's instructions when only some are ticked.
 export const NOTICE_KINDS = {
   noticeRules: 'standing rules and preferences about how the agent should work ("always…", "never…", "I prefer…")',

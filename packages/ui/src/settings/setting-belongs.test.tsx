@@ -27,7 +27,7 @@ const RULE = 'Pin: standing rules and preferences.'
 
 const memory = (values: Record<string, boolean | string>): ExtensionInfo => ({
   id: 'memory',
-  name: 'Memory Tree',
+  name: 'Memory',
   description: 'Every chat remembers its whole conversation.',
   enabled: true,
   settings: [

@@ -15,7 +15,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 const noop = () => {}
 const PANELS: PanelTab[] = [
   { extension: 'git', id: 'changes', title: 'Git' },
-  { extension: 'memory', id: 'memory', title: 'Memory Tree' },
+  { extension: 'memory', id: 'memory', title: 'Memory' },
   { extension: 'notes', id: 'notes', title: 'Notes', placement: 'popup', launcher: true },
 ]
 
@@ -50,7 +50,7 @@ const labels = (list: PaletteCommand[]) => list.map((c) => c.label)
 test('typing filters by fuzzy match: label start, then a word of it, then other names, then letters in order', () => {
   const all = appCommands(context())
   expect(labels(rankCommands(all, 'git').rest)[0]).toBe('Show Git')
-  expect(labels(rankCommands(all, 'memory').rest)).toEqual(['Show Memory Tree'])
+  expect(labels(rankCommands(all, 'memory').rest)).toEqual(['Show Memory'])
   // A word it's known by but doesn't say: "preferences" finds Settings.
   expect(labels(rankCommands(all, 'preferences').rest)).toContain('Open Settings')
   // Letters in order: "lsdb" is in "Show or hide the left sidebar".
@@ -63,7 +63,7 @@ test('typing filters by fuzzy match: label start, then a word of it, then other 
 
 test('the list is built from what the chat has: its panels, its extensions’ commands, and no chat things without one', () => {
   const all = labels(appCommands(context()))
-  expect(all).toEqual(expect.arrayContaining(['Show Git', 'Show Memory Tree', 'Open Notes', 'Fetch from remote', 'Show folders and files', 'Engines settings', 'Light theme']))
+  expect(all).toEqual(expect.arrayContaining(['Show Git', 'Show Memory', 'Open Notes', 'Fetch from remote', 'Show folders and files', 'Engines settings', 'Light theme']))
   const none = labels(appCommands(context({ chatId: undefined, panels: [], newSpace: undefined })))
   expect(none).not.toContain('Show folders and files')
   expect(none).not.toContain('Show or hide the right sidebar')

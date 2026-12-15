@@ -208,7 +208,7 @@ export default {
 - Blocks go in the order the extensions load, and yours in the order you return them. Each is trimmed, and an empty
   one is dropped. If the hook throws or returns something else, its error shows and nothing is added.
 - The [Inspector](../using-extensions.md#inspector) labels each block with its title and your extension. The built-in
-  Memory Tree returns **Learned** this way (`counted: 'own'`).
+  The Memory extension returns **Learned** this way (`counted: 'own'`).
 
 ## Memory
 
@@ -238,7 +238,7 @@ export default {
   Kothar puts `stable` at the very end of the session's instructions and `recent` before the new message. An engine
   re-reads a cached prefix for a small part of the price only while it stays byte for byte the same, so keep `stable`
   unchanged from one message to the next and rebuild it in rare, large steps; put what changes every message in
-  `recent`. The built-in Memory Tree does this. For a subagent's view of its parent, the two parts are joined.
+  `recent`. The built-in Memory extension does this. For a subagent's view of its parent, the two parts are joined.
 - `request` has the `chat`, its `messages` oldest first, and `tools`: whether the session has Kothar's MCP server, so
   that tools you offer, such as one to read older messages in full, reach it.
 - Each message is `{ id, kind, at, text }`. `kind` is `user`, `work`, `talk`, `tool`, `echo` or `note`. Ids are numbered

@@ -50,7 +50,7 @@ const ACCOUNTS: EngineAccounts[] = [
 const prompt: PromptInfo = { id: 'combine', label: 'What you can use', where: 'instructions', default: 'Combine.', text: 'Combine.' }
 const extension: ExtensionInfo = {
   id: 'memory',
-  name: 'Memory Tree',
+  name: 'Memory',
   description: 'Every chat remembers its whole conversation.',
   enabled: true,
   settings: [

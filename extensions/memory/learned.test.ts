@@ -782,7 +782,7 @@ describe('Learned (Memory tab)', () => {
   })
 })
 
-describe('Notice rules (Settings → Memory Tree)', () => {
+describe('Notice rules (Settings → Memory)', () => {
   const saved = (garage: string) => JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')) as {
     extensions?: { memory?: Record<string, unknown> }
     extensionVersions?: Record<string, number>

@@ -77,7 +77,7 @@ export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's m
 const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: string, fallback: string) =>
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
-// Its prompts (Settings → Extensions → Memory Tree → Prompts).
+// Its prompts (Settings → Extensions → Memory → Prompts).
 export const PROMPTS = [
   { id: 'rolling', label: 'How to read the memory (Rolling summary)', text: ROLLING_INSTRUCTIONS, where: 'instructions' },
   { id: 'rolling-zoom', label: 'How to zoom (Rolling summary)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
