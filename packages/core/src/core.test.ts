@@ -1098,6 +1098,7 @@ describe('worktrees', () => {
     const slow: Machine = {
       ...sandboxingMachine,
       run: async (command, args, options) => {
+        // real-time: a fake slow checkout; Stop comes synchronously before it ends
         if (args.includes('add')) await new Promise((resolve) => setTimeout(resolve, 100))
         return localMachine.run(command, args, options)
       },
@@ -1117,6 +1118,7 @@ describe('worktrees', () => {
     core.handle({ type: 'chat.interrupt', chatId: chat.id }, () => {})
     expect(statusOf(core, chat.id)).toBe('idle')
     expect(entriesOf(core, chat.id).at(-1)).toMatchObject({ type: 'turn.completed', error: 'Interrupted' })
+    // real-time: absence check: no engine starts once the checkout ends
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(calls).toHaveLength(0)
     expect(statusOf(core, chat.id)).toBe('idle')
@@ -3119,6 +3121,7 @@ describe('interrupt', () => {
     t.handle({ type: 'chat.interrupt', chatId: chat.id })
     await until(() => statusOf(t.core, chat.id) === 'idle')
     expect(t.calls[0]).toMatchObject({ closed: true })
+    // real-time: absence check: outlasts the stop grace with no second turn end
     await new Promise((r) => setTimeout(r, TEST_STOP_GRACE_MS * 3))
     expect(entriesOf(t.core, chat.id).filter((e) => e.type === 'turn.completed')).toHaveLength(1)
   })
@@ -4797,6 +4800,7 @@ describe('extensions', () => {
       const check = async () => (checks.push('check'), { ready: true })
       const quiet: Extension = { ...tool, setup: { ...tool.setup!, check } }
       const t = open(garage, [createFakeAdapter(textScript, 0)], 'fake', TEST_STOP_GRACE_MS, ['fake'], [quiet, tester])
+      // real-time: absence check: no setup check while the extension is off
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(checks).toEqual([])
       t.handle({ type: 'extension.setEnabled', extensionId: 'tool', enabled: true })

@@ -123,6 +123,7 @@ it('rejects with a readable error when the port is taken, leaving nothing uncaug
   cleanups.push(() => void process.off('uncaughtException', onUncaught))
 
   await expect(start(port)).rejects.toThrow(`Port ${port} is in use. Is Kothar already running?`)
+  // real-time: absence check: no uncaught error after a failed start
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(uncaught).toEqual([])
 })
@@ -1232,6 +1233,7 @@ it("asks the user before a forget while Allow all is off, and lets Allow all app
   await waitUntil(() => cards().length === 1)
   const card = cards()[0]!
   if (card.type !== 'permission.requested') throw new Error('no card')
+  // real-time: absence check: the request must still be waiting
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(resolved(card.requestId)).toBeUndefined()
   expect(chatIn(core, id).status).toBe('waiting')

@@ -7,6 +7,7 @@ import type { ExtensionStorage, ExtensionView } from '@kothar/extension-api'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
+import { until } from '@kothar/core/test-wait'
 import { ADD_ITEM, createSkillsExtension, MAX_INDEXED, skillIndex, sourceBadge } from './index.ts'
 import { createLibrary, type Skill } from './library.ts'
 import { frontMatter, parseSkill, skillId, skillText } from './skill-md.ts'
@@ -391,7 +392,7 @@ async function start(home: string, fetch: Fetch = failingFetch) {
       const last = updates().at(-1)
       return updates().length > seen && last?.type === 'extension.updated' && !textsOf(last.extension.settingsView?.view ?? { type: 'empty', text: '' }).some((t) => t.startsWith('Importing'))
     }
-    for (let i = 0; i < 400 && !done(); i++) await new Promise((r) => setTimeout(r, 5))
+    await until(done).catch(() => {})
     const last = updates().at(-1)
     if (last?.type !== 'extension.updated' || !last.extension.settingsView?.view) throw new Error('no settings view')
     return last.extension.settingsView.view
@@ -400,7 +401,7 @@ async function start(home: string, fetch: Fetch = failingFetch) {
   const market = async (action: { name: string; value?: unknown }, item = ADD_ITEM): Promise<ExtensionView> => {
     const replies: CoreMessage[] = []
     core.handle({ type: 'extension.market.action', extensionId: 'skills', item, action } as ClientMessage, (m) => replies.push(m))
-    for (let i = 0; i < 400 && !replies.length; i++) await new Promise((r) => setTimeout(r, 5))
+    await until(() => replies.length > 0).catch(() => {})
     const reply = replies[0]
     if (reply?.type !== 'extension.marketView' || !reply.view) throw new Error(`no pane: ${JSON.stringify(reply)}`)
     return reply.view

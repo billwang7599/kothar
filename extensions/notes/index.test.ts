@@ -504,6 +504,7 @@ it('stops watching a space’s notes when told to forget it, and everything on c
   writeFileSync(join(dir, 'a', 'y.md'), 'y')
   writeFileSync(join(dir, 'b', 'y.md'), 'y')
   await until(() => seen.includes('b'))
+  // real-time: absence check: a change in another folder is not reported
   await new Promise((r) => setTimeout(r, 100))
   expect(seen).not.toContain('a')
 })
@@ -680,6 +681,7 @@ it('pins notes on top, sorts by edited, made or title, and moves a note between 
   const app = create('App')
   for (const name of ['Note 10', 'Note 2', 'Alpha']) {
     await tool(app, 'write_note', { name, body: name })
+    // real-time: spaces out file timestamps, which the sort reads
     await new Promise((r) => setTimeout(r, 15))
   }
   const labels = (view: ExtensionView, list: string) => {
@@ -1030,10 +1032,13 @@ describe('the note list', () => {
     const docs = t.create('Docs')
     t.create('Empty')
     await t.tool(app, 'write_note', { name: 'Deploys', body: 'Ship on Fridays #ops' })
+    // real-time: spaces out file timestamps, which the sort reads
     await new Promise((r) => setTimeout(r, 15))
     await t.tool(docs, 'write_note', { name: 'Glossary', body: 'See [[Tone]] #writing #ops' })
+    // real-time: spaces out file timestamps, which the sort reads
     await new Promise((r) => setTimeout(r, 15))
     await t.tool(docs, 'write_note', { name: 'Tone', body: 'Plain words' })
+    // real-time: spaces out file timestamps, which the sort reads
     await new Promise((r) => setTimeout(r, 15))
     await t.tool(app, 'write_note', { name: 'Style', body: 'Short words #writing', scope: 'global' })
     return { ...t, app, docs }

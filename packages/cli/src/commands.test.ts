@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import { CLI_FILE, newCliToken, writeCliAccess } from '@kothar/core/cli-access'
 import { sandboxingMachine } from '@kothar/core/test-machine'
+import { until } from '@kothar/core/test-wait'
 // The core's own modules, which it doesn't export: tests only.
 import { openCore } from '../../core/src/core.ts'
 import { startServer } from '../../core/src/server.ts'
@@ -172,7 +173,7 @@ it('stops at a permission request with its own exit code, and approve answers it
 
   const approved = await kothar(garage, 'approve', id)
   expect(approved).toMatchObject({ code: EXIT.ok, out: 'Approved: Bash: git push\n' })
-  for (let i = 0; i < 100 && !(await kothar(garage, 'read', id)).out.includes('Cleaned.'); i++) await new Promise((r) => setTimeout(r, 20))
+  await until(async () => (await kothar(garage, 'read', id)).out.includes('Cleaned.'), { tries: 100, everyMs: 20 }).catch(() => {})
   expect((await kothar(garage, 'read', id)).out).toContain('agent: Cleaned.')
   expect((await kothar(garage, 'approve', id)).err).toContain('no permission request waiting')
 })

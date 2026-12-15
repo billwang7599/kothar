@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { until as waitUntil } from '../test-wait.ts'
 import { localMachine } from '../machine.ts'
 import type { AcpAgent, EngineEvent } from '../shared.ts'
 import { acpToolOf, argsFor, checkAcpAgent, createAcpAgent, DEFAULT_MODEL, fromServer } from './acp-agent.ts'
@@ -31,11 +32,9 @@ afterEach(() => {
 
 // Waits until the events hold one of the type.
 async function until(events: EngineEvent[], type: EngineEvent['type'], count = 1) {
-  for (let i = 0; i < 500; i++) {
-    if (events.filter((e) => e.type === type).length >= count) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`no ${type} in ${JSON.stringify(events.map((e) => e.type))}`)
+  await waitUntil(() => events.filter((e) => e.type === type).length >= count, { tries: 1000 }).catch(() => {
+    throw new Error(`no ${type} in ${JSON.stringify(events.map((e) => e.type))}`)
+  })
 }
 
 describe('ACP agent adapter, against a fake ACP agent', () => {

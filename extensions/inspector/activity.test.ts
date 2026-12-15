@@ -270,6 +270,7 @@ describe('Activity', () => {
     t.handle({ type: 'chat.delete', chatId: id })
     finish!()
     await call
+    // real-time: absence check: no late error once the chat is gone
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
     // Nothing brings the chat's folder back, and the call isn't filed under no chat instead.

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatEntry, MemoryMessage, Extension } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
+import { until as waitUntil } from '@kothar/core/test-wait'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
@@ -29,13 +30,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-async function until(check: () => boolean, timeoutMs = 5000) {
-  const start = Date.now()
-  while (!check()) {
-    if (Date.now() - start > timeoutMs) throw new Error('timed out')
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-}
+const until = (check: () => boolean, timeoutMs = 5000) => waitUntil(check, { timeoutMs })
 
 const tempGarage = () => {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-memory-')))
@@ -194,6 +189,7 @@ describe('Summary tree mode, saved by the user', () => {
     writeLog(garage, 'aaaa0001', 40)
     writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
     const t = await start({ garage, work: false, mode: 'tree' })
+    // real-time: absence check: no summary before there is a work folder
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(t.completions).toHaveLength(0)
     t.handle({ type: 'workFolder.set', path: join(garage, 'work') })
@@ -206,6 +202,7 @@ describe('Summary tree mode, saved by the user', () => {
     const t = await start({ mode: 'tree' })
     const chatId = t.space()
     t.send(chatId, 'q').end('r'.repeat(COMPACT_MIN_CHARS / 2))
+    // real-time: absence check: no summary below COMPACT_MIN_CHARS
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(t.completions).toHaveLength(0)
     t.send(chatId, 'q').end('r'.repeat(COMPACT_MIN_CHARS / 2))
@@ -323,6 +320,7 @@ describe('Memory extension off', () => {
     expect(off.options.instructions).not.toContain('zoom')
     expect(await t.names(off.options.kotharMcp!.token)).not.toContain('zoom')
     off.end('fine')
+    // real-time: absence check: no summary with memory off
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(t.completions).toHaveLength(callsBefore)
     expect(readFileSync(summariesFile(garage, 'aaaa0001'), 'utf8')).toBe(saved)
@@ -374,6 +372,7 @@ describe('Rolling summary mode, saved by the user', () => {
     const t = await start({ garage, mode: 'rolling' })
     const rolling = join(garage, 'chats', 'aaaa0001', ROLLING_FILE)
     await until(() => existsSync(rolling) && t.completions.length >= 2)
+    // real-time: absence check: no tree pass in rolling mode
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(t.completions.every((c) => !c.prompt.includes('<item key='))).toBe(true)
     expect(existsSync(summariesFile(garage, 'aaaa0001'))).toBe(false)
@@ -425,9 +424,10 @@ describe('Storage: where summaries live, and cleaning them up', () => {
     mkdirSync(join(garage, 'chats', 'main'), { recursive: true })
     writeFileSync(join(garage, 'chats', 'main', 'chat.json'), JSON.stringify({ id: 'main', name: 'Home', extension: 'home', folders: [], files: [], createdAt: at }))
     writeFileSync(join(garage, 'chats', 'main', 'summaries.jsonl'), 'x'.repeat(1500))
-    const t = await start({ garage, mode: 'rolling' })
+    const memory = createMemoryExtension({ debounceMs: 0 })
+    const t = await start({ garage, mode: 'rolling', memory })
     await until(() => existsSync(rollingFile(garage, 'aaaa0001')))
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await memory.whenIdle()
     const { view, error } = memoryInfo(t).settingsView!
     expect(error).toBeUndefined()
     const shown = texts(view)
@@ -586,6 +586,7 @@ describe('A chat removed while its summaries are queued', () => {
     const memory = createMemoryExtension({ debounceMs: 50 })
     const t = await start({ garage, mode, memory })
     t.handle({ type: 'chat.delete', chatId: 'aaaa0001' })
+    // real-time: absence check: outlasts the 50 ms debounce of a deleted chat
     await new Promise((resolve) => setTimeout(resolve, 150))
     await memory.whenIdle()
     expect(errors).toEqual([])
@@ -612,10 +613,12 @@ describe('A chat removed while its summaries are queued', () => {
         }),
     })
     await until(() => t.completions.length >= 1)
+    // real-time: lets the split calls all start; how many is not known
     await new Promise((resolve) => setTimeout(resolve, 20))
     const calls = t.completions.length
     t.handle({ type: 'chat.delete', chatId: 'aaaa0001' })
     replies.splice(0).forEach((reply) => reply())
+    // real-time: absence check: no new call after the chat is deleted
     await new Promise((resolve) => setTimeout(resolve, 100))
     await memory.whenIdle()
     expect(errors).toEqual([])

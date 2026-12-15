@@ -260,6 +260,7 @@ describe('the tools', () => {
     await t.tool('start_process', { command: 'sleep 300', name: 'long', notify: 'exit' })
     await t.tool('stop_process', { id: 'long' })
     await t.tool('start_process', { command: 'exit 1', name: 'quiet' })
+    // real-time: absence check: a stopped or quiet process sends no message
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(sent()).toEqual([])
     await expect(t.tool('start_process', { command: 'true', notify: 'always' })).rejects.toThrow(/notify/)
@@ -400,6 +401,7 @@ describe('polish', () => {
     t.handle(restart)
     t.handle(restart)
     await until(() => t.spawned.length > runs && t.made.processes(t.spaceId)[0]?.status === 'running')
+    // real-time: absence check: a double restart starts only one run
     await new Promise((r) => setTimeout(r, 300))
     expect(t.spawned.length).toBe(runs + 1)
     expect(partsOf(t.lastView()).some((p) => p.type === 'text' && p.tone === 'error')).toBe(false)

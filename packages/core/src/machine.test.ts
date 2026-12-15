@@ -105,6 +105,7 @@ describe('localMachine', () => {
     const exited = new Promise<number | null>((resolve) => proc.onExit(resolve))
     const start = performance.now()
     proc.kill()
+    // real-time: a real process; the second kill must land inside its kill grace
     await new Promise((resolve) => setTimeout(resolve, 200))
     proc.kill()
     await exited
