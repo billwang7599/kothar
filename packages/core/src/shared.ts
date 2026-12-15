@@ -923,6 +923,11 @@ export type UpgradeAction = (typeof UPGRADE_ACTIONS)[number]
 export type RestartChange = { id: string; name: string; change: 'start' | 'update' | 'stop' }
 
 // What waits for a restart, and whether this Kothar can restart itself (the desktop app, or npm run dev's core).
+// Whether Kothar can reach the internet (connectivity.ts), from the OS and from network errors, never a probe. reason:
+// 'os' when the computer says it's offline, 'errors' when it says online but the network failed Kothar's last calls.
+// since: when it went offline.
+export type Connectivity = { offline: boolean; reason?: 'os' | 'errors'; since?: string }
+
 export type RestartState = { changes: RestartChange[]; canRestart: boolean }
 
 export type SetupState = {
@@ -1333,6 +1338,8 @@ export type ChatState = ChatInfo & {
 export type ChatWait = ExtensionWait & { extension: string }
 
 export type ClientMessage =
+  // This window's navigator.onLine, sent as it connects and on each online/offline event (connectivity.ts).
+  | { type: 'connectivity.report'; online: boolean }
   | { type: 'engine.setEnabled'; engine: string; enabled: boolean }
   // Runs every adapter's detect again (Get started → Check again); each engine's new status comes as engine.updated.
   | { type: 'engines.detect' }
@@ -1597,7 +1604,11 @@ export type CoreMessage =
       // The Marketplace's switch; absent from an older core, which has none (on).
       marketplace?: boolean
       restart: RestartState
+      // Whether Kothar can reach the internet (connectivity.ts); absent from an older core (online).
+      connectivity?: Connectivity
     }
+  // Kothar went offline or came back (connectivity.ts).
+  | { type: 'connectivity'; connectivity: Connectivity }
   | { type: 'engine.updated'; engine: EngineInfo }
   // The whole engine list, after an ACP agent was added or removed.
   | { type: 'engines.updated'; engines: EngineInfo[] }

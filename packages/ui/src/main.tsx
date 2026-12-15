@@ -723,6 +723,7 @@ function App() {
                 engines={state.engines}
                 accounts={accounts}
                 connected={state.connected}
+                connectivity={state.connectivity}
                 send={send}
                 openSettings={openSettings}
                 sidebarOpen={sidebarShown}

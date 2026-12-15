@@ -4,6 +4,7 @@ import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind, 
 import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES, subagentName } from '@kothar/core/shared'
 import type {
   RestartState,
+  Connectivity,
   ChangeItem,
   Answers,
   Attachment,
@@ -200,6 +201,8 @@ export type State = {
   // The Marketplace's switch: while it's off the Marketplace doesn't open.
   marketplace: boolean
   restart: RestartState
+  // Whether the core can reach the internet (core connectivity.ts): offline, messages wait and send once it's back.
+  connectivity: Connectivity
   // The core's answer to the last Install from folder, counted so the same answer twice still reads as new.
   localInstall?: { path: string; count: number } & ({ kind: MarketKind; ids: string[] } | { error: string })
   // The core's latest answer to the search palette.
@@ -266,6 +269,7 @@ export const initialState: State = {
   communityExtensions: false,
   marketplace: true,
   restart: { changes: [], canRestart: false },
+  connectivity: { offline: false },
   contexts: {},
   extensionUis: {},
   panelViews: {},
@@ -808,6 +812,7 @@ function reduceAll(state: State, action: Action): State {
         communityExtensions: action.communityExtensions,
         marketplace: action.marketplace ?? true,
         restart: action.restart,
+        connectivity: action.connectivity ?? { offline: false },
         ...(action.instructions && { aboutYou: aboutYouItem(action.instructions.path, action.instructions.text) }),
       })
     case 'engine.updated':
@@ -983,6 +988,8 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, marketplace: action.enabled }
     case 'restart.updated':
       return { ...state, restart: action.restart }
+    case 'connectivity':
+      return { ...state, connectivity: action.connectivity }
     case 'models.updated':
       return { ...state, modelLists: action.lists }
     case 'groups.updated':

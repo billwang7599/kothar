@@ -62,6 +62,7 @@ import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
 import { watchedCall } from './machine.ts'
 import { openKeepAwake, type KeepAwakeHold } from './keep-awake.ts'
+import { openConnectivity } from './connectivity.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
 import { openFileLinks } from './file-links.ts'
 import { keepPictures, PICTURES_DIR } from './chat-pictures.ts'
@@ -324,6 +325,15 @@ function assembleCore(options: {
     else if (message.type === 'chat.added') sentExtensions.delete(message.chat.id)
     listeners.forEach((listener) => listener(message))
   }
+  // Whether Kothar can reach the internet (connectivity.ts): every window hears when it changes, and once it's back what
+  // waited while offline goes (queued messages; background work waiting in whenOnline).
+  const connectivity = openConnectivity({
+    now,
+    changed: (state) => broadcast({ type: 'connectivity', connectivity: state }),
+    online: () => {
+      if (!quitting) resumeQueues()
+    },
+  })
   // Every window hears what's installed now, and the themes it can show.
   const marketChanged = (kind: MarketKind) => {
     if (kind === 'theme') broadcast({ type: 'themes.updated', themes: marketplace.themes() })
@@ -936,6 +946,8 @@ function assembleCore(options: {
     usage: (chat, usage, engine, turn) => recordUsage(chat, usage, { engine, source: 'turn', turn }),
     limits: (engine, account, windows) => accounts.recordLimits(engine, account, windows, now().toISOString()),
     signedOut: (engine, account) => accounts.markExpired(engine, account),
+    offline: connectivity.osOffline,
+    reached: (ok) => (ok ? connectivity.success() : connectivity.networkError()),
     modesTaken: (chat) => {
       if (shown(chat)) broadcast(extensionsOf(chat))
     },
@@ -1609,6 +1621,7 @@ function assembleCore(options: {
 
   const handle = openProtocol({
     broadcast,
+    reportOnline: connectivity.report,
     changesPatch: (chat, key, diff, name) => turnFiles.patch(chat, key, diff, name),
     // Instruction files already linked aren't offered again.
     scanSetup: async () => {
@@ -1807,6 +1820,10 @@ function assembleCore(options: {
     },
     // Runs what was queued before Kothar last quit; startCore calls it once the server is up (turn.ts resumeQueues).
     resume: resumeQueues,
+    // Whether Kothar can reach the internet, for a window that connects (connectivity.ts).
+    connectivity: () => connectivity.state(),
+    // A window's socket closed: its online report goes with it.
+    windowClosed: (client: object) => connectivity.forget(client),
     serveMcp(url: string) {
       mcpUrl = url
       return mcp.handle
@@ -1819,6 +1836,7 @@ function assembleCore(options: {
         if (chat.status === 'idle') stopSession(chat)
         else interrupt(chat, force)
       }
+      connectivity.close()
       try {
         await whenAllStopped()
       } finally {

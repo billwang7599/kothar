@@ -2,6 +2,7 @@ import { startTransition, useCallback, useEffect, useRef } from 'react'
 import { BAD_TOKEN_CLOSE_CODE, type ClientMessage, type SystemFont } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
+import { isOnline, subscribeOnline } from './online.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
@@ -191,6 +192,12 @@ export function useCore(dispatch: (action: Action) => void) {
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
     const token = readToken(location.hash, sessionStorage)
+    // The computer's online state goes to the core as the socket opens and on each change (core connectivity.ts).
+    const reportOnline = () => {
+      const socket = socketRef.current
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'connectivity.report', online: isOnline() } satisfies ClientMessage))
+    }
+    const stopOnline = subscribeOnline(reportOnline)
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     const connect = () => {
       const socket = new WebSocket(coreUrl(import.meta.env, location, token))
@@ -208,6 +215,7 @@ export function useCore(dispatch: (action: Action) => void) {
       socket.onopen = () => {
         retryMs = MIN_RETRY_MS
         dispatch({ type: 'connection', connected: true })
+        reportOnline()
       }
       socket.onmessage = (e) => {
         const message = JSON.parse(e.data)
@@ -226,6 +234,7 @@ export function useCore(dispatch: (action: Action) => void) {
     connect()
     return () => {
       stopped = true
+      stopOnline()
       clearTimeout(timer)
       socketRef.current?.close()
     }
