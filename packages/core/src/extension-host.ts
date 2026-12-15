@@ -193,8 +193,8 @@ export type HostDeps<C extends HostChat> = {
   chatFor: (chatId: string) => C
   shown: (chat: C) => boolean
   shownChats: () => C[]
-  /** Every chat the core keeps, shown or not. */
-  allChats: () => C[]
+  /** Every chat in the garage, shown or not, with those waiting for an extension that isn't here (their folder only). */
+  allChats: () => { info: { id: string }; dir: string }[]
   detailOf: (chat: C) => ChatDetail
   spaceOf: (chat: C) => SpaceDetail
   reachable: (callerId: string, chat: C) => boolean
@@ -335,7 +335,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
     const known = hosts.get(extension.id)
     if (known) return known
     const dir = join(deps.garage, 'extensions', extension.id)
-    const chatStorageOf = (chat: C) => storageAt(chat.dir, `${extension.name}'s files in this chat`, deps.chatOwnFiles, { whileDirExists: true })
+    const chatStorageOf = (chat: { dir: string }) => storageAt(chat.dir, `${extension.name}'s files in this chat`, deps.chatOwnFiles, { whileDirExists: true })
     const host: ExtensionHost = {
       createChat({ name: given, folders, files, engine, parentId, role, quiet, showReport, task, checkout, avoidEngine }) {
         if (task !== undefined && (typeof task !== 'string' || !task.trim())) throw new Error('A subagent’s task is text')

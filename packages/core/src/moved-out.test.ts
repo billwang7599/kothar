@@ -1,9 +1,9 @@
 // Git and Notes left Kothar for the Marketplace (moved-out.ts). A new install has neither and is told nothing. An older
 // install keeps everything they saved, is offered each one it had on, and gets it all back by installing it.
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ExtensionManifest } from '@kothar/extension-api'
+import type { Extension, ExtensionManifest } from '@kothar/extension-api'
 import { afterEach, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
@@ -161,4 +161,35 @@ it('says why when it cannot install, and installs nothing else', async () => {
   expect(t.replies.at(-1)).toMatchObject({ type: 'market.installFailed', id: 'browser' })
   expect(t.core.extensions().some((e) => e.community)).toBe(false)
   expect(settingsOf(garage).communityExtensions).toBeUndefined()
+})
+
+it("keeps a chat whose extension isn't here, and its subagents, in the garage and out of sight until it's back", async () => {
+  const garage = tempGarage()
+  const at = '2026-12-01T10:00:00.000Z'
+  const chatJson = (info: object) => JSON.stringify({ folders: [], files: [], engine: 'fake', archived: false, createdAt: at, ...info })
+  const log = (text: string) => JSON.stringify({ at, type: 'user.message', text }) + '\n'
+  write(garage, 'chats/main/chat.json', chatJson({ id: 'main', name: 'Home', extension: 'home' }))
+  write(garage, 'chats/main/log.jsonl', log('Remember the milk'))
+  // A subagent Home started, cut off mid-task: with its lead here it would get a report; with its lead away it waits.
+  write(garage, 'chats/helper/chat.json', chatJson({ id: 'helper', name: 'Helper', worker: true, parentId: 'main' }))
+  write(garage, 'chats/helper/log.jsonl', log('Find the receipt'))
+  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 1 }))
+  const files = () => ['chats/main/chat.json', 'chats/main/log.jsonl', 'chats/helper/chat.json', 'chats/helper/log.jsonl'].map((f) => readFileSync(join(garage, f), 'utf8'))
+  const before = files()
+
+  const away = start(garage)
+  expect(away.core.chats().map((c) => c.id)).toEqual([])
+  expect(files()).toEqual(before)
+  await away.core.close(true)
+  expect(files()).toEqual(before)
+
+  // Back (Home installed again): its chat and the subagent below it, as they were.
+  const home: Extension = { id: 'home', name: 'Home', description: 'Home.', enabledByDefault: true, chats: [{ id: 'main', name: 'Home', instructions: 'You are Home.' }] }
+  const adapter = createFakeAdapter([], 0)
+  const back = openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions: [home] })
+  cores.push(back)
+  expect(back.chats().map((c) => c.id).sort()).toEqual(['helper', 'main'])
+  expect(back.chats().find((c) => c.id === 'main')).toMatchObject({ name: 'Home', extension: 'home' })
+  expect(readFileSync(join(garage, 'chats/main/log.jsonl'), 'utf8')).toContain('Remember the milk')
+  expect(existsSync(join(garage, 'chats/helper/log.jsonl'))).toBe(true)
 })

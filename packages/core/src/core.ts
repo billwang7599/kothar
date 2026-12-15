@@ -203,7 +203,7 @@ function assembleCore(options: {
     fetch: options.fetch,
   })
   const { settings, save: saveSettings } = openSettings(garage)
-  // Git or Notes running again, installed from the Marketplace: its "now in the Marketplace" notice is done with.
+  // An extension that left Kothar running again, installed from the Marketplace: its "now in the Marketplace" notice is done with.
   if (MOVED_OUT.filter(({ id }) => community.get(id)?.running !== undefined && dropMovedOut(settings, id)).length) saveSettings()
   // What the user turned on, per community extension (approvals.ts). One whose files aren't those didn't start; its
   // switch goes off, so turning it on again is the user reviewing the new files.
@@ -966,7 +966,7 @@ function assembleCore(options: {
     chatFor,
     shown,
     shownChats,
-    allChats: () => [...chats.values()],
+    allChats: () => [...chats.values(), ...awayChats()],
     detailOf,
     spaceOf,
     reachable,
@@ -1024,7 +1024,7 @@ function assembleCore(options: {
       updateChat: (chat, change) => updateChat(chat, change),
     })
 
-  const { loadAll, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
+  const { loadAll, awayChats, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,

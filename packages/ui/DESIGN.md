@@ -581,9 +581,11 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
 
 ## Something that moved
 
-When something the user had leaves Kothar (Git and Notes went to the Marketplace), they're told once, in one `info`
-notice (`moved-out-notice.tsx`): what moved and that nothing of theirs was lost. A primary **Install** for each (it asks
-once, as turning on any community extension does) and one ghost **Not now**, which is for good. Kothar never installs
+When something the user had leaves Kothar (Git, Notes, Home and others went to the Marketplace), they're told once, in
+one `info` notice (`moved-out-notice.tsx`): what moved and that nothing of theirs was lost. A primary **Install** for
+each, up to two (it asks once, as turning on any community extension does); past two, one **Install all**, which asks
+once for all of them, so the notice never grows a row of buttons; and one ghost **Not now**, which is for good. Any of
+them can still be installed alone from the Marketplace. Kothar never installs
 it on its own. The notice then steps as a wait does: **Installing…** (busy dots), a failure in plain words with
 **Try again**, then **Restart**. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
 banner, and a `Callout` in Settings → Extensions. While Settings is open the banner steps aside (it stays mounted, so an
