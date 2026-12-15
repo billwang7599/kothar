@@ -302,51 +302,54 @@ test('pinned spaces show in Pinned, not in their group, and offer no group moves
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'a', pinned: false })
 })
 
-test('opening a space in a folded group (from search, say) shows just its row under the group while it is open', () => {
+// The rows a group draws, once those leaving have finished their exit animation.
+const shows = (group: string, ids: string[]) => vi.waitFor(() => expect(names(groupEl(group))).toEqual(ids))
+
+test('opening a space in a folded group (from search, say) shows just its row under the group while it is open', async () => {
   act(() => collapseGroup('g1', true))
   render([A, B, C], GROUPS, 'c')
-  expect(names(groupEl('Work'))).toEqual([])
+  await shows('Work', [])
   // Opened: its row shows under the folded header, and only its row. The group stays folded, saved that way too.
   render([A, B, C], GROUPS, 'b')
   expect(groupRow('Work').getAttribute('aria-expanded')).toBe('false')
-  expect(names(groupEl('Work'))).toEqual(['b'])
+  await shows('Work', ['b'])
   expect(rowOf('b').closest('[data-peeking]')).not.toBeNull()
   expect(JSON.parse(localStorage.getItem('kothar.collapsedGroups')!)).toEqual(['g1'])
   // In the tab order like any row, but not dragged from there (the group draws none of the rows it would move among).
   expect(rowOf('b').hasAttribute('data-movable')).toBe(false)
   // Another space opened: it folds away again.
   render([A, B, C], GROUPS, 'c')
-  expect(names(groupEl('Work'))).toEqual([])
+  await shows('Work', [])
   expect(groupRow('Work').getAttribute('aria-expanded')).toBe('false')
   // From one folded group's space to another's: one row shows at a time.
   act(() => collapseGroup('g2', true))
   render([A, B, C, D], GROUPS, 'a')
-  expect(names(groupEl('Work'))).toEqual(['a'])
-  expect(names(groupEl('Play'))).toEqual([])
+  await shows('Work', ['a'])
+  await shows('Play', [])
   render([A, B, C, D], GROUPS, 'd')
-  expect(names(groupEl('Work'))).toEqual([])
-  expect(names(groupEl('Play'))).toEqual(['d'])
+  await shows('Work', [])
+  await shows('Play', ['d'])
 })
 
-test('unfolding the group of the open space keeps its row where it is, and folding it again leaves just that row', () => {
+test('unfolding the group of the open space keeps its row where it is, and folding it again leaves just that row', async () => {
   act(() => collapseGroup('g1', true))
   render([A, B, C], GROUPS, 'b')
   const before = rowOf('b')
   act(() => groupRow('Work').click())
-  expect(names(groupEl('Work'))).toEqual(['a', 'b'])
+  await shows('Work', ['a', 'b'])
   // The same row, not drawn anew, and movable again now that its group is open.
   expect(rowOf('b')).toBe(before)
   expect(rowOf('b').closest('[data-peeking]')).toBeNull()
   expect(rowOf('b').hasAttribute('data-movable')).toBe(true)
   act(() => groupRow('Work').click())
   expect(groupRow('Work').getAttribute('aria-expanded')).toBe('false')
-  expect(names(groupEl('Work'))).toEqual(['b'])
+  await shows('Work', ['b'])
 })
 
-test('a subagent opened from a folded group shows with its space above it, and nothing else', () => {
+test('a subagent opened from a folded group shows with its space above it, and nothing else', async () => {
   act(() => collapseGroup('g1', true))
   render([A, B, C, WORKER], GROUPS, 'w')
-  expect(names(groupEl('Work'))).toEqual(['a', 'w'])
+  await shows('Work', ['a', 'w'])
   expect(groupRow('Work').getAttribute('aria-expanded')).toBe('false')
 })
 
