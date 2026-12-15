@@ -10,7 +10,8 @@ import { HOME_STARTERS } from './chat/starters.tsx'
 import { draftOf } from './drafts.ts'
 import { homePicked } from './get-started.tsx'
 import mainSource from './main.tsx?raw'
-import { SetupScreen, type SetupStep } from './setup-screen.tsx'
+import { FORM_MS } from './intro-field.ts'
+import { SetupScreen, WELCOME, type SetupStep } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -30,6 +31,8 @@ afterEach(() => {
   container.remove()
   document.body.innerHTML = ''
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const engine = (change: Partial<EngineInfo>): EngineInfo =>
@@ -68,19 +71,50 @@ function show({ start, engines = [readyEngine], chats = [home] }: { start?: Setu
 
 const screen = () => document.querySelector<HTMLElement>('[data-setup-screen]')!
 const title = () => screen().querySelector('h2')?.textContent
+const intro = () => screen().querySelector('[data-intro]')
 const button = (text: string) => [...screen().querySelectorAll('button')].find((b) => b.textContent?.startsWith(text))
 const click = (b: HTMLElement | undefined) => act(() => b!.click())
 const settle = (ms = 50) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
 
-test('opens on the intro, then shows Pick your AI once its bar has filled and the engines are known', async () => {
+test('opens on the intro: the welcome shows once the mark has formed, then Pick your AI once the engines are known', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const { draw } = show({ engines: [] })
-  expect(title()).toBe('Kothar')
-  // The bar takes its own 1.6 s; with no engines known yet, the intro stays after it.
-  await settle(1900)
-  expect(title()).toBe('Kothar')
+  // The welcome is the dialog's title from the start, for screen readers, and shows once the mark has formed.
+  expect(title()).toBe(WELCOME.title)
+  expect(intro()?.hasAttribute('data-formed')).toBe(false)
+  await act(async () => vi.advanceTimersByTime(FORM_MS))
+  expect(intro()?.hasAttribute('data-formed')).toBe(true)
+  // Its moment over, with no engines known yet, the intro stays and says what it waits for.
+  await act(async () => vi.advanceTimersByTime(2000))
+  expect(title()).toBe(WELCOME.title)
+  expect(screen().querySelector('[aria-hidden="false"]')?.textContent).toBe('Looking for your agents…')
+  vi.useRealTimers()
   draw([readyEngine])
   await settle()
   expect(title()).toBe('Pick your AI')
+})
+
+test('intro: a key jumps to the formed mark and another moves on; Esc and Skip setup are left alone', async () => {
+  const { close } = show()
+  const press = (key: string) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key })))
+  press('Escape')
+  expect(intro()?.hasAttribute('data-formed')).toBe(false)
+  press(' ')
+  expect(intro()?.hasAttribute('data-formed')).toBe(true)
+  expect(title()).toBe(WELCOME.title)
+  act(() => button('Skip setup')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+  await settle()
+  expect(title()).toBe(WELCOME.title)
+  act(() => window.dispatchEvent(new PointerEvent('pointerdown')))
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(close).not.toHaveBeenCalled()
+})
+
+test('intro under reduced motion: the mark and welcome are there from the start, with no travel', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+  show()
+  expect(intro()?.hasAttribute('data-formed')).toBe(true)
 })
 
 test('Pick your AI: Skip for now while none is ready, Continue once one is', async () => {

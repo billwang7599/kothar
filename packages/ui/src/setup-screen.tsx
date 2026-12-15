@@ -1,25 +1,28 @@
 // The setup screen: what a brand-new install opens to, in place of Get started (which stays for reopening from
-// Settings). One full window, a few big choices: a short intro over drifting particles while Kothar looks for engines
+// Settings). One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while Kothar looks for engines
 // and the user's setup, then Pick your AI (the engine cards), Pick your tools (a tile per built-in extension, all on as
 // they ship; a tap switches one off), and Where to start (Import from your setup, New space, or Just chat in Home,
 // which ends on You're set up with a few starter prompts).
 // Every step can be skipped. Installs from before it never see it: main.tsx shows it only after first run's work folder.
-// No effects: the intro ends on a timer from a ref callback, the particles run from a ref callback, and the engines are checked
-// again on window focus from another.
+// The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then a short welcome fades
+// in under it. A click or key jumps to the formed mark; another moves on.
+// No effects: the intro runs on timers from a ref callback, the particles run from ref callbacks, and the engines are
+// checked again on window focus from another.
 import { useCallback, useState } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Hint, Meter, MOTION } from './controls.tsx'
+import { Button, CHAT_NOUN, EASE_OUT, Hint, MOTION } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
 import { EngineCard, foundText, HOME_CHAT, pickHome, SetUpCheck } from './get-started.tsx'
 import { HOME_STARTERS, pickStarter, StarterChips } from './chat/starters.tsx'
 import { setupCount, useDetectedSetup, useSuggestions } from './import-projects.tsx'
+import { createField, FORM_MS, reducedMotion, type Field } from './intro-field.ts'
 
 export type SetupStep = 'intro' | 'ai' | 'tools' | 'start' | 'done'
 const STEPS: SetupStep[] = ['ai', 'tools', 'start']
-// The intro's bar fills in this long, so the particles get a moment before the first choice.
-const INTRO_SECONDS = 1.6
+// How long the welcome stays once the mark has formed, before the first choice.
+const HOLD_MS = 1600
 
 type Props = {
   open: boolean
@@ -61,8 +64,7 @@ export function SetupScreen({ open, close, ...props }: Props) {
                 className="surface-over fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-text outline-none"
                 {...MOTION.fade}
               >
-                <canvas ref={particles} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full text-accent" />
-                <Steps close={close} {...props} />
+                <Screen close={close} {...props} />
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>
@@ -72,11 +74,25 @@ export function SetupScreen({ open, close, ...props }: Props) {
   )
 }
 
-function Steps({ engines, accounts, chats, extensions, connected, send, close, start = 'intro', ...actions }: Omit<Props, 'open'>) {
+/** The particle field and the steps over it. Mounted while the screen is open, so each opening gets a fresh field. */
+function Screen(props: Omit<Props, 'open'>) {
+  const [field] = useState<Field>(createField)
+  const { canvas } = field
+  return (
+    <>
+      <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full text-accent" />
+      <Steps field={field} {...props} />
+    </>
+  )
+}
+
+type StepsProps = Omit<Props, 'open'> & { field: Field }
+
+function Steps({ engines, accounts, chats, extensions, connected, send, close, field, start = 'intro', ...actions }: StepsProps) {
   const [step, setStep] = useState<SetupStep>(start)
   const [introDone, setIntroDone] = useState(start !== 'intro')
   const endIntro = useCallback(() => setIntroDone(true), [])
-  // The intro lasts until its bar has filled and the core has said which engines there are.
+  // The intro lasts until its welcome has had its moment and the core has said which engines there are.
   const shown: SetupStep = step === 'intro' && introDone && engines.length ? 'ai' : step
   const next = () => setStep(STEPS[STEPS.indexOf(shown) + 1] ?? shown)
   const finish = (then: () => void) => {
@@ -112,7 +128,7 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, s
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
           >
-            {shown === 'intro' && <Intro done={endIntro} />}
+            {shown === 'intro' && <Intro field={field} done={endIntro} waiting={introDone} />}
             {shown === 'ai' && (
               <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} {...actions} />
             )}
@@ -150,22 +166,77 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, s
   )
 }
 
-function Intro({ done }: { done: () => void }) {
-  // Its own timer, not the bar's animation end, which reduced motion or a hidden window may never deliver. A ref
-  // callback starts it as the intro mounts and clears it if the intro goes first.
-  const time = useCallback(
+/** The welcome, in Kothar's voice: one app for every coding agent, with memory that carries across them. */
+export const WELCOME = {
+  title: 'Every agent, one memory',
+  line: 'Kothar runs all your coding agents in one place, and remembers across them.',
+}
+
+/**
+ * The intro: an empty box the particles settle into as Kothar's mark, then the welcome under it. Its own timers, not
+ * the canvas, decide when the welcome shows and when the intro is done, so it works with no canvas at all (tests, a
+ * failed context) and under reduced motion (the mark and welcome just fade in). waiting: its time is up but the
+ * engines aren't known yet.
+ */
+function Intro({ field, done, waiting }: { field: Field; done: () => void; waiting: boolean }) {
+  const [formed, setFormed] = useState(reducedMotion)
+  // Leaving, the box goes at once (not after the section's fade), which lets the dots loosen into the swirl.
+  const present = useIsPresent()
+  const { mark } = field
+  const run = useCallback(
     (node: HTMLElement | null) => {
       if (!node) return
-      const timer = setTimeout(done, INTRO_SECONDS * 1000)
-      return () => clearTimeout(timer)
+      let isFormed = reducedMotion()
+      let end: ReturnType<typeof setTimeout> | undefined
+      const form = () => {
+        clearTimeout(forming)
+        if (isFormed && end) return
+        isFormed = true
+        setFormed(true)
+        end = setTimeout(done, HOLD_MS)
+      }
+      const forming = setTimeout(form, isFormed ? 0 : FORM_MS)
+      // A click or key: the first jumps to the formed mark, the next moves on. Esc stays Skip setup's (the dialog's).
+      const skip = (event: Event) => {
+        if (event instanceof KeyboardEvent && (event.key === 'Escape' || event.key === 'Tab' || event.metaKey || event.ctrlKey || event.altKey)) return
+        if (event.target instanceof Element && event.target.closest('button')) return
+        if (isFormed) {
+          clearTimeout(end)
+          done()
+          return
+        }
+        field.skip()
+        form()
+      }
+      window.addEventListener('keydown', skip)
+      window.addEventListener('pointerdown', skip)
+      return () => {
+        clearTimeout(forming)
+        clearTimeout(end)
+        window.removeEventListener('keydown', skip)
+        window.removeEventListener('pointerdown', skip)
+      }
     },
-    [done],
+    [done, field],
   )
   return (
-    <div ref={time} className="flex flex-col items-center gap-16 text-center">
-      <Dialog.Title className="display text-[40px] leading-[1.1]">Kothar</Dialog.Title>
-      <p className="text-muted">Getting things ready…</p>
-      <Meter value={1} over={INTRO_SECONDS} size="small" className="w-160" />
+    <div ref={run} className="flex flex-col items-center gap-28 text-center" data-intro data-formed={formed || undefined}>
+      {/* Kothar's mark is drawn on the canvas, into this box (the K's own proportions). */}
+      <div className="h-[120px] w-[156px]" aria-hidden="true">
+        {present && <div ref={mark} className="size-full" data-intro-mark />}
+      </div>
+      <m.div
+        className="flex w-full flex-col items-center gap-10"
+        initial={false}
+        animate={formed ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
+        transition={{ duration: 0.6, ease: EASE_OUT }}
+      >
+        <Dialog.Title className="display text-[22px] leading-[1.2]">{WELCOME.title}</Dialog.Title>
+        <p className="max-w-[60ch] text-balance text-muted">{WELCOME.line}</p>
+        <p className={`text-sm text-muted transition-opacity ${waiting ? 'opacity-100' : 'opacity-0'}`} aria-hidden={!waiting}>
+          Looking for your agents…
+        </p>
+      </m.div>
     </div>
   )
 }
@@ -352,69 +423,4 @@ function Choice({ title, detail, primary = false, disabled, onClick }: ChoicePro
       </span>
     </button>
   )
-}
-
-/**
- * The drifting particles behind the setup screen: a slow swirl of dots in the accent colour (the canvas's text
- * colour), thickest in a ring round the middle. 30 frames a second at most, nothing drawn while the window is
- * unfocused or hidden (window-focus.ts), and one still frame under reduced motion. A ref callback: it starts when the
- * canvas mounts and stops (the cleanup it returns) when the screen goes.
- */
-export function particles(canvas: HTMLCanvasElement | null) {
-  if (!canvas) return
-  let context: CanvasRenderingContext2D | null = null
-  try {
-    context = canvas.getContext('2d')
-  } catch {
-    return
-  }
-  if (!context) return
-  const ctx = context
-  const still = matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  const dots = Array.from({ length: 240 }, () => ({
-    angle: Math.random() * Math.PI * 2,
-    // Most in a ring round the middle, some spread wide.
-    ring: 0.55 + (Math.random() - 0.5) * (Math.random() < 0.7 ? 0.35 : 1.4),
-    speed: (0.04 + Math.random() * 0.1) * (Math.random() < 0.5 ? 1 : -1),
-    size: 0.6 + Math.random() * 1.6,
-    phase: Math.random() * Math.PI * 2,
-  }))
-  let frame = 0
-  let last = 0
-  const draw = (time: number) => {
-    const dpr = window.devicePixelRatio || 1
-    const width = canvas.clientWidth
-    const height = canvas.clientHeight
-    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-      canvas.width = Math.round(width * dpr)
-      canvas.height = Math.round(height * dpr)
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, width, height)
-    ctx.fillStyle = getComputedStyle(canvas).color
-    const t = time / 1000
-    const reach = Math.min(width, height) * 0.5
-    for (const dot of dots) {
-      const angle = dot.angle + t * dot.speed
-      const breathe = 1 + Math.sin(t * 0.6 + dot.phase) * 0.05
-      const r = reach * dot.ring * breathe
-      const x = width / 2 + Math.cos(angle) * r
-      const y = height / 2 + Math.sin(angle) * r * 0.62
-      ctx.globalAlpha = Math.max(0.08, 0.85 - Math.abs(dot.ring - 0.55) * 0.7) * (0.55 + 0.45 * Math.sin(t + dot.phase))
-      ctx.beginPath()
-      ctx.arc(x, y, dot.size, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    ctx.globalAlpha = 1
-  }
-  const tick = (time: number) => {
-    frame = requestAnimationFrame(tick)
-    const resting = document.hidden || document.documentElement.hasAttribute('data-unfocused')
-    if (resting || time - last < 1000 / 30) return
-    last = time
-    draw(time)
-  }
-  if (still) draw(0)
-  else frame = requestAnimationFrame(tick)
-  return () => cancelAnimationFrame(frame)
 }
