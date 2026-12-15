@@ -54,6 +54,8 @@ type Accounts = ReturnType<typeof openAccounts>
 
 export type ProtocolDeps = {
   broadcast: (message: CoreMessage) => void
+  /** A turn's file diff from its kept copies (turn-files.ts), for the changes line; undefined once they're gone. */
+  changesPatch?: (chat: Chat, key: string, diff: number, name: string) => string | undefined
   /** The time, for when a chat was read. */
   now: () => Date
   isQuitting: () => boolean
@@ -303,6 +305,13 @@ export function openProtocol(deps: ProtocolDeps) {
         String(message.query ?? ''),
       )
       return reply({ type: 'search.results', id: Number(message.id), query: String(message.query ?? ''), hits })
+    },
+    'changes.diff': (message, reply) => {
+      const chat = chatFor(message.chatId)
+      const key = String(message.key ?? '')
+      const diff = Number(message.diff)
+      const patch = deps.changesPatch?.(chat, key, diff, String(message.name ?? 'file'))
+      return reply({ type: 'changes.diffed', id: Number(message.id), chatId: message.chatId, key, diff, ...(patch === undefined ? { gone: true } : { patch }) })
     },
     find: (message, reply) => {
       const query = String(message.query ?? '')
