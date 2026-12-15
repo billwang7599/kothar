@@ -4,6 +4,7 @@ import starlight from '@astrojs/starlight'
 import starlightLinksValidator from 'starlight-links-validator'
 import { satteri } from '@astrojs/markdown-satteri'
 import { buildSidebar, newTabPlugin, repoPagesPlugin } from './src/lib/build-docs.mjs'
+import { imageTags } from './src/lib/social.mjs'
 
 export default defineConfig({
   // Used for canonical URLs and the sitemap.
@@ -22,6 +23,8 @@ export default defineConfig({
       head: [
         { tag: 'link', attrs: { rel: 'icon', href: '/favicon.png', type: 'image/png', sizes: '64x64' } },
         { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' } },
+        // The link preview's still (src/lib/social.mjs); Starlight already sets twitter:card to summary_large_image.
+        ...imageTags.map(([key, name, content]) => ({ tag: 'meta', attrs: { [key]: name, content } })),
       ],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/billwang7599/kothar' }],
       editLink: { baseUrl: 'https://github.com/billwang7599/kothar/edit/main/website/' },
