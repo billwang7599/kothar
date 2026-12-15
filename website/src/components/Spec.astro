@@ -1,5 +1,6 @@
 ---
-// A numbered section: [TAG] and a big number on the left, the words in the middle, a framed screenshot on the right.
+// A numbered section: [TAG] and a big number on the left, the words (and a shortcut as key caps) in the middle, a
+// framed screenshot on glass on the right.
 // One column below 1000px. Styles: .spec, .num, .copy and .fig in site.css. See DESIGN.md, "Numbered sections".
 import { Image } from 'astro:assets'
 import type { ImageMetadata } from 'astro'
@@ -19,6 +20,8 @@ export interface SpecItem {
   narrow?: boolean
   /** A short looping clip shown instead of img, which stays its poster (the final frame) under reduced motion. */
   clip?: { src: string; width: number; height: number }
+  /** A real shortcut in the app, drawn as key caps under the words: the keys, what they do, and how to say them. */
+  keys?: { caps: string[]; what: string; spoken: string }
 }
 
 interface Props {
@@ -36,6 +39,16 @@ const { spec: s } = Astro.props
     <span class="k">{s.label}</span>
     <h2 id={`${s.id}-h`}>{s.title}</h2>
     <p>{s.body}</p>
+    {
+      s.keys && (
+        <p class="keys" aria-label={`${s.keys.spoken}: ${s.keys.what}`}>
+          {s.keys.caps.map((c, i) => (
+            <kbd style={`--k: ${i}`} aria-hidden="true">{c}</kbd>
+          ))}
+          <span class="what" aria-hidden="true">{s.keys.what}</span>
+        </p>
+      )
+    }
     <a class="more" href={s.link.href}>{s.link.label} <span aria-hidden="true">→</span></a>
   </div>
   <figure class="fig" style="--i: 2">

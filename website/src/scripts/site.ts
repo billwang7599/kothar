@@ -6,6 +6,8 @@
 //   (html's scroll-padding-top). The target then takes focus for keyboards and screen readers. #top (the (K) mark,
 //   Back to top) scrolls to the top and leaves no hash in the address.
 // - Reduced motion (html.still): no reveals and instant jumps.
+// - Old anchors: the homepage once had six features. A link to one that joined another (#workers, #usage, …) lands on
+//   the section it joined, and the address is corrected.
 
 const root = document.documentElement
 const still = root.classList.contains('still')
@@ -24,6 +26,20 @@ if (root.classList.contains('motion')) {
   blocks.forEach((b) => io.observe(b))
 }
 ;(window as unknown as { kotharSite: boolean }).kotharSite = true
+
+/** Sections that were folded into another when the features went from six to three. */
+const OLD_ANCHORS: Record<string, string> = {
+  spaces: 'memory',
+  workers: 'memory',
+  approvals: 'engines',
+  permissions: 'engines',
+  usage: 'engines',
+}
+const old = OLD_ANCHORS[decodeURIComponent(location.hash.slice(1))]
+if (old) {
+  history.replaceState(null, '', `#${old}`)
+  document.getElementById(old)?.scrollIntoView({ behavior: 'instant' })
+}
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 let jump = 0
