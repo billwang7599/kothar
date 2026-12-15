@@ -3,7 +3,8 @@ title: Research
 description: Turn a question into a cited report, with subagents that search and read the web.
 ---
 
-**Research** is a built-in extension, on by default. It turns a question into a cited report: a plan you approve,
+**Research** is a community extension with [its own repo](https://github.com/billwang7599/kothar-deep-research), MIT licensed.
+Install it from the Marketplace (⌘⇧X), then **Turn on…** and restart Kothar. It turns a question into a cited report: a plan you approve,
 subagents that search and read the web, and only claims backed by a quote found on their page.
 
 ## Start one
@@ -17,7 +18,7 @@ The launcher opens on this space's research and reads a finished report in place
 
 ## Settings
 
-**Settings → Extensions → Research**:
+Research's page in **Settings → Extensions**, once it's installed:
 
 - **Default depth:** **Quick** (about 3 sub-questions, no follow-up), **Standard** (4 to 6, one follow-up round) or
   **Thorough** (6 to 8, two rounds). New installs start at Quick, the cheapest: every subagent is a session on your own

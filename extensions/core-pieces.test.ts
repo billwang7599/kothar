@@ -7,7 +7,6 @@ import { startCore } from '@kothar/core/main'
 import type { CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
-import { createAccountRotation, SWITCH } from './account-rotation/index.ts'
 import bookmarks from './bookmarks/index.ts'
 import { ADD_OWN } from './mcp/market.ts'
 import { createMcpExtension } from './mcp/index.ts'
@@ -16,11 +15,12 @@ import { createProcessesExtension } from './processes/index.ts'
 import { createReconnect } from './reconnect/index.ts'
 import { createSkillsExtension } from './skills/index.ts'
 
-// The core pieces (Skills, Plan, Usage limits, MCP servers, Processes, Reconnect) are part of Kothar: always on, with
-// no switch. A garage from when they had one comes back with them on and everything else it held kept. Bookmarks
+// The core pieces (Skills, Plan, MCP servers, Processes, Reconnect) are part of Kothar: always on, with no switch.
+// (Usage limits, the meter and its warnings, is in the core and the app itself; switching accounts at a limit left for
+// the Marketplace.) A garage from when they had one comes back with them on and everything else it held kept. Bookmarks
 // stays switchable.
 
-const CORE = ['skills', 'plan', 'account-rotation', 'mcp', 'processes', 'reconnect']
+const CORE = ['skills', 'plan', 'mcp', 'processes', 'reconnect']
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
@@ -38,7 +38,6 @@ async function start(saved?: object) {
   const extensions = [
     createSkillsExtension({ home, env: {}, fetch, bundled: [] }),
     createPlanExtension(),
-    createAccountRotation(),
     createMcpExtension({ fetch }),
     createProcessesExtension().extension,
     createReconnect(),
@@ -64,28 +63,15 @@ it('marks the core pieces always on, and leaves Bookmarks switchable', async () 
 it('turns back on a core piece the user had turned off, and keeps its settings', async () => {
   const off = Object.fromEntries(CORE.map((id) => [id, { enabled: false }]))
   const t = await start({
-    extensions: { ...off, reconnect: { enabled: false, maxWait: 30 }, 'account-rotation': { enabled: false, nextModel: false }, bookmarks: { enabled: false } },
+    extensions: { ...off, reconnect: { enabled: false, maxWait: 30 }, bookmarks: { enabled: false } },
   })
   expect(t.on()).toEqual({ ...Object.fromEntries(CORE.map((id) => [id, true])), bookmarks: false })
   const saved = t.settings().extensions!
   // The dead switches are gone; what else was saved stays.
   for (const id of CORE) expect(saved[id]?.enabled, id).toBeUndefined()
   expect(saved.reconnect).toEqual({ maxWait: 30 })
-  expect(saved['account-rotation']).toEqual({ nextModel: false })
   expect(saved.bookmarks).toEqual({ enabled: false })
   expect(t.info('reconnect')?.values.maxWait).toBe(30)
-})
-
-it('keeps automatic account switching as the user had it: on only if Usage limits was on', async () => {
-  const wasOn = await start({ extensions: { 'account-rotation': { enabled: true } } })
-  expect(wasOn.info('account-rotation')?.values[SWITCH]).toBe(true)
-  expect(wasOn.settings().extensions!['account-rotation']).toEqual({ [SWITCH]: true })
-
-  const wasOff = await start({ extensions: { 'account-rotation': { enabled: false } } })
-  expect(wasOff.info('account-rotation')?.values[SWITCH]).toBe(false)
-
-  const fresh = await start()
-  expect(fresh.info('account-rotation')?.values[SWITCH]).toBe(false)
 })
 
 it("refuses to turn a core piece off, and lets Bookmarks' switch work", async () => {

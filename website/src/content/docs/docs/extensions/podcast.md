@@ -3,13 +3,14 @@ title: Podcast
 description: Listen to a research report as a short podcast of two hosts talking it through, made on your Mac.
 ---
 
-**Podcast** is an extension, off by default. It turns a research report into a short episode, about 6 to 9 minutes,
+**Podcast** is a community extension with [its own repo](https://github.com/billwang7599/kothar-podcast), MIT licensed.
+Install it from the Marketplace (⌘⇧X), then **Turn on…** and restart Kothar. It turns a research report into a short episode, about 6 to 9 minutes,
 of two hosts talking it through, so you can listen instead of reading. Everything is made on your Mac: your own engine
 writes the script, and a voice on your Mac reads it. Nothing is sent to a voice service.
 
 ## Making an episode
 
-Turn on **Podcast** in **Settings → Extensions**. Then open a finished report from **Research** (⌘⇧D) or from its card
+Install and turn on **Podcast**, and **Research** too. Then open a finished report from **Research** (⌘⇧D) or from its card
 in the chat, and pick **Make podcast**.
 
 A card in the space's chat shows how it's going: writing the script, then recording. You can stop it there, and
@@ -30,5 +31,5 @@ Episodes are kept with their space, and deleted with it. Delete one from the **�
 - With **Natural voices** off, or without npm, your Mac's own voices read it, with nothing to download. They sound
   flatter. The card says when it fell back to them.
 
-**Settings → Extensions → Podcast** shows how much space the natural voices take, with a button to delete them. How
+Podcast's page in **Settings → Extensions** shows how much space the natural voices take, with a button to delete them. How
 the script is written is under **Prompts** on the same page.

@@ -4,19 +4,16 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ChatSummary, Extension, ExtensionContext, ExtensionHost } from '@kothar/extension-api'
-import { instructionsFor, MAKE } from '../artifacts/index.ts'
-import { CHIP_TEXT } from '../deep-research/index.ts'
-import { TEXT, workerPrompt } from '../deep-research/run.ts'
-import { createPlanExtension } from '../plan/index.ts'
-import { INDEX_INTRO, skillIndex } from '../skills/index.ts'
+import { createPlanExtension } from './plan/index.ts'
+import { INDEX_INTRO, skillIndex } from './skills/index.ts'
 
 const golden = JSON.parse(readFileSync(new URL('./prompt-defaults.golden.json', import.meta.url), 'utf8')) as Record<string, string>
 
-const dirs = readdirSync(new URL('..', import.meta.url), { withFileTypes: true })
+const dirs = readdirSync(new URL('./', import.meta.url), { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && entry.name !== 'node_modules')
   .map((entry) => entry.name)
 const builtIns = await Promise.all(
-  dirs.map(async (dir) => (await import(/* @vite-ignore */ new URL(`../${dir}/index.ts`, import.meta.url).href)).default as Extension),
+  dirs.map(async (dir) => (await import(/* @vite-ignore */ new URL(`./${dir}/index.ts`, import.meta.url).href)).default as Extension),
 )
 const byId = (id: string) => builtIns.find((extension) => extension.id === id)!
 const promptText = (id: string, prompt: string) => {
@@ -44,10 +41,6 @@ const chat = (worker = false) => ({ id: 'c1', name: 'c', ...(worker && { worker:
 
 describe('every built-in prompt default is the text it replaced, byte for byte', () => {
   const cases: [string, string, string][] = [
-    ['artifacts', 'only-when-asked', 'artifacts:asked'],
-    ['artifacts', 'when-useful', 'artifacts:useful'],
-    ['browser', 'browser', 'browser:browser'],
-    ['browser', 'your-chrome', 'browser:your-chrome'],
     ['processes', 'instructions', 'processes:instructions'],
     ['memory', 'tree', 'memory:tree'],
     ['memory', 'tree-zoom', 'memory:tree-zoom'],
@@ -63,13 +56,7 @@ describe('every built-in prompt default is the text it replaced, byte for byte',
     ['plan', 'steps', 'plan:approved-steps'],
     ['plan', 'approved-message', 'plan:approved-message'],
     ['plan', 'read-only-reason', 'plan:read-only-reason'],
-    ['deep-research', 'chip', 'research:chip'],
-    ['deep-research', 'planner', 'research:plan'],
-    ['deep-research', 'reviewer', 'research:review'],
-    ['deep-research', 'writer', 'research:write'],
     ['reconnect', 'continue', 'reconnect:continue'],
-    ['account-rotation', 'continue', 'account-rotation:continue'],
-    ['home', 'role', 'home:role'],
   ]
   it.each(cases)('%s: %s', (id, prompt, key) => {
     expect(golden[key]).toBeTypeOf('string')
@@ -81,28 +68,12 @@ describe('every built-in prompt default is the text it replaced, byte for byte',
       ...cases.map(([, , key]) => key),
       'skills:index',
       'plan:planning:false',
-      'research:worker',
     ])
     expect(Object.keys(golden).filter((key) => !checked.has(key))).toEqual([])
   })
 })
 
 describe('what the hooks send with no edits is unchanged', () => {
-  it('Artifacts: each Make artifacts choice, through host.prompt', () => {
-    const { host, asked } = hostFor(byId('artifacts'))
-    expect(instructionsFor(MAKE.asked, host)).toBe(golden['artifacts:asked'])
-    expect(instructionsFor(MAKE.useful, host)).toBe(golden['artifacts:useful'])
-    expect(instructionsFor(undefined)).toBe(golden['artifacts:asked'])
-    expect(asked).toEqual(['only-when-asked', 'when-useful'])
-  })
-
-  it('Browser: its instructions, and with your own Chrome', () => {
-    const browser = byId('browser')
-    const { host } = hostFor(browser)
-    expect(browser.instructions!({ chat: chat(), tools: true } as never, context(host))).toBe(`${golden['browser:browser']} ${golden['browser:your-chrome']}`)
-    expect(browser.instructions!({ chat: chat(), tools: false } as never, context(host))).toBeUndefined()
-  })
-
   it('Processes', () => {
     const processes = byId('processes')
     const { host, asked } = hostFor(processes)
@@ -145,15 +116,6 @@ describe('what the hooks send with no edits is unchanged', () => {
     expect(plan.turnOptions!(chat() as never, ctx)).toMatchObject({ readOnly: true, reason: golden['plan:read-only-reason'] })
   })
 
-  it('Deep Research: the chip and a subagent’s prompt', () => {
-    expect(CHIP_TEXT).toBe(golden['research:chip'])
-    const run = { question: 'Q?', subQuestions: ['S1', 'S2'], plan: { sources: ['docs'] }, limits: { sources: 9 } } as never
-    expect(workerPrompt(run, 1)).toBe(golden['research:worker'])
-    const research = byId('deep-research')
-    const text = (key: keyof typeof TEXT) => promptText('deep-research', { workerIntro: 'worker-intro', workerHow: 'worker-how', workerReply: 'worker-reply', plan: 'planner', review: 'reviewer', write: 'writer' }[key])
-    expect(workerPrompt(run, 1, text)).toBe(golden['research:worker'])
-    expect(research.prompts!.length).toBe(7)
-  })
 })
 
 describe('no built-in extension sends hidden text the user can’t edit', () => {
@@ -164,7 +126,7 @@ describe('no built-in extension sends hidden text the user can’t edit', () => 
     },
   )
 
-  it('an extension’s own chat (Home) takes its role from a prompt', () => {
+  it('an extension’s own chat takes its role from a prompt', () => {
     for (const extension of builtIns)
       for (const declared of extension.chats ?? []) {
         expect(declared.prompt).toBeTruthy()

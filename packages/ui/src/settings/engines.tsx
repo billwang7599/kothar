@@ -1,5 +1,5 @@
 // Settings → Engines: Get started until first run is done, each engine's switch and status with the ACP agents the user added (Edit, Remove,
-// Add ACP agent), the accounts of the engines that are on with Usage limits' state, and the model lists. Each engine's
+// Add ACP agent), the accounts of the engines that are on, and the model lists. Each engine's
 // built-in tools are on Tools and context (tools-page.tsx).
 import { useState } from 'react'
 import type { EngineAccounts, EngineInfo, ModelRow } from '@kothar/core/shared'
@@ -11,9 +11,8 @@ import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF } from './engine-tools.tsx'
 import { ModelListsSection, SummaryModelRow } from './models.tsx'
-import { NavRow, Section, SettingRow } from './rows.tsx'
-import { optionsId } from './extensions.tsx'
-import { ACCOUNT_ROTATION, ANCHORS, ROTATION_SWITCH, settingAnchor } from './search.ts'
+import { Section, SettingRow } from './rows.tsx'
+import { ANCHORS, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 const ACCOUNTS_HINT = 'Each engine runs as its Active account. Accounts show while their engine is on.'
@@ -25,13 +24,12 @@ const MODELS_MORE =
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
 
-export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, memory, extensions, chats = [], connected, send, openGetStarted, openPage }: Props) {
+export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, memory, extensions, chats = [], connected, send, openGetStarted }: Props) {
   // The added agent whose form is open.
   const [editing, setEditing] = useState<string>()
   const check = useCheckAgain(engines, send)
   const anyOn = engines.some((e) => e.enabled)
   const shownAccounts = engines.flatMap((e) => (e.enabled ? accounts.filter((a) => a.engine === e.id) : []))
-  const rotation = extensions?.find((e) => e.id === ACCOUNT_ROTATION)
   return (
     <>
       {openGetStarted && !setUpDone(engines, accounts, chats) && (
@@ -75,21 +73,6 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
           ))
         ) : (
           <p className="text-sm text-muted">Turn on an engine to manage its accounts.</p>
-        )}
-        {rotation && (
-          <div className={`${GROUP} mt-12`}>
-            <NavRow
-              id={ANCHORS.accountRotation}
-              openId={optionsId(ACCOUNT_ROTATION)}
-              name="Usage limits"
-              summary={
-                rotation.values[ROTATION_SWITCH] === true
-                  ? 'On. At a usage limit, the chat moves to the next account you picked, then to the next model in its list.'
-                  : 'Off. A turn that hits a usage limit stops.'
-              }
-              open={openPage && (() => openPage(`extension:${ACCOUNT_ROTATION}`))}
-            />
-          </div>
         )}
       </Section>
       <Section id={ANCHORS.models} title="Models" hint={MODELS_HINT} more={MODELS_MORE} plain>

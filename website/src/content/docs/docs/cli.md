@@ -24,7 +24,7 @@ kothar approve App                   # approve the permission request it's waiti
 kothar deny App                      # or deny it
 ```
 
-Name a chat by its id, the start of its id, or a space's name. Home is `home`.
+Name a chat by its id, the start of its id, or a space's name. Home, once it's installed, is `home`.
 
 If Kothar isn't open, every command says so and stops. Open Kothar first.
 

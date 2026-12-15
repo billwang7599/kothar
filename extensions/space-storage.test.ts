@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -8,10 +8,7 @@ import { startCore } from '@kothar/core/main'
 import type { ClientMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
-import artifacts from './artifacts/index.ts'
-import deepResearch from './deep-research/index.ts'
 import { createProcessesExtension } from './processes/index.ts'
-import { createSecondOpinion } from './second-opinion/index.ts'
 
 // The storage rule (docs/decisions.md, "A space's files live in its own folder"): everything that belongs to one space
 // is in <garage>/chats/<space id>/, so deleting the space leaves nothing of it anywhere in the garage.
@@ -34,12 +31,11 @@ it('deletes everything a space’s extensions kept for it with the space, and no
   const env = { KOTHAR_ENGINE: 'fake', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
   let host: ExtensionHost | undefined
   const processes = createProcessesExtension({ settleMs: 10 }).extension
-  const secondOpinion = createSecondOpinion()
   const watcher = { id: 'watcher', name: 'Watcher', description: '', enabledByDefault: true, onStart: (context: { host: ExtensionHost }) => void (host = context.host) }
   const kothar = await startCore({
     env,
     adapters: [createFakeAdapter([{ type: 'text.completed', text: 'Hi.' }], 0)],
-    extensions: [artifacts, deepResearch, processes, secondOpinion, watcher],
+    extensions: [processes, watcher],
     // Commands run unsandboxed here, as the sandbox is macOS-only.
     machine: { ...sandboxingMachine, spawn: (command, args, { sandbox: _sandbox, ...rest }) => sandboxingMachine.spawn(command, args, rest) },
   })
@@ -48,7 +44,7 @@ it('deletes everything a space’s extensions kept for it with the space, and no
   const handle = (m: ClientMessage) => core.handle(m, () => {})
   handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
   handle({ type: 'workFolder.set', path: join(garage, 'work') })
-  for (const id of ['artifacts', 'deep-research', 'processes']) handle({ type: 'extension.setEnabled', extensionId: id, enabled: true })
+  for (const id of ['processes']) handle({ type: 'extension.setEnabled', extensionId: id, enabled: true })
   await until(() => host !== undefined)
   handle({ type: 'chat.create', name: 'Doomed' })
   handle({ type: 'chat.create', name: 'Kept' })
@@ -59,13 +55,10 @@ it('deletes everything a space’s extensions kept for it with the space, and no
   await until(() => core.chats().every((c) => c.status === 'idle') && [doomed, kept].every((id) => host!.space(id)?.workDir !== undefined))
 
   for (const id of [doomed, kept]) {
-    // An artifact, a process's list and log, and a research run, each through the extension's own way in.
-    await host!.callTool(id, 'create_artifact', { title: `Page of ${id}`, type: 'markdown', content: '# Hello' })
+    // A process's list and log, through Processes' own way in, and a file the stand-in extension keeps for the space
+    // (as a community one, such as Artifacts or Research, keeps its runs and pages) through its storage.
     await host!.callTool(id, 'start_process', { command: 'echo started', name: 'once' })
-    const runs = join(garage, 'chats', id, 'deep-research')
-    mkdirSync(runs, { recursive: true })
-    const run = { id: `run-${id}`, spaceId: id, chatId: id, question: 'Why?', depth: 'quick', phase: 'done', startedAt: '2026-11-01T10:00:00.000Z' }
-    writeFileSync(join(runs, `${run.id}.json`), JSON.stringify(run))
+    host!.chatStorage(id).write(`run-${id}.json`, JSON.stringify({ spaceId: id, question: 'Why?' }))
   }
   await until(() => existsSync(join(garage, 'chats', doomed, 'processes', 'processes.json')))
   await until(() => core.chats().every((c) => c.status === 'idle'))
@@ -87,5 +80,5 @@ it('deletes everything a space’s extensions kept for it with the space, and no
   expect(mentions).toEqual([])
   // The other space keeps all of its own.
   const keptFiles = filesUnder(join(garage, 'chats', kept))
-  expect(keptFiles).toEqual(expect.arrayContaining([expect.stringMatching(/^artifacts\//), 'processes/processes.json', `deep-research/run-${kept}.json`]))
+  expect(keptFiles).toEqual(expect.arrayContaining(['processes/processes.json', `run-${kept}.json`]))
 })

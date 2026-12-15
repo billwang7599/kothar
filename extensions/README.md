@@ -2,33 +2,40 @@
 
 Each folder here is one extension that ships with Kothar. `<id>/index.ts` default-exports an `Extension` whose `id`
 is the folder name, written only against the public [`@kothar/extension-api`](../packages/extension-api/README.md), the
-same API community extensions use. The core loads them all at startup. The parts of Kothar (`alwaysOn`: Home, Skills, Plan,
-Usage limits, MCP servers, Processes, Reconnect) are always on, with no switch; turn each of the others on or off, and
+same API community extensions use. The core loads them all at startup. The parts of Kothar (`alwaysOn`: Skills, Plan, MCP
+servers, Processes, Reconnect) are always on, with no switch; turn each of the others on or off, and
 change any one's settings, on its page in Settings. Switches and settings apply from the next message.
 
 | Folder | Extension | What it does | On by default |
 |---|---|---|---|
-| `home` | Home | The main chat beside your spaces: an assistant that can list, read and message every space, and make new ones | Always on |
-| `artifacts` | Artifacts | Pages, small apps, React components, SVGs, diagrams and documents agents make, kept per space with every version, run in an offline sandbox (library: ⌘⇧A) | Yes |
 | `bookmarks` | Bookmarks | Places in a chat to jump back to: the bookmark beside a message's Copy, listed under the bookmark in the chat's header. Never sent to agents | Yes |
-| `browser` | Browser | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension (`browser/chrome-extension/`) | Yes |
-| `deep-research` | Research | Long, multi-source research that ends in a cited report, every claim backed by a quote from its page | Yes |
-| `inspector` | Inspector | What Kothar sent the engine each turn, folded under your message, and an Activity tab of what Kothar and extensions did on their own | Yes |
 | `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Always on |
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what it learned (Learned) in every session | Yes |
 | `plan` | Plan | A Plan first mode: the agent can only read until you approve its plan, then the Plan tab shows its progress and opens the full plan in a popup | Always on |
-| `podcast` | Podcast | A research report as a short podcast of two hosts talking it through: your engine writes the script, a voice on your Mac reads it (Kokoro, downloaded the first time, or the Mac's own), and it plays beside the chat with its transcript | No |
 | `processes` | Processes | Dev servers, watchers and other long-running commands that keep going between messages | Always on |
 | `reconnect` | Reconnect | When a turn ends because the connection dropped or the service was down, waits and carries the turn on | Always on |
 | `skills` | Skills | Agent Skills (a folder with a `SKILL.md`) on every engine | Always on |
-| `second-opinion` | Second opinion | A read-only reviewer on a different engine checks a finished change or answer and reports back as a subagent; its models are the Review list in Settings → Models | No |
-| `account-rotation` | Usage limits | With **Switch automatically** on (off by default), at a usage limit switches to the next saved account, then to the next model in the list on another engine, and carries on | Always on |
 
-## Git and Notes
+## Extensions that left
 
-Git and Notes used to be here. They're community extensions now, each in its own MIT repo,
-[kothar-git](https://github.com/billwang7599/kothar-git) and [kothar-notes](https://github.com/billwang7599/kothar-notes),
-installed from the Marketplace. Kothar doesn't ship them.
+These used to be here. They're community extensions now, each in its own MIT repo, installed from the Marketplace;
+Kothar doesn't ship them. An older install that had one on is offered it once and keeps everything it saved
+(`packages/core/src/moved-out.ts`).
+
+| Extension | Repo |
+|---|---|
+| Account switching (was Usage limits' switching) | [kothar-account-rotation](https://github.com/billwang7599/kothar-account-rotation) |
+| Artifacts | [kothar-artifacts](https://github.com/billwang7599/kothar-artifacts) |
+| Browser | [kothar-browser](https://github.com/billwang7599/kothar-browser) |
+| Git | [kothar-git](https://github.com/billwang7599/kothar-git) |
+| Home | [kothar-home](https://github.com/billwang7599/kothar-home) |
+| Inspector | [kothar-inspector](https://github.com/billwang7599/kothar-inspector) |
+| Notes | [kothar-notes](https://github.com/billwang7599/kothar-notes) |
+| Podcast | [kothar-podcast](https://github.com/billwang7599/kothar-podcast) |
+| Research | [kothar-deep-research](https://github.com/billwang7599/kothar-deep-research) |
+| Second opinion | [kothar-second-opinion](https://github.com/billwang7599/kothar-second-opinion) |
+
+Kothar's usage meter, `/usage` and its warnings are part of the core and the app, not an extension.
 
 Each extension's settings, prompts and tool descriptions are listed, and editable, on its Settings page.
 

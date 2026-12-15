@@ -237,7 +237,7 @@ test.each([
   ['show thinking', 'setting-steps'],
   ['subagent limit', 'setting-workers-limit'],
   ['browser settings', 'setting-extension-page-browser'],
-  ['usage limit', 'setting-account-rotation'],
+  ['usage limit', 'section-usage'],
   ['keyboard', 'section-shortcuts'],
   ['reset', 'setting-shortcuts-reset'],
 ])('search finds “%s” first', (query, anchor) => {
@@ -253,12 +253,10 @@ test('subagent models show in Agents', () => {
   expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
 })
 
-test('Engines › Accounts says whether Usage limits switches automatically, and its row opens its page', () => {
+test('Engines › Accounts has no row for switching accounts: that’s a Marketplace extension, with its own page', () => {
   render('engines')
-  const row = document.getElementById('setting-account-rotation')!
-  expect(row.textContent).toContain('Off.')
-  click(row.querySelector('[data-row-chevron]'))
-  expect(heading()).toBe('Usage limits')
+  expect(document.getElementById('setting-account-rotation')).toBeNull()
+  expect(document.getElementById('section-accounts')?.textContent).not.toContain('Usage limits')
 })
 
 test('the Get started row shows only until first run is done', () => {

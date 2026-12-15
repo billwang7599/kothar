@@ -1,12 +1,13 @@
 # Examples
 
-Kothar's built-in extensions use only the public extension API, the same one community extensions use. So they're good
-patterns to copy. Their full source is in the Kothar repo's [`extensions/`
-folder](https://github.com/billwang7599/kothar/tree/main/extensions).
+Kothar's built-in extensions, and the ones that used to be built in and now live in their own repos (Home, Browser,
+Account switching and others), use only the public extension API, the same one every community extension uses. So
+they're good patterns to copy. The built-ins' source is in the Kothar repo's [`extensions/`
+folder](https://github.com/billwang7599/kothar/tree/main/extensions); the others link to their own repos below.
 
 ## Home: a chat of its own, with a tool
 
-[Source](https://github.com/billwang7599/kothar/blob/main/extensions/home/index.ts)
+[Source](https://github.com/billwang7599/kothar-home/blob/main/src/index.ts)
 
 Home is your personal assistant, pinned beside your spaces. The whole extension is two fields:
 
@@ -81,11 +82,12 @@ Processes lets agents run dev servers and watchers that outlive a turn. It uses 
 **The pattern:** keep state in the extension (a map by space id), let tools and the panel read the same state, and call
 `refresh` when it changes.
 
-## Usage limits: one hook
+## Account switching: one hook
 
-[Source](https://github.com/billwang7599/kothar/blob/main/extensions/account-rotation/index.ts)
+[Source](https://github.com/billwang7599/kothar-account-rotation/blob/main/src/index.ts)
 
-Usage limits is part of Kothar, always on. With its **Switch automatically** setting on (off by default, read by
+Account switching is a community extension (Kothar's usage meter is part of Kothar). With its **Switch automatically**
+setting on (off by default, read by
 `watchesLimits`), it switches to the next saved account when a turn hits its usage limit. Its Settings page
 (`settingsView`) lists `host.accounts` for each engine, and keeps which ones are on and their order in
 `host.storage`. The work is one hook, `onLimitReached`:
@@ -136,7 +138,7 @@ Its manifest would list `events`, `accounts` and `sendMessages`.
 
 ## Browser: a relay to the user's Chrome, and handing it to the user
 
-[Source](https://github.com/billwang7599/kothar/blob/main/extensions/browser/index.ts)
+[Source](https://github.com/billwang7599/kothar-browser/blob/main/src/index.ts)
 
 Browser gives agents a few browser tools of its own, which speak the Chrome DevTools Protocol to the user's own Chrome
 through a Chrome extension of Kothar's, a tab group per space. Parts worth copying:

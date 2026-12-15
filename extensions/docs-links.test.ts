@@ -17,7 +17,7 @@ it('every stock extension links to a wiki page and heading that exist', () => {
   const ids = readdirSync(join(root, 'extensions'), { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(root, 'extensions', entry.name, 'index.ts')))
     .map((entry) => entry.name)
-  expect(ids.length).toBeGreaterThan(10)
+  expect(ids.length).toBeGreaterThan(5)
   for (const id of ids) {
     const source = readFileSync(join(root, 'extensions', id, 'index.ts'), 'utf8')
     const docs = /\n\s+docs: '([^']+)',\n/.exec(source)?.[1]
