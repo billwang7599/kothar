@@ -6,7 +6,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChatDetail, Extension, ExtensionContext, SpaceDetail } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
-import { quitMidTurn, readChat, storedChatIds } from './chat-store.ts'
+import { quitMidTurn, readChat, readJson, storedChatIds } from './chat-store.ts'
 import type { DeclaredChat } from './community-load.ts'
 import { checkPath } from './context.ts'
 import type { ExtensionHook } from './extensions.ts'
@@ -124,13 +124,34 @@ function unpinIndex(spot: UnpinSpot | undefined, place: Pick<ChatInfo, 'id'>[]):
 export function openChatLifecycle(deps: ChatLifecycleDeps) {
   const { chats, chatsDir, now, broadcast, models } = deps
 
+  // The chats left as they are for an extension that isn't here (loadChat), and their subagents with them.
+  const awayIds = new Set<string>()
+  // What a stored chat.json says ties it to something: the extension that owns it, the lead of a subagent. A chat.json
+  // that can't be read ties it to nothing; loading it says what's wrong.
+  const savedLinks = (id: string): { extension?: string; parentId?: string } => {
+    try {
+      const raw = readJson(join(chatsDir, id, 'chat.json')) as { extension?: unknown; parentId?: unknown; worker?: unknown }
+      return {
+        ...(typeof raw.extension === 'string' && raw.extension ? { extension: raw.extension } : {}),
+        ...(raw.worker && typeof raw.parentId === 'string' ? { parentId: raw.parentId } : {}),
+      }
+    } catch {
+      return {}
+    }
+  }
   const loadChat = (dir: string, fallback: ChatInfo) => {
     const declared = deps.extensionChats.find((chat) => chat.id === fallback.id)
-    const { info, entries, resave } = readChat(
+    const { info, entries, resave, away } = readChat(
       dir,
       fallback,
       declared && { name: declared.name, extension: declared.extension.id },
     )
+    // An extension's own chat whose extension isn't here (Home, uninstalled): left in the garage as it is, unshown and
+    // unwritten, until the extension is back and declares it again.
+    if (away) {
+      awayIds.add(info.id)
+      return undefined
+    }
     const chat: Chat = {
       info,
       dir,
@@ -164,10 +185,20 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   // before (restartedWorker). Nothing runs yet: what this queues runs once the core resumes.
   const loadAll = () => {
     for (const { id, name } of deps.extensionChats) loadChat(join(chatsDir, id), freshInfo(id, name))
-    for (const id of storedChatIds(chatsDir)) {
-      if (chats.has(id)) continue
-      loadChat(join(chatsDir, id), freshInfo(id, id))
+    const stored = storedChatIds(chatsDir).filter((id) => !chats.has(id))
+    // Which are away before any loads, so none is touched (a cut-off turn isn't marked): an extension's own chat whose
+    // extension isn't here, then every subagent below one, all the way down.
+    const saved = new Map(stored.map((id) => [id, savedLinks(id)]))
+    for (const [id, { extension }] of saved) if (extension) awayIds.add(id)
+    for (let more = true; more; ) {
+      more = false
+      for (const [id, { parentId }] of saved) {
+        if (awayIds.has(id) || parentId === undefined || !awayIds.has(parentId)) continue
+        awayIds.add(id)
+        more = true
+      }
     }
+    for (const id of stored) if (!awayIds.has(id)) loadChat(join(chatsDir, id), freshInfo(id, id))
     for (const chat of [...chats.values()]) restartedWorker(chat)
   }
 
@@ -248,7 +279,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       ...pin,
       ...(!parent && deps.newSpacePermissions?.()),
     }
-    const chat = loadChat(join(chatsDir, id), info)
+    // A new chat's chat.json names no extension, so it always loads.
+    const chat = loadChat(join(chatsDir, id), info)!
     if (parent && parentMessages?.length) {
       writeFileSync(join(chat.dir, PARENT_VIEW_FILE), viewText(deps.viewOf(parent, parentMessages, deps.takesMcp(engine))))
     }
@@ -378,5 +410,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     removeChats(family)
   }
 
-  return { loadAll, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
+  // The chats left as they are for an extension that isn't here: their ids and folders, for counting what's stored.
+  const awayChats = () => [...awayIds].map((id) => ({ info: { id }, dir: join(chatsDir, id) }))
+
+  return { loadAll, awayChats, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
 }

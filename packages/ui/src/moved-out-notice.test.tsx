@@ -147,3 +147,24 @@ test('with Settings open the chat banner steps aside for Settings, and comes bac
   render({ movedOut: [NOTES], shape: 'banner', covered: false })
   expect(notice()?.textContent).toContain('Installing Notes…')
 })
+
+test('offers more than two in one notice with one Install all, which asks once for every one and installs each', async () => {
+  const HOME = { id: 'home', name: 'Home', repo: 'billwang7599/kothar-home' }
+  render({ movedOut: [GIT, NOTES, HOME] })
+  expect(notice()?.textContent).toContain('Git, Notes and Home are now in the Marketplace. Everything you had in them is kept.')
+  expect(button('Install Git')).toBeUndefined()
+  await act(async () => button('Install all')!.click())
+  expect(confirmText()).toContain('Install 3 extensions?')
+  expect(confirmText()).toContain('github.com/billwang7599/kothar-git, github.com/billwang7599/kothar-notes, github.com/billwang7599/kothar-home')
+  expect(confirmText()).toContain('They start when Kothar restarts, with everything they had.')
+  await answer(false)
+  expect(sent).toEqual([])
+  await act(async () => button('Install all')!.click())
+  await answer(true)
+  expect(sent).toEqual([
+    { type: 'movedOut.install', id: 'git' },
+    { type: 'movedOut.install', id: 'notes' },
+    { type: 'movedOut.install', id: 'home' },
+  ])
+  expect(notice()?.textContent).toContain('Installing Git…')
+})

@@ -754,8 +754,8 @@ export type WorkFolder = PermissionSwitches & {
   // The one-time notice that an older install moved to In the folder, until dismissed (gitMode.dismissNotice): kept is
   // how many spaces stayed on their copy, since it held work.
   gitModeNotice?: { kept: number }
-  // Git and Notes, which left Kothar for the Marketplace, still to offer to an older install that had them on: until
-  // each is installed or dismissed (movedOut.dismiss).
+  // Extensions that left Kothar for the Marketplace (moved-out.ts), still to offer to an older install that had them
+  // on: until each is installed or dismissed (movedOut.dismiss).
   movedOut?: { id: string; name: string; repo: string }[]
   // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
   showTokens?: true
@@ -1532,7 +1532,7 @@ export type ClientMessage =
   | { type: 'terminal.set'; terminal: string }
   | { type: 'gitMode.set'; mode: GitMode }
   | { type: 'gitMode.dismissNotice' }
-  // Not now on the notice that Git or Notes is now in the Marketplace (WorkFolder.movedOut): gone for good.
+  // Not now on the notice that an extension is now in the Marketplace (WorkFolder.movedOut): gone for good.
   | { type: 'movedOut.dismiss'; id: string }
   // Install on that notice, once the user confirmed: installs it from the Marketplace and turns it on (and community
   // extensions), to run from the next start. Replies market.installFailed if it can't.

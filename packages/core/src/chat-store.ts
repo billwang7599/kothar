@@ -122,7 +122,9 @@ export const storedChatIds = (chatsDir: string) =>
 /**
  * A chat's saved files, made if missing. fallback fills what chat.json lacks; declared is an extension's own chat,
  * whose name and extension are its declaration's and which keeps no folders or files. resave says chat.json should be
- * written again: it's new, an extension's, or in an older form.
+ * written again: it's new, an extension's, or in an older form. away is the extension a chat.json says owns the chat
+ * when no extension declares it now (uninstalled, or turned off and so not loaded): the chat is that extension's, and
+ * waits for it.
  */
 export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: string; extension: string }) => {
   mkdirSync(dir, { recursive: true })
@@ -146,7 +148,8 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
     .filter(Boolean)
     .map((line) => renameEntry(JSON.parse(line)))
   const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
-  return { info, entries, resave }
+  const away = !declared && typeof extension === 'string' && extension ? extension : undefined
+  return { info, entries, resave, ...(away && { away }) }
 }
 
 /**

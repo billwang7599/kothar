@@ -2,6 +2,12 @@
 
 Short records of why things are the way they are. One line each; link to a plan or PR for the detail.
 
+- **A chat whose extension isn't here waits for it.** A chat.json naming an extension that no loaded extension
+  declares (Home, uninstalled or off as a community extension) isn't loaded: it stays in the garage untouched and
+  unshown, with every subagent below it, until the extension declares it again. Before, it loaded as an ordinary space
+  and its cut-off subagents were reported to it or removed. Its folder still counts in `everyChatStorage`, so Memory's
+  storage totals don't change. The notice for extensions that left Kothar asks once for all of them (**Install all**)
+  past two, so it never grows a row of buttons.
 - **No core rewrite for now.** The backend stays TypeScript; we do not rewrite the core in Rust/C. The core's
   per-message work is already sub-millisecond and dwarfed by model/engine waits, so there's no CPU hot spot to chase.
   Revisit per [docs/plans/core-architecture.md](plans/core-architecture.md): move a piece to native only if it ever

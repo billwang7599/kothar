@@ -1,5 +1,5 @@
-// The notice that Git and Notes, which used to come with Kothar, are now in the Marketplace (moved-out.ts in the core).
-// An older install that had them on sees it, at the top of the chat pane and in Settings → Extensions, until it
+// The notice that extensions which used to come with Kothar (Git, Notes, Home and others) are now in the Marketplace
+// (moved-out.ts in the core). An older install that had them on sees it, at the top of the chat pane and in Settings → Extensions, until it
 // installs them or says Not now. Kothar never installs them on its own: Install asks once, then the core installs and
 // turns it on, to run from the next start with everything it had. One notice that steps through its states (DESIGN.md,
 // "Waiting on something outside Kothar"): offered, installing, couldn't install, installed and waiting for a restart.
@@ -30,7 +30,12 @@ type Props = {
   covered?: boolean
 }
 
-const names = (moved: readonly Moved[]) => moved.map((m) => m.name).join(' and ')
+// "Git", "Git and Notes", "Git, Notes and Home".
+const names = (moved: readonly Moved[]) =>
+  moved.length < 2 ? (moved[0]?.name ?? '') : `${moved.slice(0, -1).map((m) => m.name).join(', ')} and ${moved.at(-1)!.name}`
+
+// Up to this many offered, each has its own Install; more, and one Install all asks once for every one of them.
+export const EACH_UP_TO = 2
 
 /** The words for one offered or more: what moved, and that nothing of theirs was lost. */
 export const offerText = (moved: readonly Moved[]) =>
@@ -46,6 +51,16 @@ export function installQuestion(moved: Moved, communityExtensions: boolean) {
   return { text: `Install ${moved.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install' }
 }
 
+/** Asked once before installing every one offered: what, from where, that they run code, and what else turns on. */
+export function installAllQuestion(moved: readonly Moved[], communityExtensions: boolean) {
+  const paragraphs = [
+    `${names(moved)}, from ${moved.map((m) => `github.com/${m.repo}`).join(', ')}. Like every community extension, they run code on your computer with your permissions.`,
+    communityExtensions ? undefined : 'Community extensions are off, so this turns them on too. Each other one stays as you left it.',
+    `They start when Kothar restarts, with everything they had.`,
+  ]
+  return { text: `Install ${moved.length} extensions?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install all' }
+}
+
 export function MovedOutNotice({ workFolder, extensions, marketFailures, communityExtensions, restart, running, connected, send, shape, covered = false }: Props) {
   // Installs sent, by id, with how many failures the install had then: a new failure ends the wait.
   const [sent, setSent] = useState<Record<string, number>>({})
@@ -58,10 +73,15 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
     if (sent[m.id] === undefined) return 'offered' as const
     return (failureOf(m.id)?.count ?? 0) === sent[m.id] ? ('installing' as const) : ('failed' as const)
   }
+  const startInstalls = (list: readonly Moved[]) => {
+    setSent((was) => ({ ...was, ...Object.fromEntries(list.map((m) => [m.id, failureOf(m.id)?.count ?? 0])) }))
+    for (const m of list) send({ type: 'movedOut.install', id: m.id })
+  }
   const install = async (m: Moved) => {
-    if (!(await confirm(installQuestion(m, communityExtensions)))) return
-    setSent((was) => ({ ...was, [m.id]: failureOf(m.id)?.count ?? 0 }))
-    send({ type: 'movedOut.install', id: m.id })
+    if (await confirm(installQuestion(m, communityExtensions))) startInstalls([m])
+  }
+  const installAll = async (list: readonly Moved[]) => {
+    if (await confirm(installAllQuestion(list, communityExtensions))) startInstalls(list)
   }
   const notNow = (ids: readonly string[]) => ids.forEach((id) => send({ type: 'movedOut.dismiss', id }))
 
@@ -102,11 +122,17 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
         <Button variant="ghost" size="small" onClick={() => notNow(offered.map((m) => m.id))}>
           Not now
         </Button>
-        {offered.map((m) => (
-          <Button key={m.id} variant="primary" size="small" disabled={!connected} onClick={() => void install(m)}>
-            {offered.length === 1 ? 'Install' : `Install ${m.name}`}
+        {offered.length > EACH_UP_TO ? (
+          <Button variant="primary" size="small" disabled={!connected} onClick={() => void installAll(offered)}>
+            Install all
           </Button>
-        ))}
+        ) : (
+          offered.map((m) => (
+            <Button key={m.id} variant="primary" size="small" disabled={!connected} onClick={() => void install(m)}>
+              {offered.length === 1 ? 'Install' : `Install ${m.name}`}
+            </Button>
+          ))
+        )}
       </>
     )
   } else {
