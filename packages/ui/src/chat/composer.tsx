@@ -14,7 +14,8 @@ import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
 import { ModelPicker } from './model-picker.tsx'
 import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
-import { QuoteCards, quoted, showQuoted, withQuotes, type Quote } from './quote.tsx'
+import { QuoteCards, quoted, showQuoted, splitQuotes, withQuotes, type Quote } from './quote.tsx'
+import { historyStep, sentMessages } from './message-history.ts'
 import { takeComposerFocus } from '../composer-focus.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, type SlashSkill } from './slash-skills.tsx'
 
@@ -137,6 +138,26 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     node.focus()
     node.setSelectionRange(next.caret, next.caret)
   }
+  // ↑ and ↓ through the messages sent in this chat (message-history.ts): which one the box shows, and the box as it
+  // was before the first ↑, which ↓ past the newest brings back. Typing ends it: what's in the box is the draft then.
+  const browsing = useRef<{ at: number; draft: { text: string; quotes: Quote[] } } | undefined>(undefined)
+  /** Steps through the history from a key press; false when there's nowhere to step, so the key moves the caret. */
+  const browseHistory = (direction: -1 | 1) => {
+    const sent = sentMessages(chat.items)
+    const step = historyStep(sent.length, browsing.current?.at, direction)
+    if (step === undefined) return false
+    const draft = browsing.current?.draft ?? { text, quotes }
+    const shown = step === 'draft' ? draft : (({ quotes: back, rest }) => ({ text: rest, quotes: back.map((q) => ({ text: q })) }))(splitQuotes(sent[step]!))
+    browsing.current = step === 'draft' ? undefined : { at: step, draft }
+    flushSync(() => {
+      setText(shown.text)
+      setQuotes(shown.quotes)
+    })
+    const node = box.current
+    const caret = direction < 0 ? 0 : shown.text.length
+    node?.setSelectionRange(caret, caret)
+    return true
+  }
   // After a chat switch, the cursor goes in here (composer-focus.ts).
   useEffect(() => takeComposerFocus(chat.id, () => box.current, () => touched.current), [chat.id])
   // oxlint-disable-next-line react/refs -- the latest addQuote, for Quote's click after this render
@@ -181,6 +202,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   // The agent gets each quote as a Markdown blockquote before the text, as when quotes went into the text itself.
   const submit = (steer = false) => {
     if (!props.submit(withQuotes(quotes, text), steer)) return
+    browsing.current = undefined
     setTyped('')
     saveDraft(chat.id, '')
     if (quotes.length) setQuotes([])
@@ -235,6 +257,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             aria-placeholder={working ? placeholder : undefined}
             disabled={!(canSend || canQueue)}
             onChange={(e) => {
+              browsing.current = undefined
               slash.moved(e.target.selectionStart)
               setText(e.target.value)
             }}
@@ -247,6 +270,19 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
+              // ↑ from an empty box (caret at the start) brings back the last message sent here, and further ones;
+              // ↓ (caret at the end) steps forward, then back to what was in the box. Before the `/` picker while
+              // browsing, so a past message that starts with / doesn't take the arrows.
+              if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+                const node = e.currentTarget
+                const { selectionStart: start, selectionEnd: end, value } = node
+                const up = e.key === 'ArrowUp'
+                const from = up ? start === 0 && end === 0 && (!!browsing.current || !value) : !!browsing.current && start === value.length && end === value.length
+                if (from && browseHistory(up ? -1 : 1)) {
+                  e.preventDefault()
+                  return
+                }
+              }
               if (slash.key(e)) return
               // Backspace in an empty box takes back the last quote.
               if (e.key === 'Backspace' && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.currentTarget.value && quotes.length) {
