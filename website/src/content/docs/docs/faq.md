@@ -36,6 +36,10 @@ In Kothar's **main folder**: `~/Library/Application Support/Kothar/`. Settings, 
 with its memory are plain files there (Markdown, JSON, JSONL). Agents work in your **work folder**, `work/` in there
 unless you pick another in **Settings → General**.
 
+The changes line under a reply keeps a copy of each file the reply changed, from before and after, in that chat's
+`changes/` folder, so its diffs stay as they were. Each chat keeps at most 50 MB of these; the oldest go first, and
+their rows keep their line counts.
+
 ## Will agents change my own folders?
 
 Only if you let them. Git folders are checked out as worktrees in the work folder, so your checkout, its branch and

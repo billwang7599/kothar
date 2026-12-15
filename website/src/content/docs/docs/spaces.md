@@ -179,6 +179,18 @@ messages are saved and sent when Kothar starts again.
   is never folded: when it writes between tool calls, each stretch of steps between its texts gets its own row, and a
   stretch of a single step stays as it is. Failed steps stay in view under the folded row; click the row to see every
   step.
+- A reply that changed something gets one quiet line under it saying what, such as **3 files · 1 note · 1 rule
+  changed +42 −7**. It stays when the steps fold, it's still there after a restart, and agents never see it. Click it
+  to open the list:
+  - A **file** shows lines added and removed. Click it to see its changes right there: the file before the reply
+    against how it was when the reply ended, so a later edit doesn't change the record. **Open file** opens it in your
+    editor. Files an agent's commands changed (a formatter, say) are listed too, in a git folder. Binary files and files
+    over 1 MB show as changed, with no lines.
+  - A **note** or **artifact** opens where it lives. A **rule** the agent noted keeps its **Undo**.
+  - If the extension that made a change is off or not installed, its row still shows, faint, and says so.
+
+  A reply that changed just one thing says it whole on the line, such as **Edited pager.ts +3 −2**, and opens straight
+  to it. **↑** and **↓** move through the open list, and **Esc** folds it.
 - Click a tool call's row to unfold it. The paths inside it are file links (see [In the chat](#in-the-chat)).
 - A shell command in a reply has a **Run** button, which asks the agent to run it with its usual approvals. In the
   latest reply, you can tick its open tasks and click **Reply with N ticked**, or press **⌘↩︎** (**Ctrl+Enter**) on a
