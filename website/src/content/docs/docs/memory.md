@@ -76,7 +76,7 @@ the larger window show no token or character counts.
 
 | Row | What the session gets |
 |---|---|
-| **Word for word** | The latest messages, sent as written. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages back to about 40,000 characters. A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
+| **Word for word** | The latest messages, sent as written. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages: every message since the older part was last refreshed, plus about 4,000 characters before that (between about 4,000 and 20,000 characters in all). A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
 | **Summarized** | Lines the cheap model wrote. Older messages are grouped into blocks that double in size the further back they go (1, 2, 4, 8… messages), so a long chat stays a few hundred lines. If the lines would pass about 48,000 characters, the blocks grow faster. In **Rolling summary** mode, it's the one summary of everything older. |
 | **One line each** | Lines no model wrote: a short message in its own words (up to 280 characters), or two short neighbours joined. These need no summary. |
 | **Not summarized yet** | Blocks whose summary isn't written yet. Until it is, the session gets a clipped stand-in built from the start of what's inside, marked *not summarized yet: zoom it*, so the agent knows to open it if it matters. |

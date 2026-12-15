@@ -192,7 +192,7 @@ describe('Summary tree mode, saved by the user', () => {
     expect(instructions.endsWith('</message>')).toBe(true)
     // Older messages as lines (the view's stable part keeps room for its recent part, so fewer go in full).
     expect(prompt).toContain('\n0+2|user: question 0 talk: summary of 1+1\n')
-    expect(prompt).toContain('\n10+1|user: question 10\n11+1|talk: summary of 11+1\n')
+    expect(prompt).toContain('\n20+2|user: question 20 talk: summary of 21+1\n22+1|user: question 22\n23+1|talk: summary of 23+1\n')
     expect(prompt).toContain('<message id="39" kind="talk">')
     expect(prompt.endsWith('New message from the user:\n\nnext')).toBe(true)
   })
