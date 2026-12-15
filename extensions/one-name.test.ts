@@ -30,6 +30,6 @@ it('every built-in sidebar tab wears its extension’s name', async () => {
       if (panel.title !== extension.name) wrong.push(`${extension.id}: tab "${panel.title}", extension "${extension.name}"`)
     }
   }
-  expect(tabs).toBeGreaterThan(4)
+  expect(tabs).toBeGreaterThan(2)
   expect(wrong).toEqual([])
 })

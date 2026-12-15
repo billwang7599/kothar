@@ -127,9 +127,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   folders, and name shared APIs for what they do (`search`), so a community extension can provide them.
 - **Extensions name capabilities, never engine tools** (`replaces: ['background-shell']`). Each adapter maps its own
   tool names (`Adapter.tools`), so engine names stay in adapters.
-- **Kothar ships no community extensions.** Git, Notes, Home, Artifacts, Browser, Research, Inspector, Podcast,
-  Second opinion and Account switching live in their own MIT repos and install from the Marketplace like any other;
-  Kothar never downloads one on its own. An older install that had them on keeps their settings
+- **Kothar ships no community extensions.** Git, Notes, Home, Bookmarks, Artifacts, Browser, Research, Inspector,
+  Podcast, Second opinion and Account switching live in their own MIT repos and install from the Marketplace like any
+  other; Kothar never downloads one on its own. An older install that had them on keeps their settings
   (`settings.extensions.<id>`) and files (`<garage>/extensions/<id>/`, `chats/<space>/…`), which the installed one reads
   by the same id, and is offered them once (`moved-out.ts`). A chat one owns (Home's) waits, hidden, until it's back.
 - **A few UI defaults still know moved extensions by id** (a gap in the extension API): Home's chat gets the house icon
