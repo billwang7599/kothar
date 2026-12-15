@@ -146,7 +146,7 @@ export function statusLineOf(mode: MemoryMode, summarized: number, total: number
   }
 }
 
-// Options for tests and the bench; Kothar loads the default export.
+// Options for tests and kothar-bench; Kothar loads the default export.
 export type MemoryExtensionOptions = {
   debounceMs?: number
   retryBaseMs?: number
@@ -210,7 +210,7 @@ const linesOf = (host: ExtensionHost, chatId: string): LearnedLine[] => {
   }
 }
 
-// whenIdle: resolves once the summaries every touched chat needs are written (tests and the bench).
+// whenIdle: resolves once the summaries every touched chat needs are written (tests and kothar-bench).
 export function createMemoryExtension(options: MemoryExtensionOptions = {}): Extension & { whenIdle(): Promise<void>; whenLearned(): Promise<void> } {
   // Summaries read once per chat and kept, as the core kept them; a removed chat's go with it.
   const trees = new Map<string, Summaries>()

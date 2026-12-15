@@ -29,7 +29,7 @@ CI (`.github/workflows/ci.yml`) runs these on Linux for every PR. Run them befor
 
 ```sh
 npm run lint        # oxlint
-npm run typecheck   # tsc for core, cli, ui, desktop, extensions, bench and the website's worker
+npm run typecheck   # tsc for core, cli, ui, desktop, extensions and the website's worker
 npm run check:doc-samples      # the extension docs' TypeScript samples compile, and every page has a wiki description
 npm run check:settings-names   # every Settings path the docs name exists in the app
 npm run check:test-waits       # no test sleeps for a fixed time (see below)
@@ -39,6 +39,9 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 
 - **Tests never call real models or engines.** Use the fake adapter (`adapters/fake.ts`) and fake machine
   (`adapters/test-machine.ts`). Adapter tests replay recorded output from `adapters/fixtures/<engine>/`.
+- **Memory has a budget** (`extensions/memory/budget.test.ts`): on a fixed 400-turn chat, the view's size per turn
+  and in total, and early facts still in view or one zoom away. If a change trips it, memory got worse; raise a limit
+  only on purpose. Comparisons with plain Claude Code, with real summaries, live in the separate kothar-bench repo.
 - About 19 core tests need to run outside a sandbox (they apply the macOS sandbox, run `ps` or write `/tmp`). Inside
   one, such as when a Kothar agent runs them, `needs()` in `packages/core/src/test-env.ts` skips them with a reason; on
   CI they fail instead of skipping.
@@ -68,7 +71,6 @@ packages/
   extension-api/   public extension types, MIT, types only (@kothar/extension-api)
 extensions/<id>/   built-in extensions, each default-exporting an Extension from index.ts
 extension-documentation/   docs for extension authors
-bench/             memory benchmark (npm run bench:memory, offline)
 website/           kothar.sh (Astro + Starlight), its own npm project
 ```
 
