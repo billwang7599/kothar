@@ -68,9 +68,10 @@ const rotation: ExtensionInfo = {
   id: 'account-rotation',
   name: 'Usage limits',
   description: 'Switches accounts at a usage limit.',
-  enabled: false,
-  settings: [{ key: 'order', label: 'Accounts to rotate through', type: 'text', default: '' }],
-  values: { order: '' },
+  enabled: true,
+  alwaysOn: true,
+  settings: [{ key: 'switch', label: 'Switch automatically', type: 'boolean', default: false }],
+  values: { switch: false },
 }
 const space = { id: 'shop', name: 'shop', folders: [], files: [] } as unknown as ChatView
 const props = {
@@ -252,7 +253,7 @@ test('subagent models show in Agents', () => {
   expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
 })
 
-test('Engines › Accounts says whether Usage limits is on, and its row opens its page', () => {
+test('Engines › Accounts says whether Usage limits switches automatically, and its row opens its page', () => {
   render('engines')
   const row = document.getElementById('setting-account-rotation')!
   expect(row.textContent).toContain('Off.')

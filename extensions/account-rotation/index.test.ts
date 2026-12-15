@@ -8,7 +8,7 @@ import type { Adapter, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import { resetWords } from '@kothar/core/shared'
 import type { ExtensionAction } from '@kothar/extension-api'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import rotation, { CONTINUE_PROMPT, createAccountRotation, MOVED_PROMPT, providerOf, UNKNOWN_RESET_MS } from './index.ts'
+import rotation, { CONTINUE_PROMPT, createAccountRotation, MOVED_PROMPT, providerOf, SWITCH, UNKNOWN_RESET_MS } from './index.ts'
 import { until } from '@kothar/core/test-wait'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -75,7 +75,7 @@ async function start(names: string[], before: FakeStep[] = [], settings?: object
     return JSON.stringify(last?.type === 'extension.updated' ? last.extension.settingsView?.view : undefined)
   }
   const act = (action: ExtensionAction) => handle({ type: 'extension.settingsView.action', extensionId: 'account-rotation', action })
-  handle({ type: 'extension.setEnabled', extensionId: 'account-rotation', enabled: true })
+  handle({ type: 'extension.setValue', extensionId: 'account-rotation', key: SWITCH, value: true })
   handle({ type: 'chat.create', name: 'Space' })
   const chatId = core.chats().find((c) => c.name === 'Space')!.id
   const chat = () => core.chats().find((c) => c.id === chatId)!
@@ -96,10 +96,14 @@ async function start(names: string[], before: FakeStep[] = [], settings?: object
   return { clock, limited, used, handle, send, shown, active, prompts, chat, chatId, page, act, garage, core }
 }
 
-it('is off by default, with a page of saved accounts in place of a box of typed names', () => {
-  expect(rotation.enabledByDefault).toBe(false)
-  // One switch: whether to move on to another engine once every account is used up, on unless turned off.
-  expect(rotation.settings).toEqual([expect.objectContaining({ key: 'nextModel', type: 'boolean', default: true })])
+it('is always on, switches only once asked to, with a page of saved accounts in place of a box of typed names', () => {
+  expect(rotation.alwaysOn).toBe(true)
+  // Switch automatically, off by default; inside it, whether to move on to another engine once every account is used
+  // up, on unless turned off.
+  expect(rotation.settings).toEqual([
+    expect.objectContaining({ key: SWITCH, type: 'boolean', default: false }),
+    expect.objectContaining({ key: 'nextModel', type: 'boolean', default: true, under: SWITCH }),
+  ])
   expect(rotation.settingsView).toBeDefined()
 })
 
@@ -217,9 +221,9 @@ it('counts an account limited for an hour without a reset time, and says when no
   )
 })
 
-it('does nothing while off', async () => {
+it('does nothing while Switch automatically is off', async () => {
   const t = await start(['A'])
-  t.handle({ type: 'extension.setEnabled', extensionId: 'account-rotation', enabled: false })
+  t.handle({ type: 'extension.setValue', extensionId: 'account-rotation', key: SWITCH, value: false })
   t.limited.set('default', HOUR)
   expect(t.shown(await t.send('Go'))).toEqual(['> Go', 'Done'])
   expect(t.active()).toBe('default')
@@ -305,7 +309,7 @@ it('rotates only to accounts of the same provider, or ones whose provider is unk
   const hit = (account: string) =>
     extension.onLimitReached!(
       { engine: 'opencode', account, chat: { id: 'c1' }, message: 'Out of usage', output: false } as never,
-      { values: { accounts: '' }, host } as never,
+      { values: { accounts: '', [SWITCH]: true }, host } as never,
     )
   hit('oa-1')
   expect(used).toEqual(['oa-2'])
@@ -334,7 +338,7 @@ it('from an account whose provider is unknown, rotates only to others whose prov
   const hit = (account: string) =>
     extension.onLimitReached!(
       { engine: 'opencode', account, chat: { id: 'c1' }, message: 'Out of usage', output: false } as never,
-      { values: { accounts: '' }, host } as never,
+      { values: { accounts: '', [SWITCH]: true }, host } as never,
     )
   // The chat's model could be either provider's, so neither saved account is guessed at.
   hit('default')
@@ -370,7 +374,7 @@ function onDefault(chatModel?: string) {
     active = 'default'
     extension.onLimitReached!(
       { engine: 'opencode', account: 'default', ...(model && { model }), chat: { id: 'c1' }, message: 'Out of usage', output: false } as never,
-      { values: { accounts: '' }, host } as never,
+      { values: { accounts: '', [SWITCH]: true }, host } as never,
     )
   }
   return { used, notes, hit }

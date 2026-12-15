@@ -915,6 +915,8 @@ export function createProcessesExtension(
       'They belong to the space, not the chat that started them, and stop when you or an agent stops them, the ' +
       'space is deleted or archived, or Kothar quits. After a restart, the ones Kothar stopped are listed with Run again.',
     enabledByDefault: true,
+    // Part of Kothar: always on, with no switch.
+    alwaysOn: true,
     // Engines' own background shells (Claude Code's Monitor) die with the session; start_process with notify stands in.
     replaces: ['background-shell'],
     prompts: [{ id: 'instructions', label: 'When to start a process', text: PROCESSES_INSTRUCTIONS, where: 'instructions' }],

@@ -85,7 +85,8 @@ Processes lets agents run dev servers and watchers that outlive a turn. It uses 
 
 [Source](https://github.com/billwang7599/kothar/blob/main/extensions/account-rotation/index.ts)
 
-Usage limits switches to the next saved account when a turn hits its usage limit. Its Settings page
+Usage limits is part of Kothar, always on. With its **Switch automatically** setting on (off by default, read by
+`watchesLimits`), it switches to the next saved account when a turn hits its usage limit. Its Settings page
 (`settingsView`) lists `host.accounts` for each engine, and keeps which ones are on and their order in
 `host.storage`. The work is one hook, `onLimitReached`:
 

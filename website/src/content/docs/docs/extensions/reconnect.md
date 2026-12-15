@@ -3,7 +3,7 @@ title: Reconnect
 description: When a turn ends because the connection dropped, wait for it to come back and carry on.
 ---
 
-**Reconnect** is a built-in extension, on by default. When a turn ends because the connection dropped or the engine's
+**Reconnect** is part of Kothar: always on, with no switch. When a turn ends because the connection dropped or the engine's
 service was down, it waits for it to come back and continues the turn where it stopped. It works for spaces, subagents
 and Home.
 

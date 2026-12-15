@@ -107,7 +107,7 @@ export function openImportSetup(deps: ImportSetupDeps) {
     }
     if (picked.mcpServers.length || picked.skillFolders.length || picked.commands.length || picked.projectFolders.length) {
       const importers = deps.importers()
-      if (!importers.length) skipped.push('MCP servers and skills: turn on the MCP servers and Skills extensions in Settings first')
+      if (!importers.length) skipped.push('MCP servers and skills: nothing in this Kothar imports them')
       for (const importer of importers) {
         try {
           const result = await importer.run(picked)

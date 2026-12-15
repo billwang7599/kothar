@@ -156,6 +156,8 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       'When a turn ends because the connection dropped or the engine’s service was unavailable, wait for it to come ' +
       'back and continue the turn where it stopped. Works for spaces, subagents and Home.',
     enabledByDefault: true,
+    // Part of Kothar: always on, with no switch.
+    alwaysOn: true,
     prompts: [{ id: 'continue', label: 'Sent to carry on once the connection is back', text: CONTINUE_PROMPT, where: 'message' }],
     settings: [
       {

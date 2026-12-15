@@ -109,7 +109,9 @@ export default touched
 
 ### onLimitReached
 
-Kothar stops the turn before calling it, so the chat is idle. `limit` has:
+Kothar stops the turn before calling it, so the chat is idle. An extension that only sometimes reacts adds
+`watchesLimits(context)`: asked at each limit, `false` leaves the limit to the engine (which may wait it out), as if
+the extension had no `onLimitReached`, and Kothar doesn't stop the turn for it. `limit` has:
 
 | Field | What it is |
 |---|---|
@@ -121,7 +123,8 @@ Kothar stops the turn before calling it, so the chat is idle. `limit` has:
 | `resetsAt` | When the limit lifts (ISO time), if the engine said. |
 | `output` | `true` if the agent had already written, thought or called a tool since the chat's last message. Sending that message again would redo work, so [`host.continue`](host.md#sending-messages) fits better than `host.retry`. |
 
-The built-in Usage limits extension uses it: it switches accounts with `host.useAccount`, and once every account is
+The built-in Usage limits extension uses it: it's always on, so its `watchesLimits` is its **Switch automatically**
+setting, off by default. With that on, it switches accounts with `host.useAccount`, and once every account is
 used up, passes over the engine with [`host.skipEngine`](host.md#accounts) so the chat carries on on the next model in
 its list. See [Examples](../examples.md).
 

@@ -482,7 +482,16 @@ export function openTurns(deps: TurnDeps) {
     }
   }
 
-  const limitWatchers = () => extensions.filter((extension) => isOn(extension) && extension.onLimitReached)
+  // Whether an extension reacts to a limit now (Extension.watchesLimits). One that throws counts as yes, as before it
+  // could say: its onLimitReached runs and shows any error.
+  const watches = (extension: Extension) => {
+    try {
+      return extension.watchesLimits?.(contextOf(extension)) !== false
+    } catch {
+      return true
+    }
+  }
+  const limitWatchers = () => extensions.filter((extension) => isOn(extension) && extension.onLimitReached && watches(extension))
 
   const reportLimit = (
     chat: Chat,

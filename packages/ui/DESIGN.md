@@ -113,6 +113,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Memory tree** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory Tree view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
 | **Actions ⌘K** | One searchable list of a view's secondary actions, behind a visible "Actions ⌘K" button | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
+| **Always-on rows** | A core piece (Skills, Plan, Usage limits, MCP servers…) is a toggle row with no switch, listed first under "Part of Kothar" | [PATTERNS.md → Always-on rows](PATTERNS.md#always-on-rows-core-pieces) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
 | **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
 | **≈tokens** | Hidden unless Show token counts is on (Settings → Appearance, or the Context tab's ⋯ menu). Then, wherever something adds to what the agent reads, its cost shows as `≈1.2k`, each thing counted once: a group totals its items only when two or more have a count | Quiet, right-aligned, `tabular-nums`; no empty slot kept while hidden |

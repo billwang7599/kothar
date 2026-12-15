@@ -8,7 +8,7 @@ import type { ExtensionSetting } from '@kothar/extension-api'
 import { Button, ErrorText, GROUP, Hint, Meter, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
-import { Advanced, linked, NavRow, SettingRow } from './rows.tsx'
+import { Advanced, linked, NavRow, Section, SettingRow } from './rows.tsx'
 import { rememberExtensionTab } from './extension-tabs.tsx'
 import { promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
@@ -30,7 +30,9 @@ export const summaryOf = (extension: Pick<ExtensionInfo, 'description' | 'summar
 export const optionsId = (extension: string) => `extension-options-${extension.replace(/[^a-z0-9-]/gi, '-')}`
 
 export function BuiltInSection({ extensions: all, connected, send, openPage }: PageProps) {
-  // Always-on ones (Home) are part of Kothar, with no switch: their pages sit under Options.
+  // Always-on ones (Skills, Plan, Usage limits…) are part of Kothar: listed first, with no switch. One with nothing to
+  // set (Home) isn't listed.
+  const core = all.filter((m) => !m.community && m.alwaysOn && hasPage(m))
   const extensions = all.filter((m) => !m.community && !m.alwaysOn)
   const [setupFor, setSetupFor] = useState<string>()
   const [setupShown, setSetupShown] = useState(false)
@@ -47,6 +49,23 @@ export function BuiltInSection({ extensions: all, connected, send, openPage }: P
   return (
     // The tab says Built-in, so no title of its own.
     <section id="section-built-in-extensions" aria-label="Built-in extensions" className="flex scroll-mt-12 flex-col rounded transition-colors">
+      {core.length > 0 && (
+        <Section id="section-core-extensions" title="Part of Kothar" hint="Always on.">
+          {core.map((m) => (
+            <NavRow
+              key={m.id}
+              id={settingAnchor('extension', m.id)}
+              openId={optionsId(m.id)}
+              name={m.name}
+              summary={summaryOf(m)}
+              status={m.needs && <NeedsLine text={m.needs} />}
+              open={() => openPage?.(`extension:${m.id}`)}
+              below={m.loadError && <ErrorText>Couldn't load: {m.loadError}</ErrorText>}
+            />
+          ))}
+        </Section>
+      )}
+      <Section id="section-optional-extensions" title={core.length > 0 ? 'Optional' : 'Built-in'} plain>
       <div className={GROUP}>
       {extensions.map((m) => (
         <NavRow
@@ -77,6 +96,7 @@ export function BuiltInSection({ extensions: all, connected, send, openPage }: P
         </NavRow>
       ))}
       </div>
+      </Section>
       {extension?.setup && <ExtensionSetupDialog open={open} extension={extension} connected={connected} send={send} close={close} />}
     </section>
   )
@@ -200,8 +220,8 @@ function ExtensionSettingsView({ extension, connected, send }: SetupProps) {
 
 // Every extension in the list gets a page, reached by clicking its row whether it's on or off, so every row does the
 // same thing: its whole description, its docs, its settings if it has any, and its tools. A community one's while
-// community extensions are on. An always-on one (part of Kothar, not in the list) gets one only with something to set,
-// in the nav, with no switch; one with only prompts has none (see promptsOnly).
+// community extensions are on. An always-on one (part of Kothar, listed first, with no switch) gets one only with
+// something to set; one with only prompts has none (see promptsOnly).
 export const hasSettings = (extension: ExtensionInfo) =>
   !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length)
 export const hasPage = (extension: ExtensionInfo) => (extension.alwaysOn ? hasSettings(extension) : true) && !promptsOnly(extension)
@@ -211,7 +231,7 @@ export const extensionPages = (extensions: ExtensionInfo[], communityExtensions:
     .filter((extension) => (!extension.community || communityExtensions) && hasPage(extension))
     .map((extension) => ({
       id: `extension:${extension.id}`,
-      sub: !extension.alwaysOn,
+      sub: true,
       title: extension.name,
       body: ({ connected, send, openMarketplace }: PageProps) => (
         <ExtensionPage extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} />
@@ -244,8 +264,8 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
   const cost = useToolCost(send, connected, [extension])
   // ‹ Extensions comes back to the tab this extension's row is on.
   useEffect(() => {
-    if (!alwaysOn) rememberExtensionTab(community ? 'community' : 'built-in')
-  }, [alwaysOn, community])
+    rememberExtensionTab(community ? 'community' : 'built-in')
+  }, [community])
   return (
     <>
     <div className={GROUP}>

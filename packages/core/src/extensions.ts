@@ -82,6 +82,7 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
   ['onMessagesRemoved', 'events'],
   ['onSpaceRemoved', 'events'],
   ['onLimitReached', 'events'],
+  ['watchesLimits', 'events'],
   ['panels', 'panels'],
   ['fileOpener', 'panels'],
   ['commands', 'commands'],

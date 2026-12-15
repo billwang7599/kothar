@@ -324,11 +324,11 @@ describe('stopping', () => {
     expect(t.made.processes(t.spaceId)).toMatchObject([{ status: 'stopped' }])
   })
 
-  it('happens when the extension is turned off', async () => {
+  it("doesn't happen from a switch: Processes has none", async () => {
     const t = await start()
     const pid = await running(t)
-    t.handle({ type: 'extension.setEnabled', extensionId: 'processes', enabled: false })
-    await until(() => !alive(pid))
+    expect(() => t.handle({ type: 'extension.setEnabled', extensionId: 'processes', enabled: false })).toThrow("can't be turned off")
+    expect(alive(pid)).toBe(true)
   })
 
   it('happens when Kothar quits', async () => {

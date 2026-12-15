@@ -601,6 +601,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     description:
       'Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a SKILL.md). Agents on every engine see a one-line list and read a skill when a task fits it.',
     enabledByDefault: true,
+    // Part of Kothar: always on, with no switch.
+    alwaysOn: true,
     // Import from your setup: Cursor's own skills folder (no engine reads Cursor's files), unless it's linked already.
     findSetup(context) {
       const dir = join(homeOf(context.host), '.cursor', 'skills')

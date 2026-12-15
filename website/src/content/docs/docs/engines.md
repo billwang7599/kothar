@@ -90,7 +90,8 @@ in **Settings → Engines → Accounts**.
 
 ## Usage limits
 
-The **Usage limits** extension (off by default) keeps a chat going when it hits a usage limit:
+With **Switch automatically** on (Settings → Extensions → Usage limits; off by default), Kothar keeps a chat going
+when it hits a usage limit:
 
 1. It switches the engine to the next saved account and carries on the turn.
 2. Once every account on that engine is used up (or the engine keeps none), it moves the chat to the next model in its

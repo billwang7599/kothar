@@ -85,7 +85,7 @@ changes need a restart; on/off and settings apply from the next message.
 | Chat | An endless conversation owned by Kothar, backed by a series of sessions. |
 | Space | A top-level chat with its own folders, files and `AGENTS.md`. Its agent is the **lead**. |
 | Subagent | A child chat for one task (`spawn_subagent`, or `host.createChat({ parentId })`). Its final reply wakes the lead. Core, not an extension. |
-| Home | The main chat (id `main`), always on, written as an extension (`extensions/home`, `alwaysOn`). |
+| Home | The main chat (id `main`), always on, written as an extension (`extensions/home`, `alwaysOn`). Skills, Plan, Usage limits, MCP servers, Processes and Reconnect are always on the same way; only the other extensions have a switch. |
 | Extension | Adds features through the public API. **Built-in** in `extensions/`; **community** from the Marketplace. |
 | Setup | A saved engine, model, thinking level, extensions to leave out and instructions. |
 | Main folder | Kothar's folder of plain files: settings, accounts, every chat. The code and `KOTHAR_GARAGE` still call it the garage. |
