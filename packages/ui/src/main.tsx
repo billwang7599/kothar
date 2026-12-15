@@ -648,6 +648,7 @@ function App() {
             {!quitting && (
               <MovedOutNotice
                 shape="banner"
+                covered={settingsOpen}
                 workFolder={state.workFolder}
                 extensions={state.extensions}
                 marketFailures={state.marketFailures}
