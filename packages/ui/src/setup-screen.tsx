@@ -168,8 +168,8 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
 
 /** The welcome, in Kothar's voice: one app for every coding agent, with memory that carries across them. */
 export const WELCOME = {
-  title: 'Every agent, one memory',
-  line: 'Kothar runs all your coding agents in one place, and remembers across them.',
+  title: 'Welcome to Kothar',
+  line: 'One app for every coding agent, with memory that follows you between them.',
 }
 
 /**
