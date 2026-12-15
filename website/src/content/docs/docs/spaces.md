@@ -128,6 +128,9 @@ messages are saved and sent when Kothar starts again.
   it again for older ones. **↓**, with the cursor at the end, steps forward and then back to what the box had before.
   Edit a message you brought back and it's your draft: Enter sends it. With text in the box, the arrows only move
   the cursor.
+- A very large paste (over 16,000 characters or 300 lines, such as a long log) is attached as a text file,
+  **Pasted text.txt**, so the box stays quick to type in. The agent gets it like any attached file. Press **⌘Z**
+  (**Ctrl+Z**) right after to put the text in the box instead, or remove the file with its **×**.
 
 ## While a turn runs
 

@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint } from '../controls.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
-import { formatBinding } from '../shortcuts.ts'
+import { bindingOf, formatBinding } from '../shortcuts.ts'
 import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
 import { type ChatView, type modelMenu } from '../state.ts'
@@ -16,6 +16,7 @@ import { ModelPicker } from './model-picker.tsx'
 import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
 import { QuoteCards, quoted, showQuoted, splitQuotes, withQuotes, type Quote } from './quote.tsx'
 import { historyStep, sentMessages } from './message-history.ts'
+import { isBigPaste, pasteName } from './big-paste.ts'
 import { takeComposerFocus } from '../composer-focus.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, type SlashSkill } from './slash-skills.tsx'
 
@@ -158,6 +159,26 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     node?.setSelectionRange(caret, caret)
     return true
   }
+  // A very large paste just attached as a file (big-paste.ts): its file's name, its text, and the box and selection it
+  // was pasted into. Until the box changes, ⌘Z takes the file back and pastes the text into the box instead.
+  type BigPaste = { name: string; text: string; value: string; start: number; end: number }
+  const [bigPaste, setBigPaste] = useState<BigPaste>()
+  const pasteAsFile = (node: HTMLTextAreaElement, pasted: string) => {
+    const name = pasteName([...pending.map((p) => p.name), ...(bigPaste ? [bigPaste.name] : [])])
+    setBigPaste({ name, text: pasted, value: node.value, start: node.selectionStart, end: node.selectionEnd })
+    void attach([new File([pasted], name, { type: 'text/plain' })])
+  }
+  /** ⌘Z right after a large paste: the file goes and its text goes into the box, where it was pasted. */
+  const pasteAsText = (node: HTMLTextAreaElement) => {
+    const file = bigPaste && node.value === bigPaste.value ? pending.findLast((p) => p.name === bigPaste.name) : undefined
+    if (!bigPaste || !file) return false
+    setBigPaste(undefined)
+    unattach([file])
+    const caret = bigPaste.start + bigPaste.text.length
+    applyEdit(node, { from: bigPaste.start, to: bigPaste.end, insert: bigPaste.text, selStart: caret, selEnd: caret })
+    return true
+  }
+  const pastedFileShown = !!bigPaste && pending.some((p) => p.name === bigPaste.name)
   // After a chat switch, the cursor goes in here (composer-focus.ts).
   useEffect(() => takeComposerFocus(chat.id, () => box.current, () => touched.current), [chat.id])
   // oxlint-disable-next-line react/refs -- the latest addQuote, for Quote's click after this render
@@ -220,6 +241,11 @@ export const Composer = memo(function Composer(props: ComposerProps) {
         className={`@container rounded-lg border transition-[border-color,box-shadow] has-[textarea:focus]:border-accent ${canSend || canQueue ? 'bg-panel shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
       >
         {pending.length > 0 && <PendingFiles pending={pending} unattach={unattach} />}
+        {pastedFileShown && (
+          <p className="px-8 pt-6 text-sm text-faint" role="status" data-big-paste>
+            Pasted as a file · {formatBinding('Mod+Z')} puts it in the box
+          </p>
+        )}
         <QuoteCards
           quotes={quotes.map((q) => q.text)}
           className="px-6"
@@ -258,12 +284,19 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             disabled={!(canSend || canQueue)}
             onChange={(e) => {
               browsing.current = undefined
+              if (bigPaste) setBigPaste(undefined)
               slash.moved(e.target.selectionStart)
               setText(e.target.value)
             }}
             onSelect={(e) => slash.moved(e.currentTarget.selectionStart)}
             onPaste={(e) => {
               const { types, files } = e.clipboardData
+              const pasted = types.includes('text/plain') ? e.clipboardData.getData('text/plain') : ''
+              if (isBigPaste(pasted)) {
+                e.preventDefault()
+                pasteAsFile(e.currentTarget, pasted)
+                return
+              }
               if (types.includes('text/plain') || !files.length) return
               e.preventDefault()
               void attach([...files])
@@ -284,6 +317,12 @@ export const Composer = memo(function Composer(props: ComposerProps) {
                 }
               }
               if (slash.key(e)) return
+              // ⌘Z (Ctrl+Z) right after a large paste puts its text in the box instead of the file; another ⌘Z then
+              // takes that back as usual.
+              if (bindingOf(e) === 'Mod+Z' && pasteAsText(e.currentTarget)) {
+                e.preventDefault()
+                return
+              }
               // Backspace in an empty box takes back the last quote.
               if (e.key === 'Backspace' && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.currentTarget.value && quotes.length) {
                 e.preventDefault()
