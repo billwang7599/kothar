@@ -8,6 +8,7 @@ import {
   RECENT_MAX_CHARS,
   REBUILD_COST,
   splitView,
+  STABLE_TAIL_CHARS,
   TAIL_MAX_CHARS,
   VIEW_MAX_CHARS,
   type SplitView,
@@ -122,6 +123,6 @@ describe('split view', () => {
     const summaries = noSummaries()
     storage.write(FROZEN_FILE, '{}')
     const view = split(splitView(all, summaries, storage, { zoom: true }))
-    expect(view.stable).toBe(memoryView(all, summaries, { zoom: true, tailMaxChars: TAIL_MAX_CHARS - RECENT_MAX_CHARS }))
+    expect(view.stable).toBe(memoryView(all, summaries, { zoom: true, tailMaxChars: STABLE_TAIL_CHARS }))
   })
 })

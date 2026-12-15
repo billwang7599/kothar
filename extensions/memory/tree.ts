@@ -354,13 +354,17 @@ export function memoryView(messages: MemoryMessage[], summaries: Summaries, opti
 // The recent part is paid for in full each message, and a rebuild pays for the instructions and the whole stable part
 // again (at a longer-lived cache's price, REBUILD_COST of a recent char's on Claude). So the view is rebuilt once what
 // the recent parts have cost since the last rebuild passes what a rebuild costs, or once the recent part would pass
-// RECENT_MAX_CHARS. A rebuild puts everything so far in the stable part (lines for the older messages, the latest in
-// full), keeping RECENT_MAX_CHARS less of the latest in full, so both parts together are never longer than one whole
+// RECENT_MAX_CHARS. A rebuild puts everything so far in the stable part: lines for the older messages and only
+// STABLE_TAIL_CHARS of the latest in full. Every rebuild pays for all of the stable part again, so a long tail in full
+// there is the costliest part of memory on a long chat; the messages after it come in full in the recent part anyway,
+// and the asked message and the reply to it always go in full. Both parts together are never longer than one whole
 // view. Before the first rebuild the stable part is empty: a short chat goes in full, all of it recent.
 // A summary written since the rebuild shows at the next one; until then its block keeps its stand-in line, and zoom
 // reads the summary.
 export const FROZEN_FILE = 'frozen.json'
 export const RECENT_MAX_CHARS = 16_000
+// How much of the latest messages a rebuild keeps in full in the stable part.
+export const STABLE_TAIL_CHARS = 4_000
 // A rebuild's cost per char against the recent part's: Claude's hour-long cache write against its five-minute one.
 export const REBUILD_COST = 1.6
 // The instructions a rebuild sends again with the stable part, about (Kothar's own and the engine's, before memory).
@@ -406,7 +410,7 @@ export function splitView(messages: MemoryMessage[], summaries: Summaries, stora
   if (recent.text.length <= RECENT_MAX_CHARS && recent.sent < REBUILD_COST * (stable.length + INSTRUCTIONS_CHARS)) {
     return { stable, recent: recent.text }
   }
-  const text = memoryView(messages, summaries, { zoom: zoomable, tailMaxChars: TAIL_MAX_CHARS - RECENT_MAX_CHARS })
+  const text = memoryView(messages, summaries, { zoom: zoomable, tailMaxChars: STABLE_TAIL_CHARS })
   const frozen: Frozen = { upTo: messages.length, at: messages.at(-1)!.at, zoom: zoomable, text }
   try {
     storage.write(FROZEN_FILE, JSON.stringify(frozen) + '\n')
