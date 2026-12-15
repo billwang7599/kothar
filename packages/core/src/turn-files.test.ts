@@ -120,6 +120,7 @@ describe('line diff', () => {
   })
 })
 
+// Every core here runs with no extensions at all: no Git, no Notes. Files are the core's own.
 describe('files on the changes line', () => {
   it('lists a file an edit tool changed, with counts and a diff of how it was when the reply ended', async () => {
     const folder = tempDir()
