@@ -181,7 +181,8 @@
         color: var(--on-ink-muted);
       }
 
-      /* The wordmark, outlined in the field's blue like the homepage's closing band. */
+      /* The wordmark, outlined in the field's blue like the homepage's closing band, but thicker: the band's 1.2 all but
+         vanishes when an app shows the picture at a third of its size or less. */
       .word {
         position: absolute;
         z-index: 1;
@@ -197,7 +198,7 @@
         font-size: 252px;
         fill: none;
         stroke: var(--field);
-        stroke-width: 1.2;
+        stroke-width: 5;
       }
     </style>
   </head>
