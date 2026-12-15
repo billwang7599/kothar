@@ -428,7 +428,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
               {menu('mt-6', more)}
               <CopyButton label="Copy message" text={item.text} className="mt-6" />
               {marks}
-              <div className="min-w-0 rounded-[12px_12px_4px_12px] bg-raised px-12 py-8 text-body shadow-raised leading-[1.5] whitespace-pre-wrap [word-break:break-word]">
+              <div className="min-w-0 rounded-[12px_12px_4px_12px] bg-raised px-12 py-8 text-body shadow-raised leading-[1.5] whitespace-pre-wrap [word-break:break-word]" data-find-text>
                 {quotes.length > 0 && (
                   <QuoteCards
                     quotes={quotes}

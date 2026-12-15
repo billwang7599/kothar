@@ -34,6 +34,7 @@ const MENU_DEFAULTS: Record<string, string | null> = {
   toggleContextPanel: 'CmdOrCtrl+]',
   lastChat: 'Ctrl+Tab',
   newestMessage: 'CmdOrCtrl+Shift+L',
+  findInChat: 'CmdOrCtrl+F',
   quote: "CmdOrCtrl+'",
   marketplace: process.platform === 'darwin' ? 'Cmd+Shift+X' : 'Alt+Shift+X',
 }
@@ -311,6 +312,7 @@ async function start() {
             { role: 'delete' },
             { role: 'selectAll' },
             { type: 'separator' },
+            item('findInChat', 'Find…'),
             item('quote', 'Quote selection'),
           ],
         },

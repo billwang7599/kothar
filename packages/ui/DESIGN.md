@@ -476,6 +476,12 @@ The maintainer's screenshot of 2026-12-04: a research report open in the Artifac
   group, hides empty groups, says `No models match`, and Enter picks the first match. Letters typed on a row go to the
   box rather than the menu's jump-to-letter, Up from the first row returns to it, and Escape clears it before closing.
 - **Panel tabs** are mono capitals; the open one is underlined in the accent (like the website's nav).
+- **Find in this chat** (⌘F, `chat/find.tsx`) floats over the transcript's top right: a `rounded-xl` panel with a
+  hairline and `shadow-floating`, 36 px tall, at most 340 px wide. It holds the search `Icon`, the field, the count
+  (`3 of 12`, `No matches`, Archivo with tabular figures) and ghost icon `Button`s (`chevronUp`, `chevronDown`,
+  `close`), each named with its keys in a `Hint`. Matches are marked with the CSS Custom Highlight API
+  (`::highlight(kothar-find)`, styles.css), never by changing the transcript's nodes: every match a 22% accent wash,
+  the current one filled with the accent and `--on-accent` text. Never amber, which means something needs you.
 - **Approval cards** keep the amber left edge on a panel barely tinted amber (`--color-permission-bg`, 4%).
 - **Icons** are one set, drawn by one renderer (`Icon` in panel-icons.tsx): 16 × 16 outlines, 1.4 px lines with round
   ends, in `currentColor`; 16 px in tabs and beside text, 14 px in the composer and on messages. Any extension may use
@@ -503,6 +509,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | Anything Motion animates, by default | Spring, `bounce: 0`, `visualDuration: 0.22` s (the same 220 ms as `--base`) | `TRANSITION`: a 0.22 s ease-out tween |
 | Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale | `MOTION.menu`: 150 ms rise of 4 px |
 | Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | Varies |
+| The find bar (⌘F) | Like ⌘O: `MOTION.menu`'s 80 ms fade in, no rise or scale; closing is instant | ✓ `chat/find.tsx` |
 | Selection moving between rows (keyboard ↑↓ in ⌘O, Actions, popup lists) | The highlight glides to the new row with a spring without bounce | ✓ ⌘O, ⌘P, Actions, selects |
 | Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | ✓ sidebar, launchers, Settings nav, selects, ⌘O, every menu and ⋯ list; extension lists still per row |
 | The open item's marker (row accent edge, tab underline) | Slides to the newly opened item (`layoutId`, default spring) | Switches in place |

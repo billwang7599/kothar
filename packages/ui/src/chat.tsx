@@ -51,6 +51,7 @@ import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
 import { engineCommands } from './chat/slash-skills.tsx'
 import { Composer, lostText } from './chat/composer.tsx'
+import { FindInChat } from './chat/find.tsx'
 import { ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
 import { glide, glideFrom, GLIDE_VIEWS } from './chat/glide.ts'
 import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
@@ -1201,6 +1202,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           panelViews={props.panelViews}
           connected={connected}
         />
+        <FindInChat chatId={chat.id} connected={connected} send={send} listRef={listRef} contentRef={contentRef} />
         <div
           // Chrome's scroll anchoring would otherwise drag the view along with output added near the bottom. The
           // transcript never scrolls sideways (code blocks and tables scroll on their own), and a gutter on both

@@ -11,7 +11,7 @@ import { pageAfter, pageOf } from './history.ts'
 import type { openMarketplace } from './marketplace.ts'
 import type { openFileLinks } from './file-links.ts'
 import type { openModels } from './models.ts'
-import { searchChats } from './search.ts'
+import { findInChat, searchChats } from './search.ts'
 import {
   isUnread,
   MAX_SETUP_SCRIPT,
@@ -301,6 +301,11 @@ export function openProtocol(deps: ProtocolDeps) {
         String(message.query ?? ''),
       )
       return reply({ type: 'search.results', id: Number(message.id), query: String(message.query ?? ''), hits })
+    },
+    find: (message, reply) => {
+      const query = String(message.query ?? '')
+      const found = findInChat(chatFor(message.chatId).entries, query)
+      return reply({ type: 'find.results', id: Number(message.id), chatId: message.chatId, query, ...found })
     },
 
     // Turns

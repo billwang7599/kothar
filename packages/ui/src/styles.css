@@ -378,6 +378,16 @@
     background: color-mix(in srgb, var(--accent) 32%, transparent);
   }
 
+  /* Find in this chat (chat/find.tsx): every match in a soft accent wash under the selection's, the one the bar is on
+     filled with the accent. Never amber, which means something needs you. */
+  ::highlight(kothar-find) {
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  ::highlight(kothar-find-current) {
+    background-color: var(--accent);
+    color: var(--on-accent);
+  }
+
   kbd {
     font-family: var(--mono);
   }

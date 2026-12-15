@@ -1515,6 +1515,9 @@ export type ClientMessage =
   // Searches the message text of Home (while its extension is on) and every space, not workers. Replies search.results
   // with the same id, so a reply to an older query can be told apart.
   | { type: 'search'; id: number; query: string }
+  // Find in this chat (⌘F): every message of one chat (a subagent's too) whose text holds the query, its whole log,
+  // loaded in the view or not. Replies find.results with the same id.
+  | { type: 'find'; id: number; chatId: string; query: string }
   // Opens the user's terminal app at one of the chat's folders: a context folder, its space's work folder or a
   // checkout. Replies terminal.result.
   | { type: 'terminal.open'; chatId: string; path: string }
@@ -1550,6 +1553,10 @@ export type SearchHit = {
   // Where the message is in the chat's log.
   entry: number
 }
+
+// One message of a chat matching Find in this chat: where it is in the chat's log, and how many times the query
+// shows in its text as the transcript draws it (Markdown's marks left out).
+export type FindHit = { entry: number; count: number }
 
 export const BAD_TOKEN_CLOSE_CODE = 4401
 
@@ -1669,6 +1676,8 @@ export type CoreMessage =
   | { type: 'market.localFailed'; path: string; error: string }
   | { type: 'extension.marketView'; extensionId: string; item: string; view?: ExtensionView; error?: string }
   | { type: 'search.results'; id: number; query: string; hits: SearchHit[] }
+  // Oldest message first. Capped at FIND_LIMIT messages; capped says some were left out.
+  | { type: 'find.results'; id: number; chatId: string; query: string; hits: FindHit[]; capped?: boolean }
   | { type: 'error'; message: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
   | { type: 'notify'; extension: string; title: string; body: string; chatId?: string }
