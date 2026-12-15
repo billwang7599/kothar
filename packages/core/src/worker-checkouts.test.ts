@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openCheckouts } from './checkouts.ts'
 import { localMachine } from './machine.ts'
-import type { ChatInfo, WorkerBranch } from './shared.ts'
+import type { ChatInfo, Machine, WorkerBranch } from './shared.ts'
 import { changesText, openWorkerCheckouts, type PullRequestOf, totalsOf, workerWorkDirOf } from './worker-checkouts.ts'
 
 const temps: string[] = []
@@ -50,7 +50,7 @@ type Space = { info: ChatInfo }
 const worker = (id: string, name = 'Fix the bug') => ({ info: { id, name } })
 
 // A space with one git folder checked out in its work folder, and the worker checkouts over it, in plain test state.
-async function setup(options: { pullRequestOf?: PullRequestOf } = {}) {
+async function setup({ machine = localMachine, ...options }: { pullRequestOf?: PullRequestOf; machine?: Machine } = {}) {
   const root = tempDir()
   const repo = gitRepo(join(root, 'repo'))
   // Its remote, as GitHub would be: where branches sent for review are pushed.
@@ -68,7 +68,7 @@ async function setup(options: { pullRequestOf?: PullRequestOf } = {}) {
   })
   const { worktree: spaceTree } = await spaceCheckouts.checkoutOf(space, repo, workDir, false)
   const workers = openWorkerCheckouts<Space>({
-    machine: localMachine,
+    machine,
     now: () => new Date('2026-11-26T12:00:00Z'),
     saveBranches: (s, branches) => {
       if (branches) s.info.workerBranches = branches
@@ -237,6 +237,37 @@ describe('subagent checkouts', () => {
     expect(branchesOf(repo)).toContain(busy.worktree.branch)
     expect(branchesOf(repo)).not.toContain(idle.worktree.branch)
     expect(git(repo, 'show', `${busy.worktree.branch}:wip.txt`)).toBe('wip')
+  })
+
+  it('a subagent settling while its space is deleted keeps the branch that holds its work', async () => {
+    // The space is deleted right as the report's count starts in the worktree: the worktree goes under it, so the
+    // count fails. That must not read as "changed nothing" and delete the branch.
+    let race: (() => Promise<void>) | undefined
+    const machine = {
+      ...localMachine,
+      run: async (...args: Parameters<typeof localMachine.run>) => {
+        const go = race
+        if (go && args[2]?.cwd === worktreePath) {
+          race = undefined
+          await go()
+        }
+        return localMachine.run(...args)
+      },
+    }
+    let worktreePath = ''
+    const { repo, space, workers, checkout } = await setup({ machine })
+    const { worktree } = await checkout('w1')
+    worktreePath = worktree.path
+    commitFile(worktree.path, 'done.txt')
+    writeFileSync(join(worktree.path, 'wip.txt'), 'wip\n')
+    race = () => workers.removeAll(space)
+
+    expect(await workers.settle(space, 'w1')).toBeUndefined()
+    expect(race).toBeUndefined()
+    expect(existsSync(worktree.path)).toBe(false)
+    expect(branchesOf(repo)).toContain(worktree.branch)
+    expect(git(repo, 'show', `${worktree.branch}:done.txt`)).toBe('done.txt')
+    expect(git(repo, 'show', `${worktree.branch}:wip.txt`)).toBe('wip')
   })
 
   it('makes the worktree again from its branch when it was deleted by hand', async () => {
