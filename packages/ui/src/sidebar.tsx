@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent,
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
-import { collapsedGroups, collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
+import { collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
 import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, familyOf, folderName, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
@@ -123,6 +123,8 @@ type RowProps = {
   inGroup?: boolean
   // Renamed in place (name-field.tsx): its name turns into a field while active.
   rename?: Rename
+  // Shown under its folded group only while it's the open chat (INTERACTIONS.md [08]).
+  peeking?: boolean
 }
 
 /** A row renamed in place: whether its field is open, what opens it, and what saving or cancelling does. */
@@ -137,7 +139,7 @@ const takeFocus = (id: string) => (el: HTMLElement | null) => {
 }
 
 function ChatRow(props: RowProps) {
-  const { row, animate, title, selected, status: own, unread, narrowable = true, select, menu, moveTo, fold, reorder, inGroup, rename } = props
+  const { row, animate, title, selected, status: own, unread, narrowable = true, select, menu, moveTo, fold, reorder, inGroup, rename, peeking } = props
   const { chat } = row
   const depth = row.depth + (inGroup ? 1 : 0)
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
@@ -161,6 +163,7 @@ function ChatRow(props: RowProps) {
       initial={animate && !landed && MOTION.collapse.initial}
       exit={left ? GONE : MOTION.collapse.exit}
       data-reorder-row={reorder?.space}
+      data-peeking={peeking || undefined}
       {...moved}
       style={left ? { display: 'none' } : moved?.style}
     >
@@ -302,22 +305,16 @@ export function ChatNav({
       .filter((r) => r.depth === 0)
       .map((r) => r.chat)
 
-  // Opening a space hidden in a collapsed group (from search, a shortcut or a link) opens its group.
-  // Only when the open chat changes, so the user can still collapse the group the open space is in.
+  // A space opened while its group is folded (from ⌘O, the group's popup, a shortcut, a link or a notice) shows under
+  // the group's header while it's the open one: just its row (and, for a subagent, the rows down to it), drawn from
+  // selectedId alone. The group's saved fold never changes, so opening another chat folds the row away again.
   const selected = chats.find((c) => c.id === selectedId)
-  const selectedPlace = selected && !selected.archived ? placeOf(rootOf(selected)) : 'pinned'
-  // A space opened from a folded group's popup: its group stays folded.
-  const keepFolded = useRef<string | null>(null)
+  const revealed = new Set(selected && !selected.archived ? [selected.id, ...ancestors(selected).map((c) => c.id)] : [])
+  // Opening an archived chat opens the Archived fold, once per new open chat, so the user can still close it.
   const archivedFold = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
-    const kept = keepFolded.current === selectedId
-    keepFolded.current = null
-    if (kept) return
-    if (selectedPlace !== 'pinned' && selectedPlace !== '' && collapsedGroups().has(selectedPlace)) {
-      collapseGroup(selectedPlace, false)
-    }
     if (selected?.archived && archivedFold.current) archivedFold.current.open = true
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- on a new open chat only, not on every move or collapse
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- on a new open chat only, not on every change to it
   }, [selectedId])
 
   // Naming a group inline: a new one (with the space that goes in it, from a space's menu) or a rename.
@@ -443,7 +440,9 @@ export function ChatNav({
     cancel: () => setRenamingSpace(null),
   })
   const pinnedRows = rowsIn('pinned')
-  const row = (row: TreeRow) => {
+  // peeking: shown under its folded group only while it's open (revealed). It isn't dragged from there, since the
+  // group draws none of the rows it would move among; unfolded, the same row (same key) stays put and becomes movable.
+  const row = (row: TreeRow, peeking = false) => {
     const { chat } = row
     const folder = folderOf(chats, chat) ?? 'Not tied to a folder'
     const below = familyOf(chats, chat.id).filter((c) => c.id !== chat.id && c.archived === chat.archived)
@@ -468,7 +467,8 @@ export function ChatNav({
             : { open: movingSpace === chat.id, items: movingSpace === chat.id ? moveTargets(chat) : [], close: () => setMovingSpace(null) }
         }
         fold={below.length ? { folded: isFolded, hidden: below, toggle: () => foldChat(chat.id, !isFolded) } : undefined}
-        reorder={reorder(row)}
+        reorder={peeking ? undefined : reorder(row)}
+        peeking={peeking}
         inGroup={!root.archived && !root.extension && placeOf(root) !== 'pinned' && placeOf(root) !== ''}
         rename={chat.extension || chat.worker || !connected ? undefined : spaceRename(chat)}
       />
@@ -533,11 +533,8 @@ export function ChatNav({
           }
         }),
       blocked: !!mover.dragging,
-      select: (chatId) => {
-        // Picked from the popup, the group stays folded: the user chose to keep it that way.
-        keepFolded.current = chatId
-        select(chatId)
-      },
+      // Picked from the popup, the group stays folded and the space shows under it while open, like from ⌘O.
+      select,
     }
     // How many of its spaces are in that top status (or unread, with nothing busy): shown beside the dot when it's more
     // than one.
@@ -571,7 +568,11 @@ export function ChatNav({
           slide={mover.fixed(group.id)}
           drag={connected ? { press: mover.handlers(group.id), onKeyDown: mover.onKeyDown(group.id) } : undefined}
         />
-        <AnimatePresence>{isCollapsed ? null : rows.filter(shown).map(row)}</AnimatePresence>
+        <AnimatePresence>
+          {isCollapsed
+            ? rows.filter((r) => revealed.has(r.chat.id)).map((r) => row(r, true))
+            : rows.filter(shown).map((r) => row(r))}
+        </AnimatePresence>
       </div>
     )
   }
@@ -587,14 +588,14 @@ export function ChatNav({
           <m.div key="home-rule" role="separator" data-home-rule className="mx-8 my-12 h-px shrink-0 bg-border" {...MOTION.fade} />
         )}
       </AnimatePresence>
-      <AnimatePresence>{tree.active.slice(0, split).filter(shown).map(row)}</AnimatePresence>
+      <AnimatePresence>{tree.active.slice(0, split).filter(shown).map((r) => row(r))}</AnimatePresence>
       {pinnedRows.length > 0 && (
         <>
           <h2 id="pinned-label" className={NAV_LABEL} data-reorder-fixed="pinned" style={mover.fixed('pinned')}>
             Pinned
           </h2>
           <div role="group" aria-labelledby="pinned-label" className="flex flex-col gap-1">
-            <AnimatePresence>{pinnedRows.filter(shown).map(row)}</AnimatePresence>
+            <AnimatePresence>{pinnedRows.filter(shown).map((r) => row(r))}</AnimatePresence>
           </div>
         </>
       )}
@@ -620,7 +621,7 @@ export function ChatNav({
         <GroupNameInput label="New group name" initial="" done={nameGroup} cancel={() => setNaming(null)} />
       )}
       <div role="group" aria-labelledby="spaces-label" className="flex flex-col gap-1">
-        <AnimatePresence>{rowsIn('').filter(shown).map(row)}</AnimatePresence>
+        <AnimatePresence>{rowsIn('').filter(shown).map((r) => row(r))}</AnimatePresence>
       </div>
       <Hint text={newSpaceKeys && <Keys binding={newSpaceKeys} />} side="right">
         {/* As wide and tall as a space row, its label under the space names: the + sits where a row's dot does
@@ -645,7 +646,7 @@ export function ChatNav({
             <Chevron />
             Archived ({tree.archived.filter((r) => r.depth === 0).length})
           </summary>
-          <AnimatePresence>{tree.archived.filter(shown).map(row)}</AnimatePresence>
+          <AnimatePresence>{tree.archived.filter(shown).map((r) => row(r))}</AnimatePresence>
         </details>
       )}
       <span role="status" aria-live="polite" className="sr-only" data-reorder-said>

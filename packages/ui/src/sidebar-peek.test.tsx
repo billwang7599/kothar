@@ -132,9 +132,11 @@ test('the pointer can move from the group into the popup and pick a space there'
   expect(selected).toEqual(['b'])
   wait(250)
   expect(popup()).toBeNull()
-  // Picked from the popup, the group stays folded.
+  // Picked from the popup, the group stays folded, with the picked space's row under it while it's open.
   render(CHATS, 'b')
   expect(groupRow('Work').getAttribute('aria-expanded')).toBe('false')
+  const group = container.querySelector('[role="group"][aria-label="Work"]')!
+  expect([...group.querySelectorAll('[data-peeking] button[data-chat-id]')].map((b) => b.getAttribute('data-chat-id'))).toEqual(['b'])
 })
 
 test('leaving the group without entering the popup closes it', () => {
