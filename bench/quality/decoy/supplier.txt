@@ -1,0 +1,16 @@
+<file path="src/importer/supplier.js">
+export const SUPPLIER_TIMEOUT_MS = 30_000
+export const shouldRetry = (status) => status >= 500
+
+export function createSupplierClient({ fetch, env }) {
+  return {
+    async get(path) {
+      for (let attempt = 1; ; attempt++) {
+        const response = await fetch(`https://supplier.example/api${path}`, { headers: { authorization: `Bearer ${env.SHELF_SUPPLIER_TOKEN}` }, signal: AbortSignal.timeout(SUPPLIER_TIMEOUT_MS) })
+        if (response.ok) return response.json()
+        if (attempt >= 3 || !shouldRetry(response.status)) throw new Error(`supplier API ${response.status}`)
+      }
+    },
+  }
+}
+</file>

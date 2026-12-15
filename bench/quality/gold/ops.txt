@@ -1,0 +1,10 @@
+<file path="deploy/importer.json">
+{
+  "service": "importer",
+  "replicas": 2,
+  "reconcileCron": "17 3 * * 1-5",
+  "killSwitchEnv": "IMPORTER_HARD_STOP",
+  "metricsPort": 9464,
+  "healthPort": 8086
+}
+</file>

@@ -1,0 +1,9 @@
+<file path="migrations/0042_import_jobs.sql">
+-- 0041 was rolled back in production and stays skipped.
+CREATE TABLE import_jobs (
+  id char(26) PRIMARY KEY,
+  status text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+</file>

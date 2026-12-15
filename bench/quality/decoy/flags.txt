@@ -1,0 +1,7 @@
+<file path="config/flags.json">
+{
+  "bulk_export": { "staging": true, "production": false },
+  "new_checkout": { "staging": true, "production": true },
+  "pricing_view_beta": { "staging": true, "production": false }
+}
+</file>

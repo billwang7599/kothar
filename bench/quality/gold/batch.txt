@@ -1,0 +1,30 @@
+<file path="src/importer/batch.js">
+import Papa from 'papaparse'
+
+// 2,000 ran the warehouse boxes out of memory.
+export const BATCH_SIZE = 1750
+
+export function chunkRows(rows) {
+  const out = []
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) out.push(rows.slice(i, i + BATCH_SIZE))
+  return out
+}
+
+export function parseSupplierCsv(text) {
+  return Papa.parse(text, { header: true, skipEmptyLines: true }).data
+}
+</file>
+<file path="package.json">
+{
+  "name": "shelfkeeper",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "deploy:staging": "make ship ENV=stg-b REGION=ca-central-1"
+  },
+  "dependencies": {
+    "papaparse": "5.4.1"
+  }
+}
+</file>

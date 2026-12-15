@@ -1,0 +1,14 @@
+<file path="src/importer/lock.js">
+export async function withImportLock(db, fn) {
+  await db.query('BEGIN')
+  try {
+    await db.query('SELECT 1 FROM import_jobs WHERE status = $1 FOR UPDATE', ['running'])
+    const result = await fn()
+    await db.query('COMMIT')
+    return result
+  } catch (error) {
+    await db.query('ROLLBACK')
+    throw error
+  }
+}
+</file>

@@ -1,0 +1,14 @@
+<file path="src/importer/jobs.js">
+import { randomBytes } from 'node:crypto'
+
+// Import job ids are ULIDs: they sort correctly as plain strings, which the ops dashboard relies on.
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+
+export function newJobId(now = Date.now()) {
+  let time = ''
+  for (let t = now, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = CROCKFORD[t % 32] + time
+  let random = ''
+  for (const byte of randomBytes(16)) random += CROCKFORD[byte % 32]
+  return time + random
+}
+</file>

@@ -19,6 +19,26 @@ jobs:
       - run: npm run check:settings-names
       - run: npm run check:test-waits
       - run: npm test
+  # The memory benchmark (bench/) is its own npm project; it imports Kothar's memory code from the repo, so both
+  # installs. Its tests replay recorded model calls and never call a model.
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            bench/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: bench
+      - run: npm run typecheck
+        working-directory: bench
+      - run: npm test
+        working-directory: bench
   # The website (website/, deployed by Cloudflare Workers Builds) is its own npm project. Builds only when it or the pages it
   # loads (extension-documentation/, CONTRIBUTING.md) changed;
   # the build fails on a broken internal link (starlight-links-validator).

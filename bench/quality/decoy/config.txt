@@ -1,0 +1,8 @@
+<file path="src/importer/config.js">
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+export function loadImporterSettings(root = process.cwd()) {
+  return JSON.parse(readFileSync(join(root, 'config/importers/bulk/v2/settings.json'), 'utf8'))
+}
+</file>

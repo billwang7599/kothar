@@ -1,0 +1,15 @@
+<file path="src/importer/lock.js">
+// An advisory lock, not a row lock: rows can be deleted mid-run, and a row lock goes with its row.
+export async function withImportLock(db, fn) {
+  await db.query('BEGIN')
+  try {
+    await db.query('SELECT pg_advisory_xact_lock($1)', [0x5eed])
+    const result = await fn()
+    await db.query('COMMIT')
+    return result
+  } catch (error) {
+    await db.query('ROLLBACK')
+    throw error
+  }
+}
+</file>

@@ -1,0 +1,3 @@
+<file path="src/alerts.js">
+export const shouldAlertLowStock = (item) => item.stock <= 12
+</file>
