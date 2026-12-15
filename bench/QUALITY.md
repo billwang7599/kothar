@@ -122,6 +122,9 @@ tokens count toward a subscription's limits isn't published. If plain and Kothar
 next step is 2 more runs per side (about 500k more) before reading anything into it; `thirds` is the check that the
 one-message layout isn't skewing things.
 
+**Actual:** 851k tokens (19 calls) for layout `all`, three sides, 3 runs each. Results are in
+[RESULTS.md](RESULTS.md#quality).
+
 ## What it can't tell us
 
 - **One chat, written by a script.** The decisions are stated plainly by the user, once or twice. Real chats bury
