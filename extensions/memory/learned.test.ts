@@ -9,7 +9,6 @@ import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
 import { LEARNED_ABOUT } from './learned-panel.ts'
-import bookmarksExtension from '../bookmarks/index.ts'
 import {
   EXTRACT_INSTRUCTIONS,
   extractInstructions,
@@ -91,7 +90,7 @@ async function start(options: { learn?: Script; settings?: object; garage?: stri
   }
   const env = { KOTHAR_ENGINE: 'held', KOTHAR_GARAGE: garage, KOTHAR_PORT: '0', KOTHAR_WORK: join(garage, 'work') }
   const messages: CoreMessage[] = []
-  const kothar = await startCore({ env, adapters: [held], extensions: [memory, bookmarksExtension], machine: sandboxingMachine })
+  const kothar = await startCore({ env, adapters: [held], extensions: [memory], machine: sandboxingMachine })
   kothar.core.onMessage((m) => messages.push(m))
   cleanups.push(() => kothar.close(true))
   const handle = (message: Parameters<typeof kothar.core.handle>[0]) => kothar.core.handle(message, () => {})
