@@ -27,6 +27,11 @@ test('tool calls by text, in each form models use, and an answer is not one', ()
   assert.equal(parseCalls('**(a)** `config/importers/bulk/v2/settings.local.json`'), undefined)
   assert.equal(parseCalls('search {"query": "zod"}\nAnd the answer is 42.'), undefined)
   assert.equal(parseCalls(''), undefined)
+  // Forms recorded in the quality run: the tool's name as the tag, an unclosed invoke, and a lead-in sentence.
+  assert.deepEqual(parseCalls('<search>{"query": "timeout"}</search>\n\n<search>{"query": "retry"}</search>'), [{ name: 'search', input: { query: 'timeout' } }, { name: 'search', input: { query: 'retry' } }])
+  assert.deepEqual(parseCalls('\n<invoke name="search">{"query":"timeout"}\n<invoke name="search">{"query":"retry"}'), [{ name: 'search', input: { query: 'timeout' } }, { name: 'search', input: { query: 'retry' } }])
+  assert.deepEqual(parseCalls("I'll look these up first.\n\n<invoke name=\"zoom\">{\"id\": 64, \"n\": 32}</invoke>"), [{ name: 'zoom', input: { id: 64, n: 32 } }])
+  assert.equal(parseCalls('Here it is.\nsearch {"query": "zod"}\n<file path="a.js">x</file>'), undefined)
 })
 
 test('a repeat keys apart from the first answer, which keys as it always did', () => {

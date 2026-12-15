@@ -95,8 +95,13 @@ the chat's summaries are never recorded here. After that the run replays for fre
 
 ```sh
 npm run quality -- --estimate
-QUALITY_PAID=1 RECORD_MAX_TOKENS=1200000 RECORD_LEDGER=results/quality-ledger.jsonl caffeinate -i npm run quality -- --record --runs 3 --layout all
+QUALITY_PAID=1 RECORD_MAX_TOKENS=1200000 RECORD_LEDGER=results/quality-ledger.jsonl caffeinate -i npm run quality -- --record --no-grade --runs 3 --layout all
+npm run quality -- --runs 3 --layout all   # on a throwaway machine: replays the recorded answers and grades them
 ```
+
+`--no-grade` keeps the computer with the Claude login from running the code the model wrote; grading replays the
+recorded answers, so it can run anywhere. The cap is checked before each call, so one call can go past it; set it a
+call's worth (about 150k) under the approved limit.
 
 **Estimate** (`--estimate`, calibrated on the recorded hard-recall answers from the same turn: plain's input was 1.41x
 the replay tokenizer's count, Kothar's 1.48x, and Kothar's look-ups are scaled from its recorded answers; output is
@@ -116,6 +121,9 @@ request, so after the first, most of plain's input is likely read from the promp
 tokens count toward a subscription's limits isn't published. If plain and Kothar come out within a ticket or two, the
 next step is 2 more runs per side (about 500k more) before reading anything into it; `thirds` is the check that the
 one-message layout isn't skewing things.
+
+**Actual:** 851k tokens (19 calls) for layout `all`, three sides, 3 runs each. Results are in
+[RESULTS.md](RESULTS.md#quality).
 
 ## What it can't tell us
 

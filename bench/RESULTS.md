@@ -13,7 +13,8 @@ so anyone can replay it for free with no Claude account (commands under each sec
 - **About 4× fewer tokens, but not 4× cheaper.** Prompt-cache pricing makes plain Claude Code's re-read tokens cheap.
 - **Recall of detailed facts is about even** (25 and 24 of 26 exact, against 25), once the test gave Kothar its real
   tools. A first, flawed run had Kothar at 20.
-- **The quality test is built but hasn't been run yet.** There are no quality results.
+- **Work quality late in a 500-message chat is even, and the test is too easy to separate them.** Plain Claude Code
+  and Kothar each followed all 11 earlier decisions in all 3 runs; with no memory at all, the model followed none.
 
 ## Cost
 
@@ -99,13 +100,54 @@ npm run replay -- --hardrecall --answer-run 1     # Kothar's run 2
 
 ## Quality
 
-> **Quality results: pending.** The quality test ([QUALITY.md](QUALITY.md)) is built and checked with scripted
-> answers, but no model has taken it yet. Results go here once the paid run is recorded.
+It asks whether the agent still does the right *work* late in a long chat ([QUALITY.md](QUALITY.md)): at the
+hard-recall chat's last message, each side gets 13 small coding tickets in one message (11 that depend on decisions
+from the chat, 2 ordinary controls), graded by hidden tests as followed, contradicted or missed. The grader was checked
+three ways before any answer was recorded: correct answers score 11 of 11 followed, answers built from the look-alike
+traps 11 of 11 contradicted, and empty answers 11 of 11 missed.
 
-It asks whether the agent still does the right *work* late in a long chat: at the hard-recall chat's last message,
-each side gets 13 small coding tickets (11 that depend on decisions from the chat, 2 ordinary controls), graded by
-hidden tests as followed, contradicted or missed. The grader was checked three ways: correct answers score 11 of 11
-followed, answers built from the look-alike traps 11 of 11 contradicted, and empty answers 11 of 11 missed.
+| Side | Decisions followed | Contradicted | Missed | Controls working | Said it wasn't sure | Tokens per answer (in / out) |
+|---|---|---|---|---|---|---|
+| Plain Claude Code | **11 of 11** in every run | 0 | 0 | 2 of 2 | 0 (one run: 1, on a ticket it still got right) | 110k / 10k |
+| Kothar | **11 of 11** in every run | 0 | 0 | 2 of 2 | 0 | 134k / 8.5k (median; 3–4 rounds of look-ups) |
+| No memory (floor) | 0 of 11 in every run | 0, 0 and 1 | 11, 11 and 10 | 2 of 2 | 5 (4–6) | 4k / 3k |
+
+3 runs per side, layout `all`, Claude Sonnet 5.5 through Claude Code. Rubric fingerprint `2ca774f2f0b1`.
+
+- **No gap.** Both sides followed every decision, including the three that were reversed partway through the chat, and
+  never fell for a trap. With no history, the model got none of the 11 right and openly said it couldn't know on 4–6
+  of them, so the tickets do depend on the chat. They're just not hard enough to separate the two sides.
+- **How Kothar got there.** Its memory view at message 500 doesn't hold these details word for word, so in every run
+  it searched its history (18–21 searches and zero to two zooms per run) before writing code. Plain Claude Code had
+  them in front of it: its one compaction was at about message 340, and everything after is still in its context.
+- **Where Kothar loses here: cost per answer.** Kothar's look-ups are extra rounds, each re-sending its view, so one
+  answer took more tokens than plain Claude Code's (134k against 110k) and, once plain's history was in the prompt
+  cache, cost more ($0.26–0.44 against $0.11–0.13 as Claude Code reported it; plain's first, uncached answer was
+  $0.54). This is the cost of one answer that needs many old details at once; the per-message cost over a whole chat is
+  in [Cost](#cost).
+- **A harness bug, fixed before grading.** On its first recording, Kothar's side asked for look-ups in forms the test's
+  tool-call reader didn't know (`<search>{…}</search>`, an `<invoke>` with no closing tag, and a sentence before the
+  calls), so the test took the request itself as the final answer and Kothar would have scored zero. The reader now
+  accepts those forms (every earlier recording reads exactly as before), and Kothar's runs continued from their
+  recorded first call. The grading rules weren't touched.
+- **Usage:** 851k tokens for the whole run (19 calls), against an estimate of 755k and a cap of 1.2M.
+
+What this result can't tell you:
+
+- **One scripted chat**, with decisions stated plainly by the user. Real chats bury them.
+- **One-shot answers.** Each side writes its code in one reply, without running tests or fixing its mistakes.
+- **Plain Claude Code summarised only once**, with our summary instructions that ask it to keep every name and number.
+  Much longer chats, where summaries of summaries lose detail, aren't tested.
+- **Small numbers.** With 11 tickets, a gap of one or two would be noise. Here there's no gap at all, which means the
+  test is too easy at this length rather than that the two are equal everywhere.
+- **The long-context angle wasn't run.** The optional `plain-peak` side (plain Claude Code at its fullest context) was
+  left out to stay within the budget.
+
+Grade it yourself, with no Claude account (the grader runs code the model wrote, so use a throwaway machine):
+
+```sh
+npm run quality -- --runs 3 --layout all
+```
 
 ## What none of this tells you
 
@@ -118,4 +160,5 @@ followed, answers built from the look-alike traps 11 of 11 contradicted, and emp
 - **Subscription limits.** Anthropic doesn't say how cached tokens count toward a plan's usage limits, so these
   dollar figures may not translate into usage-limit savings.
 - **Context quality.** Models tend to get less reliable as their context fills up; Kothar's smaller view might help
-  there. Not measured yet (the quality test may show some of it).
+  there. Not measured: the quality test was run only with plain Claude Code's context at about 110k tokens,
+  not near its peak.

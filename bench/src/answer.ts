@@ -47,7 +47,10 @@ type Summaries = Parameters<KotharMemory['zoom']>[1]
 const JSON_CALL = /^(zoom|search|date)\s*(\{.*\})$/
 const PAREN_CALL = /^(zoom|date)\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?(?:,[^)]*)?\)$/
 // As models write tool calls themselves (tags maybe namespaced, antml:invoke): <invoke name="search">{"query": "..."}</invoke>, maybe in a wrapper.
-const INVOKE_CALL = /^<(?:antml:)?invoke name="(zoom|search|date)">\s*(\{.*\})\s*<\/(?:antml:)?invoke>$/
+// The closing tag is sometimes left off.
+const INVOKE_CALL = /^<(?:antml:)?invoke name="(zoom|search|date)">\s*(\{.*\})\s*(?:<\/(?:antml:)?invoke>)?$/
+// Or the tool's name as the tag: <search>{"query": "..."}</search> (the leading < is already dropped below).
+const TAG_CALL = /^(zoom|search|date)>\s*(\{.*\})\s*<\/\1>$/
 const WRAPPER = /^<\/?(function_calls|antml:function_calls)>$/
 type ToolCall = { name: string; input: Record<string, unknown> }
 
@@ -57,8 +60,14 @@ const INVOKE_BLOCK = /(?:<(?:antml:)?invoke name="(\w+)">)?\s*((?:<(?:antml:)?pa
 const PARAMETER = /<(?:antml:)?parameter name="(\w+)">([\s\S]*?)<\/(?:antml:)?parameter>/g
 const valueOf = (text: string) => (/^(-?\d+|true|false)$/.test(text.trim()) ? JSON.parse(text.trim()) : text)
 
+// A reply that asks for tools may open with a sentence (I'll look this up first). That lead-in is let through only
+// before the first call and only when the reply holds no answer (no <file> and no <notes>), so an answer is never
+// mistaken for a look-up; text after a call still makes the reply an answer.
+const ANSWER_PART = /<file\b|<notes>/
+
 export function parseCalls(reply: string): ToolCall[] | undefined {
   const calls: ToolCall[] = []
+  const leadIn = !ANSWER_PART.test(reply)
   reply = reply.replace(INVOKE_BLOCK, (_, name: string | undefined, params: string) => {
     const input = Object.fromEntries([...params.matchAll(PARAMETER)].map(([, key, value]) => [key, valueOf(value!)]))
     calls.push({ name: name ?? ('query' in input ? 'search' : 'zoom'), input })
@@ -68,7 +77,7 @@ export function parseCalls(reply: string): ToolCall[] | undefined {
   const lines = reply.split('\n').map((line) => line.trim().replace(/^`+|`+$/g, '').replace(/^<(?:antml:)?(?=(zoom|search|date)\b)/, '').replace(/(?<=[)}])\s*\/?>$/, '').trim()).filter((line) => line && !/^`+\w*$/.test(line))
   for (const line of lines) {
     if (WRAPPER.test(line)) continue
-    const json = JSON_CALL.exec(line) ?? INVOKE_CALL.exec(line)
+    const json = JSON_CALL.exec(line) ?? INVOKE_CALL.exec(line) ?? TAG_CALL.exec(line)
     if (json) {
       try {
         calls.push({ name: json[1]!, input: JSON.parse(json[2]!) })
@@ -78,7 +87,10 @@ export function parseCalls(reply: string): ToolCall[] | undefined {
       }
     }
     const paren = PAREN_CALL.exec(line)
-    if (!paren) return undefined
+    if (!paren) {
+      if (!leadIn || calls.length) return undefined
+      continue
+    }
     calls.push({ name: paren[1]!, input: paren[1] === 'zoom' ? { id: Number(paren[2]), n: paren[3] === undefined ? 1 : Number(paren[3]) } : { id: Number(paren[2]) } })
   }
   return calls.length ? calls : undefined

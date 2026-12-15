@@ -80,7 +80,8 @@ spread: 0 is the first, and each other number is its own recording. To record on
 **The quality benchmark** (`npm run quality`, `src/quality.ts`, [QUALITY.md](QUALITY.md)) asks whether the agent still
 does the right *work* late in the chat, not just whether it can state facts: at the hard-recall chat's last turn, each
 side gets coding tickets in a small sandbox repo whose correct solution depends on the chat's decisions, graded by
-hidden tests (`quality/hidden`). It reuses the chat's recorded summaries; only its answers would be new calls.
+hidden tests (`quality/hidden`). It reuses the chat's recorded summaries; its answers are recorded in
+`fixtures/quality-calls.json`.
 
 The script is `src/scenario.ts`. `npm run record:fixture` played it once in a fresh copy of the project, running every
 tool call for real, and froze the result. Run it again only if the script changes.
