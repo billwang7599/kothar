@@ -9,6 +9,7 @@ import { withTokens } from './instructions.ts'
 import { readJson } from './chat-store.ts'
 import { pageAfter, pageOf } from './history.ts'
 import type { openMarketplace } from './marketplace.ts'
+import { MOVED_OUT } from './moved-out.ts'
 import type { openFileLinks } from './file-links.ts'
 import type { openModels } from './models.ts'
 import { findInChat, searchChats } from './search.ts'
@@ -114,6 +115,7 @@ export type ProtocolDeps = {
   setTerminal: (terminal: unknown) => void
   setGitMode: (mode: unknown) => void
   dismissGitModeNotice: () => void
+  dismissMovedOut: (id: string) => void
   setMemory: (engine?: string, model?: string) => void
   workers: Pick<Workers, 'set' | 'setInstructions'>
   engineTools: Pick<EngineTools, 'setEnabled' | 'setTool' | 'reset'>
@@ -456,6 +458,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'terminal.set': (message) => deps.setTerminal(message.terminal),
     'gitMode.set': (message) => deps.setGitMode(message.mode),
     'gitMode.dismissNotice': () => deps.dismissGitModeNotice(),
+    'movedOut.dismiss': (message) => deps.dismissMovedOut(String(message.id)),
     'editor.set': (message) => deps.setEditor(message.editor, message.command),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
@@ -544,6 +547,24 @@ export function openProtocol(deps: ProtocolDeps) {
         ({ added }) => {
           if (kind === 'extension') deps.communityChanged(id, added)
           deps.marketChanged(kind)
+        },
+        (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
+      )
+    },
+    // Install on the notice that Git or Notes is now in the Marketplace (moved-out.ts), after the user confirmed it: installs
+    // it and turns it on, community extensions too, as the Marketplace's Install and Turn on would. It runs from the
+    // next start, with the settings and files it had.
+    'movedOut.install': (message, reply) => {
+      const id = String(message.id)
+      const kind = 'extension'
+      if (!MOVED_OUT.some((moved) => moved.id === id)) return reply({ type: 'market.installFailed', kind, id, error: `"${id}" didn't leave Kothar` })
+      if (!deps.marketplaceOn()) return reply({ type: 'market.installFailed', kind, id, error: MARKETPLACE_OFF })
+      return void marketplace.install(kind, id).then(
+        ({ added }) => {
+          deps.communityChanged(id, added)
+          deps.marketChanged(kind)
+          deps.setCommunityExtensions(true)
+          deps.setExtensionEnabled(deps.extensionFor(id), true)
         },
         (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
       )

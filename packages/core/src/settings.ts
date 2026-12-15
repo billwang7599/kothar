@@ -11,6 +11,7 @@ import { CUSTOM_EDITOR, EDITORS, installedEditors, splitCommand, SYSTEM_EDITOR }
 import { within } from './util.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import { checkGitMode } from './folder-modes.ts'
+import { dropMovedOut, movedOutNotice } from './moved-out.ts'
 
 export type SettingsDeps = {
   garage: string
@@ -34,6 +35,8 @@ export type SettingsDeps = {
   startExtensions: () => void
   /** Show token counts changed: extensions' panels draw again. */
   tokensShownChanged: () => void
+  /** Whether a community extension with this id runs: Git or Notes back from the Marketplace. */
+  running: (id: string) => boolean
 }
 
 export function openAppSettings(deps: SettingsDeps) {
@@ -57,6 +60,7 @@ export function openAppSettings(deps: SettingsDeps) {
     ...(settings.defaultProfile && { defaultProfile: settings.defaultProfile }),
     gitMode: settings.gitMode ?? EARLIER_GIT_MODE,
     ...(settings.gitModeNotice && { gitModeNotice: settings.gitModeNotice }),
+    ...(movedOutNotice(settings, deps.running).length && { movedOut: movedOutNotice(settings, deps.running) }),
     ...(settings.showTokens === true && { showTokens: true as const }),
   })
   const setEngineEnabled = (engine: string, enabled: boolean) => {
@@ -140,6 +144,13 @@ export function openAppSettings(deps: SettingsDeps) {
     broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
   }
 
+  // Git or Notes off the "now in the Marketplace" notice, for good: Not now, or it's installed.
+  const dismissMovedOut = (id: string) => {
+    if (!dropMovedOut(settings, id)) return
+    saveSettings()
+    broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
+  }
+
   // The editor file links open with; a custom command is kept even while another is picked, to switch back to.
   const setEditor = (rawEditor: unknown, rawCommand?: unknown) => {
     const editor = String(rawEditor ?? '')
@@ -191,6 +202,7 @@ export function openAppSettings(deps: SettingsDeps) {
     setTerminal,
     setGitMode,
     dismissGitModeNotice,
+    dismissMovedOut,
     setEditor,
     setAttachmentLimit,
   }

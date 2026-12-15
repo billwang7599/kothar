@@ -33,7 +33,6 @@ npm run typecheck   # tsc for core, cli, ui, desktop, extensions, bench and the 
 npm run check:doc-samples      # the extension docs' TypeScript samples compile, and every page has a wiki description
 npm run check:settings-names   # every Settings path the docs name exists in the app
 npm run check:test-waits       # no test sleeps for a fixed time (see below)
-npm run check:bundled          # the bundled extensions are their pinned releases, unchanged
 npm test            # vitest, every package and extension
 npx vitest run packages/core/src/memory.test.ts   # one file
 ```
@@ -67,14 +66,13 @@ packages/
   desktop/         Electron shell: runs the core, serves the built UI (@kothar/desktop)
   cli/             the kothar command, a WebSocket client of a running core (@kothar/cli)
   extension-api/   public extension types, MIT, types only (@kothar/extension-api)
-extensions/<id>/   built-in extensions, each default-exporting an Extension from index.ts, or a bundled community
-                   extension: a pinned release's manifest.json and main.mjs (extensions/bundled.json)
+extensions/<id>/   built-in extensions, each default-exporting an Extension from index.ts
 extension-documentation/   docs for extension authors
 bench/             memory benchmark (npm run bench:memory, offline)
 website/           kothar.sh (Astro + Starlight), its own npm project
 ```
 
-The core loads every `extensions/<id>/index.ts` (or bundled `main.mjs`) at startup; the folder name must match the
+The core loads every `extensions/<id>/index.ts` at startup; the folder name must match the
 extension's `id`. Code changes need a restart; on/off and settings apply from the next message.
 
 ## Words
@@ -127,10 +125,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   folders, and name shared APIs for what they do (`search`), so a community extension can provide them.
 - **Extensions name capabilities, never engine tools** (`replaces: ['background-shell']`). Each adapter maps its own
   tool names (`Adapter.tools`), so engine names stay in adapters.
-- **Community extensions Kothar ships with are bundled releases, not source** (`extensions/bundled.json`). Git and Notes
-  live in their own MIT repos and Kothar carries a pinned release of each, loaded as a built-in so they're on for new installs and keep their
-  settings and data (notes stay in `<garage>/extensions/notes/`) where they were, with no migration. Their host calls are held to their manifests, as any community
-  extension's are. Updates come with Kothar updates, never from a background check.
+- **Kothar ships no community extensions.** Git and Notes live in their own MIT repos and install from the
+  Marketplace like any other; Kothar never downloads one on its own. An older install that had them on keeps their
+  settings (`settings.extensions.<id>`) and files (`<garage>/extensions/<id>/`), which the installed one reads by the
+  same id, and is offered them once (`moved-out.ts`).
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
 - **Git folders are edited in place** (`gitMode`, folder-modes.ts), as Claude Code does; worktrees are a setting,
@@ -247,20 +245,9 @@ The [extension documentation](https://kothar.sh/docs/writing-an-extension/) has 
 - If the API lacks something, add the smallest generic change to `packages/extension-api/index.ts` and the core in
   its own PR, update `extension-documentation/reference/`, then build on top.
 
-### Bundled community extensions
-
-Some community extensions come with Kothar and are on for new installs, but live in repos of their own, MIT licensed:
 Git ([kothar-git](https://github.com/billwang7599/kothar-git)) and Notes
-([kothar-notes](https://github.com/billwang7599/kothar-notes)). Kothar carries one pinned release of each in
-`extensions/<id>/`: the release's `manifest.json` and `main.mjs`, unchanged, pinned by tag and sha256 in
-`extensions/bundled.json`. The core loads them like its own extensions, but holds them to their manifest's `uses`, as
-it holds any community extension.
-
-- Change one in its own repo, with its tests there, and publish a release.
-- Then move Kothar's pin in a PR: `node scripts/bundled-extensions.mjs pin <id> <owner/repo> <tag>`. Users get it in
-  the next Kothar update they install. Kothar never asks GitHub about it on its own.
-- Never edit the files in `extensions/<id>/` by hand: `npm run check:bundled` (and CI) fails on anything that isn't the
-  pinned release. To try a local build, copy its two files in, and pin a release before you commit.
+([kothar-notes](https://github.com/billwang7599/kothar-notes)) are community extensions with repos of their own, MIT
+licensed, installed from the Marketplace. Change one there, with its tests, and publish a release.
 
 Themes and other community extensions live outside this repo: start from
 [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) or

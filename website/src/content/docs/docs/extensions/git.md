@@ -3,8 +3,8 @@ title: Git
 description: The Git tab, which shows what changed in each checkout of a space and reviews its branches.
 ---
 
-**Git** comes with Kothar and is on by default. It's a community extension with
-[its own repo](https://github.com/billwang7599/kothar-git), MIT licensed, where its code lives. It adds a **Git** tab to spaces with git folders. It only reads:
+**Git** is a community extension with [its own repo](https://github.com/billwang7599/kothar-git), MIT licensed.
+Install it from the Marketplace (⌘⇧X), then **Turn on…** and restart Kothar. It adds a **Git** tab to spaces with git folders. It only reads:
 it never commits, pushes or merges.
 
 ## The Git tab
@@ -45,7 +45,7 @@ Click a branch card to review it the same way.
 
 ## Settings
 
-**Settings → Extensions → Git**:
+Git's page in **Settings → Extensions**, once it's installed:
 
 - **Remove merged checkouts:** deletes a space's checkout and its local branch once it's merged, never one with
   uncommitted changes or one a running chat uses. On by default.

@@ -8,7 +8,7 @@ import type { CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
 import { createAccountRotation, SWITCH } from './account-rotation/index.ts'
-import { bundled } from './bundled.ts'
+import bookmarks from './bookmarks/index.ts'
 import { ADD_OWN } from './mcp/market.ts'
 import { createMcpExtension } from './mcp/index.ts'
 import { createPlanExtension } from './plan/index.ts'
@@ -16,11 +16,9 @@ import { createProcessesExtension } from './processes/index.ts'
 import { createReconnect } from './reconnect/index.ts'
 import { createSkillsExtension } from './skills/index.ts'
 
-const git = await bundled('git')
-
 // The core pieces (Skills, Plan, Usage limits, MCP servers, Processes, Reconnect) are part of Kothar: always on, with
-// no switch. A garage from when they had one comes back with them on and everything else it held kept. Git stays
-// switchable.
+// no switch. A garage from when they had one comes back with them on and everything else it held kept. Bookmarks
+// stays switchable.
 
 const CORE = ['skills', 'plan', 'account-rotation', 'mcp', 'processes', 'reconnect']
 
@@ -44,7 +42,7 @@ async function start(saved?: object) {
     createMcpExtension({ fetch }),
     createProcessesExtension().extension,
     createReconnect(),
-    git,
+    bookmarks,
   ]
   const kothar = await startCore({ env, home, adapters: [createFakeAdapter()], extensions, machine: sandboxingMachine })
   cleanups.push(() => kothar.close(true))
@@ -57,24 +55,24 @@ async function start(saved?: object) {
   return { core, replies, send, info, on, settings }
 }
 
-it('marks the core pieces always on, and leaves Git switchable', async () => {
+it('marks the core pieces always on, and leaves Bookmarks switchable', async () => {
   const t = await start()
   for (const id of CORE) expect(t.info(id), id).toMatchObject({ enabled: true, alwaysOn: true })
-  expect(t.info('git')?.alwaysOn).toBeUndefined()
+  expect(t.info('bookmarks')?.alwaysOn).toBeUndefined()
 })
 
 it('turns back on a core piece the user had turned off, and keeps its settings', async () => {
   const off = Object.fromEntries(CORE.map((id) => [id, { enabled: false }]))
   const t = await start({
-    extensions: { ...off, reconnect: { enabled: false, maxWait: 30 }, 'account-rotation': { enabled: false, nextModel: false }, git: { enabled: false } },
+    extensions: { ...off, reconnect: { enabled: false, maxWait: 30 }, 'account-rotation': { enabled: false, nextModel: false }, bookmarks: { enabled: false } },
   })
-  expect(t.on()).toEqual({ ...Object.fromEntries(CORE.map((id) => [id, true])), git: false })
+  expect(t.on()).toEqual({ ...Object.fromEntries(CORE.map((id) => [id, true])), bookmarks: false })
   const saved = t.settings().extensions!
   // The dead switches are gone; what else was saved stays.
   for (const id of CORE) expect(saved[id]?.enabled, id).toBeUndefined()
   expect(saved.reconnect).toEqual({ maxWait: 30 })
   expect(saved['account-rotation']).toEqual({ nextModel: false })
-  expect(saved.git).toEqual({ enabled: false })
+  expect(saved.bookmarks).toEqual({ enabled: false })
   expect(t.info('reconnect')?.values.maxWait).toBe(30)
 })
 
@@ -90,12 +88,12 @@ it('keeps automatic account switching as the user had it: on only if Usage limit
   expect(fresh.info('account-rotation')?.values[SWITCH]).toBe(false)
 })
 
-it("refuses to turn a core piece off, and lets Git's switch work", async () => {
+it("refuses to turn a core piece off, and lets Bookmarks' switch work", async () => {
   const t = await start()
   expect(() => t.core.handle({ type: 'extension.setEnabled', extensionId: 'skills', enabled: false }, () => {})).toThrow("can't be turned off")
   expect(t.info('skills')?.enabled).toBe(true)
-  await t.send({ type: 'extension.setEnabled', extensionId: 'git', enabled: false })
-  expect(t.info('git')?.enabled).toBe(false)
+  await t.send({ type: 'extension.setEnabled', extensionId: 'bookmarks', enabled: false })
+  expect(t.info('bookmarks')?.enabled).toBe(false)
 })
 
 it("keeps the Marketplace's Tools section and each server's own switch, after MCP servers had been turned off", async () => {

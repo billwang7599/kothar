@@ -3,8 +3,9 @@ title: Notes
 description: Your Markdown notes, shared with every space, some or none, with search, pins, tags and links.
 ---
 
-**Notes** comes with Kothar and is on by default: your notes, as in Obsidian or Apple Notes. It's a community
-extension with [its own repo](https://github.com/billwang7599/kothar-notes), MIT licensed, where its code lives.
+**Notes** is your notes, as in Obsidian or Apple Notes. It's a community extension with
+[its own repo](https://github.com/billwang7599/kothar-notes), MIT licensed: install it from the Marketplace (⌘⇧X), then
+**Turn on…** and restart Kothar.
 
 ## Using them
 
