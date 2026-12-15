@@ -14,6 +14,7 @@ import { seedNewInstall } from './chat-store.ts'
 import { newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
+import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { localMachine } from './machine.ts'
 import { startServer } from './server.ts'
 import type { Adapter, Machine } from './shared.ts'
@@ -64,6 +65,9 @@ export async function startCore(
     reveal?: (path: string) => Promise<void>
     // The built-in permission profile a new install starts on; null starts on the bare defaults (tests).
     startProfile?: string | null
+    // Keeps the computer awake while agents work (keep-awake.ts). The desktop app passes Electron's powerSaveBlocker,
+    // npm run dev on a Mac caffeinate; tests pass nothing, so nothing holds.
+    keepAwake?: KeepAwakeHold
   } = {},
 ) {
   const { env = process.env, home, uiDir, machine = localMachine } = options
@@ -99,6 +103,7 @@ export async function startCore(
     ...(options.restart && { restart: options.restart }),
     ...(options.openTerminal && { openTerminal: options.openTerminal }),
     ...(options.reveal && { reveal: options.reveal }),
+    ...(options.keepAwake && { keepAwake: options.keepAwake }),
   })
   if (engine) core.setEngineEnabled(engine, true)
   const work = envVar(env, 'WORK')
@@ -180,7 +185,7 @@ if (import.meta.main) {
     const env = { ...process.env }
     // The UI must find the core again after a restart, so the token stays the same.
     env.KOTHAR_TOKEN ||= randomBytes(32).toString('base64url')
-    const run = await runRestartable((restart) => startCore({ env, restart }))
+    const run = await runRestartable((restart) => startCore({ env, restart, ...(process.platform === 'darwin' && { keepAwake: caffeinateHold }) }))
     const kothar = run.current()
     console.log(`Kothar core on ws://127.0.0.1:${kothar.port} (main folder ${kothar.garage})`)
     console.log(`Open ${kothar.openUrl}`)
