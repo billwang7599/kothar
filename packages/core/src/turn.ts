@@ -62,6 +62,7 @@ import {
   type WorkerReport,
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
+import type { TurnChanges } from './turn-changes.ts'
 import { messageOf } from './util.ts'
 
 // Where the Machine can't sandbox (Linux, Windows for now), a chat runs only once the user allows edits anywhere.
@@ -159,6 +160,8 @@ export type TurnDeps = {
   signedOut?: (engine: string, account: string | undefined) => void
   // The user's message took the chat's composer mode, which went back off: the picker redraws.
   modesTaken?: (chat: Chat) => void
+  // What each turn changed, for the changes line under its reply (turn-changes.ts): logged once the turn ends.
+  turnChanges?: Pick<TurnChanges, 'ended'>
 }
 
 // What the core hands on of a turn as its session opens (kind 'turn'), or of a message steered into it ('steer'), for
@@ -394,6 +397,8 @@ export function openTurns(deps: TurnDeps) {
     } finally {
       chat.ending = false
     }
+    // After onTurnCompleted, so what extensions report there (Memory's saved rules) joins the turn's line.
+    deps.turnChanges?.ended(chat)
     if (chat.held) chat.held.error = end.error
     if (limit) reportLimit(chat, account, runModel, limit)
     // An extension sent the message again, so the turn goes on, or holds the chat until it does or lets go.

@@ -82,6 +82,7 @@ import { migrateToInPlace } from './git-mode-migration.ts'
 import { dropMovedOut, MOVED_OUT } from './moved-out.ts'
 import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
+import { openTurnChanges } from './turn-changes.ts'
 import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
@@ -504,6 +505,9 @@ function assembleCore(options: {
     appendEntry(chat.dir, entry)
     broadcast({ type: 'chat.entry', chatId: chat.info.id, entry })
   }
+
+  // What each turn changed, for the changes line under its reply (turn-changes.ts).
+  const turnChanges = openTurnChanges({ now, append })
 
   const accounts = openAccounts({
     garage,
@@ -929,6 +933,7 @@ function assembleCore(options: {
     modesTaken: (chat) => {
       if (shown(chat)) broadcast(extensionsOf(chat))
     },
+    turnChanges,
   })
 
   const { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided } = openExtensionHosts<Chat>({
@@ -965,6 +970,7 @@ function assembleCore(options: {
     retry,
     continueTurn,
     append,
+    changed: (chat, item) => turnChanges.report(chat, item),
     setWait,
     checkWait: (wait) => checkWait(wait),
     spaceValuesOf,

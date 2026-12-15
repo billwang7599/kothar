@@ -17,7 +17,7 @@ names the missing entry.
 | `home` | `files` |
 | `spaceValues`, `setSpaceValue` | `settings` |
 | `wait`, `endWait`, `askUser`, `processes`, `processAction`, `processesChanged` | `panels` |
-| `note`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use`, `estimateTokens`, `time` | nothing |
+| `note`, `changed`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use`, `estimateTokens`, `time` | nothing |
 
 A community extension can't make any other host call, including one added in a later Kothar, until Kothar lists it here.
 Built-in extensions aren't held to `uses`.
@@ -306,6 +306,39 @@ function madeChart(host: ExtensionHost, chatId: string) {
 }
 
 export { madeChart }
+```
+
+## Changes
+
+`changed?(chatId, change)` says your extension changed something for the chat's running turn, such as a note an
+agent's tool call wrote. Kothar lists it in the quiet changes line under the reply, beside the files the turn changed,
+and keeps it there after a restart. Agents don't see it. It needs nothing listed. It's optional: check it's there
+before calling it, since older hosts don't have it.
+
+`change` is `{ kind, label, plural?, detail?, count?, added?, removed?, panel?, action?, view? }`:
+
+- `kind` is one word for what changed, such as `'note'`, `'artifact'` or `'rule'`. The line counts and groups by it
+  ("2 notes · 1 rule changed"). `plural` names more than one when adding an s is wrong. `'file'` is Kothar's own:
+  Kothar finds the files a turn changed itself.
+- `label` names the thing as the user knows it ("Trip ideas"), and `detail` adds a quiet word ("new", "v3").
+  `added` and `removed` are line counts, when your change has them.
+- `panel` and `action`: what clicking its row opens, as a note's do.
+- `view: { id, key }`: one of your `noteViews`, drawn for `key` in the opened line, for live state and its button, such
+  as a rule's **Undo**. `label` stands in for it while your extension is off or gone. `count` says how many things that
+  row stands for, when the view lists several.
+
+Called while the turn runs, or from [`onTurnCompleted`](events.md#turns), the change joins that turn's line.
+Called while the chat is idle, it gets a line of its own under the last reply. Report what an agent changed, not what
+the user did in one of your panels.
+
+```ts
+import type { ExtensionHost } from '@kothar/extension-api'
+
+function wroteNote(host: ExtensionHost, chatId: string) {
+  host.changed?.(chatId, { kind: 'note', label: 'Trip ideas', detail: 'new', panel: 'notes', action: { name: 'open', value: 'trip-ideas' } })
+}
+
+export { wroteNote }
 ```
 
 ## Errors

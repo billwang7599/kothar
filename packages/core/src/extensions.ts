@@ -196,6 +196,7 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
 // the clock.
 export const FREE_HOST_CALLS: readonly (keyof ExtensionHost)[] = [
   'note',
+  'changed',
   'error',
   'notify',
   'storage',
