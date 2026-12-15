@@ -1,4 +1,4 @@
-// How a selectable row looks, everywhere a list picks one thing (the sidebar's chats, extension lists, the memory tree's
+// How a selectable row looks, everywhere a list picks one thing (the sidebar's chats, extension lists, the Memory tab's
 // list). The open row is raised with the accent down its left edge; a hovered row gets only a lighter wash, so the open
 // row never looks like the one under the pointer. Keyboard focus keeps the app's own accent outline (styles.css).
 

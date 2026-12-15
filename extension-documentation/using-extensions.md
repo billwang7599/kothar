@@ -22,7 +22,7 @@ The built-in extensions today:
 | Extension | On by default | What it does |
 |---|---|---|
 | Home | Yes | A pinned chat beside your spaces, your personal assistant. It can see every space and make new ones. |
-| Memory Tree | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Learned** list (Memory tab) holds rules the agent notes, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
+| Memory | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Learned** list (Memory tab) holds rules the agent notes, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
 | Bookmarks | Yes | Places in a chat to jump back to: the bookmark beside a message's Copy, listed under the bookmark in the chat's header. Agents never see them. |
 | Subagents | Yes | Leads can hand a task to a subagent chat, which reports back when it ends. |
 | Processes | Always on | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. They stop when Kothar quits; after a restart the tab lists them with **Run again**, and nothing starts on its own. |
@@ -38,25 +38,25 @@ The built-in extensions today:
 | Research | Yes | Long, multi-source research that ends in a cited report. Turn on **Research** in a chat's composer, use **New research** in **Research** (⌘⇧D), or ask the agent. You approve a plan of sub-questions, subagents search and read the web, and every claim in the report cites a quote Kothar found on its page. Research runs in the background: you can keep chatting, and the agent tells you what it found when the report is ready. |
 | MCP servers | Always on | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in the **Tools** tab; its page in Settings lists your servers; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
 
-### Where Memory Tree keeps its summaries, and cleaning up
+### Where Memory keeps its summaries, and cleaning up
 
-Memory Tree writes its summaries into each chat's own folder, beside the chat's log, in Kothar's main folder:
+Memory writes its summaries into each chat's own folder, beside the chat's log, in Kothar's main folder:
 
-| Mode (Settings → Extensions → Memory Tree → Older messages) | File |
+| Mode (Settings → Extensions → Memory → Older messages) | File |
 |---|---|
 | Summary tree (the default) | `<main folder>/chats/<chat id>/summaries.jsonl` |
 | Rolling summary | `<main folder>/chats/<chat id>/rolling.json` |
 
-On a Mac the main folder is `~/Library/Application Support/Kothar/`. Memory Tree's page in Settings shows the real path, with
+On a Mac the main folder is `~/Library/Application Support/Kothar/`. Memory's page in Settings shows the real path, with
 a copy button and **Show in Finder**, and how much disk each mode's summaries take.
 
 - **Switching modes deletes nothing.** Kothar summarizes every chat in the new mode right away, reusing what that mode
   had already written, so switching back and forth costs little.
-- **Turning Memory Tree off deletes nothing.** Chats then see only their latest messages. Turned on again, Memory Tree carries on
+- **Turning Memory off deletes nothing.** Chats then see only their latest messages. Turned on again, Memory carries on
   where it stopped.
 - **Deleting a chat deletes its summaries** with it.
-- **Delete summaries**, on Memory Tree's page, deletes one mode's files from every chat, subagents' and Home's included. It
-  works only for a mode that isn't in use, or for either while Memory Tree is off, and asks first. Chat logs stay. If you
+- **Delete summaries**, on Memory's page, deletes one mode's files from every chat, subagents' and Home's included. It
+  works only for a mode that isn't in use, or for either while Memory is off, and asks first. Chat logs stay. If you
   switch back to that mode later, Kothar writes the summaries again with model calls on your own logins.
 
 ### Notes

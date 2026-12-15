@@ -72,7 +72,7 @@ export const TIDY_COVERED = 'Some rules are already in your instructions. Tidy c
 const TIDY_LINE = { long: TIDY_LONG, unsorted: TIDY_UNSORTED, covered: TIDY_COVERED } as const
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-// The setting (Settings → Memory Tree) for whether Learned starts unfolded in a chat that hasn't folded it itself.
+// The setting (Settings → Memory) for whether Learned starts unfolded in a chat that hasn't folded it itself.
 export const LEARNED_OPEN_KEY = 'learnedOpen'
 
 type State = { picked?: number; editing?: boolean; error?: string }

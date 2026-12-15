@@ -60,7 +60,7 @@ own space.
   box. That Esc never stops a running reply. Find looks at what you and the agent wrote, not at tool calls.
 - **⌘P** (**Ctrl+P**) opens the command palette: every action in one list. Type to filter it, even with letters
   skipped ("lft sdbr" finds the left sidebar), then press **Enter** to run one or **Esc** to close it. It lists:
-  - the open space's panels, such as Git, Memory Tree, Notes or Activity, including those of extensions you add
+  - the open space's panels, such as Git, Memory, Notes or Activity, including those of extensions you add
   - commands the space's extensions offer
   - each Settings page, and with something typed, the settings that match
   - the sidebars, new spaces, the light, dark and system themes, the Marketplace, the Inbox and bug reports
@@ -69,7 +69,7 @@ own space.
 ## Sidebar navigation
 
 The left sidebar starts with the launchers: **Inbox** first, then **Artifacts**, **Research** and **Notes**, each
-opening its popup. A line separates them from **Home** (the space over all your spaces), then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory Tree**.
+opening its popup. A line separates them from **Home** (the space over all your spaces), then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory**.
 
 - **Settings → Appearance → Sidebar navigation** picks how each sidebar shows them: **List** (a row per item, named,
   with its keys) or **Icons** (a compact row of icons, names and keys on hover). The left starts as a list and the
@@ -84,7 +84,7 @@ opening its popup. A line separates them from **Home** (the space over all your 
 - Drag an icon onto the other sidebar to move it there. A launcher moved to the right sidebar sits among its tabs. The
   Inbox stays on the left.
 - Each space remembers which tab each sidebar had open, so a coding space comes back to **Git** and a research space
-  to **Memory Tree**. A new space opens on the tab you used last. A subagent's chat shows its space's tabs. If a
+  to **Memory**. A new space opens on the tab you used last. A subagent's chat shows its space's tabs. If a
   space's tab belongs to an extension you've turned off, the sidebar shows its first tab until you turn it back on.
   Where you've moved icons, and their order, is the same in every space. A new extension's tab shows where it would
   out of the box, and an extension you turn off and on again comes back to its place.

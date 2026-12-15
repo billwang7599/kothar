@@ -7,7 +7,7 @@ import { UpgradeNotice, UpgradeSection, upgradeStatus } from './upgrade-notice.t
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-const memory = (upgrade: UpgradeInfo): ExtensionInfo => ({ id: 'memory', name: 'Memory Tree', description: '', enabled: true, settings: [], values: {}, upgrade })
+const memory = (upgrade: UpgradeInfo): ExtensionInfo => ({ id: 'memory', name: 'Memory', description: '', enabled: true, settings: [], values: {}, upgrade })
 
 function draw(node: (send: (m: ClientMessage) => void) => React.ReactNode) {
   const host = document.body.appendChild(document.createElement('div'))

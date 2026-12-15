@@ -110,7 +110,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Home** | The personal assistant, pinned at the top of the sidebar, which sees every space and makes new ones | Always first; never shows files or folders |
 | **Launchers** | Inbox, Artifacts, Research and Notes: labelled rows at the top of the left sidebar, each opening its popup; one hairline (12 above and below) then sets Home apart, the overall space, and only while both show | Same row as spaces; a count only above zero; the popup layout in [PATTERNS.md → Popups](PATTERNS.md#popups) |
 | **Composer** | The message box: one calm row under it with Attach, the model's short name, an icon shield for permissions, Research, and one round button that is Send, or Stop while a turn runs and the box is empty. Extras fold into one ⋯ when narrow | Typing adds or removes no button; the round one crossfades between Stop and Send, Esc stops, and Enter's meaning is in Send's hint ([INTERACTIONS.md → Send and Stop](INTERACTIONS.md#17-send-and-stop)) |
-| **Memory tree** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory Tree view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
+| **Memory** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
 | **Actions ⌘K** | One searchable list of a view's secondary actions, behind a visible "Actions ⌘K" button | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
 | **Always-on rows** | A core piece (Skills, Plan, Usage limits, MCP servers…) is a toggle row with no switch, listed first under "Part of Kothar" | [PATTERNS.md → Always-on rows](PATTERNS.md#always-on-rows-core-pieces) |
@@ -468,7 +468,7 @@ The maintainer's screenshot of 2026-12-04: a research report open in the Artifac
 - **Elevation** (`ELEVATION` in themes.tsx): a hairline and a short, hard drop, like paper on a desk. Dark shadows
   are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink at 6–34%.
 - **Selectable rows** (row-states.ts), in the sidebar, extension lists (Notes, Research, Artifacts, Inbox, …) and the
-  memory tree's list, share one look. The open row is raised (`--raised`) with a 2 px accent edge on its left; a
+  Memory tab's list, share one look. The open row is raised (`--raised`) with a 2 px accent edge on its left; a
   hovered row gets only half that wash and no accent, and hovering the open row leaves it as it is. Keyboard focus
   keeps the accent outline from styles.css, so open, hovered and focused never look alike.
 - **Long menus** (`Select`'s `search`, used by the model menus): capped at about ten rows (360 px with the box,

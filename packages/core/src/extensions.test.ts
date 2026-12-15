@@ -96,7 +96,7 @@ describe('panelTabOf', () => {
 
   it("drops the old 'context' placement (the Context tab is gone): such a panel is a plain tab", () => {
     const old = { id: 'pinned', title: 'Pinned', placement: 'context', render: () => ({ type: 'text', text: '' }) } as unknown as ExtensionPanel
-    const tab = panelTabOf('memory', old, 'Memory Tree')
+    const tab = panelTabOf('memory', old, 'Memory')
     expect(tab).not.toHaveProperty('placement')
     expect(tab).toMatchObject({ extension: 'memory', id: 'pinned' })
   })

@@ -21,7 +21,7 @@ import { SidebarTabBar, useNavStyle, useTabBarShown } from './sidebar-nav.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
 
 /** What the right sidebar says when the chat has no extension tab to show. */
-export const NO_TABS = 'No panels here. Extensions that add one, such as Git or Memory Tree, show it here.'
+export const NO_TABS = 'No panels here. Extensions that add one, such as Git or Memory, show it here.'
 
 export type SidebarProps = {
   chatId: string

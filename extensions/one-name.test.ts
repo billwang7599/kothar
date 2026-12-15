@@ -15,9 +15,9 @@ it('Research is called Research everywhere a person reads it', () => {
   for (const panel of research.panels ?? []) expect(panel.title).toBe('Research')
 })
 
-it('Memory Tree is called Memory Tree in its tab and its popup', () => {
+it('Memory is called Memory in its tab and its popup', () => {
   const memory = createMemoryExtension()
-  // Pinned and Learned are sections of Context; every Memory Tree panel, tab or popup, has the one name.
+  // Pinned and Learned are sections of Context; every Memory panel, tab or popup, has the one name.
   const titles = new Set((memory.panels ?? []).filter((p) => p.placement !== 'context').map((p) => p.title))
   expect([...titles]).toEqual([MEMORY_NAME])
 })
