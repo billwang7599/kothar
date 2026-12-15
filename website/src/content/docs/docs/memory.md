@@ -11,6 +11,11 @@ Every chat has its own memory. Memory belongs to the chat, not to a folder, and 
 Each message starts a fresh engine session. Kothar seeds it with a bounded view of the chat: the latest messages in
 full, and older ones as short summaries. A short chat goes in whole.
 
+The view comes in two parts, so your engine's prompt cache can do most of the work. The older part stays exactly the
+same from message to message, so the engine re-reads it from its cache for a small part of the price. Only the
+messages since then are sent new. Every so often, when re-sending those newest messages has cost about as much as
+starting over would, Kothar folds them into a fresh older part.
+
 Summaries are written in the background by a cheap model, through your own engine login, so no extra API key is
 needed. By default it's the cheapest model an engine you have on offers (such as Haiku); pick another in **Settings →
 Engines → Models → Summaries**. If your pick can't run (its engine is off or the model is gone), the cheapest runs

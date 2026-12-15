@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import type { ExtensionHost, ExtensionView } from '@kothar/extension-api'
 import { ROLLING_FILE } from './rolling.ts'
-import { SUMMARIES_FILE } from './tree.ts'
+import { FROZEN_FILE, SUMMARIES_FILE } from './tree.ts'
 
 // Where each memory mode keeps its summaries, and the Settings readout of how much disk they take, with a way to
 // delete the mode that isn't in use. Each chat keeps its own file, beside its log, in its chatStorage.
@@ -31,6 +31,10 @@ export function diskUse(host: Host, mode: Mode) {
 export function deleteSummaries(host: Host, mode: Mode) {
   const files = filesOf(host, mode)
   for (const { storage } of files) storage.remove(MODE_FILES[mode])
+  // The tree's split view keeps its stable part beside its summaries (tree.ts splitView).
+  if (mode === 'tree') {
+    for (const { storage } of host.everyChatStorage()) if (storage.list().some((f) => f.name === FROZEN_FILE)) storage.remove(FROZEN_FILE)
+  }
   return files.length
 }
 

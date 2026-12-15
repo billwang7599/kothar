@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { type EngineEvent, type LoginEvent, type SessionOptions } from '../shared.ts'
-import { claudeCode, createClaudeCode, MAX_IMAGE_BASE64_CHARS, planOf } from './claude-code.ts'
+import { claudeCode, createClaudeCode, MAX_IMAGE_BASE64_CHARS, MESSAGES_CACHE_TTL, planOf } from './claude-code.ts'
 import { fakeMachine } from './test-machine.ts'
+
+// Every claude Kothar starts marks its messages for the cache's five minutes (claude-code.ts MESSAGES_CACHE_TTL).
+const CACHE_TTL = { CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: MESSAGES_CACHE_TTL }
 
 const fixture = (name: string) => readFileSync(new URL(`fixtures/claude-code/${name}.jsonl`, import.meta.url), 'utf8')
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -30,6 +33,7 @@ describe('claudeCode adapter', () => {
       {
         command: 'claude',
         cwd: '/tmp/project',
+        env: CACHE_TTL,
         args: [
           '-p',
           '--input-format', 'stream-json',
@@ -101,7 +105,7 @@ describe('claudeCode adapter', () => {
     })
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__kothar__*')
     expect(args.join(' ')).not.toContain(token)
-    expect(fake.spawned[0]?.env).toEqual({ KOTHAR_MCP_TOKEN: token, MCP_TOOL_TIMEOUT: String(DAY_MS) })
+    expect(fake.spawned[0]?.env).toEqual({ ...CACHE_TTL, KOTHAR_MCP_TOKEN: token, MCP_TOOL_TIMEOUT: String(DAY_MS) })
   })
 
   it("connects each extension's MCP server next to Kothar's, running without asking the tools of those that allow it", () => {
@@ -751,6 +755,7 @@ describe('claudeCode.complete', () => {
           '--system-prompt', 'Summarize.',
           '--json-schema', '{"type":"object"}',
         ],
+        env: CACHE_TTL,
         input: 'the items',
         timeoutMs: request.timeoutMs,
       },
@@ -762,7 +767,7 @@ describe('claudeCode.complete', () => {
     const { schema, ...plain } = request
     expect(await claudeCode.complete!(fake.machine, { ...plain, accountDir: '/acct', apiKey: 'k' })).toBe('plain text')
     expect(fake.ran[0]?.args).not.toContain('--json-schema')
-    expect(fake.ran[0]?.env).toEqual({ CLAUDE_CONFIG_DIR: '/acct', ANTHROPIC_API_KEY: 'k' })
+    expect(fake.ran[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CONFIG_DIR: '/acct', ANTHROPIC_API_KEY: 'k' })
   })
 
   it('fails with what Claude Code said, such as a usage limit', async () => {
@@ -828,7 +833,7 @@ describe('claudeCode accounts', () => {
   it('starts sessions in the account config folder', () => {
     const fake = fakeMachine()
     claudeCode.start(fake.machine, { cwd: '/tmp/project', instructions: '', accountDir: dir }, () => {})
-    expect(fake.spawned[0]?.env).toEqual({ CLAUDE_CONFIG_DIR: dir })
+    expect(fake.spawned[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CONFIG_DIR: dir })
   })
 
   it("passes an API-key account's key in the spawn env, never in the arguments", () => {
@@ -836,7 +841,7 @@ describe('claudeCode accounts', () => {
     const apiKey = 'sk-ant-test-1234abcd'
     claudeCode.start(fake.machine, { cwd: '/tmp/project', instructions: '', accountDir: dir, apiKey }, () => {})
     expect(claudeCode.accounts?.apiKeys).toBe(true)
-    expect(fake.spawned[0]?.env).toEqual({ CLAUDE_CONFIG_DIR: dir, ANTHROPIC_API_KEY: apiKey })
+    expect(fake.spawned[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CONFIG_DIR: dir, ANTHROPIC_API_KEY: apiKey })
     expect(fake.spawned[0]?.args.join(' ')).not.toContain(apiKey)
   })
 
@@ -902,7 +907,7 @@ describe('claudeCode in a sandbox', () => {
   it('also lets it write its shell snapshots, login locks and the keychain, with its temp folder in the sandbox', () => {
     const { fake } = startSession('', { sandbox }, adapter)
     expect(fake.spawned[0]?.sandbox).toEqual({ writable: defaultWritable, tmpDir: sandbox.tmpDir })
-    expect(fake.spawned[0]?.env).toEqual({ CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
+    expect(fake.spawned[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
   })
 
   it('lets it take the locks a login refresh needs, and keeps what can run code read-only', () => {
@@ -923,7 +928,7 @@ describe('claudeCode in a sandbox', () => {
     const accountDir = '/garage/accounts/claude-code/work'
     const inAccount = startSession('', { sandbox, accountDir }, withConfigDir).fake.spawned[0]
     expect(inAccount?.sandbox?.writable).toContain(`${accountDir}/shell-snapshots`)
-    expect(inAccount?.env).toEqual({ CLAUDE_CONFIG_DIR: accountDir, CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
+    expect(inAccount?.env).toEqual({ ...CACHE_TTL, CLAUDE_CONFIG_DIR: accountDir, CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
   })
 
   it('sandboxes a one-shot completion the same way', async () => {
@@ -932,7 +937,7 @@ describe('claudeCode in a sandbox', () => {
     const request = { cwd: '/work/home', system: 's', prompt: 'p', model: 'm', timeoutMs: 1, sandbox }
     await adapter.complete!(fake.machine, request)
     expect(fake.ran[0]?.sandbox?.writable).toEqual(defaultWritable)
-    expect(fake.ran[0]?.env).toEqual({ CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
+    expect(fake.ran[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
   })
 })
 
