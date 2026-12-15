@@ -7,6 +7,7 @@ import { openFromLauncher } from './extension-popups.tsx'
 import { extensionTabId, showPanelTab } from './panel-tab.ts'
 import { openFoldersPanel } from './chat/space-folders.tsx'
 import { marketplaceName } from './shortcuts.ts'
+import { stashInOpenBox } from './drafts.ts'
 
 type Scheme = 'system' | 'light' | 'dark'
 
@@ -81,6 +82,10 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
       : []),
     ...(c.importProjects
       ? [{ id: 'importProjects', label: 'Import from your setup…', group: 'General', words: 'import projects add spaces folders repos switch claude codex gemini cursor recent mcp servers skills instructions claude.md agents.md', run: c.importProjects }]
+      : []),
+    // What ⌘S does in the open chat's message box: sets the draft aside, or on an empty box takes the newest back.
+    ...(chatOpen
+      ? [{ id: 'stashDraft', label: 'Stash the draft, or bring it back', group: 'General', shortcut: 'stashDraft', words: 'save draft aside restore message box', run: stashInOpenBox }]
       : []),
     { id: 'inbox', label: 'Inbox', group: 'General', shortcut: 'inbox', words: 'waiting approvals cards', run: c.inbox },
     { id: 'marketplace', label: `Open ${marketplaceName(c.marketplaceOn ?? true)}`, group: 'General', shortcut: 'marketplace', words: 'marketplace extensions themes skills tools install browse', run: c.openMarketplace },

@@ -72,6 +72,8 @@ const actions: ShortcutAction[] = [
   // Apple Mail's key for quoting.
   { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'", menu: true },
   { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },
+  // Save is what ⌘S means elsewhere; here it saves the draft aside. On an empty message box it takes the newest back.
+  { id: 'stashDraft', label: 'Stash the draft, or bring it back', defaultKeys: 'Mod+S' },
   // VS Code's key for extensions. Off macOS, Firefox's Ctrl+Shift+X flips text direction.
   // Named for what it opens: the Marketplace with its switch on, else Skills and tools (nameMarketplaceAction).
   { id: 'marketplace', label: 'Marketplace', menuLabel: 'Marketplace…', defaultKeys: isMac() ? 'Mod+Shift+X' : 'Alt+Shift+X', menu: true },
