@@ -521,6 +521,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | The open item's marker (row accent edge, tab underline) | Slides to the newly opened item (`layoutId`, default spring) | Switches in place |
 | Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
 | Scroll jumps (↓ to the bottom, jump to a message) | Ease-in-out, 250–450 ms by distance; any wheel, touch or key stops it | Instant |
+| The first-launch intro (setup screen only) | Dots drift in from the window's edges and settle into the stencil K over ~1.7 s (each eased like `--ease`, staggered left to right, on gently bowed paths), in the accent; the solid K in `--text` takes over, the accent passes over it once, then the canvas stops. The welcome fades in under it, holds ~1.6 s, and the dots loosen into the setup swirl. A click or key jumps to the formed K, another moves on. Reduced motion: the K and welcome just fade in. Never reused on the website or elsewhere | ✓ `intro-field.ts`, `setup-screen.tsx` |
 | Nothing | Bounces, overshoots or loops for decoration | Same |
 
 Reduced motion turns every row above into an instant change. Everything not listed keeps today's values below.
