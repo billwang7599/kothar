@@ -50,7 +50,9 @@ export const ZOOM_INSTRUCTIONS =
   "true) also gives the tool calls and output of reply id's turn, for when you need an exact command, path or " +
   'output. date(id) gives the ' +
   'date and time of message id. Before you act, guess or ask about something, find its latest mention and zoom ' +
-  'until you have it whole. Only when the user asks you to forget or remove something, forget(ids) removes those ' +
+  'until you have it whole. Lines are summaries and drop exact paths, numbers, names, wording and reasons: for ' +
+  "those, zoom down to the message, zoom(id, 1), and take them from it; if you can't reach it, say you aren't " +
+  'sure rather than answer from a summary. Only when the user asks you to forget or remove something, forget(ids) removes those ' +
   'messages for good, after the user confirms.'
 
 export const COMPACTOR_INSTRUCTIONS = `You write the memory of a long chat between a user and an AI agent. Each <item> is \
@@ -241,10 +243,6 @@ function blockItems(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block)
 
 const lineText = ({ id, n, text, pending }: ViewLine, zoomable: boolean) =>
   `${id}+${n}|${text}${pending && zoomable ? ' (not summarized yet: zoom it)' : ''}`
-
-function blockLines(messages: MemoryMessage[], lineOf: LineOf, block: Block, zoomable: boolean): string[] {
-  return blockItems(messages, lineOf, block).map((line) => lineText(line, zoomable))
-}
 
 export function fallbackLine(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block): string {
   if (n === 1) return clip(oneLine(`${messages[id]!.kind}: ${messages[id]!.text}`), lineMaxChars(1))
@@ -461,9 +459,25 @@ export function zoom(
       blocks.push({ id: b, n: Math.min(b === 0 ? Infinity : lowBit(b), floorPow2(end - b)) })
     }
   }
-  const lines = blocks.flatMap((block) => blockLines(messages, lineOf, block, true))
-  return lines.length ? lines.join('\n') : `${id}+${n}|(only tool calls: zoom a reply with tools=true for them)`
+  const items = blocks.flatMap((block) => blockItems(messages, lineOf, block))
+  if (!items.length) return `${id}+${n}|(only tool calls: zoom a reply with tools=true for them)`
+  const lines = items.map((line) => lineText(line, true))
+  // A summary in the result (not the messages' own words): say how to reach them, as agents tend to stop at a summary.
+  return items.some((line) => line.text !== wordForWord(messages, line)) ? [...lines, ZOOM_SUMMARY_NOTE].join('\n') : lines.join('\n')
 }
+
+// Under a zoom result that holds a summary line.
+export const ZOOM_SUMMARY_NOTE =
+  '(Summary lines leave out exact paths, numbers, names, wording and reasons; zoom down to zoom(id, 1) for a ' +
+  "message's own words.)"
+
+// A block's messages word for word, as one line: what its line is when nothing in it was summarized.
+const wordForWord = (messages: MemoryMessage[], { id, n }: Block) =>
+  messages
+    .slice(id, id + n)
+    .filter((m) => isConversation(m.kind))
+    .map((m) => oneLine(`${m.kind}: ${m.text}`))
+    .join(' ')
 
 // What zoom(id, 1, tools) adds after the message: its turn's tool calls and output, each cut at TOOL_ENTRY_MAX_CHARS.
 function toolsText(messages: MemoryMessage[], id: number) {

@@ -16,6 +16,7 @@ import {
   TAIL_MAX_CHARS,
   VIEW_MAX_CHARS,
   ZOOM_INSTRUCTIONS,
+  ZOOM_SUMMARY_NOTE,
   ZOOM_PAGE_CHARS,
   dateOf,
   lineMaxChars,
@@ -139,6 +140,7 @@ describe('lines', () => {
     expect(zoom(messages, summaries, 0, 2).split('\n')).toEqual([
       `0+1|user: ${short.slice(0, 10)} ${short.slice(11)}`,
       `1+1|${`talk: ${long}`.slice(0, LINE_MAX_CHARS - 1)}… (not summarized yet: zoom it)`,
+      ZOOM_SUMMARY_NOTE,
     ])
     expect(pendingOf(messages, summaries)).toEqual([{ id: 1, n: 1 }])
 
@@ -311,9 +313,20 @@ describe('zoom and dateOf', () => {
       { id: 2, n: 2, text: 'talk: second pair' },
       { id: 0, n: 4, text: 'talk: first four' },
     ])
-    expect(zoom(messages, summaries, 0, 4)).toBe('0+2|talk: first pair\n2+2|talk: second pair')
+    expect(zoom(messages, summaries, 0, 4)).toBe(`0+2|talk: first pair\n2+2|talk: second pair\n${ZOOM_SUMMARY_NOTE}`)
     expect(zoom(messages, summaries, 0, 2)).toBe('0+1|user: message 0\n1+1|talk: message 1')
-    expect(zoom(messages, summaries, 0, 16)).toBe('0+4|talk: first four\n4+2|talk: message 4 user: message 5')
+    expect(zoom(messages, summaries, 0, 16)).toBe(`0+4|talk: first four\n4+2|talk: message 4 user: message 5\n${ZOOM_SUMMARY_NOTE}`)
+  })
+
+  it('says under a result with a summary how to reach the messages, and nothing under one of their own words', () => {
+    const messages = chat(4)
+    const summaries = store()
+    // Joined word for word: the messages themselves, so no note.
+    expect(zoom(messages, summaries, 0, 4)).not.toContain(ZOOM_SUMMARY_NOTE)
+    put(messages, summaries, [{ id: 0, n: 2, text: 'talk: the first pair, summarized' }])
+    expect(zoom(messages, summaries, 0, 4).split('\n').at(-1)).toBe(ZOOM_SUMMARY_NOTE)
+    expect(ZOOM_SUMMARY_NOTE).toContain('zoom(id, 1)')
+    expect(ZOOM_INSTRUCTIONS).toContain("say you aren't sure")
   })
 
   it('refuses ids and blocks that do not exist', () => {
@@ -850,8 +863,8 @@ describe('tool calls', () => {
     put(messages, summaries, [{ id: 0, n: 1, text: 'user: asked' }, { id: 7, n: 1, text: 'talk: replied' }])
     // 0+4 is the question (its other half is tool calls), 4+4 the reply; the two fit in 0+8's line, joined.
     expect(pendingOf(messages, summaries)).toEqual([])
-    expect(zoom(messages, summaries, 0, 8).split('\n')).toEqual(['0+4|user: asked', '4+4|talk: replied'])
-    expect(zoom(messages, summaries, 0, 4)).toBe('0+2|user: asked')
+    expect(zoom(messages, summaries, 0, 8).split('\n')).toEqual(['0+4|user: asked', '4+4|talk: replied', ZOOM_SUMMARY_NOTE])
+    expect(zoom(messages, summaries, 0, 4)).toBe(`0+2|user: asked\n${ZOOM_SUMMARY_NOTE}`)
     expect(zoom(messages, summaries, 2, 2)).toMatch(/only tool calls/)
   })
 
