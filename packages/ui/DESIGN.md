@@ -476,6 +476,11 @@ The maintainer's screenshot of 2026-12-04: a research report open in the Artifac
   options a search box tops the menu, focused as it opens; it matches every typed word anywhere in a row's label or
   group, hides empty groups, says `No models match`, and Enter picks the first match. Letters typed on a row go to the
   box rather than the menu's jump-to-letter, Up from the first row returns to it, and Escape clears it before closing.
+- **Pickers from a menu** (`PickerList` in menu.tsx): an entry with several targets ("Move to…", its label ending in
+  "…") opens the shared searchable Actions list under the row it came from, the ⋯'s panel and rows exactly, holding
+  the targets and any "New …" last. It opens and goes at once like every menu; typing filters, ↑↓ move, ↵ picks, Esc
+  closes and hands focus back to the row. A menu never lists one entry per target, nor Move up / Move down (dragging
+  and ⌥↑ / ⌥↓ do that).
 - **Panel tabs** are mono capitals; the open one is underlined in the accent (like the website's nav).
 - **Find in this chat** (⌘F, `chat/find.tsx`) floats over the transcript's top right: a `rounded-xl` panel with a
   hairline and `shadow-floating`, 36 px tall, at most 340 px wide. It holds the search `Icon`, the field, the count

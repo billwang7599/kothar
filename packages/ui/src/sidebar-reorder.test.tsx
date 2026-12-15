@@ -227,21 +227,19 @@ describe('moving rows', () => {
     expect(order('right')).toEqual(['MCP servers', 'Git', 'Plan'])
   })
 
-  test('a right-click offers Move up / Move down, and Reset order only once the order changed', () => {
+  test('a right-click offers no Move up / Move down, and Reset order only once the order changed', () => {
     render()
-    let items = menu(row('left', 'Inbox'))
-    expect(items.map((i) => i.textContent)).toEqual(['Move up', 'Move down'])
-    // At the top, Move up is dimmed.
-    expect(items[0]!.getAttribute('data-disabled')).not.toBeNull()
-    act(() => items[1]!.click())
-    expect(order('left')).toEqual(['Artifacts', 'Inbox', 'Research', 'Notes'])
+    // The Inbox can't be hidden and the order is out of the box: nothing to offer, so no menu.
+    expect(menu(row('left', 'Inbox'))).toEqual([])
     closeMenu()
-    items = menu(row('left', 'Notes'))
-    expect(items.map((i) => i.textContent)).toEqual(['Move up', 'Move down', 'Reset order', 'Hide icon'])
+    expect(menu(row('left', 'Notes')).map((i) => i.textContent)).toEqual(['Hide icon'])
+    closeMenu()
+    key(row('left', 'Inbox'), 'ArrowDown', { altKey: true })
+    expect(order('left')).toEqual(['Artifacts', 'Inbox', 'Research', 'Notes'])
+    const items = menu(row('left', 'Notes'))
+    expect(items.map((i) => i.textContent)).toEqual(['Reset order', 'Hide icon'])
     act(() => items.find((i) => i.textContent === 'Reset order')!.click())
     expect(order('left')).toEqual(['Inbox', 'Artifacts', 'Research', 'Notes'])
-    closeMenu()
-    expect(menu(row('left', 'Notes')).map((i) => i.textContent)).toEqual(['Move up', 'Move down', 'Hide icon'])
   })
 
   test('dragging a row: it lifts and follows, the rows it passes slide aside, and it lands where it’s let go', () => {

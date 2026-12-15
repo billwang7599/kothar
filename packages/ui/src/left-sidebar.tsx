@@ -32,7 +32,7 @@ type LeftSidebarProps = {
  * The left sidebar: the launchers (Inbox first, then Artifacts, Research, Notes, …) as a list or a row of icons (Settings →
  * Appearance → Sidebar navigation), then Home, then the spaces and groups, then Settings. Spaces is its first tab, which can't move;
  * a tab dragged here from the right sidebar (panel-sides.ts) joins it. The launchers, the Inbox among them, can be put in
- * any order (dragged, ⌥↑ / ⌥↓, or Move up / Move down on a right-click), the same in every space. Its tab bar shows only while there are two tabs
+ * any order (dragged, or ⌥↑ / ⌥↓), the same in every space. Its tab bar shows only while there are two tabs
  * or more to pick from (or a tab is being dragged from the right, so there's somewhere to drop it): with Spaces alone,
  * the bar would hold one icon, so it's hidden. The Inbox is the first launcher out of the box, with or without a chat open.
  */

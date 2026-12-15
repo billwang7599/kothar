@@ -212,6 +212,8 @@ type ListProps = {
   run: (entry: Entry) => void
   /** A small icon before an entry's name (a hidden tab's), when the list has them. */
   iconOf?: (entry: Entry) => ReactNode
+  /** The search field's placeholder: "Search actions", or what a picker holds ("Search groups"). */
+  placeholder?: string
 }
 
 /**
@@ -224,7 +226,7 @@ export const SEARCH_FROM = 4
  * The search field and the entries under it, as one listbox; what's typed filters by name (commandScore). A short
  * list (under SEARCH_FROM entries) has no field: the listbox takes focus and the same keys.
  */
-export function ActionsList({ label, entries, firstDanger, keys, run, iconOf }: ListProps) {
+export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, placeholder = 'Search actions' }: ListProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const listId = useId()
@@ -269,7 +271,7 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf }: 
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={activeId}
-          placeholder="Search actions"
+          placeholder={placeholder}
           className="h-34 w-full shrink-0 border-b bg-transparent px-12 text-sm outline-none placeholder:text-faint"
           value={query}
           onChange={(e) => {

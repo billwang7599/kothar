@@ -41,7 +41,9 @@ own space.
 - Each space's dot in the sidebar shows its status: green and blinking while it runs, a hollow amber ring while it
   waits for you, grey and blinking while it stops. A space with a reply you haven't read is in bold. With reduced
   motion on in your system settings, the dots hold still.
-- You can sort spaces into groups in the sidebar. A folded group's dot shows whether anything in it is running or
+- You can sort spaces into groups in the sidebar: drag a space into one, or right-click it (or use its **⋯**) and
+  choose **Move to…**, then pick a group, **No group**, or **New group…**. Type to narrow the list. Spaces and groups
+  are put in order by dragging, or with **⌥↑** / **⌥↓**. A folded group's dot shows whether anything in it is running or
   waiting for you, with a count when it's more than one.
 - **Archive** in a space's **⋯** menu moves it to the **Archived** fold at the bottom of the sidebar. Opening an
   archived space, from search for example, opens the fold.
@@ -75,8 +77,8 @@ opening its popup. A line separates them from **Home** (the space over all your 
 - A sidebar shows its tab bar only when there are two tabs or more to pick from. The left sidebar's only tab is
   usually Spaces, so it has none; drag a tab from the right onto the left sidebar and its bar shows, with **Spaces**
   first.
-- Put the rows in any order: drag one (it lifts and the others slide aside), press **⌥↑** / **⌥↓** on a focused row,
-  or right-click it and choose **Move up** or **Move down**. This works for the left sidebar's **Inbox**, **Artifacts**,
+- Put the rows in any order: drag one (it lifts and the others slide aside), or press **⌥↑** / **⌥↓** on a focused
+  row. This works for the left sidebar's **Inbox**, **Artifacts**,
   **Research** and **Notes** and for the right sidebar's tabs, as a list or as icons (**⌥←** / **⌥→** there). Each
   item's shortcut goes with it. Once you've changed the order, the right-click menu also has **Reset order**.
 - Drag an icon onto the other sidebar to move it there. A launcher moved to the right sidebar sits among its tabs. The

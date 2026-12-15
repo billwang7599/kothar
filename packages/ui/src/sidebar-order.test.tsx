@@ -168,18 +168,16 @@ test('Alt+Arrow keys move a focused space within its group', () => {
   ])
 })
 
-test('the row menu pins, unpins and moves a space, offering only the moves it can make', () => {
+test('the row menu pins and unpins a space; its order is dragged or ⌥↑ / ⌥↓, never Move up / Move down', () => {
   render([{ ...A, pinned: true }, B, C])
   const beta = menuItems('Beta')
-  expect(beta.map((i) => i.textContent)).toEqual(['Rename', 'Pin', 'Move to new group…', 'Move down', 'Archive', 'Delete…'])
+  expect(beta.map((i) => i.textContent)).toEqual(['Rename', 'Pin', 'Move to…', 'Archive', 'Delete…'])
   act(() => beta.find((i) => i.textContent === 'Pin')!.click())
   expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'b', pinned: true, index: 1 })
 
-  const gamma = menuItems('Gamma')
-  expect(gamma.map((i) => i.textContent)).toContain('Move up')
-  expect(gamma.map((i) => i.textContent)).not.toContain('Move down')
-  act(() => gamma.find((i) => i.textContent === 'Move up')!.click())
-  expect(sent.at(-1)).toEqual({ type: 'chat.move', chatId: 'c', pinned: false, index: 0 })
+  const gamma = menuItems('Gamma').map((i) => i.textContent)
+  expect(gamma).not.toContain('Move up')
+  expect(gamma).not.toContain('Move down')
 
   const alpha = menuItems('Alpha')
   act(() => alpha.find((i) => i.textContent === 'Unpin')!.click())
