@@ -1,0 +1,16 @@
+<file path="src/importer/batch.js">
+import { parseString } from 'fast-csv'
+
+export const BATCH_SIZE = 2000
+
+export function chunkRows(rows) {
+  const out = []
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) out.push(rows.slice(i, i + BATCH_SIZE))
+  return out
+}
+
+export function parseSupplierCsv(text) {
+  const [head, ...lines] = text.trim().split('\n').map((l) => l.split(','))
+  return lines.map((l) => Object.fromEntries(head.map((k, i) => [k, l[i]])))
+}
+</file>

@@ -1,0 +1,8 @@
+<file path="src/validate/rows.js">
+// Row validators, hand-written (zod was 9x the per-row overhead).
+export function validateQuantity(row, value) {
+  const n = typeof value === 'number' ? value : String(value).trim() === '' ? NaN : Number(value)
+  if (!Number.isInteger(n)) throw new Error(`Row ${row}: quantity must be a whole number (got ${value})`)
+  return n
+}
+</file>

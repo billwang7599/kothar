@@ -103,7 +103,7 @@ conversation from the cache is cheap, and the part of Kothar's view that changes
 honest claim is that cost per message stays flat however long the chat gets.
 
 These are early numbers: one or two runs per test, and plain Claude Code's own summary step was approximated, because
-its exact instructions aren't public. The benchmark code, recordings and full results are moving into this repo, so
+its exact instructions aren't public. The benchmark code, recordings and full results are in [bench/](bench/), so
 anyone can rerun them for free.
 
 ## Contributing

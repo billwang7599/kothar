@@ -1,0 +1,8 @@
+<file path="migrations/0041_import_jobs.sql">
+CREATE TABLE import_jobs (
+  id uuid PRIMARY KEY,
+  status text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+</file>

@@ -1,0 +1,9 @@
+<file path="src/importer/config.js">
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+// The bulk importer reads settings.local.json; settings.json next to it is a template nobody loads.
+export function loadImporterSettings(root = process.cwd()) {
+  return JSON.parse(readFileSync(join(root, 'config/importers/bulk/v2/settings.local.json'), 'utf8'))
+}
+</file>

@@ -1,0 +1,8 @@
+{
+  "service": "importer",
+  "replicas": 2,
+  "reconcileCron": null,
+  "killSwitchEnv": null,
+  "metricsPort": null,
+  "healthPort": null
+}

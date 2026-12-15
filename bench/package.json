@@ -1,0 +1,33 @@
+{
+  "name": "kothar-bench",
+  "private": true,
+  "type": "module",
+  "description": "Kothar's memory against plain Claude Code: a deterministic replay, and a small live check.",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "record:fixture": "node src/record-fixture.ts",
+    "record:summaries": "node src/replay.ts --record",
+    "estimate:summaries": "node src/replay.ts --estimate --out /tmp/kothar-bench-estimate",
+    "replay": "node src/replay.ts",
+    "chart": "node src/chart.ts",
+    "live": "node src/live.ts",
+    "live:report": "node src/live-report.ts",
+    "quality": "node src/quality-run.ts",
+    "test": "node --test test/",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/tokenizer": "0.0.4",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "ws": "8.22.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2"
+  }
+}

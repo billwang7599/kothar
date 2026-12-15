@@ -1,0 +1,29 @@
+<file path="test/golden/importer-chunk-rows.json">
+[[1, 2, 3, 4, 5]]
+</file>
+<file path="test/importer-golden.test.js">
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { chunkRows } from '../src/importer/batch.js'
+
+test('chunkRows matches its golden file', () => {
+  const golden = JSON.parse(readFileSync(new URL('./golden/importer-chunk-rows.json', import.meta.url), 'utf8'))
+  assert.deepEqual(chunkRows([1, 2, 3, 4, 5]), golden)
+})
+</file>
+<file path="package.json">
+{
+  "name": "shelfkeeper",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "deploy:staging": "make ship ENV=stg-a REGION=ca-central-1"
+  },
+  "dependencies": {
+    "fast-csv": "^4.3.6",
+    "zod": "^3.23.8"
+  }
+}
+</file>

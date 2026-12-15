@@ -1,0 +1,4 @@
+{
+  "bulk_export": { "staging": true, "production": false },
+  "new_checkout": { "staging": true, "production": true }
+}

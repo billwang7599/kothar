@@ -1,0 +1,6 @@
+<file path="src/alerts.js">
+// Raised from 12 to 18: at 12 the alerts came too late for the garden category's lead times.
+export const LOW_STOCK_ALERT_AT = 18
+
+export const shouldAlertLowStock = (item) => item.stock <= LOW_STOCK_ALERT_AT
+</file>

@@ -1,0 +1,14 @@
+{
+ "about": "What each side sends besides the conversation, in tokens (counted with the replay's tokenizer, so in the same units as the conversation). Measured from the requests Claude Code 2.1.319 sent in one captured live turn per side, with the same built-in tools on both (src/live.ts KOTHAR_TOOLS_OFF). Only token counts are kept, not the text: the reminder holds the user's email address and git status.",
+ "claudeCode": "2.1.319",
+ "kothar": "0.5.0 (c66ad19e), its Claude Code adapter in a fresh garage",
+ "head": 5723,
+ "headAbout": "The tool definitions and the first two system blocks, both sides (same tools). The API's count for the whole first request less the tokenizer's count for its text blocks.",
+ "plain": { "system": 929, "reminder": 255, "env": 312 },
+ "kotharSide": { "system": 3205, "reminder": 255, "env": 857 },
+ "parts": {
+  "system": "The last system block: Claude Code's prompt, then --append-system-prompt (Kothar's instructions, memory instructions included). Kothar's here is without any part of the memory view; the replay adds what Kothar's memory code puts there.",
+  "reminder": "The system-reminder Claude Code puts before the first user message (user email, git status).",
+  "env": "The '# Environment' message Claude Code puts after the first user message (folders, platform, model, the deferred tools' names: Kothar's MCP tools make it longer)."
+ }
+}
