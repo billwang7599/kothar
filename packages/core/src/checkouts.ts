@@ -1,6 +1,6 @@
 // Git checkouts of a space's folders in its work folder (design rule 10: worktrees are made in code), what a sandboxed
 // chat may write to use them, and removing them with a deleted space. Removing merged work while the space lives is
-// the Git extension's (extensions/git/cleanup.ts). The core passes in the machine and how to save a space's
+// the Git extension's (src/cleanup.ts in billwang7599/kothar-git). The core passes in the machine and how to save a space's
 // worktrees; nothing here keeps chats.
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'

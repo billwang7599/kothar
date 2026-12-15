@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionHost, ExtensionManifest, ExtensionPanel, ExtensionUse, ExtensionValues } from '@kothar/extension-api'
 import { type CommunityInstall, installedExtensions, EXTENSION_MAIN } from './marketplace.ts'
 import { approvalsFor, logHistory, reviewOf } from './approvals.ts'
+import { checkExtensionManifest } from './catalog-check.ts'
 import { checkIcons, iconRef } from './icons.ts'
 import { EXTENSION_USES, type InstalledItem, type PanelTab, settingProblem, sortUses } from './shared.ts'
 
@@ -19,26 +20,52 @@ function loadErrorOf(error: unknown, community = false) {
   return `${missing[1]} isn't installed. Run npm install in the Kothar folder, then restart Kothar.`
 }
 
+// The extensions that ship with Kothar, one folder each in dir: either Kothar's own source (<id>/index.ts), or a
+// bundled community extension (<id>/manifest.json and <id>/main.mjs, a pinned release of its own repo; see
+// extensions/bundled.json). A bundled one is held to its manifest as a community extension is: it's refused if it does
+// more than its manifest lists, and bundled carries its manifest so the core refuses its host calls the same way.
 export async function loadExtensions(dir: string) {
   const extensions: Extension[] = []
   const brokenExtensions: { id: string; loadError: string }[] = []
-  if (!existsSync(dir)) return { extensions, brokenExtensions }
+  const bundled = new Map<string, ExtensionManifest>()
+  if (!existsSync(dir)) return { extensions, brokenExtensions, bundled }
   for (const id of readdirSync(dir).sort()) {
-    const entry = join(dir, id, 'index.ts')
-    if (!existsSync(entry)) continue
+    const source = join(dir, id, 'index.ts')
+    const built = join(dir, id, EXTENSION_MAIN)
+    const isBundled = !existsSync(source) && existsSync(built)
+    if (!existsSync(source) && !isBundled) continue
     try {
-      const extension: Extension | undefined = (await import(pathToFileURL(entry).href)).default
+      const manifest = isBundled ? bundledManifest(join(dir, id)) : undefined
+      const extension: Extension | undefined = (await import(pathToFileURL(isBundled ? built : source).href)).default
       if (!extension) throw new Error('it has no default export')
       if (extension.id !== id) throw new Error(`its id "${extension.id}" is not its folder's name`)
       if (extension.settings?.some((s) => s.key === 'enabled')) throw new Error('"enabled" is not a setting key')
       checkIcons(extension)
+      if (manifest) {
+        const unlisted = usesOf(extension).filter((use) => !manifest.uses.includes(use))
+        if (unlisted.length) throw new Error(`it uses ${unlisted.map((use) => `"${use}"`).join(', ')} without listing it in its manifest`)
+        bundled.set(id, manifest)
+      }
       extensions.push(extension)
     } catch (error) {
       console.error(`Skipped the extension in ${join(dir, id)}: ${error instanceof Error ? error.message : error}`)
-      brokenExtensions.push({ id, loadError: loadErrorOf(error) })
+      brokenExtensions.push({ id, loadError: loadErrorOf(error, isBundled) })
     }
   }
-  return { extensions, brokenExtensions }
+  return { extensions, brokenExtensions, bundled }
+}
+
+// A bundled extension's manifest, checked as the Marketplace checks one, before any of its code runs; and its main.mjs
+// may use Node's own APIs only for what the manifest lists.
+function bundledManifest(dir: string): ExtensionManifest {
+  const manifest = checkExtensionManifest(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')))
+  if (manifest.id !== basename(dir)) throw new Error(`its manifest calls it "${manifest.id}"`)
+  const unlisted = nodeUsesOf(readFileSync(join(dir, EXTENSION_MAIN), 'utf8')).filter((use) => !manifest.uses.includes(use))
+  if (unlisted.length) {
+    const list = unlisted.map((use) => `"${use}" (${EXTENSION_USES[use].toLowerCase()})`).join(', ')
+    throw new Error(`its main.mjs uses Node's own APIs for ${list} without listing it in its manifest`)
+  }
+  return manifest
 }
 
 // needs: whether an extension a setting requires runs now; a setting whose extension doesn't reads as its default.

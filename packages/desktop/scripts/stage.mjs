@@ -7,7 +7,8 @@
 //   icon.png       the Dock icon
 //   ui/            packages/ui/dist
 //   extensions/<id>/  the built-in extensions as erasable TypeScript, without tests; the core imports each index.ts
-//                     at startup, as it does from the repo
+//                     at startup, as it does from the repo. A bundled community extension (extensions/bundled.json) is
+//                     its pinned release's manifest.json and main.mjs, copied as they are
 //   node_modules/     only what the built-in extensions import at runtime (such as the Browser extension's ws),
 //                     copied from the repo's node_modules at the locked versions
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -45,7 +46,7 @@ const extensionsSrc = join(repo, 'extensions')
 const runtimeDeps = {}
 for (const id of readdirSync(extensionsSrc).sort()) {
   const dir = join(extensionsSrc, id)
-  if (!existsSync(join(dir, 'index.ts'))) continue
+  if (!existsSync(join(dir, 'index.ts')) && !existsSync(join(dir, 'main.mjs'))) continue
   cpSync(dir, join(out, 'extensions', id), {
     recursive: true,
     filter: (path) => !/\.test\.ts$/.test(path) && !path.split(/[\\/]/).includes('node_modules'),
