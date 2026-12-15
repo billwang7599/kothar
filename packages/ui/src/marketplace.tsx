@@ -24,6 +24,7 @@ import { RestartButton } from './restart.tsx'
 import { MoreMenu } from './menu.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
+import { useOnline } from './online.ts'
 
 export type Market = Pick<State, 'catalog' | 'themes' | 'installed' | 'marketFailures'> &
   Partial<Pick<State, 'extensions' | 'localInstall' | 'communityExtensions' | 'marketViews'>>
@@ -522,7 +523,13 @@ function CatalogFailed({ error, listed, connected, retry }: {
   retry: () => void
 }) {
   const offline = UNREACHABLE.test(error)
-  const sentence = offline ? "Couldn't reach the Marketplace. Check your connection and try again." : error
+  // The computer says it's offline: say so plainly, rather than a guess about the connection.
+  const online = useOnline()
+  const sentence = offline
+    ? online
+      ? "Couldn't reach the Marketplace. Check your connection and try again."
+      : "You're offline. Try again once you're back online."
+    : error
   return (
     <div className="flex flex-col items-start gap-8 border-b px-14 py-12" role="alert">
       <ErrorText>

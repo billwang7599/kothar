@@ -24,8 +24,18 @@ const realTimers: Timers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 }
 
-export function openConnectivity(options: { changed?: (state: Connectivity) => void; online?: () => void; now?: () => Date; timers?: Timers } = {}) {
-  const { now = () => new Date(), timers = realTimers } = options
+export function openConnectivity(
+  options: {
+    changed?: (state: Connectivity) => void
+    online?: () => void
+    now?: () => Date
+    timers?: Timers
+    // The wait after a network error, and its cap (RETRY_FIRST_MS, RETRY_MAX_MS); tests pass shorter ones.
+    retryFirstMs?: number
+    retryMaxMs?: number
+  } = {},
+) {
+  const { now = () => new Date(), timers = realTimers, retryFirstMs = RETRY_FIRST_MS, retryMaxMs = RETRY_MAX_MS } = options
   // Each window's last report, by its socket (the server's per-socket reply).
   const reports = new Map<object, boolean>()
   // Network errors in a row since the last success; when the first of them came.
@@ -50,7 +60,7 @@ export function openConnectivity(options: { changed?: (state: Connectivity) => v
   // Background work waiting on errors alone tries again after a while: the network may be back with no event to say so.
   const armRetry = () => {
     if (retry !== undefined || !waiters.length || osOffline() || !failures) return
-    retry = timers.set(wake, Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** (failures - 1)))
+    retry = timers.set(wake, Math.min(retryMaxMs, retryFirstMs * 2 ** (failures - 1)))
   }
 
   const update = (change: () => void) => {

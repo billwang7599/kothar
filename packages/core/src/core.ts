@@ -162,6 +162,9 @@ function assembleCore(options: {
   // powerSaveBlocker, npm run dev on a Mac caffeinate. Without it, nothing holds. keepAwakeGraceMs is for tests.
   keepAwake?: KeepAwakeHold
   keepAwakeGraceMs?: number
+  // After a network error, how long background work and Reconnect wait before their own call tries again
+  // (connectivity.ts RETRY_FIRST_MS, doubling); tests pass a shorter one.
+  onlineRetryMs?: number
   marketplaceUrl?: string
   githubToken?: string
   fetch?: Fetch
@@ -330,6 +333,7 @@ function assembleCore(options: {
   // waited while offline goes (queued messages; background work waiting in whenOnline).
   const connectivity = openConnectivity({
     now,
+    ...(options.onlineRetryMs !== undefined && { retryFirstMs: options.onlineRetryMs, retryMaxMs: options.onlineRetryMs * 4 }),
     changed: (state) => broadcast({ type: 'connectivity', connectivity: state }),
     online: () => {
       if (!quitting) resumeQueues()
