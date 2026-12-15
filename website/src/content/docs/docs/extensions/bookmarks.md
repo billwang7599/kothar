@@ -3,7 +3,9 @@ title: Bookmarks
 description: Places in a chat to jump back to. Agents never see them.
 ---
 
-**Bookmarks** is a built-in extension, on by default: places in a chat you want to find again.
+**Bookmarks** is a community extension with [its own repo](https://github.com/billwang7599/kothar-bookmarks), MIT
+licensed: places in a chat you want to find again. Install it from the Marketplace (⌘⇧X), then **Turn on…** and restart
+Kothar. Bookmarks you made when it came with Kothar are all there once it's installed.
 
 ## Bookmark a message
 

@@ -7,9 +7,9 @@ import { startCore } from '@kothar/core/main'
 import type { CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
-import bookmarks from './bookmarks/index.ts'
 import { ADD_OWN } from './mcp/market.ts'
 import { createMcpExtension } from './mcp/index.ts'
+import { createMemoryExtension } from './memory/index.ts'
 import { createPlanExtension } from './plan/index.ts'
 import { createProcessesExtension } from './processes/index.ts'
 import { createReconnect } from './reconnect/index.ts'
@@ -17,7 +17,7 @@ import { createSkillsExtension } from './skills/index.ts'
 
 // The core pieces (Skills, Plan, MCP servers, Processes, Reconnect) are part of Kothar: always on, with no switch.
 // (Usage limits, the meter and its warnings, is in the core and the app itself; switching accounts at a limit left for
-// the Marketplace.) A garage from when they had one comes back with them on and everything else it held kept. Bookmarks
+// the Marketplace.) A garage from when they had one comes back with them on and everything else it held kept. Memory
 // stays switchable.
 
 const CORE = ['skills', 'plan', 'mcp', 'processes', 'reconnect']
@@ -41,7 +41,7 @@ async function start(saved?: object) {
     createMcpExtension({ fetch }),
     createProcessesExtension().extension,
     createReconnect(),
-    bookmarks,
+    createMemoryExtension(),
   ]
   const kothar = await startCore({ env, home, adapters: [createFakeAdapter()], extensions, machine: sandboxingMachine })
   cleanups.push(() => kothar.close(true))
@@ -54,32 +54,32 @@ async function start(saved?: object) {
   return { core, replies, send, info, on, settings }
 }
 
-it('marks the core pieces always on, and leaves Bookmarks switchable', async () => {
+it('marks the core pieces always on, and leaves Memory switchable', async () => {
   const t = await start()
   for (const id of CORE) expect(t.info(id), id).toMatchObject({ enabled: true, alwaysOn: true })
-  expect(t.info('bookmarks')?.alwaysOn).toBeUndefined()
+  expect(t.info('memory')?.alwaysOn).toBeUndefined()
 })
 
 it('turns back on a core piece the user had turned off, and keeps its settings', async () => {
   const off = Object.fromEntries(CORE.map((id) => [id, { enabled: false }]))
   const t = await start({
-    extensions: { ...off, reconnect: { enabled: false, maxWait: 30 }, bookmarks: { enabled: false } },
+    extensions: { ...off, reconnect: { enabled: false, maxWait: 30 }, memory: { enabled: false } },
   })
-  expect(t.on()).toEqual({ ...Object.fromEntries(CORE.map((id) => [id, true])), bookmarks: false })
+  expect(t.on()).toEqual({ ...Object.fromEntries(CORE.map((id) => [id, true])), memory: false })
   const saved = t.settings().extensions!
   // The dead switches are gone; what else was saved stays.
   for (const id of CORE) expect(saved[id]?.enabled, id).toBeUndefined()
   expect(saved.reconnect).toEqual({ maxWait: 30 })
-  expect(saved.bookmarks).toEqual({ enabled: false })
+  expect(saved.memory).toMatchObject({ enabled: false })
   expect(t.info('reconnect')?.values.maxWait).toBe(30)
 })
 
-it("refuses to turn a core piece off, and lets Bookmarks' switch work", async () => {
+it("refuses to turn a core piece off, and lets Memory's switch work", async () => {
   const t = await start()
   expect(() => t.core.handle({ type: 'extension.setEnabled', extensionId: 'skills', enabled: false }, () => {})).toThrow("can't be turned off")
   expect(t.info('skills')?.enabled).toBe(true)
-  await t.send({ type: 'extension.setEnabled', extensionId: 'bookmarks', enabled: false })
-  expect(t.info('bookmarks')?.enabled).toBe(false)
+  await t.send({ type: 'extension.setEnabled', extensionId: 'memory', enabled: false })
+  expect(t.info('memory')?.enabled).toBe(false)
 })
 
 it("keeps the Marketplace's Tools section and each server's own switch, after MCP servers had been turned off", async () => {

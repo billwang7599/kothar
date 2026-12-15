@@ -17,14 +17,13 @@ Obsidian; one with none of those has no page. Each page starts with what the ext
 extension's version and author), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
 with an **Install** button when it isn't.
 
-The built-in extensions today (Home, Git, Notes, Artifacts, Browser, Research, Inspector, Podcast, Second opinion and
+The built-in extensions today (Home, Git, Notes, Bookmarks, Artifacts, Browser, Research, Inspector, Podcast, Second opinion and
 Account switching used to be here too; they're community extensions now, installed from the Marketplace, and some are
 still described below):
 
 | Extension | On by default | What it does |
 |---|---|---|
 | Memory | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Learned** list (Memory tab) holds rules the agent notes, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
-| Bookmarks | Yes | Places in a chat to jump back to: the bookmark beside a message's Copy, listed under the bookmark in the chat's header. Agents never see them. |
 | Subagents | Yes | Leads can hand a task to a subagent chat, which reports back when it ends. |
 | Processes | Always on | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. They stop when Kothar quits; after a restart the tab lists them with **Run again**, and nothing starts on its own. |
 | Plan | Always on | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work. The Plan tab keeps it short: one row with the plan's title (the first line of its goal), its status and a count such as **2 of 5 done**, plus **Approve** while it waits. Click the row to open the whole plan in a popup: the full goal, every step ticked off as the agent goes, files, risks, tests, and Edit, Choose steps and the ⋯ menu (Cancel, Clear). **Choose steps** (on the bar or in the Plan tab) approves only some steps: click a step to send it back, add a note, and the agent does the approved ones, marks the rest skipped with your note, and says how it would change them. Its page in Settings hides the chip, and can stop requiring a tests step. |

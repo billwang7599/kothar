@@ -8,7 +8,6 @@ change any one's settings, on its page in Settings. Switches and settings apply 
 
 | Folder | Extension | What it does | On by default |
 |---|---|---|---|
-| `bookmarks` | Bookmarks | Places in a chat to jump back to: the bookmark beside a message's Copy, listed under the bookmark in the chat's header. Never sent to agents | Yes |
 | `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Always on |
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what it learned (Learned) in every session | Yes |
 | `plan` | Plan | A Plan first mode: the agent can only read until you approve its plan, then the Plan tab shows its progress and opens the full plan in a popup | Always on |
@@ -26,6 +25,7 @@ Kothar doesn't ship them. An older install that had one on is offered it once an
 |---|---|
 | Account switching (was Usage limits' switching) | [kothar-account-rotation](https://github.com/billwang7599/kothar-account-rotation) |
 | Artifacts | [kothar-artifacts](https://github.com/billwang7599/kothar-artifacts) |
+| Bookmarks | [kothar-bookmarks](https://github.com/billwang7599/kothar-bookmarks) |
 | Browser | [kothar-browser](https://github.com/billwang7599/kothar-browser) |
 | Git | [kothar-git](https://github.com/billwang7599/kothar-git) |
 | Home | [kothar-home](https://github.com/billwang7599/kothar-home) |

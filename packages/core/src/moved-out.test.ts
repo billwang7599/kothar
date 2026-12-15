@@ -1,4 +1,4 @@
-// Extensions left Kothar for the Marketplace (moved-out.ts): Git and Notes, then eight more. A new install has none
+// Extensions left Kothar for the Marketplace (moved-out.ts): Git and Notes, then eight more, then Bookmarks. A new install has none
 // and is told nothing. An older install keeps everything they saved, is offered each one it had on, and gets it all
 // back by installing it.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -106,6 +106,7 @@ it('keeps what an older install saved, and offers back each one it had on', () =
     { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research' },
     { id: 'home', name: 'Home', repo: 'billwang7599/kothar-home' },
     { id: 'inspector', name: 'Inspector', repo: 'billwang7599/kothar-inspector' },
+    { id: 'bookmarks', name: 'Bookmarks', repo: 'billwang7599/kothar-bookmarks' },
   ])
   // Their settings stay; only the old switch goes, so each starts off until the user turns it on.
   expect(settingsOf(garage).extensions).toMatchObject({ git: { cleanup: false }, notes: { sort: 'changed' } })
@@ -113,7 +114,7 @@ it('keeps what an older install saved, and offers back each one it had on', () =
   for (const [path, text] of Object.entries(notes)) expect(readFileSync(join(garage, path), 'utf8')).toBe(text)
   expect(readFileSync(join(garage, 'chats/space-1/git/viewed.json'), 'utf8')).toBe('{"a":true}')
   // Asked once: a later start doesn't ask again for one dismissed.
-  expect(settingsOf(garage).movedOutVersion).toBe(2)
+  expect(settingsOf(garage).movedOutVersion).toBe(3)
 })
 
 it("doesn't offer one the install had turned off, and Not now is for good", async () => {
@@ -121,7 +122,7 @@ it("doesn't offer one the install had turned off, and Not now is for good", asyn
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 1, movedOut: ['notes'] }))
   const first = start(garage)
   // At round 1 it had already been offered Notes; round 2 adds what it had on (every one on by default).
-  for (const id of ['artifacts', 'browser', 'deep-research', 'home', 'inspector']) first.handle({ type: 'movedOut.dismiss', id })
+  for (const id of ['artifacts', 'browser', 'deep-research', 'home', 'inspector', 'bookmarks']) first.handle({ type: 'movedOut.dismiss', id })
   expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['notes'])
   first.handle({ type: 'movedOut.dismiss', id: 'notes' })
   expect(first.core.workFolder().movedOut).toBeUndefined()
@@ -143,7 +144,7 @@ it('installs Notes from the Marketplace on Install, and from the next start it h
   expect(installed.community).toMatchObject({ source: 'marketplace', repo: 'billwang7599/kothar-notes', version: '1.0.0' })
   expect(first.core.restart().changes).toEqual([{ id: 'notes', name: 'Notes', change: 'start' }])
   // Installed and waiting for a restart, it's still on the notice (which says to restart, in Settings), beside the rest.
-  expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git', 'notes', 'artifacts', 'browser', 'deep-research', 'home', 'inspector'])
+  expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git', 'notes', 'artifacts', 'browser', 'deep-research', 'home', 'inspector', 'bookmarks'])
   await first.core.close(true)
 
   // What the app does on restart (main.ts).
@@ -155,7 +156,7 @@ it('installs Notes from the Marketplace on Install, and from the next start it h
   expect((globalThis as { kotharNotesSaw?: unknown }).kotharNotesSaw).toEqual({ notes: ['Groceries.md', 'Ideas.md'], sort: 'changed' })
   expect(second.core.extensions().find((e) => e.id === 'notes')).toMatchObject({ enabled: true, community: { running: '1.0.0' } })
   // Running, Notes is done with the notice; the rest are still offered.
-  const rest = ['git', 'artifacts', 'browser', 'deep-research', 'home', 'inspector']
+  const rest = ['git', 'artifacts', 'browser', 'deep-research', 'home', 'inspector', 'bookmarks']
   expect(second.core.workFolder().movedOut?.map((m) => m.id)).toEqual(rest)
   expect(settingsOf(garage).movedOut).toEqual(rest)
 })
@@ -192,10 +193,10 @@ it('offers an install that saw Git and Notes leave only what left since and it h
   }
   writeFileSync(join(garage, 'settings.json'), JSON.stringify(saved))
   const { core } = start(garage)
-  expect(core.workFolder().movedOut?.map((m) => m.id)).toEqual(['account-rotation', 'artifacts', 'home', 'inspector', 'podcast'])
+  expect(core.workFolder().movedOut?.map((m) => m.id)).toEqual(['account-rotation', 'artifacts', 'home', 'inspector', 'podcast', 'bookmarks'])
   expect(core.extensions().some((e) => ['home', 'artifacts', 'browser', 'podcast'].includes(e.id))).toBe(false)
   const now = settingsOf(garage)
-  expect(now.movedOutVersion).toBe(2)
+  expect(now.movedOutVersion).toBe(3)
   expect(now.extensions).toEqual({
     podcast: { naturalVoices: false },
     'account-rotation': { switch: true, nextModel: false },
@@ -217,7 +218,7 @@ it("keeps a chat whose extension isn't here, and its subagents, in the garage an
   // A subagent Home started, cut off mid-task: with its lead here it would get a report; with its lead away it waits.
   write(garage, 'chats/helper/chat.json', chatJson({ id: 'helper', name: 'Helper', worker: true, parentId: 'main' }))
   write(garage, 'chats/helper/log.jsonl', log('Find the receipt'))
-  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 2 }))
+  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 3 }))
   const files = () => ['chats/main/chat.json', 'chats/main/log.jsonl', 'chats/helper/chat.json', 'chats/helper/log.jsonl'].map((f) => readFileSync(join(garage, f), 'utf8'))
   const before = files()
 
@@ -236,4 +237,14 @@ it("keeps a chat whose extension isn't here, and its subagents, in the garage an
   expect(back.chats().find((c) => c.id === 'main')).toMatchObject({ name: 'Home', extension: 'home' })
   expect(readFileSync(join(garage, 'chats/main/log.jsonl'), 'utf8')).toContain('Remember the milk')
   expect(existsSync(join(garage, 'chats/helper/log.jsonl'))).toBe(true)
+})
+
+it('offers Bookmarks alone to an install that saw the second round, with its bookmarks kept', () => {
+  const garage = tempGarage()
+  write(garage, 'chats/space-1/bookmarks.json', '{"marks":[3]}')
+  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 2 }))
+  const { core } = start(garage)
+  expect(core.workFolder().movedOut).toEqual([{ id: 'bookmarks', name: 'Bookmarks', repo: 'billwang7599/kothar-bookmarks' }])
+  expect(readFileSync(join(garage, 'chats/space-1/bookmarks.json'), 'utf8')).toBe('{"marks":[3]}')
+  expect(settingsOf(garage).movedOutVersion).toBe(3)
 })

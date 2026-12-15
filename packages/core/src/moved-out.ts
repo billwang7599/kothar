@@ -30,11 +30,12 @@ export const MOVED_OUT: readonly MovedOut[] = [
   { id: 'inspector', name: 'Inspector', repo: 'billwang7599/kothar-inspector', version: 2, wasOn: unlessOff },
   { id: 'podcast', name: 'Podcast', repo: 'billwang7599/kothar-podcast', version: 2, wasOn: ifOn },
   { id: 'second-opinion', name: 'Second opinion', repo: 'billwang7599/kothar-second-opinion', version: 2, wasOn: ifOn },
+  { id: 'bookmarks', name: 'Bookmarks', repo: 'billwang7599/kothar-bookmarks', version: 3, wasOn: unlessOff },
 ]
 
 // 1: Git and Notes left Kothar. 2: Account switching, Artifacts, Browser, Research, Home, Inspector, Podcast and Second
-// opinion did too.
-export const MOVED_OUT_VERSION = 2
+// opinion did too. 3: Bookmarks.
+export const MOVED_OUT_VERSION = 3
 
 /**
  * Once per round (MOVED_OUT_VERSION): an older install (one with a settings.json from before) is offered each

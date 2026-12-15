@@ -20,7 +20,6 @@ const DIRS = ['packages', 'extensions', 'scripts']
 
 // Mostly a `settle()` or `frames()` helper in a file, called many times: each call needs its own signal.
 const GRANDFATHERED = {
-  'extensions/bookmarks/index.test.ts': 1,
   'extensions/marketplace-off.test.ts': 1,
   'extensions/reconnect/index.test.ts': 1,
   'packages/core/src/community.test.ts': 1,

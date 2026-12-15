@@ -685,7 +685,7 @@ export const learned: ExtensionView = {
 A `list` with `reorder` (an action name) lets the user move its rows. Each row gets a grip at its start to drag it
 by, and the other rows slide out of the way; ⌥↑ / ⌥↓ (Alt elsewhere) move the focused row. When a row lands somewhere
 new, the panel gets that action with `value` the rows' keys in their new order, top first. Save it and draw the list
-in that order, as the built-in Bookmarks does.
+in that order, as the Bookmarks extension does.
 
 A `list` with `rename` (an action name) lets the user rename the rows that have a `rename` field. A pencil over the
 row's end (shown in place of its `detail` on hover or keyboard focus, so it takes no width), Rename on a right-click,
@@ -805,7 +805,7 @@ const steps: ExtensionView = {
 
 `placement: 'header'` puts a panel behind one icon-only button in the chat's header, beside the Inbox. A click opens
 the panel in a small popover under the button (about 380 px wide), and Esc or a click outside closes it. Use it for a
-short list about the open chat that the user reaches for now and then, such as the built-in Bookmarks.
+short list about the open chat that the user reaches for now and then, such as the Bookmarks extension.
 
 - Give it an `icon`: the button is only the icon, and its `title` is its name for screen readers and on hover.
 - It has no tab, launcher or keys of its own (`shortcut` and `launcher` are ignored), and no command in ⌘K.
