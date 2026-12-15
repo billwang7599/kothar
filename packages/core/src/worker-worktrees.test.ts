@@ -165,6 +165,8 @@ describe("subagents' own worktrees", () => {
     const repo = gitRepo()
     const spaceId = t.space([repo])
     const { id } = await t.work(spaceId)
+    // The report comes before its changes are counted and it waits for review; deleting in between is another case.
+    await until(() => t.chat(spaceId)!.workerBranches?.[id]?.state === 'review')
     const { branch, path } = t.chat(spaceId)!.workerBranches![id]!.repos[0]!
     t.handle({ type: 'chat.delete', chatId: spaceId })
     await until(() => !existsSync(path))
