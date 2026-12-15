@@ -1,5 +1,5 @@
 // npm run quality -- [--fake gold|decoy|blank|mixed] [--sides plain,kothar,floor] [--runs 3] [--layout all|thirds|each]
-//                    [--estimate] [--verify] [--record] [--out results/quality]
+//                    [--estimate] [--verify] [--record [--no-grade]] [--out results/quality]
 //
 // The quality benchmark (src/quality.ts): at the last turn of the recorded 500-turn hard-recall chat, each side gets
 // coding tickets whose right answer depends on decisions made earlier in the chat, and its reply is graded by hidden
@@ -20,6 +20,8 @@
 //   - The answers live in fixtures/quality-calls.json, keyed by what was asked and the run number. --fake answers with a
 //     scripted stand-in instead (quality/gold, quality/decoy): no model at all. --record is the only way a real call is
 //     made, and it refuses to start without QUALITY_PAID=1, RECORD_MAX_TOKENS and RECORD_LEDGER.
+//   - --record --no-grade records the answers and grades nothing, so the computer with the Claude login never runs the
+//     code a model wrote. Grade afterwards on a throwaway machine by running again without --record: it replays.
 //   - --estimate makes no calls: it counts what a paid run would send, calibrated on the recorded hard-recall answers.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -184,7 +186,7 @@ export function fakeModel(kind: FakeKind, side: () => Side): Cache {
 
 export type RunRow = { side: Side; run: number; bundle: number; grades: TaskGrade[]; calls: number; zooms: string[]; inputTokens: number; outputTokens: number; costUsd: number; written: string[]; refused: string[] }
 
-export async function runQuality(o: { sides: Side[]; runs: number; layout: Layout; fake?: FakeKind; record?: boolean; memory: KotharMemory; state: State; cache?: Cache }) {
+export async function runQuality(o: { sides: Side[]; runs: number; layout: Layout; fake?: FakeKind; record?: boolean; grade?: boolean; memory: KotharMemory; state: State; cache?: Cache }) {
   let current: Side = o.sides[0]!
   const cache = o.cache ?? (o.fake ? fakeModel(o.fake, () => current) : openModelCache(QUALITY_CALLS, !!o.record))
   const rows: RunRow[] = []
@@ -194,7 +196,7 @@ export async function runQuality(o: { sides: Side[]; runs: number; layout: Layou
     for (let run = 0; run < o.runs; run++) {
       for (const [b, tasks] of bundles.entries()) {
         const a = await answer(side, o.state, o.memory, cache, ticketMessage(tasks), run)
-        const { grades, written, refused } = gradeReply(a.reply, tasks)
+        const { grades, written, refused } = o.grade === false ? { grades: [], written: [], refused: [] } : gradeReply(a.reply, tasks)
         rows.push({
           side, run, bundle: b, grades, written, refused, calls: a.calls.length, zooms: a.zooms,
           inputTokens: a.calls.reduce((s, c) => s + c.usage.inputTokens + c.usage.cacheReadTokens + c.usage.cacheWriteTokens, 0),
@@ -351,6 +353,7 @@ if (import.meta.main) {
       layout: { type: 'string', default: 'all' },
       fake: { type: 'string' },
       record: { type: 'boolean', default: false },
+      'no-grade': { type: 'boolean', default: false },
       estimate: { type: 'boolean', default: false },
       verify: { type: 'boolean', default: false },
       out: { type: 'string', default: 'results/quality' },
@@ -390,7 +393,11 @@ if (import.meta.main) {
     writeFileSync(join(values.out, 'estimate.md'), text + '\n')
     process.stdout.write(text + '\n')
   }
-  if (values.fake || values.record || existsSync(QUALITY_CALLS)) {
+  if (values['no-grade'] && !values.record) throw new Error('--no-grade only goes with --record')
+  if (values['no-grade']) {
+    const { made } = await runQuality({ sides, runs: Number(values.runs), layout, record: true, grade: false, memory, state })
+    process.stderr.write(`Recorded ${made} new answer calls into fixtures/quality-calls.json; nothing graded. Grade by running again without --record.\n`)
+  } else if (values.fake || values.record || existsSync(QUALITY_CALLS)) {
     const { rows, made } = await runQuality({ sides, runs: Number(values.runs), layout, fake: values.fake as FakeKind | undefined, record: values.record, memory, state })
     writeFileSync(join(values.out, 'grades.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
     const report = qualityReport(rows, state, { layout, fake: values.fake as FakeKind | undefined, kothar: kotharVersion() })
