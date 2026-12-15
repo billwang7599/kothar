@@ -1145,7 +1145,8 @@
 /* Memory's card under a reply that saved to Learned rises in, once, as a menu does (4 px over --base); with reduced
    motion it's simply there. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-note-view='memory:remembered'] {
+  [data-note-view='memory:remembered']:not(.changes-line *),
+  .changes-line {
     animation: note-rise var(--base) var(--ease) both;
   }
 }

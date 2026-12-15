@@ -1090,6 +1090,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const messageActions = useSameJson(ui?.messageActions ?? NO_ACTIONS)
   const messageDetails = useSameJson(ui?.messageDetails)
   const noteViews = useSameJson(ui?.noteViews)
+  // Where a changes line's rows open: which extensions are on (by name) and the panels this chat has.
+  const changeTargets = useSameJson({
+    names: Object.fromEntries((props.extensions ?? []).map((e) => [e.id, e.name])),
+    on: (props.extensions ?? []).filter((e) => e.enabled).map((e) => e.id),
+    panels: (ui?.panels ?? NO_PANELS).map((p) => `${p.extension}/${p.id}`),
+  })
   const detailViews = props.detailViews
   const rowSpace = viewOnly && space !== chat ? space : undefined
   const itemProps: ItemProps = useMemo(
@@ -1104,12 +1110,13 @@ export const Chat = memo(function Chat(props: ChatProps) {
       messageDetails,
       detailViews,
       noteViews,
+      changeTargets,
       ...(rowSpace && { space: rowSpace, select }),
       chatName,
       openChat,
       openPanel,
     }),
-    [rowChat, failed, reduceMotion, revealOf, contextItems, connected, send, messageActions, messageDetails, detailViews, noteViews, rowSpace, select, chatName, openChat, openPanel],
+    [rowChat, failed, reduceMotion, revealOf, contextItems, connected, send, messageActions, messageDetails, detailViews, noteViews, changeTargets, rowSpace, select, chatName, openChat, openPanel],
   )
 
   // The rows of the window and of the latest part, built again only when what they show changes: not on a streamed

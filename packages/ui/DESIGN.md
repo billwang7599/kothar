@@ -532,6 +532,7 @@ Reduced motion turns every row above into an instant change. Everything not list
 | Hover, colour, Motion's default | `--base` 220 ms; `TRANSITION` 0.22 s | styles.css, controls.tsx |
 | Menus and tooltips | 80 ms fade, no rise (they open dozens of times a day) | `MOTION.menu` |
 | A card arriving under a reply (Memory's saves) | `--base` 220 ms rise of 4 px, once | styles.css `note-rise` |
+| The changes line arriving under a reply | The same 4 px rise, once; its fold opens with `SPRING.base` | styles.css `.changes-line` |
 | A notice stepping to its next state (Sign in → Waiting… → Signed in) | The same 4 px rise, each time its tone or busy changes | styles.css `[data-notice]` |
 | Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |
 | Hover washes | on at once, off over 150 ms (`--hover-in`, `--hover-out`) | styles.css base rules |
@@ -587,6 +588,31 @@ it on its own. The notice then steps as a wait does: **Installing…** (busy dot
 **Try again**, then **Restart**. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
 banner, and a `Callout` in Settings → Extensions. While Settings is open the banner steps aside (it stays mounted, so an
 install it sent is still followed), so the notice is never shown twice; it's back when Settings closes.
+
+## Changes line
+
+Every reply that changed something gets one quiet line under it (`chat/changes-line.tsx`, from the turn's
+`turn.changes` entry): what changed, counted by kind in the order it came, files first ("3 files · 1 note · 1 rule
+changed"), then the turn's lines added and removed (`+42 −7`, mono, tabular, green and red), then the `Chevron`. It
+stays in view when the turn's steps fold, and agents never see it. The docs call it the changes line; the UI never
+names it.
+
+- **Resting:** no box. A 14 px icon (`diff`), `text-sm` in `--muted`. **Hover:** the `bg-raised/50` wash, and the text
+  goes to `--text`. One button: Enter or Space opens it, with the standard focus outline.
+- **Opened:** a fold below (the panel surface, a hairline, `shadow-raised`), the height with `SPRING.base` and the
+  content fading in over 120 ms. Rows are grouped by kind with one hairline between groups and no headings: the icon
+  says the kind (`file`, `note`, `layers` for artifacts, `brain` for rules, `sparkle` for skills, `pencil` otherwise).
+  One `HoverGlide` per group. ↑/↓ move between rows, Esc folds and puts focus back on the line.
+- **Rows:** a file is its name in mono, its folder faint, "· new" or "· deleted", and its counts on the right ("changed"
+  when there are none: binary, or over 1 MB). It opens its diff in place with the shared `DiffView` (20 lines, then
+  more), showing the file before the reply against how it was when the reply ended, with **Open file** above. An
+  extension's row says its label, then its kind and detail faint ("Note · new"), and opens where it lives. A row with a
+  live view (a rule and its **Undo**) is drawn by its extension, bare.
+- **Just one change:** the line says it whole, with no count ("Edited pager.ts +3 −2", "New note: Trip ideas"), and
+  opens straight to it; a lone rule is its own row on the line, Undo in reach.
+- **Extension off or gone:** the row still shows what was saved, faint and not clickable, with "Notes is off" (or "isn't
+  installed") inline and what fixes it in a `Hint`.
+- What's open (the list, each diff) is kept per chat until reload. Reduce Motion: it opens and closes at once.
 
 ## Custom pages
 
