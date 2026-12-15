@@ -6,5 +6,13 @@
       "manifest.json": "f1bd6cd1358f61ba37f35bc003a07c62a312a5c2c6615b13c3cc0e54f2824171",
       "main.mjs": "590284c14a6f807cbe971ac411240da4595d8df6dafc6cf9fd688c62190f0571"
     }
+  },
+  "notes": {
+    "repo": "billwang7599/kothar-notes",
+    "tag": "v1.0.0",
+    "sha256": {
+      "manifest.json": "5397784901c37a20622a49017c9988a873870a7a9ba68e435631457442f56bed",
+      "main.mjs": "2aa1b10fbe3f38038b1fe8bb875301baf03bdf3e53665912e7a9304adb57a8b1"
+    }
   }
 }

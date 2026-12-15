@@ -127,9 +127,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   folders, and name shared APIs for what they do (`search`), so a community extension can provide them.
 - **Extensions name capabilities, never engine tools** (`replaces: ['background-shell']`). Each adapter maps its own
   tool names (`Adapter.tools`), so engine names stay in adapters.
-- **Community extensions Kothar ships with are bundled releases, not source** (`extensions/bundled.json`). Git lives in
-  its own MIT repo and Kothar carries a pinned release, loaded as a built-in so it's on for new installs and keeps its
-  settings and data where they were, with no migration. Its host calls are held to its manifest, as any community
+- **Community extensions Kothar ships with are bundled releases, not source** (`extensions/bundled.json`). Git and Notes
+  live in their own MIT repos and Kothar carries a pinned release of each, loaded as a built-in so they're on for new installs and keep their
+  settings and data (notes stay in `<garage>/extensions/notes/`) where they were, with no migration. Their host calls are held to their manifests, as any community
   extension's are. Updates come with Kothar updates, never from a background check.
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
@@ -250,7 +250,8 @@ The [extension documentation](https://kothar.sh/docs/writing-an-extension/) has 
 ### Bundled community extensions
 
 Some community extensions come with Kothar and are on for new installs, but live in repos of their own, MIT licensed:
-Git ([kothar-git](https://github.com/billwang7599/kothar-git)). Kothar carries one pinned release of each in
+Git ([kothar-git](https://github.com/billwang7599/kothar-git)) and Notes
+([kothar-notes](https://github.com/billwang7599/kothar-notes)). Kothar carries one pinned release of each in
 `extensions/<id>/`: the release's `manifest.json` and `main.mjs`, unchanged, pinned by tag and sha256 in
 `extensions/bundled.json`. The core loads them like its own extensions, but holds them to their manifest's `uses`, as
 it holds any community extension.

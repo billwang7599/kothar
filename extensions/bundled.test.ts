@@ -2,7 +2,7 @@
 // fresh install has them on, and an existing install keeps its switches and settings. The core loads them from a folder
 // of the real files, the way the app does, so their host calls are held to their manifests.
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -23,9 +23,13 @@ afterEach(async () => {
 
 // A core on the fake engine whose built-in extensions are only the bundled ones, copied from extensions/, on a garage
 // whose settings.json holds saved.
-async function start(saved?: object) {
+async function start(saved?: object, files: Record<string, string> = {}) {
   const garage = mkdtempSync(join(tmpdir(), 'kothar-bundled-'))
   cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(garage, path, '..'), { recursive: true })
+    writeFileSync(join(garage, path), text)
+  }
   const extensionsDir = join(garage, 'shipped')
   for (const id of ids) cpSync(join(here, id), join(extensionsDir, id), { recursive: true })
   if (saved) writeFileSync(join(garage, 'settings.json'), JSON.stringify(saved))
@@ -42,7 +46,7 @@ async function start(saved?: object) {
 }
 
 it('carries each pinned release unchanged', () => {
-  expect(ids).toEqual(expect.arrayContaining(['git']))
+  expect(ids).toEqual(expect.arrayContaining(['git', 'notes']))
   // Fails with what's wrong when a file is missing, edited by hand or from another release.
   execFileSync(process.execPath, [join(here, '..', 'scripts', 'bundled-extensions.mjs')], { stdio: 'pipe' })
 })
@@ -56,9 +60,10 @@ it('turns every bundled extension on for a fresh install, loaded from its releas
 })
 
 it('keeps the switches and settings an existing install saved', async () => {
-  const saved = { extensions: { git: { enabled: false, cleanup: false } } }
+  const saved = { extensions: { git: { enabled: false, cleanup: false }, notes: { enabled: false } } }
   const { info, settings } = await start(saved)
   expect(info('git')).toMatchObject({ enabled: false })
+  expect(info('notes')).toMatchObject({ enabled: false })
   expect(settings().extensions?.git).toMatchObject({ enabled: false, cleanup: false })
 })
 
@@ -71,4 +76,28 @@ it("draws Git's tab in a space through the host its manifest allows", async () =
   const shown = messages.find((m) => m.type === 'extension.panel' && m.chatId === chatId)
   expect(shown).toMatchObject({ type: 'extension.panel', extension: 'git' })
   expect(shown?.type === 'extension.panel' && shown.error).toBeFalsy()
+})
+
+// Notes keeps every note in its own folder, <garage>/extensions/notes/, as it did when it was Kothar's own source.
+it('shows the notes an existing install already has, shared as they were', async () => {
+  const files = {
+    'extensions/notes/Groceries.md': '---\nspaces: all\n---\nEggs and milk\n',
+    'extensions/notes/Private.md': '---\nspaces: []\n---\nNot shared\n',
+  }
+  const { garage, core, messages, handle } = await start(undefined, files)
+  handle({ type: 'chat.create', name: 'Project' })
+  const chatId = core.chats().findLast((c) => c.name === 'Project')!.id
+  handle({ type: 'extension.panel.get', chatId, extension: 'notes', panel: 'notes' })
+  await until(() => messages.some((m) => m.type === 'extension.panel' && m.chatId === chatId))
+  const shown = messages.find((m) => m.type === 'extension.panel' && m.chatId === chatId)
+  expect(shown?.type === 'extension.panel' && shown.error).toBeFalsy()
+  // Each row of the Notes list, by name, with where the note shows.
+  const rows: Record<string, string> = {}
+  JSON.stringify(shown, (key, value: { label?: unknown; detail?: unknown }) => {
+    if (key !== '' && typeof value?.label === 'string' && typeof value.detail === 'string') rows[value.label] = value.detail
+    return value
+  })
+  expect(rows.Groceries).toMatch(/^All spaces/)
+  expect(rows.Private).toMatch(/^Not shared/)
+  for (const [path, text] of Object.entries(files)) expect(readFileSync(join(garage, path), 'utf8')).toBe(text)
 })
