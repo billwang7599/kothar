@@ -50,10 +50,10 @@ export const ZOOM_INSTRUCTIONS =
   "true) also gives the tool calls and output of reply id's turn, for when you need an exact command, path or " +
   'output. date(id) gives the ' +
   'date and time of message id. Before you act, guess or ask about something, find its latest mention and zoom ' +
-  'until you have it whole. Lines are summaries and drop exact paths, numbers, names, wording and reasons: for ' +
-  "those, zoom down to the message, zoom(id, 1), and take them from it; if you can't reach it, say you aren't " +
-  'sure rather than answer from a summary. Only when the user asks you to forget or remove something, forget(ids) removes those ' +
-  'messages for good, after the user confirms.'
+  'until you have it whole. A line is a lead, not an answer: it drops or rewords exact paths, numbers, names, ' +
+  'wording and reasons. Before you state one from the past, find the message (search for it, or zoom(id, 1)) and ' +
+  "take it from there; if you can't, say you aren't sure. Only when the user asks you to forget or remove " +
+  'something, forget(ids) removes those messages for good, after the user confirms.'
 
 export const COMPACTOR_INSTRUCTIONS = `You write the memory of a long chat between a user and an AI agent. Each <item> is \
 either one message to summarize, or two adjacent summaries (key|text lines, oldest first) to merge into one. Write \
@@ -520,8 +520,8 @@ export function zoom(
 
 // Under a zoom result that holds a summary line.
 export const ZOOM_SUMMARY_NOTE =
-  '(Summary lines leave out exact paths, numbers, names, wording and reasons; zoom down to zoom(id, 1) for a ' +
-  "message's own words.)"
+  '(Summary lines are leads, not answers: they leave out or reword exact paths, numbers, names, wording and ' +
+  "reasons. Search for one, or zoom(id, 1), for a message's own words.)"
 
 // A block's messages word for word, as one line: what its line is when nothing in it was summarized.
 const wordForWord = (messages: MemoryMessage[], { id, n }: Block) =>

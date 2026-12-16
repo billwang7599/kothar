@@ -19,13 +19,18 @@ export const keyOf = ({ model, system, prompt, run }: CallRequest) =>
 // session, settings, MCP servers, slash commands or tools.
 const CLEAN_ARGS = ['--no-session-persistence', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--settings', '{"autoMemoryEnabled":false,"attribution":false}']
 
-function callClaude({ model, system, prompt }: CallRequest): Promise<CachedCall> {
+// Summary calls take seconds; an answer can take minutes.
+const SUMMARY_TIMEOUT_MS = Number(process.env.RECORD_CALL_TIMEOUT_MS ?? 120_000)
+
+function callClaude({ model, system, prompt, answer }: CallRequest): Promise<CachedCall> {
   const args = ['-p', ...CLEAN_ARGS, '--tools', '', '--output-format', 'json', '--model', model, '--system-prompt', system]
   return new Promise((resolve, reject) => {
     const proc = spawn('claude', args, { cwd: tmpdir(), stdio: ['pipe', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
-    const timer = setTimeout(() => proc.kill(), 600_000)
+    // A call that stalls (Claude Code sometimes hangs for many minutes at start) is killed and made again: a summary
+    // call takes seconds, and the compactor retries a failed one at once.
+    const timer = setTimeout(() => proc.kill('SIGKILL'), answer ? 600_000 : SUMMARY_TIMEOUT_MS)
     proc.stdout.on('data', (d) => (stdout += d))
     proc.stderr.on('data', (d) => (stderr += d))
     proc.on('close', (code) => {
@@ -89,6 +94,11 @@ export function openModelCache(path: URL, record: boolean, estimate = false) {
       if (record && process.env.RECORD_ANSWERS_ONLY && !request.answer) {
         save()
         throw new MissingCall(`Only answers may be recorded (RECORD_ANSWERS_ONLY), but a ${request.model} call isn't recorded (${key.slice(0, 12)}).`)
+      }
+      // RECORD_SUMMARIES_ONLY: the other way round, to re-make summaries without asking for (and paying for) answers.
+      if (record && process.env.RECORD_SUMMARIES_ONLY && request.answer) {
+        save()
+        throw new MissingCall(`Only summaries may be recorded (RECORD_SUMMARIES_ONLY), but an answer isn't recorded (${key.slice(0, 12)}).`)
       }
       if (!record) throw new MissingCall(`A model call isn't recorded (${request.model}, ${key.slice(0, 12)}). Run npm run record:summaries.`)
       // A spending cap across runs (RECORD_MAX_TOKENS, counted in RECORD_LEDGER: one line per call made, so a resumed

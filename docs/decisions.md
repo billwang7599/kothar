@@ -29,6 +29,14 @@ Short records of why things are the way they are. One line each; link to a plan 
   paths, numbers, names, wording and reasons, to zoom down to the message for them, and to say it isn't sure rather
   than answer from a summary; a zoom result holding a summary ends with the same pointer. It lives only in the fixed
   instructions and in zoom results, never in the memory view, so the cached view stays byte for byte the same.
+- **Agents look before they state an exact detail; the summarizer's wording stays as it was.** The hard-recall
+  bench's worst miss wasn't a lost fact but a reworded one ("Saturday is stocktake" became "weekend counts
+  unreliable"), which the agent trusted every run. The zoom instructions now call a line a lead, not an answer: search
+  for the message (one call, not a level at a time) or zoom(id, 1) before stating one, else say it isn't sure.
+  A summarizer rule to copy such details word for word or drop them with a pointer ("(reason given)") was tried twice
+  on the bench and not kept: it ended rewording, but summaries dropped more facts outright, so fewer were in view at
+  the end (18 and 13 of 26, against 21). See bench/RESULTS.md. Making coarse lines longer or starting with more fine
+  ones was also rejected: it raises every message's cost to fix what one search already fixes.
 - **The memory benchmark is public and lives in this repo.** [bench/](../bench/) replays recorded chats against
   plain Claude Code with Kothar's own memory code from the repo, so a change that makes memory dearer or forgetful shows
   up in review, and anyone can rerun it for free. It's its own npm project (not a workspace); its tests run in CI and

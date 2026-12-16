@@ -260,6 +260,10 @@ To find a specific detail, such as a name, an error or a decision, the agent sea
 it found. If nothing matches, it tries other words, then walks down the summary tree. For broad questions, such as
 "what happened last week", it uses `zoom` and `date`.
 
+Summary lines can leave out or reword an exact detail, such as a reason, name, number or path. So the agent treats a
+line as a lead, not an answer: before it states an exact detail from the past, it searches for the original message
+(or zooms to it) and takes the detail from there. If it can't find it, it says it isn't sure.
+
 Search runs on your Mac over what memory already holds. It makes no model calls and sends nothing anywhere. On a chat
 of about 15,000 messages it takes a few milliseconds for a rare word and well under a tenth of a second for common ones.
 With **Rolling summary**, it searches the messages only.

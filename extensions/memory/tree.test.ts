@@ -352,6 +352,14 @@ describe('instructions', () => {
     expect(ZOOM_INSTRUCTIONS).toContain('date(id)')
     expect(ZOOM_INSTRUCTIONS).toContain(ZOOM_PAGE_CHARS.toLocaleString('en-US'))
   })
+
+  // The hard-recall bench lost facts where a summary reworded a reason ("Saturday is stocktake" became "weekend counts
+  // unreliable") and the agent trusted the line: the agent looks before it states one.
+  it('treat a line as a lead and search or zoom to the message before stating an exact detail', () => {
+    expect(ZOOM_INSTRUCTIONS).toContain('A line is a lead, not an answer')
+    expect(ZOOM_INSTRUCTIONS).toMatch(/search for it, or zoom\(id, 1\)/)
+    expect(ZOOM_INSTRUCTIONS).toContain("say you aren't sure")
+  })
 })
 
 describe('openCompactor', () => {
