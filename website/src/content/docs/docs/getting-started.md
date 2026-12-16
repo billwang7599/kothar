@@ -13,8 +13,9 @@ as Claude Code (`claude`) or Codex (`codex`). Kothar doesn't install engines for
 [Download the latest DMG](https://kothar.sh/download), open it and drag **Kothar** into **Applications**. Then open
 Kothar from Applications.
 
-The first time, Kothar opens to its setup screen: a few seconds of drifting dots while it looks for the agents on your
-Mac, then three quick choices: **Pick your AI**, **Pick your tools** (tap a tile to switch a built-in extension off or on)
+Each time Kothar opens, a few seconds of drifting dots settle into its mark, then **Press any key to continue**. Once
+you're set up, that key takes you straight into Kothar. The first time, it goes on to the setup screen's three quick
+choices: **Pick your AI**, **Pick your tools** (tap a tile to switch a built-in extension off or on)
 and **Where do you want to start?** (**Import from your setup**, **New space**, or, with Home installed, **Just chat in
 Home**). Every step can be skipped, and **Skip setup** leaves it for **Get started**, a two-step checklist that opens next time and stays in
 **Settings → Engines**. Agents work in a folder Kothar makes for them, `~/Library/Application Support/Kothar/work`;

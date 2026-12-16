@@ -3,7 +3,8 @@
 // and the user's setup, then Pick your AI (the engine cards), Pick your tools (a tile per built-in extension, all on as
 // they ship; a tap switches one off), and Where to start (Import from your setup, New space, or Just chat in Home,
 // which ends on You're set up with a few starter prompts).
-// Every step can be skipped. Installs from before it never see it: main.tsx shows it only after first run's work folder.
+// Every step can be skipped. main.tsx opens it on the intro each time the app opens (once the work folder is set), and
+// the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
 // The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
 // "Press any key to continue" fade in under it and it waits. A click or key jumps to that finished screen; another goes
 // on, to Pick your AI if setup isn't done, or else straight into the workspace.
@@ -179,6 +180,12 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
 }
 
 /** The welcome, in Kothar's voice, and the one quiet line under it that says how to go on. */
+// The intro plays once each time the app opens. Remembered for the window's session, so a reload or a hot reload in
+// the same window doesn't play it again; a new window (or the app opening again) does.
+const PLAYED_KEY = 'kothar.intro.played'
+export const introPlayed = () => sessionStorage.getItem(PLAYED_KEY) === 'true'
+const markIntroPlayed = () => sessionStorage.setItem(PLAYED_KEY, 'true')
+
 export const WELCOME = {
   title: 'Welcome to Kothar',
   prompt: 'Press any key to continue',
@@ -219,6 +226,7 @@ function Intro({ field, done, looking }: { field: Field; done: () => void; looki
   const run = useCallback(
     (node: HTMLElement | null) => {
       if (!node) return
+      markIntroPlayed()
       const times = reducedMotion() ? INTRO_TIMES.reduced : INTRO_TIMES
       let ready = false
       let went = false

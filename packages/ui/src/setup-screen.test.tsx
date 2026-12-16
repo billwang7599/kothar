@@ -11,7 +11,7 @@ import { draftOf } from './drafts.ts'
 import { homePicked, pickHome as pickHomeForTest } from './get-started.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
-import { INTRO_TIMES, SetupScreen, WELCOME, type SetupStep } from './setup-screen.tsx'
+import { INTRO_TIMES, introPlayed, SetupScreen, WELCOME, type SetupStep } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -20,6 +20,7 @@ let container: HTMLElement
 
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
   // jsdom has no canvas: the particles find no 2D context and draw nothing.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   container = document.body.appendChild(document.createElement('div'))
@@ -243,8 +244,35 @@ test('Skip setup closes it as skipped, from any step', () => {
   expect(close).toHaveBeenCalledWith(false)
 })
 
-test('main shows it only to a new install, hides it while Settings is open, and keeps Get started from opening over it', () => {
-  expect(mainSource).toContain('open={setupScreen && !firstRun && !settingsOpen}')
-  expect(mainSource).toContain('!getStartedDismissed() && !setupScreen &&')
-  expect(mainSource).toMatch(/if \(firstRun && state\.connected && triedDefaultAfter === undefined\) \{[^}]*setSetupScreen\(true\)/)
+test('main opens it on the intro each time the app opens, once loaded, and keeps Get started from opening over it', () => {
+  expect(mainSource).toContain('const [introDue] = useState(() => !introPlayed())')
+  expect(mainSource).toContain('const [setupScreen, setSetupScreen] = useState(introDue)')
+  expect(mainSource).toContain('open={setupScreen && state.loaded && !firstRun && !settingsOpen}')
+  expect(mainSource).toContain('!getStartedDismissed() && !setupScreen && !introDue &&')
+})
+
+test('the intro counts as played for this window once it shows, so a reload in the same window skips it', () => {
+  sessionStorage.clear()
+  expect(introPlayed()).toBe(false)
+  show()
+  expect(introPlayed()).toBe(true)
+  act(() => root.unmount())
+  root = createRoot(container)
+  // A screen opened past the intro (Get started's steps, say) doesn't count it.
+  sessionStorage.clear()
+  show({ start: 'ai' })
+  expect(introPlayed()).toBe(false)
+})
+
+test('a restart once set up: the intro, then a key straight into the workspace', async () => {
+  sessionStorage.clear()
+  pickHomeForTest()
+  const { close, openChat } = show({ chats: [home, space] })
+  expect(title()).toBe(WELCOME.title)
+  press(' ')
+  expect(prompt()?.textContent).toBe(WELCOME.prompt)
+  press(' ')
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(openChat).not.toHaveBeenCalled()
 })
