@@ -206,6 +206,7 @@ function assembleCore(options: {
     url: options.marketplaceUrl,
     token: options.githubToken,
     fetch: options.fetch,
+    builtIn: builtInIds,
   })
   const { settings, save: saveSettings } = openSettings(garage)
   // An extension that left Kothar running again, installed from the Marketplace: its "now in the Marketplace" notice is done with.

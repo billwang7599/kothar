@@ -100,7 +100,7 @@ export function registerShortcut(action: ShortcutAction) {
  * What ⌘⇧X opens, by the Marketplace's switch: the Marketplace, or with it off the built-in Skills and tools (the same
  * window, without the community catalog). The switch itself is always called Marketplace.
  */
-export const marketplaceName = (catalogOn: boolean) => (catalogOn ? 'Marketplace' : 'Skills and tools')
+export const marketplaceName = (catalogOn: boolean) => (catalogOn ? 'Marketplace' : 'Skills and MCP servers')
 
 /** Names ⌘⇧X's action for the switch, so Settings' Shortcuts list, the palette and the app menu match the window it opens. */
 export function nameMarketplaceAction(catalogOn: boolean) {

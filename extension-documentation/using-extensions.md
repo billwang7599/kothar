@@ -30,7 +30,7 @@ still described below):
 | Plan | Always on | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work. The Plan tab keeps it short: one row with the plan's title (the first line of its goal), its status and a count such as **2 of 5 done**, plus **Approve** while it waits. Click the row to open the whole plan in a popup: the full goal, every step ticked off as the agent goes, files, risks, tests, and Edit, Choose steps and the ⋯ menu (Cancel, Clear). **Choose steps** (on the bar or in the Plan tab) approves only some steps: click a step to send it back, add a note, and the agent does the approved ones, marks the rest skipped with your note, and says how it would change them. Its page in Settings hides the chip, and can stop requiring a tests step. |
 | Reconnect | Always on | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. |
 | Skills | Always on | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. You see, write, edit, turn on or off and import them in the Marketplace's **Skills** tab: from a folder, a .zip or .skill file or a GitHub link. You can also **link** a folder, such as Claude Code's `~/.claude/skills`: its skills are used where they are, read again for each message, so changes made there reach agents with no import, on every engine. Kothar keeps no copy and never changes its files; **Make a Kothar copy** copies one to edit. A name in more than one place goes to your Kothar skill first, then linked folders in the order you linked them; the others show as **Shadowed**. Skills from GitHub start off, so you can read them first. The tab also lists any that agents can't use as **Invalid**, with why, to fix or delete. Its page in Settings only counts them, shows their folder and any linked folders, and has **Open Skills**. Type `/` at the start of a message to pick a skill that's on: the list filters as you type, ↑ and ↓ move, Enter or Tab picks it, and Esc closes it. On send, the skill's `SKILL.md` goes to the agent with your message, the same on every engine. `/` followed by anything else, such as `/usr/bin`, is sent as you typed it. |
-| MCP servers | Always on | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in the **Tools** tab; its page in Settings lists your servers; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
+| MCP servers | Always on | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in the Marketplace's **MCP servers** tab; its page in Settings lists your servers; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
 
 ### Where Memory keeps its summaries, and cleaning up
 
@@ -268,7 +268,7 @@ A Stop, a usage limit or any other error ends the turn as before.
 
 ### MCP servers
 
-The **Tools** tab (**Open Tools** in **⌘P** or in **Settings → Extensions → MCP servers**; it opens whether or not the
+The Marketplace's **MCP servers** tab (**Open MCP servers** in **⌘P** or in **Settings → Extensions → MCP servers**; it opens whether or not the
 Marketplace is on) lists a catalog of popular servers: GitHub, Linear, Notion, Sentry, Atlassian, Figma, Stripe,
 Supabase, Vercel, Cloudflare Docs, Context7, Exa, Playwright, Filesystem, Fetch, Memory and Brave Search. Pick one
 and **Add**. **Add your own server** takes a command to run on your Mac or the address of a remote server (Streamable
@@ -379,18 +379,21 @@ The **Marketplace** opens in its own window. To open it:
 - Or type "marketplace", "extensions" or "themes" in **⌘O** search and press Enter.
 - Or click **Browse…** in **Settings → Extensions**, beside the Marketplace switch, or in **Settings → Appearance**.
 
-It always opens on **All**. **Open Skills** and **Open Tools** in **⌘P** open it on those tabs.
+It opens on the category you picked last (the first time, **Extensions**). **Open Skills** and **Open MCP servers** in
+**⌘P** open it on those tabs.
 
-With the Marketplace's switch off, Skills and Tools still open, in a window called **Skills and tools**: the built-in
+With the Marketplace's switch off, Skills and MCP servers still open, in a window called **Skills and MCP servers**: the built-in
 skills and servers and your own, with **Add skill** and **Add server**. The Marketplace's own listings, extensions and
 themes wait until you turn it on.
 
-The window has a search box and filters at the top. The kinds are **All**, **Extensions**, **Tools**, **Themes** and
-**Skills**, and the show filter is **Everything**, **Installed** or **Updates available**. Search looks through every
-kind while **All** is picked. Pick an entry in the list to see its details on the right: its versions, its release
+The window has a search box and filters at the top. It's split into categories: **Extensions**, **MCP servers**,
+**Themes** and **Skills**; there's no "All". The show filter is **Everything**, **Installed** or **Updates available**.
+Search always looks through every category: the results are grouped under each category's name, and each tab shows how
+many it matched. Picking a tab clears the search. The Marketplace lists only community extensions: what comes with
+Kothar (Home, Skills, Plan, Memory, MCP server support, Processes, Sign in again, Usage limits) is never listed. Pick an entry in the list to see its details on the right: its versions, its release
 notes, and for an extension, the list of what it uses.
 
-- **Tools** are MCP servers, from the MCP servers extension's catalog. This is where you add them, with their card:
+- **MCP servers** come from the MCP servers extension's catalog and the Marketplace's own listings. This is where you add them, with their card:
   its key or sign-in, **Turn on** and **Test connection**. See [MCP servers](#mcp-servers).
 - **Skills** are your skills library, from the Skills extension, then a small catalog of well-known skills that
   Kothar ships (PDF, Word, spreadsheets, slides, web app testing, debugging and others, each from its author's GitHub

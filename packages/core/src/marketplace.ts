@@ -79,6 +79,9 @@ export function openMarketplace(options: {
   // A GitHub token, to lift the limit of 60 API requests an hour.
   token?: string
   now?: () => number
+  // Extensions that come with Kothar: never listed, even while the catalog still has an entry by their id (Home, which
+  // came back into Kothar, stays in the catalog until the next release for people on the version before).
+  builtIn?: ReadonlySet<string>
 }) {
   const { url = MARKETPLACE_URL, fetch = globalThis.fetch, token, now = Date.now } = options
   const themesDir = join(options.garage, 'themes')
@@ -193,7 +196,7 @@ export function openMarketplace(options: {
 
   // The catalog with each entry's latest release, read in parallel; an entry that can't be read says why.
   async function listing(): Promise<MarketEntry[]> {
-    const entries = await catalog()
+    const entries = (await catalog()).filter((entry) => !(entry.kind === 'extension' && options.builtIn?.has(entry.id)))
     listedForExtensions = entries.filter((entry) => entry.kind === 'tool' || entry.kind === 'skill')
     return Promise.all(
       entries.map(async (entry): Promise<MarketEntry> => {

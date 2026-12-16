@@ -54,6 +54,29 @@ it('lists tools and skills without asking GitHub for a release, and keeps them f
   await expect(market.install('tool' as never, tool.id)).rejects.toThrow('Not something Kothar installs')
 })
 
+it("never lists an extension that comes with Kothar, even while the catalog still has it, nor asks for its release", async () => {
+  const home: CatalogEntry = { ...base, id: 'home', kind: 'extension', repo: 'someone/home' }
+  const homeTheme: CatalogEntry = { ...base, id: 'home', kind: 'theme' }
+  const github = fakeGitHub([home, homeTheme, tool], {})
+  const market = openMarketplace({ garage: tempGarage(), url: CATALOG_URL, fetch: github.fetch, builtIn: new Set(['home']) })
+  const listed = await market.listing()
+  expect(listed.map((entry) => [entry.kind, entry.id])).toEqual([
+    ['theme', 'home'],
+    ['tool', 'linear-plus'],
+  ])
+  expect(github.calls.some((url) => url.includes('someone/home'))).toBe(false)
+})
+
+it('the core leaves its own extensions out of the catalog it sends', async () => {
+  const builtIn: Extension = { id: 'home', name: 'Home', description: 'Built in', enabledByDefault: true }
+  const home: CatalogEntry = { ...base, id: 'home', kind: 'extension', repo: 'someone/home' }
+  const t = start(fakeGitHub([home, tool], {}).fetch, [builtIn])
+  t.handle({ type: 'marketplace.list' })
+  await settle()
+  const reply = t.replies.findLast((m) => m.type === 'marketplace.catalog')
+  expect(reply?.type === 'marketplace.catalog' && reply.entries?.map((entry) => entry.id)).toEqual(['linear-plus'])
+})
+
 it('themes and extensions installed before keep loading and listing as they were', () => {
   const garage = tempGarage()
   const nord = checkTheme(JSON.parse(readFileSync(new URL('test-themes/nord.json', import.meta.url), 'utf8')))

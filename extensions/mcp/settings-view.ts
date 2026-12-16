@@ -96,7 +96,7 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   children.push({ type: 'heading', text: 'Your servers' })
   children.push({
     type: 'list',
-    empty: 'None yet. Add one in the Tools tab (Open Tools, above).',
+    empty: 'None yet. Add one in the MCP servers tab (Open MCP servers, above).',
     // One row a server: its name, a line under it saying where it's on and what it has (or what it needs first), and
     // one switch, On in every space. Clicking the row opens its options, where each space can be switched apart.
     items: servers.map((server): ExtensionListItem => {
