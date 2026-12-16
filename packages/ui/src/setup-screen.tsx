@@ -124,7 +124,7 @@ function Screen(props: Omit<Props, 'open' | 'start' | 'instant'> & StepState) {
 
 type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { field: Field }
 
-function Steps({ engines, accounts, market, connected, send, close, field, step, shown, setStep, introDone, endIntro, openSettings }: StepsProps) {
+function Steps({ engines, accounts, market, connected, send, close, field, shown, setStep, introDone, endIntro, openSettings }: StepsProps) {
   const endTheIntro = useCallback(() => endIntro(true), [endIntro])
   const leave = useCallback((node: HTMLElement | null) => {
     if (node) close(true)
@@ -410,8 +410,8 @@ function ExtensionsStep({ market, connected, send, next }: ExtensionsStepProps) 
       setAsked(catalog)
       send({ type: 'marketplace.list' })
     },
-    // oxlint-disable-next-line react/exhaustive-deps -- with catalog as a dep, each failed answer would ask again, in a loop
-    [connected, online, needed, send],
+    // oxlint-disable-next-line react/exhaustive-deps -- with catalog as a dep each failed answer would ask again, in a loop; send only reaches the core
+    [connected, online, needed],
   )
   const loading = online && (catalog === undefined || asked === catalog)
   const entries = FEATURED_EXTENSIONS.flatMap(({ id, line }) => {
