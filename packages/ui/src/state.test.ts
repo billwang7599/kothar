@@ -929,6 +929,25 @@ describe('foldSteps', () => {
     expect(open.map((r) => ('item' in r ? `${r.item.kind}${r.step ? ' step' : ''}` : 'fold'))).toEqual(['user', 'tool step', 'usage', 'tool step'])
   })
 
+  it('keeps every /usage card in view when the user asks twice, wherever they land', () => {
+    const usage: Item = { kind: 'usage', engine: 'claude-code' }
+    const checking: Item = { ...usage, checking: true }
+    // Asked twice after the reply, while idle: both cards end the finished turn.
+    expect(shown([user('a'), tool('t1'), tool('t2'), text('Done'), usage, usage])).toEqual(['a', '2 steps', 'Done', 'usage', 'usage'])
+    // One answered, the next still checking.
+    expect(shown([user('a'), text('Done'), usage, checking])).toEqual(['a', 'Done', 'usage', 'usage'])
+    // Back to back in a turn with no reply yet, and then in the turn above a new message.
+    expect(shown([user('a'), usage, usage])).toEqual(['a', 'usage', 'usage'])
+    expect(shown([user('a'), tool('t1'), usage, usage, text('Done'), user('b')])).toEqual(['a', 't1', 'usage', 'usage', 'Done', 'b'])
+    // Mid-turn, back to back and apart.
+    expect(shown([user('a'), tool('t1'), tool('t2'), usage, usage, tool('t3'), tool('t4'), text('Done')]))
+      .toEqual(['a', '2 steps', 'usage', 'usage', '2 steps', 'Done'])
+    expect(shown([user('a'), tool('t1'), usage, tool('t2'), tool('t3'), usage, tool('t4')], true))
+      .toEqual(['a', 't1', 'usage', 't2', 't3', 'usage', 't4'])
+    expect(shown([user('a'), tool('t1'), usage, tool('t2'), tool('t3'), usage, tool('t4')]))
+      .toEqual(['a', 't1', 'usage', '2 steps', 'usage', 't4'])
+  })
+
   it('keeps a failed step in a middle run with its own fold', () => {
     const failed = { ...tool('t2'), state: 'error' } as Item
     const rows = foldSteps([user('a'), text('A'), tool('t0'), tool('t1'), text('B'), tool('t9'), failed, text('C')], false)
