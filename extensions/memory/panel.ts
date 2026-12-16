@@ -13,7 +13,8 @@ import {
 } from './map.ts'
 import { MEMORY_NAME } from './name.ts'
 import { rollingParts, type Rolling } from './rolling.ts'
-import { conversationIn, isConversation, lineReader, oneLine, type Summaries } from './tree.ts'
+import { conversationIn, FULL_MESSAGES, FULL_MESSAGES_MAX, FULL_MESSAGES_MIN, isConversation, lineReader, oneLine, STABLE_TAIL_CHARS, tailOf, type Summaries } from './tree.ts'
+import type { NumberWarning } from '@kothar/extension-api'
 
 // The Memory panels: a short tab in the right sidebar (what the next session sees, in sizes) and a popup map (the
 // chat's history to explore, explore.ts, or the rolling summary and the messages after it). Read-only. What the user
@@ -47,11 +48,53 @@ export const GROUP_EVERY = { text: 'In every message', about: 'Learned and the l
 export const RECENT_LABEL = 'Latest messages'
 // The same row with the summary tree, where the number is set: named as in Settings.
 export const FULL_LABEL = 'Messages in full'
-// The stepper's numbers: one at a time while small, then in bigger steps up to FULL_MESSAGES_MAX.
+// The slider's stops: one at a time while small, then in bigger steps up to FULL_MESSAGES_MAX. The slider places them
+// evenly, so 2…10 take almost half its width: the useful numbers are small, and past about 20 long messages hit the
+// chars cap before the number does.
 export const FULL_STEPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100]
-export const stepFull = (value: number, by: 1 | -1) =>
-  by > 0 ? (FULL_STEPS.find((step) => step > value) ?? value) : (FULL_STEPS.findLast((step) => step < value) ?? value)
-// Under the stepper when STABLE_TAIL_CHARS cut the number: what went instead.
+// The trade-off both ways, as the row's ⓘ (a few words, by the tooltip rule).
+export const FULL_HINT = 'Fewer: a more forgetful agent. More: every message costs more.'
+// Where the slider warns, measured on 22 real chats (DESIGN.md → Sliders; the PR has the numbers). At 2, one session in
+// ten sees only the last 2 messages word for word (4 gives at least 4), and a third see 4 or fewer (18% at 3 and 4). At
+// 15 the memory each message sends is a median 28% bigger than at 4 (10: 18%, 20: 37%, 30 and up: about 47–49%).
+export const FULL_LOW = 2
+export const FULL_HIGH = 15
+export const FULL_LOW_TEXT = 'Too few: the agent may lose track of what was just said.'
+// Settings has no chat to measure, so it says what a typical chat measured.
+export const FULL_WARNINGS_TYPICAL: NumberWarning[] = [
+  { upTo: FULL_LOW, text: FULL_LOW_TEXT },
+  { from: FULL_HIGH, upTo: 19, text: `Every message sends about 30% more memory than with ${FULL_MESSAGES}, in a typical chat.` },
+  { from: 20, upTo: 29, text: `Every message sends about 40% more memory than with ${FULL_MESSAGES}, in a typical chat.` },
+  { from: 30, text: `Every message sends about 50% more memory than with ${FULL_MESSAGES}, in a typical chat.` },
+]
+// One chat's warnings, from its own messages: for each stop from FULL_HIGH, how much more memory each message would send
+// than with FULL_MESSAGES. sent: the chars the next session gets now, with `value` in full. The latest messages are the
+// part that changes; the rest (summaries, messages since the last rebuild) is taken as fixed.
+export function fullWarnings(messages: readonly MemoryMessage[], sent: number, value: number): NumberWarning[] {
+  const tail = (full: number) => {
+    let chars = 0
+    for (const text of tailOf(messages, { zoom: ZOOMABLE, full, tailMaxChars: STABLE_TAIL_CHARS }).full.values()) chars += text.length
+    return chars
+  }
+  const rest = Math.max(0, sent - tail(value))
+  const base = rest + tail(FULL_MESSAGES)
+  const warnings: NumberWarning[] = [{ upTo: FULL_LOW, text: FULL_LOW_TEXT }]
+  for (const step of FULL_STEPS.filter((step) => step >= FULL_HIGH)) {
+    const ratio = base > 0 ? (rest + tail(step)) / base : 1
+    const more = Math.round((ratio - 1) * 10) * 10
+    // From double, a multiple reads better than a percentage ("about 2×", not "110% more").
+    const times = Math.round(ratio * 2) / 2
+    const text =
+      more >= 100
+        ? `Every message here sends about ${times}× the memory it does with ${FULL_MESSAGES}.`
+        : more >= 10
+          ? `Every message here sends about ${more}% more memory than with ${FULL_MESSAGES}.`
+          : 'Every message will cost more as this chat grows.'
+    warnings.push({ from: step, upTo: step, text })
+  }
+  return warnings
+}
+// Under the slider when STABLE_TAIL_CHARS cut the number: what went instead.
 export const cappedText = (sent: number) => `Only ${sent} fit in full now: the latest messages are long.`
 export const GROUP_HISTORY = { text: 'In the full history', about: 'The whole log. Agents zoom into it when they need more.' }
 
@@ -208,20 +251,20 @@ export function createMemoryPanels(deps: PanelDeps) {
     render: (chat, context) => memoryTab(chat, context),
     onAction(action, chat, context) {
       if (action.name === 'pick') pick(chat, context, action)
-      else if (action.name === 'full-step' || action.name === 'full-default') stepAction(chat, context, action)
+      else if (action.name === 'full-set' || action.name === 'full-default') fullAction(chat, context, action)
       else deps.learnedAction?.(action, chat, context)
     },
   }
 
-  // The stepper: one step more or fewer (saved as the chat's own number), or back to the default.
-  const stepAction = (chat: ChatDetail, context: ExtensionContext, action: ExtensionAction) => {
+  // The slider: a number (saved as the chat's own), or back to the default.
+  const fullAction = (chat: ChatDetail, context: ExtensionContext, action: ExtensionAction) => {
     const full = deps.full?.(context, chat)
     if (!full || !deps.setFull) return
     if (action.name === 'full-default') return deps.setFull(context, chat, undefined)
-    if (action.value !== 1 && action.value !== -1) return
-    const next = stepFull(full.value, action.value)
-    // Stepping onto the default is the same as following it, so a later change in Settings reaches this chat too.
-    deps.setFull(context, chat, next === full.fallback && full.from !== 'lead' ? undefined : next)
+    const value = action.value
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < FULL_MESSAGES_MIN || value > FULL_MESSAGES_MAX) return
+    // Picking the default is the same as following it, so a later change in Settings reaches this chat too.
+    deps.setFull(context, chat, value === full.fallback && full.from !== 'lead' ? undefined : value)
   }
 
   // The tab, in two groups. In every message: Learned and how many of the latest messages go in full.
@@ -229,7 +272,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const learned = deps.learned?.(chat, context)
     const view = mapOf(context, chat)
-    const recent = view.mode === 'tree' && view.full ? fullRow(view.full, view.capped) : recentLine(view.map)
+    const recent = view.mode === 'tree' && view.full ? fullRow(view.full, view.capped, fullWarnings(view.messages, view.map.sent, view.full.value)) : recentLine(view.map)
     // Spacing, by DESIGN.md's rule of more space between groups than inside one: a heading sits 4 above its line, the
     // rows of a group are 12 apart, and the divider has 20 on either side.
     return {
@@ -259,12 +302,14 @@ export function createMemoryPanels(deps: PanelDeps) {
   })
 
   // How many of the latest messages every message carries, in full, as a row of its own so it doesn't read as part of
-  // Learned above it: "Messages in full  − 6 +". Under the name, where the number comes from: the default (Settings),
-  // the lead's (a subagent), or this chat's own with Use default. A short note when the chars cap cut it.
-  const fullRow = (full: { value: number; from: 'own' | 'lead' | 'default'; fallback: number }, capped: number | undefined): ExtensionView => {
-    const hint =
-      `At least the latest ${plural(full.value, 'message')} go to each new session word for word; older ones go as short ` +
-      'summaries it can zoom into. More costs more on every message.'
+  // Learned above it: "Messages in full ⓘ  ──●──── 6". Under the name, where the number comes from: the default
+  // (Settings), the lead's (a subagent), or this chat's own with Use default. Under the row, amber, what too few or too
+  // many means for this chat (following the thumb), and a short note when the chars cap cut it.
+  const fullRow = (
+    full: { value: number; from: 'own' | 'lead' | 'default'; fallback: number },
+    capped: number | undefined,
+    warn: NumberWarning[],
+  ): ExtensionView => {
     const source: ExtensionView =
       full.from === 'own'
         ? {
@@ -281,28 +326,20 @@ export function createMemoryPanels(deps: PanelDeps) {
             ],
           }
         : { type: 'text', small: true, tone: 'muted', text: full.from === 'lead' ? 'From the chat that started it' : 'Default' }
-    return {
-      type: 'stack',
-      gap: 'tight',
-      children: [
-        {
-          type: 'row',
-          justify: 'between',
-          children: [
-            { type: 'stack', gap: 'tight', children: [{ type: 'text', text: FULL_LABEL, hint }, source] },
-            {
-              type: 'row',
-              children: [
-                { type: 'button', label: 'Fewer', icon: 'minus', action: { name: 'full-step', value: -1 }, disabled: stepFull(full.value, -1) === full.value },
-                { type: 'text', text: String(full.value), hint },
-                { type: 'button', label: 'More', icon: 'plus', action: { name: 'full-step', value: 1 }, disabled: stepFull(full.value, 1) === full.value },
-              ],
-            },
-          ],
-        },
-        ...(capped !== undefined ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: cappedText(capped) }] : []),
-      ],
+    const row: ExtensionView = {
+      type: 'slider',
+      label: FULL_LABEL,
+      hint: FULL_HINT,
+      value: full.value,
+      min: FULL_MESSAGES_MIN,
+      max: FULL_MESSAGES_MAX,
+      steps: FULL_STEPS,
+      action: 'full-set',
+      under: [source],
+      warn,
     }
+    if (capped === undefined) return row
+    return { type: 'stack', gap: 'tight', children: [row, { type: 'text', small: true, tone: 'muted', text: cappedText(capped) }] }
   }
 
   // The rolling summary's row: "Latest messages · 41 in full", with the older ones (summaries or one line each) in its
