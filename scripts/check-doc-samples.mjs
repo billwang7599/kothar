@@ -44,12 +44,25 @@ const markdown = (dir) =>
     return entry.isDirectory() ? markdown(path) : entry.name.endsWith('.md') ? [path] : []
   })
 
+// A JSON sample titled server.json (```json title="server.json"```) is a server-only Marketplace entry: it must pass the
+// same check the Marketplace runs on a published one.
+const SERVER_FILE_FENCE = /^(\s*)```json\s+title="server\.json"\s*$/
+const { checkServerFile } = await import(join(root, 'packages/core/src/server-file.ts'))
+const serverFiles = []
+
 const samples = []
 let skipped = 0
 for (const file of markdown(docs).sort()) {
   if (UNCHECKED.includes(relative(root, file))) continue
   const lines = readFileSync(file, 'utf8').split('\n')
   for (let i = 0; i < lines.length; i++) {
+    const json = lines[i].match(SERVER_FILE_FENCE)
+    if (json) {
+      const end = lines.findIndex((line, j) => j > i && /^\s*```\s*$/.test(line))
+      serverFiles.push({ file: relative(root, file), line: i + 2, text: lines.slice(i + 1, end).map((l) => l.slice(json[1].length)).join('\n') })
+      i = end
+      continue
+    }
     const open = lines[i].match(/^(\s*)```(ts|typescript|tsx)\s*$/)
     if (!open) continue
     const end = lines.findIndex((line, j) => j > i && /^\s*```\s*$/.test(line))
@@ -63,6 +76,19 @@ for (const file of markdown(docs).sort()) {
 const drift = iconDrift()
 if (drift.length) {
   console.error(`${drift.join('\n')}\nFAIL the extension docs' icon lists don't match the renderer`)
+  process.exit(1)
+}
+
+const brokenServers = serverFiles.flatMap(({ file, line, text }) => {
+  try {
+    checkServerFile(JSON.parse(text))
+    return []
+  } catch (error) {
+    return [`${file}:${line} ${error.message}`]
+  }
+})
+if (brokenServers.length) {
+  console.error(`${brokenServers.join('\n')}\nFAIL server.json samples in the extension docs don't pass the Marketplace's check`)
   process.exit(1)
 }
 
@@ -113,7 +139,7 @@ try {
     console.error(`FAIL ${errors.length} errors in the extension docs' TypeScript samples`)
     process.exit(1)
   }
-  console.log(`ok   ${samples.length} TypeScript samples type-check; ${skipped} marked as excerpts skipped; the icon lists match the renderer; every page has a description`)
+  console.log(`ok   ${samples.length} TypeScript samples type-check; ${serverFiles.length} server.json samples pass the Marketplace's check; ${skipped} marked as excerpts skipped; the icon lists match the renderer; every page has a description`)
   for (const page of UNCHECKED) console.log(`note ${page} isn't checked yet`)
 } finally {
   rmSync(dir, { recursive: true, force: true })

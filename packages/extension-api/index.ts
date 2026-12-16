@@ -1806,8 +1806,11 @@ export type ExtensionSettingsView = {
 export type ExtensionMarketKind = 'tool' | 'skill'
 
 // An entry of this kind in the Marketplace's own catalog (kothar-marketplace's catalog.json), handed to items() so the
-// extension can offer it: repo is the author's GitHub repo; path a folder in it (a skill); server what to add (a tool),
-// as the extension reads it. Kothar checks only id, name, author, description and repo. While the Marketplace's switch
+// extension can offer it: repo is the author's GitHub repo; path a folder in it (a skill); server what to add (a tool).
+// A tool's server comes from the server.json in its repo's latest release, checked by Kothar field by field and handed
+// over in the shape of the MCP servers extension's own catalog (transport, command, args, env, folders or url; auth;
+// version; docs); a tool whose server.json fails the check isn't handed over. Otherwise Kothar checks only id, name,
+// author, description and repo. While the Marketplace's switch
 // is off there are none, but the tab still opens: list what's built in and what the user has.
 export type ExtensionMarketListing = {
   id: string

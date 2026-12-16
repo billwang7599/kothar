@@ -10,6 +10,7 @@ import type { Found } from './imports.ts'
 import type { OAuth } from './oauth.ts'
 import { kindOf, linesOf, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
 import { runtimeOf, type Runtimes } from './runtime.ts'
+import { fileText, keyLabel, keyWords, shareFile, type Shared } from './share.ts'
 import { hint, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
 
 // Past this many tools across the servers that are on, the page warns: each is sent to the model every message.
@@ -32,6 +33,10 @@ export type PageState = {
   signing?: Record<string, number>
   // A local server's first turn-on, waiting for the user to say it may run on their Mac: in every space, or in one.
   trust?: { id: string; space?: string }
+  // Share, on a server the user added: its form, then the file it made (shared), with what was typed kept for Edit.
+  sharing?: { id: string; description?: string; author?: string; shared?: Shared; errors?: { description?: string; author?: string } }
+  // What Share was last given, so Share… again (on this server or another) starts from it.
+  shareDraft?: { id: string; description: string; author: string }
 }
 
 export type PageDeps = {
@@ -39,6 +44,8 @@ export type PageDeps = {
   clients: Clients
   catalog: () => CatalogEntry[]
   host: ExtensionHost
+  // The user's home folder, so Share leaves paths on this Mac out of the file.
+  home?: string
   // Sign-ins to remote servers (oauth.ts).
   oauth?: Pick<OAuth, 'signIn' | 'signOut' | 'signingIn' | 'signedIn'>
   // Whether a local server's command (npx, uvx, docker) is on this Mac, and installing it (runtime.ts).
@@ -478,6 +485,8 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
                 { label: 'Sign out', action: act('signout', server.id) },
               ]
             : []),
+          // Only a server the user added can be shared: one from a list is in that list already.
+          ...(ownServer(server, deps) ? [{ label: 'Share…', action: act('share', server.id) }] : []),
           {
             label: 'Remove',
             danger: true,
@@ -488,6 +497,7 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
       },
     ],
   })
+  if (state.sharing?.id === server.id) children.push(...shareViews(server, state.sharing))
   children.push(...messageAt(state, server.id), ...pickers(server, deps, tools.some((tool) => !!tool.ui?.resourceUri)))
   const secretNames = [...(server.secretEnv ?? []), ...(server.secretHeaders ?? [])]
   if (secretNames.length) {
@@ -525,6 +535,56 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
     })
   }
   return { type: 'card', title: server.name, open: true, children }
+}
+
+// A server the user added themselves (+ Add server, a paste, an import), not one picked from a list.
+export const ownServer = (server: ServerConfig, deps: Pick<PageDeps, 'catalog'>) =>
+  !server.catalogId || !deps.catalog().some((entry) => entry.id === server.catalogId)
+
+// Where the wiki says how a shared server gets into the Marketplace.
+export const SHARE_DOCS = 'https://kothar.sh/docs/build/servers/'
+
+// Share, in the server's card: a description and who's sharing, then the file, with Save and Copy. Making it sends
+// nothing: the file is only saved or copied when the user clicks.
+function shareViews(server: ServerConfig, sharing: NonNullable<PageState['sharing']>): ExtensionView[] {
+  const shared = sharing.shared
+  if (!shared) {
+    return [
+      { type: 'text', text: `Share ${server.name} as a file anyone can add. Your keys stay out of it.`, small: true, tone: 'muted' },
+      {
+        type: 'form',
+        key: `share-${server.id}`,
+        fields: [
+          { name: 'description', label: 'What it does', value: sharing.description ?? '', placeholder: 'One line, such as: Look up the weather for any city', ...(sharing.errors?.description && { error: sharing.errors.description }) },
+          { name: 'author', label: 'Shared by', value: sharing.author ?? '', placeholder: 'Your name or GitHub username', ...(sharing.errors?.author && { error: sharing.errors.author }) },
+        ],
+        submit: { label: 'Make file', action: `share:${server.id}` },
+        cancel: { label: 'Cancel', action: act('shareCancel', server.id) },
+      },
+    ]
+  }
+  const text = fileText(shared)
+  const kept = shared.key ? `Your ${keyWords(keyLabel(shared.key))} isn’t in it: whoever adds it signs in with their own.` : 'It holds no keys.'
+  const left = shared.left.length ? ` Also left out: ${shared.left.join(', ')}.` : ''
+  return [
+    { type: 'text', text: `${kept}${left}`, small: true, tone: 'muted' },
+    { type: 'code', text, language: 'json', maxLines: 14 },
+    {
+      type: 'row',
+      children: [
+        { type: 'download', label: 'Save server.json', filename: 'server.json', text, mimeType: 'application/json' },
+        { type: 'copy', label: 'Copy', text },
+        { type: 'button', label: 'Done', variant: 'ghost', action: act('shareCancel', server.id) },
+      ],
+    },
+    {
+      type: 'row',
+      children: [
+        { type: 'text', text: 'To list it for everyone, send it to the Marketplace.', small: true, tone: 'muted' },
+        { type: 'link', text: 'How', url: SHARE_DOCS },
+      ],
+    },
+  ]
 }
 
 // What the tool list says of a tool: read-only, has an MCP App page, kept for its pages alone.
@@ -965,8 +1025,18 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       if (server && (approval === 'ask' || approval === 'reads' || approval === 'all')) store.put({ ...server, approval })
       return
     }
+    case 'share':
+      if (!id || !store.server(id)) return
+      state.open = id
+      // The same server starts from what it was given; another keeps only who's sharing.
+      state.sharing = { id, ...(state.shareDraft && { author: state.shareDraft.author, ...(state.shareDraft.id === id && { description: state.shareDraft.description }) }) }
+      return
+    case 'shareCancel':
+      if (state.sharing?.id === id) state.sharing = undefined
+      return
     case 'remove':
       if (!id) return
+      if (state.sharing?.id === id) state.sharing = undefined
       await clients.reset(id)
       store.remove(id)
       if (state.open === id) state.open = undefined
@@ -980,6 +1050,24 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       if (action.name.startsWith('apps:')) {
         const server = named(action.name.slice('apps:'.length))
         if (server && (value === 'show' || value === 'hide')) store.put({ ...server, apps: value === 'show' })
+        return
+      }
+      if (action.name.startsWith('share:')) {
+        const server = named(action.name.slice('share:'.length))
+        if (!server) return
+        const description = typeof record.description === 'string' ? record.description.trim() : ''
+        const author = typeof record.author === 'string' ? record.author.trim() : ''
+        const errors = {
+          ...(!description ? { description: 'Say what it does in a few words' } : description.length > 200 && { description: 'Keep it under 200 characters' }),
+          ...(!author ? { author: 'Say who’s sharing it' } : author.length > 60 && { author: 'Keep it under 60 characters' }),
+        }
+        if (Object.keys(errors).length) {
+          state.sharing = { id: server.id, description, author, errors }
+          return
+        }
+        const shared = shareFile(server, { description, author, secrets: store.secrets(server.id), home: deps.home ?? '' })
+        state.sharing = { id: server.id, description, author, shared }
+        state.shareDraft = { id: server.id, description, author }
         return
       }
       if (action.name.startsWith('secrets:')) {

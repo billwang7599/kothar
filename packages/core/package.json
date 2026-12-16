@@ -6,6 +6,7 @@
   "exports": {
     "./shared": "./src/shared.ts",
     "./catalog-check": "./src/catalog-check.ts",
+    "./server-file": "./src/server-file.ts",
     "./cli-access": "./src/cli-access.ts",
     "./main": "./src/main.ts",
     "./fake": "./src/adapters/fake.ts",

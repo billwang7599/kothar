@@ -22,4 +22,5 @@ a line without a link starts a group of the indented lines under it.
 - [Examples](examples.md)
 - [Publishing](publishing.md)
 - [Themes](themes.md)
+- [Sharing an MCP server](servers.md)
 - [FAQ and troubleshooting](faq.md)

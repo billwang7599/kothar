@@ -11,6 +11,7 @@
 import type { ChatDetail, ChatSummary, Extension, ExtensionContext, ExtensionHost, ExtensionTool, ExtensionView, McpToolResult, ToolFrameSource } from '@kothar/extension-api'
 import { forModel, openApps, type Apps } from './apps.ts'
 import { mergedCatalog, parseCatalog, type CatalogEntry } from './catalog.ts'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { openClients, type Clients } from './clients.ts'
 import { detectAuth } from './detect.ts'
@@ -149,7 +150,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     host?.refresh()
   }
   const catalog = () => mergedCatalog(remote)
-  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, oauth: oauth!, runtimes, detect, imports, spaceOff: (spaceId: string) => offFor(spaceId), onForSpace, setForSpace })
+  const pageDeps = () => ({ store: store!, clients: clients!, catalog, host: host!, home: homedir(), oauth: oauth!, runtimes, detect, imports, spaceOff: (spaceId: string) => offFor(spaceId), onForSpace, setForSpace })
 
   const spaceIdOf = (chatId: string) => {
     try {

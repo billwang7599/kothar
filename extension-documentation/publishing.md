@@ -54,10 +54,10 @@ once:
    | `description` | One line, up to 200 characters. |
    | `repo` | `owner/name` of your public GitHub repo. |
 
-   Kothar also reads two more kinds, which the catalog doesn't list yet. A `skill` entry may add `path`, the skill's
-   folder in its repo, and the Skills extension offers it under **Skills**, reading its `SKILL.md` from GitHub. A
-   `tool` entry adds `server`, an MCP server in the format of the MCP servers extension's own catalog, and that
-   extension offers it under **Tools**.
+   Kothar also reads two more kinds. A `tool` entry is an MCP server with no code: its repo's latest release carries a
+   `server.json`, and Kothar lists it under **MCP servers** (see [Sharing an MCP server](servers.md)). A `skill` entry,
+   which the catalog doesn't list yet, may add `path`, the skill's folder in its repo, and the Skills extension offers
+   it under **Skills**, reading its `SKILL.md` from GitHub.
 
 2. The repo's **Check** workflow validates the entry, checks that your repo exists, and that its latest release has
    valid assets.
