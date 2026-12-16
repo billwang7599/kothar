@@ -136,7 +136,7 @@ test('the step dots sit with the step, over its heading, not apart in the top ba
 test('intro: Esc is any key: it finishes the intro, then goes on to setup, never skipping it', async () => {
   const { close } = show()
   // From the focused screen, so it reaches the dialog's own Esc handling as a real key press does.
-  const esc = () => act(() => screen().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  const esc = () => act(() => screen().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
   esc()
   expect(close).not.toHaveBeenCalled()
   expect(phase()).toBe('ready')
