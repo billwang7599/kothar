@@ -46,7 +46,23 @@ type Props = {
   instant?: boolean
 }
 
-export function SetupScreen({ open, close, instant, ...props }: Props) {
+export function SetupScreen({ open, close, instant, start = 'intro', ...props }: Props) {
+  // Where setup is lives here, above the part that mounts only while the screen is open. Settings opened from it (to
+  // sign in, or add an agent) closes the screen for a while; coming back, it's on the same step, and the intro, which
+  // plays once per launch, doesn't play again.
+  const [step, setStep] = useState<SetupStep>(start)
+  const [introDone, setIntroDone] = useState(start !== 'intro')
+  // The intro lasts until a key goes on from it and the core has said which engines there are. Then it's setup if
+  // setup isn't done yet, or else straight into the workspace: the intro leaves as it would for setup (its dots let
+  // go) while the screen fades out over the app. Once it has gone on to setup, setup it stays.
+  const decided = step === 'intro' && introDone && props.engines.length > 0
+  const intoWorkspace = decided && setUpDone(props.engines, props.accounts, props.chats)
+  if (decided && !intoWorkspace) setStep('ai')
+  const shown: SetupStep | 'leave' = intoWorkspace ? 'leave' : decided ? 'ai' : step
+  // Back from Settings it shows at once, under Settings' own fade, so the app never shows between the two.
+  const [opened, setOpened] = useState<'not yet' | 'open' | 'back'>('not yet')
+  if (open && opened === 'not yet') setOpened('open')
+  if (!open && opened === 'open') setOpened('back')
   return (
     <Dialog.Root open={open} onOpenChange={(open) => open || close(false)}>
       <AnimatePresence>
@@ -67,11 +83,11 @@ export function SetupScreen({ open, close, instant, ...props }: Props) {
                 data-setup-screen
                 className="surface-over fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-text outline-none"
                 // Going, it fades out slowly over the app, the dots still loosening: the hand-off into the workspace.
-                initial={{ opacity: instant ? 1 : 0 }}
+                initial={{ opacity: instant || opened === 'back' ? 1 : 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0, transition: LEAVE_FADE }}
               >
-                <Screen close={close} {...props} />
+                <Screen close={close} step={step} shown={shown} setStep={setStep} introDone={introDone} endIntro={setIntroDone} {...props} />
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>
@@ -81,8 +97,16 @@ export function SetupScreen({ open, close, instant, ...props }: Props) {
   )
 }
 
+type StepState = {
+  step: SetupStep
+  shown: SetupStep | 'leave'
+  setStep: (step: SetupStep) => void
+  introDone: boolean
+  endIntro: (done: true) => void
+}
+
 /** The particle field and the steps over it. Mounted while the screen is open, so each opening gets a fresh field. */
-function Screen(props: Omit<Props, 'open'>) {
+function Screen(props: Omit<Props, 'open' | 'start' | 'instant'> & StepState) {
   const [field] = useState<Field>(createField)
   const { canvas } = field
   return (
@@ -93,18 +117,10 @@ function Screen(props: Omit<Props, 'open'>) {
   )
 }
 
-type StepsProps = Omit<Props, 'open'> & { field: Field }
+type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { field: Field }
 
-function Steps({ engines, accounts, chats, extensions, connected, send, close, field, start = 'intro', ...actions }: StepsProps) {
-  const [step, setStep] = useState<SetupStep>(start)
-  const [introDone, setIntroDone] = useState(start !== 'intro')
-  const endIntro = useCallback(() => setIntroDone(true), [])
-  // The intro lasts until a key goes on from it and the core has said which engines there are. Then it's setup if
-  // setup isn't done yet, or else straight into the workspace: the intro leaves as it would for setup (its dots let
-  // go) while the screen fades out over the app.
-  const intoWorkspace = setUpDone(engines, accounts, chats)
-  const shown: SetupStep | 'leave' =
-    step === 'intro' && introDone && engines.length ? (intoWorkspace ? 'leave' : 'ai') : step
+function Steps({ engines, accounts, chats, extensions, connected, send, close, field, step, shown, setStep, introDone, endIntro, ...actions }: StepsProps) {
+  const endTheIntro = useCallback(() => endIntro(true), [endIntro])
   const leave = useCallback((node: HTMLElement | null) => {
     if (node) close(true)
   }, [close])
@@ -142,7 +158,7 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
           >
-            {shown === 'intro' && <Intro field={field} done={endIntro} looking={introDone} />}
+            {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} />}
             {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
               <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} {...actions} />

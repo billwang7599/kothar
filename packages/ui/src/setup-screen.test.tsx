@@ -54,13 +54,13 @@ const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake',
 function show({ start, engines = [readyEngine], chats = [home] }: { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[] } = {}) {
   const sent: ClientMessage[] = []
   const actions = { close: vi.fn(), openSettings: vi.fn(), newSpace: vi.fn(), openChat: vi.fn(), importProjects: vi.fn() }
-  const draw = (engines: EngineInfo[]) =>
+  const draw = (engines: EngineInfo[], open = true) =>
     act(() =>
       root.render(
         <LazyMotion features={domAnimation} strict>
           <MotionConfig transition={{ duration: 0 }}>
             <Tooltip.Provider>
-              <SetupScreen open start={start} engines={engines} accounts={[]} chats={chats} extensions={extensions} connected send={(m) => sent.push(m)} {...actions} />
+              <SetupScreen open={open} start={start} engines={engines} accounts={[]} chats={chats} extensions={extensions} connected send={(m) => sent.push(m)} {...actions} />
             </Tooltip.Provider>
           </MotionConfig>
         </LazyMotion>,
@@ -170,6 +170,36 @@ test('intro under reduced motion: everything fades in early, and it still waits 
   press(' ')
   await settle()
   expect(title()).toBe('Pick your AI')
+})
+
+test('Settings opened from setup and closed again: back on the same step, with no intro and no fade in', async () => {
+  // A space exists but no agent is ready, so the intro goes on to Pick your AI.
+  const { draw, openSettings, close } = show({ engines: [missingEngine], chats: [home, space] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  click(button('Add another agent'))
+  expect(openSettings).toHaveBeenCalledWith('engines', 'add-acp-agent')
+  // main closes the screen while Settings shows, then opens it again. Signed in meanwhile, it still doesn't leave.
+  draw([missingEngine], false)
+  await settle()
+  expect(document.querySelector('[data-setup-screen]')).toBeNull()
+  draw([readyEngine])
+  expect(intro()).toBeNull()
+  expect(title()).toBe('Pick your AI')
+  expect(screen().style.opacity).toBe('1')
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  // A step further on is kept too.
+  click(button('Continue'))
+  await settle()
+  expect(title()).toBe('Pick your tools')
+  draw([readyEngine], false)
+  await settle()
+  draw([readyEngine])
+  expect(intro()).toBeNull()
+  expect(title()).toBe('Pick your tools')
 })
 
 test('Pick your AI: Skip for now while none is ready, Continue once one is', async () => {
