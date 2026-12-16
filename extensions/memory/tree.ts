@@ -66,9 +66,11 @@ output).
 - Tag what you keep by kind, in order: "user: … work: … talk: …".
 - Keep the specifics: the user's requests and decisions in their own words, names, ids, hashes, numbers, paths, \
 URLs, commands, errors, and what is still open or undecided.
-- Copy a reason, name, id, number, path or quote word for word, or drop it. Never reword, shorten or generalize one. \
-When it doesn't fit, leave a short pointer in its place, such as "cron runs weekdays (reason given)" or "migration \
-file named", so the reader knows the original has it.
+- Copy a reason, name, id, number, path, command or quote word for word, or drop it. Never reword, shorten or \
+generalize one.
+- Every decision or fact the user states keeps at least a short pointer: what it is about, with the dropped detail \
+named, such as "cron runs weekdays (reason given)" or "staging deploy command given". To make room, drop routine \
+requests, code tours, test runs and advice first, never a decision.
 - max_chars is a hard limit. A merge must fit in about the length of one half, so compress both: keep decisions, \
 outcomes, findings and open questions, and drop the steps that led to them. Never copy the halves or their keys.
 - Drop greetings, filler and repetition. When a later part settles or reverses an earlier one, keep the outcome.

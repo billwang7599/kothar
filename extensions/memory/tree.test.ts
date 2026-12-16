@@ -360,6 +360,7 @@ describe('instructions', () => {
     expect(COMPACTOR_INSTRUCTIONS).toContain('word for word, or drop it')
     expect(COMPACTOR_INSTRUCTIONS).toContain('Never reword')
     expect(COMPACTOR_INSTRUCTIONS).toContain('(reason given)')
+    expect(COMPACTOR_INSTRUCTIONS).toContain('never a decision')
   })
 
   it('treat a line as a lead and search or zoom to the message before stating an exact detail', () => {
