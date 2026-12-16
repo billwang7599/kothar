@@ -285,6 +285,28 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 - A pane's padding steps from 16 to 12 under 360 px and never lower; text never touches an edge
   ([Narrow widths](DESIGN.md#narrow-widths)). Sizes don't shrink.
 
+## Setup steps
+
+```
+  ━ ·                                                        Skip setup
+  PICK YOUR AI
+  Sign in to one. You can add more later.
+  ┌────────────────────┐ ┌────────────────────┐
+  │ Claude Code        │ │ Codex              │
+  │ Ready              │ │ Not signed in      │
+  └────────────────────┘ └────────────────────┘
+  Check again   Add another agent…                         Continue
+```
+
+- **Setup asks only what Kothar can't work without:** an engine. Where do you want to start? follows only when there's
+  something to import. Extensions, tools and Memory are never a setup step; the Marketplace has them later.
+- **Step dots** sit over the step's heading, in its column, and come and go with the step: never apart in a corner.
+  They count only the steps that will show; with one step they keep their room but don't show. The bar above keeps
+  its height on the intro, so nothing shifts when Skip setup appears.
+- **The way on** sits bottom right: a ghost **Skip for now** until the step has done something, then a primary
+  **Continue**. It always works, offline or not.
+- **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
+
 ## Checklist for UI PRs
 
 Run it on every PR that changes what the user sees, and say in the PR which items you checked with screenshots.

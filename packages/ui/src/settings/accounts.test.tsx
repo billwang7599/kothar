@@ -85,6 +85,15 @@ test('every account is its email over what it is, with a check on the one in use
   expect(container.querySelector('input')).toBeNull()
 })
 
+test('the account in use shows no check while it is signed out or its login expired', () => {
+  show({ ...base, active: 'default', accounts: [{ id: 'default', kind: 'login', signedIn: false }] })
+  expect(lines('default')[0]).toBe('Not signed in')
+  expect(pick('default').getAttribute('aria-pressed')).toBe('true')
+  expect(row('default').querySelector('[data-account-check]')).toBeNull()
+  show({ ...base, accounts: base.accounts.map((a) => (a.id === 'work' ? { ...a, expired: true as const } : a)) })
+  expect(row('work').querySelector('[data-account-check]')).toBeNull()
+})
+
 test('clicking an account uses it; clicking the one in use does nothing', () => {
   const sent: ClientMessage[] = []
   show(base, sent)

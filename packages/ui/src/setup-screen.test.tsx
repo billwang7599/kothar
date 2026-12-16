@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
-// The setup screen a brand-new install opens to: intro, Pick your AI, Pick your tools, Where to start, all skippable.
+// The setup screen a brand-new install opens to: intro, Pick your AI, Where to start when there's something to import,
+// then the app; all skippable.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ChatInfo, ClientMessage, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
-import { HOME_STARTERS } from './chat/starters.tsx'
-import { draftOf } from './drafts.ts'
-import { homePicked, pickHome as pickHomeForTest } from './get-started.tsx'
+import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo } from '@kothar/core/shared'
+import { dismissGetStarted, pickHome as pickHomeForTest } from './get-started.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
-import { INTRO_TIMES, introPlayed, SetupScreen, WELCOME, type SetupStep } from './setup-screen.tsx'
+import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
+import { INTRO_TIMES, introPlayed, SetupScreen, START_STEP, WELCOME, type SetupStep } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -19,6 +19,7 @@ let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
+  resetSuggestions()
   localStorage.clear()
   sessionStorage.clear()
   // jsdom has no canvas: the particles find no 2D context and draw nothing.
@@ -40,32 +41,26 @@ const engine = (change: Partial<EngineInfo>): EngineInfo =>
   ({ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true, ...change }) as EngineInfo
 const readyEngine = engine({})
 const missingEngine = engine({ id: 'alpha', name: 'Alpha', installed: false, install: 'npm i -g alpha' })
-const extension = (id: string, change: Partial<ExtensionInfo> = {}) =>
-  ({ id, name: id[0]!.toUpperCase() + id.slice(1), description: `What ${id} does.`, enabled: true, settings: [], values: {}, ...change }) as ExtensionInfo
-const extensions = [
-  extension('notes'),
-  extension('git'),
-  extension('processes', { enabled: false }),
-  extension('home', { alwaysOn: true }),
-  extension('theirs', { community: {} as ExtensionInfo['community'] }),
-]
 const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake', archived: false, extension: 'home' } as unknown as ChatInfo
 
-function show({ start, engines = [readyEngine], chats = [home] }: { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[] } = {}) {
+type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; canImport?: boolean }
+
+function show({ start, engines = [readyEngine], chats = [home], canImport = false }: ShowOptions = {}) {
   const sent: ClientMessage[] = []
-  const actions = { close: vi.fn(), openSettings: vi.fn(), newSpace: vi.fn(), openChat: vi.fn(), importProjects: vi.fn() }
-  const draw = (engines: EngineInfo[]) =>
+  const actions = { close: vi.fn(), openSettings: vi.fn(), ...(canImport && { importProjects: vi.fn() }) }
+  const draw = (engines: EngineInfo[], open = true) => {
     act(() =>
       root.render(
         <LazyMotion features={domAnimation} strict>
           <MotionConfig transition={{ duration: 0 }}>
             <Tooltip.Provider>
-              <SetupScreen open start={start} engines={engines} accounts={[]} chats={chats} extensions={extensions} connected send={(m) => sent.push(m)} {...actions} />
+              <SetupScreen open={open} start={start} engines={engines} accounts={[]} chats={chats} connected send={(m) => sent.push(m)} {...actions} />
             </Tooltip.Provider>
           </MotionConfig>
         </LazyMotion>,
       ),
     )
+  }
   draw(engines)
   return { sent, draw, ...actions }
 }
@@ -103,16 +98,60 @@ test('opens on the intro: the heading once the K has settled, the prompt a beat 
   expect(close).not.toHaveBeenCalled()
 })
 
-test('intro: a key jumps to the finished screen and another goes on; Esc and Skip setup are left alone', async () => {
+test('intro: shows only the mark, the welcome and its prompt, with no Skip setup or step dots', async () => {
+  show()
+  expect(button('Skip setup')).toBeUndefined()
+  expect(screen().querySelector('[aria-label="Setup steps"]')).toBeNull()
+  expect(screen().querySelectorAll('button')).toHaveLength(0)
+  press(' ')
+  expect(phase()).toBe('ready')
+  expect(button('Skip setup')).toBeUndefined()
+  // On the steps after it, Skip setup is there.
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(button('Skip setup')).toBeTruthy()
+})
+
+test('the step dots sit with the step, over its heading, not apart in the top bar', async () => {
+  show({ start: 'ai', canImport: true })
+  answer(['kothar'], emptySetup)
+  const dots = screen().querySelector('[aria-label="Setup steps"]')!
+  const section = dots.closest('section')!
+  expect(section).not.toBeNull()
+  expect(section.querySelector('h2')?.textContent).toBe('Pick your AI')
+  expect(dots.nextElementSibling?.querySelector('h2')).not.toBeNull()
+  expect(dots.querySelector('[aria-current="step"]')).toBe(dots.firstElementChild)
+  click(button('Continue'))
+  await settle()
+  const next = screen().querySelector('[aria-label="Setup steps"]')!
+  expect(next.closest('section')?.querySelector('h2')?.textContent).toBe(START_STEP.title)
+  expect(next.querySelector('[aria-current="step"]')).toBe(next.children[1])
+})
+
+test('intro: Esc is any key: it finishes the intro, then goes on to setup, never skipping it', async () => {
   const { close } = show()
-  press('Escape')
+  // From the focused screen, so it reaches the dialog's own Esc handling as a real key press does.
+  const esc = () => act(() => screen().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+  esc()
+  expect(close).not.toHaveBeenCalled()
+  expect(phase()).toBe('ready')
+  esc()
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  expect(title()).toBe('Pick your AI')
+  // On the steps, Esc still closes setup as skipped, as Skip setup does.
+  esc()
+  expect(close).toHaveBeenCalledWith(false)
+})
+
+test('intro: a key jumps to the finished screen and another goes on', async () => {
+  const { close } = show()
+  press('Tab')
   expect(phase()).toBe('forming')
   press(' ')
   expect(phase()).toBe('ready')
   expect(prompt()?.textContent).toBe(WELCOME.prompt)
-  act(() => button('Skip setup')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
-  await settle()
-  expect(title()).toBe(WELCOME.title)
   act(() => window.dispatchEvent(new PointerEvent('pointerdown')))
   await settle()
   expect(title()).toBe('Pick your AI')
@@ -172,74 +211,56 @@ test('intro under reduced motion: everything fades in early, and it still waits 
   expect(title()).toBe('Pick your AI')
 })
 
+test('Settings opened from setup and closed again: back on the same step, with no intro and no fade in', async () => {
+  // A space exists but no agent is ready, so the intro goes on to Pick your AI.
+  const { draw, openSettings, close } = show({ engines: [missingEngine], chats: [home, space], canImport: true })
+  answer(['kothar'], emptySetup)
+  press(' ')
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  click(button('Add another agent'))
+  expect(openSettings).toHaveBeenCalledWith('engines', 'add-acp-agent')
+  // main closes the screen while Settings shows, then opens it again. Signed in meanwhile, it still doesn't leave.
+  draw([missingEngine], false)
+  // Its slow fade out runs to the end, so it really goes.
+  await vi.waitFor(() => expect(document.querySelector('[data-setup-screen]')).toBeNull(), { timeout: 3000 })
+  draw([readyEngine])
+  expect(intro()).toBeNull()
+  expect(title()).toBe('Pick your AI')
+  expect(screen().style.opacity).toBe('1')
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  // A step further on is kept too.
+  click(button('Continue'))
+  await settle()
+  expect(title()).toBe(START_STEP.title)
+  draw([readyEngine], false)
+  await vi.waitFor(() => expect(document.querySelector('[data-setup-screen]')).toBeNull(), { timeout: 3000 })
+  draw([readyEngine])
+  expect(intro()).toBeNull()
+  expect(title()).toBe(START_STEP.title)
+})
+
 test('Pick your AI: Skip for now while none is ready, Continue once one is', async () => {
-  const { draw } = show({ start: 'ai', engines: [missingEngine] })
+  const { draw, close } = show({ start: 'ai', engines: [missingEngine] })
   expect(button('Skip for now')).toBeTruthy()
   expect(screen().textContent).toContain('npm i -g alpha')
+  // The whole command shows, never cut off: it wraps between its words, each word in one piece; Copy copies it all.
+  const command = screen().querySelector('[data-install-command] code')!
+  expect(command.textContent).toBe('npm i -g alpha')
+  expect(command.className).not.toMatch(/truncate/)
+  expect([...command.querySelectorAll('.inline-block')].map((w) => w.textContent)).toEqual(['npm', 'i', '-g', 'alpha'])
   draw([missingEngine, readyEngine])
   click(button('Continue'))
   await settle()
-  expect(title()).toBe('Pick your tools')
-})
-
-test('Pick your tools: a tile per built-in extension with a switch, pressed while on, and a tap switches it', () => {
-  const { sent } = show({ start: 'tools' })
-  const tiles = [...screen().querySelectorAll<HTMLButtonElement>('[aria-label="Extensions"] button')]
-  expect(tiles.map((t) => t.textContent)).toEqual(['✓Notes', '✓Git', 'Processes'])
-  expect(tiles.map((t) => t.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false'])
-  click(tiles[1])
-  click(tiles[2])
-  expect(sent).toEqual([
-    { type: 'extension.setEnabled', extensionId: 'git', enabled: false },
-    { type: 'extension.setEnabled', extensionId: 'processes', enabled: true },
-  ])
-})
-
-test('Where to start: New space ends setup and opens New space; Just chat in Home opens Home and counts', () => {
-  const first = show({ start: 'start' })
-  click(button('New space'))
-  expect(first.close).toHaveBeenCalledWith(true)
-  expect(first.newSpace).toHaveBeenCalled()
-  act(() => root.unmount())
-  root = createRoot(container)
-  const second = show({ start: 'start' })
-  click(button('Just chat in Home'))
-  expect(second.openChat).toHaveBeenCalledWith('main')
-  expect(homePicked()).toBe(true)
-  // Then You're set up, which hands over to Home.
-  expect(second.close).not.toHaveBeenCalled()
-})
-
-test("You're set up offers starter prompts: one puts its prompt in Home's box, unsent, and ends setup", async () => {
-  const { close, openChat } = show({ start: 'start' })
-  click(button('Just chat in Home'))
-  await settle()
-  expect(title()).toBe('You’re set up')
-  expect(button('Skip setup')).toBeUndefined()
-  click(button('Plan my week'))
   expect(close).toHaveBeenCalledWith(true)
-  expect(openChat).toHaveBeenLastCalledWith('main')
-  expect(draftOf('main')).toBe(HOME_STARTERS[0]!.prompt)
 })
 
-test("You're set up: Start chatting just ends setup in Home", async () => {
-  const { close } = show({ start: 'start' })
-  click(button('Just chat in Home'))
-  await settle()
-  click(button('Start chatting'))
-  expect(close).toHaveBeenCalledWith(true)
-  expect(draftOf('main')).toBe('')
-})
 
-test('Where to start offers Import only when something was found, and Home only while it exists', () => {
-  show({ start: 'start', chats: [] })
-  expect(button('Import from your setup')).toBeUndefined()
-  expect(button('Just chat in Home')).toBeUndefined()
-  expect(button('New space')).toBeTruthy()
-})
 
 test('Skip setup closes it as skipped, from any step', () => {
-  const { close } = show({ start: 'tools' })
+  const { close } = show({ start: 'ai' })
   click(button('Skip setup'))
   expect(close).toHaveBeenCalledWith(false)
 })
@@ -268,12 +289,151 @@ test('the intro counts as played for this window once it shows, so a reload in t
 test('a restart once set up: the intro, then a key straight into the workspace', async () => {
   sessionStorage.clear()
   pickHomeForTest()
-  const { close, openChat } = show({ chats: [home, space] })
+  const { close } = show({ chats: [home, space] })
   expect(title()).toBe(WELCOME.title)
   press(' ')
   expect(prompt()?.textContent).toBe(WELCOME.prompt)
   press(' ')
   await settle()
   expect(close).toHaveBeenCalledWith(true)
-  expect(openChat).not.toHaveBeenCalled()
+})
+
+test('a restart after going through setup, with no space made: straight into the workspace while an engine is ready', async () => {
+  dismissGetStarted()
+  const { close } = show({ chats: [] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  act(() => root.unmount())
+  root = createRoot(container)
+  // With no engine ready, setup again.
+  const again = show({ chats: [], engines: [missingEngine] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(again.close).not.toHaveBeenCalled()
+})
+
+const listAsks = (sent: ClientMessage[]) => sent.filter((m) => m.type === 'marketplace.list').length
+const dotCount = () => screen().querySelectorAll('[aria-label="Setup steps"] li').length
+const dotsShown = () => !screen().querySelector('[aria-label="Setup steps"]')!.classList.contains('invisible')
+
+test('setup with nothing to import is just Pick your AI: Continue lands in the app, with no Get extensions and no Marketplace ask', async () => {
+  const { sent, close } = show()
+  press(' ')
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  // One step: nothing to count, so the dots keep their room but don't show.
+  expect(dotCount()).toBe(1)
+  expect(dotsShown()).toBe(false)
+  click(button('Continue'))
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(screen()?.textContent ?? '').not.toContain('Get extensions')
+  expect(listAsks(sent)).toBe(0)
+  expect(sent.filter((m) => m.type === 'market.install')).toEqual([])
+})
+
+test('setup offers no extensions: no Install, Turn on… or Marketplace line on any step', async () => {
+  show({ start: 'ai', canImport: true })
+  answer(['kothar'], emptySetup)
+  const seen: string[] = []
+  for (const go of ['Continue', '']) {
+    seen.push(screen().textContent ?? '')
+    if (go) click(button(go))
+    await settle()
+  }
+  expect(seen.join(' ')).not.toMatch(/Get extensions|Install|Turn on|Marketplace/)
+})
+
+// Where do you want to start?: only when the import scan found something.
+const suggestAsks = (sent: ClientMessage[]) => sent.filter((m) => m.type === 'projects.suggest').length
+const foundSetup: DetectedSetup = {
+  servers: [{ name: 'github', engines: ['claude-code'] } as unknown as DetectedSetup['servers'][number]],
+  skills: [],
+  instructions: [{ path: '/Users/me/.claude/CLAUDE.md', engines: ['claude-code'] } as unknown as DetectedSetup['instructions'][number]],
+  commands: [],
+}
+const answer = (folders: string[], setup: DetectedSetup | undefined) =>
+  act(() =>
+    receiveSuggestions({
+      type: 'projects.suggested',
+      folders: folders.map((name) => ({ path: `/Users/me/${name}`, name, engines: ['claude-code'], at: '2026-12-01T00:00:00Z', git: true })),
+      setup,
+    } as never),
+  )
+const emptySetup: DetectedSetup = { servers: [], skills: [], instructions: [], commands: [] }
+
+test('Where to start: shown right after Pick your AI when the scan found something, with two step dots', async () => {
+  const { sent, close, importProjects } = show({ start: 'ai', canImport: true })
+  // Asked once Pick your AI shows, on this Mac, so it's known by the end.
+  expect(suggestAsks(sent)).toBe(1)
+  answer(['kothar', 'site'], foundSetup)
+  expect(dotCount()).toBe(2)
+  expect(dotsShown()).toBe(true)
+  click(button('Continue'))
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  expect(title()).toBe(START_STEP.title)
+  const dots = screen().querySelector('[aria-label="Setup steps"]')!
+  expect(dots.children).toHaveLength(2)
+  expect(dots.querySelector('[aria-current="step"]')).toBe(dots.children[1])
+  // Two cards and nothing else: no Skip setup, no separate Skip.
+  expect(button('Skip setup')).toBeUndefined()
+  expect([...screen().querySelectorAll('button')].map((b) => b.textContent?.replace('›', ''))).toEqual([
+    `${START_STEP.importTitle}Found 2 projects, 1 MCP server and your CLAUDE.md from your other agent apps.`,
+    `${START_STEP.newTitle}${START_STEP.newDetail}`,
+  ])
+  expect(button(START_STEP.importTitle)!.hasAttribute('data-primary')).toBe(true)
+  click(button(START_STEP.importTitle))
+  expect(close).toHaveBeenCalledWith(true)
+  expect(importProjects).toHaveBeenCalledOnce()
+})
+
+test('Where to start: Start new goes into the app as it is, with no space made and no New space box', async () => {
+  const { sent, close, importProjects } = show({ start: 'start', canImport: true })
+  answer([], foundSetup)
+  const before = sent.length
+  click(button(START_STEP.newTitle))
+  expect(close).toHaveBeenCalledWith(true)
+  expect(importProjects).not.toHaveBeenCalled()
+  expect(sent.slice(before)).toEqual([])
+})
+
+test('Where to start: skipped when the scan found nothing; Pick your AI goes straight into the app, with no dots shown', async () => {
+  const { sent, close } = show({ start: 'ai', canImport: true })
+  answer([], emptySetup)
+  expect(dotCount()).toBe(1)
+  expect(dotsShown()).toBe(false)
+  click(button('Continue'))
+  await settle()
+  expect(suggestAsks(sent)).toBe(1)
+  expect(close).toHaveBeenCalledWith(true)
+  expect(screen().textContent).not.toContain(START_STEP.title)
+})
+
+test('Where to start: waits for a late answer, then gives way to the app if it found nothing', async () => {
+  const { close } = show({ start: 'ai', canImport: true })
+  click(button('Continue'))
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  expect(title()).toBe(START_STEP.title)
+  answer([], emptySetup)
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
+test('setup never asks about Memory: no Pick your tools step, no Memory tile, on any step', async () => {
+  show({ start: 'ai', canImport: true })
+  answer(['kothar'], emptySetup)
+  const seen: string[] = []
+  for (const go of ['Continue', '']) {
+    seen.push(screen().textContent ?? '')
+    if (go) click(button(go))
+    await settle()
+  }
+  expect(seen.join(' ')).not.toMatch(/Memory|Pick your tools/)
 })

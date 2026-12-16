@@ -60,6 +60,11 @@ it('marks the core pieces always on, and leaves Memory switchable', async () => 
   expect(t.info('memory')?.alwaysOn).toBeUndefined()
 })
 
+it('a fresh garage, with no settings saved, has Memory on: nothing needs to pick it', async () => {
+  const t = await start()
+  expect(t.info('memory')?.enabled).toBe(true)
+})
+
 it('turns back on a core piece the user had turned off, and keeps its settings', async () => {
   const off = Object.fromEntries(CORE.map((id) => [id, { enabled: false }]))
   const t = await start({
