@@ -183,8 +183,8 @@ test('Settings opened from setup and closed again: back on the same step, with n
   expect(openSettings).toHaveBeenCalledWith('engines', 'add-acp-agent')
   // main closes the screen while Settings shows, then opens it again. Signed in meanwhile, it still doesn't leave.
   draw([missingEngine], false)
-  await settle()
-  expect(document.querySelector('[data-setup-screen]')).toBeNull()
+  // Its slow fade out runs to the end, so it really goes.
+  await vi.waitFor(() => expect(document.querySelector('[data-setup-screen]')).toBeNull(), { timeout: 3000 })
   draw([readyEngine])
   expect(intro()).toBeNull()
   expect(title()).toBe('Pick your AI')
@@ -196,7 +196,7 @@ test('Settings opened from setup and closed again: back on the same step, with n
   await settle()
   expect(title()).toBe('Pick your tools')
   draw([readyEngine], false)
-  await settle()
+  await vi.waitFor(() => expect(document.querySelector('[data-setup-screen]')).toBeNull(), { timeout: 3000 })
   draw([readyEngine])
   expect(intro()).toBeNull()
   expect(title()).toBe('Pick your tools')
