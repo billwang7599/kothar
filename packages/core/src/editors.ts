@@ -1,7 +1,8 @@
 // The apps a file link in a chat opens with. Code and text files open with the user's choice: the system's default
 // app, an editor Kothar knows (opened at the line where it can be), a terminal at the file's folder, or a command of the
-// user's own. Every other file (a PDF, a picture) opens in the system's default app. Only works out what to run and
-// which files count as code or text; file-links.ts checks the path and runs it.
+// user's own. Every other file (a PDF, a picture) opens with its row in Open files with (open-with.ts): the system's
+// default app unless the user picked one. Only works out what to run and which files count as code or text;
+// file-links.ts checks the path and runs it.
 import { closeSync, existsSync, openSync, readSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 
@@ -139,6 +140,17 @@ export function systemLaunch(file: string, platform: NodeJS.Platform): EditorLau
   if (platform === 'darwin') return { command: 'open', args: [file] }
   if (platform === 'win32') return { command: 'cmd.exe', args: ['/c', 'start', '', file] }
   return { command: 'xdg-open', args: [file] }
+}
+
+// What to run to open spot in an app the user picked for its kind or type (open-with.ts): an editor Kothar knows, at
+// its line through the tool inside that very app; any other app with open -a. Off macOS, the system's default app.
+export function appLaunch(spot: FileSpot, app: string, { platform, exists = (path) => existsSync(path) }: { platform: NodeJS.Platform; exists?: (path: string) => boolean }): EditorLaunch {
+  if (platform !== 'darwin') return systemLaunch(spot.file, platform)
+  const editor = EDITORS.find((e) => basename(app).toLowerCase() === e.app.toLowerCase())
+  const cli = editor && join(app, editor.cli)
+  if (editor && cli && exists(cli)) return { command: cli, args: editor.args(spot) }
+  if (!exists(app)) throw new Error(`Couldn't find ${basename(app).replace(/\.app$/i, '')}. Is it installed?`)
+  return { command: 'open', args: ['-a', app, spot.file] }
 }
 
 // What to run to open spot with the user's choice ('terminal' is opened by file-links.ts, not run here).
