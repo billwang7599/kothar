@@ -8,10 +8,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
 import { HOME_STARTERS } from './chat/starters.tsx'
 import { draftOf } from './drafts.ts'
-import { homePicked } from './get-started.tsx'
+import { homePicked, pickHome as pickHomeForTest } from './get-started.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
-import { SetupScreen, WELCOME, type SetupStep } from './setup-screen.tsx'
+import { INTRO_TIMES, SetupScreen, WELCOME, type SetupStep } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -76,32 +76,39 @@ const button = (text: string) => [...screen().querySelectorAll('button')].find((
 const click = (b: HTMLElement | undefined) => act(() => b!.click())
 const settle = (ms = 50) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
 
-test('opens on the intro: the welcome shows once the mark has formed, then Pick your AI once the engines are known', async () => {
+const phase = () => intro()?.getAttribute('data-phase')
+const prompt = () => screen().querySelector('[data-intro-prompt]')
+const press = (key: string) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key })))
+const space = { id: 's1', name: 'kothar', folders: [], files: [], engine: 'fake', archived: false } as unknown as ChatInfo
+
+test('opens on the intro: the heading once the K has settled, the prompt a beat later, then it waits for a key', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const { draw } = show({ engines: [] })
-  // The welcome is the dialog's title from the start, for screen readers, and shows once the mark has formed.
+  const { close } = show()
+  // The welcome is the dialog's title from the start, for screen readers; it shows after the K and its light pass.
   expect(title()).toBe(WELCOME.title)
-  expect(intro()?.hasAttribute('data-formed')).toBe(false)
+  expect(phase()).toBe('forming')
   await act(async () => vi.advanceTimersByTime(FORM_MS))
-  expect(intro()?.hasAttribute('data-formed')).toBe(true)
-  // Its moment over, with no engines known yet, the intro stays and says what it waits for.
-  await act(async () => vi.advanceTimersByTime(2000))
+  expect(phase()).toBe('forming')
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.title - FORM_MS))
+  expect(phase()).toBe('title')
+  expect(prompt()?.getAttribute('aria-hidden')).toBe('true')
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.prompt - INTRO_TIMES.title))
+  expect(phase()).toBe('ready')
+  expect(prompt()?.textContent).toBe(WELCOME.prompt)
+  expect(prompt()?.getAttribute('aria-hidden')).toBe('false')
+  // No timer moves it on: it waits for a key.
+  await act(async () => vi.advanceTimersByTime(60_000))
   expect(title()).toBe(WELCOME.title)
-  expect(screen().querySelector('[aria-hidden="false"]')?.textContent).toBe('Looking for your agents…')
-  vi.useRealTimers()
-  draw([readyEngine])
-  await settle()
-  expect(title()).toBe('Pick your AI')
+  expect(close).not.toHaveBeenCalled()
 })
 
-test('intro: a key jumps to the formed mark and another moves on; Esc and Skip setup are left alone', async () => {
+test('intro: a key jumps to the finished screen and another goes on; Esc and Skip setup are left alone', async () => {
   const { close } = show()
-  const press = (key: string) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key })))
   press('Escape')
-  expect(intro()?.hasAttribute('data-formed')).toBe(false)
+  expect(phase()).toBe('forming')
   press(' ')
-  expect(intro()?.hasAttribute('data-formed')).toBe(true)
-  expect(title()).toBe(WELCOME.title)
+  expect(phase()).toBe('ready')
+  expect(prompt()?.textContent).toBe(WELCOME.prompt)
   act(() => button('Skip setup')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
   await settle()
   expect(title()).toBe(WELCOME.title)
@@ -111,10 +118,57 @@ test('intro: a key jumps to the formed mark and another moves on; Esc and Skip s
   expect(close).not.toHaveBeenCalled()
 })
 
-test('intro under reduced motion: the mark and welcome are there from the start, with no travel', () => {
+test('intro: a key once the engines are known but setup is done goes straight into the workspace', async () => {
+  const { close } = show({ chats: [home, space] })
+  press(' ')
+  expect(close).not.toHaveBeenCalled()
+  press('Enter')
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(button('Skip setup')).toBeUndefined()
+})
+
+test('intro: Just chat in Home picked before counts as set up too', async () => {
+  pickHomeForTest()
+  const { close } = show()
+  press(' ')
+  press(' ')
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
+test('intro: with no agent ready, the key goes to setup even if a space exists', async () => {
+  const { close } = show({ engines: [missingEngine], chats: [home, space] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(close).not.toHaveBeenCalled()
+})
+
+test('intro: a key before the engines are known says it is looking, then goes on once they are', async () => {
+  const { draw, close } = show({ engines: [], chats: [home, space] })
+  press(' ')
+  press(' ')
+  expect(prompt()?.textContent).toBe(WELCOME.looking)
+  expect(close).not.toHaveBeenCalled()
+  draw([readyEngine])
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
+test('intro under reduced motion: everything fades in early, and it still waits for a key', async () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
-  show()
-  expect(intro()?.hasAttribute('data-formed')).toBe(true)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { close } = show()
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.reduced.prompt))
+  expect(phase()).toBe('ready')
+  await act(async () => vi.advanceTimersByTime(60_000))
+  expect(close).not.toHaveBeenCalled()
+  vi.useRealTimers()
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
 })
 
 test('Pick your AI: Skip for now while none is ready, Continue once one is', async () => {
