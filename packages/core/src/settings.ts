@@ -7,7 +7,7 @@ import type { Settings } from './chat-store.ts'
 import type { openModels } from './models.ts'
 import { DEFAULT_ATTACHMENT_LIMIT, EARLIER_GIT_MODE, PERMISSION_SWITCHES, type Adapter, type CoreMessage, type EngineInfo, type PermissionSwitch, type WorkFolder } from './shared.ts'
 import { AUTOMATIC, MAC_TERMINALS } from './terminal.ts'
-import { CUSTOM_EDITOR, EDITORS, installedEditors, splitCommand, SYSTEM_EDITOR } from './editors.ts'
+import { CUSTOM_EDITOR, EDITORS, installedEditors, splitCommand, SYSTEM_EDITOR, TERMINAL_EDITOR } from './editors.ts'
 import { within } from './util.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import { checkGitMode } from './folder-modes.ts'
@@ -151,10 +151,10 @@ export function openAppSettings(deps: SettingsDeps) {
     broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
   }
 
-  // The editor file links open with; a custom command is kept even while another is picked, to switch back to.
+  // What code and text file links open with; a custom command is kept even while another is picked, to switch back to.
   const setEditor = (rawEditor: unknown, rawCommand?: unknown) => {
     const editor = String(rawEditor ?? '')
-    if (![SYSTEM_EDITOR, CUSTOM_EDITOR].includes(editor) && !EDITORS.some((e) => e.id === editor)) {
+    if (![SYSTEM_EDITOR, TERMINAL_EDITOR, CUSTOM_EDITOR].includes(editor) && !EDITORS.some((e) => e.id === editor)) {
       throw new Error(`Unknown editor "${editor}"`)
     }
     if (rawCommand !== undefined) {
