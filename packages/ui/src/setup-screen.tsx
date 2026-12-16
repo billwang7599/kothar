@@ -22,7 +22,8 @@ import { createField, FORM_MS, reducedMotion, type Field } from './intro-field.t
 
 export type SetupStep = 'intro' | 'ai' | 'tools' | 'start' | 'done'
 const STEPS: SetupStep[] = ['ai', 'tools', 'start']
-const LEAVE_FADE = { duration: 0.6, ease: EASE_OUT }
+// A crossfade between two whole screens starts from rest, so it eases in and out (--ease-in-out), not out only.
+const LEAVE_FADE = { duration: 0.7, ease: 'easeInOut' } as const
 
 type Props = {
   open: boolean
