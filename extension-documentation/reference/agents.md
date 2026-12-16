@@ -162,6 +162,8 @@ without it, each call asks first wherever the engine asks before running a tool.
   with that error.
 - An extension with a [setup](settings.md) gets its servers started only once its setup is ready.
 - Every engine Kothar drives takes MCP servers.
+- To share one server with nothing else around it, you don't need an extension: a `server.json` with no code is listed
+  under **MCP servers**, with a sign-in and an on/off per space. See [Sharing an MCP server](../servers.md).
 
 ## Instructions
 

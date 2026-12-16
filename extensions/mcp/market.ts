@@ -1,7 +1,7 @@
 // The Marketplace's Tools tab: the catalog's servers (bundled, the Catalog address's, and the Marketplace catalog's
 // tool entries), and the user's own servers, each added and managed with the same cards as the Settings page.
 import type { ExtensionContext, ExtensionMarketItem, ExtensionMarketListing, ExtensionMarketSection, ExtensionView } from '@kothar/extension-api'
-import { checkedEntry, type CatalogEntry } from './catalog.ts'
+import { checkedEntry, serverKey, type CatalogEntry } from './catalog.ts'
 import { appsOf } from './imports.ts'
 import { addCard, importList, newImports, pageAction, pasteBox, serverCard, type PageDeps, type PageState } from './settings-view.ts'
 import type { ServerConfig } from './store.ts'
@@ -33,15 +33,30 @@ export function entryOfListing(listing: ExtensionMarketListing): CatalogEntry | 
   })
 }
 
-/** The catalog with the Marketplace's own tool entries added; a bundled or Catalog address entry keeps its id. */
+/**
+ * The catalog with the Marketplace's own server entries added; a bundled or Catalog address entry keeps its id. One that
+ * runs the same server as a ready-made entry (serverKey) isn't added twice: the ready-made one stays, marked sharedBy.
+ */
 export function withListed(catalog: CatalogEntry[], listed: ExtensionMarketListing[]) {
   const ids = new Set(catalog.map((entry) => entry.id))
+  const keys = new Map(catalog.map((entry) => [serverKey(entry), entry.id]))
+  const sharedBy = new Map<string, string>()
   const extra = listed.flatMap((listing) => {
     const entry = ids.has(listing.id) ? undefined : entryOfListing(listing)
-    return entry ? [entry] : []
+    if (!entry) return []
+    const twin = keys.get(serverKey(entry))
+    if (twin) {
+      if (!sharedBy.has(twin)) sharedBy.set(twin, entry.publisher)
+      return []
+    }
+    keys.set(serverKey(entry), entry.id)
+    return [entry]
   })
-  return [...catalog, ...extra]
+  return [...catalog.map((entry) => (sharedBy.has(entry.id) ? { ...entry, sharedBy: sharedBy.get(entry.id) } : entry)), ...extra]
 }
+
+// What a ready-made row says when a Marketplace server duplicates it: it's in Kothar already.
+export const INCLUDED = 'Included'
 
 export function marketItems(catalog: CatalogEntry[], servers: ServerConfig[]): ExtensionMarketItem[] {
   const listed = catalog.map((entry): ExtensionMarketItem => ({
@@ -51,7 +66,13 @@ export function marketItems(catalog: CatalogEntry[], servers: ServerConfig[]): E
     author: entry.publisher,
     ...(servers.some((server) => server.catalogId === entry.id)
       ? { installed: true }
-      : { badge: entry.official ? { text: 'Official', tone: 'muted' as const } : { text: 'Community', tone: 'warning' as const } }),
+      : {
+          badge: entry.sharedBy
+            ? { text: INCLUDED, tone: 'muted' as const }
+            : entry.official
+              ? { text: 'Official', tone: 'muted' as const }
+              : { text: 'Community', tone: 'warning' as const },
+        }),
   }))
   const ids = new Set(catalog.map((entry) => entry.id))
   const own = servers
@@ -116,6 +137,7 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
         if (state.adding?.entry !== entry.id) state.adding = { entry: entry.id, auth: entry.auth.kinds[0]! }
         views.push(addCard(entry, state.adding.auth, state))
       }
+      if (entry?.sharedBy) views.unshift({ type: 'text', small: true, tone: 'muted', text: `Comes with Kothar. ${entry.sharedBy} shared the same server in the Marketplace.` })
       if (entry?.docs) views.push({ type: 'link', text: `${entry.name}'s docs`, url: entry.docs })
       if (!views.length) views.push({ type: 'empty', text: 'This server is gone.' })
       return { type: 'stack', children: views }

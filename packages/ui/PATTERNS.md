@@ -216,6 +216,21 @@ the way in stays visible and shows its keys.
   Available). Picking a tab clears the search. Rows never repeat the category name.
 - Don't: add a list's own sort menu or a second search box.
 
+### MCP servers: ready-made, your own, community
+
+The MCP servers category holds three kinds of server ([Sharing an MCP server](../../extension-documentation/servers.md)):
+the ones that come with Kothar, the user's own (Add your own server), and community ones from the Marketplace.
+
+- **One row per server.** A community server that runs the same server as a ready-made one (the same address, or the
+  same command and package at any version) isn't listed; the ready-made row carries the muted badge **Included** in
+  its place, and its pane says who shared it in one muted line. It's the one badge here that isn't state alone: it tells
+  the user there's nothing more to add.
+- **Share…** is in the ⋯ of a server the user added themselves, never of one from a list. It opens in the server's own
+  card, as the turn-on question does: one muted line, a two-field form (What it does, Shared by) with **Make file** and
+  **Cancel**; then a muted line saying what was left out (keys, folders on this Mac), the file as code, and **Save
+  server.json**, **Copy**, ghost **Edit** and **Done**, with one muted line on how to list it and a **How** link.
+  Making the file sends nothing; only Save or Copy does anything with it.
+
 ## Empty states
 
 ```

@@ -30,6 +30,7 @@ export const DESCRIPTIONS = {
     "How the agent combines your extension's tools with Kothar's and other extensions', and how to write tools it can combine.",
   'publishing.md': 'Publish an extension from your own GitHub repo, list it in the Marketplace, and ship updates.',
   'themes.md': 'The Kothar theme format, and how to make and publish a theme.',
+  'servers.md': 'Share an MCP server as one server.json with no code: its format, the Share button, and how to list it in the Marketplace.',
   'faq.md': "Answers to common questions, and what to do when an extension won't load or behave.",
   'reference/extension.md': 'Every field of the Extension type, with links to the page that covers it.',
   'reference/manifest.md': 'The fields of manifest.json, and what each extension field and host call needs listed in uses.',

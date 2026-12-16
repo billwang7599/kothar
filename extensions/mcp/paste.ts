@@ -229,10 +229,23 @@ function readJson(text: string): unknown {
   throw new Error(`That looks like JSON but doesn't read: ${(first as Error).message}`)
 }
 
-// The servers in a JSON snippet: {"mcpServers": {…}}, VS Code's {"servers": {…}}, a bare {"name": {…}}, or one server.
+// A server.json someone shared (Share, or a Marketplace server's file): its server, named as the file names it, with its
+// sign-in key left blank, so the Keys form asks for it.
+function fromServerFile(file: Record<string, unknown>): Draft {
+  const draft = fromObject(typeof file.name === 'string' && file.name.trim() ? file.name.trim() : undefined, file.server as Record<string, unknown>)
+  const signIn = isRecord(file.signIn) ? file.signIn : {}
+  if (signIn.kind !== 'apiKey') return draft
+  if (draft.transport === 'stdio' && typeof signIn.env === 'string') return { ...draft, env: { ...draft.env, [signIn.env]: '' } }
+  if (draft.transport !== 'stdio' && typeof signIn.header === 'string') return { ...draft, headers: { ...draft.headers, [signIn.header]: '' } }
+  return draft
+}
+
+// The servers in a JSON snippet: {"mcpServers": {…}}, VS Code's {"servers": {…}}, a bare {"name": {…}}, one server, or a
+// shared server.json.
 export function fromJson(text: string): Draft[] {
   const parsed = readJson(text)
   if (!isRecord(parsed)) throw new Error(`Expected a JSON object. ${EXPECTED}`)
+  if (isRecord(parsed.server) && isRecord(parsed.signIn) && looksLikeServer(parsed.server)) return [fromServerFile(parsed)]
   if (looksLikeServer(parsed)) return [fromObject(undefined, parsed)]
   const nested = isRecord(parsed.mcp) && isRecord(parsed.mcp.servers) ? parsed.mcp.servers : undefined
   const map = isRecord(parsed.mcpServers) ? parsed.mcpServers : isRecord(parsed.servers) ? parsed.servers : (nested ?? parsed)
