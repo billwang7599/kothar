@@ -1,19 +1,17 @@
 // @vitest-environment jsdom
-// The setup screen a brand-new install opens to: intro, Pick your AI, Get extensions, Where to start when there's
-// something to import, then the app; all skippable.
+// The setup screen a brand-new install opens to: intro, Pick your AI, Where to start when there's something to import,
+// then the app; all skippable.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, ExtensionInfo, MarketEntry } from '@kothar/core/shared'
-import { ConfirmDialog } from './controls.tsx'
+import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo } from '@kothar/core/shared'
 import { dismissGetStarted, pickHome as pickHomeForTest } from './get-started.tsx'
-import type { Market } from './marketplace.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
 import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
-import { EXTENSIONS_STEP, FEATURED_EXTENSIONS, INTRO_TIMES, introPlayed, SetupScreen, START_STEP, WELCOME, type SetupStep } from './setup-screen.tsx'
+import { INTRO_TIMES, introPlayed, SetupScreen, START_STEP, WELCOME, type SetupStep } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -43,37 +41,20 @@ const engine = (change: Partial<EngineInfo>): EngineInfo =>
   ({ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true, ...change }) as EngineInfo
 const readyEngine = engine({})
 const missingEngine = engine({ id: 'alpha', name: 'Alpha', installed: false, install: 'npm i -g alpha' })
-const entry = (id: string, name: string): MarketEntry => ({
-  id,
-  kind: 'extension',
-  name,
-  author: 'kothar',
-  description: `What ${name} does, at length.`,
-  repo: `kothar/${id}`,
-  latest: { tag: 'v1.0.0', version: '1.0.0', uses: ['panels'] },
-})
-// The catalog lists Git, Notes and Browser of the featured ones (Home and Artifacts left out), and one that isn't featured.
-const catalog = { entries: [entry('notes', 'Notes'), entry('hello', 'Hello'), entry('git', 'Git'), entry('browser', 'Browser')] }
-const noMarket: Market = { catalog: undefined, installed: [], marketFailures: {}, extensions: [], communityExtensions: false }
-const community = (id: string, enabled: boolean) =>
-  ({ id, name: id, description: '', enabled, settings: [], values: {}, community: { version: '1.0.0', uses: ['panels'], repo: `kothar/${id}`, running: undefined } }) as unknown as ExtensionInfo
 const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake', archived: false, extension: 'home' } as unknown as ChatInfo
 
-type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; market?: Market; canImport?: boolean }
+type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; canImport?: boolean }
 
-function show({ start, engines = [readyEngine], chats = [home], market = noMarket, canImport = false }: ShowOptions = {}) {
+function show({ start, engines = [readyEngine], chats = [home], canImport = false }: ShowOptions = {}) {
   const sent: ClientMessage[] = []
   const actions = { close: vi.fn(), openSettings: vi.fn(), ...(canImport && { importProjects: vi.fn() }) }
-  let shownMarket = market
-  const draw = (engines: EngineInfo[], open = true, next: Market = shownMarket) => {
-    shownMarket = next
+  const draw = (engines: EngineInfo[], open = true) => {
     act(() =>
       root.render(
         <LazyMotion features={domAnimation} strict>
           <MotionConfig transition={{ duration: 0 }}>
             <Tooltip.Provider>
-              <SetupScreen open={open} start={start} engines={engines} accounts={[]} chats={chats} market={next} connected send={(m) => sent.push(m)} {...actions} />
-              <ConfirmDialog />
+              <SetupScreen open={open} start={start} engines={engines} accounts={[]} chats={chats} connected send={(m) => sent.push(m)} {...actions} />
             </Tooltip.Provider>
           </MotionConfig>
         </LazyMotion>,
@@ -133,7 +114,8 @@ test('intro: shows only the mark, the welcome and its prompt, with no Skip setup
 })
 
 test('the step dots sit with the step, over its heading, not apart in the top bar', async () => {
-  show({ start: 'ai' })
+  show({ start: 'ai', canImport: true })
+  answer(['kothar'], emptySetup)
   const dots = screen().querySelector('[aria-label="Setup steps"]')!
   const section = dots.closest('section')!
   expect(section).not.toBeNull()
@@ -143,7 +125,7 @@ test('the step dots sit with the step, over its heading, not apart in the top ba
   click(button('Continue'))
   await settle()
   const next = screen().querySelector('[aria-label="Setup steps"]')!
-  expect(next.closest('section')?.querySelector('h2')?.textContent).toBe('Get extensions')
+  expect(next.closest('section')?.querySelector('h2')?.textContent).toBe(START_STEP.title)
   expect(next.querySelector('[aria-current="step"]')).toBe(next.children[1])
 })
 
@@ -231,7 +213,8 @@ test('intro under reduced motion: everything fades in early, and it still waits 
 
 test('Settings opened from setup and closed again: back on the same step, with no intro and no fade in', async () => {
   // A space exists but no agent is ready, so the intro goes on to Pick your AI.
-  const { draw, openSettings, close } = show({ engines: [missingEngine], chats: [home, space] })
+  const { draw, openSettings, close } = show({ engines: [missingEngine], chats: [home, space], canImport: true })
+  answer(['kothar'], emptySetup)
   press(' ')
   press(' ')
   await settle()
@@ -251,16 +234,16 @@ test('Settings opened from setup and closed again: back on the same step, with n
   // A step further on is kept too.
   click(button('Continue'))
   await settle()
-  expect(title()).toBe('Get extensions')
+  expect(title()).toBe(START_STEP.title)
   draw([readyEngine], false)
   await vi.waitFor(() => expect(document.querySelector('[data-setup-screen]')).toBeNull(), { timeout: 3000 })
   draw([readyEngine])
   expect(intro()).toBeNull()
-  expect(title()).toBe('Get extensions')
+  expect(title()).toBe(START_STEP.title)
 })
 
 test('Pick your AI: Skip for now while none is ready, Continue once one is', async () => {
-  const { draw } = show({ start: 'ai', engines: [missingEngine] })
+  const { draw, close } = show({ start: 'ai', engines: [missingEngine] })
   expect(button('Skip for now')).toBeTruthy()
   expect(screen().textContent).toContain('npm i -g alpha')
   // The whole command shows, never cut off: it wraps between its words, each word in one piece; Copy copies it all.
@@ -271,16 +254,13 @@ test('Pick your AI: Skip for now while none is ready, Continue once one is', asy
   draw([missingEngine, readyEngine])
   click(button('Continue'))
   await settle()
-  expect(title()).toBe('Get extensions')
+  expect(close).toHaveBeenCalledWith(true)
 })
 
 
 
-
-
-
 test('Skip setup closes it as skipped, from any step', () => {
-  const { close } = show({ start: 'extensions' })
+  const { close } = show({ start: 'ai' })
   click(button('Skip setup'))
   expect(close).toHaveBeenCalledWith(false)
 })
@@ -337,97 +317,36 @@ test('a restart after going through setup, with no space made: straight into the
 })
 
 const listAsks = (sent: ClientMessage[]) => sent.filter((m) => m.type === 'marketplace.list').length
-const featured = () => [...screen().querySelectorAll<HTMLElement>('[data-featured]')]
-const confirmButton = (text: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((b) => b.textContent === text)
+const dotCount = () => screen().querySelectorAll('[aria-label="Setup steps"] li').length
+const dotsShown = () => !screen().querySelector('[aria-label="Setup steps"]')!.classList.contains('invisible')
 
-test('setup is two steps: Pick your AI, then Get extensions, whose Continue lands in the app', async () => {
-  const { close } = show({ start: 'ai' })
-  expect([...screen().querySelectorAll('[aria-label="Setup steps"] li')]).toHaveLength(2)
-  click(button('Continue'))
-  await settle()
-  expect(title()).toBe('Get extensions')
-  const dots = screen().querySelector('[aria-label="Setup steps"]')!
-  expect(dots.querySelector('[aria-current="step"]')).toBe(dots.children[1])
-  expect(button('Skip setup')).toBeTruthy()
-  click(button('Skip for now'))
-  expect(close).toHaveBeenCalledWith(true)
-})
-
-test('Get extensions asks the Marketplace only once it shows, never on the intro or the step before', async () => {
-  const { sent } = show()
+test('setup with nothing to import is just Pick your AI: Continue lands in the app, with no Get extensions and no Marketplace ask', async () => {
+  const { sent, close } = show()
   press(' ')
   press(' ')
   await settle()
   expect(title()).toBe('Pick your AI')
-  expect(listAsks(sent)).toBe(0)
+  // One step: nothing to count, so the dots keep their room but don't show.
+  expect(dotCount()).toBe(1)
+  expect(dotsShown()).toBe(false)
   click(button('Continue'))
   await settle()
-  expect(listAsks(sent)).toBe(1)
-  expect(screen().textContent).toContain(EXTENSIONS_STEP.loading)
-})
-
-test('Get extensions lists the featured ones the catalog has, in their order, each with its own line', () => {
-  show({ start: 'extensions', market: { ...noMarket, catalog } })
-  expect(featured().map((row) => row.dataset.featured)).toEqual(['git', 'notes', 'browser'])
-  const git = featured()[0]!
-  expect(git.textContent).toContain(FEATURED_EXTENSIONS.find((f) => f.id === 'git')!.line)
-  expect(git.textContent).not.toContain('at length')
-})
-
-test('Install asks first, shows Installing… until it lands, then Turn on…, then On; Continue once one is in', async () => {
-  const { sent, draw } = show({ start: 'extensions', market: { ...noMarket, catalog } })
-  expect(button('Skip for now')).toBeTruthy()
-  const install = () => [...featured()[0]!.querySelectorAll('button')].find((b) => b.textContent === 'Install')
-  click(install())
-  await settle()
-  expect(sent.filter((m) => m.type === 'market.install')).toEqual([])
-  // The confirm shows over the setup screen, not under it.
-  const layer = (el: Element) => Number(/\bz-(\d+)\b/.exec(el.className)?.[1])
-  expect(layer(document.querySelector('[role="alertdialog"]')!)).toBeGreaterThan(layer(screen()))
-  await act(async () => confirmButton('Install')!.click())
-  await settle()
-  expect(sent.filter((m) => m.type === 'market.install')).toEqual([{ type: 'market.install', kind: 'extension', id: 'git' }])
-  expect(featured()[0]!.textContent).toContain('Installing…')
-  const installed = [{ kind: 'extension' as const, id: 'git', name: 'Git', version: '1.0.0', source: 'marketplace' as const }]
-  draw([readyEngine], true, { ...noMarket, catalog, installed, extensions: [community('git', false)] })
-  expect(featured()[0]!.textContent).toContain('Turn on…')
-  expect(button('Continue')).toBeTruthy()
-  draw([readyEngine], true, { ...noMarket, catalog, installed, extensions: [community('git', true)], communityExtensions: true })
-  expect(featured()[0]!.textContent).toContain('On')
-  expect(featured()[0]!.textContent).toContain('Starts when Kothar restarts.')
-})
-
-test('Install that fails says so in plain words and can be pressed again', async () => {
-  const { draw } = show({ start: 'extensions', market: { ...noMarket, catalog } })
-  click([...featured()[1]!.querySelectorAll('button')].find((b) => b.textContent === 'Install'))
-  await act(async () => confirmButton('Install')!.click())
-  await settle()
-  draw([readyEngine], true, { ...noMarket, catalog, marketFailures: { 'extension:notes': { error: 'HTTP 500', count: 1 } } })
-  expect(featured()[1]!.textContent).toContain('Couldn’t install it.')
-  expect(featured()[1]!.textContent).not.toContain('HTTP 500')
-  expect([...featured()[1]!.querySelectorAll('button')].find((b) => b.textContent === 'Install')?.disabled).toBe(false)
-})
-
-test('Get extensions offline: one calm line, no ask, and Skip for now still goes on', () => {
-  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-  const { sent, close } = show({ start: 'extensions' })
-  expect(screen().querySelector('[data-extensions-problem]')?.textContent).toBe(EXTENSIONS_STEP.offline)
+  expect(close).toHaveBeenCalledWith(true)
+  expect(screen()?.textContent ?? '').not.toContain('Get extensions')
   expect(listAsks(sent)).toBe(0)
-  click(button('Skip for now'))
-  expect(close).toHaveBeenCalledWith(true)
+  expect(sent.filter((m) => m.type === 'market.install')).toEqual([])
 })
 
-test("Get extensions when the catalog can't load: says so, asks again only on Try again, and Continue still works", () => {
-  const { sent, draw, close } = show({ start: 'extensions' })
-  expect(listAsks(sent)).toBe(1)
-  draw([readyEngine], true, { ...noMarket, catalog: { error: "Couldn't reach github.com: boom" } })
-  expect(screen().querySelector('[data-extensions-problem]')?.textContent).toContain(EXTENSIONS_STEP.failed)
-  expect(listAsks(sent)).toBe(1)
-  click(button('Try again'))
-  expect(listAsks(sent)).toBe(2)
-  click(button('Skip for now'))
-  expect(close).toHaveBeenCalledWith(true)
+test('setup offers no extensions: no Install, Turn on… or Marketplace line on any step', async () => {
+  show({ start: 'ai', canImport: true })
+  answer(['kothar'], emptySetup)
+  const seen: string[] = []
+  for (const go of ['Continue', '']) {
+    seen.push(screen().textContent ?? '')
+    if (go) click(button(go))
+    await settle()
+  }
+  expect(seen.join(' ')).not.toMatch(/Get extensions|Install|Turn on|Marketplace/)
 })
 
 // Where do you want to start?: only when the import scan found something.
@@ -448,22 +367,20 @@ const answer = (folders: string[], setup: DetectedSetup | undefined) =>
   )
 const emptySetup: DetectedSetup = { servers: [], skills: [], instructions: [], commands: [] }
 
-test('Where to start: shown after Get extensions when the scan found something, with three step dots', async () => {
+test('Where to start: shown right after Pick your AI when the scan found something, with two step dots', async () => {
   const { sent, close, importProjects } = show({ start: 'ai', canImport: true })
   // Asked once Pick your AI shows, on this Mac, so it's known by the end.
   expect(suggestAsks(sent)).toBe(1)
   answer(['kothar', 'site'], foundSetup)
-  expect([...screen().querySelectorAll('[aria-label="Setup steps"] li')]).toHaveLength(3)
+  expect(dotCount()).toBe(2)
+  expect(dotsShown()).toBe(true)
   click(button('Continue'))
-  await settle()
-  expect(title()).toBe('Get extensions')
-  click(button('Skip for now'))
   await settle()
   expect(close).not.toHaveBeenCalled()
   expect(title()).toBe(START_STEP.title)
   const dots = screen().querySelector('[aria-label="Setup steps"]')!
-  expect(dots.children).toHaveLength(3)
-  expect(dots.querySelector('[aria-current="step"]')).toBe(dots.children[2])
+  expect(dots.children).toHaveLength(2)
+  expect(dots.querySelector('[aria-current="step"]')).toBe(dots.children[1])
   // Two cards and nothing else: no Skip setup, no separate Skip.
   expect(button('Skip setup')).toBeUndefined()
   expect([...screen().querySelectorAll('button')].map((b) => b.textContent?.replace('›', ''))).toEqual([
@@ -486,22 +403,21 @@ test('Where to start: Start new goes into the app as it is, with no space made a
   expect(sent.slice(before)).toEqual([])
 })
 
-test('Where to start: skipped when the scan found nothing; Get extensions goes straight into the app, with two dots', async () => {
+test('Where to start: skipped when the scan found nothing; Pick your AI goes straight into the app, with no dots shown', async () => {
   const { sent, close } = show({ start: 'ai', canImport: true })
   answer([], emptySetup)
-  expect([...screen().querySelectorAll('[aria-label="Setup steps"] li')]).toHaveLength(2)
+  expect(dotCount()).toBe(1)
+  expect(dotsShown()).toBe(false)
   click(button('Continue'))
   await settle()
-  // Answered already: Get extensions doesn't ask again.
   expect(suggestAsks(sent)).toBe(1)
-  click(button('Skip for now'))
   expect(close).toHaveBeenCalledWith(true)
   expect(screen().textContent).not.toContain(START_STEP.title)
 })
 
 test('Where to start: waits for a late answer, then gives way to the app if it found nothing', async () => {
-  const { close } = show({ start: 'extensions', canImport: true })
-  click(button('Skip for now'))
+  const { close } = show({ start: 'ai', canImport: true })
+  click(button('Continue'))
   await settle()
   expect(close).not.toHaveBeenCalled()
   expect(title()).toBe(START_STEP.title)
@@ -514,7 +430,7 @@ test('setup never asks about Memory: no Pick your tools step, no Memory tile, on
   show({ start: 'ai', canImport: true })
   answer(['kothar'], emptySetup)
   const seen: string[] = []
-  for (const go of ['Continue', 'Skip for now', '']) {
+  for (const go of ['Continue', '']) {
     seen.push(screen().textContent ?? '')
     if (go) click(button(go))
     await settle()

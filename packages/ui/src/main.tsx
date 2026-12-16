@@ -776,7 +776,6 @@ function App() {
             engines={state.engines}
             accounts={state.accounts}
             chats={listed}
-            market={market}
             connected={connected}
             send={send}
             openSettings={openSettingsLink}

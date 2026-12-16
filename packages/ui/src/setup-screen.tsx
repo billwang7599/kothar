@@ -1,34 +1,29 @@
 // The setup screen: what a brand-new install opens to, in place of Get started (which stays for reopening from
 // Settings). One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while
-// Kothar looks for engines and the user's setup, then two steps: Pick your AI (the engine cards: install, sign in)
-// and Get extensions (a few featured community extensions from the Marketplace, each installed and turned on in place),
-// then Where do you want to start? (Import from your setup, or Start new), only when the import scan found something to
-// bring over. Leaving the last step shown lands in the app; setup never makes a space or opens New space itself.
-// Memory isn't a choice here: it ships on.
+// Kothar looks for engines and the user's setup, then Pick your AI (the engine cards: install, sign in), the one thing
+// setup is for, then Where do you want to start? (Import from your setup, or Start new), only when the import scan found
+// something to bring over. Leaving the last step shown lands in the app; setup never makes a space or opens New space
+// itself. Memory and Home aren't choices here: they're part of Kothar. Extensions come later, from the Marketplace.
 // Every step can be skipped (Skip setup, top right, on the steps only, never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
 // The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
 // "Press any key to continue" fade in under it and it waits. A click or key jumps to that finished screen; another goes
 // on, to Pick your AI if setup isn't done, or else straight into the workspace.
 // No effects: the intro runs on timers from a ref callback, the particles run from ref callbacks, the engines are
-// checked again on window focus from another, Get extensions asks for the catalog from one as it shows, and the first
-// steps ask the core (on this Mac, never the network) what there is to import from another.
+// checked again on window focus from another, and Pick your AI asks the core (on this Mac, never the network) what there is to import from another.
 import { useCallback, useState } from 'react'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog } from 'radix-ui'
-import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo, ExtensionInfo, MarketEntry } from '@kothar/core/shared'
-import { Button, confirm, EASE_OUT, ErrorText } from './controls.tsx'
+import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo } from '@kothar/core/shared'
+import { Button, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
 import { EngineCard, engineReady, foundText, getStartedDismissed, setUpDone } from './get-started.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
 import { createField, FORM_MS, reducedMotion, type Field } from './intro-field.ts'
-import { extensionStatus, installQuestion, turnOnExtension, type Market } from './marketplace.tsx'
-import { useOnline } from './online.ts'
-import { marketKey } from './state.ts'
 
-export type SetupStep = 'intro' | 'ai' | 'extensions' | 'start'
+export type SetupStep = 'intro' | 'ai' | 'start'
 /** The steps shown: Where to start only when there's something to import (or it's already showing). */
-const stepsShown = (start: boolean): SetupStep[] => (start ? ['ai', 'extensions', 'start'] : ['ai', 'extensions'])
+const stepsShown = (start: boolean): SetupStep[] => (start ? ['ai', 'start'] : ['ai'])
 // A crossfade between two whole screens starts from rest, so it eases in and out (--ease-in-out), not out only.
 const LEAVE_FADE = { duration: 0.7, ease: 'easeInOut' } as const
 
@@ -37,8 +32,6 @@ type Props = {
   engines: EngineInfo[]
   accounts: EngineAccounts[]
   chats: ChatInfo[]
-  /** The Marketplace's catalog, installs and community extensions, for Get extensions. */
-  market: Market
   connected: boolean
   send: (m: ClientMessage) => void
   /** done: the user went through to the end (Get started needn't open again); false: skipped. */
@@ -131,13 +124,13 @@ function Screen(props: Omit<Props, 'open' | 'start' | 'instant'> & StepState) {
 
 type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { field: Field }
 
-function Steps({ engines, accounts, market, connected, send, close, field, shown: current, setStep, introDone, endIntro, openSettings, importProjects }: StepsProps) {
+function Steps({ engines, accounts, connected, send, close, field, shown: current, setStep, introDone, endIntro, openSettings, importProjects }: StepsProps) {
   const endTheIntro = useCallback(() => endIntro(true), [endIntro])
   const leave = useCallback((node: HTMLElement | null) => {
     if (node) close(true)
   }, [close])
-  // What there is to import from the user's other agent apps: asked once Pick your AI shows (and again on Get extensions
-  // if no answer came yet), so it's known by the time Where to start would come.
+  // What there is to import from the user's other agent apps: asked once Pick your AI shows, so it's known by the time
+  // Where to start would come.
   const suggested = useSuggested()
   const setup = useDetectedSetup()
   const answered = suggested !== undefined
@@ -153,10 +146,10 @@ function Steps({ engines, accounts, market, connected, send, close, field, shown
   // Where to start waits on the answer; nothing found, it gives way to the app as Continue would have.
   const shown: SetupStep | 'leave' = current === 'start' && answered && found === 0 ? 'leave' : current
   const steps = stepsShown(found > 0 || shown === 'start')
-  // The next step, or out of setup into the app after the last. Get extensions goes on to Where to start unless the
-  // scan has answered with nothing (an answer still to come, Where to start waits for it).
+  // The next step, or out of setup into the app after the last. Pick your AI goes on to Where to start unless the scan
+  // has answered with nothing (an answer still to come, Where to start waits for it).
   const next = () => {
-    const after = steps[steps.indexOf(shown as SetupStep) + 1] ?? (shown === 'extensions' && !(answered && found === 0) && importProjects ? 'start' : undefined)
+    const after = steps[steps.indexOf(shown as SetupStep) + 1] ?? (shown === 'ai' && !(answered && found === 0) && importProjects ? 'start' : undefined)
     if (after) setStep(after)
     else close(true)
   }
@@ -170,7 +163,7 @@ function Steps({ engines, accounts, market, connected, send, close, field, shown
       <div className="flex min-h-36 items-center justify-end gap-8 px-16 pt-12">
         {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. Where to start has
             none: its Start new already goes on into the app. */}
-        {(shown === 'ai' || shown === 'extensions') && (
+        {shown === 'ai' && (
           <Button variant="ghost" size="small" onClick={() => close(false)}>
             Skip setup
           </Button>
@@ -187,14 +180,13 @@ function Steps({ engines, accounts, market, connected, send, close, field, shown
           >
             {/* The step dots belong to the step: over its heading, in its column, coming and going with it, so they
                 never sit apart in a corner or jump as the next step's column settles. */}
-            {(shown === 'ai' || shown === 'extensions') && <span ref={scan} hidden />}
-            {(shown === 'ai' || shown === 'extensions' || shown === 'start') && <StepDots steps={steps} step={shown} />}
+            {shown === 'ai' && <span ref={scan} hidden />}
+            {(shown === 'ai' || shown === 'start') && <StepDots steps={steps} step={shown} />}
             {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} />}
             {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
               <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} openSettings={openSettings} />
             )}
-            {shown === 'extensions' && <ExtensionsStep market={market} connected={connected} send={send} next={next} />}
             {shown === 'start' && (
               <StartStep
                 found={found}
@@ -211,10 +203,14 @@ function Steps({ engines, accounts, market, connected, send, close, field, shown
   )
 }
 
-/** Where setup is: a dot per step, the current one a longer accent bar, over the step's heading. */
+/**
+ * Where setup is: a dot per step shown, the current one a longer accent bar, over the step's heading. With a single step
+ * there's nothing to count, so the dots keep their room but don't show (and nothing shifts if a second step turns up).
+ */
 function StepDots({ steps, step }: { steps: SetupStep[]; step: SetupStep }) {
+  const alone = steps.length < 2
   return (
-    <ol className="-mb-8 flex gap-6" aria-label="Setup steps" data-step-dots>
+    <ol className={`-mb-8 flex gap-6 ${alone ? 'invisible' : ''}`} aria-label="Setup steps" aria-hidden={alone || undefined} data-step-dots>
       {steps.map((s) => (
         <li key={s} aria-current={s === step ? 'step' : undefined} className={`h-4 rounded-full ${s === step ? 'w-20 bg-accent' : 'w-8 bg-border'}`} />
       ))}
@@ -402,161 +398,6 @@ function AiStep({ engines, accounts, connected, send, openSettings, next }: AiSt
         </Button>
       </div>
     </>
-  )
-}
-
-/**
- * The community extensions Get extensions offers, in its order: a short line each, in setup's own words (the catalog's
- * descriptions run to a paragraph). One the catalog doesn't list isn't shown. The Marketplace has the rest.
- */
-export const FEATURED_EXTENSIONS: { id: string; line: string }[] = [
-  { id: 'home', line: 'Your assistant beside your spaces, for anything that isn’t one project.' },
-  { id: 'git', line: 'Branches, changes and pull requests for your git folders.' },
-  { id: 'notes', line: 'Markdown notes, shared with the spaces you pick.' },
-  { id: 'browser', line: 'Agents browse in your own Chrome, with your logins.' },
-  { id: 'artifacts', line: 'Pages, apps and diagrams agents make for you to open.' },
-]
-
-export const EXTENSIONS_STEP = {
-  loading: 'Looking in the Marketplace…',
-  offline: 'You’re offline. You can add extensions later from the Marketplace.',
-  failed: 'Couldn’t load extensions. You can add them later from the Marketplace.',
-}
-
-type ExtensionsStepProps = Pick<Props, 'market' | 'connected' | 'send'> & { next: () => void }
-
-/**
- * Get extensions: a few featured community extensions, each with Install (the Marketplace's own confirm and install, with
- * Installing… while it runs) and then Turn on… (the same confirm as the Marketplace's). The catalog is asked for only
- * as this step shows, never before; offline or when it can't load, one calm line says so and Continue still goes on.
- */
-function ExtensionsStep({ market, connected, send, next }: ExtensionsStepProps) {
-  const { catalog, installed = [], marketFailures, extensions = [], communityExtensions = false } = market
-  const online = useOnline()
-  // Installs sent from here, with how many failures each had when sent: Installing… until it's installed or fails.
-  const [sent, setSent] = useState<Record<string, number>>({})
-  // The catalog answer being replaced by the one asked for (Try again), so it reads as loading meanwhile.
-  const [asked, setAsked] = useState<Market['catalog'] | null>(null)
-  const needed = catalog === undefined || !!catalog.error
-  const list = () => {
-    setAsked(catalog)
-    send({ type: 'marketplace.list' })
-  }
-  // Asked once as the step shows, and again when the connection or the computer comes back. needed stays true through
-  // a failed answer, so a failure never asks again by itself.
-  const ask = useCallback(
-    (node: HTMLElement | null) => {
-      if (!node || !connected || !online || !needed) return
-      setAsked(catalog)
-      send({ type: 'marketplace.list' })
-    },
-    // oxlint-disable-next-line react/exhaustive-deps -- with catalog as a dep each failed answer would ask again, in a loop; send only reaches the core
-    [connected, online, needed],
-  )
-  const loading = online && (catalog === undefined || asked === catalog)
-  const entries = FEATURED_EXTENSIONS.flatMap(({ id, line }) => {
-    const entry = catalog?.entries?.find((e) => e.kind === 'extension' && e.id === id)
-    return entry ? [{ entry, line }] : []
-  })
-  const problem = !online ? EXTENSIONS_STEP.offline : !loading && (catalog?.error || !entries.length) ? EXTENSIONS_STEP.failed : undefined
-  const anyInstalled = entries.some(({ entry }) => installed.some((i) => i.kind === 'extension' && i.id === entry.id))
-  const install = async (entry: MarketEntry) => {
-    if (!(await confirm(installQuestion(entry.name, entry.latest?.uses)))) return
-    const key = marketKey('extension', entry.id)
-    setSent((was) => ({ ...was, [key]: marketFailures[key]?.count ?? 0 }))
-    send({ type: 'market.install', kind: 'extension', id: entry.id })
-  }
-  return (
-    <>
-      <Heading title="Get extensions" sub="Add a few to start. The Marketplace has more." />
-      <div ref={ask} className="flex flex-col gap-8" data-get-extensions>
-        {problem ? (
-          <div className="flex flex-wrap items-center gap-x-12 gap-y-6" role="status" data-extensions-problem>
-            <p className="text-muted">{problem}</p>
-            {online && (
-              <Button variant="ghost" size="small" disabled={!connected} onClick={list}>
-                Try again
-              </Button>
-            )}
-          </div>
-        ) : loading ? (
-          <p className="text-muted" role="status">
-            {EXTENSIONS_STEP.loading}
-          </p>
-        ) : (
-          <ul className="flex flex-col divide-y rounded-lg border bg-bg" aria-label="Extensions">
-            {entries.map(({ entry, line }) => (
-              <FeaturedRow
-                key={entry.id}
-                entry={entry}
-                line={line}
-                installed={installed.some((i) => i.kind === 'extension' && i.id === entry.id)}
-                info={extensions.find((e) => e.id === entry.id && e.community)}
-                communityExtensions={communityExtensions}
-                sentAt={sent[marketKey('extension', entry.id)]}
-                failure={marketFailures[marketKey('extension', entry.id)]}
-                connected={connected}
-                install={() => void install(entry)}
-                turnOn={(info) => void turnOnExtension(info, communityExtensions, send)}
-              />
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="flex justify-end">
-        <Button variant={anyInstalled ? 'primary' : 'ghost'} onClick={next}>
-          {anyInstalled ? 'Continue' : 'Skip for now'}
-        </Button>
-      </div>
-    </>
-  )
-}
-
-type FeaturedRowProps = {
-  entry: MarketEntry
-  line: string
-  installed: boolean
-  info?: ExtensionInfo
-  communityExtensions: boolean
-  /** Failures it had when Install was pressed here; undefined if it wasn't. */
-  sentAt?: number
-  failure?: { error: string; count: number }
-  connected: boolean
-  install: () => void
-  turnOn: (info: ExtensionInfo) => void
-}
-
-/** One featured extension: its name over its line, and the one thing to do next on the right. */
-function FeaturedRow({ entry, line, installed, info, communityExtensions, sentAt, failure, connected, install, turnOn }: FeaturedRowProps) {
-  const failures = failure?.count ?? 0
-  const installing = !installed && sentAt !== undefined && failures === sentAt
-  const failed = !installed && sentAt !== undefined && failures > sentAt
-  const on = installed && !!info?.enabled
-  // Once on, what's left to know (it starts when Kothar restarts), in place of the line.
-  const status = on ? extensionStatus(info, communityExtensions) : undefined
-  return (
-    <li className="flex min-w-0 items-center gap-12 px-14 py-12" aria-label={entry.name} data-featured={entry.id}>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <span className="font-semibold wrap-break-word">{entry.name}</span>
-        <span className="text-sm text-muted">{status ?? line}</span>
-        {failed && <ErrorText>Couldn’t install it. Try again, or later from the Marketplace.</ErrorText>}
-      </div>
-      <div className="shrink-0">
-        {!installed ? (
-          <Button size="small" disabled={!connected || installing} onClick={install}>
-            {installing ? 'Installing…' : 'Install'}
-          </Button>
-        ) : on ? (
-          <span className="text-sm text-green">On</span>
-        ) : info ? (
-          <Button size="small" variant="primary" disabled={!connected} onClick={() => turnOn(info)}>
-            Turn on…
-          </Button>
-        ) : (
-          <span className="text-sm text-muted">Installed</span>
-        )}
-      </div>
-    </li>
   )
 }
 

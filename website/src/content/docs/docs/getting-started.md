@@ -14,12 +14,12 @@ as Claude Code (`claude`) or Codex (`codex`). Kothar doesn't install engines for
 Kothar from Applications.
 
 Each time Kothar opens, a few seconds of drifting dots settle into its mark, then **Press any key to continue**. Once
-you're set up, that key takes you straight into Kothar. The first time, it goes on to the setup screen's two quick
-steps: **Pick your AI**, then **Get extensions** (a few popular extensions from the Marketplace, such as Git and Notes,
-each with **Install** and then **Turn on…**). If Kothar finds projects or setup from your other agent apps, one more
-step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes into
-Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, where **New space…** makes your first
-space whenever you want one. Memory is on from the start; there's nothing to pick. Every step can be skipped, and **Skip setup** leaves it for **Get started**, a two-step checklist that opens next time and stays in
+you're set up, that key takes you straight into Kothar. The first time, it goes on to setup, which asks for one thing:
+**Pick your AI** (turn on an engine, or sign in to it). If Kothar finds projects or setup from your other agent apps,
+one more step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes
+into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, where **New space…** makes your
+first space whenever you want one. Memory is on from the start; there's nothing to pick. Extensions such as Git and
+Notes come from the Marketplace (**⌘⇧X**) whenever you want them. **Skip setup** leaves it for **Get started**, a two-step checklist that opens next time and stays in
 **Settings → Engines**. Agents work in a folder Kothar makes for them, `~/Library/Application Support/Kothar/work`;
 change it any time in **Settings → General**.
 

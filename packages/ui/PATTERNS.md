@@ -289,25 +289,23 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 
 ```
   ━ ·                                                        Skip setup
-  GET EXTENSIONS
-  Add a few to start. The Marketplace has more.
-  ┌──────────────────────────────────────────────────────────────┐
-  │ Git                                                 Install  │
-  │ Branches, changes and pull requests for your git folders.    │
-  ├──────────────────────────────────────────────────────────────┤
-  │ Notes                                               Turn on… │
-  └──────────────────────────────────────────────────────────────┘
-                                                     Skip for now
+  PICK YOUR AI
+  Sign in to one. You can add more later.
+  ┌────────────────────┐ ┌────────────────────┐
+  │ Claude Code        │ │ Codex              │
+  │ Ready              │ │ Not signed in      │
+  └────────────────────┘ └────────────────────┘
+  Check again   Add another agent…                         Continue
 ```
 
+- **Setup asks only what Kothar can't work without:** an engine. Where do you want to start? follows only when there's
+  something to import. Extensions, tools and Memory are never a setup step; the Marketplace has them later.
 - **Step dots** sit over the step's heading, in its column, and come and go with the step: never apart in a corner.
-  The bar above keeps its height on the intro, so nothing shifts when Skip setup appears.
-- **One action per row**, on the right: Install (Installing… while it runs), then Turn on… (the Marketplace's own
-  confirms), then a quiet green **On**. The row's line gives way to what's left to know ("Starts when Kothar restarts.").
+  They count only the steps that will show; with one step they keep their room but don't show. The bar above keeps
+  its height on the intro, so nothing shifts when Skip setup appears.
 - **The way on** sits bottom right: a ghost **Skip for now** until the step has done something, then a primary
   **Continue**. It always works, offline or not.
-- **Nothing is fetched before its step shows.** Offline or failing, one muted line says so, with Try again only while
-  online.
+- **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
 
 ## Checklist for UI PRs
 
