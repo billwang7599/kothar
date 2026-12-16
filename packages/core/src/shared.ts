@@ -669,6 +669,18 @@ const givenName = (text: string) =>
 
 // A subagent's name longer than this is cut at the last word that fits, with an ellipsis.
 export const SUBAGENT_NAME_MAX = 48
+
+/**
+ * The community extensions Home's first welcome suggests, each with a switch, in this order: a short line each in
+ * Kothar's own words (the catalog's descriptions run to a paragraph). Shipped with Kothar, so showing them reads
+ * nothing from the network; only turning one on installs it (market.installSuggested). The Marketplace has the rest.
+ */
+export const SUGGESTED_EXTENSIONS: readonly { id: string; name: string; repo: string; line: string }[] = [
+  { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', line: 'Branches, changes and pull requests for your git folders.' },
+  { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', line: 'Markdown notes, shared with the spaces you pick.' },
+  { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser', line: 'Agents browse in your own Chrome, with your logins.' },
+  { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', line: 'Long research that ends in a cited report.' },
+]
 // Subagents named before names were cut at words had their task cut at this many characters, often mid-word.
 const OLD_NAME_CUT = 40
 
@@ -1545,6 +1557,9 @@ export type ClientMessage =
   // Install on that notice, once the user confirmed: installs it from the Marketplace and turns it on (and community
   // extensions), to run from the next start. Replies market.installFailed if it can't.
   | { type: 'movedOut.install'; id: string }
+  // A switch in Home's first welcome (SUGGESTED_EXTENSIONS), once the user confirmed: installs it from the Marketplace
+  // and turns it on (and community extensions), as movedOut.install does. Replies market.installFailed if it can't.
+  | { type: 'market.installSuggested'; id: string }
   // Show in Finder, for an extension view's text with reveal: only inside Kothar's own folders (host.reveal's rule).
   | { type: 'reveal'; path: string }
   // Which of the paths a chat's messages mention exist in its folders, checkouts, work folder or garage folder, as

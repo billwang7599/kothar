@@ -241,6 +241,8 @@ type ChatProps = {
   detailViews?: State['detailViews']
   terminalErrors?: State['terminalErrors']
   modelLists?: ModelLists
+  // For Home's first welcome, which suggests a few community extensions: undefined while the Marketplace is off.
+  market?: Pick<State, 'communityExtensions' | 'marketFailures'>
   columnPx: number
   notify: (message: string) => void
   workFolder: WorkFolder
@@ -1259,6 +1261,16 @@ export const Chat = memo(function Chat(props: ChatProps) {
                     connected={connected}
                     addFolder={canAddFolder ? () => void addFolder() : undefined}
                     ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}
+                    suggestions={
+                      props.market && {
+                        extensions: props.extensions ?? [],
+                        communityExtensions: props.market.communityExtensions,
+                        marketFailures: props.market.marketFailures,
+                        offline: offline.offline,
+                        connected,
+                        send,
+                      }
+                    }
                   />
                 )}
                 {abovePx > 0 && <div className="shrink-0" style={{ height: abovePx }} aria-hidden="true" data-gone="above" />}

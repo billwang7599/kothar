@@ -625,6 +625,19 @@ it on its own. The notice then steps as a wait does: **Installing…** (busy dot
 banner, and a `Callout` in Settings → Extensions. While Settings is open the banner steps aside (it stays mounted, so an
 install it sent is still followed), so the notice is never shown twice; it's back when Settings closes.
 
+## Suggesting community extensions
+
+Home's first welcome (an empty Home) names the idea once for a new user (`chat/suggested-extensions.tsx`): one group
+under the starters, its first row the **Community extensions** master switch (with a short ⓘ, and the same confirm as
+Settings), then a few suggestions from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each row is a name over
+one short line, with only its switch turning it on or off; a click on the name opens the Marketplace. Turning one on
+asks once (where it's from, that it runs code, what else turns on), then installs and turns it on in one go, the
+switch held on with **Installing…** as its line, then the extension's status (Starts when Kothar restarts). A failure
+is an error line under it, the switch back off. Under the group, one faint line: "Find more in the Marketplace, in
+Settings or with ⌘⇧X", the keys from the live keymap. Showing it sends nothing: no catalog is read until a switch is
+turned on. Offline, that line says so and only installed ones can be switched. While the Marketplace is off, it
+isn't shown.
+
 ## Changes line
 
 Every reply that changed something gets one quiet line under it (`chat/changes-line.tsx`, from the turn's
