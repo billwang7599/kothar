@@ -61,7 +61,7 @@ const home: ExtensionInfo = {
 const engine: EngineInfo = { id: 'claude-code', name: 'Claude Code', enabled: true, installed: true, signedIn: true, models: [] }
 const workers: WorkersSettings = {
   start: true,
-  ownCheckouts: true,
+  ownCheckouts: true, pickModels: false,
   limit: 4,
   instructions: { id: 'instructions', label: 'When to start workers', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
 }

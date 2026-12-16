@@ -298,3 +298,15 @@ export function nameModels(status: EngineStatus): Omit<EngineInfo, 'id' | 'enabl
   const options = named.map(({ id, label }) => ({ id, label, ...(modelThinking?.[id] && { thinking: modelThinking[id] }) }))
   return { ...rest, models: options, ...(shown && { defaultModel: shown }) }
 }
+
+// A model an agent may name for a subagent (spawn_subagent's model): the model on its engine, with both their names.
+export type ModelPick = { engine: string; engineName: string; model: string; label: string }
+
+/**
+ * The models spawn_subagent may name while Agents pick models is on: every model an engine that's on, installed and
+ * signed in lists, the same ones Settings' model pickers offer (less engines that can't run now).
+ */
+export const subagentModels = (engines: readonly EngineInfo[]): ModelPick[] =>
+  engines
+    .filter((e) => e.enabled && e.installed && e.signedIn && e.models?.length)
+    .flatMap((e) => e.models!.map((m) => ({ engine: e.id, engineName: e.name ?? e.id, model: m.id, label: m.label })))

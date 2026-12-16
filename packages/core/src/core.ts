@@ -41,7 +41,7 @@ import {
   changesSummary,
   subagentName,
 } from './shared.ts'
-import { followModels as followChatModels, nameModels, openModels } from './models.ts'
+import { followModels as followChatModels, nameModels, openModels, subagentModels } from './models.ts'
 import { openModelRoles } from './model-roles.ts'
 import { openProtocol } from './protocol.ts'
 import { openExtensionSwitches } from './extension-switches.ts'
@@ -1488,6 +1488,7 @@ function assembleCore(options: {
     },
     stop: (chatId) => interrupt(chatFor(chatId), false),
     roles: () => modelRoles.for(isOn),
+    subagentModels: () => (workers.pickModels() ? subagentModels(engineInfos()) : undefined),
     forget: (chatId, ids) => forget(chatFor(chatId), ids),
     ask: (chatId, questions) => askQuestions(chatFor(chatId), questions),
     asksItself: (chatId) => {

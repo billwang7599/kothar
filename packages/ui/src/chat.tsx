@@ -36,6 +36,7 @@ import {
   type State,
   lineOf,
   pendingIn,
+  runName,
   endOf,
   TAIL_KEEP,
   waitsBelow,
@@ -1385,6 +1386,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
             <WorkerBar
               chat={chat}
               parentName={props.chats.find((c) => c.id === chat.parentId)?.name ?? 'another chat'}
+              model={runName(engines, chat.run)}
               busy={busy}
               connected={connected}
               stop={stop}

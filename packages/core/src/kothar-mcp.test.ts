@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ExtensionHost, ExtensionTool, ExtensionValues } from '@kothar/extension-api'
 import { openKotharMcp } from './kothar-mcp.ts'
+import type { ModelPick } from './models.ts'
 import type { ChatEntry, ChatState, NewChat } from './shared.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -57,6 +58,8 @@ async function start(workers = { enabled: false, limit: 4 }) {
     { id: 'planning', label: 'Planning' },
     { id: 'searching', label: 'Searching', description: 'Research subagents.' },
   ]
+  // Settings → Subagents' Agents pick models: off (undefined) until a test turns it on with the models it lists.
+  const picks: { on?: ModelPick[] } = {}
   const host = {
     createChat: ({ name, folders, files, engine }) => created({ name: name ?? "", folders, files, engine }),
     send: (chatId, text) => void calls.push(['send', chatId, text]),
@@ -67,6 +70,7 @@ async function start(workers = { enabled: false, limit: 4 }) {
     extensionTools: () => extensionTools.map((entry) => ({ ...entry, host })),
     createChild: (parentId, spec) => created({ parentId, ...spec, worker: true }),
     roles: () => roles,
+    subagentModels: () => picks.on,
     workers: () => workers,
     send(chatId, text) {
       calls.push(['send', chatId, text])
@@ -128,7 +132,7 @@ async function start(workers = { enabled: false, limit: 4 }) {
   }
   const names = async (chatId: string) =>
     (await rpc(grant(chatId), 'tools/list')).body.result.tools.map((t: { name: string }) => t.name).sort()
-  return { mcp, chats, calls, extensionTools, rpc, tool, json, grant, names, workers, roles }
+  return { mcp, chats, calls, extensionTools, rpc, tool, json, grant, names, workers, roles, picks }
 }
 
 describe('Kothar MCP server', () => {
@@ -419,6 +423,70 @@ describe('Kothar MCP server', () => {
       // With none, a role it names anyway is dropped, as an engine it names is: the worker runs on Workers' models.
       expect((await tool(grant('aaaa0001'), 'spawn_subagent', { task: 'Go', role: 'planning' })).isError).toBe(false)
       expect(calls[0]).toEqual(['createChat', { parentId: 'aaaa0001', name: 'Go', worker: true }])
+    })
+
+    describe('Agents pick models', () => {
+      const MODELS: ModelPick[] = [
+        { engine: 'fake', engineName: 'Fake', model: 'fast', label: 'Fast' },
+        { engine: 'fake', engineName: 'Fake', model: 'deep', label: 'Deep' },
+        { engine: 'other', engineName: 'Other', model: 'fast', label: 'Fast' },
+      ]
+      const spawnSchema = async (t: Awaited<ReturnType<typeof start>>, chatId = 'aaaa0001') =>
+        (await t.rpc(t.grant(chatId), 'tools/list')).body.result.tools.find((x: { name: string }) => x.name === 'spawn_subagent').inputSchema
+
+      it('takes no model while the switch is off, and drops one sent anyway', async () => {
+        const t = await start({ enabled: true, limit: 4 })
+        const schema = await spawnSchema(t)
+        expect(schema.properties.model).toBeUndefined()
+        expect(schema.properties.engine).toBeUndefined()
+        expect(Object.keys(schema.properties)).toEqual(['task', 'role', 'checkout'])
+        expect(await t.json(t.grant('aaaa0001'), 'spawn_subagent', { task: 'Go', model: 'deep', role: 'planning' })).toEqual({ chatId: 'dddd0001' })
+        expect(t.calls[0]).toEqual(['createChat', { parentId: 'aaaa0001', name: 'Go', worker: true, role: 'planning' }])
+      })
+
+      it('lists the models it may name while the switch is on', async () => {
+        const t = await start({ enabled: true, limit: 4 })
+        t.picks.on = MODELS
+        const schema = await spawnSchema(t)
+        expect(schema.properties.model.type).toBe('string')
+        expect(schema.properties.model.description).toContain('fast (Fast, Fake); deep (Deep, Fake); fast (Fast, Other)')
+        expect(schema.properties.model.description).toContain('wins over role')
+        expect(schema.properties.engine.enum).toEqual(['fake', 'other'])
+        expect(schema.required).toEqual(['task'])
+        // No engine on and signed in lists models: nothing to name, so no model.
+        t.picks.on = []
+        expect((await spawnSchema(t)).properties.model).toBeUndefined()
+      })
+
+      it('runs on the model named, over a role, on its engine', async () => {
+        const t = await start({ enabled: true, limit: 4 })
+        t.picks.on = MODELS
+        expect(await t.json(t.grant('aaaa0001'), 'spawn_subagent', { task: 'Go', model: 'deep', role: 'planning' })).toEqual({ chatId: 'dddd0001' })
+        expect(await t.json(t.grant('aaaa0001'), 'spawn_subagent', { task: 'Again', model: 'fast', engine: 'other' })).toEqual({ chatId: 'dddd0001' })
+        // None named: the role's models, as with the switch off.
+        expect(await t.json(t.grant('aaaa0001'), 'spawn_subagent', { task: 'Plan', role: 'planning' })).toEqual({ chatId: 'dddd0001' })
+        expect(t.calls.filter((c) => c[0] === 'createChat')).toEqual([
+          ['createChat', { parentId: 'aaaa0001', name: 'Go', worker: true, engine: 'fake', model: 'deep' }],
+          ['createChat', { parentId: 'aaaa0001', name: 'Again', worker: true, engine: 'other', model: 'fast' }],
+          ['createChat', { parentId: 'aaaa0001', name: 'Plan', worker: true, role: 'planning' }],
+        ])
+      })
+
+      it('refuses a model it can\'t run, or one on two engines with none named, naming the choices and starting nothing', async () => {
+        const t = await start({ enabled: true, limit: 4 })
+        t.picks.on = MODELS
+        const token = t.grant('aaaa0001')
+        const unknown = await t.tool(token, 'spawn_subagent', { task: 'Go', model: 'huge' })
+        expect(unknown.isError).toBe(true)
+        expect(unknown.text).toContain('Model "huge" isn\'t available. Pick one of: fast (Fast, Fake); deep (Deep, Fake); fast (Fast, Other).')
+        const elsewhere = await t.tool(token, 'spawn_subagent', { task: 'Go', model: 'deep', engine: 'other' })
+        expect(elsewhere.text).toContain('Model "deep" isn\'t available on engine "other"')
+        const both = await t.tool(token, 'spawn_subagent', { task: 'Go', model: 'fast' })
+        expect(both.text).toContain('Model "fast" is on more than one engine (fake, other): give engine too.')
+        const bare = await t.tool(token, 'spawn_subagent', { task: 'Go', engine: 'fake' })
+        expect(bare.text).toContain('Give a model with engine "fake"')
+        expect(t.calls).toEqual([])
+      })
     })
 
     it("passes no setup on at the spawn: a subagent uses its space's", async () => {

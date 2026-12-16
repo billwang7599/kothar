@@ -28,8 +28,15 @@ work, or when you ask for one. To change that, edit what agents are told (see be
   installs from before keep 4. Each subagent may get its own worktree of the repo and runs its own session on your login,
   so a higher limit uses more disk space and more of your usage limits at once.
 - **Own worktree per subagent** (see below).
+- **Agents pick models**: off by default. On, an agent can name the model each subagent runs on, from the models your
+  engines offer (engines that are on and signed in). A model it names wins over the subagent models and over any
+  model list a task's role would use. A model that isn't available is refused, with the ones that are, and nothing
+  starts; it never quietly falls back. Off, agents aren't offered a model at all.
 
 **Subagent models**, just below, is the list of models subagents run, the same list as in **Settings → Engines → Models**.
+
+A subagent's own view, which has no message box, names the model it runs on in its bar: "Subagent of Plans · Sonnet ·
+view only".
 
 What agents are told about subagents is under **Settings → Agents → Advanced → Prompts**. **Reset** puts back the
 default.

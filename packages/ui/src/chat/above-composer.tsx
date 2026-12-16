@@ -253,17 +253,21 @@ export function Waits({ chat, waits, connected, send, inbox = false }: { chat: C
   )
 }
 
-type WorkerBarProps = { chat: ChatView; parentName: string; busy: boolean; connected: boolean; stop: () => void }
+type WorkerBarProps = { chat: ChatView; parentName: string; model?: string; busy: boolean; connected: boolean; stop: () => void }
 
-/** In a worker's own view, in place of the message box: whose worker it is, and Stop while it runs. */
-export function WorkerBar({ chat, parentName, busy, connected, stop }: WorkerBarProps) {
+/**
+ * In a worker's own view, in place of the message box: whose worker it is, the model it runs on (it has no composer to
+ * show it), and Stop while it runs.
+ */
+export function WorkerBar({ chat, parentName, model, busy, connected, stop }: WorkerBarProps) {
   return (
     <div
       className="mx-auto flex max-w-column items-center gap-12 rounded-lg border border-dashed px-14 py-10 text-muted"
       aria-label="Subagent"
     >
       <span className="min-w-0 flex-1 truncate">
-        Subagent of {parentName ?? 'another chat'} · view only
+        Subagent of {parentName ?? 'another chat'}
+        {model && ` · ${model}`} · view only
       </span>
       {busy && (
         <Hint text={chat.status === 'stopping' && FORCE_STOP_HINT}>
