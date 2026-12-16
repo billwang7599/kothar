@@ -33,3 +33,10 @@ Short records of why things are the way they are. One line each; link to a plan 
   plain Claude Code with Kothar's own memory code from the repo, so a change that makes memory dearer or forgetful shows
   up in review, and anyone can rerun it for free. It's its own npm project (not a workspace); its tests run in CI and
   never call a model. Results are published with where Kothar loses ([bench/RESULTS.md](../bench/RESULTS.md)).
+- **Agents can pick a subagent's model, off by default.** Settings → Agents → Subagents → **Agents pick models**
+  adds `model` (and `engine`, when a model id is on more than one engine) to `spawn_subagent`, listing only models of
+  engines that are on and signed in. It's off by default because the user's model lists already say what subagents
+  cost; an agent choosing a pricier model on its own would spend the user's limits without them deciding it. A named
+  model wins over `role`, and an unavailable one is refused with the valid choices rather than falling back, so the
+  agent never believes a subagent runs on something it doesn't. Off, the schema has no `model`, so the tool is exactly
+  as before.
