@@ -187,8 +187,8 @@ function Steps({ engines, accounts, market, connected, send, close, field, shown
           >
             {/* The step dots belong to the step: over its heading, in its column, coming and going with it, so they
                 never sit apart in a corner or jump as the next step's column settles. */}
-            {(shown === 'ai' || shown === 'extensions' || shown === 'start') && <StepDots steps={steps} step={shown} />}
             {(shown === 'ai' || shown === 'extensions') && <span ref={scan} hidden />}
+            {(shown === 'ai' || shown === 'extensions' || shown === 'start') && <StepDots steps={steps} step={shown} />}
             {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} />}
             {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
