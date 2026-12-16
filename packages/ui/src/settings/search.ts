@@ -75,7 +75,7 @@ const fixedEntries = (): SettingEntry[] => [
   // General
   { page: 'general', anchor: ANCHORS.workFolder, section: 'Work folder', label: 'Work folder', text: 'where agents and subagents work folder path' },
   { page: 'general', anchor: ANCHORS.gitMode, section: 'Work folder', label: 'Where agents edit', aliases: ['Worktrees', 'Edit in place'], text: 'git folder in the folder separate branch worktree checkout in place' },
-  { page: 'general', anchor: ANCHORS.editor, section: 'Work folder', label: 'Open files with', text: 'editor file links click vscode cursor command' },
+  { page: 'general', anchor: ANCHORS.editor, section: 'Work folder', label: 'Code and text files', text: 'open files with editor file links click vscode cursor zed terminal command default app pdf preview' },
   { page: 'general', anchor: ANCHORS.terminal, section: 'Work folder', label: 'Terminal', text: 'Open in Terminal iterm ghostty warp' },
   { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now download restart release' },
   { page: 'general', anchor: ANCHORS.fullDiskAccess, section: 'macOS', label: 'Full Disk Access', aliases: ['Folder access'], text: 'macos privacy prompt documents desktop downloads icloud drive external folder allow system settings tcc' },

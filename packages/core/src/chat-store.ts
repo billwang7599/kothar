@@ -25,7 +25,8 @@ export type Settings = PermissionSwitches &
     marketplace?: boolean
     // The terminal Open in Terminal uses: 'auto' or absent for the system's, else one of MAC_TERMINALS by id.
     terminal?: string
-    // What file links open with: absent for the system's default app, 'custom' for editorCommand, else an EDITORS id.
+    // What code and text file links open with: absent for the system's default app, 'terminal' for a terminal at the
+    // file's folder, 'custom' for editorCommand, else an EDITORS id. Other files open in the system's default app.
     editor?: string
     // The user's own command for files, with {file}, {line} and {col}.
     editorCommand?: string

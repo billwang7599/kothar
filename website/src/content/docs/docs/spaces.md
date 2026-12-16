@@ -260,8 +260,9 @@ chat and history as they were, and the Marketplace copy is removed; there's noth
 
 - A path to a file in the chat's folders is a link. With the Git extension on and the file in one of the chat's git
   folders, click (or Enter) opens the **Changes** pop-out at that line: its diff if the file changed, or the file
-  itself, marked **No changes**, with **Open in editor**. Otherwise click opens it in your editor (**Settings →
-  General → Open files with**). ⌘-click (Ctrl-click on Windows and Linux) shows it in Finder; right-click lists the
+  itself, marked **No changes**, with **Open in editor**. Otherwise click opens a code or text file with your pick
+  in **Settings → General → Code and text files** (the default app, an editor at that line, Terminal at its folder,
+  or your own command), and any other file, like a PDF or picture, in its default app (a PDF in Preview). ⌘-click (Ctrl-click on Windows and Linux) shows it in Finder; right-click lists the
   rest: Changes, your editor, Terminal, Finder and **Copy path**.
 - Images an agent writes as `![caption](path)` show inline, from anywhere on your Mac. When the reply arrives,
   Kothar copies each picture into the space's own folder, so it keeps showing as it was then, even after the file is

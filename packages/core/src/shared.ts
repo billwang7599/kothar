@@ -744,8 +744,9 @@ export function bySpaceOrder(a: Pick<ChatInfo, 'pinned' | 'order' | 'createdAt'>
 }
 
 // terminal: the app Open in Terminal uses, absent for automatic; terminals: the ones the user can pick, only where
-// there's a choice (macOS). editor: what a file link opens with, absent for the system's default app ('custom' runs
-// editorCommand); editors: the installed editors Kothar knows.
+// there's a choice (macOS). editor: what a code or text file link opens with, absent for the system's default app
+// ('terminal' opens the terminal at its folder, 'custom' runs editorCommand); other files always open in the system's
+// default app. editors: the installed editors Kothar knows.
 export type WorkFolder = PermissionSwitches & {
   path?: string
   defaultPath: string

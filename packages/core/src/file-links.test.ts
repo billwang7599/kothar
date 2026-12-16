@@ -7,7 +7,7 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import type { Chat } from './chat.ts'
 import { openCore } from './core.ts'
-import { customLaunch, editorLaunch, installedEditors, splitCommand, systemLaunch } from './editors.ts'
+import { customLaunch, editorLaunch, installedEditors, isCodeFile, splitCommand, systemLaunch } from './editors.ts'
 import { openFileLinks } from './file-links.ts'
 import type { CoreMessage, Machine } from './shared.ts'
 
@@ -68,10 +68,25 @@ describe('editors', () => {
     expect(() => splitCommand('a "b')).toThrow('unclosed quote')
     expect(() => customLaunch('  ', { file: '/x' })).toThrow('Set a command')
   })
+
+  it('counts source, docs, data, configs and dotfiles as code or text, and sniffs files with no extension', () => {
+    const text = () => new TextEncoder().encode('#!/bin/sh\necho hi\n')
+    const binary = () => new Uint8Array([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 1])
+    for (const file of ['/a/b.ts', '/a/B.PY', '/a/README.md', '/a/x.json', '/a/c.yaml', '/a/Cargo.toml', '/a/n.txt', '/a/Makefile', '/a/Dockerfile', '/a/.env.local', '/a/.eslintrc.json']) {
+      expect(isCodeFile(file, binary), file).toBe(true)
+    }
+    for (const file of ['/a/doc.pdf', '/a/pic.png', '/a/report.docx', '/a/clip.mov', '/a/sheet.xlsx', '/a/app.zip']) {
+      expect(isCodeFile(file, text), file).toBe(false)
+    }
+    expect(isCodeFile('/a/bin/deploy', text)).toBe(true)
+    expect(isCodeFile('/a/.gitignore', text)).toBe(true)
+    expect(isCodeFile('/a/bin/tool', binary)).toBe(false)
+    expect(isCodeFile('/a/.DS_Store', binary)).toBe(false)
+  })
 })
 
 // A space with a context folder, a work folder holding one checkout of it, and a garage folder.
-function space() {
+function space(editor: { choice?: string; command?: string } = {}) {
   const root = tempDir()
   const folder = join(root, 'code', 'app')
   const workDir = join(root, 'work', 'space')
@@ -95,7 +110,7 @@ function space() {
     chainOf: (c) => [c],
     terminalRoots: () => [folder, workDir, checkout],
     openTerminalAt: async (d) => void terminals.push(d),
-    editor: () => ({}),
+    editor: () => editor,
   })
   return {
     root, folder, workDir, checkout, dir, elsewhere, chat, ran, terminals, links,
@@ -162,6 +177,40 @@ describe('file links', () => {
     await t.links.openTerminalAtFile(t.chat, join(t.checkout, 'src', 'a.ts'))
     await t.links.openTerminalAtFile(t.chat, t.folder)
     expect(t.terminals).toEqual([join(t.checkout, 'src'), t.folder])
+  })
+
+  it("opens code and text with the setting, at the line, and every other file in the system's default app", async () => {
+    const t = space({ choice: 'custom', command: 'myedit {file}:{line}' })
+    const code = join(t.checkout, 'src', 'a.ts')
+    const pdf = join(t.checkout, 'docs', 'spec.pdf')
+    const script = join(t.checkout, 'bin', 'deploy')
+    touch(code)
+    touch(pdf)
+    mkdirSync(join(t.checkout, 'bin'))
+    writeFileSync(script, '#!/bin/sh\n')
+    await t.links.openFile(t.chat, code, 52, 3)
+    await t.links.openFile(t.chat, pdf, 4)
+    await t.links.openFile(t.chat, script)
+    await t.links.openFile(t.chat, t.folder)
+    await t.links.openFile(t.chat, code, 1, 1, 'default')
+    expect(t.ran.map(({ command, args }) => [command, ...args])).toEqual([
+      ['myedit', `${code}:52`],
+      ['open', pdf],
+      ['myedit', `${script}:1`],
+      ['myedit', `${t.folder}:1`],
+      ['open', code],
+    ])
+  })
+
+  it('opens a terminal at the folder of a code or text file when the setting is Terminal, never for other files', async () => {
+    const t = space({ choice: 'terminal' })
+    touch(join(t.checkout, 'src', 'a.ts'))
+    touch(join(t.checkout, 'docs', 'spec.pdf'))
+    await t.links.openFile(t.chat, join(t.checkout, 'src', 'a.ts'), 3)
+    await t.links.openFile(t.chat, t.folder)
+    await t.links.openFile(t.chat, join(t.checkout, 'docs', 'spec.pdf'))
+    expect(t.terminals).toEqual([join(t.checkout, 'src'), t.folder])
+    expect(t.ran).toEqual([{ command: 'open', args: [join(t.checkout, 'docs', 'spec.pdf')], cwd: join(t.checkout, 'docs') }])
   })
 
   it('refuses paths outside, relative ones, missing ones, and says when the app fails', async () => {
@@ -233,6 +282,8 @@ describe('in the core', () => {
     const t = start()
     t.handle({ type: 'editor.set', editor: 'custom', command: 'myedit {file}:{line}' })
     expect(t.settings()).toMatchObject({ workFolder: { editor: 'custom', editorCommand: 'myedit {file}:{line}' } })
+    t.handle({ type: 'editor.set', editor: 'terminal' })
+    expect(t.settings()).toMatchObject({ workFolder: { editor: 'terminal' } })
     t.handle({ type: 'editor.set', editor: 'system' })
     expect(t.settings()).toMatchObject({ workFolder: { editorCommand: 'myedit {file}:{line}' } })
     expect(t.settings()).not.toHaveProperty('workFolder.editor')

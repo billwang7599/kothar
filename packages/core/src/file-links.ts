@@ -6,7 +6,7 @@ import { existsSync, statSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Chat } from './chat.ts'
-import { editorLaunch, type FileSpot } from './editors.ts'
+import { editorLaunch, isCodeFile, TERMINAL_EDITOR, type FileSpot } from './editors.ts'
 import { realOr } from './folder-access.ts'
 import type { Machine } from './shared.ts'
 import { within } from './util.ts'
@@ -58,7 +58,7 @@ export type FileLinkDeps = {
   // The scratch folder an extension's own chat (Home) works in, <work>/home, where its relative links are looked for.
   extensionWorkDir?: () => string
   openTerminalAt: (dir: string) => Promise<void>
-  // settings.json's editor and its custom command, read each time.
+  // settings.json's editor (what code and text files open with) and its custom command, read each time.
   editor: () => { choice?: string; command?: string }
   exists?: (path: string) => boolean
 }
@@ -131,14 +131,18 @@ export function openFileLinks(deps: FileLinkDeps) {
   const lineOf = (value: unknown) =>
     typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
 
-  // Opens a file (or folder) with the editor in settings, at its line where the editor can.
-  // app: 'default' opens it with the system's default app instead (a picture in Preview), whatever the setting.
+  // Opens a code or text file (or a folder) with the choice in settings, at its line where the editor can, or in a
+  // terminal at its folder; any other file (a PDF, a picture) with the system's default app. app: 'default' opens even
+  // a code file with the system's default app, whatever the setting.
   const openFile = async (chat: Chat, rawPath: unknown, rawLine?: unknown, rawCol?: unknown, app?: 'default') => {
     const file = checked(chat, rawPath)
     const line = lineOf(rawLine)
     const col = line === undefined ? undefined : lineOf(rawCol)
     const spot: FileSpot = { file, ...(line !== undefined && { line }), ...(col !== undefined && { col }) }
-    const { choice, command } = app === 'default' ? { choice: undefined, command: undefined } : deps.editor()
+    const folder = statSync(file).isDirectory()
+    const chosen = app !== 'default' && (folder || isCodeFile(file))
+    const { choice, command } = chosen ? deps.editor() : { choice: undefined, command: undefined }
+    if (choice === TERMINAL_EDITOR) return deps.openTerminalAt(folder ? file : dirname(file))
     const launch = editorLaunch(spot, { choice, command, platform, home, exists })
     const { code, stderr } = await deps.machine
       .run(launch.command, launch.args, { cwd: dirname(file), timeoutMs: OPEN_TIMEOUT_MS })

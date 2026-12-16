@@ -48,3 +48,8 @@ Short records of why things are the way they are. One line each; link to a plan 
   model wins over `role`, and an unavailable one is refused with the valid choices rather than falling back, so the
   agent never believes a subagent runs on something it doesn't. Off, the schema has no `model`, so the tool is exactly
   as before.
+- **Only code and text files follow the "open with" setting.** Settings → General → **Code and text files** (the same
+  `editor` / `editorCommand` keys, so an earlier pick carries over) applies to files `isCodeFile` (`editors.ts`) counts
+  as code or text, and to folders; every other file opens in the system's default app, so picking an editor no longer
+  sends PDFs and pictures into it. There's no second picker: other files always use their default app, which the row's
+  hint says. **Terminal** opens the user's terminal (Settings → General → Terminal) at the file's folder.
