@@ -267,7 +267,7 @@ test("a popup button's confirm opens above the popup, so its own buttons take th
   const layer = (el: Element | null) => Number(/(?:^|\s)z-(\d+)/.exec(el?.className ?? '')?.[1] ?? 0)
   const alert = document.querySelector('[role="alertdialog"]')!
   // Fixed layers: the popup's backdrop and window, then the confirm's backdrop and window.
-  const popupLayers = [...document.querySelectorAll('.fixed')].filter((el) => !alert.contains(el) && el !== alert && !el.className.includes('z-30'))
+  const popupLayers = [...document.querySelectorAll('.fixed')].filter((el) => !alert.contains(el) && el !== alert && layer(el) !== layer(alert))
   expect(Math.max(...popupLayers.map(layer))).toBe(20)
   expect(layer(alert)).toBeGreaterThan(20)
   expect(layer(alert.previousElementSibling)).toBeGreaterThan(20)
