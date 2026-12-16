@@ -19,7 +19,7 @@ import { parseArgs } from 'node:util'
 import { countTokens } from '@anthropic-ai/tokenizer'
 import { costOf, markLastTwo, openPromptCache, PRICES, type Block, type CallTokens, type Ttl } from './cache-model.ts'
 import { kotharVersion, loadMemory, type KotharMemory, type MemoryMessage } from './kothar.ts'
-import { openModelCache, type CachedCall } from './model-cache.ts'
+import { MissingCall, openModelCache, type CachedCall } from './model-cache.ts'
 import { FIXTURES, fixtureUrl, type FixtureEntry, type FixtureName } from './record-fixture.ts'
 import { type Fact } from './scenario.ts'
 import { kotharAnswer, plainAnswer, type Answer } from './answer.ts'
@@ -238,11 +238,19 @@ async function kotharArm(fixture: FixtureName, entries: FixtureEntry[], memory: 
   const log: FixtureEntry[] = []
   let messages: MemoryMessage[] = []
   let answer: ReturnType<typeof graded> | undefined
+  // A summary that isn't recorded stops the replay. Kothar's compactor treats a failed call as one to retry later, so
+  // without this the replay would wait for it forever.
+  let missing: (error: unknown) => void = () => {}
+  const missed = new Promise<never>((_, reject) => (missing = reject))
+  missed.catch(() => {})
   // The real compactor, one call at a time, with no waiting: Kothar's debounce and retries run on timers that fire at once.
   const compactor = memory.openCompactor({
     chat: () => ({ messages, summaries }),
     complete: async ({ system, prompt }) => {
-      const call = await cache.call({ model: summaryModel, system, prompt })
+      const call = await cache.call({ model: summaryModel, system, prompt }).catch((error) => {
+        if (error instanceof MissingCall) missing(error)
+        throw error
+      })
       summaryCalls.push(call)
       return call.reply
     },
@@ -290,7 +298,10 @@ async function kotharArm(fixture: FixtureName, entries: FixtureEntry[], memory: 
     messages = memory.messagesOf(log)
     const before = summaryCalls.length
     compactor.touch('chat')
-    await compactor.whenIdle()
+    await Promise.race([compactor.whenIdle(), missed]).catch((error) => {
+      compactor.close()
+      throw error
+    })
     // The floor has no memory, so it pays for no summaries (they still run, only so recall can say what zoom reaches).
     if (!floor) {
       for (const call of summaryCalls.slice(before)) {
