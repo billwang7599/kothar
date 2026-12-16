@@ -31,8 +31,10 @@ instead and Settings says so.
 If you picked a mode yourself before, Kothar keeps it.
 
 **Messages in full** (same page, default 4) is how many of the latest messages each new session gets word for word,
-at least; everything older goes as summaries. More helps the agent keep the last few turns exactly, and costs more on
-every message. It's the default for every chat: change one chat in its **Memory** tab (see below). Subagents take the
+at least; everything older goes as summaries. You set it on a slider. Fewer makes the agent more forgetful, more costs
+more on every message, and an amber line under the slider says so at either end: at 2 (the agent may lose track of what
+was just said) and from 15 (about 30% more memory on every message than with 4 in a typical chat, up to about 50%).
+It's the default for every chat: change one chat in its **Memory** tab (see below). Subagents take the
 number of the chat that started them. It applies to the **Summary tree**; changing it never summarizes anything again,
 since summaries are kept per message.
 
@@ -50,8 +52,10 @@ The **Memory** tab in the right sidebar shows what the next session will get of 
 
 - **In every message**: **Learned** (see [Learned](#learned)), and **Messages in full**: how many of the latest
   messages go word for word. Under its name it says **Default** while the chat follows Settings, **From the chat that
-  started it** in a subagent, or **This chat only** with **Use default** once you've changed it. **−** and **+** change
-  it for this chat alone: one at a time up to 10, then in bigger steps up to 100. A chat whose latest messages are very
+  started it** in a subagent, or **This chat only** with **Use default** once you've changed it. Its slider changes
+  it for this chat alone: one at a time up to 10, then in bigger steps up to 100 (arrow keys, Page Up/Down and
+  Home/End work too). From 15 the amber line under it measures this chat's own messages: how much more memory each
+  message would send than with 4. A chat whose latest messages are very
   long may fit fewer than you asked for (about 24,000 characters at most); a short note under the row says how many
   went. With **Rolling summary** the row only says how many go in full.
 - **In the full history**: the whole log and how each part reaches the next session.

@@ -116,23 +116,27 @@ OPTIONAL
 ### Per-chat number rows
 
 A number with a default in Settings that one chat can change (Memory's **Messages in full**). One number, never a set
-of options.
+of options. Both places draw it on the same slider (DESIGN.md → Sliders).
 
 ```
-Messages in full                       −  4  +
+Messages in full ⓘ                 ━━━━●─────────────   4
 Default
 ```
 
-- The name is the setting's, word for word. The number stays visible beside **−** and **+** (icon buttons, labelled
-  Fewer and More); what it means is the name's tooltip, never hover-only text for the number itself.
+- The name is the setting's, word for word. The number stays visible beside the slider; the trade-off is the ⓘ after
+  the name, never hover-only text for the number itself.
 - Under the name, one quiet `text-sm` `--muted` line says where the number comes from: **Default** (Settings), **From
   the chat that started it** (a subagent), or **This chat only** followed by a ghost **Use default** (its tooltip names
   the default). No badge, no reset icon.
-- Steps go one at a time while small, then bigger (`FULL_STEPS`). Landing on the default follows it again, so a later
-  change in Settings reaches the chat. At either end its button is disabled.
+- Its stops go one at a time while small, then bigger (`FULL_STEPS`). Picking the default follows it again, so a later
+  change in Settings reaches the chat.
+- Amber lines under the row warn at either end, following the thumb: too few (the agent may lose track of what was just
+  said) and too many (each message sends more memory). In a chat the cost is measured on its own messages; in Settings,
+  on a typical chat.
 - When something else limits the number (long messages past the char cap), a short muted line under the row says what
   went instead ("Only 3 fit in full now: the latest messages are long."). No warning tone: nothing is wrong.
-- Extensions draw it from `row`, `text` and icon `button`s; the icons are the extension's own (`minus`, `plus`).
+- Extensions draw it with `ExtensionView` `slider` (with `under` and `warn`), and in Settings with a number setting's
+  `slider` and `warn`.
 
 ## Settings rows
 
