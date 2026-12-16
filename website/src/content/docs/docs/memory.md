@@ -30,6 +30,12 @@ instead and Settings says so.
 
 If you picked a mode yourself before, Kothar keeps it.
 
+**Messages in full** (same page, default 4) is how many of the latest messages each new session gets word for word,
+at least; everything older goes as summaries. More helps the agent keep the last few turns exactly, and costs more on
+every message. It's the default for every chat: change one chat in its **Memory** tab (see below). Subagents take the
+number of the chat that started them. It applies to the **Summary tree**; changing it never summarizes anything again,
+since summaries are kept per message.
+
 **Summaries at once** (same page, default 3) is how many summary calls run at the same time: one per chat first, then
 more for a long chat's backlog, so catching up after a long session is quicker. More uses your usage limit faster; 1
 runs one call at a time. A rolling summary always takes one call per chat, since each fold builds on the last.
@@ -42,8 +48,12 @@ The **Memory** tab shows what a chat's next session gets of its memory: see belo
 
 The **Memory** tab in the right sidebar shows what the next session will get of the open chat, in two groups:
 
-- **In every message**: **Learned** (see [Learned](#learned)), and how many of the latest messages go in full and how
-  many older ones go as summaries or one line.
+- **In every message**: **Learned** (see [Learned](#learned)), and **Messages in full**: how many of the latest
+  messages go word for word. Under its name it says **Default** while the chat follows Settings, **From the chat that
+  started it** in a subagent, or **This chat only** with **Use default** once you've changed it. **−** and **+** change
+  it for this chat alone: one at a time up to 10, then in bigger steps up to 100. A chat whose latest messages are very
+  long may fit fewer than you asked for (about 24,000 characters at most); a short note under the row says how many
+  went. With **Rolling summary** the row only says how many go in full.
 - **In the full history**: the whole log and how each part reaches the next session.
 
 ### What memory holds: the conversation
@@ -76,7 +86,7 @@ the larger window show no token or character counts.
 
 | Row | What the session gets |
 |---|---|
-| **Word for word** | The latest messages, sent as written. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages: every message since the older part was last refreshed, plus about 4,000 characters before that (between about 4,000 and 20,000 characters in all). A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
+| **Word for word** | The latest messages, sent as written. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages: every message since the older part was last refreshed, plus the latest **Messages in full** before that (at least that many in all, and at most about 24,000 characters of them). A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
 | **Summarized** | Lines the cheap model wrote. Older messages are grouped into blocks that double in size the further back they go (1, 2, 4, 8… messages), so a long chat stays a few hundred lines. If the lines would pass about 48,000 characters, the blocks grow faster. In **Rolling summary** mode, it's the one summary of everything older. |
 | **One line each** | Lines no model wrote: a short message in its own words (up to 280 characters), or two short neighbours joined. These need no summary. |
 | **Not summarized yet** | Blocks whose summary isn't written yet. Until it is, the session gets a clipped stand-in built from the start of what's inside, marked *not summarized yet: zoom it*, so the agent knows to open it if it matters. |

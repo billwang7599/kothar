@@ -77,9 +77,10 @@ const conversationChars = (messages: readonly MemoryMessage[], from: number, to:
   return sum
 }
 
-export function treeMap(messages: MemoryMessage[], summaries: Summaries): MemoryMap {
+// full: the messages the next session gets in full (tree.ts nextFull), else the latest that fit TAIL_MAX_CHARS.
+export function treeMap(messages: MemoryMessage[], summaries: Summaries, full?: ReadonlySet<number>): MemoryMap {
   const parts: MapPart[] = []
-  const items = viewItems(messages, summaries, { zoom: ZOOMABLE })
+  const items = viewItems(messages, summaries, { zoom: ZOOMABLE, ...(full && { fullIds: full }) })
   for (const [i, item] of items.entries()) {
     const kind: PartKind = item.full
       ? 'full'

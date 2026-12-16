@@ -113,6 +113,27 @@ OPTIONAL
   automatically). Only the extension as a whole has no switch.
 - One with nothing to set (Home, only prompts) has no row and no page; its prompts are under Agents › Prompts.
 
+### Per-chat number rows
+
+A number with a default in Settings that one chat can change (Memory's **Messages in full**). One number, never a set
+of options.
+
+```
+Messages in full                       −  4  +
+Default
+```
+
+- The name is the setting's, word for word. The number stays visible beside **−** and **+** (icon buttons, labelled
+  Fewer and More); what it means is the name's tooltip, never hover-only text for the number itself.
+- Under the name, one quiet `text-sm` `--muted` line says where the number comes from: **Default** (Settings), **From
+  the chat that started it** (a subagent), or **This chat only** followed by a ghost **Use default** (its tooltip names
+  the default). No badge, no reset icon.
+- Steps go one at a time while small, then bigger (`FULL_STEPS`). Landing on the default follows it again, so a later
+  change in Settings reaches the chat. At either end its button is disabled.
+- When something else limits the number (long messages past the char cap), a short muted line under the row says what
+  went instead ("Only 3 fit in full now: the latest messages are long."). No warning tone: nothing is wrong.
+- Extensions draw it from `row`, `text` and icon `button`s; the icons are the extension's own (`minus`, `plus`).
+
 ## Settings rows
 
 - A row's `hint` is **one line** at the page's normal width (about 90 characters). **Proposed:** anything longer

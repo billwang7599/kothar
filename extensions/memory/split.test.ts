@@ -2,13 +2,20 @@ import { describe, expect, it } from 'vitest'
 import type { MemoryMessage, MessageKind } from '@kothar/extension-api'
 import {
   FROZEN_FILE,
+  FULL_MESSAGES,
+  FULL_MESSAGES_MAX,
+  fullCount,
   INSTRUCTIONS_CHARS,
+  MESSAGE_MAX_CHARS,
   memoryView,
+  nextFull,
   openSummaries,
+  pendingOf,
   RECENT_MAX_CHARS,
   REBUILD_COST,
   splitView,
   STABLE_TAIL_CHARS,
+  tailOf,
   TAIL_MAX_CHARS,
   VIEW_MAX_CHARS,
   type SplitView,
@@ -123,6 +130,99 @@ describe('split view', () => {
     const summaries = noSummaries()
     storage.write(FROZEN_FILE, '{}')
     const view = split(splitView(all, summaries, storage, { zoom: true }))
-    expect(view.stable).toBe(memoryView(all, summaries, { zoom: true, tailMaxChars: STABLE_TAIL_CHARS }))
+    expect(view.stable).toBe(memoryView(all, summaries, { zoom: true, full: FULL_MESSAGES, tailMaxChars: STABLE_TAIL_CHARS }))
+  })
+
+})
+
+// Messages in full: the latest `full` messages go word for word in every session, older ones as lines.
+const fullIdsOf = (text: string) => [...text.matchAll(/<message id="(\d+)"/g)].map((match) => Number(match[1]))
+const conversationIds = (messages: MemoryMessage[]) => messages.filter((m) => m.kind !== 'tool' && m.kind !== 'echo').map((m) => m.id)
+
+describe('messages in full', () => {
+  it('keeps the latest `full` conversation messages, never tool calls, with the asked message and its reply', () => {
+    const messages = chatOf(40)
+    const { full, capped } = tailOf(messages, { zoom: true, full: 5 })
+    expect([...full.keys()].sort((a, b) => a - b)).toEqual(conversationIds(messages).slice(-5))
+    expect(capped).toBe(false)
+    // Fewer than the asked message and its reply: both still go.
+    expect(tailOf(messages, { zoom: true, full: 1 }).full.size).toBe(2)
+  })
+
+  it('stops at the chars cap, and says it cut the number', () => {
+    const messages = chatOf(60, 10_000)
+    const { full, capped } = tailOf(messages, { zoom: true, full: FULL_MESSAGES_MAX, tailMaxChars: STABLE_TAIL_CHARS })
+    expect(capped).toBe(true)
+    expect(full.size).toBeLessThan(FULL_MESSAGES_MAX)
+    expect([...full.values()].reduce((sum, text) => sum + text.length, 0)).toBeLessThanOrEqual(STABLE_TAIL_CHARS)
+    // A chat with fewer messages than the number isn't capped: they all fit.
+    expect(tailOf(chatOf(3), { zoom: true, full: FULL_MESSAGES_MAX }).capped).toBe(false)
+  })
+
+  it('takes a whole number in range, else nothing', () => {
+    expect(fullCount(12.4)).toBe(12)
+    expect(fullCount(0)).toBe(2)
+    expect(fullCount(1e9)).toBe(FULL_MESSAGES_MAX)
+    expect(fullCount('8')).toBeUndefined()
+    expect(fullCount(Number.NaN)).toBeUndefined()
+  })
+
+  it('rebuilds the stable part with the latest `full` in full, and every session gets at least that many', () => {
+    const all = chatOf(150)
+    const summaries = noSummaries()
+    for (const full of [3, 12]) {
+      const storage = memoryStorage()
+      for (let t = 40; t <= 150; t++) {
+        const messages = all.slice(0, t * 4)
+        const view = split(splitView(messages, summaries, storage, { zoom: true, full }))
+        const ids = fullIdsOf(view.stable + view.recent)
+        expect(ids.slice(-full)).toEqual(conversationIds(messages).slice(-full))
+        if (!view.recent) expect(ids).toHaveLength(full)
+      }
+    }
+  })
+
+  it('a new number rebuilds at the next message; one saved before the setting is kept', () => {
+    const all = chatOf(150)
+    const summaries = noSummaries()
+    const storage = memoryStorage()
+    for (let t = 100; t <= 140; t++) splitView(all.slice(0, t * 4), summaries, storage, { zoom: true, full: 4 })
+    const messages = all.slice(0, 141 * 4)
+    const same = split(splitView(messages, summaries, storage, { zoom: true, full: 4 }))
+    expect(same.recent).not.toBe('')
+    const more = split(splitView(messages, summaries, storage, { zoom: true, full: 10 }))
+    expect(more.recent).toBe('')
+    expect(fullIdsOf(more.stable)).toHaveLength(10)
+    // From before Messages in full: no number saved with it, so it stays until it would be rebuilt anyway.
+    const saved = JSON.parse(storage.files.get(FROZEN_FILE)!)
+    delete saved.full
+    storage.write(FROZEN_FILE, JSON.stringify(saved))
+    expect(split(splitView(all.slice(0, 142 * 4), summaries, storage, { zoom: true, full: 4 })).stable).toBe(more.stable)
+  })
+
+  it('tells the Memory tab which messages the next session gets in full, without writing anything', () => {
+    const all = chatOf(150)
+    const summaries = noSummaries()
+    const storage = memoryStorage()
+    for (let t = 1; t <= 150; t++) {
+      const messages = all.slice(0, t * 4)
+      const before = storage.files.get(FROZEN_FILE)
+      const next = nextFull(messages, storage, { zoom: true, full: 6 })
+      expect(storage.files.get(FROZEN_FILE)).toBe(before)
+      const view = splitView(messages, summaries, storage, { zoom: true, full: 6 })
+      const sent = typeof view === 'string' ? fullIdsOf(view) : fullIdsOf(view.stable + view.recent)
+      expect([...next.ids].sort((a, b) => a - b)).toEqual(sent)
+      expect(next.capped).toBeUndefined()
+    }
+    const long = chatOf(60, 10_000)
+    expect(nextFull(long, memoryStorage(), { zoom: true, full: 50 }).capped).toBeLessThan(50)
+  })
+
+  it('never changes what gets summarized: the summaries are by message, whatever the number', () => {
+    const messages = chatOf(80, MESSAGE_MAX_CHARS)
+    const summaries = noSummaries()
+    const before = pendingOf(messages, summaries)
+    for (const full of [2, 6, 100]) splitView(messages, summaries, memoryStorage(), { zoom: true, full })
+    expect(pendingOf(messages, summaries)).toEqual(before)
   })
 })
