@@ -1208,6 +1208,10 @@ export function listNameOf(role: string | undefined, lists: ModelLists | undefin
   return shown && lists?.[shown.id]?.length ? shown.label : ROLE_NAMES.chat
 }
 
+/** The name of the model a chat runs (its Run), as its engine lists it, else its id; undefined while nothing runs. */
+export const runName = (engines: readonly EngineInfo[], run?: Pick<Run, 'engine' | 'model'>) =>
+  run && (engines.find((e) => e.id === run.engine)?.models?.find((m) => m.id === run.model)?.label ?? run.model)
+
 export const modelKey = (choice: { engine: string; model: string }) => `${choice.engine}\n${choice.model}`
 export const fromModelKey = (key: string) => {
   const [engine = '', model = ''] = key.split('\n')

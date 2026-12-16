@@ -38,6 +38,9 @@ export type ChatSpec = NewChat & {
   showReport?: boolean
   // A worker without an engine of its own: runs on the first row of its list on another engine than this one, if any.
   avoidEngine?: string
+  // A worker the agent picked a model for (spawn_subagent's model, with Settings → Subagents' Agents pick models on):
+  // its own pick of that model on `engine`, as if picked in its composer. The caller checks the engine offers it.
+  model?: string
   // A worker's checkouts: its own worktrees or the space's. Absent: Settings → Workers for an agent's or a shown
   // worker, the space's for a quiet one (an extension's own work, such as research, rarely edits a repo).
   checkout?: WorkerCheckout
@@ -248,7 +251,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     // avoidEngine (a worker with no engine named): its list's first row on another engine, else its list as usual.
     const other = parent && spec.engine === undefined && spec.avoidEngine !== undefined ? models.engineOtherThan(spec.avoidEngine, role) : undefined
     const named = spec.engine ?? other
-    const pin = named === undefined ? undefined : models.pinOn(named, role)
+    if (spec.model !== undefined && spec.engine === undefined) throw new Error('A model is picked on an engine')
+    const pin = named === undefined ? undefined : spec.model !== undefined ? { model: spec.model } : models.pinOn(named, role)
     const engine = named ?? models.engineFor(role)
     if (parent) deps.checkActive(parent)
     // An agent's worker can't start workers itself (spawn_subagent isn't offered to it), but an extension it uses can,
@@ -293,7 +297,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   // A chat below another, for one task: what spawn_subagent and an extension's host.createChat with a parentId both make.
   const createChild = (
     parentId: string,
-    spec: NewChat & { role?: ModelRole; quiet?: boolean; showReport?: boolean; checkout?: WorkerCheckout; avoidEngine?: string },
+    spec: NewChat & { role?: ModelRole; model?: string; quiet?: boolean; showReport?: boolean; checkout?: WorkerCheckout; avoidEngine?: string },
   ) => {
     if (spec.folders?.length || spec.files?.length) throw new Error('A child chat takes its folders from its space')
     if (spec.role !== undefined && !deps.liveRole(spec.role)) throw new Error(`Unknown role "${spec.role}"`)
@@ -309,6 +313,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       showReport: quiet && spec.showReport === true,
       ...(spec.checkout && { checkout: spec.checkout }),
       ...(spec.avoidEngine !== undefined && { avoidEngine: spec.avoidEngine }),
+      ...(spec.model !== undefined && { model: spec.model }),
     })
   }
 

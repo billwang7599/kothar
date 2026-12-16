@@ -30,6 +30,9 @@ const LIMIT_MORE = 'Each subagent may get its own worktree of the repo on disk, 
 export const ABOUT_YOU_HINT = `${ABOUT_YOU}: what every agent in every chat is told first.`
 const ABOUT_YOU_MORE = 'Kept in the global AGENTS.md, and edited only here.'
 
+export const PICK_MODELS_HINT = 'Agents can choose the model for each subagent they start.'
+const PICK_MODELS_MORE = 'From the models your engines offer. Off: subagents run on Subagent models, or the models of the job they’re given.'
+
 type Props = { workers?: WorkersSettings; connected: boolean; send: (m: ClientMessage) => void }
 
 function WorkersSection({ workers, connected, send }: Props) {
@@ -60,6 +63,19 @@ function WorkersSection({ workers, connected, send }: Props) {
           checked={workers.ownCheckouts}
           disabled={!connected}
           onChange={(ownCheckouts) => send({ type: 'workers.set', ownCheckouts })}
+        />
+      </SettingRow>
+      <SettingRow
+        id={settingAnchor('workers', 'models')}
+        name="Agents pick models"
+        hint={PICK_MODELS_HINT}
+        more={PICK_MODELS_MORE}
+      >
+        <Switch
+          label="Agents pick models"
+          checked={workers.pickModels}
+          disabled={!connected || !workers.start}
+          onChange={(pickModels) => send({ type: 'workers.set', pickModels })}
         />
       </SettingRow>
       <ExtensionSettingRow

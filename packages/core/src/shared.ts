@@ -831,7 +831,8 @@ export type PromptInfo = {
 // Settings → Workers: whether agents may start workers (spawn_subagent), how many one chat runs at once (-1: no limit;
 // extensions' workers count too), and the instructions chats that may start them get.
 // ownCheckouts: whether a new worker gets worktrees of its own, unless its spawn says otherwise (default on).
-export type WorkersSettings = { start: boolean; limit: number; ownCheckouts: boolean; instructions: PromptInfo }
+// pickModels: agents may name a model for each subagent they start (spawn_subagent's model), off by default.
+export type WorkersSettings = { start: boolean; limit: number; ownCheckouts: boolean; pickModels: boolean; instructions: PromptInfo }
 
 export type WorkerCheckout = 'own' | 'shared'
 export const MAX_SETUP_SCRIPT = 20_000
@@ -1476,7 +1477,7 @@ export type ClientMessage =
   // Saves the user's edit of one of an extension's prompts; without text (or with the default), back to the default.
   | { type: 'extension.prompt.set'; extensionId: string; promptId: string; text?: string }
   // Settings → Workers. text undefined: the instructions go back to their default.
-  | { type: 'workers.set'; start?: boolean; limit?: number; ownCheckouts?: boolean }
+  | { type: 'workers.set'; start?: boolean; limit?: number; ownCheckouts?: boolean; pickModels?: boolean }
   // Settings → Engines → Tools: a master switch (every engine's without engine), one tool (on absent: back to its
   // default), or every tool of an engine back to its default.
   | { type: 'engineTools.setEnabled'; engine?: string; enabled: boolean }

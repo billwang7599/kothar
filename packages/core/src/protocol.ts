@@ -475,7 +475,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
-    'workers.set': (message) => deps.workers.set({ start: message.start, limit: message.limit, ownCheckouts: message.ownCheckouts }),
+    'workers.set': (message) => deps.workers.set({ start: message.start, limit: message.limit, ownCheckouts: message.ownCheckouts, pickModels: message.pickModels }),
     'workers.prompt.set': (message) => deps.workers.setInstructions(typeof message.text === 'string' ? message.text : undefined),
     'engineTools.setEnabled': (message) => deps.engineTools.setEnabled(message.engine, message.enabled),
     'engineTools.setTool': (message) => deps.engineTools.setTool(message.engine, message.tool, message.on),

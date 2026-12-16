@@ -9,6 +9,8 @@
 //   the user sets is always saved, even at either default.
 // - checkout: 'shared' when new workers work in the space's checkouts rather than worktrees of their own
 //   (worker-checkouts.ts); absent (the default), they get their own.
+// - pickModels: true when agents may name the model each subagent runs on (spawn_subagent's model); absent (the
+//   default), subagents run on the Workers list or their role's, and the tool takes no model.
 // - instructions: the user's edit of WORKER_INSTRUCTIONS, saved against the default it replaced (a PromptEdit).
 import type { Settings } from './chat-store.ts'
 import type { Chat } from './chat.ts'
@@ -30,7 +32,7 @@ export const DEFAULT_WORKER_LIMIT = 4
 // The id the Inspector and Settings use for the workers' instructions (Settings → Workers, #prompt-workers-instructions).
 export const WORKERS_PROMPT = { page: 'workers', id: 'instructions', label: 'When to start subagents' } as const
 
-export type SavedWorkers = { start?: boolean; limit?: number; checkout?: 'shared'; instructions?: PromptEdit }
+export type SavedWorkers = { start?: boolean; limit?: number; checkout?: 'shared'; pickModels?: true; instructions?: PromptEdit }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -56,6 +58,7 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
   }
   const instructions = () => edit()?.text ?? WORKER_INSTRUCTIONS
   const ownCheckouts = () => saved().checkout !== 'shared'
+  const pickModels = () => saved().pickModels === true
 
   const info = (): WorkersSettings => {
     const own = edit()
@@ -63,6 +66,7 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
       start: start(),
       limit: limit(),
       ownCheckouts: ownCheckouts(),
+      pickModels: pickModels(),
       instructions: {
         id: WORKERS_PROMPT.id,
         label: WORKERS_PROMPT.label,
@@ -91,7 +95,9 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
     limit,
     start,
     ownCheckouts,
-    set(change: { start?: unknown; limit?: unknown; ownCheckouts?: unknown }) {
+    pickModels,
+    set(change: { start?: unknown; limit?: unknown; ownCheckouts?: unknown; pickModels?: unknown }) {
+      if (change.pickModels !== undefined && typeof change.pickModels !== 'boolean') throw new Error('Agents pick models is on or off')
       if (change.ownCheckouts !== undefined && typeof change.ownCheckouts !== 'boolean') throw new Error('Own worktrees is on or off')
       if (change.start !== undefined && typeof change.start !== 'boolean') throw new Error('Let agents start subagents is on or off')
       if (change.limit !== undefined) {
@@ -104,6 +110,7 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
         ...(change.start !== undefined && { start: change.start === false ? false : undefined }),
         ...(change.limit !== undefined && { limit: change.limit as number }),
         ...(change.ownCheckouts !== undefined && { checkout: change.ownCheckouts === false ? ('shared' as const) : undefined }),
+        ...(change.pickModels !== undefined && { pickModels: change.pickModels === true ? (true as const) : undefined }),
       })
     },
     // text undefined (or the default itself): back to the default.
