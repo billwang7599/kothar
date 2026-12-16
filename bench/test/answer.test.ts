@@ -31,6 +31,8 @@ test('tool calls by text, in each form models use, and an answer is not one', ()
   assert.deepEqual(parseCalls('<search>{"query": "timeout"}</search>\n\n<search>{"query": "retry"}</search>'), [{ name: 'search', input: { query: 'timeout' } }, { name: 'search', input: { query: 'retry' } }])
   assert.deepEqual(parseCalls('\n<invoke name="search">{"query":"timeout"}\n<invoke name="search">{"query":"retry"}'), [{ name: 'search', input: { query: 'timeout' } }, { name: 'search', input: { query: 'retry' } }])
   assert.deepEqual(parseCalls("I'll look these up first.\n\n<invoke name=\"zoom\">{\"id\": 64, \"n\": 32}</invoke>"), [{ name: 'zoom', input: { id: 64, n: 32 } }])
+  // Recorded in the live hard-recall run: the closing tag on a line of its own, after a lead-in.
+  assert.deepEqual(parseCalls(`I'll look that up.\n\n\n${invoke.open('search')}{"query":"ULID"}\n${invoke.close}`), [{ name: 'search', input: { query: 'ULID' } }])
   assert.equal(parseCalls('Here it is.\nsearch {"query": "zod"}\n<file path="a.js">x</file>'), undefined)
 })
 
