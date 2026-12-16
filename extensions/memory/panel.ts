@@ -33,12 +33,26 @@ export type PanelDeps = {
   // Learned (learned-panel.ts): what the agent noted itself, drawn at the top of the tab, and its learned-* actions.
   learned?(chat: ChatDetail, context: ExtensionContext): ExtensionView
   learnedAction?(action: ExtensionAction, chat: ChatDetail, context: ExtensionContext): boolean
+  // Messages in full (summary tree only): the chat's number and where it comes from (fallback: the default in
+  // Settings), saving its own (undefined: back to the default), and which messages the next session gets in full.
+  full?(context: ExtensionContext, chat: ChatDetail): { value: number; from: 'own' | 'lead' | 'default'; fallback: number }
+  setFull?(context: ExtensionContext, chat: ChatDetail, value: number | undefined): void
+  // capped: how many fit, when fewer than the number did.
+  nextFull?(context: ExtensionContext, chat: ChatDetail, messages: MemoryMessage[], full: number): { ids: ReadonlySet<number>; capped?: number }
 }
 
 // The tab's two groups: what every session gets, and the log the agent can zoom into.
 export const GROUP_EVERY = { text: 'In every message', about: 'Learned and the latest messages, in full.' }
 // The row under Learned saying how many of the latest messages go in full; it belongs to the chat's history.
 export const RECENT_LABEL = 'Latest messages'
+// The same row with the summary tree, where the number is set: named as in Settings.
+export const FULL_LABEL = 'Messages in full'
+// The stepper's numbers: one at a time while small, then in bigger steps up to FULL_MESSAGES_MAX.
+export const FULL_STEPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100]
+export const stepFull = (value: number, by: 1 | -1) =>
+  by > 0 ? (FULL_STEPS.find((step) => step > value) ?? value) : (FULL_STEPS.findLast((step) => step < value) ?? value)
+// Under the stepper when STABLE_TAIL_CHARS cut the number: what went instead.
+export const cappedText = (sent: number) => `Only ${sent} fit in full now: the latest messages are long.`
 export const GROUP_HISTORY = { text: 'In the full history', about: 'The whole log. Agents zoom into it when they need more.' }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
@@ -172,7 +186,9 @@ export function createMemoryPanels(deps: PanelDeps) {
     const mode = deps.mode(context)
     if (mode === 'tree') {
       const summaries = deps.tree(context, chat.id)
-      return { mode, messages, summaries, map: treeMap(messages, summaries) }
+      const full = deps.full?.(context, chat)
+      const next = full && deps.nextFull?.(context, chat, messages, full.value)
+      return { mode, messages, summaries, full, capped: next?.capped, map: treeMap(messages, summaries, next?.ids) }
     }
     const rolling = deps.rolling(context, chat.id, messages)
     return { mode, messages, rolling, map: rollingMap(messages, rolling) }
@@ -192,16 +208,28 @@ export function createMemoryPanels(deps: PanelDeps) {
     render: (chat, context) => memoryTab(chat, context),
     onAction(action, chat, context) {
       if (action.name === 'pick') pick(chat, context, action)
+      else if (action.name === 'full-step' || action.name === 'full-default') stepAction(chat, context, action)
       else deps.learnedAction?.(action, chat, context)
     },
+  }
+
+  // The stepper: one step more or fewer (saved as the chat's own number), or back to the default.
+  const stepAction = (chat: ChatDetail, context: ExtensionContext, action: ExtensionAction) => {
+    const full = deps.full?.(context, chat)
+    if (!full || !deps.setFull) return
+    if (action.name === 'full-default') return deps.setFull(context, chat, undefined)
+    if (action.value !== 1 && action.value !== -1) return
+    const next = stepFull(full.value, action.value)
+    // Stepping onto the default is the same as following it, so a later change in Settings reaches this chat too.
+    deps.setFull(context, chat, next === full.fallback && full.from !== 'lead' ? undefined : next)
   }
 
   // The tab, in two groups. In every message: Learned and how many of the latest messages go in full.
   // In the full history: how the whole log reaches the next session, with the map.
   const memoryTab = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const learned = deps.learned?.(chat, context)
-    const { map } = mapOf(context, chat)
-    const recent = recentLine(map)
+    const view = mapOf(context, chat)
+    const recent = view.mode === 'tree' && view.full ? fullRow(view.full, view.capped) : recentLine(view.map)
     // Spacing, by DESIGN.md's rule of more space between groups than inside one: a heading sits 4 above its line, the
     // rows of a group are 12 apart, and the divider has 20 on either side.
     return {
@@ -230,8 +258,55 @@ export function createMemoryPanels(deps: PanelDeps) {
     ],
   })
 
-  // How much of the log every message carries, as a row of its own so it doesn't read as part of Learned above it:
-  // "Latest messages · 41 in full", with the older ones (summaries or one line each) in its tooltip.
+  // How many of the latest messages every message carries, in full, as a row of its own so it doesn't read as part of
+  // Learned above it: "Messages in full  − 6 +". Under the name, where the number comes from: the default (Settings),
+  // the lead's (a subagent), or this chat's own with Use default. A short note when the chars cap cut it.
+  const fullRow = (full: { value: number; from: 'own' | 'lead' | 'default'; fallback: number }, capped: number | undefined): ExtensionView => {
+    const hint =
+      `At least the latest ${plural(full.value, 'message')} go to each new session word for word; older ones go as short ` +
+      'summaries it can zoom into. More costs more on every message.'
+    const source: ExtensionView =
+      full.from === 'own'
+        ? {
+            type: 'row',
+            children: [
+              { type: 'text', small: true, tone: 'muted', text: 'This chat only' },
+              {
+                type: 'button',
+                label: 'Use default',
+                variant: 'ghost',
+                hint: `Back to ${full.fallback}, the default in Settings → Memory`,
+                action: { name: 'full-default' },
+              },
+            ],
+          }
+        : { type: 'text', small: true, tone: 'muted', text: full.from === 'lead' ? 'From the chat that started it' : 'Default' }
+    return {
+      type: 'stack',
+      gap: 'tight',
+      children: [
+        {
+          type: 'row',
+          justify: 'between',
+          children: [
+            { type: 'stack', gap: 'tight', children: [{ type: 'text', text: FULL_LABEL, hint }, source] },
+            {
+              type: 'row',
+              children: [
+                { type: 'button', label: 'Fewer', icon: 'minus', action: { name: 'full-step', value: -1 }, disabled: stepFull(full.value, -1) === full.value },
+                { type: 'text', text: String(full.value), hint },
+                { type: 'button', label: 'More', icon: 'plus', action: { name: 'full-step', value: 1 }, disabled: stepFull(full.value, 1) === full.value },
+              ],
+            },
+          ],
+        },
+        ...(capped !== undefined ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: cappedText(capped) }] : []),
+      ],
+    }
+  }
+
+  // The rolling summary's row: "Latest messages · 41 in full", with the older ones (summaries or one line each) in its
+  // tooltip.
   const recentLine = (map: MemoryMap): ExtensionView | undefined => {
     if (!map.count) return undefined
     const totals = totalsOf(map)
