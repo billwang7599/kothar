@@ -915,6 +915,20 @@ describe('foldSteps', () => {
     expect(shown([...twoTurns, question('answered'), text('Ok')])).toEqual(['a', 't1', 'Installing', 't2', 'Done', 'b', '4 steps', 'Ok'])
   })
 
+  it("keeps a /usage card in view in its place, never inside a turn's folded steps", () => {
+    const usage: Item = { kind: 'usage', engine: 'claude-code' }
+    // Asked while the agent worked: it lands between tool calls.
+    expect(shown([user('a'), tool('t1'), tool('t2'), usage, tool('t3'), tool('t4'), text('Done')]))
+      .toEqual(['a', '2 steps', 'usage', '2 steps', 'Done'])
+    expect(shown([user('a'), tool('t1'), tool('t2'), tool('t3'), usage, text('Done')])).toEqual(['a', '3 steps', 'usage', 'Done'])
+    // Still checking, in a turn that's still running.
+    const checking: Item = { ...usage, checking: true }
+    expect(shown([user('a'), tool('t1'), tool('t2'), checking, tool('t3')])).toEqual(['a', '2 steps', 'usage', 't3'])
+    // An unfolded turn draws it as itself, never as a quiet step row.
+    const open = foldSteps([user('a'), tool('t1'), usage, tool('t2')], true)
+    expect(open.map((r) => ('item' in r ? `${r.item.kind}${r.step ? ' step' : ''}` : 'fold'))).toEqual(['user', 'tool step', 'usage', 'tool step'])
+  })
+
   it('keeps a failed step in a middle run with its own fold', () => {
     const failed = { ...tool('t2'), state: 'error' } as Item
     const rows = foldSteps([user('a'), text('A'), tool('t0'), tool('t1'), text('B'), tool('t9'), failed, text('C')], false)
