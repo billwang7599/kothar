@@ -1542,6 +1542,12 @@ export type ExtensionView =
       // The text's size: small, normal or large, about 14, 15 and 17 px (scaled with Settings' text size). Without it,
       // the app's body size.
       size?: 'small' | 'normal' | 'large'
+      // The text is one fenced code block (```lang on the first line, ``` on the last), such as a sheet of code: only
+      // the code is the user's. The cursor stays between the fences (clicking below the text puts it at the end of the
+      // code, Select all takes the code only), and typing can't reach a fence line (Backspace at the code's start does
+      // nothing), so what's typed is always in the block. The fences stay in text, and text the extension sends goes
+      // in as it is. A text that doesn't open with a fence (one with no language, say) edits as usual.
+      fenced?: boolean
     }
   // A page of HTML, such as a chart or a mockup an agent made, drawn in a sandboxed frame. Its scripts run, but in an
   // origin of their own: they can't reach Kothar's window, storage, token or core, open windows or popups, submit forms

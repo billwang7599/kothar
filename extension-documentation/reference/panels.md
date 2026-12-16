@@ -154,7 +154,7 @@ A view is one of these, nested with `stack`, `row` and `card`:
 | `picker` | `setting`, `label?`, `hint?`, `disabled?` | A picker for one of the extension's select `spaceSettings`. See below. |
 | `split` | `side`, `main`, `open?`, `back?` | Two columns, for a popup: a narrow `side`, such as a list, and `main`, such as an editor. Each scrolls on its own. See below for a narrow window. |
 | `search` | `action`, `key?`, `value?`, `placeholder?`, `label?`, `submit?`, `suggest?` | A search box. As the user types, it sends `{ name: action, value: text }` after a short pause. What's typed stays as the panel redraws; a new `key` starts over at `value`. Esc clears it. With `suggest` (a list of `{ prefix, options: { value, label?, count? }[] }`), typing a prefix such as `#` or `in:` opens a list of its options; ↑/↓ move and Enter or Tab puts one in as a chip. The text sent is the chips and the typed words joined by spaces. |
-| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?`, `width?`, `size?` | A Markdown editor with live preview. See below. |
+| `editor` | `key`, `text`, `change`, `links?`, `tags?`, `label?`, `placeholder?`, `autofocus?`, `width?`, `size?`, `fenced?` | A Markdown editor with live preview. See below. |
 | `html` | `html`, `label`, `web?`, `height?`, `errors?`, `send?`, `theme?`, `libraries?` | A page of HTML, such as a chart an agent made, in a sandboxed frame. `theme` gives it Kothar's look. See below. |
 | `file` | `chat`, `path`, `label` | A file on disk shown as it is, filling the room it's given: today a PDF, in the window's own PDF viewer. See [Files](#files). |
 | `message` | `entry`, `author`, `at`, `text`, `buttons?`, `hint?` | A message of the panel's chat, quoted: `author` and its time (`at`, ISO) above `text`, drawn as Markdown and folded with **Show more** when long. Clicking it scrolls the chat to the message at `entry` in its log (loading older history first) and flashes it. `buttons` are small views beside the author line, such as an Unpin button. |
@@ -466,6 +466,12 @@ being edited its marks are hidden and it's drawn as it reads: headings, bold, it
   width. `size` sets the text's size: `'small'`, `'normal'` or `'large'`, about 14, 15 and 17 px, scaled with the app's
   text size; headings grow with it. Without `size`, the editor uses the app's body size. Notes offers both as its
   Text width and Text size settings.
+- **One code block:** with `fenced: true`, the text is one fenced code block (```` ```lang ```` on the first line,
+  ```` ``` ```` on the last), such as a sheet of code, and only the code is the user's. The cursor stays between the
+  fences: clicking below the text puts it at the end of the code, and Select all takes the code only. Typing can't
+  reach a fence line (Backspace at the code's start does nothing), so what's typed always lands in the block. The
+  fences stay in the text, and a `text` you send goes in as it is. A text that doesn't open with a fence edits as usual,
+  so one editor can hold a plain sheet too.
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
@@ -473,6 +479,9 @@ import type { ExtensionView } from '@kothar/extension-api'
 const note = { path: 'notes/deploys.md', body: '# Deploys\n\nShip on Fridays. See [[Checklist]]. #ops' }
 
 const editor: ExtensionView = { type: 'editor', key: note.path, text: note.body, change: 'save', links: 'open-link', tags: 'filter-tag' }
+
+// A sheet of code: the cursor and typing stay inside the block.
+const sheet: ExtensionView = { type: 'editor', key: 'sheet-1', text: '```python\n\n```', change: 'save', fenced: true }
 ```
 
 ### HTML

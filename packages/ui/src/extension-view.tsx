@@ -1661,6 +1661,7 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
       onTag={node.tags ? (tag) => act({ name: node.tags!, value: tag }) : undefined}
       width={node.width}
       size={node.size}
+      fenced={node.fenced}
     />
   )
 }
