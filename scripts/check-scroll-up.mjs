@@ -111,6 +111,8 @@ try {
   // ONLY=<text> runs just the cases whose name has it.
   for (const { way, phase, name } of cases.filter((c) => `${c.way}, ${c.phase}`.includes(process.env.ONLY ?? ''))) {
     const page = await browser.newPage({ viewport: { width: 1100, height: 800 } })
+    // The intro plays once per launch; this page counts as already past it.
+    await page.addInitScript(() => sessionStorage.setItem('kothar.intro.played', 'true'))
     await page.goto(`http://127.0.0.1:${port}/#token=su`)
     await page.getByText(name, { exact: true }).first().click()
     const box = page.locator('main textarea').last()

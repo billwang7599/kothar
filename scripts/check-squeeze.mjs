@@ -245,7 +245,11 @@ try {
   for (const width of WIDTHS) {
     for (const view of VIEWS) {
       const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: 'dark' })
-      await page.addInitScript(() => localStorage.setItem('kothar.getStarted.dismissed', 'true'))
+      await page.addInitScript(() => {
+        localStorage.setItem('kothar.getStarted.dismissed', 'true')
+        // The intro plays once per launch; this page counts as already past it.
+        sessionStorage.setItem('kothar.intro.played', 'true')
+      })
       await page.goto(`http://127.0.0.1:${port}/#token=sq`)
       await page.getByRole('textbox').first().waitFor({ timeout: 20000 })
       // A narrow window hides the sidebar until it's opened; picking a space closes it again.

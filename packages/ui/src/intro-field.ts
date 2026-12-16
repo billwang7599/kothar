@@ -1,7 +1,7 @@
-// The setup screen's particle field (setup-screen.tsx). On a first launch, dots drift in from the window's edges and
+// The setup screen's particle field (setup-screen.tsx). Each time the app opens, dots drift in from the window's edges and
 // settle into Kothar's mark, the stencil K of the app icon. The solid K takes over from them, a light passes over it
 // once, and the canvas stops drawing. When the intro leaves, the dots loosen into the slow swirl that sits behind the
-// rest of setup. This converging intro belongs to first launch only: the website and the rest of the app never use it.
+// rest of setup. This converging intro belongs to the app's startup only: the website and the rest of the app never use it.
 //
 // No effects: everything is wired from ref callbacks. `canvas` goes on the canvas and `mark` on an empty box in the
 // intro where the K should land; the box going (its cleanup) releases the dots. A screen that opens past the intro has
