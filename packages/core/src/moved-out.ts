@@ -3,8 +3,13 @@
 // with an Install button, until it installs it or says Not now (settings.movedOut). Nothing of theirs moves: their
 // settings stay under settings.extensions.<id> and their files in <garage>/extensions/<id>/ and chats/<space>/<id>/,
 // all of which a community extension with the same id reads, so installing one picks everything back up. A chat one
-// owned (Home's) stays in the garage, hidden, until it's back (chat-lifecycle.ts).
+// owned stays in the garage, hidden, until it's back (chat-lifecycle.ts).
+// Home left in round 2 and came back into Kothar (MOVED_BACK): it's part of Kothar again, so it's never offered, and a
+// copy installed from the Marketplace gives way to the built-in one, with its chat and settings kept.
+import { existsSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Settings } from './chat-store.ts'
+import { communityDir } from './marketplace.ts'
 
 type Saved = NonNullable<Settings['extensions']>[string] | undefined
 
@@ -26,7 +31,6 @@ export const MOVED_OUT: readonly MovedOut[] = [
   { id: 'artifacts', name: 'Artifacts', repo: 'billwang7599/kothar-artifacts', version: 2, wasOn: unlessOff },
   { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser', version: 2, wasOn: unlessOff },
   { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', version: 2, wasOn: unlessOff },
-  { id: 'home', name: 'Home', repo: 'billwang7599/kothar-home', version: 2, wasOn: unlessOff },
   { id: 'inspector', name: 'Inspector', repo: 'billwang7599/kothar-inspector', version: 2, wasOn: unlessOff },
   { id: 'podcast', name: 'Podcast', repo: 'billwang7599/kothar-podcast', version: 2, wasOn: ifOn },
   { id: 'second-opinion', name: 'Second opinion', repo: 'billwang7599/kothar-second-opinion', version: 2, wasOn: ifOn },
@@ -34,7 +38,7 @@ export const MOVED_OUT: readonly MovedOut[] = [
 ]
 
 // 1: Git and Notes left Kothar. 2: Account switching, Artifacts, Browser, Research, Home, Inspector, Podcast and Second
-// opinion did too. 3: Bookmarks.
+// opinion did too (Home has since come back: MOVED_BACK). 3: Bookmarks.
 export const MOVED_OUT_VERSION = 3
 
 /**
@@ -73,4 +77,32 @@ export function dropMovedOut(settings: Settings, id: string): boolean {
   if (rest.length) settings.movedOut = rest
   else delete settings.movedOut
   return true
+}
+
+/** Extensions that left Kothar for the Marketplace and came back into it, built in again. */
+export const MOVED_BACK: readonly string[] = ['home']
+
+/**
+ * An install offered one that came back (Home, in round 2's notice) isn't asked any more: it's in Kothar. Written with
+ * the next save. Returns whether settings changed.
+ */
+export function moveBackIn(settings: Settings): boolean {
+  if (!settings.movedOut?.some((id) => MOVED_BACK.includes(id))) return false
+  const rest = settings.movedOut.filter((id) => !MOVED_BACK.includes(id))
+  if (rest.length) settings.movedOut = rest
+  else delete settings.movedOut
+  return true
+}
+
+/**
+ * A community copy of an extension that's built in again (Home, installed from the Marketplace while it was out) is
+ * uninstalled before the community extensions load, so its code never runs and the built-in one takes over: one Home,
+ * not two. Only its install folder goes (<garage>/community/<id>/); its chat, settings and storage stay, and the
+ * built-in extension reads them by the same id. Returns the ids removed.
+ */
+export function retireCommunityCopies(garage: string, builtInIds: readonly string[]): string[] {
+  return MOVED_BACK.filter((id) => builtInIds.includes(id) && existsSync(join(communityDir(garage), id))).map((id) => {
+    rmSync(join(communityDir(garage), id), { recursive: true, force: true })
+    return id
+  })
 }

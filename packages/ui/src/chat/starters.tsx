@@ -1,15 +1,18 @@
-// Starter prompts: a few ideas of what to ask, as chips in an empty chat and on the setup screen's last step. A click
-// puts the prompt in the message box, unsent, so the user can change it first.
+// Starter prompts: a few ideas of what to ask, as chips in an empty chat. In a space a click puts the prompt in the
+// message box, unsent, so the user can change it first. Home's are whole questions, so a click asks one.
 import { offerDraft } from '../drafts.ts'
 import { wantComposerFocus } from '../composer-focus.ts'
 
 export type Starter = { label: string; prompt: string }
 
-/** For Home, where there's no project: everyday asks. */
+/**
+ * For Home, Kothar's own assistant and help: what a new user asks first, each a whole question that's sent as it's
+ * clicked (Home reads the guide that ships with Kothar to answer), then an everyday ask.
+ */
 export const HOME_STARTERS: Starter[] = [
+  { label: 'How do I use Kothar?', prompt: 'How do I use Kothar?' },
+  { label: 'What are spaces?', prompt: 'What are spaces in Kothar, and when should I make one?' },
   { label: 'Plan my week', prompt: 'Help me plan my week. Ask me what’s on first.' },
-  { label: 'Explain something', prompt: 'Explain this to me simply, with an example: ' },
-  { label: 'Draft a message', prompt: 'Help me write a short, friendly message to ' },
 ]
 
 /** For a space, with a folder to work in. */

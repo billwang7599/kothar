@@ -7,6 +7,7 @@ import { startCore } from '@kothar/core/main'
 import type { CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
+import homeExtension from './home/index.ts'
 import { ADD_OWN } from './mcp/market.ts'
 import { createMcpExtension } from './mcp/index.ts'
 import { createMemoryExtension } from './memory/index.ts'
@@ -15,12 +16,12 @@ import { createProcessesExtension } from './processes/index.ts'
 import { createReconnect } from './reconnect/index.ts'
 import { createSkillsExtension } from './skills/index.ts'
 
-// The core pieces (Skills, Plan, MCP servers, Processes, Reconnect) are part of Kothar: always on, with no switch.
+// The core pieces (Home, Skills, Plan, MCP servers, Processes, Reconnect) are part of Kothar: always on, with no switch.
 // (Usage limits, the meter and its warnings, is in the core and the app itself; switching accounts at a limit left for
 // the Marketplace.) A garage from when they had one comes back with them on and everything else it held kept. Memory
 // stays switchable.
 
-const CORE = ['skills', 'plan', 'mcp', 'processes', 'reconnect']
+const CORE = ['home', 'skills', 'plan', 'mcp', 'processes', 'reconnect']
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
@@ -36,6 +37,7 @@ async function start(saved?: object) {
   const env = { KOTHAR_ENGINE: 'fake', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
   const fetch = async () => new Response('', { status: 404 })
   const extensions = [
+    homeExtension,
     createSkillsExtension({ home, env: {}, fetch, bundled: [] }),
     createPlanExtension(),
     createMcpExtension({ fetch }),
@@ -102,4 +104,11 @@ it("keeps the Marketplace's Tools section and each server's own switch, after MC
   await t.send({ type: 'extension.market.uninstall', extensionId: 'mcp', item: installed()[0]!.id })
   await until(() => installed().length === 0)
   expect(t.replies.filter((r) => 'error' in r)).toEqual([])
+})
+
+it('a fresh install has Home, the built-in assistant, with its chat, and no way to turn it off', async () => {
+  const t = await start()
+  expect(t.core.chats().filter((c) => c.extension === 'home').map((c) => c.id)).toEqual(['main'])
+  expect(() => t.core.handle({ type: 'extension.setEnabled', extensionId: 'home', enabled: false }, () => {})).toThrow("can't be turned off")
+  expect(t.core.chats().some((c) => c.id === 'main')).toBe(true)
 })

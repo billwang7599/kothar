@@ -2,12 +2,13 @@
 
 Each folder here is one extension that ships with Kothar. `<id>/index.ts` default-exports an `Extension` whose `id`
 is the folder name, written only against the public [`@kothar/extension-api`](../packages/extension-api/README.md), the
-same API community extensions use. The core loads them all at startup. The parts of Kothar (`alwaysOn`: Skills, Plan, MCP
+same API community extensions use. The core loads them all at startup. The parts of Kothar (`alwaysOn`: Home, Skills, Plan, MCP
 servers, Processes, Reconnect) are always on, with no switch; turn each of the others on or off, and
 change any one's settings, on its page in Settings. Switches and settings apply from the next message.
 
 | Folder | Extension | What it does | On by default |
 |---|---|---|---|
+| `home` | Home | The main chat beside your spaces: the user's assistant, who sees every space and makes new ones, and Kothar's help, reading `guide.md` (shipped beside it) when asked how Kothar works | Always on |
 | `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Always on |
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what it learned (Learned) in every session | Yes |
 | `plan` | Plan | A Plan first mode: the agent can only read until you approve its plan, then the Plan tab shows its progress and opens the full plan in a popup | Always on |
@@ -19,7 +20,7 @@ change any one's settings, on its page in Settings. Switches and settings apply 
 
 These used to be here. They're community extensions now, each in its own MIT repo, installed from the Marketplace;
 Kothar doesn't ship them. An older install that had one on is offered it once and keeps everything it saved
-(`packages/core/src/moved-out.ts`).
+(`packages/core/src/moved-out.ts`). Home left too and came back: it's built in again, above.
 
 | Extension | Repo |
 |---|---|
@@ -28,7 +29,6 @@ Kothar doesn't ship them. An older install that had one on is offered it once an
 | Bookmarks | [kothar-bookmarks](https://github.com/billwang7599/kothar-bookmarks) |
 | Browser | [kothar-browser](https://github.com/billwang7599/kothar-browser) |
 | Git | [kothar-git](https://github.com/billwang7599/kothar-git) |
-| Home | [kothar-home](https://github.com/billwang7599/kothar-home) |
 | Inspector | [kothar-inspector](https://github.com/billwang7599/kothar-inspector) |
 | Notes | [kothar-notes](https://github.com/billwang7599/kothar-notes) |
 | Podcast | [kothar-podcast](https://github.com/billwang7599/kothar-podcast) |
