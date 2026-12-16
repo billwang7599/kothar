@@ -1,28 +1,29 @@
 // The setup screen: what a brand-new install opens to, in place of Get started (which stays for reopening from
-// Settings). One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while Kothar looks for engines
-// and the user's setup, then Pick your AI (the engine cards), Pick your tools (a tile per built-in extension, all on as
-// they ship; a tap switches one off), and Where to start (Import from your setup, New space, or Just chat in Home,
-// which ends on You're set up with a few starter prompts).
+// Settings). One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while
+// Kothar looks for engines and the user's setup, then two steps: Pick your AI (the engine cards: install, sign in)
+// and Get extensions (a few featured community extensions from the Marketplace, each installed and turned on in place).
+// Continue on the last one lands in the app, with no space made for the user.
 // Every step can be skipped (Skip setup, top right, on the steps only, never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
 // The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
 // "Press any key to continue" fade in under it and it waits. A click or key jumps to that finished screen; another goes
 // on, to Pick your AI if setup isn't done, or else straight into the workspace.
-// No effects: the intro runs on timers from a ref callback, the particles run from ref callbacks, and the engines are
-// checked again on window focus from another.
+// No effects: the intro runs on timers from a ref callback, the particles run from ref callbacks, the engines are
+// checked again on window focus from another, and Get extensions asks for the catalog from one as it shows.
 import { useCallback, useState } from 'react'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog } from 'radix-ui'
-import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, EASE_OUT, Hint } from './controls.tsx'
+import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo, ExtensionInfo, MarketEntry } from '@kothar/core/shared'
+import { Button, confirm, EASE_OUT, ErrorText } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
-import { EngineCard, foundText, HOME_CHAT, pickHome, SetUpCheck, setUpDone } from './get-started.tsx'
-import { HOME_STARTERS, pickStarter, StarterChips } from './chat/starters.tsx'
-import { setupCount, useDetectedSetup, useSuggestions } from './import-projects.tsx'
+import { EngineCard, engineReady, getStartedDismissed, setUpDone } from './get-started.tsx'
 import { createField, FORM_MS, reducedMotion, type Field } from './intro-field.ts'
+import { extensionStatus, installQuestion, turnOnExtension, type Market } from './marketplace.tsx'
+import { useOnline } from './online.ts'
+import { marketKey } from './state.ts'
 
-export type SetupStep = 'intro' | 'ai' | 'tools' | 'start' | 'done'
-const STEPS: SetupStep[] = ['ai', 'tools', 'start']
+export type SetupStep = 'intro' | 'ai' | 'extensions'
+const STEPS: SetupStep[] = ['ai', 'extensions']
 // A crossfade between two whole screens starts from rest, so it eases in and out (--ease-in-out), not out only.
 const LEAVE_FADE = { duration: 0.7, ease: 'easeInOut' } as const
 
@@ -31,15 +32,13 @@ type Props = {
   engines: EngineInfo[]
   accounts: EngineAccounts[]
   chats: ChatInfo[]
-  extensions: ExtensionInfo[]
+  /** The Marketplace's catalog, installs and community extensions, for Get extensions. */
+  market: Market
   connected: boolean
   send: (m: ClientMessage) => void
   /** done: the user went through to the end (Get started needn't open again); false: skipped. */
   close: (done: boolean) => void
   openSettings: (page: string, anchor?: string) => void
-  newSpace: () => void
-  importProjects?: () => void
-  openChat: (chatId: string) => void
   /** Starts on this step (tests); the intro otherwise. */
   start?: SetupStep
   /** Opens at once, with no fade in: at launch, so the app never shows under it first. */
@@ -55,8 +54,11 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
   // The intro lasts until a key goes on from it and the core has said which engines there are. Then it's setup if
   // setup isn't done yet, or else straight into the workspace: the intro leaves as it would for setup (its dots let
   // go) while the screen fades out over the app. Once it has gone on to setup, setup it stays.
+  // Set up: an engine is ready, and setup was gone through to the end before (it makes no space), or there's a space
+  // or Home from before setup ended without one.
   const decided = step === 'intro' && introDone && props.engines.length > 0
-  const intoWorkspace = decided && setUpDone(props.engines, props.accounts, props.chats)
+  const intoWorkspace =
+    decided && (setUpDone(props.engines, props.accounts, props.chats) || (getStartedDismissed() && engineReady(props.engines, props.accounts)))
   if (decided && !intoWorkspace) setStep('ai')
   const shown: SetupStep | 'leave' = intoWorkspace ? 'leave' : decided ? 'ai' : step
   // Back from Settings it shows at once, under Settings' own fade, so the app never shows between the two.
@@ -122,22 +124,23 @@ function Screen(props: Omit<Props, 'open' | 'start' | 'instant'> & StepState) {
 
 type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { field: Field }
 
-function Steps({ engines, accounts, chats, extensions, connected, send, close, field, step, shown, setStep, introDone, endIntro, ...actions }: StepsProps) {
+function Steps({ engines, accounts, market, connected, send, close, field, step, shown, setStep, introDone, endIntro, openSettings }: StepsProps) {
   const endTheIntro = useCallback(() => endIntro(true), [endIntro])
   const leave = useCallback((node: HTMLElement | null) => {
     if (node) close(true)
   }, [close])
-  const next = () => setStep(STEPS[STEPS.indexOf(shown as SetupStep) + 1] ?? step)
-  const finish = (then: () => void) => {
-    close(true)
-    then()
+  // The next step, or out of setup into the app after the last.
+  const next = () => {
+    const after = STEPS[STEPS.indexOf(shown as SetupStep) + 1]
+    if (after) setStep(after)
+    else close(true)
   }
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* The bar keeps its height on the intro, where it's empty, so the steps don't shift when it fills. */}
       <div className="flex min-h-36 items-center justify-end gap-8 px-16 pt-12">
         {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. */}
-        {(shown === 'ai' || shown === 'tools' || shown === 'start') && (
+        {(shown === 'ai' || shown === 'extensions') && (
           <Button variant="ghost" size="small" onClick={() => close(false)}>
             Skip setup
           </Button>
@@ -154,39 +157,13 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
           >
             {/* The step dots belong to the step: over its heading, in its column, coming and going with it, so they
                 never sit apart in a corner or jump as the next step's column settles. */}
-            {(shown === 'ai' || shown === 'tools' || shown === 'start') && <StepDots step={shown} />}
+            {(shown === 'ai' || shown === 'extensions') && <StepDots step={shown} />}
             {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} />}
             {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
-              <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} {...actions} />
+              <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} openSettings={openSettings} />
             )}
-            {shown === 'tools' && <ToolsStep extensions={extensions} connected={connected} send={send} next={next} />}
-            {shown === 'start' && (
-              <StartStep
-                chats={chats}
-                connected={connected}
-                send={send}
-                newSpace={() => finish(actions.newSpace)}
-                importProjects={actions.importProjects && (() => finish(actions.importProjects!))}
-                chatInHome={() => {
-                  // Home stays behind the screen for the set-up moment, which hands over to it.
-                  pickHome()
-                  actions.openChat(HOME_CHAT)
-                  setStep('done')
-                }}
-              />
-            )}
-            {shown === 'done' && (
-              <Done
-                connected={connected}
-                start={(prompt) =>
-                  finish(() => {
-                    actions.openChat(HOME_CHAT)
-                    if (prompt) pickStarter(HOME_CHAT, prompt)
-                  })
-                }
-              />
-            )}
+            {shown === 'extensions' && <ExtensionsStep market={market} connected={connected} send={send} next={next} />}
           </m.section>
         </AnimatePresence>
       </div>
@@ -322,23 +299,6 @@ function Intro({ field, done, looking }: { field: Field; done: () => void; looki
   )
 }
 
-/** You're set up: a tick that draws itself, then a few things to ask Home, or just start. */
-function Done({ connected, start }: { connected: boolean; start: (prompt?: string) => void }) {
-  return (
-    <div className="flex flex-col items-center gap-16 text-center" data-set-up>
-      <SetUpCheck size={72} />
-      <div className="flex flex-col gap-6">
-        <Dialog.Title className="display text-title leading-[1.2]">You’re set up</Dialog.Title>
-        <p className="text-muted">Try one of these, or just start typing.</p>
-      </div>
-      <StarterChips chatId={HOME_CHAT} starters={HOME_STARTERS} disabled={!connected} onPick={(starter) => start(starter.prompt)} />
-      <Button variant="primary" onClick={() => start()}>
-        Start chatting
-      </Button>
-    </div>
-  )
-}
-
 function Heading({ title, sub }: { title: string; sub: string }) {
   return (
     <div className="flex flex-col gap-6">
@@ -405,103 +365,157 @@ function AiStep({ engines, accounts, connected, send, openSettings, next }: AiSt
   )
 }
 
-type ToolsStepProps = Pick<Props, 'extensions' | 'connected' | 'send'> & { next: () => void }
+/**
+ * The community extensions Get extensions offers, in its order: a short line each, in setup's own words (the catalog's
+ * descriptions run to a paragraph). One the catalog doesn't list isn't shown. The Marketplace has the rest.
+ */
+export const FEATURED_EXTENSIONS: { id: string; line: string }[] = [
+  { id: 'home', line: 'Your assistant beside your spaces, for anything that isn’t one project.' },
+  { id: 'git', line: 'Branches, changes and pull requests for your git folders.' },
+  { id: 'notes', line: 'Markdown notes, shared with the spaces you pick.' },
+  { id: 'browser', line: 'Agents browse in your own Chrome, with your logins.' },
+  { id: 'artifacts', line: 'Pages, apps and diagrams agents make for you to open.' },
+]
 
-/** A tile per built-in extension the user can switch: on as it ships, a tap switches it. */
-function ToolsStep({ extensions, connected, send, next }: ToolsStepProps) {
-  const tiles = extensions.filter((e) => !e.community && !e.alwaysOn && !e.loadError)
+export const EXTENSIONS_STEP = {
+  loading: 'Looking in the Marketplace…',
+  offline: 'You’re offline. You can add extensions later from the Marketplace.',
+  failed: 'Couldn’t load extensions. You can add them later from the Marketplace.',
+}
+
+type ExtensionsStepProps = Pick<Props, 'market' | 'connected' | 'send'> & { next: () => void }
+
+/**
+ * Get extensions: a few featured community extensions, each with Install (the Marketplace's own confirm and install, with
+ * Installing… while it runs) and then Turn on… (the same confirm as the Marketplace's). The catalog is asked for only
+ * as this step shows, never before; offline or when it can't load, one calm line says so and Continue still goes on.
+ */
+function ExtensionsStep({ market, connected, send, next }: ExtensionsStepProps) {
+  const { catalog, installed = [], marketFailures, extensions = [], communityExtensions = false } = market
+  const online = useOnline()
+  // Installs sent from here, with how many failures each had when sent: Installing… until it's installed or fails.
+  const [sent, setSent] = useState<Record<string, number>>({})
+  // The catalog answer being replaced by the one asked for (Try again), so it reads as loading meanwhile.
+  const [asked, setAsked] = useState<Market['catalog'] | null>(null)
+  const needed = catalog === undefined || !!catalog.error
+  const list = () => {
+    setAsked(catalog)
+    send({ type: 'marketplace.list' })
+  }
+  // Asked once as the step shows, and again when the connection or the computer comes back. needed stays true through
+  // a failed answer, so a failure never asks again by itself.
+  const ask = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || !connected || !online || !needed) return
+      setAsked(catalog)
+      send({ type: 'marketplace.list' })
+    },
+    // oxlint-disable-next-line react/exhaustive-deps -- with catalog as a dep, each failed answer would ask again, in a loop
+    [connected, online, needed, send],
+  )
+  const loading = online && (catalog === undefined || asked === catalog)
+  const entries = FEATURED_EXTENSIONS.flatMap(({ id, line }) => {
+    const entry = catalog?.entries?.find((e) => e.kind === 'extension' && e.id === id)
+    return entry ? [{ entry, line }] : []
+  })
+  const problem = !online ? EXTENSIONS_STEP.offline : !loading && (catalog?.error || !entries.length) ? EXTENSIONS_STEP.failed : undefined
+  const anyInstalled = entries.some(({ entry }) => installed.some((i) => i.kind === 'extension' && i.id === entry.id))
+  const install = async (entry: MarketEntry) => {
+    if (!(await confirm(installQuestion(entry.name, entry.latest?.uses)))) return
+    const key = marketKey('extension', entry.id)
+    setSent((was) => ({ ...was, [key]: marketFailures[key]?.count ?? 0 }))
+    send({ type: 'market.install', kind: 'extension', id: entry.id })
+  }
   return (
     <>
-      <Heading title="Pick your tools" sub="Keep what you’ll use. Change it any time in Settings." />
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-8" aria-label="Extensions">
-        {tiles.map((extension) => (
-          <li key={extension.id} className="flex">
-            <Hint text={extension.description.trim()}>
-              <button
-                type="button"
-                aria-pressed={extension.enabled}
-                disabled={!connected}
-                onClick={() => send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: !extension.enabled })}
-                className={`flex min-h-56 flex-1 items-center gap-10 rounded-lg border p-12 text-left transition-[background-color,border-color,opacity] disabled:opacity-60 ${
-                  extension.enabled ? 'border-accent bg-panel' : 'bg-bg text-muted'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`grid size-18 shrink-0 place-items-center rounded-full border text-xs transition-colors ${
-                    extension.enabled ? 'border-accent bg-accent text-on-accent' : ''
-                  }`}
-                >
-                  {extension.enabled ? '✓' : ''}
-                </span>
-                <span className="min-w-0 font-semibold wrap-break-word">{extension.name}</span>
-              </button>
-            </Hint>
-          </li>
-        ))}
-      </ul>
+      <Heading title="Get extensions" sub="Add a few to start. The Marketplace has more." />
+      <div ref={ask} className="flex flex-col gap-8" data-get-extensions>
+        {problem ? (
+          <div className="flex flex-wrap items-center gap-x-12 gap-y-6" role="status" data-extensions-problem>
+            <p className="text-muted">{problem}</p>
+            {online && (
+              <Button variant="ghost" size="small" disabled={!connected} onClick={list}>
+                Try again
+              </Button>
+            )}
+          </div>
+        ) : loading ? (
+          <p className="text-muted" role="status">
+            {EXTENSIONS_STEP.loading}
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y rounded-lg border bg-bg" aria-label="Extensions">
+            {entries.map(({ entry, line }) => (
+              <FeaturedRow
+                key={entry.id}
+                entry={entry}
+                line={line}
+                installed={installed.some((i) => i.kind === 'extension' && i.id === entry.id)}
+                info={extensions.find((e) => e.id === entry.id && e.community)}
+                communityExtensions={communityExtensions}
+                sentAt={sent[marketKey('extension', entry.id)]}
+                failure={marketFailures[marketKey('extension', entry.id)]}
+                connected={connected}
+                install={() => void install(entry)}
+                turnOn={(info) => void turnOnExtension(info, communityExtensions, send)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
       <div className="flex justify-end">
-        <Button variant="primary" onClick={next}>
-          Continue
+        <Button variant={anyInstalled ? 'primary' : 'ghost'} onClick={next}>
+          {anyInstalled ? 'Continue' : 'Skip for now'}
         </Button>
       </div>
     </>
   )
 }
 
-type StartStepProps = Pick<Props, 'chats' | 'connected' | 'send'> & {
-  newSpace: () => void
-  importProjects?: () => void
-  chatInHome: () => void
+type FeaturedRowProps = {
+  entry: MarketEntry
+  line: string
+  installed: boolean
+  info?: ExtensionInfo
+  communityExtensions: boolean
+  /** Failures it had when Install was pressed here; undefined if it wasn't. */
+  sentAt?: number
+  failure?: { error: string; count: number }
+  connected: boolean
+  install: () => void
+  turnOn: (info: ExtensionInfo) => void
 }
 
-function StartStep({ chats, connected, send, newSpace, importProjects, chatInHome }: StartStepProps) {
-  const suggestions = useSuggestions(!!importProjects, connected, send)
-  const setup = useDetectedSetup()
-  const projects = suggestions?.length ?? 0
-  const found = importProjects ? projects + setupCount(setup) : 0
-  const home = chats.some((c) => c.id === HOME_CHAT)
+/** One featured extension: its name over its line, and the one thing to do next on the right. */
+function FeaturedRow({ entry, line, installed, info, communityExtensions, sentAt, failure, connected, install, turnOn }: FeaturedRowProps) {
+  const failures = failure?.count ?? 0
+  const installing = !installed && sentAt !== undefined && failures === sentAt
+  const failed = !installed && sentAt !== undefined && failures > sentAt
+  const on = installed && !!info?.enabled
+  // Once on, what's left to know (it starts when Kothar restarts), in place of the line.
+  const status = on ? extensionStatus(info, communityExtensions) : undefined
   return (
-    <>
-      <Heading title="Where do you want to start?" sub="Pick one. The rest is a click away later." />
-      <div className="flex flex-col gap-8">
-        {found > 0 && (
-          <Choice title="Import from your setup" detail={foundText(projects, setup)} primary disabled={!connected} onClick={importProjects!} />
-        )}
-        <Choice
-          title={`New ${CHAT_NOUN.one}`}
-          detail="A folder you work in, with its own agent and history."
-          primary={!found}
-          disabled={!connected}
-          onClick={newSpace}
-        />
-        {home && <Choice title="Just chat in Home" detail="No folder needed. Ask anything." disabled={!connected} onClick={chatInHome} />}
+    <li className="flex min-w-0 items-center gap-12 px-14 py-12" aria-label={entry.name} data-featured={entry.id}>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <span className="font-semibold wrap-break-word">{entry.name}</span>
+        <span className="text-sm text-muted">{status ?? line}</span>
+        {failed && <ErrorText>Couldn’t install it. Try again, or later from the Marketplace.</ErrorText>}
       </div>
-    </>
-  )
-}
-
-type ChoiceProps = { title: string; detail: string; primary?: boolean; disabled?: boolean; onClick: () => void }
-
-/** One big choice: a card the user clicks whole. */
-function Choice({ title, detail, primary = false, disabled, onClick }: ChoiceProps) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      data-primary={primary || undefined}
-      className={`group flex items-center gap-12 rounded-lg border p-16 text-left transition-[background-color,border-color] hover:border-accent disabled:opacity-60 ${
-        primary ? 'border-accent bg-panel' : 'bg-bg'
-      }`}
-    >
-      <span className="flex min-w-0 flex-1 flex-col gap-2">
-        <span className="font-semibold">{title}</span>
-        <span className="text-sm text-muted">{detail}</span>
-      </span>
-      <span aria-hidden="true" className="text-muted transition-transform group-hover:translate-x-2">
-        ›
-      </span>
-    </button>
+      <div className="shrink-0">
+        {!installed ? (
+          <Button size="small" disabled={!connected || installing} onClick={install}>
+            {installing ? 'Installing…' : 'Install'}
+          </Button>
+        ) : on ? (
+          <span className="text-sm text-green">On</span>
+        ) : info ? (
+          <Button size="small" variant="primary" disabled={!connected} onClick={() => turnOn(info)}>
+            Turn on…
+          </Button>
+        ) : (
+          <span className="text-sm text-muted">Installed</span>
+        )}
+      </div>
+    </li>
   )
 }

@@ -285,6 +285,30 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 - A pane's padding steps from 16 to 12 under 360 px and never lower; text never touches an edge
   ([Narrow widths](DESIGN.md#narrow-widths)). Sizes don't shrink.
 
+## Setup steps
+
+```
+  ━ ·                                                        Skip setup
+  GET EXTENSIONS
+  Add a few to start. The Marketplace has more.
+  ┌──────────────────────────────────────────────────────────────┐
+  │ Git                                                 Install  │
+  │ Branches, changes and pull requests for your git folders.    │
+  ├──────────────────────────────────────────────────────────────┤
+  │ Notes                                               Turn on… │
+  └──────────────────────────────────────────────────────────────┘
+                                                     Skip for now
+```
+
+- **Step dots** sit over the step's heading, in its column, and come and go with the step: never apart in a corner.
+  The bar above keeps its height on the intro, so nothing shifts when Skip setup appears.
+- **One action per row**, on the right: Install (Installing… while it runs), then Turn on… (the Marketplace's own
+  confirms), then a quiet green **On**. The row's line gives way to what's left to know ("Starts when Kothar restarts.").
+- **The way on** sits bottom right: a ghost **Skip for now** until the step has done something, then a primary
+  **Continue**. It always works, offline or not.
+- **Nothing is fetched before its step shows.** Offline or failing, one muted line says so, with Try again only while
+  online.
+
 ## Checklist for UI PRs
 
 Run it on every PR that changes what the user sees, and say in the PR which items you checked with screenshots.

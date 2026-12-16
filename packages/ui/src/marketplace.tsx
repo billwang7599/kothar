@@ -335,6 +335,15 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
   return { text: `Turn on ${info.name} ${version}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Turn on' }
 }
 
+/** The confirm before a community extension installs, from the Marketplace or setup's Get extensions. */
+export function installQuestion(name: string, uses: readonly ExtensionUse[] | undefined): ConfirmRequest {
+  return {
+    text: `Install ${name}?`,
+    body: 'It stays off until you turn it on.\n\n' + (uses?.length ? `It says it:\n${usesText(uses)}` : 'It says it uses nothing through the extension API.'),
+    ok: 'Install',
+  }
+}
+
 /** Asks with turnOnQuestion, then turns on what's off: community extensions, and the extension itself. */
 export async function turnOnExtension(info: ExtensionInfo, communityExtensions: boolean, send: (m: ClientMessage) => void) {
   if (!(await confirm(turnOnQuestion(info, communityExtensions)))) return false
@@ -694,16 +703,7 @@ export function MarketplaceDialog(props: DialogProps) {
       })
       if (!ok) return
     }
-    if (row.kind === 'extension' && !row.installed) {
-      const ok = await confirm({
-        text: `Install ${row.name}?`,
-        body:
-          'It stays off until you turn it on.\n\n' +
-          (row.uses?.length ? `It says it:\n${usesText(row.uses)}` : 'It says it uses nothing through the extension API.'),
-        ok: 'Install',
-      })
-      if (!ok) return
-    }
+    if (row.kind === 'extension' && !row.installed && !(await confirm(installQuestion(row.name, row.uses)))) return
     start(marketKey(row.kind, row.id))
     if (use) applyOnceInstalled(marketKey(row.kind, row.id))
     send({ type: 'market.install', kind: row.kind as MarketKind, id: row.id })

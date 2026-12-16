@@ -38,7 +38,11 @@ export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
  * and the Marketplace are optional.
  */
 export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], chats: ChatInfo[]) =>
-  engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready') && (hasSpace(chats) || homePicked())
+  engineReady(engines, accounts) && (hasSpace(chats) || homePicked())
+
+/** Some engine is installed, signed in and on. */
+export const engineReady = (engines: EngineInfo[], accounts: EngineAccounts[]) =>
+  engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready')
 
 type Props = {
   open: boolean

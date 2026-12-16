@@ -776,13 +776,10 @@ function App() {
             engines={state.engines}
             accounts={state.accounts}
             chats={listed}
-            extensions={state.extensions}
+            market={market}
             connected={connected}
             send={send}
             openSettings={openSettingsLink}
-            newSpace={newSpace}
-            importProjects={importProjects}
-            openChat={select}
           />
           <Marketplace
             open={marketplace}
