@@ -34,7 +34,10 @@ const GIT_MODE_SETTING_HINT = 'Agents edit your git folder itself, or a branch y
 const TERMINAL_ABOUT = 'What Open in Terminal opens.'
 const TERMINAL_MORE = 'Automatic uses the app macOS opens shell scripts with, else Terminal.'
 
-const EDITOR_ABOUT = 'What a file path in a chat opens with when you click it.'
+const EDITOR_NAME = 'Code and text files'
+const EDITOR_ABOUT = 'Other files, like PDFs and pictures, open in their default app.'
+const EDITOR_MORE =
+  'What a code or text file in a chat opens with when you click it: source files, Markdown, JSON, YAML, plain text and dotfiles. Terminal opens at its folder.'
 const COMMAND_HINT =
   'Runs without a shell. {file}, {line} and {col} are filled in; without {file}, the file goes at the end.'
 
@@ -121,7 +124,8 @@ function AttachmentLimitRow({ workFolder, connected, send }: Pick<PageProps, 'wo
   )
 }
 
-// Open files with: the system's default app, an installed editor Kothar knows, or the user's own command.
+// What code and text files open with: the system's default app, an installed editor Kothar knows, a terminal at the
+// file's folder, or the user's own command. Other files always open in their default app, which the hint says.
 function EditorRow({ workFolder, connected, send }: Pick<PageProps, 'workFolder' | 'connected' | 'send'>) {
   const choice = workFolder.editor ?? 'system'
   const saved = workFolder.editorCommand ?? ''
@@ -137,8 +141,9 @@ function EditorRow({ workFolder, connected, send }: Pick<PageProps, 'workFolder'
   return (
     <SettingRow
       id={ANCHORS.editor}
-      name="Open files with"
+      name={EDITOR_NAME}
       hint={EDITOR_ABOUT}
+      more={EDITOR_MORE}
       below={
         choice === 'custom' && (
           <div className="flex flex-col gap-4">
@@ -159,12 +164,13 @@ function EditorRow({ workFolder, connected, send }: Pick<PageProps, 'workFolder'
       }
     >
       <Select
-        label="Open files with"
+        label={EDITOR_NAME}
         value={choice}
         disabled={!connected}
         options={[
-          { value: 'system', label: 'System default' },
+          { value: 'system', label: 'Default app' },
           ...(workFolder.editors ?? []).map((e) => ({ value: e.id, label: e.name })),
+          { value: 'terminal', label: 'Terminal' },
           { value: 'custom', label: 'Custom command' },
         ]}
         onChange={(editor) => send({ type: 'editor.set', editor })}

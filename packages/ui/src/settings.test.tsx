@@ -265,6 +265,23 @@ test('Settings → General picks the terminal Open in Terminal uses, where there
   expect(select()!.textContent).toBe('Ghostty')
 })
 
+test('Settings → General picks what code and text files open with; other files always use their default app', () => {
+  const editors = [{ id: 'vscode', name: 'Visual Studio Code' }]
+  const select = () => dialog().querySelector<HTMLButtonElement>('button[aria-label="Code and text files"]')!
+  const sent = renderSettings({ ...workFolder, editors })
+  expect(select().textContent).toBe('Default app')
+  expect(dialog().textContent).toContain('Other files, like PDFs and pictures, open in their default app.')
+  act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  const options = [...document.querySelectorAll('[role="option"]')]
+  expect(options.map((o) => o.textContent?.replace('✓', ''))).toEqual(['Default app', 'Visual Studio Code', 'Terminal', 'Custom command'])
+  const terminal = options.find((o) => o.textContent?.endsWith('Terminal'))!
+  act(() => terminal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  expect(sent).toEqual([{ type: 'editor.set', editor: 'terminal' }])
+  // An earlier pick from before the split carries over.
+  renderSettings({ ...workFolder, editors, editor: 'vscode' })
+  expect(select().textContent).toBe('Visual Studio Code')
+})
+
 test('Settings → General picks where agents edit git folders, in the folder or on a separate branch', () => {
   const select = () => dialog().querySelector<HTMLButtonElement>('button[aria-label="Where agents edit"]')!
   // An older core sends none: it always checks git folders out.
