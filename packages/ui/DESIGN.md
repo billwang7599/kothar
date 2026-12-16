@@ -559,6 +559,38 @@ Reduced motion turns every row above into an instant change. Everything not list
   repainted every display frame for as long as a chat ran: with three running chats, about 25% CPU against 4% stepped
   and 0.5% paused (kothar-ci). `window-focus.test.ts` checks both.
 
+## Sliders
+
+A number with a few useful values and a long tail (Memory's **Messages in full**) is a slider, not a box or a stepper.
+`Slider` in slider.tsx; an extension draws it with `ExtensionView` `slider` or a number setting's `slider`.
+
+```
+Messages in full ⓘ                 ━━━━●─────────────   4
+Default
+```
+
+| Part | Style |
+|---|---|
+| Track | 4 px, `--raised` with `shadow-sunken`, full rounding; 160 px wide, shrinking to 96 in a narrow pane (then it wraps under the name) |
+| Fill | `--accent` from the start to the thumb. Never amber, even when a warning shows: the warning says it |
+| Thumb | 14 px circle, `bg-panel-solid`, border, `shadow-raised`; grows to 115% under the pointer and while held (`--fast`); the accent focus ring on keyboard focus |
+| Number | Beside the track, body size, tabular figures, 3 characters wide and right-aligned so the row never jumps |
+| Name | The setting's name, with its explanation behind an ⓘ (`More`), a few words that say the trade-off. The number itself has no tooltip |
+
+- **Stops, not values.** It snaps to stops placed evenly along the track (`steps`), so uneven steps give the useful low
+  end room: Messages in full's 2…10 take almost half the track, and 15…100 the rest.
+- **Motion.** A stop picked by key or click glides there (`--base`, `--ease`, no bounce); dragged, the thumb follows the
+  pointer at once. Reduce Motion makes every change instant.
+- **Keys.** ←/↓ and →/↑ move one stop, Page Down/Up a fifth of them, Home and End the ends. The thumb is the tab stop,
+  `role="slider"` with the setting's name as its label and the value as `aria-valuenow`.
+- **Saving.** Nothing is saved while dragging; letting go, a click or a key saves the stop. The thumb and number stay
+  where they were put until the saved value comes back, so nothing jumps back.
+- **Warnings.** When a value needs the user to know a cost (too few: the agent forgets; too many: every message costs
+  more), one short line under the row, `text-sm` `--amber`, rising in like a note. It follows the thumb as it moves,
+  before anything is saved, and goes when the value is fine again. It says the cost in plain words and real sizes
+  ("about 40% more memory than with 4"), never a token count. Pick where it starts from measured data, and say where
+  in the code. No warning in the comfortable middle.
+
 ## Waiting on something outside Kothar
 
 A step that waits on the user somewhere else (signing in to an MCP server in the browser) is one notice, in one place,

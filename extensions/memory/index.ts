@@ -46,7 +46,7 @@ import {
   writeState,
   type LearnedLine,
 } from './learned.ts'
-import { createMemoryPanels, TAB_ID } from './panel.ts'
+import { createMemoryPanels, FULL_HINT, FULL_STEPS, FULL_WARNINGS_TYPICAL, TAB_ID } from './panel.ts'
 import { learnedUpgrade } from './upgrade.ts'
 import { search, SEARCH_INSTRUCTIONS, SEARCH_MAX_LIMIT } from './search.ts'
 import { deleteSummaries, storageView } from './storage.ts'
@@ -249,10 +249,6 @@ const setOwnFull = (host: ExtensionHost, chatId: string, value: number | undefin
   if (full === undefined) storage.remove(FULL_FILE)
   else storage.write(FULL_FILE, JSON.stringify({ full }) + '\n')
 }
-
-// Kothar's own icons have no minus or plus: the Memory tab's steppers draw these, as thin as Kothar's.
-const STEP_ICON = (path: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="${path}"/></svg>`
 
 // whenIdle: resolves once the summaries every touched chat needs are written (tests and kothar-bench).
 export function createMemoryExtension(options: MemoryExtensionOptions = {}): Extension & { whenIdle(): Promise<void>; whenLearned(): Promise<void> } {
@@ -602,7 +598,6 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       'Off, a fresh session sees only the latest messages that fit.',
     enabledByDefault: true,
     prompts: [...PROMPTS],
-    icons: { minus: STEP_ICON('M4 8h8'), plus: STEP_ICON('M4 8h8M8 4v8') },
     // 1: Notice rules starts off for new installs; a garage from before keeps it on unless it was turned off.
     settingsVersion: 1,
     migrateSettings(saved, from, where) {
@@ -643,12 +638,14 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           'How many of the latest messages each new session gets word for word, at least; older ones go as short ' +
           'summaries it can zoom into. This is the default for each chat; change one chat in its Memory tab. Subagents ' +
           'take the number of the chat that started them. With the summary tree.',
-        hint: 'More remembers the recent turns better but costs more on every message.',
+        hint: FULL_HINT,
         type: 'number',
         default: FULL_MESSAGES,
         min: FULL_MESSAGES_MIN,
         max: FULL_MESSAGES_MAX,
         integer: true,
+        slider: { steps: FULL_STEPS },
+        warn: FULL_WARNINGS_TYPICAL,
       },
       {
         key: 'learned',

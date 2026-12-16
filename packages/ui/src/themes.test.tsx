@@ -155,13 +155,13 @@ describe('theme table', () => {
   it('paints every layer over other content solid on the see-through window', () => {
     // A positioned bg-panel or bg-bg (both see-through in Glass) needs a class the solid rule above covers, or the
     // content under it shows through (an artifact dock over the transcript did). Invisible layers and see-through
-    // tints on purpose (bg-bg/85) are fine.
+    // tints on purpose (bg-bg/85) and bg-panel-solid (solid in every theme) are fine.
     const src = new URL('./', import.meta.url)
     const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx') && !f.includes('.test.'))
     const bare: string[] = []
     for (const file of files) {
       for (const [cls] of readFileSync(new URL(file, src), 'utf8').matchAll(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g)) {
-        if (!/\b(absolute|fixed)\b/.test(cls) || !/\bbg-(panel|bg)\b(?!\/)/.test(cls) || /\binvisible\b/.test(cls)) continue
+        if (!/\b(absolute|fixed)\b/.test(cls) || !/\bbg-(panel|bg)\b(?![/-])/.test(cls) || /\binvisible\b/.test(cls)) continue
         if (!/\b(shadow-floating|shadow-overlay|surface-over)\b/.test(cls)) bare.push(`${file}: ${cls}`)
       }
     }

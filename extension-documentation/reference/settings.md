@@ -46,7 +46,7 @@ description under the label, so keep it short and lead with what the setting doe
 | `type` | Extra fields | Value |
 |---|---|---|
 | `boolean` | `default: boolean` | A switch. |
-| `number` | `default: number`, optional `min`, `max`, `integer`, `empty` | A number field. |
+| `number` | `default: number`, optional `min`, `max`, `integer`, `empty`, `slider`, `warn` | A number field. With `slider: { steps? }` it's a slider with the number beside it instead, snapping to `steps` (every whole number from `min` to `max` without them). `warn`, a list of `{ from?, upTo?, text }`, shows the first line whose range holds the value under the row in amber, as the slider moves: for a value with a cost the user should know. |
 | `select` | `options: { value, label }[]`, `default` | A picker. Values are strings or numbers. |
 | `text` | `default: string`, optional `rows` | A text box `rows` lines tall (4 if left out). `rows: 1` draws a one-line field, saved on Enter as well as when you leave it. |
 
