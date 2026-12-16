@@ -334,7 +334,7 @@ const SECTION = {
   enter: (exit: IntroExit) => (particlesPlaying(exit) && INTRO_EXIT === 'lines' ? { opacity: 0, y: 0 } : { opacity: 0, y: particlesPlaying(exit) ? 8 : 12 }),
   held: { opacity: 0, y: 0 },
   // Leaving for the app: the step gives way to its dots, as the intro's words do.
-  broken: { opacity: 0, y: 0, transition: { duration: EXIT_MS.break / 1000, ease: 'easeInOut' } },
+  broken: { opacity: 0, y: 0, transition: { duration: EXIT_MS.break / 1000, ease: 'easeInOut' as const } },
   shown: (exit: IntroExit) => (particlesPlaying(exit) ? { opacity: 1, y: 0, transition: REVEAL_FADE } : { opacity: 1, y: 0 }),
   leave: (exit: IntroExit) => (particlesPlaying(exit) ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -12 }),
 }
