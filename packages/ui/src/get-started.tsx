@@ -352,6 +352,7 @@ export function EngineCard({ engine, state, canSignIn, connected, primary, signI
       className={`flex min-w-0 flex-col gap-8 rounded-lg border bg-bg p-12 transition-colors ${ready ? 'border-green' : ''}`}
       aria-label={name}
       data-ready={ready || undefined}
+      data-hairline="outline"
     >
       <div className="flex min-w-0 items-start gap-8">
         <span className="min-w-0 flex-1 font-semibold wrap-break-word">{name}</span>

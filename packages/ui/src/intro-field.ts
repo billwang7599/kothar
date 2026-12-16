@@ -1,11 +1,13 @@
 // The setup screen's particle field (setup-screen.tsx). Each time the app opens, dots drift in from the window's edges and
 // settle into Kothar's mark, the stencil K of the app icon. The solid K takes over from them, a light passes over it
-// once, and the canvas stops drawing. When the intro leaves, the dots loosen into the slow swirl that sits behind the
-// rest of setup. This converging intro belongs to the app's startup only: the website and the rest of the app never use it.
+// once, and the canvas stops drawing. Going on, the intro plays in reverse: the K and the words break back into dots
+// (`exit`), which either drift out and fade (dissolve) or stream to the next screen's hairlines and draw them (lines).
+// Then the canvas goes. Nothing of it stays behind the steps or the app: no swirl, no idle frames. This converging intro
+// belongs to the app's startup only: the website and the rest of the app never use it.
 //
 // No effects: everything is wired from ref callbacks. `canvas` goes on the canvas and `mark` on an empty box in the
-// intro where the K should land; the box going (its cleanup) releases the dots. A screen that opens past the intro has
-// no box, so its canvas goes straight to the swirl. Reduced motion: the K fades in plainly, and the swirl is one still frame.
+// intro where the K should land. Reduced motion: the K fades in plainly, and there's no particle exit (`exit` says so,
+// and the screen crossfades instead).
 
 /** The K from packages/desktop/assets/icon.svg, in its 1024 grid. Copied here: the icon files are never edited for this. */
 const K_PATH =
@@ -20,9 +22,24 @@ const SPREAD_MS = 460 // the stagger: dots set off over this long, left side fir
 const TRAVEL_MS = [900, 1180] as const
 const SOLID_MS = [1250, 1700] as const // the solid K fades in over the last of the travel
 const SHIMMER_MS = [1700, 2400] as const // one pass of light, then nothing moves
-const RELEASE_MS = 1100
-const KEEP_MS = 260 // how long the solid K takes to go once its dots let go
-const SWIRL_DOTS = 240
+
+/**
+ * The exit's timing, in ms from the key that went on. Both variants end well inside ~1.2 s:
+ * - break: the solid K and the words give way to their dots (the K here, the words' own fade in setup-screen.tsx).
+ * - dissolve: the dots drift out and fade over `drift`; the next screen starts fading in at `reveal`.
+ * - lines: the dots set off over `spread` and fly for `travel` to points on the next screen's hairlines, which draw in
+ *   as they land. The next screen fades in once nearly all have landed (or at `latest`), and the canvas goes `hold` ms
+ *   later, when the real lines are fully in over the drawn ones. With no hairlines by `wait`, it dissolves instead.
+ */
+export const EXIT_MS = {
+  break: 180,
+  dissolve: { drift: 700, reveal: 420, spread: 120 },
+  lines: { spread: 150, travel: [420, 520] as const, latest: 760, hold: 450, wait: 260 },
+}
+/** How the next screen fades in after the particles (motion's units): as long as the drawn lines hold. */
+export const REVEAL_FADE = { duration: EXIT_MS.lines.hold / 1000, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] }
+
+export type ExitVariant = 'dissolve' | 'lines'
 
 type Dot = {
   /** Where it lands, 0–1 across and down the K's box. */
@@ -36,15 +53,47 @@ type Dot = {
   delay: number
   travel: number
   size: number
-  /** Its last drawn place, where a release starts from. */
+}
+
+/** A dot of the exit: from the K or a word, on its way out. */
+type Mote = {
   x: number
   y: number
-  // The swirl.
-  angle: number
-  ring: number
-  speed: number
-  swirlSize: number
-  phase: number
+  colour: string
+  size: number
+  /** Which way it drifts as it loosens, and how far. */
+  dx: number
+  dy: number
+  delay: number
+  /** Lines: where it lands, on which shape, and how. */
+  tx: number
+  ty: number
+  shape: number
+  travel: number
+  bow: number
+}
+
+/** Something on the next screen the dots draw: a hairline, a box's outline, or a heading's letters. */
+export type Shape =
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; colour: string }
+  | { kind: 'outline'; x: number; y: number; width: number; height: number; radius: number; colour: string }
+  | { kind: 'text'; points: { x: number; y: number }[]; colour: string }
+
+type ExitHandlers = {
+  /** The dots are loose: the next screen can mount, held, to be measured (`target`). Lines into setup only. */
+  gather?: () => void
+  /** The next screen fades in now. */
+  reveal: () => void
+  /** Nothing moves any more: the canvas can go. */
+  end: () => void
+}
+
+export type ExitOptions = ExitHandlers & {
+  variant: ExitVariant
+  /** The words under the K, which break into dots with it. */
+  words: (HTMLElement | null)[]
+  /** Where the lines go, when they're on screen already (the app, under the setup screen). */
+  targets?: () => Shape[]
 }
 
 const easeOut = (t: number) => 1 - (1 - t) ** 5 // close to --ease, cubic-bezier(0.16, 1, 0.3, 1)
@@ -57,11 +106,172 @@ export type Field = {
   mark: (box: HTMLElement | null) => (() => void) | undefined
   /** Jumps to the formed K: no travel, no shimmer. */
   skip: () => void
+  /**
+   * Plays the intro backwards and on into the next screen. False when there's nothing to play it on (no canvas, no K,
+   * reduced motion): the caller goes on at once, with a plain crossfade.
+   */
+  exit: (options: ExitOptions) => boolean
+  /** Where the lines go, once the next screen is there to measure (setup's first step). */
+  target: (shapes: Shape[]) => void
+  /** Whether a frame is asked for: for tests, and to check nothing idles. */
+  running: () => boolean
 }
 
 export function reducedMotion() {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
+
+/** Keys and clicks that count as "go on" (or, during the exit, "jump to the end"): not Tab, shortcuts or buttons. */
+export function isGoOn(event: Event) {
+  if (event instanceof KeyboardEvent && (event.key === 'Tab' || event.metaKey || event.ctrlKey || event.altKey)) return false
+  if (event.target instanceof Element && event.target.closest('button')) return false
+  return true
+}
+
+// --- Measuring the next screen -----------------------------------------------------------------------------------
+
+/** One canvas to read glyphs off, made once. */
+let scratch: CanvasRenderingContext2D | null | undefined
+
+/**
+ * The points of an element's text, in window pixels, `step` apart: where a word's dots start, or a heading's land. One
+ * line of text, drawn as the element draws it (its font, spacing, case and alignment). None without a 2D context.
+ */
+export function textPoints(element: HTMLElement, step: number): { x: number; y: number }[] {
+  const rect = element.getBoundingClientRect()
+  const text = element.textContent?.trim()
+  if (!text || rect.width < 1 || rect.height < 1) return []
+  if (scratch === undefined) {
+    try {
+      scratch = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    } catch {
+      scratch = null
+    }
+  }
+  const c = scratch
+  if (!c) return []
+  const style = getComputedStyle(element)
+  const pad = 4
+  const width = Math.ceil(rect.width) + pad * 2
+  const height = Math.ceil(rect.height) + pad * 2
+  c.canvas.width = width
+  c.canvas.height = height
+  c.font = style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  if ('letterSpacing' in c && style.letterSpacing && style.letterSpacing !== 'normal') c.letterSpacing = style.letterSpacing
+  // The shorthand can't carry a stretch like 112%, so the nearest keyword the canvas takes (display type is a little wide).
+  if ('fontStretch' in c) c.fontStretch = stretchKeyword(style.fontStretch)
+  const shown =
+    style.textTransform === 'uppercase' ? text.toUpperCase() : style.textTransform === 'lowercase' ? text.toLowerCase() : text
+  const align = style.textAlign
+  const centred = align === 'center'
+  const right = align === 'right' || align === 'end'
+  c.textAlign = centred ? 'center' : right ? 'right' : 'left'
+  c.textBaseline = 'middle'
+  c.fillStyle = '#000'
+  c.fillText(shown, centred ? width / 2 : right ? width - pad : pad, height / 2)
+  const data = c.getImageData(0, 0, width, height)?.data
+  if (!data) return []
+  const points: { x: number; y: number }[] = []
+  for (let y = step / 2; y < height; y += step) {
+    for (let x = step / 2; x < width; x += step) {
+      if (data[(Math.floor(y) * width + Math.floor(x)) * 4 + 3]! > 120) points.push({ x: rect.left - pad + x, y: rect.top - pad + y })
+    }
+  }
+  return points
+}
+
+const STRETCHES: [number, CanvasFontStretch][] = [
+  [50, 'ultra-condensed'],
+  [62.5, 'extra-condensed'],
+  [75, 'condensed'],
+  [87.5, 'semi-condensed'],
+  [100, 'normal'],
+  [112.5, 'semi-expanded'],
+  [125, 'expanded'],
+  [150, 'extra-expanded'],
+  [200, 'ultra-expanded'],
+]
+function stretchKeyword(value: string): CanvasFontStretch {
+  const percent = parseFloat(value)
+  if (Number.isNaN(percent)) return (STRETCHES.find(([, k]) => k === value)?.[1] ?? 'normal') as CanvasFontStretch
+  return STRETCHES.reduce((best, s) => (Math.abs(s[0] - percent) < Math.abs(best[0] - percent) ? s : best))[1]
+}
+
+/**
+ * The hairlines to draw, from the elements marked `data-hairline` under `root`: `right` or `bottom` (an edge), `outline`
+ * (a box's border, its radius kept) or `text` (a heading's letters). Only what's on screen, in each one's own colour,
+ * and never anything inside `skip` (the setup screen, over the app).
+ */
+export function hairlines(root: ParentNode, skip?: string): Shape[] {
+  const shapes: Shape[] = []
+  const view = { width: window.innerWidth, height: window.innerHeight }
+  for (const element of root.querySelectorAll<HTMLElement>('[data-hairline]')) {
+    if (skip && element.closest(skip)) continue
+    const r = element.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1 || r.right <= 0 || r.bottom <= 0 || r.left >= view.width || r.top >= view.height) continue
+    const style = getComputedStyle(element)
+    const kind = element.dataset.hairline
+    // Each line sits on its border's own pixel: half a pixel in from the box's edge.
+    if (kind === 'right')
+      shapes.push({
+        kind: 'line',
+        x1: r.right - 0.5,
+        y1: Math.max(0, r.top),
+        x2: r.right - 0.5,
+        y2: Math.min(view.height, r.bottom),
+        colour: style.borderRightColor,
+      })
+    else if (kind === 'bottom')
+      shapes.push({
+        kind: 'line',
+        x1: Math.max(0, r.left),
+        y1: r.bottom - 0.5,
+        x2: Math.min(view.width, r.right),
+        y2: r.bottom - 0.5,
+        colour: style.borderBottomColor,
+      })
+    else if (kind === 'outline')
+      shapes.push({
+        kind: 'outline',
+        x: r.left + 0.5,
+        y: r.top + 0.5,
+        width: r.width - 1,
+        height: r.height - 1,
+        radius: Math.max(0, (parseFloat(style.borderTopLeftRadius) || 0) - 0.5),
+        colour: style.borderTopColor,
+      })
+    else if (kind === 'text') {
+      const points = textPoints(element, 2.5)
+      if (points.length) shapes.push({ kind: 'text', points, colour: style.color })
+    }
+  }
+  return shapes
+}
+
+/** A point `along` (0–1) a shape's length. */
+function pointOn(shape: Shape, along: number) {
+  if (shape.kind === 'line') return { x: shape.x1 + (shape.x2 - shape.x1) * along, y: shape.y1 + (shape.y2 - shape.y1) * along }
+  if (shape.kind === 'text') return shape.points[Math.min(shape.points.length - 1, Math.floor(along * shape.points.length))]!
+  // Round the box, ignoring the corners' curve (a dot lands a hair off a corner, and the stroke covers it).
+  const { x, y, width: w, height: h } = shape
+  let d = along * 2 * (w + h)
+  if (d < w) return { x: x + d, y }
+  d -= w
+  if (d < h) return { x: x + w, y: y + d }
+  d -= h
+  if (d < w) return { x: x + w - d, y: y + h }
+  return { x, y: y + h - (d - w) }
+}
+
+const lengthOf = (shape: Shape) =>
+  shape.kind === 'line'
+    ? Math.hypot(shape.x2 - shape.x1, shape.y2 - shape.y1)
+    : shape.kind === 'outline'
+      ? 2 * (shape.width + shape.height)
+      : // A heading's letters take a fair share of the dots: about as many as a line through all of them would.
+        shape.points.length * 2.5
+
+type Rect = { x: number; y: number; scale: number }
 
 export function createField(): Field {
   let canvas: HTMLCanvasElement | null = null
@@ -71,12 +281,30 @@ export function createField(): Field {
   let k: Path2D | null = null
   /** When the K started forming; undefined while there's no box yet. */
   let formStart: number | undefined
-  /** When the dots were let go into the swirl. */
-  let released: number | undefined
   let frame = 0
-  let last = 0
   let still = false
-  let lastRect: { x: number; y: number; scale: number } | undefined
+  let lastRect: Rect | undefined
+
+  /** The exit, once a key has gone on. */
+  let exit:
+    | {
+        variant: ExitVariant
+        start: number
+        motes: Mote[]
+        /** The K as it was last drawn, fading as its dots let go. */
+        k: Rect
+        ink: string
+        shapes: Shape[] | undefined
+        /** When the dots set off for the shapes. */
+        aimed: number
+        /** Dissolving after all: lines with nothing to draw. */
+        dissolving: boolean
+        revealed: number | undefined
+        ended: boolean
+        handlers: ExitHandlers
+        stopListening: () => void
+      }
+    | undefined
 
   const sizeCanvas = () => {
     const c = canvas!
@@ -93,7 +321,7 @@ export function createField(): Field {
   }
 
   /** The box the K lands in, in canvas pixels, kept to the K's own shape. */
-  const markRect = () => {
+  const markRect = (): Rect => {
     const at = box!.getBoundingClientRect()
     const origin = canvas!.getBoundingClientRect()
     const scale = Math.min(at.width / K_BOX.width, at.height / K_BOX.height)
@@ -117,11 +345,6 @@ export function createField(): Field {
       }
     }
     ctx!.restore()
-    // Shuffled, so the dots that stay for the swirl come from all over the K.
-    for (let i = found.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1))
-      ;[found[i], found[j]] = [found[j]!, found[i]!]
-    }
     return found
   }
 
@@ -141,26 +364,6 @@ export function createField(): Field {
       delay: (u * 0.6 + Math.random() * 0.4) * SPREAD_MS,
       travel: TRAVEL_MS[0] + Math.random() * (TRAVEL_MS[1] - TRAVEL_MS[0]),
       size: 0.85 + Math.random() * 0.35,
-      x: NaN,
-      y: NaN,
-      angle: Math.random() * Math.PI * 2,
-      ring: 0.55 + (Math.random() - 0.5) * (Math.random() < 0.7 ? 0.35 : 1.4),
-      speed: (0.04 + Math.random() * 0.1) * (Math.random() < 0.5 ? 1 : -1),
-      swirlSize: 0.6 + Math.random() * 1.6,
-      phase: Math.random() * Math.PI * 2,
-    }
-  }
-
-  /** Swirl dots for a screen that opens past the intro. */
-  const swirlDots = () => Array.from({ length: SWIRL_DOTS }, () => dot(Math.random(), Math.random()))
-
-  const swirlAt = (d: Dot, t: number, width: number, height: number) => {
-    const angle = d.angle + t * d.speed
-    const r = Math.min(width, height) * 0.5 * d.ring * (1 + Math.sin(t * 0.6 + d.phase) * 0.05)
-    return {
-      x: width / 2 + Math.cos(angle) * r,
-      y: height / 2 + Math.sin(angle) * r * 0.62,
-      alpha: Math.max(0.08, 0.85 - Math.abs(d.ring - 0.55) * 0.7) * (0.55 + 0.45 * Math.sin(t + d.phase)),
     }
   }
 
@@ -169,7 +372,7 @@ export function createField(): Field {
     ink: getComputedStyle(canvas!.parentElement ?? canvas!).color,
   })
 
-  const fillK = (rect: ReturnType<typeof markRect>, alpha: number, ink: string) => {
+  const fillK = (rect: Rect, alpha: number, ink: string) => {
     const c = ctx!
     c.save()
     c.translate(rect.x, rect.y)
@@ -204,12 +407,12 @@ export function createField(): Field {
         // A gentle bow: a quadratic curve through a point pushed sideways off the straight line.
         const midX = (fromX + toX) / 2 - (toY - fromY) * d.bow
         const midY = (fromY + toY) / 2 + (toX - fromX) * d.bow
-        d.x = (1 - e) ** 2 * fromX + 2 * (1 - e) * e * midX + e * e * toX
-        d.y = (1 - e) ** 2 * fromY + 2 * (1 - e) * e * midY + e * e * toY
+        const x = (1 - e) ** 2 * fromX + 2 * (1 - e) * e * midX + e * e * toX
+        const y = (1 - e) ** 2 * fromY + 2 * (1 - e) * e * midY + e * e * toY
         // Faint while far, full once landed, then giving way to the solid K.
         c.globalAlpha = (0.25 + 0.75 * clamp(t * 1.6)) * (1 - solid) * clamp(t * 8)
         c.beginPath()
-        c.arc(d.x, d.y, d.size * (1 + (1 - e) * 0.6), 0, Math.PI * 2)
+        c.arc(x, y, d.size * (1 + (1 - e) * 0.6), 0, Math.PI * 2)
         c.fill()
       }
     }
@@ -232,86 +435,212 @@ export function createField(): Field {
     }
     c.globalAlpha = 1
     lastRect = rect
-    if (still || solid >= 1) {
-      // The dots wait in their landed places, where a release starts from.
-      for (const d of dots) {
-        d.x = rect.x + d.u * K_BOX.width * rect.scale
-        d.y = rect.y + d.v * K_BOX.height * rect.scale
-      }
-    }
     return still ? solid < 1 : shimmer < 1
   }
 
-  /** After the intro: the K's dots loosening into the swirl, then the swirl. Says whether it's still loosening. */
-  const drawSwirl = (time: number, sinceRelease: number) => {
-    const { width, height } = sizeCanvas()
-    const c = ctx!
-    const t = time / 1000
-    const p = still ? 1 : easeInOut(clamp(sinceRelease / RELEASE_MS))
-    c.fillStyle = colours().accent
-    dots.forEach((d, i) => {
-      const at = swirlAt(d, t, width, height)
-      const placed = !Number.isNaN(d.x)
-      if (i >= SWIRL_DOTS) {
-        // The dots the swirl doesn't need drift out a little and fade.
-        if (!placed || p >= 1) return
-        c.globalAlpha = (1 - p) * 0.8
-        c.beginPath()
-        c.arc(d.x + (at.x - d.x) * p * 0.25, d.y + (at.y - d.y) * p * 0.25, d.size, 0, Math.PI * 2)
-        c.fill()
-        return
-      }
-      const x = placed ? d.x + (at.x - d.x) * p : at.x
-      const y = placed ? d.y + (at.y - d.y) * p : at.y
-      c.globalAlpha = placed ? 0.8 + (at.alpha - 0.8) * p : at.alpha
-      c.beginPath()
-      c.arc(x, y, placed ? d.size + (d.swirlSize - d.size) * p : d.swirlSize, 0, Math.PI * 2)
-      c.fill()
-    })
-    // The solid K goes quickly as its dots let go, where it was last drawn (its box has gone).
-    if (lastRect && !still && sinceRelease < KEEP_MS) fillK(lastRect, 1 - sinceRelease / KEEP_MS, colours().ink)
-    c.globalAlpha = 1
-    if (p >= 1 && dots.length > SWIRL_DOTS) dots = dots.slice(0, SWIRL_DOTS)
-    return p < 1
+  // --- The exit: the intro in reverse -------------------------------------------------------------------------------
+
+  /** A mote loosening out of the K or a word: drifting out from the K's middle, eased to a stop. */
+  const loose = (m: Mote, elapsed: number) => {
+    const t = easeOut(clamp((elapsed - m.delay) / EXIT_MS.dissolve.drift))
+    return { x: m.x + m.dx * t, y: m.y + m.dy * t }
   }
 
-  const resting = () => document.hidden || document.documentElement.hasAttribute('data-unfocused')
+  /** Sends each dot to a point on the shapes: spread along them by length, left dots to left points, so few cross. */
+  const aim = (shapes: Shape[], time: number) => {
+    const e = exit!
+    const lengths = shapes.map(lengthOf)
+    const total = lengths.reduce((a, b) => a + b, 0)
+    if (!total) {
+      e.dissolving = true
+      return
+    }
+    e.shapes = shapes
+    e.aimed = time
+    const n = e.motes.length
+    const points = Array.from({ length: n }, (_, i) => {
+      let at = ((i + Math.random() * 0.8) / n) * total
+      let s = 0
+      while (s < shapes.length - 1 && at > lengths[s]!) at -= lengths[s++]!
+      return { ...pointOn(shapes[s]!, clamp(at / (lengths[s]! || 1))), shape: s }
+    })
+    const key = (p: { x: number; y: number }) => p.x + p.y * 0.35
+    points.sort((a, b) => key(a) - key(b))
+    const order = [...e.motes].sort((a, b) => key(a) - key(b))
+    const { spread, travel } = EXIT_MS.lines
+    order.forEach((m, rank) => {
+      const p = points[rank]!
+      // It sets off from where it has loosened to so far.
+      const from = loose(m, time - e.start)
+      m.x = from.x
+      m.y = from.y
+      m.dx = 0
+      m.dy = 0
+      m.tx = p.x
+      m.ty = p.y
+      m.shape = p.shape
+      m.delay = (rank / n) * spread * 0.7 + Math.random() * spread * 0.3
+      m.travel = travel[0] + Math.random() * (travel[1] - travel[0])
+      m.bow = (Math.random() - 0.5) * 0.35
+    })
+  }
+
+  /** Draws a shape as a hairline, `alpha` of the way in. A heading's letters are its dots, not a stroke. */
+  const strokeShape = (shape: Shape, alpha: number) => {
+    const c = ctx!
+    if (shape.kind === 'text' || alpha <= 0) return
+    c.globalAlpha = alpha
+    c.strokeStyle = shape.colour
+    c.lineWidth = 1
+    c.beginPath()
+    if (shape.kind === 'line') {
+      c.moveTo(shape.x1, shape.y1)
+      c.lineTo(shape.x2, shape.y2)
+    } else c.roundRect(shape.x, shape.y, shape.width, shape.height, shape.radius)
+    c.stroke()
+  }
+
+  const dotAt = (x: number, y: number, size: number) => {
+    const c = ctx!
+    c.beginPath()
+    c.arc(x, y, size, 0, Math.PI * 2)
+    c.fill()
+  }
+
+  /** One frame of the exit. Says whether anything still moves. */
+  const drawExit = (time: number) => {
+    const e = exit!
+    sizeCanvas()
+    const c = ctx!
+    const elapsed = time - e.start
+    const broken = clamp(elapsed / EXIT_MS.break)
+    // The solid K gives way to its dots, as it took over from them.
+    if (broken < 1) fillK(e.k, 1 - easeInOut(broken), e.ink)
+    // Lines with nothing to aim at yet loosen as the dissolve does; too long without, they dissolve after all.
+    if (e.variant === 'lines' && !e.shapes && elapsed > EXIT_MS.lines.wait) e.dissolving = true
+    const dissolve = e.variant === 'dissolve' || e.dissolving
+    if (dissolve || !e.shapes) {
+      for (const m of e.motes) {
+        const p = loose(m, elapsed)
+        const t = clamp((elapsed - m.delay) / EXIT_MS.dissolve.drift)
+        c.globalAlpha = broken * 0.9 * (dissolve ? (1 - t) ** 1.6 : 1)
+        if (c.globalAlpha <= 0.01) continue
+        c.fillStyle = m.colour
+        dotAt(p.x, p.y, m.size)
+      }
+      c.globalAlpha = 1
+      if (!dissolve) return true
+      if (elapsed >= EXIT_MS.dissolve.reveal) reveal(time)
+      return elapsed < EXIT_MS.dissolve.drift + EXIT_MS.dissolve.spread
+    }
+    // Lines: the dots fly to their points; each shape draws in as its dots land, then holds while the screen fades in.
+    const since = time - e.aimed
+    const counts = e.shapes.map(() => ({ landed: 0, all: 0 }))
+    const screenIn = e.revealed === undefined ? 0 : clamp((time - e.revealed) / EXIT_MS.lines.hold)
+    for (const m of e.motes) {
+      const t = clamp((since - m.delay) / m.travel)
+      const count = counts[m.shape]!
+      count.all++
+      if (t >= 1) count.landed++
+      const ease = easeInOut(t)
+      const midX = (m.x + m.tx) / 2 - (m.ty - m.y) * m.bow
+      const midY = (m.y + m.ty) / 2 + (m.tx - m.x) * m.bow
+      const x = (1 - ease) ** 2 * m.x + 2 * (1 - ease) * ease * midX + ease * ease * m.tx
+      const y = (1 - ease) ** 2 * m.y + 2 * (1 - ease) * ease * midY + ease * ease * m.ty
+      const shape = e.shapes[m.shape]!
+      // Landed on a line, a dot melts into it; on a heading's letters it stays until the real heading starts coming in.
+      const melt = shape.kind === 'text' ? clamp(screenIn * 2.5) : clamp((since - m.delay - m.travel) / 160)
+      c.globalAlpha = broken * 0.9 * (1 - melt)
+      if (c.globalAlpha <= 0.01) continue
+      c.fillStyle = t >= 1 && shape.kind === 'text' ? shape.colour : m.colour
+      dotAt(x, y, m.size * (shape.kind === 'text' ? 1 : 1 - melt * 0.4))
+    }
+    e.shapes.forEach((shape, i) => {
+      const { landed, all } = counts[i]!
+      strokeShape(shape, all ? easeOut(landed / all) : 1)
+    })
+    c.globalAlpha = 1
+    const share = counts.reduce((a, l) => a + l.landed, 0) / Math.max(1, e.motes.length)
+    if (share >= 0.92 || elapsed >= EXIT_MS.lines.latest) reveal(time)
+    return e.revealed === undefined || time - e.revealed < EXIT_MS.lines.hold
+  }
+
+  const reveal = (time: number) => {
+    const e = exit!
+    if (e.revealed !== undefined) return
+    e.revealed = time
+    e.handlers.reveal()
+  }
+
+  /** The exit is over (or jumped to its end): nothing more is drawn or asked for, and the screen takes the canvas away. */
+  const end = () => {
+    const e = exit
+    if (!e || e.ended) return
+    reveal(now())
+    e.ended = true
+    e.stopListening()
+    cancelAnimationFrame(frame)
+    frame = 0
+    if (canvas && ctx) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+    }
+    e.handlers.end()
+  }
 
   // Its own clock, not the frame's timestamp, so the K's start (taken from the same clock) lines up with every frame.
   const tick = () => {
     const time = now()
     frame = 0
     if (!canvas || !ctx) return
-    if (released !== undefined) {
-      const loosening = time - released < RELEASE_MS
-      // The swirl runs at 30 frames a second at most and holds while the window is unfocused or hidden.
-      if (!loosening && !still && (resting() || time - last < 1000 / 30)) {
-        if (!still) frame = requestAnimationFrame(tick)
-        return
-      }
-      last = time
-      drawSwirl(time, time - released)
-      if (!still) frame = requestAnimationFrame(tick)
+    if (exit) {
+      if (exit.ended) return
+      if (drawExit(time)) frame = requestAnimationFrame(tick)
+      else end()
       return
     }
-    if (box && formStart !== undefined) {
-      if (drawForming(time - formStart)) frame = requestAnimationFrame(tick)
-      // Formed: nothing moves until the intro goes, or the window resizes.
-      return
-    }
-    // No intro on this screen: straight to the swirl.
-    if (!dots.length) dots = swirlDots()
-    released = time - RELEASE_MS
-    tick()
+    // Formed: nothing moves until the intro goes, or the window resizes.
+    if (box && formStart !== undefined && drawForming(time - formStart)) frame = requestAnimationFrame(tick)
   }
 
   const kick = () => {
-    if (!frame && canvas && ctx) frame = requestAnimationFrame(tick)
+    if (!frame && canvas && ctx && !exit?.ended) frame = requestAnimationFrame(tick)
   }
 
   const redraw = () => {
-    if (box && formStart !== undefined && released === undefined) kick()
-    else if (still && released !== undefined) kick()
+    if ((box && formStart !== undefined) || exit) kick()
+  }
+
+  /** The K's dots and the words' dots, where they are now, ready to move off. */
+  const motes = (rect: Rect, words: (HTMLElement | null)[], accent: string): Mote[] => {
+    const origin = canvas!.getBoundingClientRect()
+    const centre = { x: rect.x + (K_BOX.width * rect.scale) / 2, y: rect.y + (K_BOX.height * rect.scale) / 2 }
+    const mote = (x: number, y: number, colour: string, size: number): Mote => {
+      // Out from the K's middle, a little off-straight, further for the dots that were further out.
+      const angle = Math.atan2(y - centre.y, x - centre.x) + (Math.random() - 0.5) * 0.9
+      const reach = 36 + Math.random() * 90 + Math.hypot(x - centre.x, y - centre.y) * 0.25
+      return {
+        x,
+        y,
+        colour,
+        size,
+        dx: Math.cos(angle) * reach,
+        dy: Math.sin(angle) * reach * 0.8,
+        delay: Math.random() * EXIT_MS.dissolve.spread,
+        tx: x,
+        ty: y,
+        shape: 0,
+        travel: 1,
+        bow: 0,
+      }
+    }
+    const all = dots.map((d) => mote(rect.x + d.u * K_BOX.width * rect.scale, rect.y + d.v * K_BOX.height * rect.scale, accent, d.size))
+    for (const word of words) {
+      if (!word) continue
+      const colour = getComputedStyle(word).color
+      for (const p of textPoints(word, 2.5)) all.push(mote(p.x - origin.left, p.y - origin.top, colour, 0.75 + Math.random() * 0.3))
+    }
+    return all
   }
 
   return {
@@ -328,10 +657,11 @@ export function createField(): Field {
       ctx = context
       still = reducedMotion()
       if (box && formStart !== undefined && !dots.length) dots = makeDots()
-      // The first frame decides: a box means the intro, none means the swirl.
       kick()
       window.addEventListener('resize', redraw)
       return () => {
+        // Taken away mid-exit (the screen closing): the exit ends here, so nothing waits on it.
+        end()
         cancelAnimationFrame(frame)
         frame = 0
         window.removeEventListener('resize', redraw)
@@ -343,21 +673,66 @@ export function createField(): Field {
       if (!node) return
       box = node
       // A box back again (React's development double mount, say) forms the K afresh.
-      if (released !== undefined || formStart === undefined) formStart = now()
-      released = undefined
+      if (formStart === undefined || exit) formStart = now()
+      exit = undefined
       if (ctx && !dots.length) dots = makeDots()
       kick()
       return () => {
         box = null
-        // Let go: the dots loosen into the swirl from where they were.
-        released = now()
-        kick()
+        // Gone without an exit (the screen closing): nothing more to draw.
+        if (!exit) {
+          cancelAnimationFrame(frame)
+          frame = 0
+        }
       }
     },
     skip() {
-      if (formStart === undefined || released !== undefined) return
+      if (formStart === undefined || exit) return
       formStart = now() - SHIMMER_MS[1]
       kick()
     },
+    exit({ variant, words, targets, ...handlers }) {
+      if (!canvas || !ctx || !box || still || exit || !dots.length) return false
+      const time = now()
+      const { accent, ink } = colours()
+      const rect = lastRect ?? markRect()
+      // A key or click during the exit jumps to its end.
+      const press = (event: Event) => {
+        if (isGoOn(event)) end()
+      }
+      window.addEventListener('keydown', press)
+      window.addEventListener('pointerdown', press)
+      exit = {
+        variant,
+        start: time,
+        motes: motes(rect, words, accent),
+        k: rect,
+        ink,
+        shapes: undefined,
+        aimed: time,
+        dissolving: false,
+        revealed: undefined,
+        ended: false,
+        handlers,
+        stopListening: () => {
+          window.removeEventListener('keydown', press)
+          window.removeEventListener('pointerdown', press)
+        },
+      }
+      cancelAnimationFrame(frame)
+      frame = 0
+      if (variant === 'lines') {
+        if (targets) aim(targets(), time)
+        else handlers.gather?.()
+      }
+      kick()
+      return true
+    },
+    target(shapes) {
+      if (!exit || exit.ended || exit.dissolving || exit.shapes || exit.variant !== 'lines') return
+      aim(shapes, now())
+      kick()
+    },
+    running: () => frame !== 0,
   }
 }

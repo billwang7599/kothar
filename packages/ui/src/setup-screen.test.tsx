@@ -211,6 +211,129 @@ test('intro under reduced motion: everything fades in early, and it still waits 
   expect(title()).toBe('Pick your AI')
 })
 
+// The exit: the intro in reverse. These give the field a canvas that draws nothing and run its frames by hand.
+const fakeContext = () =>
+  new Proxy({ isPointInPath: () => true, createLinearGradient: () => ({ addColorStop() {} }) } as Record<string, unknown>, {
+    get: (target, key) => (key in target ? target[key as string] : () => {}),
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D
+
+function withParticles() {
+  let clock = 0
+  let next = 0
+  const frames = new Map<number, FrameRequestCallback>()
+  vi.stubGlobal('Path2D', class {})
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++next, callback)
+    return next
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+  vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(() => fakeContext() as never)
+  /** Runs frames for `ms`, 16 ms apart. */
+  const run = (ms: number) =>
+    act(() => {
+      const until = clock + ms
+      while (clock < until) {
+        clock += 16
+        const pending = [...frames.values()]
+        frames.clear()
+        for (const frame of pending) frame(clock)
+      }
+    })
+  return { run, running: () => frames.size > 0 }
+}
+
+const canvas = () => screen()?.querySelector('[data-intro-canvas]') ?? null
+const section = () => screen().querySelector('section')!
+
+test('exit into setup: the K and the words break into dots, Pick your AI comes in under them, then the canvas is gone', async () => {
+  const particles = withParticles()
+  const { close } = show({ engines: [missingEngine] })
+  expect(canvas()).not.toBeNull()
+  press(' ')
+  press(' ')
+  await settle()
+  // The dots gather on the first step while it's held: there to be measured, not yet seen or clickable.
+  expect(title()).toBe('Pick your AI')
+  expect(section().hasAttribute('inert')).toBe(true)
+  expect(canvas()).not.toBeNull()
+  particles.run(1400)
+  await settle()
+  expect(section().hasAttribute('inert')).toBe(false)
+  // Over: no canvas, and no frame asked for. Nothing idles behind setup.
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+  particles.run(5000)
+  expect(particles.running()).toBe(false)
+  expect(close).not.toHaveBeenCalled()
+})
+
+test('exit into the app: the screen gives way once the dots have drawn its lines, then nothing is left running', async () => {
+  const particles = withParticles()
+  const { close } = show({ chats: [home, space] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  expect(screen().querySelector('[data-intro][data-exit]')).not.toBeNull()
+  particles.run(1400)
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(particles.running()).toBe(false)
+})
+
+test('a key during the exit jumps to its end: the next screen at once, and the canvas gone', async () => {
+  const particles = withParticles()
+  show({ engines: [missingEngine] })
+  press(' ')
+  press(' ')
+  await settle()
+  particles.run(100)
+  expect(canvas()).not.toBeNull()
+  press('Enter')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(section().hasAttribute('inert')).toBe(false)
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+  // Into the app, the same: the key closes the screen straight away.
+  act(() => root.unmount())
+  root = createRoot(container)
+  sessionStorage.clear()
+  const again = withParticles()
+  const { close } = show({ chats: [home, space] })
+  press(' ')
+  press(' ')
+  again.run(50)
+  expect(close).not.toHaveBeenCalled()
+  act(() => window.dispatchEvent(new PointerEvent('pointerdown')))
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
+test('exit under reduced motion: no particles, a plain crossfade straight to the next screen', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+  const particles = withParticles()
+  show({ engines: [missingEngine] })
+  press(' ')
+  press(' ')
+  // Straight on, with nothing held for dots to gather on, and no canvas after the intro.
+  expect(screen().querySelector('[data-intro][data-exit]')).toBeNull()
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(section().hasAttribute('inert')).toBe(false)
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+  act(() => root.unmount())
+  root = createRoot(container)
+  const { close } = show({ chats: [home, space] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
 test('Settings opened from setup and closed again: back on the same step, with no intro and no fade in', async () => {
   // A space exists but no agent is ready, so the intro goes on to Pick your AI.
   const { draw, openSettings, close } = show({ engines: [missingEngine], chats: [home, space], canImport: true })

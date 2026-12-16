@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// The first-launch particle field: it draws only while something moves, and stops entirely when the screen goes.
+// The first-launch particle field: it draws only while something moves, plays the intro backwards on the way out, and
+// then stops for good: nothing idles once the exit is over.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createField, FORM_MS } from './intro-field.ts'
+import { createField, EXIT_MS, FORM_MS, type ExitVariant, type Shape } from './intro-field.ts'
 
 let frames: Map<number, FrameRequestCallback>
 let nextFrame = 0
@@ -68,13 +69,105 @@ test('a skip jumps to the formed mark: one frame, then nothing', () => {
   expect(frames.size).toBe(0)
 })
 
-test('when the intro goes the dots loosen into the swirl, and the screen going stops it all', () => {
+test('the screen going before any exit stops it all: no swirl, no frames', () => {
   const { release, stopCanvas } = setUp()
   runFrames(4000)
   release()
-  expect(frames.size).toBe(1)
-  runFrames(6000)
-  expect(frames.size).toBe(1)
   stopCanvas()
+  runFrames(8000)
+  expect(frames.size).toBe(0)
+})
+
+const line: Shape = { kind: 'line', x1: 240, y1: 0, x2: 240, y2: 900, colour: 'rgb(0, 0, 0)' }
+const card: Shape = { kind: 'outline', x: 400, y: 300, width: 200, height: 80, radius: 8, colour: 'rgb(0, 0, 0)' }
+
+/** A formed intro, then its exit: what was called when, in ms from the key. */
+function playExit(variant: ExitVariant, targets?: Shape[]) {
+  const set = setUp()
+  runFrames(4000)
+  const start = clock
+  const at: Record<'gather' | 'reveal' | 'end', number | undefined> = { gather: undefined, reveal: undefined, end: undefined }
+  const played = set.field.exit({
+    variant,
+    words: [],
+    targets: targets && (() => targets),
+    gather: () => (at.gather = clock - start),
+    reveal: () => (at.reveal = clock - start),
+    end: () => (at.end = clock - start),
+  })
+  return { ...set, played, at, start }
+}
+
+test('dissolve: the K breaks into dots that drift off; the next screen comes in partway, then nothing is left running', () => {
+  const { played, at } = playExit('dissolve')
+  expect(played).toBe(true)
+  expect(frames.size).toBe(1)
+  runFrames(clock + 3000)
+  expect(at.reveal).toBeGreaterThanOrEqual(EXIT_MS.dissolve.reveal)
+  expect(at.end).toBeLessThanOrEqual(1200)
+  expect(at.reveal!).toBeLessThan(at.end!)
+  expect(frames.size).toBe(0)
+})
+
+test('lines into the app: the dots draw its hairlines, the app comes in once they have landed, then it all stops', () => {
+  const { at, field } = playExit('lines', [line, card])
+  expect(at.gather).toBeUndefined()
+  runFrames(clock + 3000)
+  expect(at.reveal).toBeGreaterThan(EXIT_MS.lines.travel[0])
+  expect(at.reveal).toBeLessThanOrEqual(EXIT_MS.lines.latest + 16)
+  expect(at.end).toBeLessThanOrEqual(1250)
+  expect(frames.size).toBe(0)
+  expect(field.running()).toBe(false)
+})
+
+test('lines into setup: it asks for the first step, then gathers on what it measured', () => {
+  const { at, field } = playExit('lines')
+  expect(at.gather).toBe(0)
+  runFrames(clock + 48)
+  expect(at.reveal).toBeUndefined()
+  field.target([card])
+  runFrames(clock + 3000)
+  expect(at.reveal).toBeDefined()
+  expect(at.end).toBeLessThanOrEqual(1250)
+  expect(frames.size).toBe(0)
+})
+
+test('lines with nothing to draw dissolve instead, and still end on time', () => {
+  const { at } = playExit('lines', [])
+  runFrames(clock + 3000)
+  expect(at.end).toBeLessThanOrEqual(1200)
+  expect(frames.size).toBe(0)
+  const late = playExit('lines')
+  runFrames(clock + 3000)
+  expect(late.at.end).toBeLessThanOrEqual(1200)
+})
+
+test('a key or click during the exit jumps to its end at once, and stops listening', () => {
+  const { at } = playExit('lines', [line])
+  runFrames(clock + 100)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+  expect(at.end).toBeUndefined()
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))
+  expect(at.reveal).toBe(at.end)
+  expect(frames.size).toBe(0)
+  const before = at.end
+  window.dispatchEvent(new PointerEvent('pointerdown'))
+  expect(at.end).toBe(before)
+})
+
+test('the canvas going mid-exit ends it, so nothing waits on it', () => {
+  const { at, stopCanvas } = playExit('dissolve')
+  runFrames(clock + 100)
+  stopCanvas()
+  expect(at.end).toBeDefined()
+  expect(frames.size).toBe(0)
+})
+
+test('reduced motion: no particle exit; the screen crossfades instead', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+  const { played, at } = playExit('lines', [line])
+  expect(played).toBe(false)
+  expect(at.reveal).toBeUndefined()
+  runFrames(clock + 2000)
   expect(frames.size).toBe(0)
 })

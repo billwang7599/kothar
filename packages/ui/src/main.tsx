@@ -591,7 +591,7 @@ function App() {
           <AnimatePresence initial={false}>
             {sidebarShown && (
               <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
-                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }}>
+                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }} data-hairline="right">
                   <ResizeHandle panel="sidebar" />
                   <Sidebar
                     hide={sidebarDocks ? undefined : closeOverlay}
@@ -745,7 +745,7 @@ function App() {
               />
             ) : (
               <>
-                <header className="flex h-44 shrink-0 items-center border-b px-12">
+                <header className="flex h-44 shrink-0 items-center border-b px-12" data-hairline="bottom">
                   <PanelToggle side="left" label="Sidebar" noun="sidebar" open={sidebarShown} toggle={toggleSidebar} action="toggleSidebar" />
                 </header>
                 <NoSpaceOpen loaded={state.loaded} connected={connected} newSpace={newSpace} />
