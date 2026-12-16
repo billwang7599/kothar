@@ -25,6 +25,7 @@ import { MoreMenu } from './menu.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
+import { marketplaceName } from './shortcuts.ts'
 
 export type Market = Pick<State, 'catalog' | 'themes' | 'installed' | 'marketFailures'> &
   Partial<Pick<State, 'extensions' | 'localInstall' | 'communityExtensions' | 'marketViews'>>
@@ -61,7 +62,7 @@ type Row = {
 // Each kind's name, as a label beside an entry and in what the list says.
 const KIND_WORDS: Record<CatalogKind, { one: string; many: string }> = {
   extension: { one: 'Extension', many: 'extensions' },
-  tool: { one: 'Tool', many: 'tools' },
+  tool: { one: 'MCP server', many: 'MCP servers' },
   theme: { one: 'Theme', many: 'themes' },
   skill: { one: 'Skill', many: 'skills' },
 }
@@ -441,17 +442,40 @@ function InstallFromFolder({ market, connected, local, typing, close }: {
   )
 }
 
-export type MarketKindFilter = 'all' | CatalogKind
+// The Marketplace has no All: it's split by category, and a search looks through every one of them.
+export type MarketKindFilter = CatalogKind
 type ShowFilter = 'all' | 'installed' | 'updates'
 
 const KINDS: CatalogKind[] = ['extension', 'tool', 'theme', 'skill']
 const KIND_FILTERS: { value: MarketKindFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
   { value: 'extension', label: 'Extensions' },
-  { value: 'tool', label: 'Tools' },
+  { value: 'tool', label: 'MCP servers' },
   { value: 'theme', label: 'Themes' },
   { value: 'skill', label: 'Skills' },
 ]
+
+// The category picked last, opened on next time unless something asks for one. Kept in localStorage, like the view.
+const KIND_KEY = 'kothar.marketplaceKind'
+
+function savedKind(): MarketKindFilter | undefined {
+  try {
+    const saved = localStorage.getItem(KIND_KEY)
+    return KINDS.find((k) => k === saved)
+  } catch {
+    return undefined
+  }
+}
+
+function saveKind(kind: MarketKindFilter) {
+  try {
+    localStorage.setItem(KIND_KEY, kind)
+  } catch {
+    // Kept for this window only.
+  }
+}
+
+/** The categories shown: all four, or with the Marketplace's switch off only those built-in extensions fill. */
+const kindsShown = (catalogOn: boolean) => KINDS.filter((k) => catalogOn || isSectionKind(k))
 const SHOW_FILTERS: { value: ShowFilter; label: string }[] = [
   { value: 'all', label: 'Everything' },
   { value: 'installed', label: 'Installed' },
@@ -499,15 +523,20 @@ const matches = (row: Row, query: string) => {
   return words.every((word) => text.includes(word))
 }
 
-// What the list shows: catalog entries and installed items of the kinds picked, that pass the filter and the search.
+// What a category lists: its catalog entries and installed items that pass the filter and the search.
 export function shownRows(market: Market, kind: MarketKindFilter, show: ShowFilter, query: string): Row[] {
-  const kinds = kind === 'all' ? KINDS : [kind]
-  const rows = kinds
-    .flatMap((k) => (k === 'tool' || k === 'skill' ? sectionRows(market, k) : rowsOf(market, k)))
+  const rows = (isSectionKind(kind) ? sectionRows(market, kind) : rowsOf(market, kind))
     .filter((row) => (show === 'installed' ? isInstalled(row) : show === 'updates' ? outdated(row) && row.listed : true))
     .filter((row) => matches(row, query))
-  // A Tools or Skills tab lists what the user has first, under Installed, then the rest under Available.
+  // An MCP servers or Skills tab lists what the user has first, under Installed, then the rest under Available.
   return isSectionKind(kind) ? [...rows.filter(isInstalled), ...rows.filter((row) => !isInstalled(row))] : rows
+}
+
+/** A search's results: every category's matches, in the tabs' order, under its name; a category with none is left out. */
+export function searchGroups(market: Market, kinds: MarketKindFilter[], show: ShowFilter, query: string) {
+  return kinds
+    .map((kind) => ({ id: kind, label: KIND_FILTERS.find((f) => f.value === kind)!.label, rows: shownRows(market, kind, show, query) }))
+    .filter((group) => group.rows.length > 0)
 }
 
 const isSectionKind = (kind: MarketKindFilter): kind is ExtensionMarketKind => kind === 'tool' || kind === 'skill'
@@ -563,14 +592,14 @@ function CatalogFailed({ error, listed, connected, retry }: {
 
 type DialogProps = Props & {
   open: boolean
-  /** The kind it opens on: All unless something asks for one, such as the / picker's Browse skills…. */
+  /** The category it opens on, such as Skills from the / picker's Browse skills…; else the one picked last, or the first. */
   startKind?: MarketKindFilter
   close: () => void
   /** For the Restart button beside an extension that starts when Kothar restarts, and how many chats it would stop. */
   restart?: RestartState
   running?: number
   /**
-   * The Marketplace's switch. Off, only Skills and Tools open, with what's built in and what the user added (Write,
+   * The Marketplace's switch. Off, only Skills and MCP servers open, with what's built in and what the user added (Write,
    * Import, add a server); the online catalog, extensions and themes wait for the switch.
    */
   catalogOn?: boolean
@@ -579,16 +608,18 @@ type DialogProps = Props & {
 }
 
 // The Marketplace: its own window over the app, like Obsidian's community plugin browser. A searchable list on the
-// left, the picked entry on the right. It always opens on All, wherever it's opened from.
+// left, the picked entry on the right. It opens on one category, split by them; a search looks through all of them.
 export function MarketplaceDialog(props: DialogProps) {
   const { open, close, connected, send, pickFolder, restart, running = 0, catalogOn = true, showSwitch } = props
   // With the switch off there's no catalog: Skills or Tools only, and nothing is asked of the Marketplace.
   const market = useMemo<Market>(() => (catalogOn ? props.market : { ...props.market, catalog: undefined }), [catalogOn, props.market])
-  const startKind = catalogOn || isSectionKind(props.startKind ?? 'all') ? (props.startKind ?? 'all') : 'skill'
+  const kinds = kindsShown(catalogOn)
+  const asked = props.startKind ?? savedKind()
+  const startKind = asked && kinds.includes(asked) ? asked : kinds[0]!
   const { catalog } = market
   const { pending, start } = usePending(market)
   const applyOnceInstalled = useThenApply(market)
-  const [kind, setKind] = useState<MarketKindFilter>('all')
+  const [kind, setKind] = useState<MarketKindFilter>(startKind)
   const [show, setShow] = useState<ShowFilter>('all')
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string>()
@@ -601,15 +632,20 @@ export function MarketplaceDialog(props: DialogProps) {
     saveView(next)
   }
   // The catalog answer being replaced by a fresh one, while it's asked for again.
-  const [asked, setAsked] = useState<Market['catalog'] | null>(null)
-  const loading = catalogOn && (catalog === undefined || asked === catalog)
+  const [replacing, setReplacing] = useState<Market['catalog'] | null>(null)
+  const loading = catalogOn && (catalog === undefined || replacing === catalog)
   const list = useCallback(() => {
     if (!catalogOn) return
-    setAsked(catalog)
+    setReplacing(catalog)
     send({ type: 'marketplace.list' })
   }, [catalog, catalogOn, send])
-  // Turned off while open on a kind it no longer shows: Skills.
-  if (!catalogOn && !isSectionKind(kind)) setKind('skill')
+  // Turned off while open on a category it no longer shows: the first it does.
+  if (!kinds.includes(kind)) setKind(kinds[0]!)
+  const pickKind = (next: MarketKindFilter) => {
+    setKind(next)
+    saveKind(next)
+    setQuery('')
+  }
 
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
@@ -628,7 +664,7 @@ export function MarketplaceDialog(props: DialogProps) {
   if (local.shown !== installedShown) {
     setInstalledShown(local.shown)
     if (local.shown && 'ids' in local.shown && local.shown.ids[0]) {
-      setKind('all')
+      setKind(local.shown.kind)
       setShow('all')
       setQuery('')
       setPicked(marketKey(local.shown.kind, local.shown.ids[0]))
@@ -654,8 +690,11 @@ export function MarketplaceDialog(props: DialogProps) {
     // oxlint-disable-next-line react/exhaustive-deps -- with catalog or list as deps, each failed answer would ask again, in a loop
   }, [open, connected, catalogOn])
 
-  const rows = shownRows(market, kind, show, query)
-  const add = addOf(market, kind)
+  // A search looks through every category, its matches grouped under each one's name.
+  const searching = query.trim() !== ''
+  const found = searching ? searchGroups(market, kinds, show, query) : undefined
+  const rows = found ? found.flatMap((group) => group.rows) : shownRows(market, kind, show, query)
+  const add = searching ? undefined : addOf(market, kind)
   const adding = !!add && picked === addKey(add.extension)
   const selected = adding ? undefined : (rows.find((row) => marketKey(row.kind, row.id) === picked) ?? rows[0])
   // After an action in the Add pane, the row it added (one the user now has that they didn't) is picked, so they see it.
@@ -670,13 +709,13 @@ export function MarketplaceDialog(props: DialogProps) {
     }
   }
   const watch = (extension: string, kind: ExtensionMarketKind) => setWatching({ extension, kind, had: installedIds(market, extension) })
-  // Installed, then Available, in a Tools or Skills tab that lists both.
-  const groups = isSectionKind(kind) && show === 'all' && sectionRunning(market, kind)
+  // Installed, then Available, in an MCP servers or Skills tab that lists both.
+  const groups = found ?? (isSectionKind(kind) && show === 'all' && sectionRunning(market, kind)
     ? [
         { id: 'installed', label: 'Installed', rows: rows.filter(isInstalled) },
         { id: 'available', label: 'Available', rows: rows.filter((row) => !isInstalled(row)) },
       ]
-    : undefined
+    : undefined)
   const rowOf = (row: Row) => (
     <ListRow
       key={marketKey(row.kind, row.id)}
@@ -685,7 +724,6 @@ export function MarketplaceDialog(props: DialogProps) {
       selected={row === selected}
       busy={marketKey(row.kind, row.id) in pending}
       pick={() => setPicked(marketKey(row.kind, row.id))}
-      showKind={kind === 'all'}
     />
   )
   const updates = shownRows(market, kind, 'updates', '').length
@@ -731,7 +769,7 @@ export function MarketplaceDialog(props: DialogProps) {
     // its header, the search and filters in the row under it.
     <PopupFrame
       id={open ? MARKET_POPUP : undefined}
-      title={catalogOn ? 'Marketplace' : 'Skills and tools'}
+      title={marketplaceName(catalogOn)}
       onClose={close}
       actions={
         catalogOn && (
@@ -757,7 +795,7 @@ export function MarketplaceDialog(props: DialogProps) {
                   <input
                     type="search"
                     className="h-control min-w-160 flex-1 rounded border bg-panel px-8"
-                    placeholder={kind === 'all' ? 'Search everything' : `Search ${KIND_WORDS[kind].many}`}
+                    placeholder={catalogOn ? 'Search the Marketplace' : 'Search skills and MCP servers'}
                     aria-label="Search the marketplace"
                     value={query}
                     autoFocus
@@ -788,18 +826,23 @@ export function MarketplaceDialog(props: DialogProps) {
                   />
                 </div>
                 <div className={`flex shrink-0 items-center gap-x-12 gap-y-6 border-b px-16 py-6 ${catalogOn ? 'overflow-x-auto' : 'flex-wrap'}`}>
-                  <div className="flex shrink-0 rounded border bg-panel p-2" role="group" aria-label="Kind">
-                    {KIND_FILTERS.filter((f) => catalogOn || isSectionKind(f.value)).map((f) => (
-                      <button
-                        key={f.value}
-                        type="button"
-                        aria-pressed={kind === f.value}
-                        className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
-                        onClick={() => setKind(f.value)}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
+                  <div className="flex shrink-0 rounded border bg-panel p-2" role="group" aria-label="Category">
+                    {KIND_FILTERS.filter((f) => kinds.includes(f.value)).map((f) => {
+                      // While searching, no tab is picked: each says how many it matched, and picking one ends the search.
+                      const matched = found?.find((group) => group.id === f.value)?.rows.length ?? 0
+                      return (
+                        <button
+                          key={f.value}
+                          type="button"
+                          aria-pressed={!found && kind === f.value}
+                          className="flex h-24 items-baseline gap-6 rounded-sm px-10 text-sm whitespace-nowrap text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+                          onClick={() => pickKind(f.value)}
+                        >
+                          {f.label}
+                          {found && <span className="text-xs text-faint tabular-nums">{matched}</span>}
+                        </button>
+                      )
+                    })}
                   </div>
                   {!catalogOn && (
                     <p className="flex min-w-0 flex-wrap items-center gap-x-6 text-sm text-muted" data-market-off>
@@ -848,9 +891,9 @@ export function MarketplaceDialog(props: DialogProps) {
                       onKeyDown={move}
                     >
                       {groups
-                        ? (rows.length > 0 || !query) &&
+                        ? (rows.length > 0 || !searching) &&
                           groups.map((group) =>
-                            group.rows.length || (group.id === 'installed' && !query) ? (
+                            group.rows.length || (group.id === 'installed' && !searching) ? (
                               <div key={group.id} role="group" aria-labelledby={`market-group-${group.id}`} className="contents" data-market-group={group.id}>
                                 <div
                                   id={`market-group-${group.id}`}
@@ -873,8 +916,8 @@ export function MarketplaceDialog(props: DialogProps) {
                         : rows.map(rowOf)}
                       {loading &&
                         Array.from({ length: rows.length ? 2 : SKELETON_ROWS }, (_, i) => <SkeletonRow key={i} view={view} />)}
-                      {(kind === 'tool' || kind === 'skill') && <SectionState market={market} kind={kind} connected={connected} send={send} />}
-                      {!(loading && kind !== 'tool' && kind !== 'skill') && !rows.length && (!groups || query) && sectionRunning(market, kind) && (
+                      {!searching && isSectionKind(kind) && <SectionState market={market} kind={kind} connected={connected} send={send} />}
+                      {!(loading && (searching || !isSectionKind(kind))) && !rows.length && (!groups || searching) && (searching || sectionRunning(market, kind)) && (
                         <p className="col-span-full px-8 py-12 text-sm text-muted">
                           {emptyText(query, kind, show, catalog?.entries !== undefined, sectionEmpty(market, kind))}
                         </p>
@@ -917,7 +960,7 @@ const MARKET_POPUP = 'marketplace'
 const optionId = (row: Row) => `market-${row.kind}-${row.id}`
 
 function emptyText(query: string, kind: MarketKindFilter, show: ShowFilter, listed: boolean, empty?: string) {
-  const what = kind === 'all' ? 'extensions, tools, themes or skills' : KIND_WORDS[kind].many
+  const what = KIND_WORDS[kind].many
   if (query.trim()) return `Nothing matches “${query.trim()}”.`
   if (show === 'updates') return 'Everything installed is up to date.'
   if (show === 'installed') return `No ${what} installed.`
@@ -933,7 +976,7 @@ const sectionRunning = (market: Market, kind: MarketKindFilter) =>
 const sectionEmpty = (market: Market, kind: MarketKindFilter) =>
   kind === 'tool' || kind === 'skill' ? sectionsOf(market, kind).find((info) => info.market?.empty)?.market?.empty : undefined
 
-// Above a Tools or Skills tab's rows: why it lists nothing while the extension filling it is off (with a way to turn
+// Above an MCP servers or Skills tab's rows: why it lists nothing while the extension filling it is off (with a way to turn
 // it on), or couldn't list.
 function SectionState({ market, kind, connected, send }: { market: Market; kind: ExtensionMarketKind; connected: boolean; send: (m: ClientMessage) => void }) {
   const sections = sectionsOf(market, kind)
@@ -1106,11 +1149,10 @@ function Badge({ row }: { row: Row }) {
   return null
 }
 
-// showKind: the kind beside the name, where the list mixes kinds (All); a one-kind tab leaves it out.
-type RowProps = { row: Row; view: MarketView; selected: boolean; busy: boolean; pick: () => void; showKind?: boolean }
+// A row never names its category: the tab says it, and a search's results sit under each category's name.
+type RowProps = { row: Row; view: MarketView; selected: boolean; busy: boolean; pick: () => void }
 
-function ListRow({ row, view, selected, busy, pick, showKind = true }: RowProps) {
-  const kindLabel = showKind ? <span className="text-xs text-faint">{KIND_WORDS[row.kind].one}</span> : null
+function ListRow({ row, view, selected, busy, pick }: RowProps) {
   const state = busy ? <span className="text-xs text-muted">Installing…</span> : <Badge row={row} />
   if (view === 'grid') {
     return (
@@ -1126,7 +1168,7 @@ function ListRow({ row, view, selected, busy, pick, showKind = true }: RowProps)
           <Icon row={row} />
           <span className="flex min-w-0 flex-col">
             <span className="truncate">{row.name}</span>
-            {row.author ? <span className="truncate text-xs text-faint">by {row.author}</span> : kindLabel}
+            {row.author && <span className="truncate text-xs text-faint">by {row.author}</span>}
           </span>
         </span>
         {row.description && (
@@ -1135,7 +1177,6 @@ function ListRow({ row, view, selected, busy, pick, showKind = true }: RowProps)
           </Hint>
         )}
         <span className="mt-auto flex items-baseline gap-8">
-          {kindLabel}
           <span className="ml-auto shrink-0">{state}</span>
         </span>
       </div>
@@ -1152,7 +1193,6 @@ function ListRow({ row, view, selected, busy, pick, showKind = true }: RowProps)
         onClick={pick}
       >
         <span className="min-w-0 truncate">{row.name}</span>
-        {kindLabel}
         <span className="ml-auto shrink-0">{state}</span>
       </div>
     )
@@ -1168,7 +1208,6 @@ function ListRow({ row, view, selected, busy, pick, showKind = true }: RowProps)
     >
       <span className="flex items-baseline gap-8">
         <span className="min-w-0 truncate">{row.name}</span>
-        {kindLabel}
         <span className="ml-auto shrink-0">{state}</span>
       </span>
       {row.description && (

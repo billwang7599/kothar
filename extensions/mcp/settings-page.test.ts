@@ -80,7 +80,7 @@ it('has no Add of its own: adding servers is the Tools tab’s, and Your servers
   const shown = JSON.stringify(p.view())
   expect(shown).toContain('"text":"Your servers"')
   for (const gone of ['Add a server', 'Search the catalog', '"label":"Catalog"', '"label":"Check"', 'Import from other apps']) expect(shown).not.toContain(gone)
-  expect(shown).toContain('Add one in the Tools tab (Open Tools, above)')
+  expect(shown).toContain('Add one in the MCP servers tab (Open MCP servers, above)')
 })
 
 it('in the Tools tab, shows an Add error under its form, and says beside Add that a new server stays off', async () => {

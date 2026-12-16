@@ -238,7 +238,9 @@ export const extensionPages = (extensions: ExtensionInfo[], communityExtensions:
       ),
     }))
 
-const TAB_NAMES = { tool: 'Tools', skill: 'Skills' } as const
+const TAB_NAMES = { tool: 'MCP servers', skill: 'Skills' } as const
+// The same, inside a sentence: MCP stays capitalised.
+const TAB_WORDS = { tool: 'MCP servers', skill: 'skills' } as const
 
 // Learn more: the extension's docs page (Extension.docs), opened in the browser: a new tab, or the desktop app's default browser.
 export function DocsLink({ extension }: { extension: ExtensionInfo }) {
@@ -304,7 +306,7 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
       {uses && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} {...(!community && { stock: extension.id })} />} />}
       {enabled && extension.market && openMarketplace && (
         <SettingRow
-          name={`Your ${TAB_NAMES[extension.market.kind].toLowerCase()}`}
+          name={`Your ${TAB_WORDS[extension.market.kind]}`}
           description={`See, add and remove them in the ${TAB_NAMES[extension.market.kind]} tab, whether or not the Marketplace is on.`}
         >
           <Button size="small" data-open-market-tab onClick={() => openMarketplace(extension.market!.kind)}>

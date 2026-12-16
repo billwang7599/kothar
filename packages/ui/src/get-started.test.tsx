@@ -164,8 +164,8 @@ test('one screen with only the two steps a first task needs: no extensions, Mark
   expect(d.textContent).not.toContain('Built-in extensions')
   expect(d.textContent).not.toContain('Marketplace')
   expect(d.querySelector('[data-key-hints]')).toBeNull()
-  // Skills and tools come up in one line, with ⌘⇧X's live keys.
-  expect(d.textContent).toMatch(/Add skills and tools any time with .+X\./)
+  // Skills and MCP servers come up in one line, with ⌘⇧X's live keys.
+  expect(d.textContent).toMatch(/Add skills and MCP servers any time with .+X\./)
 })
 
 test('engines show as cards, a ready one marked, each with its one next step', () => {

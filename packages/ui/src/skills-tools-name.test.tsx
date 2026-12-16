@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// ⌘⇧X opens the Marketplace, or with its switch off the same window as Skills and tools; every name for that action
+// ⌘⇧X opens the Marketplace, or with its switch off the same window as Skills and MCP servers; every name for that action
 // (Settings' Shortcuts list, the ⌘P command, the ⌘O row, the app menu) follows the switch, so none says Marketplace for
-// a window titled Skills and tools. The switch itself stays Marketplace.
+// a window titled Skills and MCP servers. The switch itself stays Marketplace.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -32,10 +32,10 @@ const action = () => shortcutActions().find((a) => a.id === 'marketplace')!
 
 test('the action is named for what it opens, and back again', () => {
   expect(marketplaceName(true)).toBe('Marketplace')
-  expect(marketplaceName(false)).toBe('Skills and tools')
+  expect(marketplaceName(false)).toBe('Skills and MCP servers')
   expect(action().label).toBe('Marketplace')
   nameMarketplaceAction(false)
-  expect(action()).toMatchObject({ label: 'Skills and tools', menuLabel: 'Skills and tools…', menu: true })
+  expect(action()).toMatchObject({ label: 'Skills and MCP servers', menuLabel: 'Skills and MCP servers…', menu: true })
   // Its keys don't change with its name.
   expect(action().defaultKeys).toBe('Alt+Shift+X')
   nameMarketplaceAction(true)
@@ -53,7 +53,7 @@ test("the app menu gets the action's name with its keys, and again when the swit
   act(() => root.render(<Keys />))
   expect(sent.at(-1)![1]).toMatchObject({ marketplace: 'Marketplace…' })
   act(() => nameMarketplaceAction(false))
-  expect(sent.at(-1)![1]).toMatchObject({ marketplace: 'Skills and tools…' })
+  expect(sent.at(-1)![1]).toMatchObject({ marketplace: 'Skills and MCP servers…' })
   expect(sent.at(-1)![0].marketplace).toBe('Alt+Shift+X')
 })
 
@@ -83,7 +83,7 @@ test("⌘P's command says what it opens", () => {
   const label = (on?: boolean) => appCommands(context(on === undefined ? {} : { marketplaceOn: on })).find((c) => c.id === 'marketplace')!.label
   expect(label(true)).toBe('Open Marketplace')
   expect(label()).toBe('Open Marketplace')
-  expect(label(false)).toBe('Open Skills and tools')
+  expect(label(false)).toBe('Open Skills and MCP servers')
 })
 
 function palette(marketplaceOn: boolean, open: () => void) {
@@ -113,12 +113,12 @@ test("⌘O's row is there with the switch off too, named to match, and skills or
   const open = vi.fn()
   palette(false, open)
   type('skills')
-  expect(firstRow()).toContain('Skills and tools')
+  expect(firstRow()).toContain('Skills and MCP servers')
   expect(firstRow()).not.toContain('Marketplace')
   act(() => (document.querySelector('[role="option"]') as HTMLElement).click())
   expect(open).toHaveBeenCalledTimes(1)
   palette(true, open)
   type('tools')
   expect(firstRow()).toContain('Marketplace')
-  expect(firstRow()).toContain('Extensions, tools, themes and skills')
+  expect(firstRow()).toContain('Extensions, MCP servers, themes and skills')
 })

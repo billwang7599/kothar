@@ -66,7 +66,7 @@ extensions.
   page.
 - **Detail column:** one short value: a count, a time or a status (`detail`). Not two.
 - **Badges:** only for state that changes what the user does (Needs sign-in, Failed, Read-only). Not for kind or
-  provenance shown elsewhere ("Tool" on every row of the Tools tab, "Built in" on four of five profiles, "Official").
+  provenance shown elsewhere ("MCP server" on every row of the MCP servers tab, "Built in" on four of five profiles, "Official").
 - Don't: show "0 runs", "No notes" or another zero value on a row; drop the row or the value.
 
 ## Toggle rows
@@ -207,9 +207,13 @@ the way in stays visible and shows its keys.
 - **Search:** one field per list, at the top, placeholder "Search" plus the scope ("Search Checkout service"). Tips
   (`tag:x`, `path:`) go in its `Hint`, not the placeholder, which must never be cut off.
 - **Sort:** `SortControl` only: a "Sort by" select plus the asc/desc arrow. Popups and side panel lists share it.
-- **Filters:** one control per axis. Marketplace's search, List/Grid/Compact, "Everything ▾" and the All /
-  Extensions / Tools / Themes / Skills tabs make four; keep the kind tabs and search, and move the view mode and
+- **Filters:** one control per axis. Marketplace's search, List/Grid/Compact, "Everything ▾" and the Extensions /
+  MCP servers / Themes / Skills tabs make four; keep the category tabs and search, and move the view mode and
   "Everything" into Actions.
+- **Category tabs:** a list split by category has no "All" tab; one category is always picked (the last one, else the
+  first). Search looks through every category at once: while it has text no tab is picked, each tab shows its match
+  count in `text-faint`, and the results sit under each category's name (the same group heading as Installed /
+  Available). Picking a tab clears the search. Rows never repeat the category name.
 - Don't: add a list's own sort menu or a second search box.
 
 ## Empty states

@@ -261,7 +261,7 @@ export function GetStartedDialog({ open, close, engines, accounts, chats, connec
                 </ol>
                 <div className="flex flex-wrap items-center justify-end gap-x-12 gap-y-8 pr-14">
                   <span className="mr-auto text-sm text-muted">
-                    {skillsKeys ? `Add skills and tools any time with ${formatBinding(skillsKeys)}.` : 'Reopen from Settings → Engines.'}
+                    {skillsKeys ? `Add skills and MCP servers any time with ${formatBinding(skillsKeys)}.` : 'Reopen from Settings → Engines.'}
                   </span>
                   <Dialog.Close asChild>
                     <Button variant={done ? 'primary' : 'default'}>{done ? 'Done' : 'Close'}</Button>
