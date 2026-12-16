@@ -159,8 +159,10 @@ bands stay square.
 in the ratio 1 : 2 : 3:
 
 1. **Number:** the tag in brackets (`[ENG]`), then the big two-digit number.
-2. **Words:** the label (`.k`), a heading (`h2`), one or two sentences, a real shortcut as key caps (`.keys`), and a
-   "Read more →" link (`.more`) to the Wiki page.
+2. **Words:** the label (`.k`), a heading (`h2`), one or two sentences, optionally a **shelf** (`.shelf`: a `dl` of
+   hairline rows, a mono-caps name and real examples after it, stacked on phones) for what a feature offers, a real
+   shortcut as key caps (`.keys`), and a "Read more →" link (`.more`) to the Wiki page. Community extensions uses the
+   shelf for the Marketplace's four categories; name only things that exist in the Marketplace catalog today.
 3. **Figure:** a glass frame (`.fig`) with a head row (`[ENG] Fig. 01` and where in the app it's from), the
    screenshot, and a caption.
 
@@ -170,7 +172,7 @@ jump to each section. Number sections in order, with two digits. The row ends wi
 link (`.toc-end`, muted) to the closing band, which is not a feature and takes no number.
 There is no separate Features page; `/features/` sends readers to `#features`.
 
-**Three features, no more:** Engines (`#engines`), Memory (`#memory`) and Extensions (`#extensions`), one for each
+**Three features, no more:** Engines (`#engines`), Memory (`#memory`) and Community extensions (`#extensions`), one for each
 part of the pitch. Anything else folds into the one it belongs to rather than getting a section: approvals and usage
 are in Engines, spaces and subagents in Memory. The sections they replaced keep working as links: `OLD_ANCHORS` in
 `site.ts` sends `#spaces` and `#workers` to `#memory`, and `#approvals`, `#permissions` and `#usage` to `#engines`, and
@@ -413,8 +415,8 @@ all three sizes.
   with facts. Everywhere else: no overclaims.** Today's hero:
   - Headline: "Switch agents. Keep everything."
   - Subline (the claim): "The last agent orchestrator you'll ever need."
-  - Facts: "Claude Code, Codex, pi, OpenCode and any ACP agent in one Mac app. Switch engines mid-chat and keep your
-    history, extensions and settings." This line is also the meta, og and twitter description.
+  - Facts: "Claude Code, Codex, OpenCode, Antigravity and any ACP agent in one Mac app. Switch engines mid-chat and
+    keep your history. Community extensions from the Marketplace work with every one of them." This line is also the meta, og and twitter description.
 - **Never call Kothar "open source".** It's under FSL-1.1-ALv2, so say "source-available". The extension API is MIT.
 - **No user, download or star counts** in the copy. The Star button's live count is the only exception, and it
   comes from GitHub.

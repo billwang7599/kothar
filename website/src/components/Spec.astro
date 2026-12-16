@@ -20,6 +20,8 @@ export interface SpecItem {
   narrow?: boolean
   /** A short looping clip shown instead of img, which stays its poster (the final frame) under reduced motion. */
   clip?: { src: string; width: number; height: number }
+  /** A short shelf of what the feature offers, as name and examples, under the words. */
+  shelf?: { name: string; what: string }[]
   /** A real shortcut in the app, drawn as key caps under the words: the keys, what they do, and how to say them. */
   keys?: { caps: string[]; what: string; spoken: string }
 }
@@ -39,6 +41,18 @@ const { spec: s } = Astro.props
     <span class="k">{s.label}</span>
     <h2 id={`${s.id}-h`}>{s.title}</h2>
     <p>{s.body}</p>
+    {
+      s.shelf && (
+        <dl class="shelf">
+          {s.shelf.map((row) => (
+            <div>
+              <dt>{row.name}</dt>
+              <dd>{row.what}</dd>
+            </div>
+          ))}
+        </dl>
+      )
+    }
     {
       s.keys && (
         <p class="keys" aria-label={`${s.keys.spoken}: ${s.keys.what}`}>
