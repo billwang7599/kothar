@@ -198,9 +198,12 @@ it("Share is in a server's ⋯ menu only for one you added, and makes the file i
   expect(JSON.stringify(views)).toContain('Your API key isn’t in it: whoever adds it signs in with their own.')
   expect(views.some((view) => view.type === 'link' && view.url === 'https://kothar.sh/docs/build/servers/')).toBe(true)
 
-  // Edit goes back to the form with what was typed; Done closes it.
-  await act('shareEdit', 'my_files')
-  expect(flat(renderPage(state, deps)).some((view) => view.type === 'form' && view.key === 'share-my_files')).toBe(true)
+  // Done closes it; Share… again starts from what was typed, and another server keeps who's sharing.
   await act('shareCancel', 'my_files')
   expect(state.sharing).toBeUndefined()
+  await act('share', 'my_files')
+  const reopened = flat(renderPage(state, deps)).find((view) => view.type === 'form' && view.key === 'share-my_files')
+  expect(reopened?.type === 'form' && reopened.fields.map((field) => field.value)).toEqual(['Reads files.', 'ada'])
+  await act('share', 'memory')
+  expect(state.sharing).toEqual({ id: 'memory', author: 'ada' })
 })

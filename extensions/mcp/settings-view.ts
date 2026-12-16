@@ -35,6 +35,8 @@ export type PageState = {
   trust?: { id: string; space?: string }
   // Share, on a server the user added: its form, then the file it made (shared), with what was typed kept for Edit.
   sharing?: { id: string; description?: string; author?: string; shared?: Shared; errors?: { description?: string; author?: string } }
+  // What Share was last given, so Share… again (on this server or another) starts from it.
+  shareDraft?: { id: string; description: string; author: string }
 }
 
 export type PageDeps = {
@@ -572,14 +574,13 @@ function shareViews(server: ServerConfig, sharing: NonNullable<PageState['sharin
       children: [
         { type: 'download', label: 'Save server.json', filename: 'server.json', text, mimeType: 'application/json' },
         { type: 'copy', label: 'Copy', text },
-        { type: 'button', label: 'Edit', variant: 'ghost', action: act('shareEdit', server.id) },
         { type: 'button', label: 'Done', variant: 'ghost', action: act('shareCancel', server.id) },
       ],
     },
     {
       type: 'row',
       children: [
-        { type: 'text', text: 'To list it in the Marketplace, publish it in a GitHub release and send a pull request.', small: true, tone: 'muted' },
+        { type: 'text', text: 'To list it for everyone, send it to the Marketplace.', small: true, tone: 'muted' },
         { type: 'link', text: 'How', url: SHARE_DOCS },
       ],
     },
@@ -1027,10 +1028,8 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
     case 'share':
       if (!id || !store.server(id)) return
       state.open = id
-      state.sharing = { id, ...(state.sharing?.id === id && { description: state.sharing.description, author: state.sharing.author }) }
-      return
-    case 'shareEdit':
-      if (state.sharing && state.sharing.id === id) state.sharing = { ...state.sharing, shared: undefined }
+      // The same server starts from what it was given; another keeps only who's sharing.
+      state.sharing = { id, ...(state.shareDraft && { author: state.shareDraft.author, ...(state.shareDraft.id === id && { description: state.shareDraft.description }) }) }
       return
     case 'shareCancel':
       if (state.sharing?.id === id) state.sharing = undefined
@@ -1068,6 +1067,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         }
         const shared = shareFile(server, { description, author, secrets: store.secrets(server.id), home: deps.home ?? '' })
         state.sharing = { id: server.id, description, author, shared }
+        state.shareDraft = { id: server.id, description, author }
         return
       }
       if (action.name.startsWith('secrets:')) {

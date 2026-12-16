@@ -228,7 +228,8 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
 - **Share…** is in the ⋯ of a server the user added themselves, never of one from a list. It opens in the server's own
   card, as the turn-on question does: one muted line, a two-field form (What it does, Shared by) with **Make file** and
   **Cancel**; then a muted line saying what was left out (keys, folders on this Mac), the file as code, and **Save
-  server.json**, **Copy**, ghost **Edit** and **Done**, with one muted line on how to list it and a **How** link.
+  server.json**, **Copy** and ghost **Done** (Share… again starts from what was typed), with one muted line on how to
+  list it and a **How** link.
   Making the file sends nothing; only Save or Copy does anything with it.
 
 ## Empty states
