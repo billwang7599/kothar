@@ -26,6 +26,8 @@ import { WordClamp } from './word-clamp.tsx'
 import { useReorder } from './reorder.ts'
 import { ContextMenu, MoreMenu } from './menu.tsx'
 import { HeadingRenameContext, NameField, renameKeys } from './name-field.tsx'
+import { Slider, SliderWarning, useSliderValue } from './slider.tsx'
+import { More } from './settings/rows.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -298,6 +300,39 @@ function Notice({ node, act }: { node: Extract<ExtensionView, { type: 'notice' }
     >
       {node.hint ? <Hinted hint={fresh(node.hint, node.text)}>{words}</Hinted> : words}
     </Callout>
+  )
+}
+
+// A number on a slider, as a row of its own (ExtensionView 'slider'): the label and its ⓘ, what's under it, then the
+// slider and number at the right; its warning follows the thumb, and the value is sent only when a stop is picked.
+function SliderRow({ node, act }: { node: Extract<ExtensionView, { type: 'slider' }>; act: Act }) {
+  const [shown, setShown] = useSliderValue(node.value)
+  return (
+    <div className="flex min-w-0 flex-col gap-4" data-slider-row>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-16 gap-y-6">
+        <div className="flex min-w-[min(140px,100%)] flex-1 flex-col gap-4">
+          <span className="wrap-break-word">
+            {node.label}
+            {node.hint && <More text={node.hint} />}
+          </span>
+          {node.under?.map((child, i) => <Node key={i} node={child} act={act} />)}
+        </div>
+        <Slider
+          label={node.label}
+          value={shown}
+          min={node.min}
+          max={node.max}
+          steps={node.steps}
+          disabled={node.disabled}
+          onInput={setShown}
+          onCommit={(value) => {
+            setShown(value)
+            if (value !== node.value) act({ name: node.action, value })
+          }}
+        />
+      </div>
+      <SliderWarning warn={node.warn} value={shown} />
+    </div>
   )
 }
 
@@ -1460,6 +1495,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       return <Badges badges={[node]} />
     case 'notice':
       return <Notice node={node} act={act} />
+    case 'slider':
+      return <SliderRow node={node} act={act} />
     case 'elapsed':
       return (
         <Hinted hint={node.hint}>

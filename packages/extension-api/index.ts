@@ -10,12 +10,29 @@ export type ExtensionSetting = { key: string; label: string; description?: strin
   | { type: 'select'; options: { value: string | number; label: string }[]; default: string | number }
   // empty: the value an empty box stands for, such as 0 for "use the default" or -1 for "no limit". The box shows
   // empty with the placeholder in grey, and clearing it saves the value. It passes min and max even when outside them.
-  | { type: 'number'; default: number; min?: number; max?: number; integer?: boolean; empty?: { value: number; placeholder: string } }
+  // slider: draws a slider with the number beside it instead of a box, snapping to steps (ascending, inside min and
+  // max; every whole number from min to max when left out). Uneven steps give the low end finer stops. warn: short
+  // inline lines (amber) for values that need the user to know a cost (NumberWarning), shown under the row as the
+  // slider moves.
+  | {
+      type: 'number'
+      default: number
+      min?: number
+      max?: number
+      integer?: boolean
+      empty?: { value: number; placeholder: string }
+      slider?: { steps?: readonly number[] }
+      warn?: readonly NumberWarning[]
+    }
   | { type: 'boolean'; default: boolean }
   // A blank value means the default. rows: the box's height in lines (4 if left out); 1 draws a one-line field,
   // saved on Enter as well as on leaving it.
   | { type: 'text'; default: string; rows?: number }
 )
+
+// One inline warning for a number: shown while the value is from `from` up to `upTo` (both included; either left out
+// is open). The first that matches is shown. One short sentence that says what it costs, never a token count.
+export type NumberWarning = { from?: number; upTo?: number; text: string }
 
 export type ExtensionValues = Record<string, string | number | boolean>
 
@@ -1449,6 +1466,25 @@ export type ExtensionView =
   // A row of options where one is chosen, for switching what a view shows or filtering it (Preview / Code / Changes,
   // All / This space), never for actions: drawn as a segmented control, the chosen one pressed. Picking another sends
   // the action named action with value: its value. label names the group for screen readers.
+  // A number picked on a slider, drawn as a row of its own: label (with hint as a small ⓘ after it) at the left,
+  // with under below it (such as where the number comes from), and the slider with the number beside it at the right.
+  // steps: the stops it snaps to, ascending (uneven steps give the low end finer stops); every whole number from min to
+  // max when left out. Letting go of the thumb, a click on the track or a key (arrows, Page Up/Down, Home/End) sends
+  // the action named action with value: the number. warn: amber lines under it for the values that need the user to
+  // know a cost (NumberWarning); they follow the thumb as it moves, before anything is sent.
+  | {
+      type: 'slider'
+      label: string
+      value: number
+      min: number
+      max: number
+      action: string
+      steps?: readonly number[]
+      hint?: string
+      under?: ExtensionView[]
+      warn?: readonly NumberWarning[]
+      disabled?: boolean
+    }
   | {
       type: 'segmented'
       label: string
