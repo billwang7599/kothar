@@ -72,6 +72,9 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
               forceMount
               asChild
               aria-describedby={undefined}
+              // On the intro, Esc is "any key" (Intro's own listener): it finishes the animation, then goes on. On the
+              // steps it closes setup as skipped, as Skip setup does.
+              onEscapeKeyDown={(e) => shown === 'intro' && e.preventDefault()}
               onOpenAutoFocus={(e) => {
                 // The screen itself takes focus, so no choice looks picked as it opens.
                 e.preventDefault()
@@ -133,17 +136,6 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* The bar keeps its height on the intro, where it's empty, so the steps don't shift when it fills. */}
       <div className="flex min-h-36 items-center justify-end gap-8 px-16 pt-12">
-        {shown !== 'intro' && shown !== 'done' && shown !== 'leave' && (
-          <ol className="mr-auto flex gap-6" aria-label="Setup steps">
-            {STEPS.map((s) => (
-              <li
-                key={s}
-                aria-current={s === shown ? 'step' : undefined}
-                className={`h-4 rounded-full transition-[width,background-color] ${s === shown ? 'w-20 bg-accent' : 'w-8 bg-border'}`}
-              />
-            ))}
-          </ol>
-        )}
         {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. */}
         {(shown === 'ai' || shown === 'tools' || shown === 'start') && (
           <Button variant="ghost" size="small" onClick={() => close(false)}>
@@ -160,6 +152,9 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
           >
+            {/* The step dots belong to the step: over its heading, in its column, coming and going with it, so they
+                never sit apart in a corner or jump as the next step's column settles. */}
+            {(shown === 'ai' || shown === 'tools' || shown === 'start') && <StepDots step={shown} />}
             {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} />}
             {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
@@ -196,6 +191,17 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
         </AnimatePresence>
       </div>
     </div>
+  )
+}
+
+/** Where setup is: a dot per step, the current one a longer accent bar, over the step's heading. */
+function StepDots({ step }: { step: SetupStep }) {
+  return (
+    <ol className="-mb-8 flex gap-6" aria-label="Setup steps" data-step-dots>
+      {STEPS.map((s) => (
+        <li key={s} aria-current={s === step ? 'step' : undefined} className={`h-4 rounded-full ${s === step ? 'w-20 bg-accent' : 'w-8 bg-border'}`} />
+      ))}
+    </ol>
   )
 }
 
@@ -255,10 +261,11 @@ function Intro({ field, done, looking }: { field: Field; done: () => void; looki
         ready = true
         setPhase('ready')
       }, times.prompt)
-      // A click or key: before the prompt, it jumps to the finished screen; after, it goes on. Esc stays the dialog's
-      // (it closes setup as skipped), and shortcuts and buttons are left alone.
+      // A click or key: before the prompt, it jumps to the finished screen; after, it goes on. Esc is a key like any
+      // other here (the dialog doesn't take it on the intro, so it never quietly skips setup); Tab, shortcuts and
+      // buttons are left alone.
       const press = (event: Event) => {
-        if (event instanceof KeyboardEvent && (event.key === 'Escape' || event.key === 'Tab' || event.metaKey || event.ctrlKey || event.altKey)) return
+        if (event instanceof KeyboardEvent && (event.key === 'Tab' || event.metaKey || event.ctrlKey || event.altKey)) return
         if (event.target instanceof Element && event.target.closest('button')) return
         if (ready) {
           if (!went) done()

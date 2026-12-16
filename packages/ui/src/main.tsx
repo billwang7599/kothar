@@ -13,7 +13,7 @@ import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
-import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
+import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import { SETTINGS_PAGES, SettingsDialog, type SettingsPage } from './settings.tsx'
 import { aboutYouOf } from './context-panel.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
@@ -24,6 +24,7 @@ import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
 import { introPlayed, SetupScreen } from './setup-screen.tsx'
+import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
@@ -747,25 +748,7 @@ function App() {
                 <header className="flex h-44 shrink-0 items-center border-b px-12">
                   <PanelToggle side="left" label="Sidebar" noun="sidebar" open={sidebarShown} toggle={toggleSidebar} action="toggleSidebar" />
                 </header>
-                <div className="m-auto flex max-w-420 flex-col items-center gap-12 p-24 text-center text-muted">
-                  <strong className="text-body font-semibold text-text">
-                    {state.loaded
-                      ? `No ${CHAT_NOUN.one} open`
-                      : state.connected
-                        ? 'Loading…'
-                        : 'Connecting to the core…'}
-                  </strong>
-                  {state.loaded && (
-                    <div className="flex flex-wrap justify-center gap-8">
-                      <Button variant="primary" disabled={!connected} onClick={newSpace}>
-                        New {CHAT_NOUN.one}…
-                      </Button>
-                      <Button disabled={!connected} onClick={importProjects}>
-                        Import from your setup…
-                      </Button>
-                    </div>
-                  )}
-                </div>
+                <NoSpaceOpen loaded={state.loaded} connected={connected} newSpace={newSpace} />
               </>
             )}
           </div>

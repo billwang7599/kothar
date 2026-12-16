@@ -118,9 +118,40 @@ test('intro: shows only the mark, the welcome and its prompt, with no Skip setup
   expect(button('Skip setup')).toBeTruthy()
 })
 
-test('intro: a key jumps to the finished screen and another goes on; Esc is left alone', async () => {
+test('the step dots sit with the step, over its heading, not apart in the top bar', async () => {
+  show({ start: 'ai' })
+  const dots = screen().querySelector('[aria-label="Setup steps"]')!
+  const section = dots.closest('section')!
+  expect(section).not.toBeNull()
+  expect(section.querySelector('h2')?.textContent).toBe('Pick your AI')
+  expect(dots.nextElementSibling?.querySelector('h2')).not.toBeNull()
+  expect(dots.querySelector('[aria-current="step"]')).toBe(dots.firstElementChild)
+  click(button('Continue'))
+  await settle()
+  const next = screen().querySelector('[aria-label="Setup steps"]')!
+  expect(next.closest('section')?.querySelector('h2')?.textContent).toBe('Pick your tools')
+  expect(next.querySelector('[aria-current="step"]')).toBe(next.children[1])
+})
+
+test('intro: Esc is any key: it finishes the intro, then goes on to setup, never skipping it', async () => {
   const { close } = show()
-  press('Escape')
+  // From the focused screen, so it reaches the dialog's own Esc handling as a real key press does.
+  const esc = () => act(() => screen().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  esc()
+  expect(close).not.toHaveBeenCalled()
+  expect(phase()).toBe('ready')
+  esc()
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  expect(title()).toBe('Pick your AI')
+  // On the steps, Esc still closes setup as skipped, as Skip setup does.
+  esc()
+  expect(close).toHaveBeenCalledWith(false)
+})
+
+test('intro: a key jumps to the finished screen and another goes on', async () => {
+  const { close } = show()
+  press('Tab')
   expect(phase()).toBe('forming')
   press(' ')
   expect(phase()).toBe('ready')
@@ -218,6 +249,11 @@ test('Pick your AI: Skip for now while none is ready, Continue once one is', asy
   const { draw } = show({ start: 'ai', engines: [missingEngine] })
   expect(button('Skip for now')).toBeTruthy()
   expect(screen().textContent).toContain('npm i -g alpha')
+  // The whole command shows, never cut off: it wraps between its words, each word in one piece; Copy copies it all.
+  const command = screen().querySelector('[data-install-command] code')!
+  expect(command.textContent).toBe('npm i -g alpha')
+  expect(command.className).not.toMatch(/truncate/)
+  expect([...command.querySelectorAll('.inline-block')].map((w) => w.textContent)).toEqual(['npm', 'i', '-g', 'alpha'])
   draw([missingEngine, readyEngine])
   click(button('Continue'))
   await settle()
