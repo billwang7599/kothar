@@ -377,6 +377,9 @@ test('Install asks first, shows Installing… until it lands, then Turn on…, t
   click(install())
   await settle()
   expect(sent.filter((m) => m.type === 'market.install')).toEqual([])
+  // The confirm shows over the setup screen, not under it.
+  const layer = (el: Element) => Number(/\bz-(\d+)\b/.exec(el.className)?.[1])
+  expect(layer(document.querySelector('[role="alertdialog"]')!)).toBeGreaterThan(layer(screen()))
   await act(async () => confirmButton('Install')!.click())
   await settle()
   expect(sent.filter((m) => m.type === 'market.install')).toEqual([{ type: 'market.install', kind: 'extension', id: 'git' }])
