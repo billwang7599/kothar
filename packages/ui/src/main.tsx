@@ -273,7 +273,7 @@ function App() {
   // it does the dialog open, so the user isn't stuck.
   const [defaultRefused, setDefaultRefused] = useState(false)
   const [triedDefaultAfter, setTriedDefaultAfter] = useState<number>()
-  // Each time the app opens, the setup screen opens on its intro (once the work folder is set): it goes on to setup if
+  // Each time the app opens, the setup screen opens on its intro: it goes on to setup if
   // setup isn't done, or else into the workspace. Once per window session, so a reload doesn't play it again.
   const [introDue] = useState(() => !introPlayed())
   const [setupScreen, setSetupScreen] = useState(introDue)
@@ -785,7 +785,10 @@ function App() {
           />
           <Setup
             // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
-            open={setupScreen && state.loaded && !firstRun && !settingsOpen}
+            // At launch it covers the window from the first frame, before the core answers, so the app never shows
+            // under it first. It gives way only to Settings, or to the work-folder dialog if first run's default is refused.
+            open={setupScreen && !(firstRun && defaultRefused) && !settingsOpen}
+            instant={!state.loaded}
             close={closeSetupScreen}
             engines={state.engines}
             accounts={state.accounts}

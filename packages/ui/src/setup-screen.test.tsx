@@ -244,10 +244,11 @@ test('Skip setup closes it as skipped, from any step', () => {
   expect(close).toHaveBeenCalledWith(false)
 })
 
-test('main opens it on the intro each time the app opens, once loaded, and keeps Get started from opening over it', () => {
+test('main opens it on the intro each time the app opens, from the first frame, and keeps Get started from opening over it', () => {
   expect(mainSource).toContain('const [introDue] = useState(() => !introPlayed())')
   expect(mainSource).toContain('const [setupScreen, setSetupScreen] = useState(introDue)')
-  expect(mainSource).toContain('open={setupScreen && state.loaded && !firstRun && !settingsOpen}')
+  expect(mainSource).toContain('open={setupScreen && !(firstRun && defaultRefused) && !settingsOpen}')
+  expect(mainSource).toContain('instant={!state.loaded}')
   expect(mainSource).toContain('!getStartedDismissed() && !setupScreen && !introDue &&')
 })
 

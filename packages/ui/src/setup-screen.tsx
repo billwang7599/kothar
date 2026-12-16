@@ -3,7 +3,7 @@
 // and the user's setup, then Pick your AI (the engine cards), Pick your tools (a tile per built-in extension, all on as
 // they ship; a tap switches one off), and Where to start (Import from your setup, New space, or Just chat in Home,
 // which ends on You're set up with a few starter prompts).
-// Every step can be skipped. main.tsx opens it on the intro each time the app opens (once the work folder is set), and
+// Every step can be skipped. main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
 // The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
 // "Press any key to continue" fade in under it and it waits. A click or key jumps to that finished screen; another goes
@@ -42,9 +42,11 @@ type Props = {
   openChat: (chatId: string) => void
   /** Starts on this step (tests); the intro otherwise. */
   start?: SetupStep
+  /** Opens at once, with no fade in: at launch, so the app never shows under it first. */
+  instant?: boolean
 }
 
-export function SetupScreen({ open, close, ...props }: Props) {
+export function SetupScreen({ open, close, instant, ...props }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={(open) => open || close(false)}>
       <AnimatePresence>
@@ -65,7 +67,7 @@ export function SetupScreen({ open, close, ...props }: Props) {
                 data-setup-screen
                 className="surface-over fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-text outline-none"
                 // Going, it fades out slowly over the app, the dots still loosening: the hand-off into the workspace.
-                initial={{ opacity: 0 }}
+                initial={{ opacity: instant ? 1 : 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0, transition: LEAVE_FADE }}
               >
