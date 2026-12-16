@@ -22,7 +22,7 @@ import type { ExtensionSetting } from '@kothar/extension-api'
 import { PERMISSIONS } from './context-panel.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
-import { LIMIT_HINT } from './settings/workers.tsx'
+import { LIMIT_HINT, PICK_MODELS_HINT } from './settings/workers.tsx'
 import { settingAnchor } from './settings/search.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -143,6 +143,7 @@ test('Settings → Subagents: agents’ switch, the limit for every child, and t
   const workers: WorkersSettings = {
     start: true,
     ownCheckouts: true,
+    pickModels: false,
     limit: 4,
     instructions: { id: 'instructions', label: 'When to start subagents', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
   }
@@ -175,6 +176,16 @@ test('Settings → Subagents: agents’ switch, the limit for every child, and t
   act(() => unlimited.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
   expect(sent).toHaveLength(count)
   expect(unlimited.value).toBe('')
+  // Agents pick models: off by default, a switch alone, its explanation in the hint; off with agents' own switch.
+  const picking = renderSettings(workFolder, [], { page: 'workers', workers })
+  const pickRow = dialog().querySelector(`[id="${settingAnchor('workers', 'models')}"]`)!
+  expect(pickRow.querySelector('[data-row-hint]')?.textContent).toBe(PICK_MODELS_HINT)
+  const pick = pickRow.querySelector<HTMLButtonElement>('button[aria-label="Agents pick models"]')!
+  expect(pick.getAttribute('aria-checked')).toBe('false')
+  act(() => pick.click())
+  expect(picking).toEqual([{ type: 'workers.set', pickModels: true }])
+  renderSettings(workFolder, [], { page: 'workers', workers: { ...workers, start: false } })
+  expect(dialog().querySelector<HTMLButtonElement>('button[aria-label="Agents pick models"]')!.disabled).toBe(true)
   // Not an extension any more: it isn't on the extensions page.
   expect([...dialog().querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toContain('Agents')
 })

@@ -224,7 +224,7 @@ test('Unpin takes a space out of Pinned and back into the spaces list, and pinni
     extensions: [],
     modelLists: { chat: [], planning: [], searching: [], workers: [] },
     memory: {},
-    workers: { start: true, limit: 4, ownCheckouts: true, instructions: { id: 'i', label: 'i', where: 'instructions', default: '', text: '' } },
+    workers: { start: true, limit: 4, ownCheckouts: true, pickModels: false, instructions: { id: 'i', label: 'i', where: 'instructions', default: '', text: '' } },
     corePrompts: [],
     workFolder: { defaultPath: '/g/work', canSandbox: true },
     themes: [],
