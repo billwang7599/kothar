@@ -32,6 +32,7 @@ import {
   type ToolCost,
   type Upload,
   type UpgradeAction,
+  SUGGESTED_EXTENSIONS,
   UPGRADE_ACTIONS,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
@@ -193,6 +194,23 @@ type Handlers = {
 
 export function openProtocol(deps: ProtocolDeps) {
   const { broadcast, chatFor, marketplace, accounts } = deps
+
+  // After the user confirmed (the moved-out notice's Install, a switch in Home's first welcome): installs a community
+  // extension from the Marketplace and turns it on, community extensions too, as the Marketplace's Install and Turn on
+  // would. It runs from the next start.
+  const installAndTurnOn = (id: string, reply: Reply) => {
+    const kind = 'extension'
+    if (!deps.marketplaceOn()) return reply({ type: 'market.installFailed', kind, id, error: MARKETPLACE_OFF })
+    return void marketplace.install(kind, id).then(
+      ({ added }) => {
+        deps.communityChanged(id, added)
+        deps.marketChanged(kind)
+        deps.setCommunityExtensions(true)
+        deps.setExtensionEnabled(deps.extensionFor(id), true)
+      },
+      (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
+    )
+  }
 
   const handlers = {
     'connectivity.report': (message, reply) => void deps.reportOnline?.(reply, message.online === true),
@@ -568,18 +586,15 @@ export function openProtocol(deps: ProtocolDeps) {
     // from the next start, with the settings and files it had.
     'movedOut.install': (message, reply) => {
       const id = String(message.id)
-      const kind = 'extension'
-      if (!MOVED_OUT.some((moved) => moved.id === id)) return reply({ type: 'market.installFailed', kind, id, error: `"${id}" didn't leave Kothar` })
-      if (!deps.marketplaceOn()) return reply({ type: 'market.installFailed', kind, id, error: MARKETPLACE_OFF })
-      return void marketplace.install(kind, id).then(
-        ({ added }) => {
-          deps.communityChanged(id, added)
-          deps.marketChanged(kind)
-          deps.setCommunityExtensions(true)
-          deps.setExtensionEnabled(deps.extensionFor(id), true)
-        },
-        (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
-      )
+      if (!MOVED_OUT.some((moved) => moved.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" didn't leave Kothar` })
+      installAndTurnOn(id, reply)
+    },
+    // A switch in Home's first welcome, after the user confirmed: only the few Kothar suggests (SUGGESTED_EXTENSIONS),
+    // installed and turned on the same way.
+    'market.installSuggested': (message, reply) => {
+      const id = String(message.id)
+      if (!SUGGESTED_EXTENSIONS.some((s) => s.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" isn't one Kothar suggests` })
+      installAndTurnOn(id, reply)
     },
     'market.installLocal': (message, reply) => {
       const path = String(message.path ?? '')

@@ -16,7 +16,7 @@ const COMMUNITY_RISKS =
   '• An update can change what an extension does.\n\n' +
   'Each extension still stays off until you turn it on.'
 
-async function setCommunityExtensions(enabled: boolean, send: (m: ClientMessage) => void) {
+export async function setCommunityExtensions(enabled: boolean, send: (m: ClientMessage) => void) {
   if (enabled) {
     const ok = await confirm({ text: 'Turn on community extensions?', body: COMMUNITY_RISKS, ok: 'Turn on community extensions' })
     if (!ok) return

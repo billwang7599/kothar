@@ -366,6 +366,8 @@ function App() {
     () => ({ catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions }),
     [catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions],
   )
+  // Home's first welcome suggests a few community extensions, while the Marketplace is on.
+  const homeMarket = useMemo(() => ({ communityExtensions, marketFailures }), [communityExtensions, marketFailures])
   // What a restart would stop.
   const running = state.chats.filter((c) => c.status !== 'idle').length
   const newChatFromFolder = useCallback(async () => {
@@ -741,6 +743,7 @@ function App() {
                 detailViews={state.detailViews}
                 terminalErrors={state.terminalErrors}
                 modelLists={state.modelLists}
+                market={marketplaceOn ? homeMarket : undefined}
                 select={select}
               />
             ) : (
