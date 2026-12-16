@@ -11,6 +11,9 @@
 // on, to Pick your AI if setup isn't done, or else straight into the workspace. Going on plays the intro in reverse: the
 // K and the words break back into dots, which draw the next screen's hairlines (lines) or drift off (dissolve), and then
 // the canvas goes for good. Reduced motion: a plain crossfade.
+// Leaving setup for the app (Start new, Import from your setup, or Continue on Pick your AI with nothing to import) plays
+// the same hand-off: the step's heading, words and cards' outlines break into dots that draw the app's hairlines, then
+// the screen fades out over the app. Import opens over the app once that's done.
 // No effects: the intro runs on timers from a ref callback, the particles run from ref callbacks, the engines are
 // checked again on window focus from another, and Pick your AI asks the core (on this Mac, never the network) what there is to import from another.
 import { useCallback, useRef, useState } from 'react'
@@ -43,6 +46,13 @@ export const INTRO_EXIT: ExitVariant = import.meta.env.VITE_KOTHAR_INTRO_EXIT ==
  */
 export type IntroExit = 'none' | 'gathering' | 'revealed' | 'over' | 'plain'
 
+/**
+ * Where the hand-off from the last step into the app is. none: not leaving. playing: the step's dots are on their way to
+ * the app's lines. revealed: the screen is fading out over the app. over: the canvas has gone.
+ */
+export type Handoff = 'none' | 'playing' | 'revealed' | 'over'
+const handingOff = (handoff: Handoff) => handoff === 'playing' || handoff === 'revealed'
+
 type Props = {
   open: boolean
   engines: EngineInfo[]
@@ -68,6 +78,7 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
   const [step, setStep] = useState<SetupStep>(start)
   const [introDone, setIntroDone] = useState(start !== 'intro')
   const [exit, setExit] = useState<IntroExit>('none')
+  const [handoff, setHandoff] = useState<Handoff>('none')
   // The intro lasts until a key goes on from it and the core has said which engines there are. Then it's setup if
   // setup isn't done yet, or else straight into the workspace: the intro leaves as it would for setup (its dots let
   // go) while the screen fades out over the app. Once it has gone on to setup, setup it stays.
@@ -81,7 +92,7 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
   if (going === 'ai' && exit !== 'none') setStep('ai')
   const shown: SetupStep | 'leave' = going && exit !== 'none' ? (going === 'app' ? 'leave' : 'ai') : step
   // The particles live only in the intro and its exit: once it's over, the canvas is gone and nothing draws or idles.
-  const particles = shown === 'intro' || exit === 'gathering' || exit === 'revealed'
+  const particles = shown === 'intro' || exit === 'gathering' || exit === 'revealed' || handingOff(handoff)
   // Back from Settings it shows at once, under Settings' own fade, so the app never shows between the two.
   const [opened, setOpened] = useState<'not yet' | 'open' | 'back'>('not yet')
   if (open && opened === 'not yet') setOpened('open')
@@ -97,7 +108,8 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
               aria-describedby={undefined}
               // On the intro, Esc is "any key" (Intro's own listener): it finishes the animation, then goes on. On the
               // steps it closes setup as skipped, as Skip setup does.
-              onEscapeKeyDown={(e) => (shown === 'intro' || exit === 'gathering' || exit === 'revealed') && e.preventDefault()}
+              // During a hand-off into the app, Esc is a key like any other: it jumps to the end, never skipping setup.
+              onEscapeKeyDown={(e) => (shown === 'intro' || exit === 'gathering' || exit === 'revealed' || handingOff(handoff)) && e.preventDefault()}
               onOpenAutoFocus={(e) => {
                 // The screen itself takes focus, so no choice looks picked as it opens.
                 e.preventDefault()
@@ -112,7 +124,7 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
                 initial={{ opacity: instant || opened === 'back' ? 1 : 0 }}
                 animate={{ opacity: 1 }}
                 // After the particles have drawn the app's lines, the screen fades out over the app as the lines hold.
-                exit={{ opacity: 0, transition: exit === 'revealed' || exit === 'over' ? REVEAL_FADE : LEAVE_FADE }}
+                exit={{ opacity: 0, transition: exit === 'revealed' || exit === 'over' || handoff !== 'none' ? REVEAL_FADE : LEAVE_FADE }}
               >
                 <Screen
                   close={close}
@@ -124,6 +136,8 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
                   going={going}
                   exit={exit}
                   setExit={setExit}
+                  handoff={handoff}
+                  setHandoff={setHandoff}
                   particles={particles}
                   {...props}
                 />
@@ -146,7 +160,9 @@ type StepState = {
   going: 'ai' | 'app' | undefined
   exit: IntroExit
   setExit: (exit: IntroExit) => void
-  /** Whether the canvas is there: the intro and its exit only. */
+  handoff: Handoff
+  setHandoff: (handoff: Handoff) => void
+  /** Whether the canvas is there: the intro and its exit, and the hand-off into the app, only. */
   particles: boolean
 }
 
@@ -164,10 +180,14 @@ function Screen(props: Omit<Props, 'open' | 'start' | 'instant'> & StepState) {
 
 type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { field: Field }
 
-function Steps({ engines, accounts, connected, send, close, field, shown: current, setStep, introDone, endIntro, going, exit, setExit, openSettings, importProjects }: StepsProps) {
+function Steps(props: StepsProps) {
+  const { engines, accounts, connected, send, close, field, shown: current, setStep, introDone, endIntro, going, exit, setExit } = props
+  const { handoff, setHandoff, openSettings, importProjects } = props
   const endTheIntro = useCallback(() => endIntro(true), [endIntro])
   // The first step, held invisible while the dots gather on its heading and its cards' outlines: measured as it mounts.
   const held = exit === 'gathering'
+  // Leaving for the app, the step can't be clicked or focused: a click or key then only jumps the hand-off to its end.
+  const leaving = handingOff(handoff)
   const gather = useCallback(
     (node: HTMLElement | null) => {
       if (node?.parentElement) field.target(hairlines(node.parentElement))
@@ -199,12 +219,51 @@ function Steps({ engines, accounts, connected, send, close, field, shown: curren
   const next = () => {
     const after = steps[steps.indexOf(shown as SetupStep) + 1] ?? (shown === 'ai' && !(answered && found === 0) && importProjects ? 'start' : undefined)
     if (after) setStep(after)
-    else close(true)
+    else finish()
   }
-  const finish = (then?: () => void) => {
-    close(true)
-    then?.()
+  // Into the app: the step's text and lines break into dots that draw the app's lines (the canvas mounts for it, and
+  // `handOff` starts it as the step re-renders), then the screen fades out over the app and `then` runs (Import opens
+  // over the app). Reduced motion, or nothing to play it on: a plain crossfade, and `then` at once.
+  const then = useRef<(() => void) | undefined>(undefined)
+  const finish = (after?: () => void) => {
+    if (reducedMotion()) {
+      close(true)
+      after?.()
+      return
+    }
+    then.current = after
+    setHandoff('playing')
   }
+  const handOff = useCallback(
+    (node: HTMLElement | null) => {
+      const section = node?.parentElement
+      if (!section) return
+      const after = () => {
+        const run = then.current
+        then.current = undefined
+        run?.()
+      }
+      const played = field.handoff({
+        from: section,
+        words: [...section.querySelectorAll<HTMLElement>('[data-handoff-text]')],
+        targets: () => hairlines(document, '[data-setup-screen]'),
+        reveal: () => {
+          setHandoff('revealed')
+          close(true)
+        },
+        end: () => {
+          setHandoff('over')
+          after()
+        },
+      })
+      if (played) return
+      setHandoff('none')
+      close(true)
+      after()
+    },
+    // oxlint-disable-next-line react/exhaustive-deps -- started once per hand-off; setHandoff is a state setter
+    [field, close],
+  )
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* The bar keeps its height on the intro, where it's empty, so the steps don't shift when it fills. */}
@@ -213,7 +272,12 @@ function Steps({ engines, accounts, connected, send, close, field, shown: curren
             none: its Start new already goes on into the app. */}
         {shown === 'ai' && (
           // Comes in with the step after the intro's dots, not before it.
-          <m.div initial={false} animate={{ opacity: held ? 0 : 1 }} transition={REVEAL_FADE} inert={held || undefined}>
+          <m.div
+            initial={false}
+            animate={{ opacity: held || leaving ? 0 : 1 }}
+            transition={leaving ? BREAK_FADE : REVEAL_FADE}
+            inert={held || leaving || undefined}
+          >
             <Button variant="ghost" size="small" onClick={() => close(false)}>
               Skip setup
             </Button>
@@ -228,12 +292,13 @@ function Steps({ engines, accounts, connected, send, close, field, shown: curren
             custom={exit}
             variants={SECTION}
             initial="enter"
-            animate={held ? 'held' : 'shown'}
+            animate={held ? 'held' : leaving ? 'broken' : 'shown'}
             exit="leave"
             // Held, it can't be clicked or focused: a click then only jumps the exit to its end.
-            inert={held || undefined}
+            inert={held || leaving || undefined}
           >
             {held && <span ref={gather} hidden />}
+            {handoff === 'playing' && <span ref={handOff} hidden />}
             {/* The step dots belong to the step: over its heading, in its column, coming and going with it, so they
                 never sit apart in a corner or jump as the next step's column settles. */}
             {shown === 'ai' && <span ref={scan} hidden />}
@@ -268,6 +333,8 @@ const particlesPlaying = (exit: IntroExit) => exit === 'gathering' || exit === '
 const SECTION = {
   enter: (exit: IntroExit) => (particlesPlaying(exit) && INTRO_EXIT === 'lines' ? { opacity: 0, y: 0 } : { opacity: 0, y: particlesPlaying(exit) ? 8 : 12 }),
   held: { opacity: 0, y: 0 },
+  // Leaving for the app: the step gives way to its dots, as the intro's words do.
+  broken: { opacity: 0, y: 0, transition: { duration: EXIT_MS.break / 1000, ease: 'easeInOut' } },
   shown: (exit: IntroExit) => (particlesPlaying(exit) ? { opacity: 1, y: 0, transition: REVEAL_FADE } : { opacity: 1, y: 0 }),
   leave: (exit: IntroExit) => (particlesPlaying(exit) ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -12 }),
 }
@@ -447,7 +514,9 @@ function Heading({ title, sub }: { title: string; sub: string }) {
       <Dialog.Title className="display text-title leading-[1.2]" data-hairline="text">
         {title}
       </Dialog.Title>
-      <p className="text-muted">{sub}</p>
+      <p className="text-muted" data-handoff-text>
+        {sub}
+      </p>
     </div>
   )
 }
@@ -545,13 +614,18 @@ function Choice({ title, detail, primary = false, disabled, onClick }: ChoicePro
       disabled={disabled}
       onClick={onClick}
       data-primary={primary || undefined}
+      data-hairline="outline"
       className={`group flex items-center gap-12 rounded-lg border p-16 text-left transition-[background-color,border-color] hover:border-accent disabled:opacity-60 ${
         primary ? 'border-accent bg-panel' : 'bg-bg'
       }`}
     >
       <span className="flex min-w-0 flex-1 flex-col gap-2">
-        <span className="font-semibold">{title}</span>
-        <span className="text-sm text-muted">{detail}</span>
+        <span className="font-semibold" data-handoff-text>
+          {title}
+        </span>
+        <span className="text-sm text-muted" data-handoff-text>
+          {detail}
+        </span>
       </span>
       <span aria-hidden="true" className="text-muted transition-transform group-hover:translate-x-2">
         ›

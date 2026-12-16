@@ -171,3 +171,59 @@ test('reduced motion: no particle exit; the screen crossfades instead', () => {
   runFrames(clock + 2000)
   expect(frames.size).toBe(0)
 })
+
+/** A setup step: a heading's box and a card with an outline, for a hand-off to break up. */
+function step() {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(100, 100, 400, 80))
+  const section = document.body.appendChild(document.createElement('section'))
+  const card = section.appendChild(document.createElement('button'))
+  card.dataset.hairline = 'outline'
+  return section
+}
+
+function playHandoff(targets: Shape[]) {
+  const canvas = document.createElement('canvas')
+  vi.spyOn(canvas, 'getContext').mockReturnValue(fakeContext() as never)
+  const field = createField()
+  const stopCanvas = field.canvas(canvas)!
+  const start = clock
+  const at: Record<'reveal' | 'end', number | undefined> = { reveal: undefined, end: undefined }
+  const played = field.handoff({
+    from: step(),
+    words: [],
+    targets: () => targets,
+    reveal: () => (at.reveal = clock - start),
+    end: () => (at.end = clock - start),
+  })
+  return { field, played, at, stopCanvas }
+}
+
+test('hand-off from a setup step: no K, its outlines break into dots that draw the app\'s lines, then it all stops', () => {
+  const { played, at } = playHandoff([line, card])
+  expect(played).toBe(true)
+  runFrames(4000)
+  expect(at.reveal).toBeLessThanOrEqual(EXIT_MS.lines.latest + 16)
+  expect(at.end).toBeLessThanOrEqual(1250)
+  expect(frames.size).toBe(0)
+})
+
+test('hand-off: a key jumps to its end; reduced motion or nothing to break up plays nothing', () => {
+  const { at, field } = playHandoff([line])
+  runFrames(80)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }))
+  expect(at.reveal).toBeDefined()
+  expect(at.end).toBeDefined()
+  expect(field.running()).toBe(false)
+  document.body.innerHTML = ''
+  vi.restoreAllMocks()
+  vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+  expect(playHandoff([line]).played).toBe(false)
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const canvas = document.createElement('canvas')
+  vi.spyOn(canvas, 'getContext').mockReturnValue(fakeContext() as never)
+  const empty = createField()
+  empty.canvas(canvas)
+  const nothing = document.body.appendChild(document.createElement('section'))
+  expect(empty.handoff({ from: nothing, words: [], targets: () => [line], reveal() {}, end() {} })).toBe(false)
+})

@@ -2,7 +2,9 @@
 // settle into Kothar's mark, the stencil K of the app icon. The solid K takes over from them, a light passes over it
 // once, and the canvas stops drawing. Going on, the intro plays in reverse: the K and the words break back into dots
 // (`exit`), which either drift out and fade (dissolve) or stream to the next screen's hairlines and draw them (lines).
-// Then the canvas goes. Nothing of it stays behind the steps or the app: no swirl, no idle frames. This converging intro
+// Then the canvas goes. Leaving setup for the app plays the same hand-off from the last step (`handoff`): its heading,
+// its words and its cards' outlines break into dots, which draw the app's hairlines. Nothing of it stays behind the steps
+// or the app: no swirl, no idle frames. This converging intro
 // belongs to the app's startup only: the website and the rest of the app never use it.
 //
 // No effects: everything is wired from ref callbacks. `canvas` goes on the canvas and `mark` on an empty box in the
@@ -96,6 +98,15 @@ export type ExitOptions = ExitHandlers & {
   targets?: () => Shape[]
 }
 
+export type HandoffOptions = Omit<ExitHandlers, 'gather'> & {
+  /** The step that's leaving: its `data-hairline` heading and outlines break into dots. */
+  from: HTMLElement
+  /** Its other words, which break into dots with them. */
+  words: (HTMLElement | null)[]
+  /** Where the lines go: the app, already laid out under the setup screen. */
+  targets: () => Shape[]
+}
+
 const easeOut = (t: number) => 1 - (1 - t) ** 5 // close to --ease, cubic-bezier(0.16, 1, 0.3, 1)
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 const clamp = (t: number) => Math.min(1, Math.max(0, t))
@@ -111,6 +122,11 @@ export type Field = {
    * reduced motion): the caller goes on at once, with a plain crossfade.
    */
   exit: (options: ExitOptions) => boolean
+  /**
+   * The same hand-off with no K: from a setup step into the app (always lines). False when there's nothing to play it
+   * on (no canvas, reduced motion, an exit still going, nothing on the step to break up): the caller goes on at once.
+   */
+  handoff: (options: HandoffOptions) => boolean
   /** Where the lines go, once the next screen is there to measure (setup's first step). */
   target: (shapes: Shape[]) => void
   /** Whether a frame is asked for: for tests, and to check nothing idles. */
@@ -291,8 +307,8 @@ export function createField(): Field {
         variant: ExitVariant
         start: number
         motes: Mote[]
-        /** The K as it was last drawn, fading as its dots let go. */
-        k: Rect
+        /** The K as it was last drawn, fading as its dots let go. None in a hand-off from a setup step. */
+        k: Rect | undefined
         ink: string
         shapes: Shape[] | undefined
         /** When the dots set off for the shapes. */
@@ -515,7 +531,7 @@ export function createField(): Field {
     const elapsed = time - e.start
     const broken = clamp(elapsed / EXIT_MS.break)
     // The solid K gives way to its dots, as it took over from them.
-    if (broken < 1) fillK(e.k, 1 - easeInOut(broken), e.ink)
+    if (broken < 1 && e.k) fillK(e.k, 1 - easeInOut(broken), e.ink)
     // Lines with nothing to aim at yet loosen as the dissolve does; too long without, they dissolve after all.
     if (e.variant === 'lines' && !e.shapes && elapsed > EXIT_MS.lines.wait) e.dissolving = true
     const dissolve = e.variant === 'dissolve' || e.dissolving
@@ -611,36 +627,97 @@ export function createField(): Field {
     if ((box && formStart !== undefined) || exit) kick()
   }
 
-  /** The K's dots and the words' dots, where they are now, ready to move off. */
-  const motes = (rect: Rect, words: (HTMLElement | null)[], accent: string): Mote[] => {
-    const origin = canvas!.getBoundingClientRect()
-    const centre = { x: rect.x + (K_BOX.width * rect.scale) / 2, y: rect.y + (K_BOX.height * rect.scale) / 2 }
-    const mote = (x: number, y: number, colour: string, size: number): Mote => {
-      // Out from the K's middle, a little off-straight, further for the dots that were further out.
-      const angle = Math.atan2(y - centre.y, x - centre.x) + (Math.random() - 0.5) * 0.9
-      const reach = 36 + Math.random() * 90 + Math.hypot(x - centre.x, y - centre.y) * 0.25
-      return {
-        x,
-        y,
-        colour,
-        size,
-        dx: Math.cos(angle) * reach,
-        dy: Math.sin(angle) * reach * 0.8,
-        delay: Math.random() * EXIT_MS.dissolve.spread,
-        tx: x,
-        ty: y,
-        shape: 0,
-        travel: 1,
-        bow: 0,
-      }
+  /** A dot about to move off from (x, y), loosening out from `centre`. */
+  const moteAt = (centre: { x: number; y: number }) => (x: number, y: number, colour: string, size: number): Mote => {
+    // Out from the middle (the K's, or the step's), a little off-straight, further for the dots that were further out.
+    const angle = Math.atan2(y - centre.y, x - centre.x) + (Math.random() - 0.5) * 0.9
+    const reach = 36 + Math.random() * 90 + Math.hypot(x - centre.x, y - centre.y) * 0.25
+    return {
+      x,
+      y,
+      colour,
+      size,
+      dx: Math.cos(angle) * reach,
+      dy: Math.sin(angle) * reach * 0.8,
+      delay: Math.random() * EXIT_MS.dissolve.spread,
+      tx: x,
+      ty: y,
+      shape: 0,
+      travel: 1,
+      bow: 0,
     }
-    const all = dots.map((d) => mote(rect.x + d.u * K_BOX.width * rect.scale, rect.y + d.v * K_BOX.height * rect.scale, accent, d.size))
+  }
+
+  /** The words' dots, in canvas pixels. */
+  const wordMotes = (words: (HTMLElement | null)[], mote: ReturnType<typeof moteAt>) => {
+    const origin = canvas!.getBoundingClientRect()
+    const all: Mote[] = []
     for (const word of words) {
       if (!word) continue
       const colour = getComputedStyle(word).color
       for (const p of textPoints(word, 2.5)) all.push(mote(p.x - origin.left, p.y - origin.top, colour, 0.75 + Math.random() * 0.3))
     }
     return all
+  }
+
+  /** The K's dots and the words' dots, where they are now, ready to move off. */
+  const motes = (rect: Rect, words: (HTMLElement | null)[], accent: string): Mote[] => {
+    const mote = moteAt({ x: rect.x + (K_BOX.width * rect.scale) / 2, y: rect.y + (K_BOX.height * rect.scale) / 2 })
+    const all = dots.map((d) => mote(rect.x + d.u * K_BOX.width * rect.scale, rect.y + d.v * K_BOX.height * rect.scale, accent, d.size))
+    return [...all, ...wordMotes(words, mote)]
+  }
+
+  /**
+   * A step's dots: its heading's letters (as the intro's words), dots along its cards' outlines every ~5 px (in the
+   * accent, as the K's), and its other words. They loosen out from the step's middle.
+   */
+  const stepMotes = (from: HTMLElement, words: (HTMLElement | null)[], accent: string): Mote[] => {
+    const origin = canvas!.getBoundingClientRect()
+    const r = from.getBoundingClientRect()
+    const mote = moteAt({ x: r.left + r.width / 2 - origin.left, y: r.top + r.height / 2 - origin.top })
+    const all: Mote[] = []
+    for (const shape of hairlines(from)) {
+      if (shape.kind === 'text') {
+        for (const p of shape.points) all.push(mote(p.x - origin.left, p.y - origin.top, shape.colour, 0.75 + Math.random() * 0.3))
+        continue
+      }
+      const n = Math.round(lengthOf(shape) / 5)
+      for (let i = 0; i < n; i++) {
+        const p = pointOn(shape, (i + Math.random() * 0.5) / n)
+        all.push(mote(p.x - origin.left, p.y - origin.top, accent, 0.85 + Math.random() * 0.35))
+      }
+    }
+    return [...all, ...wordMotes(words, mote)]
+  }
+
+  /** Starts an exit with these dots: a key or click from now on jumps to its end. */
+  const play = (variant: ExitVariant, moving: Mote[], k: Rect | undefined, ink: string, handlers: ExitHandlers) => {
+    const time = now()
+    const press = (event: Event) => {
+      if (isGoOn(event)) end()
+    }
+    window.addEventListener('keydown', press)
+    window.addEventListener('pointerdown', press)
+    exit = {
+      variant,
+      start: time,
+      motes: moving,
+      k,
+      ink,
+      shapes: undefined,
+      aimed: time,
+      dissolving: false,
+      revealed: undefined,
+      ended: false,
+      handlers,
+      stopListening: () => {
+        window.removeEventListener('keydown', press)
+        window.removeEventListener('pointerdown', press)
+      },
+    }
+    cancelAnimationFrame(frame)
+    frame = 0
+    return time
   }
 
   return {
@@ -693,38 +770,23 @@ export function createField(): Field {
     },
     exit({ variant, words, targets, ...handlers }) {
       if (!canvas || !ctx || !box || still || exit || !dots.length) return false
-      const time = now()
       const { accent, ink } = colours()
       const rect = lastRect ?? markRect()
-      // A key or click during the exit jumps to its end.
-      const press = (event: Event) => {
-        if (isGoOn(event)) end()
-      }
-      window.addEventListener('keydown', press)
-      window.addEventListener('pointerdown', press)
-      exit = {
-        variant,
-        start: time,
-        motes: motes(rect, words, accent),
-        k: rect,
-        ink,
-        shapes: undefined,
-        aimed: time,
-        dissolving: false,
-        revealed: undefined,
-        ended: false,
-        handlers,
-        stopListening: () => {
-          window.removeEventListener('keydown', press)
-          window.removeEventListener('pointerdown', press)
-        },
-      }
-      cancelAnimationFrame(frame)
-      frame = 0
+      const time = play(variant, motes(rect, words, accent), rect, ink, handlers)
       if (variant === 'lines') {
         if (targets) aim(targets(), time)
         else handlers.gather?.()
       }
+      kick()
+      return true
+    },
+    handoff({ from, words, targets, ...handlers }) {
+      // After the intro's own exit (long over by now), the field is free for one more.
+      if (!canvas || !ctx || still || (exit && !exit.ended)) return false
+      const moving = stepMotes(from, words, colours().accent)
+      if (!moving.length) return false
+      const time = play('lines', moving, undefined, '', handlers)
+      aim(targets(), time)
       kick()
       return true
     },
