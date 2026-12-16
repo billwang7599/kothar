@@ -24,7 +24,7 @@ type NewSpace = { name: string; prompt?: string; folders?: string[]; files?: str
 const home: Extension = {
   id: 'home',
   name: 'Home',
-  summary: 'Your own assistant and Kothar’s help, who sees every space',
+  summary: 'Your assistant and Kothar’s help, across every space',
   docs: 'https://kothar.sh/docs/spaces/#home',
   description:
     'The main chat beside your spaces: your assistant for general questions and personal tasks, and the place to ask ' +

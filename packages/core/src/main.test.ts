@@ -79,7 +79,8 @@ it('starts the core from the environment and stops it', async () => {
   expect(await firstMessage('http://ui.test', 'wrong')).toBe(BAD_TOKEN_CLOSE_CODE)
 
   kothar.core.handle({ type: 'chat.create', name: 'App', folders: [tempDir()] }, () => {})
-  expect(kothar.core.chats()).toHaveLength(1)
+  // Home (id main) ships with Kothar beside the space.
+  expect(kothar.core.chats().map((chat) => chat.id === 'main' ? 'Home' : chat.name).sort()).toEqual(['App', 'Home'])
 
   await kothar.close()
   const again = await startCore({ env, adapters })
