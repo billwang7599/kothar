@@ -159,6 +159,11 @@ export type TurnDeps = {
   limits?: (engine: string, account: string | undefined, windows: UsageWindow[]) => void
   // A turn failed because the login of the account it ran on expired or was refused (errorKind auth).
   signedOut?: (engine: string, account: string | undefined) => void
+  // Whether the computer says it's offline (connectivity.ts): messages then wait in the queue, and resumeQueues sends
+  // them once it's back.
+  offline?: () => boolean
+  // A turn reached the engine's service (true) or failed on the network (false), for connectivity.ts.
+  reached?: (ok: boolean) => void
   // The user's message took the chat's composer mode, which went back off: the picker redraws.
   modesTaken?: (chat: Chat) => void
   // What each turn changed, for the changes line under its reply (turn-changes.ts): logged once the turn ends.
@@ -447,7 +452,7 @@ export function openTurns(deps: TurnDeps) {
     const parent = chat.info.worker && !chat.info.quiet ? parentOf(chat) : undefined
     if (parent) reportErrors(() => enqueue(parent, reportOf(chat, error, changes)))
     showReport(chat, error)
-    if (chat.queue.length) reportErrors(() => sendQueue(chat))
+    if (chat.queue.length && !offline()) reportErrors(() => sendQueue(chat))
     // Workers are there for one task: once the lead has their reply, they go. The reply lives on in the lead's log.
     if (chat.info.worker && chat.status === 'idle') {
       removeChats(familyOf(chat))
@@ -562,7 +567,8 @@ export function openTurns(deps: TurnDeps) {
     })
     setQueue(chat, [...again, ...chat.queue])
     release(chat, false)
-    if (chat.status === 'idle') sendQueue(chat)
+    // Offline, Try again's messages wait in the queue and go once Kothar is back online.
+    if (chat.status === 'idle' && !offline()) sendQueue(chat)
   }
 
   // The user's Try again: the failed turn that ended at entry runs again, only while nothing has run or waits since.
@@ -1021,6 +1027,8 @@ export function openTurns(deps: TurnDeps) {
         if (tool) tool.isError = true
       }
       if ((event.type === 'turn.completed' || event.type === 'session.ended') && event.errorKind === 'auth') deps.signedOut?.(engine, chat.account)
+      if ((event.type === 'turn.completed' || event.type === 'session.ended') && event.errorKind === 'network') deps.reached?.(false)
+      if (event.type === 'turn.completed' && !event.error) deps.reached?.(true)
       if (event.type === 'turn.completed' || event.type === 'session.ended') return endTurn(chat, { at, ...event })
       if (event.type === 'steer.landed') return landSteer(chat, event.id, at)
       if (event.type === 'steer.returned') return unsteer(chat, event.id)
@@ -1189,6 +1197,8 @@ export function openTurns(deps: TurnDeps) {
     }
   }
 
+  const offline = () => deps.offline?.() === true
+
   const sendQueue = (chat: Chat, message?: Omit<QueuedMessage, 'id'>) => {
     const queue = chat.queue
     if (queue.length) setQueue(chat, [])
@@ -1223,7 +1233,7 @@ export function openTurns(deps: TurnDeps) {
       (c) => c.info.worker && c.status === 'idle' && c.turns === 0 && c.queue.length > 0 && (parentId === undefined || c.info.parentId === parentId),
     )
     for (const chat of waiting) {
-      if (isQuitting() || waitsForSlot(chat) || !chats.has(chat.info.id)) continue
+      if (isQuitting() || offline() || waitsForSlot(chat) || !chats.has(chat.info.id)) continue
       reportErrors(() => sendQueue(chat))
     }
   }
@@ -1231,9 +1241,10 @@ export function openTurns(deps: TurnDeps) {
   // Once the core has started (main.ts startCore, after its server): what was queued when Kothar last quit runs now, as
   // it would have once its turn ended, and workers waiting for a slot start as the limit allows. A lead woken by its
   // cut-off workers' reports (chat-lifecycle.ts restartedWorker) runs here too. Archived chats keep theirs.
+  // Also once Kothar is back online (connectivity.ts): what waited while offline sends now.
   const resumeQueues = () => {
     for (const chat of chats.values()) {
-      if (isQuitting()) return
+      if (isQuitting() || offline()) return
       if (chat.info.worker || chat.info.archived || chat.status !== 'idle' || !chat.queue.length) continue
       reportErrors(() => sendQueue(chat))
     }
@@ -1245,11 +1256,12 @@ export function openTurns(deps: TurnDeps) {
     if (isQuitting()) throw new Error('Kothar is quitting')
     checkActive(chat)
     const ahead = before.map((m) => ({ id: randomBytes(4).toString('hex'), ...m }))
-    if (chat.status === 'idle' && !waitsForSlot(chat)) {
+    // Offline, an idle chat's message waits in its queue, as one sent mid-turn does, and goes once it's back.
+    if (chat.status === 'idle' && !waitsForSlot(chat) && !offline()) {
       if (ahead.length) chat.queue = [...chat.queue, ...ahead]
       return sendQueue(chat, message)
     }
-    const waits = chat.status === 'idle'
+    const waits = chat.status === 'idle' && waitsForSlot(chat)
     setQueue(chat, [...chat.queue, ...ahead, { id: randomBytes(4).toString('hex'), ...message }])
     if (waits && chat.info.parentId !== undefined) {
       const parentId = chat.info.parentId

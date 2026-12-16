@@ -1,5 +1,5 @@
 import type { CompletionRequest, MemoryMessage, ExtensionStorage } from '@kothar/extension-api'
-import { type JobOutcome, openJobQueue, sleptThrough, timedOutAwake, type Timers } from './queue.ts'
+import { type JobOutcome, offlineFor, openJobQueue, sleptThrough, timedOutAwake, type Timers } from './queue.ts'
 
 // The zoomable summary tree: every message, and every aligned block of 2^k messages, gets a one-line summary in the
 // chat's summaries.jsonl. A session's view shows the latest messages in full and older ones as id+n|text lines that
@@ -569,6 +569,8 @@ export function openCompactor(options: {
   // The summarizer's instructions as the user left them (the prompt "summarizer-tree"), else COMPACTOR_INSTRUCTIONS.
   system?(): string
   onFailure?(reason: string): void
+  // Resolves once Kothar is back online (host.whenOnline): calls made offline wait for it, with no warning.
+  whenOnline?(): Promise<void>
   // How many calls run at once (the setting "Summaries at once"); 1 when absent. A chat with more ready items than
   // one batch takes more than one of them, once every other chat with work has one.
   limit?(): number
@@ -596,6 +598,7 @@ export function openCompactor(options: {
 
   return openJobQueue({
     onFailure: options.onFailure,
+    whenOnline: options.whenOnline,
     limit: options.limit,
     perChat: options.limit,
     debounceMs: options.debounceMs ?? COMPACT_DEBOUNCE_MS,
@@ -633,6 +636,7 @@ export function openCompactor(options: {
       let lines: Map<string, string> | undefined
       let reason = ''
       let slept = false
+      let offline = false
       let timedOut = false
       try {
         const prompt = batch.map((item) => item.input).join('\n\n')
@@ -649,6 +653,7 @@ export function openCompactor(options: {
       } catch (error) {
         reason = error instanceof Error ? error.message : String(error)
         slept = sleptThrough(error)
+        offline = offlineFor(error)
         timedOut = timedOutAwake(error)
       }
 
@@ -657,6 +662,8 @@ export function openCompactor(options: {
         if (!sent.size) inFlight.delete(chatId)
         // The computer slept through the call: nothing failed, so it runs again as it was, at once.
         if (slept) return 'again'
+        // Offline: nothing failed, and the batch isn't split; it runs as it was once Kothar is back online.
+        if (offline) return 'offline'
         // Too big to finish in time: split it, and send both halves now.
         if (timedOut && batch.length > 1) {
           batchMaxItems.set(chatId, Math.floor(batch.length / 2))

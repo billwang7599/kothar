@@ -79,6 +79,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     skipEngine: unused,
     run: () => unused,
     complete: unused,
+    whenOnline: async () => {},
     promptText: unused,
     broadcast: (message) => broadcasts.push(message),
     terminalRoots: () => [chat.dir],

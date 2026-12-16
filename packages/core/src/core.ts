@@ -62,6 +62,7 @@ import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
 import { watchedCall } from './machine.ts'
 import { openKeepAwake, type KeepAwakeHold } from './keep-awake.ts'
+import { openConnectivity } from './connectivity.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
 import { openFileLinks } from './file-links.ts'
 import { keepPictures, PICTURES_DIR } from './chat-pictures.ts'
@@ -88,6 +89,7 @@ import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
 import { messageOf } from './util.ts'
+import { errorKindOf } from './adapters/error-kind.ts'
 import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
 import { addUsage, appendUsage, carryUsage, cleanUsage, sumTotals, totalsOf as usageTotalsOf, USAGE_FILE, usedText } from './usage.ts'
@@ -160,6 +162,9 @@ function assembleCore(options: {
   // powerSaveBlocker, npm run dev on a Mac caffeinate. Without it, nothing holds. keepAwakeGraceMs is for tests.
   keepAwake?: KeepAwakeHold
   keepAwakeGraceMs?: number
+  // After a network error, how long background work and Reconnect wait before their own call tries again
+  // (connectivity.ts RETRY_FIRST_MS, doubling); tests pass a shorter one.
+  onlineRetryMs?: number
   marketplaceUrl?: string
   githubToken?: string
   fetch?: Fetch
@@ -324,6 +329,16 @@ function assembleCore(options: {
     else if (message.type === 'chat.added') sentExtensions.delete(message.chat.id)
     listeners.forEach((listener) => listener(message))
   }
+  // Whether Kothar can reach the internet (connectivity.ts): every window hears when it changes, and once it's back what
+  // waited while offline goes (queued messages; background work waiting in whenOnline).
+  const connectivity = openConnectivity({
+    now,
+    ...(options.onlineRetryMs !== undefined && { retryFirstMs: options.onlineRetryMs, retryMaxMs: options.onlineRetryMs * 4 }),
+    changed: (state) => broadcast({ type: 'connectivity', connectivity: state }),
+    online: () => {
+      if (!quitting) resumeQueues()
+    },
+  })
   // Every window hears what's installed now, and the themes it can show.
   const marketChanged = (kind: MarketKind) => {
     if (kind === 'theme') broadcast({ type: 'themes.updated', themes: marketplace.themes() })
@@ -575,8 +590,19 @@ function assembleCore(options: {
         })
       }
       const options = { ...call, cwd, model, ...accounts.sessionFor(adapter.id), ...(sandbox && { sandbox }), onUsage }
-      // A call the computer slept through rejects with kind 'slept', so callers retry it rather than count a failure.
-      const result = await keepAwake.during(() => watchedCall(() => adapter.complete!(machine, options), call.timeoutMs))
+      // The computer says it's offline: the call isn't made, and the caller waits for host.whenOnline.
+      if (connectivity.osOffline()) throw Object.assign(new Error("You're offline"), { kind: 'offline' })
+      // A call the computer slept through rejects with kind 'slept', so callers retry it rather than count a failure;
+      // one that failed on the network, with kind 'offline', so they wait until Kothar is back online.
+      const result = await keepAwake.during(() => watchedCall(() => adapter.complete!(machine, options), call.timeoutMs)).catch((error: unknown) => {
+        const kind = error instanceof Object ? (error as { kind?: unknown }).kind : undefined
+        if (kind === undefined && errorKindOf(messageOf(error)) === 'network') {
+          connectivity.networkError()
+          throw Object.assign(error instanceof Error ? error : new Error(String(error)), { kind: 'offline' })
+        }
+        throw error
+      })
+      connectivity.success()
       record({ result })
       return result
     } catch (error) {
@@ -936,6 +962,8 @@ function assembleCore(options: {
     usage: (chat, usage, engine, turn) => recordUsage(chat, usage, { engine, source: 'turn', turn }),
     limits: (engine, account, windows) => accounts.recordLimits(engine, account, windows, now().toISOString()),
     signedOut: (engine, account) => accounts.markExpired(engine, account),
+    offline: connectivity.osOffline,
+    reached: (ok) => (ok ? connectivity.success() : connectivity.networkError()),
     modesTaken: (chat) => {
       if (shown(chat)) broadcast(extensionsOf(chat))
     },
@@ -993,6 +1021,7 @@ function assembleCore(options: {
     skipEngine,
     run: () => runFor(),
     complete: completeFor,
+    whenOnline: () => connectivity.whenOnline(),
     usage: chatUsage,
     activity,
     promptText: prompts.textOf,
@@ -1609,6 +1638,7 @@ function assembleCore(options: {
 
   const handle = openProtocol({
     broadcast,
+    reportOnline: connectivity.report,
     changesPatch: (chat, key, diff, name) => turnFiles.patch(chat, key, diff, name),
     // Instruction files already linked aren't offered again.
     scanSetup: async () => {
@@ -1807,6 +1837,10 @@ function assembleCore(options: {
     },
     // Runs what was queued before Kothar last quit; startCore calls it once the server is up (turn.ts resumeQueues).
     resume: resumeQueues,
+    // Whether Kothar can reach the internet, for a window that connects (connectivity.ts).
+    connectivity: () => connectivity.state(),
+    // A window's socket closed: its online report goes with it.
+    windowClosed: (client: object) => connectivity.forget(client),
     serveMcp(url: string) {
       mcpUrl = url
       return mcp.handle
@@ -1819,6 +1853,7 @@ function assembleCore(options: {
         if (chat.status === 'idle') stopSession(chat)
         else interrupt(chat, force)
       }
+      connectivity.close()
       try {
         await whenAllStopped()
       } finally {

@@ -68,6 +68,8 @@ export async function startCore(
     // Keeps the computer awake while agents work (keep-awake.ts). The desktop app passes Electron's powerSaveBlocker,
     // npm run dev on a Mac caffeinate; tests pass nothing, so nothing holds.
     keepAwake?: KeepAwakeHold
+    // After a network error, the first wait before a retry (openCore's onlineRetryMs); tests pass a short one.
+    onlineRetryMs?: number
   } = {},
 ) {
   const { env = process.env, home, uiDir, machine = localMachine } = options
@@ -104,6 +106,7 @@ export async function startCore(
     ...(options.openTerminal && { openTerminal: options.openTerminal }),
     ...(options.reveal && { reveal: options.reveal }),
     ...(options.keepAwake && { keepAwake: options.keepAwake }),
+    ...(options.onlineRetryMs !== undefined && { onlineRetryMs: options.onlineRetryMs }),
   })
   if (engine) core.setEngineEnabled(engine, true)
   const work = envVar(env, 'WORK')
