@@ -29,6 +29,13 @@ Short records of why things are the way they are. One line each; link to a plan 
   paths, numbers, names, wording and reasons, to zoom down to the message for them, and to say it isn't sure rather
   than answer from a summary; a zoom result holding a summary ends with the same pointer. It lives only in the fixed
   instructions and in zoom results, never in the memory view, so the cached view stays byte for byte the same.
+- **Summaries copy an exact detail or drop it, never reword it; agents look before they state one.** The hard-recall
+  bench's worst miss wasn't a lost fact but a reworded one ("Saturday is stocktake" became "weekend counts
+  unreliable"), which the agent trusted every run. A missing detail sends the agent looking; a wrong one doesn't. So
+  the summarizer copies a reason, name, id, number, path or quote word for word or leaves a short pointer ("(reason
+  given)"), and the zoom instructions call a line a lead, not an answer: search for the message (one call, not a level
+  at a time) or zoom(id, 1) before stating one, else say it isn't sure. Making coarse lines longer or starting with
+  more fine ones was rejected: it raises every message's cost to fix what one search already fixes.
 - **The memory benchmark is public and lives in this repo.** [bench/](../bench/) replays recorded chats against
   plain Claude Code with Kothar's own memory code from the repo, so a change that makes memory dearer or forgetful shows
   up in review, and anyone can rerun it for free. It's its own npm project (not a workspace); its tests run in CI and

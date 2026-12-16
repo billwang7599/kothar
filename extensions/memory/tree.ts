@@ -523,8 +523,8 @@ export function zoom(
 
 // Under a zoom result that holds a summary line.
 export const ZOOM_SUMMARY_NOTE =
-  '(Summary lines leave out exact paths, numbers, names, wording and reasons; zoom down to zoom(id, 1) for a ' +
-  "message's own words.)"
+  '(Summary lines are leads, not answers: they leave out exact paths, numbers, names, wording and reasons, or only ' +
+  "point to them. Search for one, or zoom(id, 1), for a message's own words.)"
 
 // A block's messages word for word, as one line: what its line is when nothing in it was summarized.
 const wordForWord = (messages: MemoryMessage[], { id, n }: Block) =>
