@@ -2,18 +2,20 @@ import { MEMORY_NAME } from './name.ts'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ChatEntry, MemoryMessage, Extension } from '@kothar/extension-api'
+import type { ChatEntry, MemoryMessage, Extension, ExtensionHost } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { until as waitUntil } from '@kothar/core/test-wait'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import { createMemoryExtension, PARENT_ZOOM_INSTRUCTIONS } from './index.ts'
+import { createMemoryExtension, FULL_FILE, fullOf, PARENT_ZOOM_INSTRUCTIONS } from './index.ts'
+import { cappedText, FULL_LABEL, stepFull } from './panel.ts'
 import { ROLLING_FILE, ROLLING_INSTRUCTIONS } from './rolling.ts'
 import { SEARCH_INSTRUCTIONS } from './search.ts'
 import {
   COMPACT_MIN_CHARS,
   COMPLETE_TIMEOUT_MS,
+  FULL_MESSAGES,
   MEMORY_INSTRUCTIONS,
   MESSAGE_MAX_CHARS,
   openSummaries,
@@ -190,9 +192,11 @@ describe('Summary tree mode, saved by the user', () => {
     const instructions = next.options.instructions ?? ''
     expect(instructions.slice(instructions.lastIndexOf('\n\nThis is the conversation so far') + 2).startsWith(STABLE_VIEW_HEAD)).toBe(true)
     expect(instructions.endsWith('</message>')).toBe(true)
-    // Older messages as lines (the view's stable part keeps room for its recent part, so fewer go in full).
+    // Older messages as lines, then the latest FULL_MESSAGES (Messages in full's default) in full.
     expect(prompt).toContain('\n0+2|user: question 0 talk: summary of 1+1\n')
-    expect(prompt).toContain('\n20+2|user: question 20 talk: summary of 21+1\n22+1|user: question 22\n23+1|talk: summary of 23+1\n')
+    const first = 40 - FULL_MESSAGES
+    expect(prompt).toContain(`\n${first - 1}+1|talk: summary of ${first - 1}+1\n\n<message id="${first}" kind="user">`)
+    expect(prompt.match(/<message id=/g)).toHaveLength(FULL_MESSAGES)
     expect(prompt).toContain('<message id="39" kind="talk">')
     expect(prompt.endsWith('New message from the user:\n\nnext')).toBe(true)
   })
@@ -639,3 +643,102 @@ describe('A chat removed while its summaries are queued', () => {
     expect(existsSync(join(garage, 'chats', 'aaaa0001'))).toBe(false)
   })
 })
+
+describe('Messages in full', () => {
+  type Drawn = { type: string; text?: string; label?: string; hint?: string; disabled?: boolean; action?: { name: string; value?: unknown }; children?: Drawn[] }
+  const draws = (t: Awaited<ReturnType<typeof start>>, chatId: string) =>
+    t.messages.filter((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === 'memory').length
+  const tab = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
+    const before = draws(t, chatId)
+    t.handle({ type: 'extension.panel.get', chatId, extension: 'memory', panel: 'memory' } as never)
+    await until(() => draws(t, chatId) > before)
+    return ([...t.messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === 'memory') as { view?: Drawn }).view!
+  }
+  const act = async (t: Awaited<ReturnType<typeof start>>, chatId: string, action: { name: string; value?: unknown }) => {
+    const before = draws(t, chatId)
+    t.handle({ type: 'extension.panel.action', chatId, extension: 'memory', panel: 'memory', action } as never)
+    await until(() => draws(t, chatId) > before)
+  }
+  const flat = (view: Drawn): Drawn[] => [view, ...(view.children ?? []).flatMap(flat)]
+  // The row's views: its name, where the number comes from, the stepper and the number.
+  const row = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
+    const views = flat(await tab(t, chatId))
+    const at = views.findIndex((v) => v.type === 'text' && v.text === FULL_LABEL)
+    expect(at).toBeGreaterThan(-1)
+    return views.slice(at, at + 12)
+  }
+  const fullIn = (prompt = '') => prompt.match(/<message id=/g)?.length ?? 0
+  const settings = (garage: string, values: object) =>
+    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { memory: { mode: 'tree', ...values } } }))
+
+  it('sends the default from Settings, a chat’s own number once stepped, and the default again after Use default', async () => {
+    const garage = tempGarage()
+    settings(garage, { fullMessages: 10 })
+    writeLog(garage, 'aaaa0001', 40)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    const t = await start({ garage })
+    expect(fullIn(t.send('aaaa0001', 'one').prompt)).toBe(10)
+    t.sessions.at(-1)!.end('ok')
+    let shown = await row(t, 'aaaa0001')
+    expect(shown.map((v) => v.text)).toEqual(expect.arrayContaining(['Default', '10']))
+    expect(shown.find((v) => v.label === 'More')).toMatchObject({ type: 'button', action: { name: 'full-step', value: 1 } })
+
+    await act(t, 'aaaa0001', { name: 'full-step', value: 1 })
+    expect(JSON.parse(readFileSync(join(garage, 'chats', 'aaaa0001', FULL_FILE), 'utf8'))).toEqual({ full: 15 })
+    shown = await row(t, 'aaaa0001')
+    expect(shown.map((v) => v.text)).toEqual(expect.arrayContaining(['This chat only', '15']))
+    expect(shown.find((v) => v.label === 'Use default')).toMatchObject({ type: 'button', action: { name: 'full-default' } })
+    // The new number reaches the very next session: its stable part is made again.
+    expect(fullIn(t.send('aaaa0001', 'two').prompt)).toBe(15)
+    t.sessions.at(-1)!.end('ok')
+
+    await act(t, 'aaaa0001', { name: 'full-default' })
+    expect(existsSync(join(garage, 'chats', 'aaaa0001', FULL_FILE))).toBe(false)
+    expect(fullIn(t.send('aaaa0001', 'three').prompt)).toBe(10)
+    t.sessions.at(-1)!.end('ok')
+    // Stepping onto the default follows it again, so a later change in Settings reaches the chat.
+    await act(t, 'aaaa0001', { name: 'full-step', value: -1 })
+    await act(t, 'aaaa0001', { name: 'full-step', value: 1 })
+    expect(existsSync(join(garage, 'chats', 'aaaa0001', FULL_FILE))).toBe(false)
+  })
+
+  it('says so under the row when long messages cut the number', async () => {
+    const garage = tempGarage()
+    settings(garage, { fullMessages: 100 })
+    writeLog(garage, 'aaaa0001', 120)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    const t = await start({ garage })
+    const sent = fullIn(t.send('aaaa0001', 'one').prompt)
+    t.sessions.at(-1)!.end('ok')
+    expect(sent).toBeLessThan(100)
+    expect((await row(t, 'aaaa0001')).map((v) => v.text)).toContain(cappedText(sent))
+    // At the top, More is off.
+    expect((await row(t, 'aaaa0001')).find((v) => v.label === 'More')?.disabled).toBe(true)
+  })
+
+  it('steps one at a time while small, then in bigger steps, within its range', () => {
+    expect([stepFull(2, -1), stepFull(2, 1), stepFull(9, 1), stepFull(10, 1), stepFull(12, 1), stepFull(12, -1), stepFull(100, 1)]).toEqual([2, 3, 10, 15, 15, 10, 100])
+  })
+
+  it('a subagent takes the number of the chat that started it, unless it has its own', () => {
+    const files = new Map<string, string>()
+    const storage = (chatId: string) => ({
+      read: (name: string) => files.get(`${chatId}/${name}`),
+      write: (name: string, text: string) => void files.set(`${chatId}/${name}`, text),
+      remove: (name: string) => void files.delete(`${chatId}/${name}`),
+    })
+    const chats = { lead: { id: 'lead' }, sub: { id: 'sub', worker: true, parentId: 'lead' } }
+    const host = { chatStorage: storage, chat: (id: string) => chats[id as keyof typeof chats] } as unknown as ExtensionHost
+    expect(fullOf(host, { fullMessages: 8 }, chats.sub)).toEqual({ value: 8, from: 'lead' })
+    storage('lead').write(FULL_FILE, JSON.stringify({ full: 20 }))
+    expect(fullOf(host, {}, chats.sub)).toEqual({ value: 20, from: 'lead' })
+    storage('sub').write(FULL_FILE, JSON.stringify({ full: 3 }))
+    expect(fullOf(host, {}, chats.sub)).toEqual({ value: 3, from: 'own' })
+    // Out of range or broken: clamped, or the default.
+    storage('lead').write(FULL_FILE, JSON.stringify({ full: 500 }))
+    expect(fullOf(host, {}, chats.lead)).toEqual({ value: 100, from: 'own' })
+    storage('lead').write(FULL_FILE, '{')
+    expect(fullOf(host, { fullMessages: 7 }, chats.lead)).toEqual({ value: 7, from: 'default' })
+  })
+})
+
