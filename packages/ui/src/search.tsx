@@ -49,7 +49,7 @@ export const ago = (iso: string, now = Date.now()) => agoWords(iso, now)
 
 type Result = { key: string; chat: ChatView; hit?: SearchHit }
 
-const MARKETPLACE_WORDS = ['marketplace', 'extensions', 'themes', 'install', 'plugins', 'browse', 'store', 'skills', 'tools']
+const MARKETPLACE_WORDS = ['marketplace', 'extensions', 'themes', 'install', 'plugins', 'browse', 'store', 'skills', 'tools', 'mcp', 'servers']
 const BUG_WORDS = ['report', 'bug', 'issue', 'problem', 'crash', 'broken', 'feedback', 'github']
 const FEATURE_WORDS = ['request', 'feature', 'idea', 'suggest', 'suggestion', 'wish', 'feedback', 'github']
 const FILLER = new Set(['a', 'an', 'the'])

@@ -83,29 +83,46 @@ function show(market: Partial<Market>, sent: ClientMessage[] = []) {
   )
   return sent
 }
-const kindButtons = () => [...document.querySelectorAll('[role="group"][aria-label="Kind"] button')]
+const kindButtons = () => [...document.querySelectorAll('[role="group"][aria-label="Category"] button')]
 const pickKind = (label: string) => act(() => (kindButtons().find((b) => b.textContent === label) as HTMLElement).click())
 const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('aria-label'))
 const pick = (name: string) => act(() => (document.querySelector(`[role="option"][aria-label="${name}"]`) as HTMLElement).click())
 const pane = (name: string) => document.querySelector(`article[aria-label="${name}"]`) as HTMLElement
 
-test('the kinds are All, Extensions, Tools, Themes and Skills, and All lists every kind', () => {
+test('the categories are Extensions, MCP servers, Themes and Skills, with no All; it opens on Extensions', () => {
   show({})
-  expect(kindButtons().map((b) => b.textContent)).toEqual(['All', 'Extensions', 'Tools', 'Themes', 'Skills'])
-  expect(options()).toEqual(['Pomodoro', 'GitHub', 'Linear', 'release-notes'])
-  expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).toContain('Tool')
+  expect(kindButtons().map((b) => b.textContent)).toEqual(['Extensions', 'MCP servers', 'Themes', 'Skills'])
+  expect(document.querySelector('[role="group"][aria-label="Category"] [aria-pressed="true"]')!.textContent).toBe('Extensions')
+  expect(options()).toEqual(['Pomodoro'])
   const search = document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
-  expect(search.placeholder).toBe('Search everything')
+  expect(search.placeholder).toBe('Search the Marketplace')
 })
 
-test('Tools lists what MCP servers offers, labelled Tool, and Installed keeps the added ones', () => {
+test('a search finds MCP servers and skills from any tab, under their category, with no Add button', () => {
+  show({ extensions: [mcp(), withAdd([{ id: 'git-notes', name: 'git-notes', installed: true }])] })
+  pickKind('Skills')
+  expect(addButton()).not.toBeNull()
+  const search = document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'git')
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(options()).toEqual(['GitHub', 'git-notes'])
+  expect([...document.querySelectorAll('[data-market-group]')].map((g) => g.querySelector('[id^="market-group-"]')!.textContent)).toEqual(['MCP servers1', 'Skills1'])
+  expect(addButton()).toBeNull()
+  // A server found by search opens its own pane, drawn by MCP servers, as from its tab.
+  pick('GitHub')
+  expect(pane('GitHub').textContent).toContain('from MCP servers')
+})
+
+test('MCP servers lists what MCP servers offers, and Installed keeps the added ones', () => {
   show({})
-  pickKind('Tools')
+  pickKind('MCP servers')
   // What the user has comes first, under Installed; the rest under Available.
   expect(options()).toEqual(['Linear', 'GitHub'])
   expect([...document.querySelectorAll('[data-market-group]')].map((g) => g.querySelector('[id^="market-group-"]')!.textContent)).toEqual(['Installed1', 'Available1'])
-  // The tab says what kind they are, so the rows don't; All does.
-  expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).not.toContain('Tool')
+  // The tab says what they are, so the rows don't.
+  expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).not.toContain('MCP server')
   expect(document.querySelector('[role="option"][aria-label="GitHub"]')!.textContent).toContain('Official')
   expect(document.querySelector('[role="option"][aria-label="Linear"]')!.textContent).toContain('Installed')
 })
@@ -118,7 +135,7 @@ test("a tool's pane is drawn by its extension: asked for when picked, and its bu
     },
     sent,
   )
-  pickKind('Tools')
+  pickKind('MCP servers')
   pick('GitHub')
   expect(sent).toContainEqual({ type: 'extension.market.view', extensionId: 'mcp', item: 'github' })
   const article = pane('GitHub')
@@ -140,13 +157,13 @@ test('Uninstall on an installed skill asks first, then tells its extension', asy
   expect(sent).toContainEqual({ type: 'extension.market.uninstall', extensionId: 'skills', item: 'release-notes' })
 })
 
-test('with MCP servers off, Tools says so and turns it on', () => {
+test('with MCP servers off, its tab says so and turns it on', () => {
   const sent: ClientMessage[] = []
   show({ extensions: [mcp(false), skills()] }, sent)
-  pickKind('Tools')
+  pickKind('MCP servers')
   expect(options()).toEqual([])
   const list = document.querySelector('[role="listbox"]')!
-  expect(list.textContent).toContain('MCP servers is off, so there are no tools to show. Turn it on to add tools.')
+  expect(list.textContent).toContain('MCP servers is off, so there are no MCP servers to show. Turn it on to add MCP servers.')
   act(() => ([...list.querySelectorAll('button')].find((b) => b.textContent === 'Turn on MCP servers') as HTMLElement).click())
   expect(sent).toContainEqual({ type: 'extension.setEnabled', extensionId: 'mcp', enabled: true })
 })
@@ -156,8 +173,8 @@ test("an empty Skills tab says where else to add skills, and a tab nothing fills
   pickKind('Skills')
   expect(document.querySelector('[role="listbox"]')!.textContent).toContain('No skills in the Marketplace yet.')
   show({ extensions: [] })
-  pickKind('Tools')
-  expect(document.querySelector('[role="listbox"]')!.textContent).toContain('No extension adds tools here.')
+  pickKind('MCP servers')
+  expect(document.querySelector('[role="listbox"]')!.textContent).toContain('No extension adds MCP servers here.')
 })
 
 test('opening asks each extension with a tab for fresh rows', () => {
@@ -179,13 +196,12 @@ const withAdd = (items: NonNullable<ExtensionInfo['market']>['items']) =>
   info({ ...skills(), market: { kind: 'skill', uninstall: true, items, add: { label: 'Add skill', item: '+add', hint: 'Write or import one' } } })
 const addButton = () => document.querySelector('[data-market-add]') as HTMLButtonElement | null
 
-test('the Skills tab has Add skill at the top, which opens the pane its extension draws; All has none', () => {
+test('the Skills tab has Add skill at the top, which opens the pane its extension draws; Extensions has none', () => {
   const sent = show({ extensions: [withAdd([{ id: 'tidy', name: 'tidy', installed: true }, { id: 'pdf', name: 'PDF', author: 'Anthropic' }])] })
   expect(addButton()).toBeNull()
   pickKind('Skills')
   expect(addButton()!.textContent).toBe('+ Add skill')
   expect(options()).toEqual(['tidy', 'PDF'])
-  expect(document.querySelector('input[aria-label="Search the marketplace"]')!.getAttribute('placeholder')).toBe('Search skills')
   act(() => addButton()!.click())
   expect(addButton()!.getAttribute('aria-pressed')).toBe('true')
   expect(pane('Add skill')).not.toBeNull()

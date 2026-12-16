@@ -246,8 +246,8 @@ test('Install from folder in the desktop app opens the picker from ⋯, and a fa
 
 test('the Marketplace filters are 24 px controls', () => {
   market({})
-  const kinds = document.querySelectorAll('[role="group"][aria-label="Kind"] button')
-  expect(kinds.length).toBe(5)
+  const kinds = document.querySelectorAll('[role="group"][aria-label="Category"] button')
+  expect(kinds.length).toBe(4)
   kinds.forEach((b) => expect(b.className).toContain('h-24'))
 })
 
@@ -285,13 +285,13 @@ test('⌘O lists the Marketplace first for words like extensions, and Enter open
   typeInto(input, 'extensions')
   const first = document.querySelector('[role="option"]')!
   expect(first.textContent).toContain('Marketplace')
-  expect(first.textContent).toContain('Extensions, tools, themes and skills')
+  expect(first.textContent).toContain('Extensions, MCP servers, themes and skills')
   expect(first.getAttribute('aria-selected')).toBe('true')
   act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   expect(close).toHaveBeenCalled()
   expect(openMarketplace).toHaveBeenCalledTimes(1)
   typeInto(input, 'website')
-  expect(document.body.textContent).not.toContain('Extensions, tools, themes and skills')
+  expect(document.body.textContent).not.toContain('Extensions, MCP servers, themes and skills')
 })
 
 test('the Marketplace row answers its own words and nothing else', () => {

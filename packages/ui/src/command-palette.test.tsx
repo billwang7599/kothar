@@ -176,11 +176,11 @@ test('settings found for the query follow the commands, under Settings; nothing 
   expect(document.body.textContent).toContain('No commands match')
 })
 
-test('Open Skills and Open Tools are their own commands, so they open whether or not the Marketplace is on', () => {
+test('Open Skills and Open MCP servers are their own commands, so they open whether or not the Marketplace is on', () => {
   const opened: string[] = []
   const all = appCommands(context({ openSkills: () => opened.push('skill'), openTools: () => opened.push('tool') }))
-  expect(labels(all)).toEqual(expect.arrayContaining(['Open Marketplace', 'Open Skills', 'Open Tools']))
+  expect(labels(all)).toEqual(expect.arrayContaining(['Open Marketplace', 'Open Skills', 'Open MCP servers']))
   all.find((c) => c.label === 'Open Skills')!.run()
-  all.find((c) => c.label === 'Open Tools')!.run()
+  all.find((c) => c.label === 'Open MCP servers')!.run()
   expect(opened).toEqual(['skill', 'tool'])
 })

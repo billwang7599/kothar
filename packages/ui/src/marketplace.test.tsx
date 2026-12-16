@@ -83,14 +83,19 @@ function render(node: ReactNode) {
   )
 }
 
-// Opens the Marketplace, on All as it always opens, then picks a kind if asked.
-function show(market: Market, sent: ClientMessage[] = [], connected = true, kind?: 'Themes' | 'Extensions') {
-  render(<MarketplaceDialog open close={() => {}} market={market} connected={connected} send={(m) => sent.push(m)} />)
-  if (kind) act(() => button(document.querySelector('[role="group"][aria-label="Kind"]'), kind)!.click())
+// Opens the Marketplace on a category: Themes unless asked for Extensions, as most entries here are themes.
+function show(market: Market, sent: ClientMessage[] = [], connected = true, kind: 'Themes' | 'Extensions' = 'Themes') {
+  const startKind = kind === 'Themes' ? 'theme' : 'extension'
+  render(<MarketplaceDialog open close={() => {}} market={market} connected={connected} send={(m) => sent.push(m)} startKind={startKind} />)
   return sent
 }
 
 const option = (name: string) => document.querySelector(`[role="option"][aria-label="${name}"]`) as HTMLElement | null
+// Types into a box as a user would, so React's onChange sees it.
+function setNativeValue(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
 const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('aria-label'))
 // Picks the entry in the list and returns its detail pane.
 const row = (name: string) => {
@@ -184,16 +189,15 @@ test('filters by kind and by what is installed or has an update', () => {
   const market: Market = { catalog: { entries: [...entries, extension] }, themes: [nord], installed: [old], marketFailures: {} }
   show(market, [], true, 'Extensions')
   expect(options()).toEqual(['Counter'])
-  act(() => button(document.querySelector('[role="group"][aria-label="Kind"]'), 'Themes')!.click())
+  act(() => button(document.querySelector('[role="group"][aria-label="Category"]'), 'Themes')!.click())
   expect(options()).toEqual(['Nord', 'Gruvbox', 'Catppuccin'])
-  act(() => button(document.querySelector('[role="group"][aria-label="Kind"]'), 'All')!.click())
-  expect(options()).toHaveLength(4)
   expect(option('Nord')!.textContent).toContain('Update')
   // The Show menu's choices, checked through what they list.
-  expect(shownRows(market, 'all', 'installed', '').map((r) => r.id)).toEqual(['nord'])
-  expect(shownRows(market, 'all', 'updates', '').map((r) => r.id)).toEqual(['nord'])
+  expect(shownRows(market, 'theme', 'installed', '').map((r) => r.id)).toEqual(['nord'])
+  expect(shownRows(market, 'theme', 'updates', '').map((r) => r.id)).toEqual(['nord'])
+  expect(shownRows(market, 'extension', 'installed', '')).toEqual([])
   const current = { ...market, installed: [installedNord()] }
-  expect(shownRows(current, 'all', 'updates', '')).toEqual([])
+  expect(shownRows(current, 'theme', 'updates', '')).toEqual([])
   expect(document.querySelector('[role="dialog"] button[aria-label="Show"]')!.textContent).toContain('Everything')
 })
 
@@ -390,19 +394,58 @@ test("the list and the detail keep their scrollbars inset from the window's edge
   expect(dialog.querySelectorAll('.scroll-inset').length).toBe(2)
 })
 
-test('the Marketplace always opens on All, and picking a kind there lasts only until it closes', () => {
+test('the Marketplace has no All: it opens on the first category, then on the one picked last', () => {
   const market: Market = { catalog: { entries }, themes: [], installed: [], marketFailures: {} }
-  const pressed = () => document.querySelector('[role="group"][aria-label="Kind"] [aria-pressed="true"]')!.textContent
-  const view = (open: boolean) => (
-    <MarketplaceDialog open={open} close={() => {}} market={market} connected send={() => {}} />
+  const tabs = () => document.querySelector('[role="group"][aria-label="Category"]')
+  const pressed = () => tabs()!.querySelector('[aria-pressed="true"]')!.textContent
+  const view = (open: boolean, startKind?: 'skill') => (
+    <MarketplaceDialog open={open} close={() => {}} market={market} connected send={() => {}} startKind={startKind} />
   )
   render(view(true))
-  expect(pressed()).toBe('All')
-  act(() => button(document.querySelector('[role="group"][aria-label="Kind"]'), 'Themes')!.click())
+  expect([...tabs()!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Extensions', 'MCP servers', 'Themes', 'Skills'])
+  expect(pressed()).toBe('Extensions')
+  act(() => button(tabs(), 'Themes')!.click())
   expect(pressed()).toBe('Themes')
   render(view(false))
   render(view(true))
-  expect(pressed()).toBe('All')
+  expect(pressed()).toBe('Themes')
+  // Asked for a category (the / picker's Browse skills…), it opens there, and the one picked last stays remembered.
+  render(view(false))
+  render(view(true, 'skill'))
+  expect(pressed()).toBe('Skills')
+  render(view(false))
+  render(view(true))
+  expect(pressed()).toBe('Themes')
+})
+
+test('a search looks through every category, grouped under their names, with each tab counting its matches', () => {
+  const extension: MarketEntry = {
+    kind: 'extension',
+    id: 'nordic-notes',
+    name: 'Nordic notes',
+    author: 'Someone',
+    description: 'Notes, the Nordic way',
+    repo: 'someone/nordic',
+    latest: { tag: 'v1.0.0', version: '1.0.0', uses: ['panels'] },
+  }
+  const market: Market = { catalog: { entries: [...entries, extension] }, themes: [], installed: [], marketFailures: {} }
+  show(market, [], true, 'Extensions')
+  const tabs = () => document.querySelector('[role="group"][aria-label="Category"]')!
+  const search = document.querySelector('[role="dialog"] input[type="search"]') as HTMLInputElement
+  expect(search.placeholder).toBe('Search the Marketplace')
+  act(() => setNativeValue(search, 'nord'))
+  expect(options()).toEqual(['Nordic notes', 'Nord'])
+  expect([...document.querySelectorAll('[data-market-group]')].map((g) => g.getAttribute('data-market-group'))).toEqual(['extension', 'theme'])
+  expect([...document.querySelectorAll('[data-market-group] > div:first-child')].map((h) => h.textContent)).toEqual(['Extensions1', 'Themes1'])
+  // No tab is picked while searching; each says how many it matched.
+  expect(tabs().querySelector('[aria-pressed="true"]')).toBeNull()
+  expect([...tabs().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Extensions1', 'MCP servers0', 'Themes1', 'Skills0'])
+  // Picking a tab ends the search there.
+  act(() => [...tabs().querySelectorAll('button')].find((b) => b.textContent?.startsWith('Themes'))!.click())
+  expect(search.value).toBe('')
+  expect(options()).toEqual(['Nord', 'Gruvbox', 'Catppuccin'])
+  act(() => setNativeValue(search, 'nothing like it'))
+  expect(document.querySelector('[role="listbox"]')!.textContent).toContain('Nothing matches “nothing like it”.')
 })
 
 test('the list shows as List, Grid or Compact, and the choice is remembered', () => {
