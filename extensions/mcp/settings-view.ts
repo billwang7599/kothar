@@ -1030,7 +1030,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       state.sharing = { id, ...(state.sharing?.id === id && { description: state.sharing.description, author: state.sharing.author }) }
       return
     case 'shareEdit':
-      if (state.sharing?.id === id) state.sharing = { ...state.sharing, shared: undefined }
+      if (state.sharing && state.sharing.id === id) state.sharing = { ...state.sharing, shared: undefined }
       return
     case 'shareCancel':
       if (state.sharing?.id === id) state.sharing = undefined
