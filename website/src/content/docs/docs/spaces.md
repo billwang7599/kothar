@@ -237,16 +237,21 @@ before it's attached. Pictures over 20 MB reach the agent as a file path rather 
 
 ## Home
 
-**Home** is your personal assistant, pinned at the top of the sidebar. It's a community extension with
-[its own repo](https://github.com/billwang7599/kothar-home), MIT licensed: install it from the Marketplace (⌘⇧X), then
-**Turn on…** and restart Kothar. Turned off or uninstalled, its chat is kept, out of sight, until it's back.
+**Home** is your personal assistant, pinned at the top of the sidebar. It's part of Kothar and always on, with no
+switch.
 
+- Ask it how Kothar works: **How do I use Kothar?** and **What are spaces?** wait in an empty Home as starter
+  questions, sent when you click one. Home answers from a guide that ships with each version of Kothar, so it matches
+  the app you have.
 - Ask it general questions and personal tasks.
 - It sees every space: ask "what's happening everywhere?", or have it send a message to a space.
 - It can make new spaces for you.
 - It keeps no folders of its own. For ongoing work in a folder, it offers to make a space.
 
-Once it's installed, its role prompt is editable in **Settings → Agents → Advanced → Prompts**, under **Home**.
+Its role prompt is editable in **Settings → Agents → Advanced → Prompts**, under **Home**.
+
+Home was a Marketplace extension for a while. If you installed it from there, Kothar's own Home takes over with its
+chat and history as they were, and the Marketplace copy is removed; there's nothing to do.
 
 ## In the chat
 

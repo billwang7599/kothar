@@ -1,13 +1,13 @@
 # Examples
 
-Kothar's built-in extensions, and the ones that used to be built in and now live in their own repos (Home, Browser,
-Account switching and others), use only the public extension API, the same one every community extension uses. So
+Kothar's built-in extensions (Home among them), and the ones that used to be built in and now live in their own repos
+(Browser, Account switching and others), use only the public extension API, the same one every community extension uses. So
 they're good patterns to copy. The built-ins' source is in the Kothar repo's [`extensions/`
 folder](https://github.com/billwang7599/kothar/tree/main/extensions); the others link to their own repos below.
 
 ## Home: a chat of its own, with a tool
 
-[Source](https://github.com/billwang7599/kothar-home/blob/main/src/index.ts)
+[Source](https://github.com/billwang7599/kothar/blob/main/extensions/home/index.ts)
 
 Home is your personal assistant, pinned beside your spaces. The whole extension is two fields:
 

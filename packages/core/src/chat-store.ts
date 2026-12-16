@@ -7,7 +7,7 @@ import type { ModelSettings } from './models.ts'
 import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { GIT_MODE_VERSION } from './git-mode-migration.ts'
-import { MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
+import { moveBackIn, MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
 import { NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 
 export type Settings = PermissionSwitches &
@@ -72,6 +72,8 @@ export function openSettings(garage: string) {
   if (existed && settings.gitMode === undefined) settings.gitMode = EARLIER_GIT_MODE
   // Git and Notes left for the Marketplace: written with the next save, and worked out the same way until then.
   moveOut(settings, existed)
+  // Home came back into Kothar: it's no longer offered from the Marketplace.
+  moveBackIn(settings)
   return { settings, save }
 }
 

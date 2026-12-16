@@ -583,7 +583,7 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
 
 ## Something that moved
 
-When something the user had leaves Kothar (Git, Notes, Home and others went to the Marketplace), they're told once, in
+When something the user had leaves Kothar (Git, Notes and others went to the Marketplace), they're told once, in
 one `info` notice (`moved-out-notice.tsx`): what moved and that nothing of theirs was lost. A primary **Install** for
 each, up to two (it asks once, as turning on any community extension does); past two, one **Install all**, which asks
 once for all of them, so the notice never grows a row of buttons; and one ghost **Not now**, which is for good. Any of

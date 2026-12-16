@@ -1257,6 +1257,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                     canAttach={canAttach}
                     connected={connected}
                     addFolder={canAddFolder ? () => void addFolder() : undefined}
+                    ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}
                   />
                 )}
                 {abovePx > 0 && <div className="shrink-0" style={{ height: abovePx }} aria-hidden="true" data-gone="above" />}

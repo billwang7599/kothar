@@ -1,0 +1,122 @@
+# How to use Kothar
+
+This guide ships with Kothar, so it matches the version you're running. Home reads it when you ask how Kothar works.
+The full docs are at https://kothar.sh/docs/.
+
+## What Kothar is
+
+Kothar is a desktop app for running coding agents. You bring the engines (coding-agent CLIs such as Claude Code,
+Codex, OpenCode and Antigravity, or any agent that speaks the Agent Client Protocol), and Kothar gives you one place
+to drive them all. Chats never run out: every chat remembers its whole conversation, whichever engine answers next.
+Everything Kothar keeps is plain files in its main folder, `~/Library/Application Support/Kothar/`.
+
+## Home
+
+Home is your personal assistant, the chat at the top of the sidebar, above your spaces. It's part of Kothar and always
+on.
+
+- Ask it general questions, personal tasks, or how to use Kothar.
+- It sees every space: ask "what's happening everywhere?", have it read a space, or send a message to one.
+- It can make a new space for a folder. It keeps no folders of its own; each message starts in a scratch folder.
+- Its role is editable in **Settings → Agents → Advanced → Prompts**, under **Home**.
+
+## Spaces
+
+A **space** is a named chat for one project or long-running task, with its own folders, files and `AGENTS.md`. Most
+work happens in a space.
+
+- **New space** (⌘N) makes one. Its folder is optional. **File → New space from folder…** (⌘⇧O) picks a folder first,
+  and `kothar space .` in a terminal opens the folder you're in.
+- **Import from your setup…** (in New space, or ⌘P) makes a space for each folder your other agent apps worked in
+  lately, and brings over their MCP servers, skills and instruction files.
+- The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to subagents.
+- **Where agents edit** (Settings → General) picks whether agents edit a git folder in place (the default) or on a
+  separate branch in a worktree.
+- A space's dot shows its status: green while it runs, an amber ring while it waits for you.
+- Group spaces with **Move to…** in a space's **⋯** menu. **Archive** tucks a space away at the bottom of the sidebar.
+- Everything a space keeps is stored together in its own folder; deleting a space deletes all of it.
+
+## Memory
+
+Each message starts a fresh engine session, and Kothar gives it a bounded view of the chat: the latest messages in
+full, older ones as short summaries. Agents can zoom back into any summary to read the original messages.
+
+- Memory belongs to the chat, not to a folder, so you can switch engines mid-chat and keep the history.
+- Summaries are written in the background by a cheap model through your own engine login.
+- The **Memory** tab shows what the next session gets. Settings → Extensions → Memory picks the summary mode.
+- Ask an agent to forget something: it shows a card listing what it would remove, and removes it only once you agree.
+- Agents keep standing rules and preferences you give them under **Learned**, in front of every session.
+
+## Engines and accounts
+
+An **engine** is a coding-agent CLI that Kothar drives in the background. You never use its own terminal UI.
+
+- Every engine starts off. Turn one on in **Settings → Engines**; each shows **Ready**, **Installed · off**, **Not
+  signed in** or **Not installed** (with the command to install it).
+- Each chat picks its engine, model and thinking level from its header and message box, between turns.
+- **Settings → Engines → Accounts** keeps more than one account per engine. Click one to use it. **Add account…**
+  signs in or takes an API key.
+- When a sign-in expires, the failed message gets a **Sign in again** button.
+- Sessions start clean: your engine's own plugins, hooks and personal MCP servers aren't loaded. Add MCP servers in
+  Kothar instead.
+- The small ring in a chat's top bar shows where the account stands against its usage limits; **Settings → Usage**
+  lists every limit, and `/usage` asks the engine.
+
+## Extensions and the Marketplace
+
+Extensions add panels, commands, tools and rules to Kothar, and each one works with every engine.
+
+- Part of Kothar, always on: Home, Skills, Plan, MCP servers, Processes and Reconnect. Memory is on by default.
+- Everything else comes from the **Marketplace** (⌘⇧X): Git, Notes, Browser, Artifacts, Research, Bookmarks,
+  Inspector, Podcast, Second opinion, account switching, and community extensions and themes. Install one, then
+  **Turn on…**; some start after Kothar restarts.
+- **MCP servers** connect GitHub, Linear, Notion and others to every engine. Add your own in Settings, and turn each
+  on or off per space in the right sidebar's **MCP** tab.
+- **Skills** are saved instructions for a kind of task. Agents read one when a task fits; type `/` at the start of a
+  message to hand one over yourself.
+- **Processes** let agents run dev servers and watchers that keep going between messages.
+
+## Plans
+
+Pick **Plan first** in the message box's mode menu and send your request. The agent can only read while it works out a
+plan, which shows in full in the chat with **Approve**, **Edit**, **Choose steps** and **Cancel** under it. Once
+approved, the **Plan** tab ticks off its steps.
+
+## Subagents
+
+A **subagent** is a chat an agent starts to handle one task beside it, so the lead can keep talking with you.
+
+- Subagents show nested under their space in the sidebar; open one to watch.
+- Their questions and approvals wait in their space and in the Inbox.
+- When one finishes, its report goes back to the agent that started it.
+- Each may get a worktree of its own; you review its changes before they go into your folder.
+- **Settings → Agents → Subagents** sets whether agents may start them and how many run at once.
+
+## Permissions and the Inbox
+
+- The shield in the message box picks what agents may do without asking. **Settings → Permissions** keeps profiles.
+- On macOS, agents run in a sandbox: they write only in their work folder and the folders you gave the space.
+- The **Inbox** (⌘⇧I) holds every card waiting for you, from every space, Home and subagent.
+
+## Key shortcuts
+
+On Windows and Linux, use Ctrl for ⌘. **⌘/** lists them all, and each can be changed there.
+
+| Keys | What it does |
+|---|---|
+| ⌘N | New space |
+| ⌘O | Search Home and every space |
+| ⌘P | Command palette: every action in one list |
+| ⌘K | Actions for what's in front of you |
+| ⌘F | Find in this chat |
+| ⌘↑ / ⌘↓ | Previous or next space |
+| ⌘1…⌘9 | Go to an item in the sidebar |
+| ⌘[ / ⌘] | Show or hide the left or right sidebar |
+| ⌘⇧I | Inbox |
+| ⌘⇧↩ | Go to the card waiting for you |
+| ⌘⇧X | Marketplace |
+| ⌘, | Settings |
+| ⌘/ | Keyboard shortcuts |
+
+While a reply runs, **Enter** steers your message into it (on engines that support it), **⌥Enter** queues it for
+after the turn, **⌘Enter** interrupts and sends, and **Esc** stops the turn.
