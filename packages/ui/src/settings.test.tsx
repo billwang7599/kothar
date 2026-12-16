@@ -304,7 +304,7 @@ test('Settings → General → Open files with has a row each for PDFs, Pictures
     },
     sent,
   )
-  const rows = [...dialog().querySelectorAll('#section-open-files-with [data-row-name]')].map((n) => n.textContent)
+  const rows = [...dialog().querySelectorAll('#section-open-files-with [data-row-name]')].map((n) => n.firstChild?.textContent)
   expect(rows).toEqual(['Code and text', 'PDFs', 'Pictures', 'Everything else'])
   const face = (label: string) => dialog().querySelector(`button[aria-label="${label}"]`)!.textContent
   expect([face('PDFs'), face('Pictures'), face('Everything else')]).toEqual(['Default app', 'Acorn', 'Default app'])

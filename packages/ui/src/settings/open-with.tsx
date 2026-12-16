@@ -16,18 +16,18 @@ type Props = Pick<PageProps, 'workFolder' | 'connected' | 'send'>
 
 export const OPEN_WITH_TITLE = 'Open files with'
 export const EDITOR_NAME = 'Code and text'
-const EDITOR_MORE = 'Source files, Markdown, JSON, YAML, plain text and dotfiles. Terminal opens at the file’s folder.'
+const EDITOR_HINT = 'Source files, Markdown, JSON, plain text and dotfiles.'
+const EDITOR_MORE = 'Terminal opens at the file’s folder; an editor opens at the line.'
 const COMMAND_HINT =
   'Runs without a shell. {file}, {line} and {col} are filled in; without {file}, the file goes at the end.'
-const OTHER_MORE = 'Files that aren’t code, text, PDFs or pictures.'
-const TYPES_MORE = 'A file type you add comes before every other row.'
+const SECTION_HINT = 'Every row starts on your Mac’s default app. A file type you add comes first.'
 export const ADD_TYPE = 'Add a file type'
 
 // The rows every install has, after Code and text, in order.
 const ROWS = [
   { row: 'pdf', name: 'PDFs', anchor: ANCHORS.openPdfs },
   { row: 'image', name: 'Pictures', anchor: ANCHORS.openPictures },
-  { row: 'other', name: 'Everything else', anchor: ANCHORS.openOther, more: OTHER_MORE },
+  { row: 'other', name: 'Everything else', anchor: ANCHORS.openOther },
 ] as const
 
 // A Select value no app path can be: Other app…, which asks macOS's own chooser.
@@ -54,10 +54,10 @@ export function OpenWithSection({ workFolder, connected, send }: Props) {
     />
   )
   return (
-    <Section id={ANCHORS.openWith} title={OPEN_WITH_TITLE} more={TYPES_MORE}>
+    <Section id={ANCHORS.openWith} title={OPEN_WITH_TITLE} hint={SECTION_HINT}>
       <EditorRow workFolder={workFolder} connected={connected} send={send} />
-      {ROWS.map(({ row, name, anchor, ...rest }) => (
-        <SettingRow key={row} id={anchor} name={name} more={'more' in rest ? rest.more : undefined}>
+      {ROWS.map(({ row, name, anchor }) => (
+        <SettingRow key={row} id={anchor} name={name}>
           {appRow(row, workFolder.openWith?.[row])}
         </SettingRow>
       ))}
@@ -167,6 +167,7 @@ function EditorRow({ workFolder, connected, send }: Props) {
     <SettingRow
       id={ANCHORS.editor}
       name={EDITOR_NAME}
+      hint={EDITOR_HINT}
       more={EDITOR_MORE}
       below={
         choice === 'custom' && (
