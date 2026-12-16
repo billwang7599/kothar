@@ -1,29 +1,34 @@
 // The setup screen: what a brand-new install opens to, in place of Get started (which stays for reopening from
 // Settings). One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while
 // Kothar looks for engines and the user's setup, then two steps: Pick your AI (the engine cards: install, sign in)
-// and Get extensions (a few featured community extensions from the Marketplace, each installed and turned on in place).
-// Continue on the last one lands in the app, with no space made for the user.
+// and Get extensions (a few featured community extensions from the Marketplace, each installed and turned on in place),
+// then Where do you want to start? (Import from your setup, or Start new), only when the import scan found something to
+// bring over. Leaving the last step shown lands in the app; setup never makes a space or opens New space itself.
+// Memory isn't a choice here: it ships on.
 // Every step can be skipped (Skip setup, top right, on the steps only, never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
 // The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
 // "Press any key to continue" fade in under it and it waits. A click or key jumps to that finished screen; another goes
 // on, to Pick your AI if setup isn't done, or else straight into the workspace.
 // No effects: the intro runs on timers from a ref callback, the particles run from ref callbacks, the engines are
-// checked again on window focus from another, and Get extensions asks for the catalog from one as it shows.
+// checked again on window focus from another, Get extensions asks for the catalog from one as it shows, and the first
+// steps ask the core (on this Mac, never the network) what there is to import from another.
 import { useCallback, useState } from 'react'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo, ExtensionInfo, MarketEntry } from '@kothar/core/shared'
 import { Button, confirm, EASE_OUT, ErrorText } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
-import { EngineCard, engineReady, getStartedDismissed, setUpDone } from './get-started.tsx'
+import { EngineCard, engineReady, foundText, getStartedDismissed, setUpDone } from './get-started.tsx'
+import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
 import { createField, FORM_MS, reducedMotion, type Field } from './intro-field.ts'
 import { extensionStatus, installQuestion, turnOnExtension, type Market } from './marketplace.tsx'
 import { useOnline } from './online.ts'
 import { marketKey } from './state.ts'
 
-export type SetupStep = 'intro' | 'ai' | 'extensions'
-const STEPS: SetupStep[] = ['ai', 'extensions']
+export type SetupStep = 'intro' | 'ai' | 'extensions' | 'start'
+/** The steps shown: Where to start only when there's something to import (or it's already showing). */
+const stepsShown = (start: boolean): SetupStep[] => (start ? ['ai', 'extensions', 'start'] : ['ai', 'extensions'])
 // A crossfade between two whole screens starts from rest, so it eases in and out (--ease-in-out), not out only.
 const LEAVE_FADE = { duration: 0.7, ease: 'easeInOut' } as const
 
@@ -39,6 +44,8 @@ type Props = {
   /** done: the user went through to the end (Get started needn't open again); false: skipped. */
   close: (done: boolean) => void
   openSettings: (page: string, anchor?: string) => void
+  /** Opens Import from your setup, over the app. */
+  importProjects?: () => void
   /** Starts on this step (tests); the intro otherwise. */
   start?: SetupStep
   /** Opens at once, with no fade in: at launch, so the app never shows under it first. */
@@ -124,22 +131,45 @@ function Screen(props: Omit<Props, 'open' | 'start' | 'instant'> & StepState) {
 
 type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { field: Field }
 
-function Steps({ engines, accounts, market, connected, send, close, field, shown, setStep, introDone, endIntro, openSettings }: StepsProps) {
+function Steps({ engines, accounts, market, connected, send, close, field, shown: current, setStep, introDone, endIntro, openSettings, importProjects }: StepsProps) {
   const endTheIntro = useCallback(() => endIntro(true), [endIntro])
   const leave = useCallback((node: HTMLElement | null) => {
     if (node) close(true)
   }, [close])
-  // The next step, or out of setup into the app after the last.
+  // What there is to import from the user's other agent apps: asked once Pick your AI shows (and again on Get extensions
+  // if no answer came yet), so it's known by the time Where to start would come.
+  const suggested = useSuggested()
+  const setup = useDetectedSetup()
+  const answered = suggested !== undefined
+  const projects = suggested?.length ?? 0
+  const found = importProjects ? projects + setupCount(setup) : 0
+  const scan = useCallback(
+    (node: HTMLElement | null) => {
+      if (node && connected && !answered && importProjects) send({ type: 'projects.suggest' })
+    },
+    // oxlint-disable-next-line react/exhaustive-deps -- asked again only when the connection comes back or an answer is still missing; send only reaches the core
+    [connected, answered],
+  )
+  // Where to start waits on the answer; nothing found, it gives way to the app as Continue would have.
+  const shown: SetupStep | 'leave' = current === 'start' && answered && found === 0 ? 'leave' : current
+  const steps = stepsShown(found > 0 || shown === 'start')
+  // The next step, or out of setup into the app after the last. Get extensions goes on to Where to start unless the
+  // scan has answered with nothing (an answer still to come, Where to start waits for it).
   const next = () => {
-    const after = STEPS[STEPS.indexOf(shown as SetupStep) + 1]
+    const after = steps[steps.indexOf(shown as SetupStep) + 1] ?? (shown === 'extensions' && !(answered && found === 0) && importProjects ? 'start' : undefined)
     if (after) setStep(after)
     else close(true)
+  }
+  const finish = (then?: () => void) => {
+    close(true)
+    then?.()
   }
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* The bar keeps its height on the intro, where it's empty, so the steps don't shift when it fills. */}
       <div className="flex min-h-36 items-center justify-end gap-8 px-16 pt-12">
-        {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. */}
+        {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. Where to start has
+            none: its Start new already goes on into the app. */}
         {(shown === 'ai' || shown === 'extensions') && (
           <Button variant="ghost" size="small" onClick={() => close(false)}>
             Skip setup
@@ -157,13 +187,23 @@ function Steps({ engines, accounts, market, connected, send, close, field, shown
           >
             {/* The step dots belong to the step: over its heading, in its column, coming and going with it, so they
                 never sit apart in a corner or jump as the next step's column settles. */}
-            {(shown === 'ai' || shown === 'extensions') && <StepDots step={shown} />}
+            {(shown === 'ai' || shown === 'extensions' || shown === 'start') && <StepDots steps={steps} step={shown} />}
+            {(shown === 'ai' || shown === 'extensions') && <span ref={scan} hidden />}
             {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} />}
             {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
               <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} openSettings={openSettings} />
             )}
             {shown === 'extensions' && <ExtensionsStep market={market} connected={connected} send={send} next={next} />}
+            {shown === 'start' && (
+              <StartStep
+                found={found}
+                detail={foundText(projects, setup)}
+                connected={connected}
+                importProjects={() => finish(importProjects)}
+                startNew={() => finish()}
+              />
+            )}
           </m.section>
         </AnimatePresence>
       </div>
@@ -172,10 +212,10 @@ function Steps({ engines, accounts, market, connected, send, close, field, shown
 }
 
 /** Where setup is: a dot per step, the current one a longer accent bar, over the step's heading. */
-function StepDots({ step }: { step: SetupStep }) {
+function StepDots({ steps, step }: { steps: SetupStep[]; step: SetupStep }) {
   return (
     <ol className="-mb-8 flex gap-6" aria-label="Setup steps" data-step-dots>
-      {STEPS.map((s) => (
+      {steps.map((s) => (
         <li key={s} aria-current={s === step ? 'step' : undefined} className={`h-4 rounded-full ${s === step ? 'w-20 bg-accent' : 'w-8 bg-border'}`} />
       ))}
     </ol>
@@ -517,5 +557,56 @@ function FeaturedRow({ entry, line, installed, info, communityExtensions, sentAt
         )}
       </div>
     </li>
+  )
+}
+
+export const START_STEP = {
+  title: 'Where do you want to start?',
+  sub: 'Pick one. The rest is a click away later.',
+  importTitle: 'Import from your setup',
+  newTitle: 'Start new',
+  newDetail: 'Begin with a clean slate. Make spaces as you go.',
+}
+
+type StartStepProps = { found: number; detail: string; connected: boolean; importProjects: () => void; startNew: () => void }
+
+/**
+ * Where do you want to start?: shown only when the scan found something to import. Two cards and nothing else: Import
+ * from your setup opens the import over the app; Start new goes into the app as it is, with no space made.
+ */
+function StartStep({ found, detail, connected, importProjects, startNew }: StartStepProps) {
+  return (
+    <>
+      <Heading title={START_STEP.title} sub={START_STEP.sub} />
+      <div className="flex flex-col gap-8" data-start-step>
+        {found > 0 && <Choice title={START_STEP.importTitle} detail={detail} primary disabled={!connected} onClick={importProjects} />}
+        <Choice title={START_STEP.newTitle} detail={START_STEP.newDetail} primary={!found} onClick={startNew} />
+      </div>
+    </>
+  )
+}
+
+type ChoiceProps = { title: string; detail: string; primary?: boolean; disabled?: boolean; onClick: () => void }
+
+/** One big choice: a card the user clicks whole. */
+function Choice({ title, detail, primary = false, disabled, onClick }: ChoiceProps) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      data-primary={primary || undefined}
+      className={`group flex items-center gap-12 rounded-lg border p-16 text-left transition-[background-color,border-color] hover:border-accent disabled:opacity-60 ${
+        primary ? 'border-accent bg-panel' : 'bg-bg'
+      }`}
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-2">
+        <span className="font-semibold">{title}</span>
+        <span className="text-sm text-muted">{detail}</span>
+      </span>
+      <span aria-hidden="true" className="text-muted transition-transform group-hover:translate-x-2">
+        ›
+      </span>
+    </button>
   )
 }

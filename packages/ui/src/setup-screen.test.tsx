@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
-// The setup screen a brand-new install opens to: intro, Pick your AI, Get extensions, then the app; all skippable.
+// The setup screen a brand-new install opens to: intro, Pick your AI, Get extensions, Where to start when there's
+// something to import, then the app; all skippable.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ChatInfo, ClientMessage, EngineInfo, ExtensionInfo, MarketEntry } from '@kothar/core/shared'
+import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, ExtensionInfo, MarketEntry } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
 import { dismissGetStarted, pickHome as pickHomeForTest } from './get-started.tsx'
 import type { Market } from './marketplace.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
-import { EXTENSIONS_STEP, FEATURED_EXTENSIONS, INTRO_TIMES, introPlayed, SetupScreen, WELCOME, type SetupStep } from './setup-screen.tsx'
+import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
+import { EXTENSIONS_STEP, FEATURED_EXTENSIONS, INTRO_TIMES, introPlayed, SetupScreen, START_STEP, WELCOME, type SetupStep } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -19,6 +21,7 @@ let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
+  resetSuggestions()
   localStorage.clear()
   sessionStorage.clear()
   // jsdom has no canvas: the particles find no 2D context and draw nothing.
@@ -56,9 +59,11 @@ const community = (id: string, enabled: boolean) =>
   ({ id, name: id, description: '', enabled, settings: [], values: {}, community: { version: '1.0.0', uses: ['panels'], repo: `kothar/${id}`, running: undefined } }) as unknown as ExtensionInfo
 const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake', archived: false, extension: 'home' } as unknown as ChatInfo
 
-function show({ start, engines = [readyEngine], chats = [home], market = noMarket }: { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; market?: Market } = {}) {
+type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; market?: Market; canImport?: boolean }
+
+function show({ start, engines = [readyEngine], chats = [home], market = noMarket, canImport = false }: ShowOptions = {}) {
   const sent: ClientMessage[] = []
-  const actions = { close: vi.fn(), openSettings: vi.fn() }
+  const actions = { close: vi.fn(), openSettings: vi.fn(), ...(canImport && { importProjects: vi.fn() }) }
   let shownMarket = market
   const draw = (engines: EngineInfo[], open = true, next: Market = shownMarket) => {
     shownMarket = next
@@ -423,4 +428,96 @@ test("Get extensions when the catalog can't load: says so, asks again only on Tr
   expect(listAsks(sent)).toBe(2)
   click(button('Skip for now'))
   expect(close).toHaveBeenCalledWith(true)
+})
+
+// Where do you want to start?: only when the import scan found something.
+const suggestAsks = (sent: ClientMessage[]) => sent.filter((m) => m.type === 'projects.suggest').length
+const foundSetup: DetectedSetup = {
+  servers: [{ name: 'github', engines: ['claude-code'] } as unknown as DetectedSetup['servers'][number]],
+  skills: [],
+  instructions: [{ path: '/Users/me/.claude/CLAUDE.md', engines: ['claude-code'] } as unknown as DetectedSetup['instructions'][number]],
+  commands: [],
+}
+const answer = (folders: string[], setup: DetectedSetup | undefined) =>
+  act(() =>
+    receiveSuggestions({
+      type: 'projects.suggested',
+      folders: folders.map((name) => ({ path: `/Users/me/${name}`, name, engines: ['claude-code'], at: '2026-12-01T00:00:00Z', git: true })),
+      setup,
+    } as never),
+  )
+const emptySetup: DetectedSetup = { servers: [], skills: [], instructions: [], commands: [] }
+
+test('Where to start: shown after Get extensions when the scan found something, with three step dots', async () => {
+  const { sent, close, importProjects } = show({ start: 'ai', canImport: true })
+  // Asked once Pick your AI shows, on this Mac, so it's known by the end.
+  expect(suggestAsks(sent)).toBe(1)
+  answer(['kothar', 'site'], foundSetup)
+  expect([...screen().querySelectorAll('[aria-label="Setup steps"] li')]).toHaveLength(3)
+  click(button('Continue'))
+  await settle()
+  expect(title()).toBe('Get extensions')
+  click(button('Skip for now'))
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  expect(title()).toBe(START_STEP.title)
+  const dots = screen().querySelector('[aria-label="Setup steps"]')!
+  expect(dots.children).toHaveLength(3)
+  expect(dots.querySelector('[aria-current="step"]')).toBe(dots.children[2])
+  // Two cards and nothing else: no Skip setup, no separate Skip.
+  expect(button('Skip setup')).toBeUndefined()
+  expect([...screen().querySelectorAll('button')].map((b) => b.textContent?.replace('›', ''))).toEqual([
+    `${START_STEP.importTitle}Found 2 projects, 1 MCP server and your CLAUDE.md from your other agent apps.`,
+    `${START_STEP.newTitle}${START_STEP.newDetail}`,
+  ])
+  expect(button(START_STEP.importTitle)!.hasAttribute('data-primary')).toBe(true)
+  click(button(START_STEP.importTitle))
+  expect(close).toHaveBeenCalledWith(true)
+  expect(importProjects).toHaveBeenCalledOnce()
+})
+
+test('Where to start: Start new goes into the app as it is, with no space made and no New space box', async () => {
+  const { sent, close, importProjects } = show({ start: 'start', canImport: true })
+  answer([], foundSetup)
+  const before = sent.length
+  click(button(START_STEP.newTitle))
+  expect(close).toHaveBeenCalledWith(true)
+  expect(importProjects).not.toHaveBeenCalled()
+  expect(sent.slice(before)).toEqual([])
+})
+
+test('Where to start: skipped when the scan found nothing; Get extensions goes straight into the app, with two dots', async () => {
+  const { sent, close } = show({ start: 'ai', canImport: true })
+  answer([], emptySetup)
+  expect([...screen().querySelectorAll('[aria-label="Setup steps"] li')]).toHaveLength(2)
+  click(button('Continue'))
+  await settle()
+  // Answered already: Get extensions doesn't ask again.
+  expect(suggestAsks(sent)).toBe(1)
+  click(button('Skip for now'))
+  expect(close).toHaveBeenCalledWith(true)
+  expect(screen().textContent).not.toContain(START_STEP.title)
+})
+
+test('Where to start: waits for a late answer, then gives way to the app if it found nothing', async () => {
+  const { close } = show({ start: 'extensions', canImport: true })
+  click(button('Skip for now'))
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  expect(title()).toBe(START_STEP.title)
+  answer([], emptySetup)
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
+test('setup never asks about Memory: no Pick your tools step, no Memory tile, on any step', async () => {
+  show({ start: 'ai', canImport: true })
+  answer(['kothar'], emptySetup)
+  const seen: string[] = []
+  for (const go of ['Continue', 'Skip for now', '']) {
+    seen.push(screen().textContent ?? '')
+    if (go) click(button(go))
+    await settle()
+  }
+  expect(seen.join(' ')).not.toMatch(/Memory|Pick your tools/)
 })

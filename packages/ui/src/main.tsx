@@ -780,6 +780,7 @@ function App() {
             connected={connected}
             send={send}
             openSettings={openSettingsLink}
+            importProjects={importProjects}
           />
           <Marketplace
             open={marketplace}
