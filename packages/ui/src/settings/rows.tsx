@@ -44,8 +44,14 @@ export function SettingRow({ id, name, hint, more, description, children, below 
     <div id={id} className="flex scroll-mt-12 flex-wrap items-center gap-x-16 gap-y-6 rounded-sm py-10 transition-[background-color,box-shadow] not-first:border-t">
       <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-break-word" data-row-name>
         {name}
-        {description && <div className="text-sm text-muted" data-row-description>{description}</div>}
-        {(hint || more) && (
+        {/* With no hint, the ⓘ ends the description's line instead of sitting alone on a line of its own. */}
+        {description && (
+          <div className="text-sm text-muted" data-row-description>
+            {description}
+            {!hint && more && <More text={more} />}
+          </div>
+        )}
+        {(hint || (more && !description)) && (
           <div className="text-sm text-muted">
             {hint && <span data-row-hint>{hint}</span>}
             {more && <More text={more} />}
