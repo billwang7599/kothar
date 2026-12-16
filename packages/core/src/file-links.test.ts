@@ -113,7 +113,7 @@ describe('open with', () => {
     expect(route('/a/clip.mov', { ...openWith, other: '/Applications/IINA.app' })).toEqual({ app: '/Applications/IINA.app' })
     // Nothing set: every row is the default app.
     for (const file of ['/a/spec.pdf', '/a/shot.png', '/a/clip.mov', '/a/notes.md']) {
-      expect(route(file, undefined), file).toEqual(file.endsWith('.md') ? { code: true } : {})
+      expect(route(file, {}), file).toEqual(file.endsWith('.md') ? { code: true } : {})
     }
   })
 
@@ -155,7 +155,7 @@ describe('open with', () => {
       platform: 'darwin',
       now: () => clock,
       changed: () => changed++,
-      run: async (command, args) => (calls.push([command, ...args.slice(3)]), { code: 0, stdout: JSON.stringify(answer) }),
+      run: async (command, args) => (calls.push([command, ...args.slice(4)]), { code: 0, stdout: JSON.stringify(answer) }),
     })
     expect(lists.get(['pdf', 'image', '.md'])).toEqual({})
     // Asked while the first call is out: no second call.

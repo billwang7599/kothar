@@ -351,7 +351,11 @@ test('Settings → General → Open files with adds a row for a file type in pla
   const rename = dialog().querySelector<HTMLInputElement>('input[aria-label="Rename .md"]')!
   type(rename, '.markdown')
   act(() => rename.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
-  act(() => entries()[1]!.click())
+  // As the core sends it again, the row is back under its name; Remove is last, in red.
+  renderSettings(shown, sent)
+  const remove = entries()[1]!
+  expect(remove.dataset.danger).toBe('true')
+  act(() => remove.click())
   expect(sent.slice(1)).toEqual([
     { type: 'openWith.rename', from: '.md', to: '.markdown' },
     { type: 'openWith.remove', ext: '.md' },
