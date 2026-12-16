@@ -50,7 +50,7 @@ it('passes a command or an address with its sign-in, exactly as written', () => 
 it('rejects a broken file, saying why', () => {
   const broken: [unknown, string][] = [
     [{ ...local, extra: 1 }, 'unknown field "extra"'],
-    [{ ...local, signIn: undefined }, 'missing "signIn"'],
+    [(({ signIn: _, ...rest }) => rest)(local), 'missing "signIn"'],
     [{ ...local, id: 'Weather_Now' }, 'id must be'],
     [{ ...local, version: '1.0' }, 'version must look like'],
     [{ ...local, name: 'x'.repeat(41) }, 'name must be text'],

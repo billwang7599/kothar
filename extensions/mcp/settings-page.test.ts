@@ -110,7 +110,8 @@ it('has one picker on each server, Ask before calls, then its spaces each with a
   const shown = JSON.stringify(card)
   for (const gone of ['"label":"Turn on"', '"label":"Turn off"', '"type":"badge"', 'Starts when needed']) expect(shown).not.toContain(gone)
   const menu = flat(card).find((v) => v.view.type === 'menu')!.view as { items: { label?: string }[] }
-  expect(menu.items.map((i) => i.label)).toEqual(['Remove'])
+  // A server added by hand can be shared; Remove stays last.
+  expect(menu.items.map((i) => i.label)).toEqual(['Share…', 'Remove'])
   await p.act('approval:broken', 'reads')
   expect(p.store.server('broken')!.approval).toBe('reads')
 })
