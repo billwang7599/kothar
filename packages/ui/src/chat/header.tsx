@@ -87,7 +87,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
     // Sized by its own width (a container), not the window's: with both sidebars open the chat column is narrow in a wide
     // window. As it narrows, the secondary items give way in turn (HEADER_GIVES_WAY), so the name keeps its minimum width
     // and nothing is pushed past the column's edge, over the right sidebar. Clipped as a last resort only.
-    <header className="@container/header flex h-44 min-w-0 shrink-0 items-center gap-6 overflow-hidden border-b px-12" data-chat-header>
+    <header className="@container/header flex h-44 min-w-0 shrink-0 items-center gap-6 overflow-hidden border-b px-12" data-chat-header data-hairline="bottom">
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
       <div className="flex min-w-64 flex-1 items-center gap-10 pl-2 whitespace-nowrap">
         <Hint

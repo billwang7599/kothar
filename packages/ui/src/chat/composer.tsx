@@ -269,6 +269,8 @@ export const Composer = memo(function Composer(props: ComposerProps) {
       {props.send && <ProfileNotice chat={chat} send={props.send} />}
       <div
         className={`@container rounded-lg border transition-[border-color,box-shadow] has-[textarea:focus]:border-accent ${canSend || canQueue ? 'bg-panel shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
+        // The intro's dots draw this box's border as the app comes in (intro-field.ts).
+        data-hairline="outline"
       >
         {pending.length > 0 && <PendingFiles pending={pending} unattach={unattach} />}
         {pastedFileShown && (

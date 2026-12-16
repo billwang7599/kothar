@@ -211,6 +211,129 @@ test('intro under reduced motion: everything fades in early, and it still waits 
   expect(title()).toBe('Pick your AI')
 })
 
+// The exit: the intro in reverse. These give the field a canvas that draws nothing and run its frames by hand.
+const fakeContext = () =>
+  new Proxy({ isPointInPath: () => true, createLinearGradient: () => ({ addColorStop() {} }) } as Record<string, unknown>, {
+    get: (target, key) => (key in target ? target[key as string] : () => {}),
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D
+
+function withParticles() {
+  let clock = 0
+  let next = 0
+  const frames = new Map<number, FrameRequestCallback>()
+  vi.stubGlobal('Path2D', class {})
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++next, callback)
+    return next
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+  vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(() => fakeContext() as never)
+  /** Runs frames for `ms`, 16 ms apart. */
+  const run = (ms: number) =>
+    act(() => {
+      const until = clock + ms
+      while (clock < until) {
+        clock += 16
+        const pending = [...frames.values()]
+        frames.clear()
+        for (const frame of pending) frame(clock)
+      }
+    })
+  return { run, running: () => frames.size > 0 }
+}
+
+const canvas = () => screen()?.querySelector('[data-intro-canvas]') ?? null
+const section = () => screen().querySelector('section')!
+
+test('exit into setup: the K and the words break into dots, Pick your AI comes in under them, then the canvas is gone', async () => {
+  const particles = withParticles()
+  const { close } = show({ engines: [missingEngine] })
+  expect(canvas()).not.toBeNull()
+  press(' ')
+  press(' ')
+  await settle()
+  // The dots gather on the first step while it's held: there to be measured, not yet seen or clickable.
+  expect(title()).toBe('Pick your AI')
+  expect(section().hasAttribute('inert')).toBe(true)
+  expect(canvas()).not.toBeNull()
+  particles.run(1400)
+  await settle()
+  expect(section().hasAttribute('inert')).toBe(false)
+  // Over: no canvas, and no frame asked for. Nothing idles behind setup.
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+  particles.run(5000)
+  expect(particles.running()).toBe(false)
+  expect(close).not.toHaveBeenCalled()
+})
+
+test('exit into the app: the screen gives way once the dots have drawn its lines, then nothing is left running', async () => {
+  const particles = withParticles()
+  const { close } = show({ chats: [home, space] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  expect(screen().querySelector('[data-intro][data-exit]')).not.toBeNull()
+  particles.run(1400)
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(particles.running()).toBe(false)
+})
+
+test('a key during the exit jumps to its end: the next screen at once, and the canvas gone', async () => {
+  const particles = withParticles()
+  show({ engines: [missingEngine] })
+  press(' ')
+  press(' ')
+  await settle()
+  particles.run(100)
+  expect(canvas()).not.toBeNull()
+  press('Enter')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(section().hasAttribute('inert')).toBe(false)
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+  // Into the app, the same: the key closes the screen straight away.
+  act(() => root.unmount())
+  root = createRoot(container)
+  sessionStorage.clear()
+  const again = withParticles()
+  const { close } = show({ chats: [home, space] })
+  press(' ')
+  press(' ')
+  again.run(50)
+  expect(close).not.toHaveBeenCalled()
+  act(() => window.dispatchEvent(new PointerEvent('pointerdown')))
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
+test('exit under reduced motion: no particles, a plain crossfade straight to the next screen', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+  const particles = withParticles()
+  show({ engines: [missingEngine] })
+  press(' ')
+  press(' ')
+  // Straight on, with nothing held for dots to gather on, and no canvas after the intro.
+  expect(screen().querySelector('[data-intro][data-exit]')).toBeNull()
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(section().hasAttribute('inert')).toBe(false)
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+  act(() => root.unmount())
+  root = createRoot(container)
+  const { close } = show({ chats: [home, space] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
 test('Settings opened from setup and closed again: back on the same step, with no intro and no fade in', async () => {
   // A space exists but no agent is ready, so the intro goes on to Pick your AI.
   const { draw, openSettings, close } = show({ engines: [missingEngine], chats: [home, space], canImport: true })
@@ -436,4 +559,121 @@ test('setup never asks about Memory: no Pick your tools step, no Memory tile, on
     await settle()
   }
   expect(seen.join(' ')).not.toMatch(/Memory|Pick your tools/)
+})
+
+// Leaving setup for the app: the last step's text and lines break into dots that draw the app's lines, as the intro's
+// exit does. jsdom lays nothing out, so every element gets a box, and an app sidebar edge sits under the screen.
+function withLayout() {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(40, 40, 300, 60))
+  const sidebar = document.body.appendChild(document.createElement('aside'))
+  sidebar.dataset.hairline = 'right'
+}
+
+test('hand-off: Start new breaks the step into dots that draw the app\'s lines, then the screen goes and the canvas with it', async () => {
+  const particles = withParticles()
+  withLayout()
+  const { close, importProjects } = show({ start: 'start', canImport: true })
+  answer([], foundSetup)
+  expect(canvas()).toBeNull()
+  click(button(START_STEP.newTitle))
+  // Playing: the canvas is up, the step can't be clicked, and the screen is still there over the app.
+  expect(canvas()).not.toBeNull()
+  expect(section().hasAttribute('inert')).toBe(true)
+  expect(particles.running()).toBe(true)
+  expect(close).not.toHaveBeenCalled()
+  // The dots have landed: the screen fades out over the app while the drawn lines hold.
+  particles.run(800)
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(canvas()).not.toBeNull()
+  // Then it's over well inside ~1.2 s: no canvas, no frame asked for, nothing idles behind the app.
+  particles.run(500)
+  await settle()
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+  particles.run(5000)
+  expect(particles.running()).toBe(false)
+  expect(close).toHaveBeenCalledOnce()
+  expect(importProjects).not.toHaveBeenCalled()
+})
+
+test('hand-off: Import from your setup plays it too, and the import opens over the app once it has', async () => {
+  const particles = withParticles()
+  withLayout()
+  const { close, importProjects } = show({ start: 'start', canImport: true })
+  answer(['kothar'], foundSetup)
+  click(button(START_STEP.importTitle))
+  expect(canvas()).not.toBeNull()
+  expect(close).not.toHaveBeenCalled()
+  expect(importProjects).not.toHaveBeenCalled()
+  particles.run(800)
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(importProjects).not.toHaveBeenCalled()
+  particles.run(500)
+  await settle()
+  expect(importProjects).toHaveBeenCalledOnce()
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+})
+
+test('hand-off: Continue on Pick your AI with nothing to import plays it into the app', async () => {
+  const particles = withParticles()
+  withLayout()
+  const { close } = show({ start: 'ai', canImport: true })
+  answer([], emptySetup)
+  click(button('Continue'))
+  expect(canvas()).not.toBeNull()
+  expect(close).not.toHaveBeenCalled()
+  // Skip setup goes with the step: nothing on the screen can be clicked mid-hand-off.
+  expect(button('Skip setup')!.closest('[inert]')).not.toBeNull()
+  particles.run(1400)
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+})
+
+test('hand-off: a key or click jumps to its end: the app at once, the import opened, the canvas gone', async () => {
+  const particles = withParticles()
+  withLayout()
+  const { close, importProjects } = show({ start: 'start', canImport: true })
+  answer(['kothar'], foundSetup)
+  click(button(START_STEP.importTitle))
+  particles.run(100)
+  expect(close).not.toHaveBeenCalled()
+  press('Enter')
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(importProjects).toHaveBeenCalledOnce()
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
+  // A click does the same, from Start new.
+  act(() => root.unmount())
+  root = createRoot(container)
+  resetSuggestions()
+  const again = withParticles()
+  const second = show({ start: 'start', canImport: true })
+  answer([], foundSetup)
+  click(button(START_STEP.newTitle))
+  again.run(50)
+  expect(second.close).not.toHaveBeenCalled()
+  act(() => window.dispatchEvent(new PointerEvent('pointerdown')))
+  await settle()
+  expect(second.close).toHaveBeenCalledWith(true)
+  expect(canvas()).toBeNull()
+  expect(again.running()).toBe(false)
+})
+
+test('hand-off under reduced motion: no particles, a plain crossfade into the app, and the import opens at once', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+  const particles = withParticles()
+  withLayout()
+  const { close, importProjects } = show({ start: 'start', canImport: true })
+  answer(['kothar'], foundSetup)
+  click(button(START_STEP.importTitle))
+  expect(close).toHaveBeenCalledWith(true)
+  expect(importProjects).toHaveBeenCalledOnce()
+  expect(canvas()).toBeNull()
+  expect(particles.running()).toBe(false)
 })

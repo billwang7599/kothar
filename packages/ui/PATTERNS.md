@@ -306,6 +306,9 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 - **The way on** sits bottom right: a ghost **Skip for now** until the step has done something, then a primary
   **Continue**. It always works, offline or not.
 - **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
+- **Leaving for the app** plays the intro's hand-off: the step's heading, words and card outlines turn into dots that
+  draw the app's lines, then the app fades in ([the startup intro](DESIGN.md)). Mark new step text `data-handoff-text`
+  and new cards `data-hairline="outline"` so they take part.
 
 ## Checklist for UI PRs
 
