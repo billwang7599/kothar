@@ -103,16 +103,28 @@ test('opens on the intro: the heading once the K has settled, the prompt a beat 
   expect(close).not.toHaveBeenCalled()
 })
 
-test('intro: a key jumps to the finished screen and another goes on; Esc and Skip setup are left alone', async () => {
+test('intro: shows only the mark, the welcome and its prompt, with no Skip setup or step dots', async () => {
+  show()
+  expect(button('Skip setup')).toBeUndefined()
+  expect(screen().querySelector('[aria-label="Setup steps"]')).toBeNull()
+  expect(screen().querySelectorAll('button')).toHaveLength(0)
+  press(' ')
+  expect(phase()).toBe('ready')
+  expect(button('Skip setup')).toBeUndefined()
+  // On the steps after it, Skip setup is there.
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(button('Skip setup')).toBeTruthy()
+})
+
+test('intro: a key jumps to the finished screen and another goes on; Esc is left alone', async () => {
   const { close } = show()
   press('Escape')
   expect(phase()).toBe('forming')
   press(' ')
   expect(phase()).toBe('ready')
   expect(prompt()?.textContent).toBe(WELCOME.prompt)
-  act(() => button('Skip setup')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
-  await settle()
-  expect(title()).toBe(WELCOME.title)
   act(() => window.dispatchEvent(new PointerEvent('pointerdown')))
   await settle()
   expect(title()).toBe('Pick your AI')

@@ -3,7 +3,7 @@
 // and the user's setup, then Pick your AI (the engine cards), Pick your tools (a tile per built-in extension, all on as
 // they ship; a tap switches one off), and Where to start (Import from your setup, New space, or Just chat in Home,
 // which ends on You're set up with a few starter prompts).
-// Every step can be skipped. main.tsx opens it on the intro each time the app opens from its first frame, and
+// Every step can be skipped (Skip setup, top right, on the steps only, never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
 // The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
 // "Press any key to continue" fade in under it and it waits. A click or key jumps to that finished screen; another goes
@@ -131,7 +131,8 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
   }
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-end gap-8 px-16 pt-12">
+      {/* The bar keeps its height on the intro, where it's empty, so the steps don't shift when it fills. */}
+      <div className="flex min-h-36 items-center justify-end gap-8 px-16 pt-12">
         {shown !== 'intro' && shown !== 'done' && shown !== 'leave' && (
           <ol className="mr-auto flex gap-6" aria-label="Setup steps">
             {STEPS.map((s) => (
@@ -143,7 +144,8 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
             ))}
           </ol>
         )}
-        {shown !== 'done' && shown !== 'leave' && (
+        {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. */}
+        {(shown === 'ai' || shown === 'tools' || shown === 'start') && (
           <Button variant="ghost" size="small" onClick={() => close(false)}>
             Skip setup
           </Button>
@@ -253,8 +255,8 @@ function Intro({ field, done, looking }: { field: Field; done: () => void; looki
         ready = true
         setPhase('ready')
       }, times.prompt)
-      // A click or key: before the prompt, it jumps to the finished screen; after, it goes on. Esc stays Skip setup's
-      // (the dialog's), and shortcuts and buttons are left alone.
+      // A click or key: before the prompt, it jumps to the finished screen; after, it goes on. Esc stays the dialog's
+      // (it closes setup as skipped), and shortcuts and buttons are left alone.
       const press = (event: Event) => {
         if (event instanceof KeyboardEvent && (event.key === 'Escape' || event.key === 'Tab' || event.metaKey || event.ctrlKey || event.altKey)) return
         if (event.target instanceof Element && event.target.closest('button')) return
