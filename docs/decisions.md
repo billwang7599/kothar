@@ -48,8 +48,14 @@ Short records of why things are the way they are. One line each; link to a plan 
   model wins over `role`, and an unavailable one is refused with the valid choices rather than falling back, so the
   agent never believes a subagent runs on something it doesn't. Off, the schema has no `model`, so the tool is exactly
   as before.
-- **Only code and text files follow the "open with" setting.** Settings → General → **Code and text files** (the same
-  `editor` / `editorCommand` keys, so an earlier pick carries over) applies to files `isCodeFile` (`editors.ts`) counts
-  as code or text, and to folders; every other file opens in the system's default app, so picking an editor no longer
-  sends PDFs and pictures into it. There's no second picker: other files always use their default app, which the row's
-  hint says. **Terminal** opens the user's terminal (Settings → General → Terminal) at the file's folder.
+- **Open files with is a short list of rows, not a row per file type.** Settings → General → **Open files with**:
+  **Code and text** (the same `editor` / `editorCommand` keys as before, so an earlier pick carries over, for files
+  `isCodeFile` in `editors.ts` counts as code or text, and folders), then **PDFs**, **Pictures** and **Everything
+  else** (`settings.openWith`, each an `.app` path, absent for the default app), then rows the user adds for one file
+  type (`openWith.types`, `.md` → an app). A file takes, in order: a row added for its type, Code and text, its kind's
+  row (`openWithFor` in `open-with.ts`). Four rows plus additions give per-type control without a long list. Each
+  row's picker lists only the apps LaunchServices says open that type (`NSWorkspace
+  URLsForApplicationsToOpenContentType` through `osascript -l JavaScript`, one call, kept 10 minutes, nothing over the
+  network); **Other app…** is macOS's own `choose application`, from the core, so it works in a browser tab too. An
+  app that's an editor Kothar knows still opens at the line through the tool inside that app. Added types take apps
+  only (no Terminal or command): those stay on Code and text.

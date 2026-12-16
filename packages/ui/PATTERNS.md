@@ -150,6 +150,10 @@ Default
   full block each with its install command.
 - Cross-references read as links ("in **Where agents edit**"), not breadcrumbs in brackets
   ("(Settings → General → Where agents edit)").
+- **Rows the user adds** (Open files with's file types): a quiet last row with a `Plus` icon and "Add a …" turns into
+  a `NameField` where it stood, with a placeholder example (".md"); Enter adds the row, Esc leaves. An added row's
+  name is its key (mono for a file type), its control at the right, then its ⋯ (`MoreMenu`: Rename in place,
+  Remove last in red). No dialog, no right-click menu.
 
 ## Sections and folds
 
