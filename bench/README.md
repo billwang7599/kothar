@@ -75,7 +75,9 @@ Kothar sends with them; a one-shot call has no tools, so they're offered by text
 `npm run replay -- --hardrecall`. Its summaries were recorded against Kothar `2cc7f1d5` (the shorter frozen tail), so
 any Kothar with the same summarizer replays them (this repo's does today); other memory code needs new calls. `--answer-run N` (Kothar) and `--plain-run N` (plain Claude Code) pick a repeat of the answer, to see the
 spread: 0 is the first, and each other number is its own recording. To record only answers, never a summary, set
-`RECORD_ANSWERS_ONLY=1`.
+`RECORD_ANSWERS_ONLY=1`. An answer call is killed after
+10 minutes (`RECORD_ANSWER_TIMEOUT_MS`), a summary call after 2 (`RECORD_CALL_TIMEOUT_MS`); rerun the replay and it
+goes on from the calls already recorded.
 
 **The quality benchmark** (`npm run quality`, `src/quality.ts`, [QUALITY.md](QUALITY.md)) asks whether the agent still
 does the right *work* late in the chat, not just whether it can state facts: at the hard-recall chat's last turn, each
