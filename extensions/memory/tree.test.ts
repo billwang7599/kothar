@@ -10,7 +10,6 @@ import {
   ITEM_MAX_ATTEMPTS,
   LINE_MAX_CHARS,
   LINES_PER_LEVEL,
-  COMPACTOR_INSTRUCTIONS,
   MEMORY_INSTRUCTIONS,
   MESSAGE_MAX_CHARS,
   SUMMARY_CLIP_FACTOR,
@@ -355,14 +354,7 @@ describe('instructions', () => {
   })
 
   // The hard-recall bench lost facts where a summary reworded a reason ("Saturday is stocktake" became "weekend counts
-  // unreliable") and the agent trusted the line: the summarizer copies or drops, and the agent looks before it states.
-  it('have the summarizer copy exact details word for word or leave a pointer, never reword them', () => {
-    expect(COMPACTOR_INSTRUCTIONS).toContain('word for word, or drop it')
-    expect(COMPACTOR_INSTRUCTIONS).toContain('Never reword')
-    expect(COMPACTOR_INSTRUCTIONS).toContain('(reason given)')
-    expect(COMPACTOR_INSTRUCTIONS).toContain('never a decision')
-  })
-
+  // unreliable") and the agent trusted the line: the agent looks before it states one.
   it('treat a line as a lead and search or zoom to the message before stating an exact detail', () => {
     expect(ZOOM_INSTRUCTIONS).toContain('A line is a lead, not an answer')
     expect(ZOOM_INSTRUCTIONS).toMatch(/search for it, or zoom\(id, 1\)/)

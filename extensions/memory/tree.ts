@@ -50,10 +50,10 @@ export const ZOOM_INSTRUCTIONS =
   "true) also gives the tool calls and output of reply id's turn, for when you need an exact command, path or " +
   'output. date(id) gives the ' +
   'date and time of message id. Before you act, guess or ask about something, find its latest mention and zoom ' +
-  'until you have it whole. A line is a lead, not an answer: it drops exact paths, numbers, names, wording and ' +
-  'reasons, or only points to them, as in "(reason given)". Before you state one from the past, find the message ' +
-  "(search for it, or zoom(id, 1)) and take it from there; if you can't, say you aren't sure. Only when the user " +
-  'asks you to forget or remove something, forget(ids) removes those messages for good, after the user confirms.'
+  'until you have it whole. A line is a lead, not an answer: it drops or rewords exact paths, numbers, names, ' +
+  'wording and reasons. Before you state one from the past, find the message (search for it, or zoom(id, 1)) and ' +
+  "take it from there; if you can't, say you aren't sure. Only when the user asks you to forget or remove " +
+  'something, forget(ids) removes those messages for good, after the user confirms.'
 
 export const COMPACTOR_INSTRUCTIONS = `You write the memory of a long chat between a user and an AI agent. Each <item> is \
 either one message to summarize, or two adjacent summaries (key|text lines, oldest first) to merge into one. Write \
@@ -66,11 +66,6 @@ output).
 - Tag what you keep by kind, in order: "user: … work: … talk: …".
 - Keep the specifics: the user's requests and decisions in their own words, names, ids, hashes, numbers, paths, \
 URLs, commands, errors, and what is still open or undecided.
-- Copy a reason, name, id, number, path, command or quote word for word, or drop it. Never reword, shorten or \
-generalize one.
-- Every decision or fact the user states keeps at least a short pointer: what it is about, with the dropped detail \
-named, such as "cron runs weekdays (reason given)" or "staging deploy command given". To make room, drop routine \
-requests, code tours, test runs and advice first, never a decision.
 - max_chars is a hard limit. A merge must fit in about the length of one half, so compress both: keep decisions, \
 outcomes, findings and open questions, and drop the steps that led to them. Never copy the halves or their keys.
 - Drop greetings, filler and repetition. When a later part settles or reverses an earlier one, keep the outcome.
@@ -525,8 +520,8 @@ export function zoom(
 
 // Under a zoom result that holds a summary line.
 export const ZOOM_SUMMARY_NOTE =
-  '(Summary lines are leads, not answers: they leave out exact paths, numbers, names, wording and reasons, or only ' +
-  "point to them. Search for one, or zoom(id, 1), for a message's own words.)"
+  '(Summary lines are leads, not answers: they leave out or reword exact paths, numbers, names, wording and ' +
+  "reasons. Search for one, or zoom(id, 1), for a message's own words.)"
 
 // A block's messages word for word, as one line: what its line is when nothing in it was summarized.
 const wordForWord = (messages: MemoryMessage[], { id, n }: Block) =>
