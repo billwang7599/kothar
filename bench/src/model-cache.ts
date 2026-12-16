@@ -90,6 +90,11 @@ export function openModelCache(path: URL, record: boolean, estimate = false) {
         save()
         throw new MissingCall(`Only answers may be recorded (RECORD_ANSWERS_ONLY), but a ${request.model} call isn't recorded (${key.slice(0, 12)}).`)
       }
+      // RECORD_SUMMARIES_ONLY: the other way round, to re-make summaries without asking for (and paying for) answers.
+      if (record && process.env.RECORD_SUMMARIES_ONLY && request.answer) {
+        save()
+        throw new MissingCall(`Only summaries may be recorded (RECORD_SUMMARIES_ONLY), but an answer isn't recorded (${key.slice(0, 12)}).`)
+      }
       if (!record) throw new MissingCall(`A model call isn't recorded (${request.model}, ${key.slice(0, 12)}). Run npm run record:summaries.`)
       // A spending cap across runs (RECORD_MAX_TOKENS, counted in RECORD_LEDGER: one line per call made, so a resumed
       // run counts what the earlier ones spent): past it, save and stop.
