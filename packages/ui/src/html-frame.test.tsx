@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
 import { ExtensionViewer } from './extension-view.tsx'
+import { loadColours } from './code-colours.ts'
 import { FRAME_LIBRARIES, FRAME_ERROR_CHARS, FRAME_ERRORS_PER_LOAD, frameCsp, frameErrorOf, sandboxedDocument } from './html-frame.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+// Code views colour once the late colouring code is in (code-colours.ts).
+beforeAll(() => loadColours())
 
 let root: Root
 let host: HTMLElement
