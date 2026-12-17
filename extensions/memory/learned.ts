@@ -4,6 +4,7 @@
 // the chat's learned-items.md, plain Markdown; the user forgets, edits or moves lines into an AGENTS.md (their own)
 // from the Memory tab. (The user's own marks on messages are Bookmarks, which no session gets.)
 import type { ChatEntry, CompletionRequest, ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
+import { parseLooseJson } from './json.ts'
 import { offlineFor, openJobQueue, sleptThrough, type JobOutcome, type Timers } from './queue.ts'
 
 export const LEARNED_FILE = 'learned-items.md'
@@ -104,6 +105,7 @@ const EXTRACT_FORMAT = [
   "- A new line's from is the id of the message it came from. Write each line as one short sentence, under 200",
   "  characters, in the user's terms.",
   '- Nothing new: return the current list unchanged.',
+  '- Inside a text, escape every double quote as \\" (or quote code with single quotes), so the reply stays valid JSON.',
 ]
 
 export const EXTRACT_INSTRUCTIONS = extractInstructions()
@@ -314,16 +316,7 @@ export function messageEntries(entries: ChatEntry[]): number[] {
   return at
 }
 
-const parseJson = (reply: string): Record<string, unknown> | undefined => {
-  const start = reply.indexOf('{')
-  if (start < 0) return undefined
-  try {
-    const parsed: unknown = JSON.parse(reply.slice(start, reply.lastIndexOf('}') + 1))
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : undefined
-  } catch {
-    return undefined
-  }
-}
+const parseJson = parseLooseJson
 
 const TOPIC_MARK = /^\s*\[[^\]\n]{1,60}\]\s+/
 

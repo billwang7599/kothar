@@ -1,4 +1,5 @@
 import type { CompletionRequest, MemoryMessage, ExtensionStorage } from '@kothar/extension-api'
+import { parseLooseJson, scanSummaries } from './json.ts'
 import { type JobOutcome, offlineFor, openJobQueue, sleptThrough, timedOutAwake, type Timers } from './queue.ts'
 
 // The zoomable summary tree: every message, and every aligned block of 2^k messages, gets a one-line summary in the
@@ -597,20 +598,25 @@ function itemInput(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block) 
   return `<item key="${key}" kind="${kind}" max_chars="${lineMaxChars(1)}">\n${context}${escapeTag(body, 'item')}\n</item>`
 }
 
-function parseReply(reply: string) {
-  const start = reply.indexOf('{')
-  try {
-    const { summaries } = JSON.parse(reply.slice(start, reply.lastIndexOf('}') + 1))
-    if (start < 0 || !Array.isArray(summaries)) return undefined
-    const lines = new Map<string, string>()
-    for (const { key, text } of summaries) {
-      const line = typeof text === 'string' ? oneLine(text.replace(/\b\d+\+\d+\|/g, '')) : ''
-      if (typeof key === 'string' && line) lines.set(key, line)
+// The summaries in a reply, by key. A reply with stray quotes in a text (common in chats about code) is repaired; one
+// that still won't parse is read entry by entry, for the keys that were sent. Undefined when nothing can be read.
+export function parseReply(reply: string, keys: readonly string[] = []) {
+  const clean = (text: string) => oneLine(text.replace(/\b\d+\+\d+\|/g, ''))
+  const lines = new Map<string, string>()
+  const { summaries } = parseLooseJson(reply) ?? {}
+  if (Array.isArray(summaries)) {
+    for (const entry of summaries) {
+      const { key, text } = (entry ?? {}) as { key?: unknown; text?: unknown }
+      const line = typeof text === 'string' ? clean(text) : ''
+      if (typeof key === 'string' && line && (!keys.length || keys.includes(key))) lines.set(key, line)
     }
     return lines
-  } catch {
-    return undefined
   }
+  for (const [key, text] of scanSummaries(reply, keys)) {
+    const line = clean(text)
+    if (line) lines.set(key, line)
+  }
+  return lines.size ? lines : undefined
 }
 
 type CompactorChat = { messages: MemoryMessage[]; summaries: Summaries }
@@ -700,7 +706,10 @@ export function openCompactor(options: {
           timeoutMs: COMPLETE_TIMEOUT_MS,
           chatId,
         })
-        lines = parseReply(reply)
+        lines = parseReply(
+          reply,
+          batch.map(({ id, n }) => keyOf(id, n)),
+        )
         if (!lines) reason = `the reply wasn't JSON (${clip(oneLine(reply), 200) || 'empty'})`
       } catch (error) {
         reason = error instanceof Error ? error.message : String(error)

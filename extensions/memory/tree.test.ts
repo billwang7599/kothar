@@ -437,6 +437,29 @@ describe('openCompactor', () => {
     expect(node).toMatch(/\n0\+128\|summary of 0\+128 \.+\n128\+128\|summary of 128\+128 \.+\n/)
   })
 
+  it('keeps summarizing when the model leaves quotes in a text unescaped', async () => {
+    const messages = longChat(40)
+    const summaries = store()
+    const failures: string[] = []
+    // As a real model wrote it: ["abc","ab"] and "" inside the text, not escaped.
+    const complete = async (request: CompletionRequest) =>
+      `{"summaries":[${keysOf(request)
+        .map((key) => `{"key":"${key}","text":"test ["abc","ab"] expects "" for ${key}"}`)
+        .join(',')}]}`
+    const compactor = openCompactor({
+      chat: () => ({ messages, summaries }),
+      complete,
+      onFailure: (reason) => failures.push(reason),
+      debounceMs: 0,
+      minChars: 0,
+    })
+    compactor.touch('a')
+    await until(() => pendingOf(messages, summaries).length === 0)
+    compactor.close()
+    expect(failures).toEqual([])
+    expect(summaries.get(0, 32)?.text).toBe('test ["abc","ab"] expects "" for 0+32')
+  })
+
   it('leaves a chat alone until its messages pass COMPACT_MIN_CHARS', async () => {
     const messages = chat(4, () => 'x'.repeat(COMPACT_MIN_CHARS / 4))
     const summaries = store()
