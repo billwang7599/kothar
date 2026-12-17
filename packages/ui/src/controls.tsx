@@ -295,11 +295,17 @@ function HintBubble({ children, ref, ...radix }: HintBubbleProps) {
 // Not hoverable: a hoverable tooltip's grace area makes neighbouring triggers ignore the pointer, so the old one stays.
 export function Hint({ text, side, align, open, onOpenChange, whenCut, children, onFocus, ...props }: HintProps) {
   const trigger = useRef<HTMLButtonElement>(null)
-  const [cutOpen, setCutOpen] = useState(false)
+  // Always controlled, so Radix never flips between controlled and uncontrolled when the text comes and goes: the
+  // caller's open when it gives one, else our own. With no text it's shut, and our own forgets it was open.
+  const [own, setOwn] = useState(false)
+  if (!text && own) setOwn(false)
   return (
     <Tooltip.Root
-      open={!text ? false : whenCut ? cutOpen : open}
-      onOpenChange={whenCut ? (next) => setCutOpen(next && isCut(trigger.current)) : onOpenChange}
+      open={!!text && (whenCut ? own : (open ?? own))}
+      onOpenChange={(next) => {
+        setOwn(whenCut ? next && isCut(trigger.current) : next)
+        if (!whenCut) onOpenChange?.(next)
+      }}
       disableHoverableContent
     >
       <Tooltip.Trigger

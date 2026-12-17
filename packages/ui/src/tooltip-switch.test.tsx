@@ -86,3 +86,43 @@ test('a tooltip lets the pointer through to what it covers', async () => {
   const tip = document.querySelector('[data-radix-popper-content-wrapper] > *')
   expect(tip?.className).toContain('pointer-events-none')
 })
+
+test('a hint whose text comes and goes stays controlled: no warning, shut while empty, and shown again on hover', async () => {
+  const warned = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const draw = (text: string) =>
+    root.render(
+      <LazyMotion features={domAnimation}>
+        <MotionConfig reducedMotion="always">
+          <Tooltip.Provider delayDuration={0}>
+            <Hint text={text}>
+              <button data-box="a">A</button>
+            </Hint>
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    )
+  await act(async () => draw(''))
+  const a = host.querySelector('button')!
+  await act(async () => void pointer(a, 'pointermove', 12, 12))
+  await settle()
+  expect(shownText()).toBe('')
+
+  await act(async () => draw('Where agents edit'))
+  await act(async () => {
+    a.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse', clientX: 40, clientY: 40 }))
+    pointer(a, 'pointermove', 12, 12)
+  })
+  await settle()
+  expect(shownText()).toBe('Where agents edit')
+
+  // Emptied while open, it shuts, and its text coming back doesn't reopen it by itself.
+  await act(async () => draw(''))
+  expect(shownText()).toBe('')
+  await act(async () => void a.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse', clientX: 40, clientY: 40 })))
+  await act(async () => draw('Back again'))
+  await settle()
+  expect(shownText()).toBe('')
+
+  const flips = warned.mock.calls.filter((call) => /controlled/i.test(call.map(String).join(' ')))
+  expect(flips).toEqual([])
+})
