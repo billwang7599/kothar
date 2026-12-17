@@ -47,6 +47,17 @@ export function registeredAdapters(env: Record<string, string | undefined>): Ada
   return fake ? [...ENGINES, createFakeAdapter(undefined, undefined, { steering: true })] : ENGINES
 }
 
+let strayRejectionsLogged = false
+/**
+ * A promise nobody awaited that rejects would otherwise end the whole core (Node's default), cutting off every window
+ * and running turn. One stray failure is logged instead. Installed once per process, however many cores start.
+ */
+export function keepRunningOnStrayRejections(log: (...args: unknown[]) => void = console.error) {
+  if (strayRejectionsLogged) return
+  strayRejectionsLogged = true
+  process.on('unhandledRejection', (reason) => log('Kothar: a background step failed and was skipped:', reason))
+}
+
 export async function startCore(
   options: {
     env?: Record<string, string | undefined>
@@ -74,6 +85,7 @@ export async function startCore(
   } = {},
 ) {
   const { env = process.env, home, uiDir, machine = localMachine } = options
+  keepRunningOnStrayRejections()
   const adapters = options.adapters ?? registeredAdapters(env)
   const extensionsDir = options.extensionsDir ?? STOCK_EXTENSIONS_DIR
   const { extensions, brokenExtensions } = options.extensions ? { extensions: options.extensions, brokenExtensions: [] } : await loadExtensions(extensionsDir)

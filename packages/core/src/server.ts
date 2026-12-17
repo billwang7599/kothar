@@ -28,6 +28,9 @@ const ATTACHMENT_PATH = /^\/chats\/([^/]+)\/attachments\/([^/]+)$/
 const CHAT_IMAGE_PATH = /^\/chats\/([^/]+)\/image$/
 const CHAT_FILE_PATH = /^\/chats\/([^/]+)\/file$/
 // Why a chat's image wasn't served, as the status the window reads (file-links.ts ChatImageRefusal).
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  typeof (value as PromiseLike<unknown> | undefined)?.then === 'function'
+
 const REFUSED_STATUS = { 'not-found': 404, 'not-image': 415, 'too-big': 413, 'cleaned-up': 410 } as const
 const EXTENSION_FILE_PATH = /^\/extensions\/([a-z0-9-]+)\/files$/
 // Files streamed ahead of their message (uploads.ts): POST /uploads, DELETE /uploads/<id>.
@@ -228,11 +231,15 @@ export async function startServer(options: {
     })
     // One reply per socket, so the core can tell windows apart (connectivity.ts keys each window's report by it).
     const reply = (message: CoreMessage) => send(socket, message)
+    const failed = (error: unknown) => send(socket, { type: 'error', message: error instanceof Error ? error.message : String(error) })
     socket.on('message', (data) => {
       try {
-        core.handle(JSON.parse(String(data)), reply)
+        // Async handlers reject rather than throw, such as one naming a chat that's gone (a second window, a window
+        // reconnecting after a restart, a subagent just discarded); left uncaught, that rejection would end the core.
+        const handled: unknown = core.handle(JSON.parse(String(data)), reply)
+        if (isThenable(handled)) handled.then(undefined, failed)
       } catch (error) {
-        send(socket, { type: 'error', message: error instanceof Error ? error.message : String(error) })
+        failed(error)
       }
     })
     socket.on('close', () => core.windowClosed(reply))
