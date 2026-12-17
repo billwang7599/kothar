@@ -678,7 +678,6 @@ export const SUBAGENT_NAME_MAX = 48
 export const SUGGESTED_EXTENSIONS: readonly { id: string; name: string; repo: string; line: string }[] = [
   { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', line: 'Branches, changes and pull requests for your git folders.' },
   { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', line: 'Markdown notes, shared with the spaces you pick.' },
-  { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser', line: 'Agents browse in your own Chrome, with your logins.' },
   { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', line: 'Long research that ends in a cited report.' },
 ]
 // Subagents named before names were cut at words had their task cut at this many characters, often mid-word.

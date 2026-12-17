@@ -13,6 +13,12 @@ Short records of why things are the way they are. One line each; link to a plan 
   that ships with each version and that Home reads through its `kothar_guide` tool when asked how Kothar works.
   `MOVED_BACK` in `moved-out.ts` stops it being offered from the Marketplace and uninstalls a Marketplace copy at
   startup, before it loads, so the built-in one takes over `chats/main` and its settings by the same id; no notice.
+- **Browser came back into Kothar.** Agents browsing is a basic ability, like Plan and MCP support, and its safety
+  rules (only Kothar's tab group, never the user's other tabs, the user signs in themselves) belong in Kothar, not a
+  community extension. It's built in again (`extensions/browser`), off on a new install until the user turns it on
+  and connects Chrome once, then on in every space. `MOVED_BACK` uninstalls a Marketplace copy at startup; round 4 of
+  `moved-out.ts` keeps it on for an install that had it on. The Chrome extension's folder stays where the Marketplace
+  copy wrote it (`<garage>/extensions/browser/chrome-extension/`), so a Chrome that loaded it keeps it.
 - **First-run setup asks only for an engine.** Setup is Pick your AI, then Where do you want to start? only when
   there's something to import. Extensions aren't a setup step: they come from the Marketplace when wanted.
 - **A chat whose extension isn't here waits for it.** A chat.json naming an extension that no loaded extension

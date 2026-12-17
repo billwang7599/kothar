@@ -4,8 +4,10 @@
 // settings stay under settings.extensions.<id> and their files in <garage>/extensions/<id>/ and chats/<space>/<id>/,
 // all of which a community extension with the same id reads, so installing one picks everything back up. A chat one
 // owned stays in the garage, hidden, until it's back (chat-lifecycle.ts).
-// Home left in round 2 and came back into Kothar (MOVED_BACK): it's part of Kothar again, so it's never offered, and a
-// copy installed from the Marketplace gives way to the built-in one, with its chat and settings kept.
+// Home and Browser left in round 2 and came back into Kothar (MOVED_BACK): each is part of Kothar again, so it's never
+// offered, and a copy installed from the Marketplace gives way to the built-in one, with its chat, settings and files
+// kept. Browser comes back off for new installs (it waits for the user to connect Chrome); an install that had it on
+// keeps it on (round 4).
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Settings } from './chat-store.ts'
@@ -29,7 +31,6 @@ export const MOVED_OUT: readonly MovedOut[] = [
   { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', version: 1, wasOn: unlessOff },
   { id: 'account-rotation', name: 'Account switching', repo: 'billwang7599/kothar-account-rotation', version: 2, wasOn: switching },
   { id: 'artifacts', name: 'Artifacts', repo: 'billwang7599/kothar-artifacts', version: 2, wasOn: unlessOff },
-  { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser', version: 2, wasOn: unlessOff },
   { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', version: 2, wasOn: unlessOff },
   { id: 'inspector', name: 'Inspector', repo: 'billwang7599/kothar-inspector', version: 2, wasOn: unlessOff },
   { id: 'podcast', name: 'Podcast', repo: 'billwang7599/kothar-podcast', version: 2, wasOn: ifOn },
@@ -38,8 +39,9 @@ export const MOVED_OUT: readonly MovedOut[] = [
 ]
 
 // 1: Git and Notes left Kothar. 2: Account switching, Artifacts, Browser, Research, Home, Inspector, Podcast and Second
-// opinion did too (Home has since come back: MOVED_BACK). 3: Bookmarks.
-export const MOVED_OUT_VERSION = 3
+// opinion did too (Home and Browser have since come back: MOVED_BACK). 3: Bookmarks. 4: none left; Browser came back,
+// on for an install that had it on (browserBackOn).
+export const MOVED_OUT_VERSION = 4
 
 /**
  * Once per round (MOVED_OUT_VERSION): an older install (one with a settings.json from before) is offered each
@@ -52,6 +54,7 @@ export function moveOut(settings: Settings, existed: boolean): boolean {
   if (seen >= MOVED_OUT_VERSION) return false
   settings.movedOutVersion = MOVED_OUT_VERSION
   if (!existed) return true
+  browserBackOn(settings, seen)
   const left = MOVED_OUT.filter(({ version }) => version > seen)
   const had = left.filter(({ id, wasOn }) => wasOn(settings.extensions?.[id])).map(({ id }) => id)
   for (const { id } of left) {
@@ -80,7 +83,21 @@ export function dropMovedOut(settings: Settings, id: string): boolean {
 }
 
 /** Extensions that left Kothar for the Marketplace and came back into it, built in again. */
-export const MOVED_BACK: readonly string[] = ['home']
+export const MOVED_BACK: readonly string[] = ['home', 'browser']
+
+/**
+ * Browser is part of Kothar again, off until the user turns it on (round 4). An older install that had it on keeps it
+ * on, once: one from before it left (on by default, so on unless turned off), or one offered it from the Marketplace
+ * (it had it on) that hadn't installed it or said Not now. One that installed it from the Marketplace has it saved on
+ * already; one that said Not now, or turned it off, stays off.
+ */
+function browserBackOn(settings: Settings, seen: number) {
+  if (seen >= 4) return
+  const saved = settings.extensions?.browser
+  const wasOn = seen < 2 ? saved?.enabled !== false : !!settings.movedOut?.includes('browser') || saved?.enabled === true
+  if (!wasOn) return
+  settings.extensions = { ...settings.extensions, browser: { ...saved, enabled: true } }
+}
 
 /**
  * An install offered one that came back (Home, in round 2's notice) isn't asked any more: it's in Kothar. Written with

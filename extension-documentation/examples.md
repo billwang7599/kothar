@@ -1,7 +1,7 @@
 # Examples
 
 Kothar's built-in extensions (Home among them), and the ones that used to be built in and now live in their own repos
-(Browser, Account switching and others), use only the public extension API, the same one every community extension uses. So
+(Account switching and others), use only the public extension API, the same one every community extension uses. So
 they're good patterns to copy. The built-ins' source is in the Kothar repo's [`extensions/`
 folder](https://github.com/billwang7599/kothar/tree/main/extensions); the others link to their own repos below.
 
@@ -138,7 +138,7 @@ Its manifest would list `events`, `accounts` and `sendMessages`.
 
 ## Browser: a relay to the user's Chrome, and handing it to the user
 
-[Source](https://github.com/billwang7599/kothar-browser/blob/main/src/index.ts)
+[Source](https://github.com/billwang7599/kothar/blob/main/extensions/browser/index.ts)
 
 Browser gives agents a few browser tools of its own, which speak the Chrome DevTools Protocol to the user's own Chrome
 through a Chrome extension of Kothar's, a tab group per space. Parts worth copying:
