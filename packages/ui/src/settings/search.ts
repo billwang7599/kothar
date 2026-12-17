@@ -61,6 +61,7 @@ export const ANCHORS = {
   paths: 'section-file-paths',
   tokenCounts: 'section-token-counts',
   usage: 'section-usage',
+  browser: 'section-browser',
 } as const
 
 
@@ -198,9 +199,12 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   }
   for (const extension of extensions) {
     if (extension.community && !communityExtensions) continue
-    const page = `extension:${extension.id}`
-    // Listed on the Extensions page: an always-on one too, with a page (part of Kothar, Home has none).
-    if (!extension.alwaysOn || hasPageOf(extension)) {
+    const own = ownPage(extension)
+    const page = own ?? `extension:${extension.id}`
+    if (own) entries.push({ page, anchor: ANCHORS[own], label: extension.name, aliases: OWN_PAGE_ALIASES[own], text: extension.description })
+    // Listed on the Extensions page: an always-on one too, with a page (part of Kothar, Home has none). One with a page
+    // of its own (Browser) isn't an extension to the user, so it's never listed there.
+    else if (!extension.alwaysOn || hasPageOf(extension)) {
       const section = extension.community ? 'Community extensions' : extension.alwaysOn ? 'Part of Kothar' : 'Built-in extensions'
       entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section, label: extension.name, text: extension.description })
     }
@@ -220,6 +224,18 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   }
   return entries
 }
+
+/**
+ * Parts of Kothar built as extensions that get a Settings page of their own, in the nav beside General and Engines,
+ * rather than a row on the Extensions page: by extension id, the page's id (also its ANCHORS key).
+ */
+export const OWN_PAGES = { browser: 'browser' } as const satisfies Record<string, keyof typeof ANCHORS>
+type OwnPage = (typeof OWN_PAGES)[keyof typeof OWN_PAGES]
+const OWN_PAGE_ALIASES: Record<OwnPage, string[]> = { browser: ['Chrome', 'Connect Chrome', 'Tab group'] }
+
+/** The page of its own a built-in extension has (OWN_PAGES), if it's one; a community copy never does. */
+export const ownPage = (extension: Pick<ExtensionInfo, 'id' | 'community'>): OwnPage | undefined =>
+  extension.community ? undefined : (OWN_PAGES as Record<string, OwnPage>)[extension.id]
 
 /**
  * A part of Kothar with a chat of its own (alwaysOn, ownsChat: Home) and only prompts to change: they show in Agents ›

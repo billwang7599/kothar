@@ -4,7 +4,8 @@ Each folder here is one extension that ships with Kothar. `<id>/index.ts` defaul
 is the folder name, written only against the public [`@kothar/extension-api`](../packages/extension-api/README.md), the
 same API community extensions use. The core loads them all at startup. The parts of Kothar (`alwaysOn`: Home, Skills, Plan, MCP
 servers, Processes, Reconnect) are always on, with no switch; Memory and Browser have one; turn each of the others on or off, and
-change any one's settings, on its page in Settings. Switches and settings apply from the next message.
+change any one's settings, on its page in Settings. Browser's page is a page of its own, Settings → Browser, and it's never
+listed in Settings → Extensions (`OWN_PAGES` in `packages/ui/src/settings/search.ts`). Switches and settings apply from the next message.
 
 | Folder | Extension | What it does | On by default |
 |---|---|---|---|

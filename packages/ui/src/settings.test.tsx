@@ -417,13 +417,13 @@ test('from Settings it starts at the current folder and can be cancelled', () =>
 })
 
 const setupExtension = (enabled: boolean, setup: Omit<SetupState, 'description'>, settings: ExtensionSetting[] = []): ExtensionInfo => ({
-  id: 'browser',
-  name: 'Browser',
+  id: 'viewer',
+  name: 'Viewer',
   description: 'Browse the web.',
   enabled,
   settings,
   values: {},
-  setup: { description: 'Downloads a browser.', ...setup },
+  setup: { description: 'Downloads a viewer.', ...setup },
 })
 
 function renderExtensions(extensions: ExtensionInfo[], page: SettingsPage, sent: ClientMessage[] = []) {
@@ -460,46 +460,46 @@ const setupButton = (name: string) =>
 
 test('turning on an extension that is not set up asks to install it, shows the progress and can cancel', () => {
   const sent = renderExtensions([setupExtension(false, { status: 'checking' })], 'extensions')
-  act(() => (dialog().querySelector('[aria-label="Browser"]') as HTMLButtonElement).click())
-  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'browser', enabled: true }])
+  act(() => (dialog().querySelector('[aria-label="Viewer"]') as HTMLButtonElement).click())
+  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'viewer', enabled: true }])
   renderExtensions([setupExtension(true, { status: 'checking' })], 'extensions', sent)
   expect(setupDialog()).toBeNull()
 
-  const missing = { status: 'missing', message: 'Browser not installed' } as const
+  const missing = { status: 'missing', message: 'Viewer not installed' } as const
   renderExtensions([setupExtension(true, missing)], 'extensions', sent)
-  expect(setupDialog()!.textContent).toContain('Browser not installed')
+  expect(setupDialog()!.textContent).toContain('Viewer not installed')
   act(() => setupButton('Install').click())
-  expect(sent.at(-1)).toEqual({ type: 'extension.install', extensionId: 'browser' })
+  expect(sent.at(-1)).toEqual({ type: 'extension.install', extensionId: 'viewer' })
 
   const installing = { ...missing, status: 'installing', progressText: 'Downloading Chromium', progress: 0.4 } as const
   renderExtensions([setupExtension(true, installing)], 'extensions', sent)
   expect(setupDialog()!.textContent).toContain('Downloading Chromium')
   expect(setupDialog()!.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('40')
   renderExtensions([setupExtension(true, { status: 'checking', message: missing.message })], 'extensions', sent)
-  expect(setupDialog()!.textContent).toContain('Browser not installed')
+  expect(setupDialog()!.textContent).toContain('Viewer not installed')
   renderExtensions([setupExtension(true, { ...missing, error: 'Download failed' })], 'extensions', sent)
   expect(setupDialog()!.textContent).toContain('Download failed')
   act(() => setupButton('Install').click())
   renderExtensions([setupExtension(true, { status: 'installing' })], 'extensions', sent)
   act(() => setupButton('Cancel').click())
   expect(sent.slice(-2)).toEqual([
-    { type: 'extension.install', extensionId: 'browser' },
-    { type: 'extension.cancelInstall', extensionId: 'browser' },
+    { type: 'extension.install', extensionId: 'viewer' },
+    { type: 'extension.cancelInstall', extensionId: 'viewer' },
   ])
   expect(setupDialog()).toBeNull()
 
-  renderExtensions([setupExtension(false, { status: 'missing', message: 'Browser not installed' })], 'extensions', sent)
-  act(() => (dialog().querySelector('[aria-label="Browser"]') as HTMLButtonElement).click())
-  renderExtensions([setupExtension(true, { status: 'checking', message: 'Browser not installed' })], 'extensions', sent)
-  renderExtensions([setupExtension(true, { status: 'ready', message: 'Browser installed' })], 'extensions', sent)
+  renderExtensions([setupExtension(false, { status: 'missing', message: 'Viewer not installed' })], 'extensions', sent)
+  act(() => (dialog().querySelector('[aria-label="Viewer"]') as HTMLButtonElement).click())
+  renderExtensions([setupExtension(true, { status: 'checking', message: 'Viewer not installed' })], 'extensions', sent)
+  renderExtensions([setupExtension(true, { status: 'ready', message: 'Viewer installed' })], 'extensions', sent)
   expect(setupDialog()).toBeNull()
 })
 
 test("an extension that didn't load is listed off, its switch disabled and the reason under it", () => {
   const loadError = "@playwright/mcp isn't installed. Run npm install in the Kothar folder, then restart Kothar."
-  const broken: ExtensionInfo = { id: 'browser', name: 'browser', description: '', enabled: false, settings: [], values: {}, loadError }
+  const broken: ExtensionInfo = { id: 'viewer', name: 'viewer', description: '', enabled: false, settings: [], values: {}, loadError }
   const sent = renderExtensions([broken], 'extensions')
-  const toggle = dialog().querySelector('[aria-label="browser"]') as HTMLButtonElement
+  const toggle = dialog().querySelector('[aria-label="viewer"]') as HTMLButtonElement
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   expect(toggle.disabled).toBe(true)
   expect(dialog().textContent).toContain(`Couldn't load: ${loadError}`)
@@ -508,13 +508,13 @@ test("an extension that didn't load is listed off, its switch disabled and the r
 })
 
 test("an extension's page shows its setup, with Install while it is missing, even when it has no settings", () => {
-  const sent = renderExtensions([setupExtension(true, { status: 'missing', message: 'Browser not installed' })], 'extension:browser')
-  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Browser')
-  expect(dialog().textContent).toContain('Browser not installed')
+  const sent = renderExtensions([setupExtension(true, { status: 'missing', message: 'Viewer not installed' })], 'extension:viewer')
+  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Viewer')
+  expect(dialog().textContent).toContain('Viewer not installed')
   act(() => ([...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Install') as HTMLElement).click())
-  expect(sent).toEqual([{ type: 'extension.install', extensionId: 'browser' }])
-  renderExtensions([setupExtension(true, { status: 'ready', message: 'Browser installed' })], 'extension:browser', sent)
-  expect(dialog().textContent).toContain('Browser installed')
+  expect(sent).toEqual([{ type: 'extension.install', extensionId: 'viewer' }])
+  renderExtensions([setupExtension(true, { status: 'ready', message: 'Viewer installed' })], 'extension:viewer', sent)
+  expect(dialog().textContent).toContain('Viewer installed')
   expect([...dialog().querySelectorAll('button')].some((b) => b.textContent === 'Install')).toBe(false)
 })
 
@@ -522,7 +522,7 @@ test("an extension's web addresses are links, in its setup and its settings", ()
   const url = 'https://chromewebstore.google.com/detail/playwright-extension/abc'
   const token: ExtensionSetting = { key: 'token', label: 'Token', description: `Copy it from ${url}.`, type: 'text', default: '' }
   const extension = setupExtension(true, { status: 'missing' }, [token])
-  renderExtensions([{ ...extension, setup: { ...extension.setup!, description: `Add it (${url}), then wait.` } }], 'extension:browser')
+  renderExtensions([{ ...extension, setup: { ...extension.setup!, description: `Add it (${url}), then wait.` } }], 'extension:viewer')
   const links = [...dialog().querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])
   expect(links).toEqual([
     [url, url],
@@ -824,8 +824,8 @@ test('a setting that needs an extension that is off is greyed out and says which
 
 test('an on extension that still needs something says so in the list and on its page; off, it says nothing', () => {
   const browser: ExtensionInfo = {
-    id: 'browser',
-    name: 'Browser',
+    id: 'viewer',
+    name: 'Viewer',
     description: 'Agents browse in your own Chrome.',
     enabled: true,
     settings: [],
@@ -836,7 +836,7 @@ test('an on extension that still needs something says so in the list and on its 
   const needs = () => [...dialog().querySelectorAll('[data-testid="extension-needs"]')].map((e) => e.textContent)
   renderExtensions([browser], 'extensions')
   expect(needs()).toEqual(['Needs the Chrome extension'])
-  renderExtensions([browser], 'extension:browser')
+  renderExtensions([browser], 'extension:viewer')
   expect(needs()).toEqual(['Needs the Chrome extension'])
   renderExtensions([{ ...browser, enabled: false }], 'extensions')
   expect(needs()).toEqual([])

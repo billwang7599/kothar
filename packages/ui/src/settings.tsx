@@ -13,12 +13,13 @@ import { EnginesPage } from './settings/engines.tsx'
 import { ExtensionTabs } from './settings/extension-tabs.tsx'
 import { BuiltInSection, extensionPages, optionsId } from './settings/extensions.tsx'
 import { MovedOutNotice } from './moved-out-notice.tsx'
-import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
+import { ANCHORS, OWN_PAGES, promptsOnly, revealSetting, settingAnchor, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
 import { USAGE_PAGE_INTRO, UsagePage } from './settings/usage.tsx'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
+import { BrowserPage } from './settings/browser.tsx'
 import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
 import { PAGE_PAD } from './settings/pad.ts'
 import { More } from './settings/rows.tsx'
@@ -46,6 +47,12 @@ const PAGES = [
     title: 'Agents',
     intro: 'Subagents and the models they use, and what agents are told.',
     body: (props: PageProps) => <AgentsPage {...props} />,
+  },
+  {
+    // Part of Kothar, so a page of its own rather than a row on Extensions (OWN_PAGES).
+    id: 'browser',
+    title: 'Browser',
+    body: (props: PageProps) => <BrowserPage {...props} />,
   },
   {
     id: 'tools',
@@ -147,6 +154,12 @@ export const pageOf = (link: string): { page: string; anchor?: string } => {
   // Engine tools moved from Engines' Advanced to Tools and context.
   if (page === 'engines' && anchor && /^(section-engine-tools|setting-engine-tool-)/.test(anchor)) return { page: 'tools', anchor }
   if (page === 'general' && anchor && /^(section-shortcuts|setting-shortcuts?-)/.test(anchor)) return { page: 'shortcuts', anchor }
+  // A part of Kothar that was an extension's page or row on Extensions (Browser) has a page of its own: its old
+  // kothar:settings/extension:<id> links, and links to its row, land there.
+  const own = (OWN_PAGES as Record<string, string>)[page.startsWith('extension:') ? page.slice('extension:'.length) : '']
+  if (own) return anchor ? { page: own, anchor } : { page: own }
+  const row = page === 'extensions' && Object.entries(OWN_PAGES).find(([id]) => anchor === settingAnchor('extension', id))
+  if (row) return { page: row[1], anchor: ANCHORS[row[1]] }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }
   return anchor ? { page: moved.page, anchor } : moved
 }

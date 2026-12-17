@@ -10,7 +10,7 @@ import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, NavRow, Section, SettingRow } from './rows.tsx'
 import { rememberExtensionTab } from './extension-tabs.tsx'
-import { promptsOnly, settingAnchor } from './search.ts'
+import { ownPage, promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
 import { UpgradeSection } from '../upgrade-notice.tsx'
@@ -32,9 +32,10 @@ export const optionsId = (extension: string) => `extension-options-${extension.r
 
 export function BuiltInSection({ extensions: all, connected, send, openPage }: PageProps) {
   // Always-on ones (Skills, Plan, Usage limits…) are part of Kothar: listed first, with no switch. One with nothing to
-  // set (Home) isn't listed.
-  const core = all.filter((m) => !m.community && m.alwaysOn && hasPage(m))
-  const extensions = all.filter((m) => !m.community && !m.alwaysOn)
+  // set (Home) isn't listed, nor one with a Settings page of its own (Browser: ownPage).
+  const builtIn = all.filter((m) => !m.community && !ownPage(m))
+  const core = builtIn.filter((m) => m.alwaysOn && hasPage(m))
+  const extensions = builtIn.filter((m) => !m.alwaysOn)
   const [setupFor, setSetupFor] = useState<string>()
   const [setupShown, setSetupShown] = useState(false)
   const extension = extensions.find((m) => m.id === setupFor && m.enabled)
@@ -229,7 +230,7 @@ export const hasPage = (extension: ExtensionInfo) => (extension.alwaysOn ? hasSe
 
 export const extensionPages = (extensions: ExtensionInfo[], communityExtensions: boolean): Page[] =>
   extensions
-    .filter((extension) => (!extension.community || communityExtensions) && hasPage(extension))
+    .filter((extension) => (!extension.community || communityExtensions) && hasPage(extension) && !ownPage(extension))
     .map((extension) => ({
       id: `extension:${extension.id}`,
       sub: true,
@@ -259,16 +260,22 @@ export function DocsLink({ extension }: { extension: ExtensionInfo }) {
   )
 }
 
-function ExtensionPage({ extension, connected, send, openMarketplace }: SetupProps & { openMarketplace?: PageProps['openMarketplace'] }) {
+type ExtensionPageProps = SetupProps & {
+  openMarketplace?: PageProps['openMarketplace']
+  /** Drawn as a Settings page of its own (OWN_PAGES, such as Browser): part of Kothar, not a row on Extensions. */
+  own?: boolean
+}
+
+export function ExtensionPage({ extension, connected, send, openMarketplace, own = false }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
   const shownOff = !!extension.settingsView && !community
   const uses = community?.uses ?? extension.uses
   const cost = useToolCost(send, connected, [extension])
-  // ‹ Extensions comes back to the tab this extension's row is on.
+  // ‹ Extensions comes back to the tab this extension's row is on; a page of its own has no row there.
   useEffect(() => {
-    rememberExtensionTab(community ? 'community' : 'built-in')
-  }, [community])
+    if (!own) rememberExtensionTab(community ? 'community' : 'built-in')
+  }, [community, own])
   return (
     <>
     <div className={GROUP}>
@@ -281,7 +288,7 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
             <span className="block text-faint" data-testid="extension-kind">
               {community
                 ? `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`
-                : alwaysOn
+                : alwaysOn || own
                   ? 'Part of Kothar'
                   : 'Built-in extension'}
               {extension.docs && (

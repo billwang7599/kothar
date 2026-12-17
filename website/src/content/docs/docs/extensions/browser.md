@@ -4,7 +4,7 @@ description: Agents browse in your own Chrome, with your logins, and hand a tab 
 ---
 
 **Browser** is part of Kothar. Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension.
-It's off until you turn it on in **Settings → Extensions → Browser** and connect Chrome once. Then it works in every
+It's off until you turn it on in **Settings → Browser** and connect Chrome once. Then it works in every
 space, with nothing to set up per space.
 
 ## How it works
@@ -17,9 +17,9 @@ space, with nothing to set up per space.
 
 ## Connect Chrome
 
-1. Turn Browser on in **Settings → Extensions**. Its row says **Connect Chrome to start** until Chrome is connected.
+1. Turn Browser on in **Settings → Browser**. It says **Connect Chrome to start** until Chrome is connected.
 2. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and pick the folder Browser's page shows.
+3. Click **Load unpacked** and pick the folder **Settings → Browser** shows.
 4. Click the Kothar extension's icon and paste the pairing code from the same page. It turns **Connected**.
 
 If you installed Browser from the Marketplace while it was a community extension, Kothar's own takes over with your
@@ -27,6 +27,6 @@ settings, and the Chrome extension you loaded keeps working: same folder, same p
 
 ## Settings
 
-Browser's page in **Settings → Extensions**:
+**Settings → Browser** (its own page, not a row in Settings → Extensions):
 
 - **Ask before each browser action:** each browser tool call waits for your approval. Off by default.
