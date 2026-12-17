@@ -94,9 +94,13 @@ are never rows on Settings → Extensions, which lists only what the user instal
 a user would look for it (`placeOf` in `settings/search.ts`):
 
 - **A page of its own** in the nav, beside General and Agents, for the big ones (`OWN_PAGES`: Memory, Skills, MCP
-  servers, Browser). The page is the extension's page: a first row with its description, "Part of Kothar · Learn
-  more ↗" and its switch if it has one (Memory, Browser), then its settings, its view, its tools and, under Advanced,
-  its prompts. No "‹ Extensions". The page shows only while the core has the part.
+  servers, Browser). The page is the extension's page: a first row with its description's first sentence (the rest
+  behind ⓘ), "Part of Kothar · Learn more ↗" and its switch if it has one (Memory, Browser), then its settings, its
+  view and, under Advanced, its prompts. No "‹ Extensions". The page shows only while the core has the part.
+- **Only what there is to set.** A part ships and updates with Kothar, so its page has none of a community
+  extension's vetting: no "Uses" / "What it does", no "Tools it adds" (Settings → Tools and context lists every tool)
+  and no Updates row while it's up to date. A one-off upgrade waiting on the user (Memory's Sort Learned rules into
+  topics) still shows its Updates row, so Update stays reachable after Not now.
 - **A section of Agents** for every other one, only if it has something to set (Plan, Reconnect): a `Section` titled
   with its name, its short line as the hint and "Learn more ↗" as the section's action, then its settings rows. No
   tools list (Tools and context has them) and no first row unless there's a switch or a warning. Its prompts, and
