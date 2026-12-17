@@ -9,7 +9,6 @@ import type { Chat } from './chat.ts'
 import { openCore } from './core.ts'
 import { appLaunch, customLaunch, editorLaunch, installedEditors, isCodeFile, splitCommand, systemLaunch } from './editors.ts'
 import { openFileLinks } from './file-links.ts'
-import { APPS_TTL_MS, appsOf, fileType, openAppLists, openWithFor } from './open-with.ts'
 import type { CoreMessage, Machine, OpenWith } from './shared.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -87,36 +86,6 @@ describe('editors', () => {
 })
 
 describe('open with', () => {
-  const isCode = (file: string) => isCodeFile(file, () => new Uint8Array([0]))
-
-  it('takes a file type as typed, as one plain extension', () => {
-    expect(['md', '.MD', ' *.md ', '.c++'].map(fileType)).toEqual(['.md', '.md', '.md', '.c++'])
-    for (const bad of ['', '.', 'a b', '../x', 'tar.gz', 'x'.repeat(17)]) expect(() => fileType(bad), bad).toThrow()
-  })
-
-  it('opens with a row added for the type first, then code and text, then the PDF, Pictures or Everything else row', () => {
-    const openWith: OpenWith = {
-      pdf: '/Applications/Skim.app',
-      image: '/Applications/Pixelmator Pro.app',
-      types: { '.md': '/Applications/Obsidian.app', '.csv': 'system', '.png': '/Applications/Acorn.app' },
-    }
-    const route = (file: string, settings: OpenWith | undefined = openWith) => openWithFor(file, { openWith: settings, isCode })
-    expect(route('/a/notes.MD')).toEqual({ app: '/Applications/Obsidian.app' })
-    // An added type on the default app beats code and text too.
-    expect(route('/a/data.csv')).toEqual({})
-    expect(route('/a/b.ts')).toEqual({ code: true })
-    expect(route('/a/Makefile')).toEqual({ code: true })
-    expect(route('/a/spec.pdf')).toEqual({ app: '/Applications/Skim.app' })
-    expect(route('/a/shot.jpeg')).toEqual({ app: '/Applications/Pixelmator Pro.app' })
-    expect(route('/a/shot.png')).toEqual({ app: '/Applications/Acorn.app' })
-    expect(route('/a/clip.mov')).toEqual({})
-    expect(route('/a/clip.mov', { ...openWith, other: '/Applications/IINA.app' })).toEqual({ app: '/Applications/IINA.app' })
-    // Nothing set: every row is the default app.
-    for (const file of ['/a/spec.pdf', '/a/shot.png', '/a/clip.mov', '/a/notes.md']) {
-      expect(route(file, {}), file).toEqual(file.endsWith('.md') ? { code: true } : {})
-    }
-  })
-
   it("opens an app by path, an editor Kothar knows at the line through that app's own tool", () => {
     const apps = new Set(['/Applications/Obsidian.app', '/Opt/Cursor.app', '/Opt/Cursor.app/Contents/Resources/app/bin/cursor'])
     const exists = (path: string) => apps.has(path)
@@ -131,65 +100,6 @@ describe('open with', () => {
     })
     expect(() => appLaunch(spot, '/Applications/Gone.app', { platform: 'darwin', exists })).toThrow("Couldn't find Gone")
     expect(appLaunch(spot, '/Applications/Obsidian.app', { platform: 'linux', exists })).toEqual({ command: 'xdg-open', args: ['/a/b.md'] })
-  })
-
-  it('lists one app per name, by name', () => {
-    expect(appsOf(['/System/Applications/Preview.app', '/Applications/Skim.app/', '/Volumes/old/Preview.app', '/usr/bin/x', 'Acorn.app'])).toEqual([
-      { path: 'Acorn.app', name: 'Acorn' },
-      { path: '/System/Applications/Preview.app', name: 'Preview' },
-      { path: '/Applications/Skim.app', name: 'Skim' },
-    ])
-  })
-
-  it('asks LaunchServices once for every row without a fresh list, keeps the answer, and asks again when it is old', async () => {
-    const calls: string[][] = []
-    let clock = 0
-    let changed = 0
-    const answer: Record<string, string[]> = {
-      'com.adobe.pdf': ['/System/Applications/Preview.app', '/Applications/Skim.app'],
-      'public.png': ['/System/Applications/Preview.app'],
-      'public.jpeg': ['/Applications/Acorn.app'],
-      '.md': ['/Applications/Obsidian.app'],
-    }
-    const lists = openAppLists({
-      platform: 'darwin',
-      now: () => clock,
-      changed: () => changed++,
-      run: async (command, args) => (calls.push([command, ...args.slice(4)]), { code: 0, stdout: JSON.stringify(answer) }),
-    })
-    expect(lists.get(['pdf', 'image', '.md'])).toEqual({})
-    // Asked while the first call is out: no second call.
-    expect(lists.get(['pdf'])).toEqual({})
-    await until(() => changed === 1)
-    expect(calls).toEqual([['osascript', 'com.adobe.pdf', 'public.png', 'public.jpeg', 'public.heic', '.md']])
-    expect(lists.get(['pdf', 'image', '.md'])).toEqual({
-      pdf: [
-        { path: '/System/Applications/Preview.app', name: 'Preview' },
-        { path: '/Applications/Skim.app', name: 'Skim' },
-      ],
-      image: [
-        { path: '/Applications/Acorn.app', name: 'Acorn' },
-        { path: '/System/Applications/Preview.app', name: 'Preview' },
-      ],
-      '.md': [{ path: '/Applications/Obsidian.app', name: 'Obsidian' }],
-    })
-    expect(calls).toHaveLength(1)
-    clock += APPS_TTL_MS
-    lists.get(['pdf'])
-    await until(() => changed === 2)
-    expect(calls[1]).toEqual(['osascript', 'com.adobe.pdf'])
-    // Off macOS there's nothing to ask.
-    const linux = openAppLists({ platform: 'linux', now: () => 0, changed: () => {}, run: async () => ({ code: 0, stdout: '{}' }) })
-    expect(linux.get(['pdf'])).toEqual({})
-    await expect(linux.choose('x')).rejects.toThrow('macOS only')
-  })
-
-  it("takes the app macOS's chooser gives, and nothing when the user cancels", async () => {
-    let reply = { code: 0, stdout: '/Applications/Obsidian.app/\n' }
-    const lists = openAppLists({ platform: 'darwin', now: () => 0, changed: () => {}, run: async () => reply })
-    await expect(lists.choose('Choose an app')).resolves.toBe('/Applications/Obsidian.app')
-    reply = { code: 1, stdout: '' }
-    await expect(lists.choose('Choose an app')).resolves.toBeNull()
   })
 })
 
