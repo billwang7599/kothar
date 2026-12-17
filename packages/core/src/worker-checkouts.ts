@@ -26,6 +26,11 @@ export const SETUP_TIMEOUT_MS = 15 * 60_000
 const SETUP_OUTPUT_MAX_CHARS = 4000
 export const WORKERS_DIR = 'workers'
 const SLUG_MAX_CHARS = 30
+// A subagent's own branch: kothar-subagent/<space>/<id>-<task>. Branches made before the rename keep kothar-worker/ and
+// still count as subagents' wherever one is recognized.
+export const SUBAGENT_BRANCH_PREFIX = 'kothar-subagent/'
+const OLD_SUBAGENT_BRANCH_PREFIX = 'kothar-worker/'
+export const isSubagentBranch = (branch: string) => branch.startsWith(SUBAGENT_BRANCH_PREFIX) || branch.startsWith(OLD_SUBAGENT_BRANCH_PREFIX)
 // Who commits a worker's leftovers when the repo names nobody.
 const FALLBACK_IDENTITY = ['-c', 'user.name=Kothar', '-c', 'user.email=kothar@localhost']
 // git's empty tree: what a repo's first commit is counted from.
@@ -176,7 +181,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
       (await run(at, ['for-each-ref', '--format=%(refname:short)', '--merged', from, '--no-merged', into, refs])).split('\n').filter(Boolean)
     const remote = (await list('refs/remotes/')).filter((ref) => !ref.endsWith('/HEAD') && ref.slice(ref.indexOf('/') + 1) !== head)
     if (remote.length) return remote.length
-    return (await list('refs/heads/')).filter((ref) => ref !== head && !ref.startsWith('kothar-worker/')).length
+    return (await list('refs/heads/')).filter((ref) => ref !== head && !isSubagentBranch(ref)).length
   }
 
   /** What the worker changed in one repo, its own work only, committed and not, counted where its worktree is. */
@@ -282,7 +287,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
           repo = saved
         } else {
           const spaceSlug = slugOf(space.info.name, 'space')
-          const branch = freeName(`kothar-worker/${spaceSlug}/${id}-${slugOf(worker.info.name, 'task')}`, (b) => branches.includes(b))
+          const branch = freeName(`${SUBAGENT_BRANCH_PREFIX}${spaceSlug}/${id}-${slugOf(worker.info.name, 'task')}`, (b) => branches.includes(b))
           const taken = entry.repos.map((r) => r.path)
           const path = freeName(join(workDir, basename(folder)), (p) => taken.includes(p) || existsSync(p))
           mkdirSync(workDir, { recursive: true })

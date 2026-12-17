@@ -43,7 +43,7 @@ default.
 
 ## A worktree for each subagent
 
-In a space with git folders, each subagent gets its own git worktree, on a branch of its own (`kothar-worker/…`).
+In a space with git folders, each subagent gets its own git worktree, on a branch of its own (`kothar-subagent/…`).
 Subagents running side by side never edit the same files.
 
 - In a folder edited **In the folder** (Settings → General → Where agents edit, the default), the lead works in your

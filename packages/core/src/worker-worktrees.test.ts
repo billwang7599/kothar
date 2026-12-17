@@ -118,7 +118,7 @@ describe("subagents' own worktrees", () => {
     expect(leadTurn).toBeDefined()
     // The lead's prompt carries the report; its memory keeps the same text.
     const report = t.chat(spaceId)!.entries.find((e) => e.type === 'worker.report')!
-    expect(report).toMatchObject({ changes: [expect.stringContaining('on branch kothar-worker/app/')] })
+    expect(report).toMatchObject({ changes: [expect.stringContaining('on branch kothar-subagent/app/')] })
     expect(CHANGES_WAITING).toMatch(/merge, squash, discard or keep/)
   })
 
@@ -130,7 +130,7 @@ describe("subagents' own worktrees", () => {
     await until(() => !t.chat(spaceId)!.workerBranches)
     expect(report.changes).toBeUndefined()
     expect(existsSync(join(t.garage, 'work', spaceId, 'workers', id, basename(repo)))).toBe(false)
-    expect(branchesOf(repo).some((b) => b.startsWith('kothar-worker/'))).toBe(false)
+    expect(branchesOf(repo).some((b) => b.startsWith('kothar-subagent/'))).toBe(false)
   })
 
   it("shares the space's checkout when asked, or when Settings → Subagents says so", async () => {
