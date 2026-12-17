@@ -18,7 +18,7 @@ import { detectAuth } from './detect.ts'
 import { cursorProjectServers, cursorSetup, findImports, importSetupServers, openImportChoice, type Found } from './imports.ts'
 import { openInBrowser, openOAuth, type OAuth } from './oauth.ts'
 import { marketSection, withListed } from './market.ts'
-import { relayedName } from './names.ts'
+import { counted, relayedName } from './names.ts'
 import { openRuntimes } from './runtime.ts'
 import { pageAction, renderPage, type PageState } from './settings-view.ts'
 import { openStore, type CachedTool, type ServerConfig, type Store } from './store.ts'
@@ -30,6 +30,8 @@ export const CHAT_OFF_FILE = 'servers-off.json'
 // What a permission request for a relayed tool is called, as the card shows it: MCP <server id>/<tool>.
 const REQUEST = /^MCP ([a-z0-9][a-z0-9_-]*)\/(.+)$/
 const SETTINGS_LINK = `kothar:settings/extension:${EXTENSION_ID}`
+// The page's Add servers… row (settingAnchor('extension', 'mcp', 'add') in the UI), shown and lit up on arrival.
+const ADD_LINK = `${SETTINGS_LINK}#setting-extension-${EXTENSION_ID}-add`
 
 // What went wrong with a server, in words, for the row under its name.
 const problemOf = (status: { state: string; error?: string }) => {
@@ -198,11 +200,15 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     if (!server) return
     const off = offFor(spaceId)
     const rest = off.filter((id) => id !== serverId)
+    // On in every space, a space switched on or off here is still a pick of its own, kept for when every space goes off.
+    const picked = server.spaces === 'all' ? (server.picked ?? []).filter((id) => id !== spaceId) : []
     if (on) {
       if (rest.length !== off.length) setOff(spaceId, rest)
-      if (server.spaces !== 'all' && !server.spaces.includes(spaceId)) store!.put({ ...server, spaces: [...server.spaces, spaceId] })
+      if (server.spaces === 'all') store!.put({ ...server, picked: [...picked, spaceId] })
+      else if (!server.spaces.includes(spaceId)) store!.put({ ...server, spaces: [...server.spaces, spaceId] })
     } else if (server.spaces === 'all') {
       setOff(spaceId, [...off, serverId])
+      if (server.picked?.includes(spaceId)) store!.put({ ...server, picked })
     } else {
       // Off by default: out of the list, and into the off file too, so it stays off here if Settings later turns the
       // server on in every space.
@@ -244,7 +250,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         ...(pending?.has(server.id) && { pending: true }),
       }
     })
-    return renderTab(servers, { open: unfolded.get(chat.id) ?? new Set(), query: searched.get(chat.id) ?? '', settings: SETTINGS_LINK })
+    return renderTab(servers, { open: unfolded.get(chat.id) ?? new Set(), query: searched.get(chat.id) ?? '', settings: SETTINGS_LINK, add: ADD_LINK })
   }
   // Switches a server on or off from a chat's tab: a space's lead chat (or Home) for the whole space, a subagent for
   // itself alone; and remembers it as changed until the chat's next message.
@@ -300,7 +306,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
           const state = !server.enabled
             ? 'off in Settings (only the user can turn it on there)'
             : `${onForSpace(server, spaceId) ? 'on' : 'off'} in this space (${server.spaces === 'all' ? 'on in every space by default' : 'off unless a space turns it on'})`
-          return `- ${server.id} (${server.name}): ${state}, ${count} tools`
+          return `- ${server.id} (${server.name}): ${state}, ${counted(count, 'tool')}`
         })
         return `${lines.join('\n')}\nChanges count from the next message.`
       }
@@ -477,6 +483,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
       open(context)
       for (const server of store!.servers()) {
         if (server.spaces !== 'all' && server.spaces.includes(space.id)) store!.put({ ...server, spaces: server.spaces.filter((id) => id !== space.id) })
+        if (server.spaces === 'all' && server.picked?.includes(space.id)) store!.put({ ...server, picked: server.picked.filter((id) => id !== space.id) })
       }
     },
 

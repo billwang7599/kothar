@@ -1,4 +1,4 @@
-// Settings → Extensions → MCP servers: the user's servers (status, on/off, what each runs, who may call its tools
+// Settings → MCP servers: the user's servers (status, on/off, what each runs, who may call its tools
 // without asking, which spaces, its secrets, Test connection). Adding them (the catalog, a paste box, importing from
 // other apps) is the Tools tab's (market.ts), drawn with the cards and boxes here.
 // What a page is showing (a picked entry, an open server, a paste) lives here between renders.
@@ -8,10 +8,11 @@ import type { Clients, State } from './clients.ts'
 import type { Detected } from './detect.ts'
 import type { Found } from './imports.ts'
 import type { OAuth } from './oauth.ts'
+import { counted } from './names.ts'
 import { kindOf, linesOf, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
 import { runtimeOf, type Runtimes } from './runtime.ts'
 import { fileText, keyLabel, keyWords, shareFile, type Shared } from './share.ts'
-import { hint, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
+import { everySpace, hint, pickedSpaces, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
 
 // Past this many tools across the servers that are on, the page warns: each is sent to the model every message.
 export const MANY_TOOLS = 60
@@ -96,14 +97,14 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
     children.push({
       type: 'text',
       tone: 'warning',
-      text: `${tools} tools from ${on.length} servers are offered to every chat that has them, and each tool's description is sent with every message. To save tokens, switch a server off in every space and on only in the spaces that need it (in its options or the space's MCP tab).`,
+      text: `${counted(tools, 'tool')} from ${counted(on.length, 'server')} are offered to every chat that has them, and each tool's description is sent with every message. To save tokens, switch a server off in every space and on only in the spaces that need it (in its options or the space's MCP tab).`,
     })
   }
 
   children.push({ type: 'heading', text: 'Your servers' })
   children.push({
     type: 'list',
-    empty: 'None yet. Add one in the MCP servers tab (Open MCP servers, above).',
+    empty: 'None yet.',
     // One row a server: its name, a line under it saying where it's on and what it has (or what it needs first), and
     // one switch, On in every space. Clicking the row opens its options, where each space can be switched apart.
     items: servers.map((server): ExtensionListItem => {
@@ -164,7 +165,7 @@ function summaryOf(server: ServerConfig, deps: PageDeps) {
   const parts = [
     ...(status.state === 'failed' ? [wordOf(server, status.state)] : []),
     where,
-    ...(count ? [`${count} tool${count === 1 ? '' : 's'}`] : []),
+    ...(count ? [counted(count, 'tool')] : []),
   ]
   return parts.join(' · ')
 }
@@ -518,7 +519,7 @@ export function serverCard(server: ServerConfig, state: PageState, deps: PageDep
   if (tools.length) {
     children.push({
       type: 'card',
-      title: `${tools.length} tools`,
+      title: counted(tools.length, 'tool'),
       open: false,
       children: [
         {
@@ -699,7 +700,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
     host.refresh()
     try {
       const { tools } = await clients.test(server)
-      state.message = { tone: 'success', at: server.id, text: `Answered with ${tools.length} tools: ${tools.slice(0, 8).map((t) => t.name).join(', ')}${tools.length > 8 ? '…' : ''}` }
+      state.message = { tone: 'success', at: server.id, text: `Answered with ${counted(tools.length, 'tool')}${tools.length ? ': ' : ''}${tools.slice(0, 8).map((t) => t.name).join(', ')}${tools.length > 8 ? '…' : ''}` }
     } catch (error) {
       state.message = { tone: 'error', at: server.id, text: errorText(error) }
     } finally {
@@ -722,7 +723,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       return
     }
     const first = !server.enabled
-    if (space === undefined) await change(server, { enabled: true, spaces: 'all' })
+    if (space === undefined) await change(everySpace(server), { enabled: true })
     else {
       // Never on before: on in this space alone.
       if (first) store.put({ ...server, enabled: true, spaces: [] })
@@ -922,7 +923,8 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       const server = named(String(record.server ?? ''))
       if (!server) return
       if (record.on !== true) {
-        await change(server, { spaces: [] })
+        // Back to the spaces picked one by one before (none if there were none).
+        await change(pickedSpaces(server), {})
         return
       }
       if (gated(server)) return

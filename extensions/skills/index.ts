@@ -728,13 +728,13 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           host.refresh()
           // Listed on the turn's changes line; it lives in the Skills tab.
           host.changed?.(caller.id, { kind: 'skill', label: String(input.name ?? id), detail: 'new' })
-          return `Saved skill ${id}. The user can see, edit, turn off or delete it in the Skills tab (Open Skills).`
+          return `Saved skill ${id}. The user can see, edit, turn off or delete it in the Marketplace's Skills list (Settings → Skills → Add skills…).`
         },
       },
     ],
 
     settingsView: {
-      // The Skills tab (Open Skills, above this) is where skills are seen, written, imported, and fixed or deleted when
+      // The Marketplace's Skills list (Add skills…, above this) is where skills are seen, written, imported, and fixed or deleted when
       // invalid. Here: how many, and where they live.
       render({ host }) {
         const library = libraryOf(host)

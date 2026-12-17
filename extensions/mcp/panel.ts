@@ -22,7 +22,8 @@ export type TabServer = {
   pending?: boolean
 }
 
-export type TabState = { open: ReadonlySet<string>; query: string; settings: string }
+// settings: the MCP servers page in Settings; add: its Add servers… row, whose button opens the Marketplace's MCP list.
+export type TabState = { open: ReadonlySet<string>; query: string; settings: string; add: string }
 
 const count = (n: number) => `${n} ${n === 1 ? 'tool' : 'tools'}`
 const REACH = { every: 'every space', space: 'this space only', inherited: 'on in this space' } as const
@@ -85,7 +86,7 @@ const toolsOf = (server: TabServer, settings: string): ExtensionView => ({
 })
 
 export function renderTab(servers: TabServer[], state: TabState): ExtensionView {
-  const add: ExtensionView = { type: 'link', text: 'Add servers in Settings', url: state.settings }
+  const add: ExtensionView = { type: 'link', text: 'Add servers…', url: state.add }
   if (!servers.length) return { type: 'stack', children: [{ type: 'empty', text: 'No MCP servers yet' }, add] }
   const searching = servers.length >= SEARCH_FROM
   const shown = filtered(servers, state.query)

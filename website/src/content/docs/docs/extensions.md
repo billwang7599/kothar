@@ -223,7 +223,8 @@ the line reads **From your next message** until you send one. Only the switch tu
 
 Click a server's row to unfold its tools in place, with **Open in Settings** under them. With 7 or more servers, a
 **Search servers** box sits at the top: it filters the rows by name as you type, Down arrow moves into them, and Enter
-unfolds the first match. With no servers at all, the tab says so, with **Add servers in Settings**.
+unfolds the first match. With no servers at all, the tab says so. **Add servers…** at the bottom goes to the
+MCP servers page in Settings, to its **Add servers…** button, which opens the Marketplace's MCP servers list.
 
 You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns
 one on or off for the space. Turning one on shows a permission card first, since it adds tools and may use keys;
