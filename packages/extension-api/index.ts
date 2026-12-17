@@ -1143,13 +1143,17 @@ export type ExtensionInstructionsFor = { chat: ChatDetail; tools: boolean }
 
 // progress runs from 0 to 1.
 // A setup can depend on the extension's settings: it is checked again whenever one changes.
+// context: the extension's values and host, as its other hooks get them, such as host.storage.dir for a folder to
+// install into. Its calls need the same uses as anywhere else. It's the last argument, so a setup that ignores it still
+// works.
 export type ExtensionSetup = {
   description: string | ((values: ExtensionValues) => string)
-  check(run: ExtensionRun, values: ExtensionValues): Promise<{ ready: boolean; message?: string }>
+  check(run: ExtensionRun, values: ExtensionValues, context: ExtensionContext): Promise<{ ready: boolean; message?: string }>
   install(
     run: ExtensionRun,
     report: (update: { text?: string; progress?: number }) => void,
     values: ExtensionValues,
+    context: ExtensionContext,
   ): Promise<void>
 }
 
