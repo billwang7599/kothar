@@ -481,7 +481,7 @@ describe('the MCP tab', () => {
   it('shows where to add servers when there are none', async () => {
     const t = await kotharWith([])
     expect(t.mcp.panels![0]!.shown!(t.chat() as never, {} as never)).toBe(true)
-    expect(draw(t).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers…', url: 'kothar:settings/extension:mcp#setting-extension-mcp-add' }])
+    expect(draw(t).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers…', url: 'kothar:marketplace/tool' }])
   })
 })
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { SEARCH_FROM, filtered, matchOf, renderTab, subtitleOf, type TabServer } from './panel.ts'
 
 const SETTINGS = 'kothar:settings/extension:mcp'
-const ADD = 'kothar:settings/extension:mcp#setting-extension-mcp-add'
+const ADD = 'kothar:marketplace/tool'
 const server = (id: string, change: Partial<TabServer> = {}): TabServer => ({ id, name: id[0]!.toUpperCase() + id.slice(1), on: true, reach: 'every', tools: ['a', 'b'], ...change })
 const draw = (servers: TabServer[], state: { open?: string[]; query?: string } = {}) =>
   renderTab(servers, { open: new Set(state.open), query: state.query ?? '', settings: SETTINGS, add: ADD }) as Extract<ExtensionView, { type: 'stack' }>
@@ -72,7 +72,7 @@ describe('searching servers', () => {
 })
 
 describe('no servers', () => {
-  it('says so, with Add servers… to the row in Settings whose button of the same name adds them', () => {
+  it('says so, with Add servers… to the Marketplace's MCP servers list', () => {
     expect(draw([]).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers…', url: ADD }])
   })
 })

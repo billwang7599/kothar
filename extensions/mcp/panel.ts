@@ -22,7 +22,7 @@ export type TabServer = {
   pending?: boolean
 }
 
-// settings: the MCP servers page in Settings; add: its Add servers… row, whose button opens the Marketplace's MCP list.
+// settings: the MCP servers page in Settings; add: the Marketplace's MCP servers list (kothar:marketplace/tool).
 export type TabState = { open: ReadonlySet<string>; query: string; settings: string; add: string }
 
 const count = (n: number) => `${n} ${n === 1 ? 'tool' : 'tools'}`
