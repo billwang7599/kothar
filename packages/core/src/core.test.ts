@@ -4846,6 +4846,33 @@ describe('extensions', () => {
       expect(seen).toEqual(['a', 'b'])
     })
 
+    it("hands a setup the extension's host, so it finds its own folder without an onStart", async () => {
+      const dirs: string[] = []
+      let installed = false
+      const local: Extension = {
+        ...tool,
+        setup: {
+          description: 'Installs into its own folder.',
+          check: async (_run, _values, { host }) => (dirs.push(host.storage.dir), { ready: installed }),
+          install: async (_run, _report, values, context) => {
+            expect(context.values).toEqual(values)
+            dirs.push(context.host.storage.dir)
+            installed = true
+          },
+        },
+      }
+      const garage = tempDir()
+      const t = open(garage, [createFakeAdapter(textScript, 0)], 'fake', TEST_STOP_GRACE_MS, ['fake'], [local])
+      const setupOf = () => t.core.extensions()[0]!.setup!
+      await until(() => setupOf().status === 'missing')
+      t.handle({ type: 'extension.install', extensionId: 'tool' })
+      await until(() => setupOf().status === 'ready')
+      expect(local.onStart).toBeUndefined()
+      expect(dirs.length).toBe(3)
+      expect(new Set(dirs).size).toBe(1)
+      expect(dirs[0]).toContain(garage)
+    })
+
     it('stops a setup that runs several commands at its next one once cancelled', async () => {
       const runs: string[] = []
       let next = () => {}

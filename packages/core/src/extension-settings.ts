@@ -262,7 +262,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     setSetup(extension, { status: 'checking', ...(message && { message }) })
     let checked: Omit<SetupState, 'description'>
     try {
-      const result = await extension.setup.check(runFor(), extensionValues(extension))
+      const result = await extension.setup.check(runFor(), extensionValues(extension), contextOf(extension))
       checked = { status: result.ready ? 'ready' : 'missing', ...(result.message && { message: result.message }) }
     } catch (error) {
       checked = { status: 'missing', error: messageOf(error) }
@@ -283,7 +283,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       const update = { ...(text && { progressText: text }), ...(progress !== undefined && { progress }) }
       setSetup(extension, { ...setups.get(extension.id)!, ...update })
     }
-    void extension.setup.install(runFor(controller.signal), report, extensionValues(extension)).then(
+    void extension.setup.install(runFor(controller.signal), report, extensionValues(extension), contextOf(extension)).then(
       () => {
         installs.delete(extension.id)
         return checkSetup(extension)
