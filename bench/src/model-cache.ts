@@ -21,6 +21,8 @@ const CLEAN_ARGS = ['--no-session-persistence', '--setting-sources', '', '--stri
 
 // Summary calls take seconds; an answer can take minutes.
 const SUMMARY_TIMEOUT_MS = Number(process.env.RECORD_CALL_TIMEOUT_MS ?? 120_000)
+// RECORD_ANSWER_TIMEOUT_MS: shorter for a flaky connection, so a stalled answer is made again (rerun the replay) sooner.
+const ANSWER_TIMEOUT_MS = Number(process.env.RECORD_ANSWER_TIMEOUT_MS ?? 600_000)
 
 function callClaude({ model, system, prompt, answer }: CallRequest): Promise<CachedCall> {
   const args = ['-p', ...CLEAN_ARGS, '--tools', '', '--output-format', 'json', '--model', model, '--system-prompt', system]
@@ -30,7 +32,7 @@ function callClaude({ model, system, prompt, answer }: CallRequest): Promise<Cac
     let stderr = ''
     // A call that stalls (Claude Code sometimes hangs for many minutes at start) is killed and made again: a summary
     // call takes seconds, and the compactor retries a failed one at once.
-    const timer = setTimeout(() => proc.kill('SIGKILL'), answer ? 600_000 : SUMMARY_TIMEOUT_MS)
+    const timer = setTimeout(() => proc.kill('SIGKILL'), answer ? ANSWER_TIMEOUT_MS : SUMMARY_TIMEOUT_MS)
     proc.stdout.on('data', (d) => (stdout += d))
     proc.stderr.on('data', (d) => (stderr += d))
     proc.on('close', (code) => {

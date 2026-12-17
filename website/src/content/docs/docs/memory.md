@@ -262,7 +262,9 @@ it found. If nothing matches, it tries other words, then walks down the summary 
 
 Summary lines can leave out or reword an exact detail, such as a reason, name, number or path. So the agent treats a
 line as a lead, not an answer: before it states an exact detail from the past, it searches for the original message
-(or zooms to it) and takes the detail from there. If it can't find it, it says it isn't sure.
+(or zooms to it) and takes the detail from there. If it can't find it, it says it isn't sure. It doesn't always look:
+when a line seems complete, such as a reason that was reworded, the agent can still repeat it. On Kothar's
+[memory benchmark](https://github.com/billwang7599/kothar/blob/main/bench/RESULTS.md) this rule helped a little.
 
 Search runs on your Mac over what memory already holds. It makes no model calls and sends nothing anywhere. On a chat
 of about 15,000 messages it takes a few milliseconds for a rare word and well under a tenth of a second for common ones.
