@@ -138,12 +138,51 @@ describe('the manifest', () => {
 
   it("doesn't count method names, comments or plain strings as Node use", () => {
     expect(nodeUsesOf(`const hit = cache.fetch(key)`)).toEqual([])
+    expect(nodeUsesOf(`class Parser { consume() {} fetch() { return this.next } }`)).toEqual([])
+    expect(nodeUsesOf(`const api = { async fetch(url, opts) { return url } }`)).toEqual([])
     expect(nodeUsesOf(`// we never call fetch() here\nconst a = 1`)).toEqual([])
     expect(nodeUsesOf(`/* import fs from 'node:fs' */ const a = 1`)).toEqual([])
     expect(nodeUsesOf(`const kinds = ['fs', 'net', 'child_process']`)).toEqual([])
     expect(nodeUsesOf(`host.note('call fetch(url) yourself')`)).toEqual([])
     expect(nodeUsesOf(`const url = /https?:\\/\\//; fetch(url)`)).toEqual(['network'])
     expect(nodeUsesOf(`const s = 'it\\'s fine'; require('node:fs')`)).toEqual(['files'])
+  })
+
+  it("reads regex literals, so a quote in a bundled library's regex can't hide a later call", () => {
+    // As entities (bundled by many HTML libraries) has it: a quote inside a regex used to open a string that ran to the
+    // next quote and blanked the fetch( between them.
+    const bundle = [
+      `var xmlReplacer = /["&'<>$\\x80-\\uFFFF]/g;`,
+      `function encode(s) { return s.replace(xmlReplacer, (c) => "&#" + c.charCodeAt(0) + ";"); }`,
+      `async function grab(u) { const r = await fetch(u); return encode(await r.text()); }`,
+      `export default { id: 'x' }`,
+    ].join('\n')
+    expect(nodeUsesOf(bundle)).toEqual(['network'])
+    // Minified onto one line, after the keywords and operators a regex can follow.
+    expect(nodeUsesOf(`var a=/["']/g,b=s.split(/'/);fetch(u)`)).toEqual(['network'])
+    expect(nodeUsesOf(`function f(s){return/["]/.test(s)}fetch(u)`)).toEqual(['network'])
+    expect(nodeUsesOf(`const ok = x => /[/"]/.test(x); fetch(u)`)).toEqual(['network'])
+    expect(nodeUsesOf(`if (!/'/.test(s)) fetch(u)`)).toEqual(['network'])
+    // Division isn't a regex: the quoted string after it is still a string.
+    expect(nodeUsesOf(`const half = total / 2; host.note('fetch(url) / 2')`)).toEqual([])
+    expect(nodeUsesOf(`const r = (a + b) / c / d; host.note("call fetch(u)")`)).toEqual([])
+    // A regex's own text isn't a call.
+    expect(nodeUsesOf(`const isCall = /fetch\\(/.test(line)`)).toEqual([])
+    // A call with a call inside it is still a call.
+    expect(nodeUsesOf(`if (ok) { fetch(url, opts(x)) }`)).toEqual(['network'])
+  })
+
+  it("reads a template's ${…} as code", () => {
+    expect(nodeUsesOf('const t = `got ${await fetch(u)}`')).toEqual(['network'])
+    expect(nodeUsesOf('const t = `a ${ {b: 1}.b } ${"x"} fetch(u)`')).toEqual([])
+    expect(nodeUsesOf('const t = `${x}`; fetch(u)')).toEqual(['network'])
+  })
+
+  it('flags when it loses its place rather than missing a call', () => {
+    // A quote a regex test can't place (after a closing parenthesis, read as division) opens a string that crosses a
+    // line, which no real string does, so the strings' text is checked too.
+    expect(nodeUsesOf(`if (x) /'/.test(s)\nfetch(u)\nconst y = 'z'`)).toEqual(['network'])
+    expect(nodeUsesOf(`const open = 'never closed; fetch(u)`)).toEqual(['network'])
   })
 })
 
