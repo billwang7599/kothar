@@ -98,6 +98,7 @@ import { openUploads } from './uploads.ts'
 import { openAcpAgents } from './acp-agents.ts'
 import { openImportProjects } from './import-projects.ts'
 import { openImportSetup } from './import-setup.ts'
+import { openDebugNotices } from './debug-notice.ts'
 
 // Kept here too, for code that imports them from the core.
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
@@ -379,6 +380,7 @@ function assembleCore(options: {
     removeOpenWithType,
     setAttachmentLimit,
     setShowTokens,
+    setDebugMode,
   } = openAppSettings({
     garage,
     home,
@@ -751,8 +753,10 @@ function assembleCore(options: {
     }
   }
 
-  const extensionError = (extension: Extension, error: unknown) =>
-    broadcast({ type: 'error', message: `${extension.name}: ${messageOf(error)}` })
+  // Background errors that retry on their own show only in Debug mode (debug-notice.ts); every other one shows.
+  const notice = openDebugNotices({ debug: () => settings.debugMode === true, show: (message) => broadcast({ type: 'error', message }) })
+  const extensionError = (extension: Extension, error: unknown, options?: { retrying?: boolean }) =>
+    void notice(`${extension.name}: ${messageOf(error)}`, options)
 
   // Runs one of an extension's hooks; a throw or a rejection shows as an error and goes no further.
   const callExtension = (extension: Extension, run: () => unknown) => {
@@ -1772,6 +1776,7 @@ function assembleCore(options: {
     removeOpenWithType,
     setAttachmentLimit,
     setShowTokens,
+    setDebugMode,
   })
 
   for (const extension of extensions.filter(isOn)) void checkSetup(extension)

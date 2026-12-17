@@ -122,6 +122,13 @@ and tools**, and **Open Skills** and **Open Tools** in **⌘P** work either way.
 The window lost the core that runs your chats. It reconnects on its own when the core is back. If you run from source,
 check that `npm run dev` is still running.
 
+### Something in the background keeps failing, but nothing says so
+
+Some background work, such as Memory writing summaries, retries on its own when a call fails: a reply it couldn't
+read, or a call that ran out of time. Those errors don't show, since they fix themselves. Turn on **Settings → General
+→ Advanced → Debug mode** to see each one, with its whole text. Errors you need to act on, such as a sign-in or a usage
+limit, show either way.
+
 ### A community extension won't load or does nothing
 
 See the extension [FAQ and troubleshooting](/docs/build/faq/),

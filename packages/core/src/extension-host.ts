@@ -180,7 +180,8 @@ export type HostDeps<C extends HostChat> = {
   valuesOf: (extension: Extension) => ExtensionContext['values']
   /** What a community extension declared it uses; undefined for a built-in one, which isn't guarded. */
   usesOf: (extension: Extension) => ExtensionUse[] | undefined
-  extensionError: (extension: Extension, error: unknown) => void
+  /** An extension's error for the user. retrying: it retries on its own, so it shows only in Debug mode (debug-notice.ts). */
+  extensionError: (extension: Extension, error: unknown, options?: { retrying?: boolean }) => void
   /** Tells every other extension a space's processes changed (onProcessesChanged). */
   processesChanged: (from: Extension, spaceId: string) => void
   refresh: (extension: Extension, chatId?: string) => void
@@ -497,7 +498,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       changed(chatId, change) {
         deps.changed?.(chatFor(chatId), changeItem(extension, change))
       },
-      error: (text) => extensionError(extension, String(text)),
+      error: (text, options) => extensionError(extension, String(text), options?.retrying === true ? { retrying: true } : undefined),
       // The UI decides whether it shows (Settings → Appearance → Notifications) and draws it as the system's notification.
       notify({ chatId, title, body }) {
         const chat = chatId === undefined ? undefined : chatFor(String(chatId))

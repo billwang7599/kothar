@@ -439,8 +439,9 @@ export type LearnedStoreDeps = {
   chat(chatId: string): LearnedChat | undefined
   complete(request: CompletionRequest): Promise<string>
   changed(chatId: string): void
-  // A whole warning, ready to show (it starts with "Learned"): only the background pass giving up on new messages.
-  onFailure?(message: string): void
+  // A whole warning, ready to show (it starts with "Learned"): the background pass failing and retrying (retrying true,
+  // shown only in Debug mode), or giving up on new messages (retrying false).
+  onFailure?(message: string, retrying: boolean): void
   // Resolves once Kothar is back online (host.whenOnline): the background pass waits for it, with no warning.
   whenOnline?(): Promise<void>
   // A rule the agent learned took the place of these lines (its check found it repeats or changes them).
@@ -551,7 +552,7 @@ export const MERGE_DEBOUNCE_MS = 1_000
  */
 export function openLearnedQueue(deps: LearnedStoreDeps) {
   const attempts = new Map<string, number>()
-  const report = (message: string) => deps.onFailure?.(message)
+  const report = (message: string, retrying = false) => deps.onFailure?.(message, retrying)
   const timers = deps.timers ?? unrefTimers
 
   const queue = openJobQueue<Job>({
@@ -562,7 +563,7 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
     timers,
     whenOnline: deps.whenOnline,
     // A job's own reasons are whole messages (they start with "Learned"); anything else was thrown while reading.
-    onFailure: (reason) => report(reason.startsWith('Learned ') ? reason : `${EXTRACT_FAILED}: ${reason}`),
+    onFailure: (reason) => report(reason.startsWith('Learned ') ? reason : `${EXTRACT_FAILED}: ${reason}`, true),
     find(chatId) {
       const chat = deps.chat(chatId)
       if (!chat?.notices) return undefined

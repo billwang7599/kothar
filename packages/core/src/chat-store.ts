@@ -56,6 +56,9 @@ export type Settings = PermissionSwitches &
     // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
     // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
     showTokens?: boolean
+    // Settings → General → Advanced → Debug mode: true to show background errors that retry on their own
+    // (debug-notice.ts); absent for off (the default), when they're only logged.
+    debugMode?: boolean
     // Git and Notes leaving Kothar for the Marketplace (moved-out.ts): 1 once looked at, and which of them an older
     // install had on, offered in a notice until installed or dismissed.
     movedOutVersion?: number
