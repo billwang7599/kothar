@@ -11,4 +11,18 @@ export default defineConfig({
   define: { __KOTHAR_VERSION__: JSON.stringify(version) },
   plugins: [react(), tailwindcss(), frameLibraries()],
   server: { port: Number(process.env.KOTHAR_UI_PORT ?? 4318), strictPort: true },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Big libraries in files of their own. KaTeX and CodeMirror load only when math or a note first needs them
+        // (src/late.ts), so they stay out of what the window reads at launch; React is named so it's one stable file.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'katex', test: /node_modules[\\/]katex[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
 })

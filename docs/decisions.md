@@ -84,3 +84,10 @@ Short records of why things are the way they are. One line each; link to a plan 
   network); **Other app…** is macOS's own `choose application`, from the core, so it works in a browser tab too. An
   app that's an editor Kothar knows still opens at the line through the tool inside that app. Added types take apps
   only (no Terminal or command): those stay on Code and text.
+- **What launch doesn't draw loads late.** The window's code was one 2.26 MB file. KaTeX loads the first time a text
+  has math (a formula holds its place as an empty span until then, never its TeX as code); the Notes editor
+  (CodeMirror) and Settings load once the window is idle after launch, or on first need (`late.ts`). Not React.lazy
+  with Suspense: a lazy view suspends on its first draw even when its file is in, and React holds Suspense content
+  back up to 300 ms after a fallback, so a late view draws at once when its code is in and shows no spinner before.
+  React has a file of its own (`vite.config.ts`). The code colours' Lezer parsers (~255 kB) stay at launch for now:
+  `extension-view.tsx` calls `highlightLines` while drawing, so moving them needs a change there.

@@ -813,7 +813,7 @@
   }
 }
 
-/* The Markdown editor's live preview (markdown-editor.tsx): Markdown drawn as it reads, marks shown only where the
+/* The Markdown editor's live preview (markdown-editor-view.tsx): Markdown drawn as it reads, marks shown only where the
    cursor is. */
 .markdown-editor .cm-editor {
   height: 100%;

@@ -4,11 +4,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { domAnimation, LazyMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { COPIED_MS } from './controls.tsx'
-import { Markdown } from './markdown.tsx'
+import { loadMath, Markdown } from './markdown.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+// KaTeX loads on first need (markdown-late-math.test.tsx covers the wait); these tests draw math with it in.
+beforeAll(async () => void (await loadMath()))
 
 const markdown = (text: string) => (
   <LazyMotion features={domAnimation} strict>

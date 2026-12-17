@@ -1,10 +1,11 @@
 import { Fragment, memo, useState, type ComponentProps } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
-import rehypeKatex from 'rehype-katex'
+import type rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
+import { late } from './late.ts'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
@@ -96,8 +97,36 @@ const trimTaskItems = (node: HastEl) => {
 }
 const rehypeTaskItems = () => trimTaskItems
 
+// KaTeX (about a tenth of the window's code) loads the first time a text has math (late.ts).
+const katex = late(() => import('rehype-katex').then(({ default: plugin }) => plugin))
+// Until KaTeX is in, a formula holds its place as an empty span, so its TeX source never flashes up as code. The parse
+// that met one isn't kept, so the text is parsed again, with KaTeX, when it arrives.
+let heldMath = false
+const isMath = (node: HastEl) => {
+  const classes = node.properties?.className
+  return Array.isArray(classes) && (classes.includes('math-inline') || classes.includes('math-display'))
+}
+const holdMath = (node: HastEl) => {
+  for (const [i, child] of (node.children ?? []).entries()) {
+    const math = isMath(child) || (child.tagName === 'pre' && child.children?.some(isMath))
+    if (!math) {
+      holdMath(child)
+      continue
+    }
+    heldMath = true
+    node.children![i] = { type: 'element', tagName: 'span', properties: { className: ['math-held'] }, children: [] }
+  }
+}
+const rehypeHoldMath = () => (tree: HastEl) => {
+  holdMath(tree)
+  if (heldMath) katex.start().catch(() => {})
+}
 // KATEX_OPTIONS: a bad formula shows its source in red, and trust stays off (no \href from agent output).
-const rehypePlugins: PluggableList = [[rehypeKatex, KATEX_OPTIONS], rehypeTaskItems]
+const rehypePluginsWith = (plugin: typeof rehypeKatex | undefined): PluggableList =>
+  plugin ? [[plugin, KATEX_OPTIONS], rehypeTaskItems] : [rehypeHoldMath, rehypeTaskItems]
+
+/** Loads KaTeX now, for tests that draw math without waiting for a first formula. */
+export const loadMath = () => katex.start()
 
 const TICK = (
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true">
@@ -281,7 +310,9 @@ function parsedText(text: string) {
     parsed.set(text, kept)
     return kept
   }
+  heldMath = false
   const tree = parse(text)
+  if (heldMath) return tree
   parsed.set(text, tree)
   if (parsed.size > PARSED_KEPT) parsed.delete(parsed.keys().next().value!)
   return tree
@@ -289,7 +320,8 @@ function parsedText(text: string) {
 
 /** The text as the parser should see it: math and picture paths rewritten (math.ts, image-paths.ts). */
 const shown = (text: string) => mathText(imagePathText(text))
-const parseShown = (text: string) => ReactMarkdown({ remarkPlugins, rehypePlugins, components, urlTransform, children: text })
+const parseShown = (text: string) =>
+  ReactMarkdown({ remarkPlugins, rehypePlugins: rehypePluginsWith(katex.get()), components, urlTransform, children: text })
 const parse = (text: string) => parseShown(shown(text))
 
 /**
@@ -297,18 +329,19 @@ const parse = (text: string) => parseShown(shown(text))
  * each frame parses only the last. Rewriting math reads a block's paragraphs, so it's done per block, except where
  * display math may run across blank lines ($$, \[), where the whole text is rewritten first.
  */
-function Draft({ text }: { text: string }) {
+function Draft({ text, math }: { text: string; math: boolean }) {
   const whole = text.includes('$$') || text.includes('\\[')
   const blocks = draftBlocks(whole ? shown(text) : text)
   // The parser puts a line break between top-level blocks; one goes between the blocks here too.
   return blocks.map((block, i) => (
     <Fragment key={i}>
       {i > 0 && '\n'}
-      <DraftBlock text={block} rewritten={whole} />
+      <DraftBlock text={block} rewritten={whole} math={math} />
     </Fragment>
   ))
 }
-const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string; rewritten: boolean }) {
+// math: whether KaTeX is in, so a finished block drawn before it arrived draws again.
+const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string; rewritten: boolean; math: boolean }) {
   return rewritten ? parseShown(text) : parse(text)
 })
 
@@ -321,5 +354,7 @@ export const parsedCount = () => parsed.size
  * `draft` (a reply still streaming) is never kept: each of its states is seen once.
  */
 export const Markdown = memo(function Markdown({ text, className, draft }: { text: string; className: string; draft?: boolean }) {
-  return <div className={`markdown ${className}`}>{draft ? <Draft text={text} /> : parsedText(text)}</div>
+  // Draws again when KaTeX arrives; the parse itself asks for it on meeting a formula.
+  const math = katex.use(false) !== undefined
+  return <div className={`markdown ${className}`}>{draft ? <Draft text={text} math={math} /> : parsedText(text)}</div>
 })
