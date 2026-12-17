@@ -112,11 +112,11 @@ test('turning one on asks once, then installs and turns it on; Cancel sends noth
 
 test('a failed install says why and its switch goes back off', async () => {
   render()
-  await flip('Browser')
+  await flip('Research')
   await answer(true)
-  render({ suggestions: { marketFailures: { 'extension:browser': { error: 'Couldn’t reach GitHub.', count: 1 } } } })
-  expect(switchOf('Browser').getAttribute('aria-checked')).toBe('false')
-  expect(host.querySelector('[data-suggested="browser"]')?.textContent).toContain('Couldn’t install it. Couldn’t reach GitHub.')
+  render({ suggestions: { marketFailures: { 'extension:deep-research': { error: 'Couldn’t reach GitHub.', count: 1 } } } })
+  expect(switchOf('Research').getAttribute('aria-checked')).toBe('false')
+  expect(host.querySelector('[data-suggested="deep-research"]')?.textContent).toContain('Couldn’t install it. Couldn’t reach GitHub.')
 })
 
 test('one already installed turns on with the Marketplace’s confirm and off at once', async () => {

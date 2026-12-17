@@ -103,7 +103,6 @@ it('keeps what an older install saved, and offers back each one it had on', () =
     { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git' },
     { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes' },
     { id: 'artifacts', name: 'Artifacts', repo: 'billwang7599/kothar-artifacts' },
-    { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser' },
     { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research' },
     { id: 'inspector', name: 'Inspector', repo: 'billwang7599/kothar-inspector' },
     { id: 'bookmarks', name: 'Bookmarks', repo: 'billwang7599/kothar-bookmarks' },
@@ -114,7 +113,7 @@ it('keeps what an older install saved, and offers back each one it had on', () =
   for (const [path, text] of Object.entries(notes)) expect(readFileSync(join(garage, path), 'utf8')).toBe(text)
   expect(readFileSync(join(garage, 'chats/space-1/git/viewed.json'), 'utf8')).toBe('{"a":true}')
   // Asked once: a later start doesn't ask again for one dismissed.
-  expect(settingsOf(garage).movedOutVersion).toBe(3)
+  expect(settingsOf(garage).movedOutVersion).toBe(4)
 })
 
 it("doesn't offer one the install had turned off, and Not now is for good", async () => {
@@ -122,7 +121,7 @@ it("doesn't offer one the install had turned off, and Not now is for good", asyn
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 1, movedOut: ['notes'] }))
   const first = start(garage)
   // At round 1 it had already been offered Notes; round 2 adds what it had on (every one on by default).
-  for (const id of ['artifacts', 'browser', 'deep-research', 'inspector', 'bookmarks']) first.handle({ type: 'movedOut.dismiss', id })
+  for (const id of ['artifacts', 'deep-research', 'inspector', 'bookmarks']) first.handle({ type: 'movedOut.dismiss', id })
   expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['notes'])
   first.handle({ type: 'movedOut.dismiss', id: 'notes' })
   expect(first.core.workFolder().movedOut).toBeUndefined()
@@ -144,7 +143,7 @@ it('installs Notes from the Marketplace on Install, and from the next start it h
   expect(installed.community).toMatchObject({ source: 'marketplace', repo: 'billwang7599/kothar-notes', version: '1.0.0' })
   expect(first.core.restart().changes).toEqual([{ id: 'notes', name: 'Notes', change: 'start' }])
   // Installed and waiting for a restart, it's still on the notice (which says to restart, in Settings), beside the rest.
-  expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git', 'notes', 'artifacts', 'browser', 'deep-research', 'inspector', 'bookmarks'])
+  expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git', 'notes', 'artifacts', 'deep-research', 'inspector', 'bookmarks'])
   await first.core.close(true)
 
   // What the app does on restart (main.ts).
@@ -156,7 +155,7 @@ it('installs Notes from the Marketplace on Install, and from the next start it h
   expect((globalThis as { kotharNotesSaw?: unknown }).kotharNotesSaw).toEqual({ notes: ['Groceries.md', 'Ideas.md'], sort: 'changed' })
   expect(second.core.extensions().find((e) => e.id === 'notes')).toMatchObject({ enabled: true, community: { running: '1.0.0' } })
   // Running, Notes is done with the notice; the rest are still offered.
-  const rest = ['git', 'artifacts', 'browser', 'deep-research', 'inspector', 'bookmarks']
+  const rest = ['git', 'artifacts', 'deep-research', 'inspector', 'bookmarks']
   expect(second.core.workFolder().movedOut?.map((m) => m.id)).toEqual(rest)
   expect(settingsOf(garage).movedOut).toEqual(rest)
 })
@@ -185,7 +184,7 @@ it('offers an install that saw Git and Notes leave only what left since and it h
       // Off by default and turned on: offered. Switch automatically on: Account switching offered, with it kept.
       podcast: { enabled: true, naturalVoices: false },
       'account-rotation': { switch: true, nextModel: false },
-      // Turned off, or never turned on: not offered, their settings kept.
+      // Turned off, or never turned on: not offered, their settings kept. (Browser, back in Kothar, keeps its off.)
       browser: { enabled: false, approve: true },
       'second-opinion': { model: 'x' },
       'deep-research': { enabled: false, depth: 'standard' },
@@ -196,11 +195,11 @@ it('offers an install that saw Git and Notes leave only what left since and it h
   expect(core.workFolder().movedOut?.map((m) => m.id)).toEqual(['account-rotation', 'artifacts', 'inspector', 'podcast', 'bookmarks'])
   expect(core.extensions().some((e) => ['home', 'artifacts', 'browser', 'podcast'].includes(e.id))).toBe(false)
   const now = settingsOf(garage)
-  expect(now.movedOutVersion).toBe(3)
+  expect(now.movedOutVersion).toBe(4)
   expect(now.extensions).toEqual({
     podcast: { naturalVoices: false },
     'account-rotation': { switch: true, nextModel: false },
-    browser: { approve: true },
+    browser: { enabled: false, approve: true },
     'second-opinion': { model: 'x' },
     'deep-research': { depth: 'standard' },
   })
@@ -246,7 +245,7 @@ it('offers Bookmarks alone to an install that saw the second round, with its boo
   const { core } = start(garage)
   expect(core.workFolder().movedOut).toEqual([{ id: 'bookmarks', name: 'Bookmarks', repo: 'billwang7599/kothar-bookmarks' }])
   expect(readFileSync(join(garage, 'chats/space-1/bookmarks.json'), 'utf8')).toBe('{"marks":[3]}')
-  expect(settingsOf(garage).movedOutVersion).toBe(3)
+  expect(settingsOf(garage).movedOutVersion).toBe(4)
 })
 
 // Home left in round 2 and came back into Kothar: never offered again, and a Marketplace copy gives way to the built-in one.
@@ -321,4 +320,40 @@ it("installs and turns on one Home's first welcome suggests, from a new install,
   expect(t.core.extensions().some((e) => e.id === 'hello')).toBe(false)
   // Every suggestion is one that left Kothar for the Marketplace, so its repo is the one Kothar knows.
   for (const s of SUGGESTED_EXTENSIONS) expect(MOVED_OUT.find((m) => m.id === s.id)).toMatchObject({ name: s.name, repo: s.repo })
+})
+
+// Browser left in round 2 and came back into Kothar, off until the user connects Chrome: an install that had it on
+// keeps it on, everything it saved stays, and a Marketplace copy gives way to the built-in one.
+it('keeps Browser on for an install that had it on, and off for a new one or one that turned it off or said Not now', () => {
+  const browserOf = (saved: object | undefined) => {
+    const garage = tempGarage()
+    if (saved) writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, ...saved }))
+    else seedNewInstall(garage, 'always-ask')
+    const { core } = start(garage)
+    expect(core.workFolder().movedOut?.map((m) => m.id) ?? []).not.toContain('browser')
+    return settingsOf(garage).extensions?.browser
+  }
+  // From before it left: on by default, so on unless turned off; its settings stay.
+  expect(browserOf({ extensions: { browser: { askEachAction: true } } })).toEqual({ askEachAction: true, enabled: true })
+  expect(browserOf({ movedOutVersion: 1 })).toEqual({ enabled: true })
+  expect(browserOf({ movedOutVersion: 1, extensions: { browser: { enabled: false } } })).toEqual({ enabled: false })
+  // Offered from the Marketplace (it had it on) and not yet installed: on, and no longer offered.
+  expect(browserOf({ movedOutVersion: 3, movedOut: ['browser', 'git'] })).toEqual({ enabled: true })
+  // Installed from the Marketplace: on already.
+  expect(browserOf({ movedOutVersion: 3, extensions: { browser: { enabled: true, askEachAction: true } } })).toEqual({ enabled: true, askEachAction: true })
+  // Said Not now, or a new install: off, until the user turns it on.
+  expect(browserOf({ movedOutVersion: 3 })).toBeUndefined()
+  expect(browserOf(undefined)).toBeUndefined()
+})
+
+it("uninstalls a Marketplace copy of Browser, keeping its folder (and the Chrome extension Chrome loads from it) and settings", () => {
+  const garage = tempGarage()
+  write(garage, 'community/browser/manifest.json', JSON.stringify({ id: 'browser', name: 'Browser', version: '1.0.0', author: 'Kothar', description: 'Browser.', api: 1, uses: ['tools'] }))
+  write(garage, 'community/browser/main.mjs', "export default { id: 'browser', name: 'Browser', description: 'Browser.', enabledByDefault: true }\n")
+  write(garage, 'extensions/browser/chrome-extension.json', '{"port":41751,"token":"kept"}')
+  write(garage, 'extensions/browser/chrome-extension/manifest.json', '{}')
+  expect(retireCommunityCopies(garage, ['browser'])).toEqual(['browser'])
+  expect(existsSync(join(garage, 'community/browser'))).toBe(false)
+  expect(readFileSync(join(garage, 'extensions/browser/chrome-extension.json'), 'utf8')).toBe('{"port":41751,"token":"kept"}')
+  expect(existsSync(join(garage, 'extensions/browser/chrome-extension/manifest.json'))).toBe(true)
 })

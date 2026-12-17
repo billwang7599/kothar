@@ -17,7 +17,7 @@ Obsidian; one with none of those has no page. Each page starts with what the ext
 extension's version and author), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
 with an **Install** button when it isn't.
 
-The built-in extensions today (Git, Notes, Bookmarks, Artifacts, Browser, Research, Inspector, Podcast, Second opinion and
+The built-in extensions today (Git, Notes, Bookmarks, Artifacts, Research, Inspector, Podcast, Second opinion and
 Account switching used to be here too; they're community extensions now, installed from the Marketplace, and some are
 still described below):
 
@@ -25,6 +25,7 @@ still described below):
 |---|---|---|
 | Home | Always on | The main chat beside your spaces: your assistant, who sees every space and makes new ones, and Kothar's help. Asked how Kothar works, it reads a guide that ships with each version. An empty Home offers **How do I use Kothar?** and **What are spaces?** as starter questions, sent when clicked. |
 | Memory | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Learned** list (Memory tab) holds rules the agent notes, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
+| Browser | No | Agents browse in your own Chrome, with your logins. Turn it on and connect Chrome once, then it works in every space. See [Browser: your own Chrome](#browser-your-own-chrome). |
 | Subagents | Yes | Leads can hand a task to a subagent chat, which reports back when it ends. |
 | Processes | Always on | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. They stop when Kothar quits; after a restart the tab lists them with **Run again**, and nothing starts on its own. |
 | Plan | Always on | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work. The Plan tab keeps it short: one row with the plan's title (the first line of its goal), its status and a count such as **2 of 5 done**, plus **Approve** while it waits. Click the row to open the whole plan in a popup: the full goal, every step ticked off as the agent goes, files, risks, tests, and Edit, Choose steps and the ⋯ menu (Cancel, Clear). **Choose steps** (on the bar or in the Plan tab) approves only some steps: click a step to send it back, add a note, and the agent does the approved ones, marks the rest skipped with your note, and says how it would change them. Its page in Settings hides the chip, and can stop requiring a tests step. |
@@ -312,16 +313,16 @@ with their status, and opens each one's card.
 
 ### Browser: your own Chrome
 
-A community extension, in [its own repo](https://github.com/billwang7599/kothar-browser): install it from the Marketplace
-(see [Community extensions](#community-extensions)). It used to come with Kothar; installing it again picks up
-everything it kept.
+Part of Kothar, off until you turn it on in Settings → Extensions → Browser and connect Chrome once; then it works in
+every space, with nothing to set up per space. If you installed it from the Marketplace while it was a community
+extension, Kothar's own takes over with everything it kept, and Chrome keeps the extension you loaded.
 
 Agents browse in the Chrome you use every day, with your logins, Google included, through the Kothar Chrome
 extension. Kothar runs no browser of its own and copies no profile. Setting it up once:
 
 1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and pick the folder Browser's page in Settings → Extensions shows
-   (`<main folder>/extensions/browser/chrome-extension/`, which Browser writes out when it starts).
+   (`<main folder>/extensions/browser/chrome-extension/`, which Browser writes out when it's on).
 3. Click the Kothar extension's icon and paste the pairing code from the same settings page. It turns **Connected**.
 
 Until it's connected, an agent's browser calls fail at once and say so, and the agent asks you instead.

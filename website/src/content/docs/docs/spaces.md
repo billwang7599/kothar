@@ -243,7 +243,7 @@ switch.
 - Ask it how Kothar works: **How do I use Kothar?** and **What are spaces?** wait in an empty Home as starter
   questions, sent when you click one. Home answers from a guide that ships with each version of Kothar, so it matches
   the app you have.
-- An empty Home also suggests a few **community extensions** (Git, Notes, Browser, Research), each with a switch.
+- An empty Home also suggests a few **community extensions** (Git, Notes, Research), each with a switch.
   Turning one on asks once, then installs it from the Marketplace; it starts when Kothar restarts. The rest are in the
   Marketplace (⌘⇧X). Nothing is downloaded until you turn one on.
 - Ask it general questions and personal tasks.
