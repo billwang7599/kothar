@@ -335,9 +335,9 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 ## Setup steps
 
 ```
-  ━ ·                                                        Skip setup
+  ━ ·
   PICK YOUR AI
-  Choose one. You can add more later.
+  Turn on one. You can add more later.
   ┌────────────────────┐ ┌────────────────────┐
   │ Claude Code        │ │ Codex              │
   │ Ready              │ │ Not signed in      │
@@ -352,6 +352,7 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
   its height on the intro, so nothing shifts when Skip setup appears.
 - **The way on** sits bottom right: a ghost **Skip for now** until the step has done something, then a primary
   **Continue**. It always works, offline or not.
+- **Skip setup** (top right) shows on Pick your AI only until an AI is ready; then Continue is the way on.
 - **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
 - **Leaving for the app** plays the intro's hand-off: the step's heading, words and card outlines turn into dots that
   draw the app's lines, then the app fades in ([the startup intro](DESIGN.md)). Mark new step text `data-handoff-text`

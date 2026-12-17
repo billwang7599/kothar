@@ -222,7 +222,8 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
       }
     }
     if (!hasPageOf(extension)) continue
-    entries.push({ page, anchor: settingAnchor('extension-page', extension.id), label: extension.name, text: `${extension.description} extension settings` })
+    // A page of its own already has its entry above, under the page's anchor.
+    if (!place?.own) entries.push({ page, anchor: settingAnchor('extension-page', extension.id), label: extension.name, text: `${extension.description} extension settings` })
     for (const setting of extension.settings) {
       entries.push({ page, anchor: settingAnchor('extension', extension.id, setting.key), section: extension.name, label: setting.label, text: `${setting.description ?? ''} ${setting.key}${setting.type === 'text' ? ' reset to default restore' : ''}` })
     }
@@ -300,11 +301,13 @@ export function searchSettings(entries: SettingEntry[], query: string, pageTitle
     const score = Math.max(...names.map(nameScore)) - (entry.advanced ? 1 : 0)
     scored.push({ entry, score, i })
   })
+  // One result per place: the same anchor, or the same name at the same path (which would read as two identical rows).
   const seen = new Set<string>()
+  const once = (key: string) => !seen.has(key) && !!seen.add(key)
   return scored
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .map((s) => s.entry)
-    .filter((e) => !seen.has(e.anchor) && !!seen.add(e.anchor))
+    .filter((e) => [once(e.anchor), once(`${e.label}\n${settingPath(e, pageTitle)}`)].every(Boolean))
 }
 
 /**

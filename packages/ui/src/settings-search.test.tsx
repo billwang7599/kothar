@@ -152,6 +152,19 @@ test('a result\u2019s path names each place once: no "Advanced › Advanced" or 
   expect(settingPath({ page: 'memory', anchor: 'a', section: 'Summaries', label: 'Model', advanced: true }, title)).toBe('Memory › Summaries › Advanced')
 })
 
+test('a part with a page of its own is one result, never two identical "Browser" rows', () => {
+  render('general')
+  for (const query of ['browser', 'open with']) {
+    typeSearch(query)
+    const rows = [...dialog().querySelectorAll('ul[aria-label="Matching settings"] button')].map((b) => b.textContent)
+    expect(new Set(rows).size).toBe(rows.length)
+  }
+  typeSearch('browser')
+  const rows = [...dialog().querySelectorAll('ul[aria-label="Matching settings"] button')].map((b) => b.textContent)
+  expect(rows.filter((r) => r === 'BrowserBrowser')).toHaveLength(1)
+  expect(rows.join(' ')).not.toContain('Browser › Browser')
+})
+
 test('searching "icons" lands on Appearance’s Icons section, the real section on the page', async () => {
   const openPage = vi.fn()
   render('appearance', openPage)
