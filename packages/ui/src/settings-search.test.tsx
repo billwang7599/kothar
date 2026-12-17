@@ -7,7 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineInfo, ExtensionInfo, PromptInfo, WorkersSettings, WorkFolder } from '@kothar/core/shared'
 import { MOVED_PAGES, pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
-import { searchSettings, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingPath, settingsIndex } from './settings/search.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -138,6 +138,18 @@ test('picking a result opens its page and its Advanced, shows it, and Advanced d
   expect(advanced()!.open).toBe(true)
   expect(scrolled.at(-1)).toBe('setting-largest-attachment')
   expect(localStorage.getItem('kothar.settings.advanced.general')).toBeNull()
+})
+
+test('a result\u2019s path names each place once: no "Advanced › Advanced" or "Memory › Memory"', () => {
+  render('general')
+  typeSearch('debug mode')
+  const result = [...dialog().querySelectorAll('ul[aria-label="Matching settings"] button')][0]!
+  expect(result.textContent).toContain('Debug mode')
+  expect(result.textContent).toContain('General › Advanced')
+  expect(result.textContent).not.toContain('Advanced › Advanced')
+  const title = (page: string) => (page === 'memory' ? 'Memory' : page)
+  expect(settingPath({ page: 'memory', anchor: 'a', section: 'Memory', label: 'Messages in full' }, title)).toBe('Memory')
+  expect(settingPath({ page: 'memory', anchor: 'a', section: 'Summaries', label: 'Model', advanced: true }, title)).toBe('Memory › Summaries › Advanced')
 })
 
 test('searching "icons" lands on Appearance’s Icons section, the real section on the page', async () => {

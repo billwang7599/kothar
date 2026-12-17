@@ -307,6 +307,16 @@ export function searchSettings(entries: SettingEntry[], query: string, pageTitle
     .filter((e) => !seen.has(e.anchor) && !!seen.add(e.anchor))
 }
 
+/**
+ * Where a result sits, for the line under its name: page › section › Advanced. A part equal to the one before it shows
+ * once ("Memory › Memory" on Memory's own page, a section called Advanced inside Advanced), and the section is left out
+ * when it's the setting's own name.
+ */
+export function settingPath(entry: SettingEntry, pageTitle: (page: string) => string): string {
+  const parts = [pageTitle(entry.page), entry.section !== entry.label ? entry.section : undefined, entry.advanced ? 'Advanced' : undefined]
+  return parts.filter((part, i): part is string => !!part && part !== parts[i - 1]).join(' › ')
+}
+
 const FOUND = ['bg-accent/12', 'ring-4', 'ring-accent/12']
 
 // The anchor the latest reveal looks for: an older one still looking gives up.

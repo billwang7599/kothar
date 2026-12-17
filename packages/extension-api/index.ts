@@ -1913,7 +1913,7 @@ export type ExtensionCommand = {
   run(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
 }
 
-// One short line about what the extension does for a chat, such as "Rolling summary · 32 older messages summarised".
+// One short line about what the extension does for a chat, such as "Rolling summary · 32 older messages summarized".
 // hint shows on hover. Not shown anywhere since the Context tab went: kept so extensions that return one still load.
 export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: string }
 

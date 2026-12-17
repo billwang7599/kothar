@@ -337,7 +337,7 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 ```
   ━ ·                                                        Skip setup
   PICK YOUR AI
-  Sign in to one. You can add more later.
+  Choose one. You can add more later.
   ┌────────────────────┐ ┌────────────────────┐
   │ Claude Code        │ │ Codex              │
   │ Ready              │ │ Not signed in      │

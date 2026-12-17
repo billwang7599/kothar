@@ -546,7 +546,7 @@ function AiStep({ engines, accounts, connected, send, openSettings, next }: AiSt
   const turnOn = (engine: EngineInfo) => send({ type: 'engine.setEnabled', engine: engine.id, enabled: true })
   return (
     <>
-      <Heading title="Pick your AI" sub="Sign in to one. You can add more later." />
+      <Heading title="Pick your AI" sub="Choose one. You can add more later." />
       <ul ref={watchFocus} className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-8" aria-label="Engines">
         {engines.map((engine) => (
           <EngineCard

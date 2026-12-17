@@ -225,13 +225,16 @@ const WIDTHS = [1280, 900, 650, 375]
 const VIEWS = [
   { name: 'transcript', open: async (page) => foldReports(page) },
   { name: 'transcript-sidebar', open: async (page) => (await foldReports(page), await rightSidebar(page)) },
-  { name: 'context', open: async (page) => panelTab(page, /^Context/) },
-  { name: 'changes', open: async (page) => panelTab(page, /^Changes/) },
   { name: 'memory', open: async (page) => panelTab(page, /^Memory/) },
-  { name: 'settings', open: async (page) => (await leftSidebar(page), await page.getByRole('button', { name: 'Settings' }).last().click({ timeout: 3000 })) },
-  { name: 'research-popup', open: async (page) => (await leftSidebar(page), await page.getByRole('button', { name: /^Research/ }).first().click({ timeout: 3000 })) },
+  { name: 'settings', open: async (page) => openSettings(page) },
+  { name: 'settings-browser', open: async (page) => (await openSettings(page), await page.getByRole('dialog').getByRole('tab', { name: 'Browser', exact: true }).click({ timeout: 3000 })) },
+  { name: 'marketplace', open: async (page) => (await page.keyboard.press('Alt+Shift+X'), await page.getByRole('dialog').first().waitFor({ timeout: 3000 })) },
   { name: 'new-space', open: async (page) => newSpace(page) },
 ]
+async function openSettings(page) {
+  await leftSidebar(page)
+  await page.getByRole('button', { name: 'Settings' }).last().click({ timeout: 3000 })
+}
 async function leftSidebar(page) {
   if ((await page.getByRole('button', { name: 'New space', exact: true }).count()) === 0)
     await page.getByRole('button', { name: 'Left sidebar' }).first().click({ timeout: 3000 })
