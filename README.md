@@ -76,7 +76,7 @@ data stays where it was.
 **Built in:** a few parts come with Kothar and are always on: Home (your assistant and Kothar's help), Memory, Plan,
 Skills, MCP servers, Processes, Reconnect (with Sign in again) and the usage meter. **Browser** comes with Kothar too:
 agents browse in your own Chrome, with your logins. It's off until you turn it on and connect Chrome once, in
-Settings → Extensions → Browser; then it works in every space.
+Settings → Browser (its own page, not in the Extensions list); then it works in every space.
 
 ## Memory
 

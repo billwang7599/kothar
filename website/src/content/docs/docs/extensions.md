@@ -38,9 +38,11 @@ from the total.
 
 Each extension's page in Settings has a **Docs ↗** link to its page here.
 
+[**Browser**](/docs/extensions/browser/) is part of Kothar too, but it isn't in this list or in Settings → Extensions:
+it has a page of its own, **Settings → Browser**.
+
 | Extension | Starts | What it does |
 |---|---|---|
-| [**Browser**](/docs/extensions/browser/) | Off | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension. Turn it on and connect Chrome once, then it works in every space. When a page needs you (a sign-in, a CAPTCHA), its tab comes to the front and you do it there. |
 | [**Home**](/docs/spaces/#home) | Always on | Your assistant beside your spaces, and Kothar's help: it answers how Kothar works from a guide that ships with the app. It can list, read and message every space, and make new ones. |
 | [**MCP servers**](#your-own-mcp-servers) | Always on | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. Each space turns servers on or off in its sidebar's **MCP** tab (see [Which spaces get a server](#which-spaces-get-a-server)). |
 | [**Memory**](/docs/memory/) | On | Every chat remembers its whole conversation, and keeps what the agent learned in front of every session. |

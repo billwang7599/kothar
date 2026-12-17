@@ -19,6 +19,14 @@ Short records of why things are the way they are. One line each; link to a plan 
   and connects Chrome once, then on in every space. `MOVED_BACK` uninstalls a Marketplace copy at startup; round 4 of
   `moved-out.ts` keeps it on for an install that had it on. The Chrome extension's folder stays where the Marketplace
   copy wrote it (`<garage>/extensions/browser/chrome-extension/`), so a Chrome that loaded it keeps it.
+- **Browser has a Settings page of its own, never a row on Extensions.** To the user it's a core feature, not an
+  extension to find and switch on, so Settings → Browser sits in the nav beside General and Agents, and the Extensions
+  tab, its search entries and the Marketplace never list it. Under the hood it's still the `browser` extension: the
+  page is its extension page (switch, Connect Chrome and pairing, the out-of-date notice, options), with its settings,
+  anchors and data unchanged. `OWN_PAGES` in `settings/search.ts` names it; `pageOf` sends old
+  `kothar:settings/extension:browser` links, and links to its old row, to the new page. A community copy with the same
+  id stays an ordinary extension. A side panel for Browser, if it gets one, would be a panel the extension declares
+  (`panels`), opened from the right sidebar like Processes'; none yet.
 - **Browser reads a page once it's usable, not once it's idle.** `browser_open` waits for the document to be ready
   (DOMContentLoaded), then at most 1.5s for the requests the content needs (document, scripts, styles, fetches) to go
   quiet. Pictures, fonts, beacons and streams don't count, a request open over a second (a long poll) stops counting,

@@ -92,9 +92,9 @@ const typeSearch = (text: string) => {
   return input
 }
 
-test('Settings has eight pages of its own, then one Extensions entry', () => {
+test('Settings has nine pages of its own, Browser among them, then one Extensions entry', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Browser', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
 })
 
 test('search finds a setting by its name, its explanation or its section, the best match first', () => {
@@ -207,7 +207,11 @@ test('a link to a page that moved lands on its section, opening Advanced if it�
   }
   // The pages that stayed are left as they are.
   expect(pageOf('engines')).toEqual({ page: 'engines' })
-  expect(pageOf('extension:browser')).toEqual({ page: 'extension:browser' })
+  expect(pageOf('extension:git')).toEqual({ page: 'extension:git' })
+  // Browser's old extension page, and its old row on Extensions, open its page of its own.
+  expect(pageOf('extension:browser')).toEqual({ page: 'browser' })
+  expect(pageOf('extension:browser#setting-extension-browser-headless')).toEqual({ page: 'browser', anchor: 'setting-extension-browser-headless' })
+  expect(pageOf('extensions#setting-extension-browser')).toEqual({ page: 'browser', anchor: 'section-browser' })
 })
 
 test('a link with an anchor (the Inspector’s Edit) shows that, not the moved page’s section', async () => {
