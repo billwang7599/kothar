@@ -386,7 +386,8 @@ const COPY_RESULTS = {
 // Shown while its parent is hovered or it has keyboard focus, and always on touch screens.
 export const COPY_REVEAL = 'opacity-0 [:hover>&]:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
 
-type CopyButtonProps = { text: string; label: string; className?: string }
+// text: what's copied, or a function giving it as the button is pressed (so it's read as things are then).
+type CopyButtonProps = { text: string | (() => string); label: string; className?: string }
 
 export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
   const [result, setResult] = useState<keyof typeof COPY_RESULTS>()
@@ -396,7 +397,7 @@ export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
   const copy = async () => {
     let copied = true
     try {
-      await navigator.clipboard.writeText(text)
+      await navigator.clipboard.writeText(typeof text === 'function' ? text() : text)
     } catch {
       copied = false
     }

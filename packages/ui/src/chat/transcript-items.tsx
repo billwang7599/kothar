@@ -34,7 +34,7 @@ import { SignInAgain } from '../sign-in-again.tsx'
 import { UsageCard } from './usage-card.tsx'
 import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
 import { showInMarketplace } from '../marketplace.tsx'
-import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, sameInfo, sameStanding } from './row-facts.ts'
+import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding } from './row-facts.ts'
 
 const INTERRUPTED = 'Interrupted'
 
@@ -750,9 +750,15 @@ function ItemBody(props: ItemProps) {
             </ReplyActionsScope>
           </div>
           {actions('talk', item.entry, undefined, 'marked')}
-          <CopyButton label="Copy reply" text={item.text} />
-          {menu('talk', item.entry, 'More for this reply')}
-          {actions('talk', item.entry)}
+          {/* One row per reply, under its last text once it's finished (liveFacts.replyEnds): a text the reply goes on
+              after keeps only its marks. Copy takes the whole reply's text; the ⋯ acts on the whole reply. */}
+          {liveFacts(chat).replyEnds.has(item) && (
+            <>
+              <CopyButton label="Copy reply" text={() => replyText(live.current ?? chat, item)} />
+              {menu('talk', item.entry, 'More for this reply')}
+              {actions('talk', item.entry)}
+            </>
+          )}
           {details('talk', item.entry)}
         </div>
       )
