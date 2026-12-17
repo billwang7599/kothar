@@ -8,7 +8,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, WorkFolder } from '@kothar/core/shared'
 import { pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
-import { placeOf, searchSettings, settingsIndex } from './settings/search.ts'
+import { placeOf, searchSettings, settingPath, settingsIndex } from './settings/search.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -188,4 +188,24 @@ test('search finds each part where it is, and none on Extensions', () => {
   expect(first('track steps')).toMatchObject({ page: 'agents', anchor: 'setting-extension-plan-steps' })
   expect(index.filter((e) => e.page === 'extensions' && e.anchor.startsWith('setting-extension-')).map((e) => e.label)).toEqual(['Counter'])
   expect(placeOf(counter)).toBeUndefined()
+})
+
+test('searching a part’s name lands on it first, not on a model list that starts with it, and lists each place once', () => {
+  // Plan declares a Planning model list, as the real one does; Engines › Models also lists Summaries as "Memory model".
+  const planning = { ...plan, modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan.' }] }
+  const index = settingsIndex({ engines: [], extensions: [memory, skills, mcp, browser, planning, processes], communityExtensions: true })
+  const titles: Record<string, string> = { memory: 'Memory', agents: 'Agents', engines: 'Engines', browser: 'Browser', 'mcp-servers': 'MCP servers', skills: 'Skills' }
+  const title = (page: string) => titles[page] ?? page
+  const found = (query: string) => searchSettings(index, query, title)
+  expect(found('Memory')[0]).toMatchObject({ page: 'memory', anchor: 'section-memory' })
+  expect(found('Plan')[0]).toMatchObject({ page: 'agents', anchor: 'setting-part-plan' })
+  expect(found('browser')[0]).toMatchObject({ page: 'browser', anchor: 'section-browser' })
+  expect(found('chrome')[0]).toMatchObject({ page: 'browser' })
+  // The model lists are still found, just after.
+  expect(found('Plan').map((e) => e.label)).toContain('Planning models')
+  expect(found('Memory').map((e) => e.label)).toContain('Summaries')
+  for (const query of ['Memory', 'Plan', 'Browser', 'Chrome', 'MCP', 'Skills']) {
+    const rows = found(query).map((e) => `${e.label} · ${settingPath(e, title)}`)
+    expect(new Set(rows).size, query).toBe(rows.length)
+  }
 })

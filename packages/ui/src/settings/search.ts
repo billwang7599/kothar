@@ -286,18 +286,20 @@ const hasPageOf = (extension: ExtensionInfo) =>
 const fold = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ’']/g, '')
 
 /**
- * The entries every word typed is found in (label, section, page or explanation). A match in the label comes first, one
- * at the start of the label before that.
+ * The entries every word typed is found in (label, section, page or explanation). A name that is just what's typed comes
+ * first ("Plan" before "Planning models"), then a match at the start of a name, then one anywhere in it.
  */
 export function searchSettings(entries: SettingEntry[], query: string, pageTitle: (page: string) => string = (p) => p): SettingEntry[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (!words.length) return []
+  const typed = words.join(' ')
   const scored: { entry: SettingEntry; score: number; i: number }[] = []
   entries.forEach((entry, i) => {
     const names = [entry.label, ...(entry.aliases ?? [])].map(fold)
     const all = `${names.join(' ')} ${fold(entry.section ?? '')} ${fold(pageTitle(entry.page))} ${fold(entry.text ?? '')}`
     if (!words.every((w) => all.includes(w))) return
-    const nameScore = (name: string) => (name.startsWith(words[0]!) ? 100 : 0) + words.filter((w) => name.includes(w)).length * 10
+    const nameScore = (name: string) =>
+      (name.split(/\s+/).join(' ') === typed ? 50 : 0) + (name.startsWith(words[0]!) ? 100 : 0) + words.filter((w) => name.includes(w)).length * 10
     const score = Math.max(...names.map(nameScore)) - (entry.advanced ? 1 : 0)
     scored.push({ entry, score, i })
   })
