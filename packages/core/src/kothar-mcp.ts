@@ -57,12 +57,13 @@ export const summaryOf = ({ id, name, engine, parentId, worker }: ChatInfo): Cha
 // A new subagent's name, from its task: the one the task gives it, else the task cut at a word (subagentName).
 export const workerName = (task: string) => subagentName(task).name
 
-function messages(chat: ChatState) {
+// A chat as read_chat gives it: its messages only. Tool calls come only when asked for (tools), as zoom gives them.
+function messages(chat: ChatState, tools = false) {
   return chat.entries.flatMap((entry) => {
     if (entry.type === 'user.message') return [`User: ${entry.text}`]
     if (entry.type === 'worker.report') return [`${entry.from === undefined ? 'Subagent' : 'Extension report'} "${entry.name}" reported: ${entry.text || '(No reply)'}`]
     if (entry.type === 'text.completed') return [`Assistant: ${entry.text}`]
-    if (entry.type === 'tool.started') return [`Tool ${entry.name}: ${entry.summary}`]
+    if (entry.type === 'tool.started') return tools ? [`Tool ${entry.name}: ${entry.summary}`] : []
     if (entry.type === 'turn.completed' && entry.error) return [`[Turn ended early: ${entry.error}]`]
     return []
   })
@@ -125,10 +126,12 @@ const TOOLS: Record<string, Tool> = {
   },
   read_chat: {
     for: 'reach',
-    description: `Read a chat this one can reach: its last messages (${READ_CHAT_DEFAULT_LAST} by default).`,
-    input: z.object({ chatId: z.string(), last: z.number().int().positive().optional() }),
-    run({ reachable }: Context, { chatId, last = READ_CHAT_DEFAULT_LAST }: { chatId: string; last?: number }) {
-      return messages(reachable(chatId)).slice(-last).join('\n\n')
+    description:
+      `Read a chat this one can reach: its last messages (${READ_CHAT_DEFAULT_LAST} by default). Messages only; ` +
+      'tools: true adds its tool calls, one line each, counted in last.',
+    input: z.object({ chatId: z.string(), last: z.number().int().positive().optional(), tools: z.boolean().optional() }),
+    run({ reachable }: Context, { chatId, last = READ_CHAT_DEFAULT_LAST, tools }: { chatId: string; last?: number; tools?: boolean }) {
+      return messages(reachable(chatId), tools === true).slice(-last).join('\n\n')
     },
   },
   send_message: {
