@@ -19,8 +19,10 @@ ask before they run.
 Yes. Builds for macOS 13+ on Apple silicon are on
 [GitHub Releases](https://github.com/billwang7599/kothar/releases), and
 [this link](https://kothar.sh/download) always downloads the
-newest one. Kothar tells you when a new version is out and installs it only if you click Update; if you click Not now,
-you'll find it in Settings → General → Updates. v0.1.0 came before the updater, so if you have it, download the newest
+newest one. To look for a new version, click **Check now** in Settings → General → Updates. Kothar doesn't check by
+itself unless you turn on **Check for updates automatically** there (it's off, so Kothar never contacts GitHub on its
+own). When a new version is out, Kothar installs it only if you click Update; if you click Not now, you'll find it in
+Settings → General → Updates. v0.1.0 came before the updater, so if you have it, download the newest
 release by hand once. You can also
 [run it from source](/docs/getting-started/#run-from-source).
 
