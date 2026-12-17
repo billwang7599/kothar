@@ -2238,8 +2238,12 @@ export type ExtensionUse =
   | 'settings'
   | 'chats'
   | 'setup'
-  // memory, and host.chatStorage, everyChatStorage
+  // memory, and host.globalInstructions. Before chatFiles it also gave host.chatStorage and everyChatStorage, and an
+  // extension that lists it still gets them.
   | 'memory'
+  // host.chatStorage, everyChatStorage: files the extension keeps in a chat's own folder (chats/<id>/), such as a
+  // space's data under a subfolder named for it. Not the chat's log, memory or the user's folders.
+  | 'chatFiles'
   // Host calls: chats, chat, read, space, messages, message, reaches, reachable, usage; and onTurnSent, onActivity,
   // onUsage.
   | 'readChats'

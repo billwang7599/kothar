@@ -253,4 +253,4 @@ export default {
   session.
 - Keep what you work out for a chat in [`host.chatStorage(chatId)`](host.md). It goes when the chat is deleted.
   `host.everyChatStorage()` reaches every chat's, for housekeeping such as showing the disk they take. Both need
-  `memory` in `uses`.
+  `chatFiles` in `uses`.
