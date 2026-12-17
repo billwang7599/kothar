@@ -414,11 +414,13 @@ function startUpdates(window: BrowserWindow, installUpdateOnQuit: () => void): U
   })
   ipcMain.handle('update-info', () => updates.info())
   ipcMain.on('update-check', () => updates.check())
+  ipcMain.on('update-auto', (_event, on: unknown) => updates.setAuto(on === true))
   ipcMain.on('update-download', () => updates.download())
   ipcMain.on('update-decline', () => updates.decline())
   ipcMain.on('update-later', () => updates.later())
   ipcMain.on('update-restart', () => updates.restart())
   app.on('will-quit', () => updates.stop())
+  // Checks on its own only when the user turned on Check for updates automatically (off by default).
   updates.start()
   return updates
 }

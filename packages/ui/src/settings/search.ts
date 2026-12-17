@@ -88,7 +88,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'general', anchor: ANCHORS.openOther, section: 'Open files with', label: 'Everything else', aliases: ['Other files'], text: 'open other files with default app' },
   { page: 'general', anchor: ANCHORS.openWithAdd, section: 'Open files with', label: 'Add a file type', aliases: ['File types'], text: 'open with per file type extension md csv obsidian app' },
   { page: 'general', anchor: ANCHORS.terminal, section: 'Work folder', label: 'Terminal', text: 'Open in Terminal iterm ghostty warp' },
-  { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now download restart release' },
+  { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now automatically download restart release' },
   { page: 'general', anchor: ANCHORS.fullDiskAccess, section: 'macOS', label: 'Full Disk Access', aliases: ['Folder access'], text: 'macos privacy prompt documents desktop downloads icloud drive external folder allow system settings tcc' },
   { page: 'general', anchor: settingAnchor('notifications'), section: 'Notifications', label: 'Show notifications', text: 'notify alerts' },
   { page: 'general', anchor: settingAnchor('notify', 'needsYou'), section: 'Notifications', label: 'Needs you', text: 'notify permission request question waiting' },

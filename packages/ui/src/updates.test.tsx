@@ -69,6 +69,7 @@ function fakeBridge(first: UpdateInfo) {
       return () => {}
     }),
     check: vi.fn(),
+    setAuto: vi.fn(),
     download: vi.fn(),
     decline: vi.fn(),
     later: vi.fn(),
@@ -106,7 +107,7 @@ test('the notice: Update and Not now, a release-notes link, then Restart or Rest
   expect(container.textContent).toBe('')
 })
 
-test('Settings → General → Updates: version, status, Check now, Update even when declined, Restart', async () => {
+test('Settings → General → Updates: version, status, Check now, the automatic-check switch (off), Update even when declined, Restart', async () => {
   const { bridge, push } = fakeBridge(info({ status: 'idle', checked: true }, false))
   const { UpdatesSection } = await import('./settings/updates.tsx')
   await act(async () =>
@@ -118,7 +119,18 @@ test('Settings → General → Updates: version, status, Check now, Update even 
   )
   expect(container.textContent).toContain('Kothar 0.1.0')
   expect(container.textContent).toContain('Up to date')
-  expect(container.querySelector('[role="switch"]')).toBeNull()
+  // Check for updates automatically: off by default; the switch only tells the shell, which saves it.
+  const auto = () => container.querySelector('[role="switch"]') as HTMLButtonElement
+  expect(auto().getAttribute('aria-label')).toBe('Check for updates automatically')
+  expect(auto().getAttribute('aria-checked')).toBe('false')
+  expect(bridge.check).not.toHaveBeenCalled()
+  act(() => auto().click())
+  expect(bridge.setAuto).toHaveBeenCalledWith(true)
+  push({ ...info({ status: 'idle', checked: true }, false), auto: true })
+  expect(auto().getAttribute('aria-checked')).toBe('true')
+  act(() => auto().click())
+  expect(bridge.setAuto).toHaveBeenLastCalledWith(false)
+  expect(bridge.check).not.toHaveBeenCalled()
   act(() => buttonNamed('Check now')!.click())
   expect(bridge.check).toHaveBeenCalledOnce()
 

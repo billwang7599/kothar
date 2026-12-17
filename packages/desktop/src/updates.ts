@@ -3,10 +3,15 @@
 // main.ts wires this to electron-updater, the window and the app menu; everything here is plain logic over a small
 // updater interface, so it's tested with a fake and never touches the network.
 //
-// The notice shows at most once per version. Checks (10 s after launch, then every 4 hours) are silent: one that finds
-// a version already offered this session, or one the user turned down with Not now, changes nothing. Only a version
-// newer than any offered so far pops up mid-session. A version left undecided is offered once more on the next launch.
-// The menu's Check for Updates… always opens the notice, declined or not; Settings → General → Updates always offers it.
+// Kothar never contacts GitHub on its own unless the user turns on Settings → General → Updates → "Check for updates
+// automatically" (off by default, for new and existing installs alike: Kothar sends nothing implicitly). With it off,
+// the only checks are the user's own: Check now in Settings and Check for Updates… in the app menu.
+//
+// The notice shows at most once per version. Automatic checks (10 s after launch, then every 4 hours) are silent: one
+// that finds a version already offered this session, or one the user turned down with Not now, changes nothing. Only a
+// version newer than any offered so far pops up mid-session. A version left undecided is offered once more on the next
+// launch. The menu's Check for Updates… always opens the notice, declined or not; Settings → General → Updates always
+// offers it.
 //
 // Only the packaged, signed app updates: Squirrel.Mac refuses an update not signed like the running app, and an
 // unpackaged run (npm run desktop) has no app-update.yml to read. main.ts doesn't start any of this when unpackaged.
@@ -30,8 +35,10 @@ export type UpdateInfo = {
   prompt: boolean
   /** The version the user said Not now to, if any. */
   declined?: string
+  /** Check for updates automatically is on. Absent means off. */
+  auto?: true
 }
-export type UpdatePrefs = { declined?: string }
+export type UpdatePrefs = { declined?: string; auto?: true }
 
 /** The first check waits this long after launch, so it never slows the start. */
 export const FIRST_CHECK_MS = 10_000
@@ -87,8 +94,11 @@ export function compareVersions(a: string, b: string): number {
 /** The saved preferences; a missing or broken file, or keys from older versions (autoDownload), are ignored. */
 export function readPrefs(file: string): UpdatePrefs {
   try {
-    const saved = JSON.parse(readFileSync(file, 'utf8')) as { declined?: unknown }
-    return typeof saved.declined === 'string' && saved.declined ? { declined: saved.declined } : {}
+    const saved = JSON.parse(readFileSync(file, 'utf8')) as { declined?: unknown; auto?: unknown }
+    return {
+      ...(typeof saved.declined === 'string' && saved.declined && { declined: saved.declined }),
+      ...(saved.auto === true && { auto: true as const }),
+    }
   } catch {
     return {}
   }
@@ -130,7 +140,23 @@ export function createUpdates({ updater, current, prefsFile, publish, ask, resta
   updater.autoDownload = false
   updater.autoInstallOnAppQuit = false
 
-  const info = (): UpdateInfo => ({ current, state, prompt, ...(prefs.declined && { declined: prefs.declined }) })
+  // Set by start(): the app has launched, so turning automatic checks on schedules them straight away.
+  let launched = false
+
+  const info = (): UpdateInfo => ({
+    current,
+    state,
+    prompt,
+    ...(prefs.declined && { declined: prefs.declined }),
+    ...(prefs.auto && { auto: true }),
+  })
+  const save = () => {
+    try {
+      writePrefs(prefsFile, prefs)
+    } catch (error) {
+      log(`[updates] couldn't save the preference: ${message(error)}`)
+    }
+  }
   const set = (next: UpdateState, nextPrompt = prompt) => {
     state = next
     prompt = nextPrompt
@@ -216,12 +242,8 @@ export function createUpdates({ updater, current, prefsFile, publish, ask, resta
   /** Not now: hides the notice and never offers this version by itself again. */
   const decline = () => {
     if (state.status !== 'available') return
-    prefs = { declined: state.version }
-    try {
-      writePrefs(prefsFile, prefs)
-    } catch (error) {
-      log(`[updates] couldn't save the preference: ${message(error)}`)
-    }
+    prefs = { ...prefs, declined: state.version }
+    save()
     set(state, false)
   }
 
@@ -236,6 +258,26 @@ export function createUpdates({ updater, current, prefsFile, publish, ask, resta
     quitAndInstall()
   }
 
+  const schedule = () => {
+    if (pending.length) return
+    pending.push(timers.setTimeout(() => check(), FIRST_CHECK_MS))
+    pending.push(timers.setInterval(() => check(), CHECK_EVERY_MS))
+  }
+  const stop = () => {
+    pending.splice(0).forEach((timer) => timers.clear(timer))
+  }
+
+  /** Check for updates automatically: on schedules the checks (from now, if the app has launched); off stops them. */
+  const setAuto = (on: boolean) => {
+    if (!!prefs.auto === on) return
+    const { auto: _, ...rest } = prefs
+    prefs = on ? { ...rest, auto: true } : rest
+    save()
+    if (!on) stop()
+    else if (launched) schedule()
+    publish(info())
+  }
+
   return {
     info,
     check,
@@ -243,14 +285,13 @@ export function createUpdates({ updater, current, prefsFile, publish, ask, resta
     decline,
     later,
     restart,
-    /** Checks FIRST_CHECK_MS after launch, then every CHECK_EVERY_MS. */
+    setAuto,
+    /** With Check for updates automatically on: checks FIRST_CHECK_MS after launch, then every CHECK_EVERY_MS. Off: nothing. */
     start() {
-      pending.push(timers.setTimeout(() => check(), FIRST_CHECK_MS))
-      pending.push(timers.setInterval(() => check(), CHECK_EVERY_MS))
+      launched = true
+      if (prefs.auto) schedule()
     },
-    stop() {
-      pending.splice(0).forEach((timer) => timers.clear(timer))
-    },
+    stop,
   }
 }
 

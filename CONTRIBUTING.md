@@ -205,7 +205,8 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user
-  clicks Update. The notice shows at most once per version, and never again after Not now. Every release must be signed
+  clicks Update. Nothing checks by itself unless the user turns on Check for updates automatically (off by default).
+  The notice shows at most once per version, and never again after Not now. Every release must be signed
   with the same Developer ID and carry the zip and `latest-mac.yml`; Squirrel.Mac refuses anything else.
 
 ## Pull requests

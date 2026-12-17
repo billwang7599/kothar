@@ -221,10 +221,57 @@ it('a failed download goes back to offering the update', () => {
   expect(updates.info()).toMatchObject({ prompt: true, state: { status: 'available', version: '0.2.0' } })
 })
 
-it('checks soon after launch, then every few hours', () => {
+it('with Check for updates automatically off (the default, old installs too), never calls GitHub by itself', () => {
   vi.useFakeTimers()
   try {
-    const { updates, updater, emit } = launch()
+    for (const prefs of [undefined, { declined: '0.2.0' }, { autoDownload: true }]) {
+      const { updates, updater } = launch({ prefs })
+      updates.start()
+      vi.advanceTimersByTime(FIRST_CHECK_MS + 3 * CHECK_EVERY_MS)
+      expect(updater.checkForUpdates).not.toHaveBeenCalled()
+      expect(updates.info().auto).toBeUndefined()
+      // Check now still checks, once.
+      updates.check()
+      expect(updater.checkForUpdates).toHaveBeenCalledOnce()
+      updates.stop()
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('turning automatic checks on schedules them and is saved; off stops them', () => {
+  vi.useFakeTimers()
+  try {
+    const { updates, updater, published, prefsFile } = launch({ prefs: { declined: '0.2.0' } })
+    updates.start()
+    updates.setAuto(true)
+    expect(readPrefs(prefsFile)).toEqual({ declined: '0.2.0', auto: true })
+    expect(published.at(-1)?.auto).toBe(true)
+    vi.advanceTimersByTime(FIRST_CHECK_MS)
+    expect(updater.checkForUpdates).toHaveBeenCalledOnce()
+    updates.setAuto(false)
+    expect(readPrefs(prefsFile)).toEqual({ declined: '0.2.0' })
+    expect(published.at(-1)?.auto).toBeUndefined()
+    vi.advanceTimersByTime(3 * CHECK_EVERY_MS)
+    expect(updater.checkForUpdates).toHaveBeenCalledOnce()
+    // The next launch remembers it's on; Not now keeps it on.
+    updates.setAuto(true)
+    updates.stop()
+    const next = launch({ prefsFile })
+    expect(next.updates.info().auto).toBe(true)
+    next.found('0.3.0')
+    next.updates.decline()
+    expect(readPrefs(prefsFile)).toEqual({ declined: '0.3.0', auto: true })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('with automatic checks on, checks soon after launch, then every few hours', () => {
+  vi.useFakeTimers()
+  try {
+    const { updates, updater, emit } = launch({ prefs: { auto: true } })
     updates.start()
     vi.advanceTimersByTime(FIRST_CHECK_MS - 1)
     expect(updater.checkForUpdates).not.toHaveBeenCalled()

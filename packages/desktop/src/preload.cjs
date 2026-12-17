@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('kothar', {
         return () => ipcRenderer.removeListener('update-state', handler)
       },
       check: () => ipcRenderer.send('update-check'),
+      setAuto: (/** @type {boolean} */ on) => ipcRenderer.send('update-auto', on === true),
       download: () => ipcRenderer.send('update-download'),
       decline: () => ipcRenderer.send('update-decline'),
       later: () => ipcRenderer.send('update-later'),
