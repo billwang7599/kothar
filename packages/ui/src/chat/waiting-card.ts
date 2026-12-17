@@ -28,7 +28,7 @@ export function goToWaitingCard(chats: ChatView[]) {
   if (inboxEntries(chats).length) openInbox()
 }
 
-/** The key's handler, off while Settings, the Marketplace or Get started covers the chat. */
+/** The key's handler, off while Settings or the Marketplace covers the chat. */
 export const waitingCardKeys = (covered: boolean, chats: ChatView[]): ShortcutHandlers =>
   covered ? {} : { waitingCard: () => goToWaitingCard(chats) }
 

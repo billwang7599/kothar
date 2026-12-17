@@ -1,4 +1,4 @@
-// Key hints: a quiet row of the shortcuts a new user should know, shown where they start (an empty chat, Get started).
+// Key hints: a quiet row of the shortcuts a new user should know, shown where they start (an empty chat).
 // Every label comes from the live keymap (shortcuts.ts), so a remapped key shows as remapped and an action without keys
 // is left out. Each hint is a button that does what its keys do.
 import { Hint } from './controls.tsx'

@@ -4,14 +4,13 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ChatInfo, ClientMessage, EngineInfo, WorkFolder } from '@kothar/core/shared'
+import type { ChatInfo, ClientMessage, WorkFolder } from '@kothar/core/shared'
 import chatSource from './chat.tsx?raw'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import type { ToastItem } from './controls.tsx'
-import { GetStartedDialog } from './get-started.tsx'
 import mainSource from './main.tsx?raw'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
-import { useShortcuts } from './shortcuts.ts'
+import { shortcutActions, useShortcuts } from './shortcuts.ts'
 import { ChatNav, NameDialog, nameTaken, type NameRequest } from './sidebar.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -70,88 +69,15 @@ test('the work-folder dialog opens with the default filled in, its primary butto
   expect(sent).toEqual([{ type: 'workFolder.set', path: '/Users/me/Kothar' }])
 })
 
-const engine = (change: Partial<EngineInfo>): EngineInfo =>
-  ({ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true, ...change }) as EngineInfo
 const madeSpace = { id: 's1', name: 'storefront', folders: [], files: [], engine: 'fake', archived: false } as unknown as ChatInfo
 
-function getStarted(engines: EngineInfo[], chats: ChatInfo[], close = vi.fn(), newSpace = vi.fn()) {
-  render(
-    <GetStartedDialog
-      open
-      close={close}
-      engines={engines}
-      accounts={[]}
-      chats={chats}
-      connected
-      send={() => {}}
-      openSettings={() => {}}
-      newSpace={newSpace}
-    />,
-  )
-  return { close, newSpace }
-}
-
-test("Get started's one primary button is the first unfinished step's, finished steps fold, and the count shows", () => {
-  getStarted([engine({ enabled: false })], [])
-  expect(dialog()!.textContent).toContain('0 of 2 done')
-  expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['Turn on'])
-
-  getStarted([engine({})], [])
-  expect(dialog()!.textContent).toContain('1 of 2 done')
-  expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['New space…'])
-  const engineStep = document.querySelector('li[aria-label="Pick your AI, done"]')!
-  const fold = engineStep.querySelector('button[aria-expanded]')!
-  expect(fold.getAttribute('aria-expanded')).toBe('false')
-  expect(engineStep.textContent).not.toContain('Check again')
-  act(() => (fold as HTMLElement).click())
-  expect(fold.getAttribute('aria-expanded')).toBe('true')
-  expect(engineStep.textContent).toContain('Check again')
-})
-
-test('with no engine to turn on or sign in to, Check again is the primary', () => {
-  getStarted([engine({ installed: false, signedIn: false, install: 'npm i -g fake' })], [])
-  expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['Check again'])
-})
-
-test('Get started says You’re set up when the last step gets done, then closes itself; not when it opens already done', async () => {
-  const opener = document.body.appendChild(document.createElement('button'))
-  opener.focus()
-  const t = getStarted([engine({})], [])
-  expect(t.close).not.toHaveBeenCalled()
-  getStarted([engine({})], [madeSpace], t.close)
-  expect(dialog()!.querySelector('[data-set-up]')!.textContent).toContain('You’re set up')
-  expect(t.close).not.toHaveBeenCalled()
-  await vi.waitFor(() => expect(t.close).toHaveBeenCalledWith(true), { timeout: 3000 })
-
-  act(() => root.render(<></>))
-  const already = getStarted([engine({})], [madeSpace])
-  expect(already.close).not.toHaveBeenCalled()
-  expect(buttons(dialog()!).filter(isPrimary).map((b) => b.textContent)).toEqual(['Done'])
-})
-
-test('Get started that closes itself leaves focus for the message box instead of going back to its opener', async () => {
-  const opener = document.body.appendChild(document.createElement('button'))
-  opener.focus()
-  const Harness = ({ chats }: { chats: ChatInfo[] }) => {
-    const [open, setOpen] = useState(true)
-    return (
-      <GetStartedDialog
-        open={open}
-        close={() => setOpen(false)}
-        engines={[engine({})]}
-        accounts={[]}
-        chats={chats}
-        connected
-        send={() => {}}
-        openSettings={() => {}}
-        newSpace={() => {}}
-      />
-    )
-  }
-  render(<Harness chats={[]} />)
-  render(<Harness chats={[madeSpace]} />)
-  await vi.waitFor(() => expect(dialog()).toBeNull(), { timeout: 3000 })
-  expect(document.activeElement).not.toBe(opener)
+test('the setup screen is the one first-run surface: no Get started dialog, auto-open or shortcut', () => {
+  expect(mainSource).not.toMatch(/GetStarted|getStarted|get-started/)
+  expect(shortcutActions().map((a) => a.id)).not.toContain('getStarted')
+  // Settings → Engines' Setup and the palette's Open setup reopen it on Pick your AI.
+  expect(mainSource).toContain("start={setupAgain ? 'ai' : undefined}")
+  expect(mainSource).toContain('openSetup={openSetup}')
+  expect(mainSource).toContain('setup: openSetup,')
 })
 
 test('first run takes the default work folder without a dialog; the dialog opens only if the core refuses it', () => {
@@ -178,7 +104,7 @@ test('main.tsx sends every New space entry to the one dialog', () => {
   expect(main.match(/setNameRequest\(\{ kind: 'new' \}\)/g)).toHaveLength(1)
 })
 
-test("the sidebar's New space, Get started's New space… and Home's New space… all open the New space dialog", () => {
+test("the sidebar's New space and Home's New space… both open the New space dialog", () => {
   const Harness = () => {
     const [request, setRequest] = useState<NameRequest | null>(null)
     useShortcuts({ newSpace: () => setRequest({ kind: 'new' }) })
@@ -197,9 +123,6 @@ test("the sidebar's New space, Get started's New space… and Home's New space�
     expect(fieldOf('Folder')).toBeTruthy()
     act(() => button('Cancel', dialog()!)!.click())
   }
-  const t = getStarted([engine({})], [])
-  act(() => button('New space…', dialog()!)!.click())
-  expect(t.newSpace).toHaveBeenCalled()
 })
 
 function nameDialog(request: NameRequest, more: { chats?: ChatInfo[]; toasts?: ToastItem[]; pickFolder?: () => Promise<string | null> } = {}) {

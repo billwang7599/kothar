@@ -39,7 +39,7 @@ const context = (change: Partial<AppCommandsContext> = {}): AppCommandsContext =
   search: noop,
   inbox: noop,
   openMarketplace: noop,
-  getStarted: noop,
+  setup: noop,
   reportBug: noop,
   requestFeature: noop,
   ...change,

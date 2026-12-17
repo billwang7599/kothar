@@ -311,7 +311,7 @@ function assembleCore(options: {
     engineInfos,
     broadcast: (message) => broadcast(message),
   })
-  // Every engine detected again, for Check again in Get started.
+  // Every engine detected again, for Check again on the setup screen and in Settings → Engines.
   const detectEngines = async () => {
     await Promise.all(adapters.map(detectEngine))
     models.settle()

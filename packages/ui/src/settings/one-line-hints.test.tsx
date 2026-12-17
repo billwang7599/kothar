@@ -83,7 +83,7 @@ function settings(page: SettingsPage, sent: ClientMessage[] = []) {
               corePrompts={[prompt]}
               workFolder={workFolder}
               chooseWorkFolder={() => {}}
-              openGetStarted={() => {}}
+              openSetup={() => {}}
               connected
             />
           </Tooltip.Provider>

@@ -241,7 +241,7 @@ clean. Environment values and headers are copied too, and ones that look like ke
 Kothar looks in `~/Library/Application Support/Claude/claude_desktop_config.json`, `~/.claude.json` (its own servers
 and each project's), `~/.cursor/mcp.json`, and the `.mcp.json` and `.cursor/mcp.json` in your spaces' folders.
 
-**Import from your setup…** (Get started, the New space dialog, ⌘P) also offers servers, alongside projects, skills and
+**Import from your setup…** (the setup screen, the New space dialog, ⌘P) also offers servers, alongside projects, skills and
 instructions, and reads Codex's `~/.codex/config.toml` (`[mcp_servers]`, or `$CODEX_HOME`), Antigravity's
 `~/.gemini/config/mcp_config.json` and Gemini CLI's `~/.gemini/settings.json` too. Cursor's servers
 (`~/.cursor/mcp.json`) are listed there as **Cursor**, and **Also the servers in the projects you import** adds each

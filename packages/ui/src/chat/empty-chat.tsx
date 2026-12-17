@@ -69,7 +69,7 @@ export function EmptyChat({ chatId, name, home, folder, canAttach, connected, ad
       {/* Home's first welcome (an empty Home, so never again once it has messages): community extensions, so a new user
           learns the Marketplace is there. */}
       {home && suggestions && <SuggestedExtensions {...suggestions} />}
-      {/* The keys come once a space exists: in its empty chat, not on Home or in Get started. */}
+      {/* The keys come once a space exists: in its empty chat, not on Home or the setup screen. */}
       {!home && <KeyHints className="mt-16" />}
     </div>
   )

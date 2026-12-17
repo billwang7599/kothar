@@ -213,7 +213,7 @@ test('Open Engines lands on Settings → Engines', () => {
           corePrompts={[]}
           workFolder={{ defaultPath: '/garage/work', path: '/garage/work', canSandbox: true, terminals: [] }}
           chooseWorkFolder={() => {}}
-          openGetStarted={() => {}}
+          openSetup={() => {}}
           connected
         />,
       ),

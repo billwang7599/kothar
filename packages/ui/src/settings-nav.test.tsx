@@ -82,7 +82,7 @@ const props = {
   workers,
   workFolder,
   chooseWorkFolder: () => {},
-  openGetStarted: () => {},
+  openSetup: () => {},
   connected: true,
   send: () => {},
 }
@@ -259,11 +259,12 @@ test('Engines › Accounts has no row for switching accounts: that’s a Marketp
   expect(document.getElementById('section-accounts')?.textContent).not.toContain('Usage limits')
 })
 
-test('the Get started row shows only until first run is done', () => {
+test('the Setup row shows only until first run is done, and search finds it by Get started too', () => {
   render('engines')
-  expect(document.getElementById('setting-get-started')).not.toBeNull()
+  expect(document.getElementById('setting-setup')).not.toBeNull()
+  expect(searchSettings(settingsIndex({ engines: [engine], extensions: [] }), 'get started').map((e) => e.anchor)).toContain('setting-setup')
   act(() => root.render(<></>))
   render('engines', [space])
-  expect(document.getElementById('setting-get-started')).toBeNull()
-  expect(searchSettings(settingsIndex({ engines: [engine], extensions: [], setUp: true }), 'get started').map((e) => e.anchor)).not.toContain('setting-get-started')
+  expect(document.getElementById('setting-setup')).toBeNull()
+  expect(searchSettings(settingsIndex({ engines: [engine], extensions: [], setUp: true }), 'get started').map((e) => e.anchor)).not.toContain('setting-setup')
 })

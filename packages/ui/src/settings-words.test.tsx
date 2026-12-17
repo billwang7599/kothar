@@ -6,9 +6,9 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo, MarketEntry, PromptInfo, WorkFolder } from '@kothar/core/shared'
 import { ENGINE_STATUS, readiness } from './engine-state.tsx'
-import { GetStartedDialog } from './get-started.tsx'
 import { MarketplaceDialog } from './marketplace.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
+import { SetupScreen } from './setup-screen.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -91,7 +91,7 @@ function settings(page: SettingsPage, sent: ClientMessage[] = []) {
           corePrompts={[combine]}
           workFolder={workFolder}
           chooseWorkFolder={() => {}}
-          openGetStarted={() => {}}
+          openSetup={() => {}}
           connected
         />,
       ),
@@ -100,21 +100,12 @@ function settings(page: SettingsPage, sent: ClientMessage[] = []) {
   return sent
 }
 
-function getStarted(sent: ClientMessage[] = []) {
+/** The setup screen on Pick your AI, as Settings → Engines' Setup opens it. */
+function setupScreen(sent: ClientMessage[] = []) {
   act(() =>
     root.render(
       wrap(
-        <GetStartedDialog
-          open
-          close={() => {}}
-          engines={ENGINES}
-          accounts={ACCOUNTS}
-          chats={[]}
-          connected
-          send={(m) => sent.push(m)}
-          openSettings={() => {}}
-          newSpace={() => {}}
-        />,
+        <SetupScreen open start="ai" close={() => {}} engines={ENGINES} accounts={ACCOUNTS} chats={[]} connected send={(m) => sent.push(m)} openSettings={() => {}} />,
       ),
     ),
   )
@@ -125,9 +116,7 @@ const dialog = () => document.querySelector('[role="dialog"]')!
 const buttonIn = (within: Element, label: string) =>
   [...within.querySelectorAll('button')].find((b) => b.textContent === label || b.getAttribute('aria-label') === label)
 const engineRow = (id: string) => document.getElementById(`setting-engine-${id}`)!
-const getStartedLine = (name: string) => document.querySelector(`li[aria-label="${name}"]`)!
-const unfoldEngines = () =>
-  act(() => document.querySelector<HTMLElement>('li[aria-label^="Pick your AI"] button[aria-expanded="false"]')!.click())
+const engineCard = (name: string) => document.querySelector(`li[aria-label="${name}"]`)!
 
 test('an engine is ready, installed but off, not installed or not signed in, by its active account', () => {
   const states = ENGINES.map((e) => readiness(e, ACCOUNTS.find((a) => a.engine === e.id)))
@@ -136,14 +125,13 @@ test('an engine is ready, installed but off, not installed or not signed in, by 
   expect(ENGINE_STATUS.ready.tone).toBe('text-green')
 })
 
-test('Settings → Engines and Get started show each engine in the same words', () => {
+test('Settings → Engines and the setup screen show each engine in the same words', () => {
   const words = { 'claude-code': 'Ready', pi: 'Installed · off', codex: 'Not installed', opencode: 'Not signed in' } as const
   settings('engines')
   for (const [id, text] of Object.entries(words)) expect(engineRow(id).textContent).toContain(text)
   act(() => root.render(<></>))
-  getStarted()
-  unfoldEngines()
-  for (const e of ENGINES) expect(getStartedLine(e.name!).textContent).toContain(words[e.id as keyof typeof words])
+  setupScreen()
+  for (const e of ENGINES) expect(engineCard(e.name!).textContent).toContain(words[e.id as keyof typeof words])
 })
 
 test('Settings names each engine, with its id muted, and green Ready only for an engine that is on', () => {
@@ -167,19 +155,6 @@ test('a missing engine shows its install command and Check again, which detects 
   expect(sent).toEqual([{ type: 'engines.detect' }])
   expect(buttonIn(row, 'Checking…')!.disabled).toBe(true)
   expect(buttonIn(engineRow('pi'), 'Check again')).toBeUndefined()
-})
-
-test('Get started says what each step is for inline, where skills and MCP servers are, and no ACP jargon', () => {
-  getStarted()
-  unfoldEngines()
-  const text = dialog().textContent!
-  expect(text).toContain('Sign in to one. You can add more later.')
-  expect(text).toContain('A folder you work in, with its own agent, context and history.')
-  expect(text).toContain('Add skills and MCP servers any time with')
-  expect(text).not.toContain('Built-in extensions')
-  expect(buttonIn(dialog(), 'Add another agent…')).toBeTruthy()
-  expect(text).not.toContain('ACP')
-  expect(text).not.toContain('Core extensions')
 })
 
 test('the old Community extensions page lands on Extensions’ Community tab, and search finds it by either name', async () => {

@@ -77,8 +77,8 @@ Not directly. Kothar extensions work with every engine, so they can't rely on on
 
 Kothar runs the engine's own CLI, so it has to be on your Mac and signed in. Install it the usual way, such as Claude
 Code (`claude`) or Codex (`codex`), and sign in to it once in a terminal. **Settings → Engines** shows each engine's
-status. Or add an account in **Settings → Engines → Accounts**. **Get started**, at the top of **Settings → Engines**,
-walks you through both.
+status. Or add an account in **Settings → Engines → Accounts**. Until you're set up, **Setup**, at the top of
+**Settings → Engines**, opens the setup screen to walk you through both.
 
 ### A message failed because the sign-in expired
 

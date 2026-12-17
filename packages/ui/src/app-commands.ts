@@ -41,7 +41,8 @@ export type AppCommandsContext = {
   /** The Marketplace's Skills or MCP servers tab, which open whether or not its switch is on. */
   openSkills?: () => void
   openTools?: () => void
-  getStarted: () => void
+  /** Reopens the setup screen on Pick your AI. */
+  setup: () => void
   reportBug: () => void
   requestFeature: () => void
 }
@@ -96,7 +97,7 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
     { id: 'marketplace', label: `Open ${marketplaceName(c.marketplaceOn ?? true)}`, group: 'General', shortcut: 'marketplace', words: 'marketplace extensions themes skills tools mcp servers install browse', run: c.openMarketplace },
     ...(c.openSkills ? [{ id: 'skills', label: 'Open Skills', group: 'General', words: 'skill write import add library', run: c.openSkills }] : []),
     ...(c.openTools ? [{ id: 'tools', label: 'Open MCP servers', group: 'General', words: 'mcp server tools add connect', run: c.openTools }] : []),
-    { id: 'getStarted', label: 'Get started', group: 'General', shortcut: 'getStarted', words: 'setup welcome', run: c.getStarted },
+    { id: 'setup', label: 'Open setup', group: 'General', words: 'get started welcome pick your ai engine sign in onboarding', run: c.setup },
     { id: 'reportBug', label: 'Report a bug…', group: 'General', shortcut: 'reportBug', words: 'issue problem crash feedback', run: c.reportBug },
     { id: 'requestFeature', label: 'Request a feature…', group: 'General', shortcut: 'requestFeature', words: 'idea suggest feedback', run: c.requestFeature },
   ]

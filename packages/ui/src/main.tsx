@@ -22,7 +22,7 @@ import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
-import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
+import { finishSetup, setUpDone } from './setup-parts.tsx'
 import { introPlayed, SetupScreen } from './setup-screen.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
@@ -76,7 +76,6 @@ const NO_PANELS: PanelTab[] = []
 
 // Dialogs that don't draw while they stay closed (quiet.ts): the window draws once a frame while a reply streams.
 const Settings = quietWhileClosed(SettingsDialog, (p) => p.open)
-const GetStarted = quietWhileClosed(GetStartedDialog, (p) => p.open)
 const Setup = quietWhileClosed(SetupScreen, (p) => p.open)
 const Marketplace = quietWhileClosed(MarketplaceDialog, (p) => p.open)
 const Search = quietWhileClosed(SearchPalette, (p) => p.open)
@@ -399,7 +398,7 @@ function App() {
     [marketplaceOn, openSettings, settingsOpen],
   )
   const browseSkills = useCallback(() => void openMarketplace('skill'), [openMarketplace])
-  // ⌘⇧X, the menu, the palettes and Get started: the Marketplace, or with its switch off Skills and tools, named to match.
+  // ⌘⇧X, the menu and the palettes: the Marketplace, or with its switch off Skills and tools, named to match.
   const openSkillsAndTools = useCallback(() => void openMarketplace(marketplaceOn ? undefined : 'skill'), [marketplaceOn, openMarketplace])
   useEffect(() => nameMarketplaceAction(marketplaceOn), [marketplaceOn])
   useProvideSlashSkills(useMemo(() => ({ skills: slashSkillsOf(extensions), browse: browseSkills }), [extensions, browseSkills]))
@@ -414,36 +413,19 @@ function App() {
     if (fromSettings.current) wantComposerFocus(state.selectedId)
     fromSettings.current = false
   }, [state.selectedId])
-  // Get started opens by itself once per window, as soon as there's a work folder, until it's done or closed.
-  const [getStarted, setGetStarted] = useState(false)
-  const [getStartedAsked, setGetStartedAsked] = useState(false)
-  // Get started that opened by itself, or one a space was made from, hands focus to the message box as it closes.
-  const [getStartedSelf, setGetStartedSelf] = useState(false)
-  const spaceMadeInGetStarted = useRef(false)
-  if (!getStartedAsked && state.loaded && state.workFolder.path) {
-    setGetStartedAsked(true)
-    if (!getStartedDismissed() && !setupScreen && !introDue && !setUpDone(state.engines, state.accounts, state.chats)) {
-      setGetStarted(true)
-      setGetStartedSelf(true)
-    }
-  }
-  const openGetStarted = useCallback(() => setGetStarted(true), [])
-  // Gone through to the end, Get started needn't open again; skipped, it opens by itself next launch instead.
+  // The setup screen, reopened from Settings → Engines or the palette's Setup: on Pick your AI, never the intro. A new
+  // key mounts it fresh there; Settings closes so the screen can show (it gives way to Settings).
+  const [setupAgain, setSetupAgain] = useState(0)
+  const openSetup = useCallback(() => {
+    setSettingsOpen(false)
+    setSetupAgain((n) => n + 1)
+    setSetupScreen(true)
+  }, [])
+  // Gone through to the end, the next launch goes from the intro straight into the app; skipped, setup comes back.
   const closeSetupScreen = useCallback((done: boolean) => {
     setSetupScreen(false)
-    if (done) dismissGetStarted()
+    if (done) finishSetup()
   }, [])
-  const selectedIdRef = useRef(state.selectedId)
-  // Assigned as this renders, so it's current before Get started's own effect closes it in the same update.
-  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
-  selectedIdRef.current = state.selectedId
-  const closeGetStarted = useCallback((finished?: boolean) => {
-    dismissGetStarted()
-    setGetStarted(false)
-    if (finished || getStartedSelf || spaceMadeInGetStarted.current) wantComposerFocus(selectedIdRef.current)
-    setGetStartedSelf(false)
-    spaceMadeInGetStarted.current = false
-  }, [getStartedSelf])
   // The chats there were, so a space that's just been made opens as if picked: its message box takes focus.
   const knownChats = useRef<Set<string> | null>(null)
   useEffect(() => {
@@ -452,14 +434,12 @@ function App() {
     knownChats.current = new Set(listed.map((c) => c.id))
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
-    if (getStarted) spaceMadeInGetStarted.current = true
-  }, [state.loaded, listed, state.selectedId, getStarted, select])
+  }, [state.loaded, listed, state.selectedId, select])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   // Import from your setup: projects, MCP servers, skills and instructions from other agent apps (import-projects.tsx).
-  // true, or 'carryover' when opened at Bring what your old agent knows (Get started).
-  const [importing, setImporting] = useState<boolean | 'carryover'>(false)
-  // Called from click handlers too, whose event isn't a start.
-  const importProjects = useCallback((start?: unknown) => setImporting(start === 'carryover' ? 'carryover' : true), [])
+  const [importing, setImporting] = useState(false)
+  // Called from click handlers too, so it takes no argument.
+  const importProjects = useCallback(() => setImporting(true), [])
   const goTo = (chatId: string | undefined) => chatId && select(chatId)
   // The chats opened, newest first, for Last chat (Ctrl+Tab).
   const recentRef = useRef<string[]>([])
@@ -505,15 +485,14 @@ function App() {
       setCommanding((open) => !open)
     },
     marketplace: () => (marketplace ? closeMarketplace() : openSkillsAndTools()),
-    getStarted: openGetStarted,
     reportBug: () => void openIssue('bug', selected, state.engines),
     requestFeature: () => void openIssue('feature', selected, state.engines),
-    ...panelShortcuts({ covered: settingsOpen || marketplace || getStarted, chatOpen: !!selected, toggleSidebar, toggleContext }),
+    ...panelShortcuts({ covered: settingsOpen || marketplace, chatOpen: !!selected, toggleSidebar, toggleContext }),
     ...(window.kothar && { newSpaceFromFolder: () => void newChatFromFolder() }),
-    ...(!settingsOpen && !marketplace && !getStarted && panelKeys),
-    ...(!settingsOpen && !marketplace && !getStarted && { inbox: toggleInbox }),
-    ...waitingCardKeys(settingsOpen || marketplace || getStarted, state.chats),
-    ...(!settingsOpen && !marketplace && !getStarted && { replyActions: goToReplyActions }),
+    ...(!settingsOpen && !marketplace && panelKeys),
+    ...(!settingsOpen && !marketplace && { inbox: toggleInbox }),
+    ...waitingCardKeys(settingsOpen || marketplace, state.chats),
+    ...(!settingsOpen && !marketplace && { replyActions: goToReplyActions }),
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
@@ -551,7 +530,7 @@ function App() {
         marketplaceOn,
         openSkills: () => void openMarketplace('skill'),
         openTools: () => void openMarketplace('tool'),
-        getStarted: openGetStarted,
+        setup: openSetup,
         reportBug: () => void openIssue('bug', selected, state.engines),
         requestFeature: () => void openIssue('feature', selected, state.engines),
       })
@@ -698,7 +677,7 @@ function App() {
               corePrompts={state.corePrompts}
               workFolder={state.workFolder}
               chooseWorkFolder={() => setChangingWorkFolder(true)}
-              openGetStarted={openGetStarted}
+              openSetup={openSetup}
               market={market}
               communityExtensions={communityExtensions}
               marketplace={marketplaceOn}
@@ -756,20 +735,9 @@ function App() {
             )}
           </div>
           <Toasts toasts={state.toasts} dismiss={dismissToast} />
-          <GetStarted
-            open={getStarted && !firstRun}
-            close={closeGetStarted}
-            engines={state.engines}
-            accounts={state.accounts}
-            chats={listed}
-            connected={connected}
-            send={send}
-            openSettings={openSettingsLink}
-            newSpace={newSpace}
-            openChat={select}
-            importProjects={importProjects}
-          />
           <Setup
+            key={setupAgain}
+            start={setupAgain ? 'ai' : undefined}
             // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
             // At launch it covers the window from the first frame, before the core answers, so the app never shows
             // under it first. It gives way only to Settings, or to the work-folder dialog if first run's default is refused.
@@ -838,8 +806,7 @@ function App() {
             }}
           />
           <ImportSetup
-            open={!!importing}
-            start={importing === 'carryover' ? 'carryover' : undefined}
+            open={importing}
             close={() => setImporting(false)}
             openPermissions={() => {
               setImporting(false)
