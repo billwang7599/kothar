@@ -1836,6 +1836,10 @@ export type InstalledItem = {
   repo?: string
   tag?: string
   path?: string
+  // When it was first installed and when its files were last written (an update or a copy again), as ISO times; absent
+  // for a legacy theme.
+  installedAt?: string
+  updatedAt?: string
 }
 
 // GitHub's compare view from the installed release's tag to the latest one, to read before updating. None for an item

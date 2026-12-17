@@ -27,6 +27,6 @@ settings, and the Chrome extension you loaded keeps working: same folder, same p
 
 ## Settings
 
-**Settings → Browser** (its own page, not a row in Settings → Extensions):
+**Settings → Browser**:
 
 - **Ask before each browser action:** each browser tool call waits for your approval. Off by default.

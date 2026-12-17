@@ -6,14 +6,20 @@ description: The built-in extensions, their settings, and community extensions f
 An **extension** adds panels, commands, tools, prompts or permission rules to Kothar. It's written once and works with
 every engine.
 
-**Settings → Extensions** has two tabs. **Built-in** (the first) turns the extensions Kothar ships with on or off.
-**Community** has the switch for community extensions, the ones you installed, and the Marketplace. An extension with
-settings has an **Options…** button that opens its own page, where its prompts and tool descriptions are also
-editable; **‹ Extensions** goes back to the tab you came from. Each extension's page also lists **Tools it adds**: every
+The extensions Kothar ships with are parts of it, so they aren't in **Settings → Extensions**. **Memory**, **Skills**,
+**MCP servers** and **Browser** each have a Settings page of their own, beside General and Agents; **Plan** and
+**Reconnect** are sections of **Settings → Agents**, and every built-in's prompts are under Agents → Advanced →
+Prompts or on its own page.
+
+**Settings → Extensions** lists only what you installed from the Marketplace or a folder: extensions and themes, with
+the switch for community extensions and the Marketplace's switch. **Category** narrows the list to one of the
+Marketplace's categories, such as Themes, and **Sort by** orders it by name, install date or last update; the arrow
+beside it flips the order. Click an installed extension to open its own page, where its prompts and tool descriptions
+are also editable; **‹ Extensions** goes back. Each extension's page also lists **Tools it adds**: every
 tool it gives agents, with its first line and, with **Show token counts** on (**Settings → Appearance**), roughly how
 many tokens it adds to each message (≈, about 4 characters a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
 yet*, since Kothar doesn't start a server just to count. An extension that's off lists its tools as they'd be if it
-were on. Settings search finds an extension on either tab.
+were on. Settings search finds an extension, or a part of Kothar, wherever it is.
 On and off apply from the next message.
 
 ### Tools and context
@@ -36,10 +42,10 @@ from the total.
 
 ## Built-in extensions
 
-Each extension's page in Settings has a **Docs ↗** link to its page here.
+Each one's page or section in Settings has a **Learn more ↗** link to its page here. None of them is listed in
+Settings → Extensions.
 
-[**Browser**](/docs/extensions/browser/) is part of Kothar too, but it isn't in this list or in Settings → Extensions:
-it has a page of its own, **Settings → Browser**.
+[**Browser**](/docs/extensions/browser/) is part of Kothar too, with a page of its own, **Settings → Browser**.
 
 | Extension | Starts | What it does |
 |---|---|---|
@@ -102,7 +108,7 @@ change this text in **Settings → Agents → Advanced → Prompts**.
 Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
-   search, or click **Browse…** in **Settings → Extensions → Community**.
+   search, or click **Browse…** in **Settings → Extensions**.
 2. Pick a kind at the top: **Extensions**, **Tools** (MCP servers), **Themes** or **Skills**, or **All** to search
    them together. Pick an extension and click **Install**.
 3. Click **Turn on…**. One confirm shows where it's from and everything it says it uses, and turns on
@@ -115,7 +121,7 @@ under **Available**.
 
 ### Skills
 
-The **Skills** tab is where you see and add skills. **Settings → Extensions → Skills** only counts them, shows
+The **Skills** tab is where you see and add skills. **Settings → Skills** only counts them, shows
 their folder and any linked folders, and has an **Open Skills** button that takes you to the tab.
 
 - **Installed** lists your skills, each with its one-line description and **On** or **Off**. Pick one to read its
@@ -153,10 +159,10 @@ You can also ask an agent to make one ("make a skill for writing release notes")
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
 
-The Marketplace has a switch of its own, in **Settings → Extensions → Community**. It's on
+The Marketplace has a switch of its own, in **Settings → Extensions**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
 stays. The same window then opens as **Skills and tools**, with the built-in ones and your own: **⌘⇧X**, the app
-menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Extensions → Skills** all open it, and each is named Skills and tools while the switch is off. You can
+menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Skills** all open it, and each is named Skills and tools while the switch is off. You can
 still write, import, edit and delete skills and add MCP servers. Only the Marketplace's listings are hidden.
 
 An extension is code, so it lists what it uses (running programs, reading chats, answering permission requests and so
@@ -170,7 +176,7 @@ Want to build one? See [Writing an extension](/docs/writing-an-extension/).
 ## Your own MCP servers
 
 To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools**. **Settings →
-Extensions → MCP servers** lists the servers you have, with their status, and **Open Tools** takes you there. Paste
+MCP servers** lists the servers you have, with their status, and **Open Tools** takes you there. Paste
 any of these and click **Check**:
 
 - its address, such as `https://mcp.example.com/mcp` (one ending in `/sse` is added as an SSE server);

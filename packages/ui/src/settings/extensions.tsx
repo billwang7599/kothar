@@ -1,20 +1,16 @@
-// The Extensions page's Built-in tab, an extension's setup (dialog and row), and the sub-page an extension with
-// something to set gets.
+// An extension's page: a community extension's sub-page of Extensions, a part of Kothar's page of its own (Memory,
+// Browser…) or its section of Agents (Plan…), with its setup row, settings, view, tools and prompts.
 import { useEffect, useState, type ReactNode } from 'react'
-import { AnimatePresence, m } from 'motion/react'
-import { AlertDialog } from 'radix-ui'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
-import { Button, ErrorText, GROUP, Hint, Meter, MOTION, Select, showToast, Switch, useReturnFocus } from '../controls.tsx'
+import { Button, ErrorText, GROUP, Hint, Meter, Select, showToast, Switch } from '../controls.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
-import { Advanced, linked, NavRow, Section, SettingRow } from './rows.tsx'
-import { rememberExtensionTab } from './extension-tabs.tsx'
-import { ownPage, promptsOnly, settingAnchor } from './search.ts'
+import { Advanced, linked, SettingRow } from './rows.tsx'
+import { placeOf, promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
 import { UpgradeSection } from '../upgrade-notice.tsx'
-import { DIALOG_PAD } from './pad.ts'
 import { Slider, SliderWarning, useSliderValue } from '../slider.tsx'
 
 /**
@@ -29,81 +25,6 @@ export const summaryOf = (extension: Pick<ExtensionInfo, 'description' | 'summar
 
 /** The id of the button on an extension's row that opens its page; "‹ Extensions" brings focus back to it. */
 export const optionsId = (extension: string) => `extension-options-${extension.replace(/[^a-z0-9-]/gi, '-')}`
-
-export function BuiltInSection({ extensions: all, connected, send, openPage }: PageProps) {
-  // Always-on ones (Skills, Plan, Usage limits…) are part of Kothar: listed first, with no switch. One with nothing to
-  // set (Home) isn't listed, nor one with a Settings page of its own (Browser: ownPage).
-  const builtIn = all.filter((m) => !m.community && !ownPage(m))
-  const core = builtIn.filter((m) => m.alwaysOn && hasPage(m))
-  const extensions = builtIn.filter((m) => !m.alwaysOn)
-  const [setupFor, setSetupFor] = useState<string>()
-  const [setupShown, setSetupShown] = useState(false)
-  const extension = extensions.find((m) => m.id === setupFor && m.enabled)
-  const status = extension?.setup?.status
-  const settled = !status || status === 'ready'
-  if (setupFor && settled && status !== undefined) setSetupFor(undefined)
-  const open = !settled && (setupShown || status !== 'checking')
-  if (open !== setupShown) setSetupShown(open)
-  const close = () => {
-    setSetupFor(undefined)
-    setSetupShown(false)
-  }
-  return (
-    // The tab says Built-in, so no title of its own.
-    <section id="section-built-in-extensions" aria-label="Built-in extensions" className="flex scroll-mt-12 flex-col rounded transition-colors">
-      {core.length > 0 && (
-        <Section id="section-core-extensions" title="Part of Kothar" hint="Always on.">
-          {core.map((m) => (
-            <NavRow
-              key={m.id}
-              id={settingAnchor('extension', m.id)}
-              openId={optionsId(m.id)}
-              name={m.name}
-              summary={summaryOf(m)}
-              status={m.needs && <NeedsLine text={m.needs} />}
-              open={() => openPage?.(`extension:${m.id}`)}
-              below={m.loadError && <ErrorText>Couldn't load: {m.loadError}</ErrorText>}
-            />
-          ))}
-        </Section>
-      )}
-      <Section id="section-optional-extensions" title={core.length > 0 ? 'Optional' : 'Built-in'} plain>
-      <div className={GROUP}>
-      {extensions.map((m) => (
-        <NavRow
-          key={m.id}
-          id={settingAnchor('extension', m.id)}
-          openId={optionsId(m.id)}
-          name={m.name}
-          summary={summaryOf(m)}
-          status={
-            <>
-              {m.enabled && m.setup?.status === 'missing' && <span className="block text-amber">{setupTitle(m)}</span>}
-              {m.enabled && m.needs && <NeedsLine text={m.needs} />}
-              {m.blocked && <BlockedLine text={m.blocked} />}
-            </>
-          }
-          open={() => openPage?.(`extension:${m.id}`)}
-          below={m.loadError && <ErrorText>Couldn't load: {m.loadError}</ErrorText>}
-        >
-          <Switch
-            label={m.name}
-            checked={m.enabled}
-            disabled={!connected || m.loadError !== undefined || (!m.enabled && m.blocked !== undefined)}
-            onChange={(enabled) => {
-              send({ type: 'extension.setEnabled', extensionId: m.id, enabled })
-              if (enabled && m.setup) setSetupFor(m.id)
-            }}
-          />
-        </NavRow>
-      ))}
-      </div>
-      </Section>
-      {extension?.setup && <ExtensionSetupDialog open={open} extension={extension} connected={connected} send={send} close={close} />}
-    </section>
-  )
-}
-
 
 const setupTitle = (extension: ExtensionInfo) => extension.setup?.message ?? `${extension.name} isn't set up`
 
@@ -123,56 +44,6 @@ function SetupStatus({ extension }: { extension: ExtensionInfo }) {
       {setup.status === 'checking' && <span className="text-sm text-muted">Checking…</span>}
       {setup.error && <ErrorText>{setup.error}</ErrorText>}
     </>
-  )
-}
-
-function ExtensionSetupDialog({ open, extension, connected, send, close }: SetupProps & { open: boolean; close: () => void }) {
-  const focus = useReturnFocus()
-  const installing = extension.setup?.status === 'installing'
-  const cancel = () => {
-    if (installing) send({ type: 'extension.cancelInstall', extensionId: extension.id })
-    close()
-  }
-  return (
-    <AlertDialog.Root open={open} onOpenChange={(open) => open || close()}>
-      <AnimatePresence>
-        {open && (
-          <AlertDialog.Portal forceMount>
-            <AlertDialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
-            </AlertDialog.Overlay>
-            <AlertDialog.Content
-              forceMount
-              asChild
-              aria-describedby={undefined}
-              onOpenAutoFocus={focus.remember}
-              onCloseAutoFocus={focus.restore}
-            >
-              <m.div
-                className={`fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pb-16 text-text shadow-overlay ${DIALOG_PAD}`}
-                {...MOTION.pop}
-              >
-                <div className="flex flex-col gap-4">
-                  <AlertDialog.Title className="display text-title leading-[1.2]">{setupTitle(extension)}</AlertDialog.Title>
-                  {extension.setup?.description && <p className="text-sm text-muted">{linked(extension.setup.description)}</p>}
-                </div>
-                <SetupStatus extension={extension} />
-                <div className="flex justify-end gap-8">
-                  <Button onClick={cancel}>Cancel</Button>
-                  <Button
-                    variant="primary"
-                    disabled={!connected || extension.setup?.status !== 'missing'}
-                    onClick={() => send({ type: 'extension.install', extensionId: extension.id })}
-                  >
-                    {installing ? 'Installing…' : 'Install'}
-                  </Button>
-                </div>
-              </m.div>
-            </AlertDialog.Content>
-          </AlertDialog.Portal>
-        )}
-      </AnimatePresence>
-    </AlertDialog.Root>
   )
 }
 
@@ -230,7 +101,7 @@ export const hasPage = (extension: ExtensionInfo) => (extension.alwaysOn ? hasSe
 
 export const extensionPages = (extensions: ExtensionInfo[], communityExtensions: boolean): Page[] =>
   extensions
-    .filter((extension) => (!extension.community || communityExtensions) && hasPage(extension) && !ownPage(extension))
+    .filter((extension) => !!extension.community && communityExtensions && hasPage(extension) && !placeOf(extension))
     .map((extension) => ({
       id: `extension:${extension.id}`,
       sub: true,
@@ -262,24 +133,27 @@ export function DocsLink({ extension }: { extension: ExtensionInfo }) {
 
 type ExtensionPageProps = SetupProps & {
   openMarketplace?: PageProps['openMarketplace']
-  /** Drawn as a Settings page of its own (OWN_PAGES, such as Browser): part of Kothar, not a row on Extensions. */
-  own?: boolean
+  /**
+   * How it's drawn: a community extension's sub-page of Extensions; a part of Kothar's page of its own (OWN_PAGES, such
+   * as Browser); or a part's section of Agents, with only what there is to set (no tools; its prompts are in Agents ›
+   * Prompts), under the section's title.
+   */
+  as?: 'sub' | 'own' | 'section'
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, own = false }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub' }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
+  const section = as === 'section'
+  // A section's title names it, so its first row shows only for a switch or something to say.
+  const topRow = !section || !alwaysOn || !!extension.needs || !!extension.blocked || extension.loadError !== undefined
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
   const shownOff = !!extension.settingsView && !community
   const uses = community?.uses ?? extension.uses
   const cost = useToolCost(send, connected, [extension])
-  // ‹ Extensions comes back to the tab this extension's row is on; a page of its own has no row there.
-  useEffect(() => {
-    if (!own) rememberExtensionTab(community ? 'community' : 'built-in')
-  }, [community, own])
   return (
     <>
     <div className={GROUP}>
-      <SettingRow
+      {topRow && <SettingRow
         id={settingAnchor('extension-page', extension.id)}
         name={extension.name}
         description={
@@ -288,9 +162,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, own
             <span className="block text-faint" data-testid="extension-kind">
               {community
                 ? `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`
-                : alwaysOn || own
-                  ? 'Part of Kothar'
-                  : 'Built-in extension'}
+                : 'Part of Kothar'}
               {extension.docs && (
                 <>
                   {' · '}
@@ -310,8 +182,8 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, own
           disabled={!connected || (!community && extension.loadError !== undefined) || (!enabled && extension.blocked !== undefined)}
           onChange={(on) => send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: on })}
         />}
-      </SettingRow>
-      {uses && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} {...(!community && { stock: extension.id })} />} />}
+      </SettingRow>}
+      {uses && !section && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} {...(!community && { stock: extension.id })} />} />}
       {enabled && extension.market && openMarketplace && (
         <SettingRow
           name={`Your ${TAB_WORDS[extension.market.kind]}`}
@@ -354,8 +226,8 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, own
       )}
     </div>
     {enabled && <UpgradeSection extension={extension} connected={connected} send={send} />}
-    <ExtensionTools extension={extension} cost={cost} />
-    {extension.prompts?.some((prompt) => !promptUnder(extension, prompt)) ? (
+    {!section && <ExtensionTools extension={extension} cost={cost} />}
+    {!section && extension.prompts?.some((prompt) => !promptUnder(extension, prompt)) ? (
       <Advanced page={`extension:${extension.id}`}>
         <PromptsSection extension={extension} connected={connected} send={send} />
       </Advanced>
@@ -547,7 +419,7 @@ type ExtensionSettingProps = {
 const HAS_LINK = /https:\/\//
 
 // What an extension that's on still needs before it works (ExtensionInfo.needs). Its page's settings say how to set it up.
-function NeedsLine({ text }: { text: string }) {
+export function NeedsLine({ text }: { text: string }) {
   return (
     <span className="block text-amber" data-testid="extension-needs">
       {text}
@@ -556,7 +428,7 @@ function NeedsLine({ text }: { text: string }) {
 }
 
 // Why an extension, or one of its settings, can't be used now, such as "Needs the Browser extension".
-function BlockedLine({ text }: { text: string }) {
+export function BlockedLine({ text }: { text: string }) {
   return (
     <span className="block text-faint" data-testid="extension-blocked">
       {text}

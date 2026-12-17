@@ -44,7 +44,6 @@ const GRANDFATHERED = {
   'packages/ui/src/page-style.test.tsx': 1,
   'packages/ui/src/panel-tabs.test.tsx': 1,
   'packages/ui/src/r13.test.tsx': 1,
-  'packages/ui/src/settings-extension-tabs.test.tsx': 1,
   'packages/ui/src/settings-nav.test.tsx': 1,
   'packages/ui/src/settings-search.test.tsx': 1,
   'packages/ui/src/settings-words.test.tsx': 1,

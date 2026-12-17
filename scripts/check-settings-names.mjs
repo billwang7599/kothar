@@ -47,6 +47,9 @@ const pages = pagesBlock.split(/\n  \{\n/).slice(1).map((block) => ({
   ],
 }))
 const extensionPage = namesIn(filesFrom(join(ui, 'settings/extensions.tsx')))
+// The parts of Kothar with a page of their own, by extension id, and the page that holds the rest as sections.
+const OWN_PAGE_IDS = [...(read(join(ui, 'settings/search.ts')).match(/OWN_PAGES = \{([^}]*)\}/)?.[1] ?? '').matchAll(/(\w+):/g)].map(([, id]) => id)
+const partsPage = pages.find((p) => p.title === 'Agents')
 for (const dir of readdirSync(join(root, 'extensions'), { withFileTypes: true })) {
   const index = join(root, 'extensions', dir.name, 'index.ts')
   if (!dir.isDirectory() || !existsSync(index)) continue
@@ -58,11 +61,13 @@ for (const dir of readdirSync(join(root, 'extensions'), { withFileTypes: true })
     own.map((f) => read(join(root, 'extensions', dir.name, f)).match(new RegExp(`^export const ${ident} = '([^']+)'`, 'm'))?.[1]).find(Boolean)
   const name = named?.[1] ?? (named?.[2] && constant(named[2]))
   if (!name) continue
-  pages.push({
-    extension: true,
-    title: name,
-    names: [...own.flatMap((f) => stringsOf(read(join(root, 'extensions', dir.name, f)))), ...extensionPage],
-  })
+  const names = [...own.flatMap((f) => stringsOf(read(join(root, 'extensions', dir.name, f)))), ...extensionPage]
+  // A part of Kothar has a Settings page of its own (OWN_PAGES: Settings → Memory) or is a section of Agents
+  // (Settings → Agents → Plan); only a community extension is under Extensions.
+  const ownPage = pages.find((p) => !p.extension && p.title === name)
+  if (ownPage) ownPage.names.push(...names)
+  else if (!OWN_PAGE_IDS.includes(dir.name)) partsPage.names.push(name, ...names)
+  pages.push({ extension: true, title: name, names })
 }
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

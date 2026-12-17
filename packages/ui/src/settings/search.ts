@@ -62,6 +62,9 @@ export const ANCHORS = {
   tokenCounts: 'section-token-counts',
   usage: 'section-usage',
   browser: 'section-browser',
+  memory: 'section-memory',
+  skills: 'section-skills',
+  mcpServers: 'section-mcp-servers',
 } as const
 
 
@@ -145,7 +148,6 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the folders panel', text: 'file paths folders files' },
   { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Token counts', label: 'Show token counts', text: 'tokens estimate context cost size' },
   // Extensions
-  { page: 'extensions', anchor: 'section-built-in-extensions', label: 'Built-in extensions', text: 'turn on off extension mods core extensions' },
   { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run' },
   { page: 'extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes install an extension plugins store download from folder' },
 ]
@@ -199,14 +201,20 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   }
   for (const extension of extensions) {
     if (extension.community && !communityExtensions) continue
-    const own = ownPage(extension)
-    const page = own ?? `extension:${extension.id}`
-    if (own) entries.push({ page, anchor: ANCHORS[own], label: extension.name, aliases: OWN_PAGE_ALIASES[own], text: extension.description })
-    // Listed on the Extensions page: an always-on one too, with a page (part of Kothar, Home has none). One with a page
-    // of its own (Browser) isn't an extension to the user, so it's never listed there.
-    else if (!extension.alwaysOn || hasPageOf(extension)) {
-      const section = extension.community ? 'Community extensions' : extension.alwaysOn ? 'Part of Kothar' : 'Built-in extensions'
-      entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section, label: extension.name, text: extension.description })
+    // A part of Kothar sits where placeOf says: a page of its own, or a section of Agents (only if it has something to
+    // set there; its prompts are in Agents › Prompts). Extensions lists only what's installed from the Marketplace.
+    const place = placeOf(extension)
+    const page = place?.page ?? `extension:${extension.id}`
+    if (place?.own) entries.push({ page, anchor: place.anchor, label: extension.name, aliases: PAGE_ALIASES[place.page], text: extension.description })
+    else if (place) {
+      if (hasRowsOf(extension)) entries.push({ page, anchor: place.anchor, section: extension.name, label: extension.name, text: extension.description })
+    } else entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section: 'Installed', label: extension.name, text: extension.description })
+    if (place && !place.own) {
+      for (const setting of extension.settings) {
+        entries.push({ page, anchor: settingAnchor('extension', extension.id, setting.key), section: extension.name, label: setting.label, text: `${setting.description ?? ''} ${setting.key}${setting.type === 'text' ? ' reset to default restore' : ''}` })
+      }
+      for (const prompt of extension.prompts ?? []) entries.push(promptEntry(page, promptAnchorOf(extension.id, prompt.id), prompt, extension.name))
+      continue
     }
     if (promptsOnly(extension)) {
       for (const prompt of extension.prompts!) {
@@ -226,16 +234,41 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
 }
 
 /**
- * Parts of Kothar built as extensions that get a Settings page of their own, in the nav beside General and Engines,
- * rather than a row on the Extensions page: by extension id, the page's id (also its ANCHORS key).
+ * Parts of Kothar built as extensions that get a Settings page of their own, in the nav beside General and Agents: by
+ * extension id, the page's id. Every other part of Kothar is a section of Agents (placeOf). None is on Extensions,
+ * which lists only what's installed from the Marketplace.
  */
-export const OWN_PAGES = { browser: 'browser' } as const satisfies Record<string, keyof typeof ANCHORS>
-type OwnPage = (typeof OWN_PAGES)[keyof typeof OWN_PAGES]
-const OWN_PAGE_ALIASES: Record<OwnPage, string[]> = { browser: ['Chrome', 'Connect Chrome', 'Tab group'] }
+export const OWN_PAGES = { memory: 'memory', skills: 'skills', mcp: 'mcp-servers', browser: 'browser' } as const
+export type OwnPage = (typeof OWN_PAGES)[keyof typeof OWN_PAGES]
+/** The anchor each page of its own carries on its section, which search and old links go to. */
+export const OWN_PAGE_ANCHORS: Record<OwnPage, string> = {
+  memory: ANCHORS.memory,
+  skills: ANCHORS.skills,
+  'mcp-servers': ANCHORS.mcpServers,
+  browser: ANCHORS.browser,
+}
+const PAGE_ALIASES: Record<string, string[]> = {
+  browser: ['Chrome', 'Connect Chrome', 'Tab group'],
+  memory: ['Summaries', 'Learned'],
+  'mcp-servers': ['MCP', 'Servers'],
+}
+/** The Settings page that holds the parts of Kothar without a page of their own, each as a section. */
+export const PARTS_PAGE = 'agents'
 
-/** The page of its own a built-in extension has (OWN_PAGES), if it's one; a community copy never does. */
-export const ownPage = (extension: Pick<ExtensionInfo, 'id' | 'community'>): OwnPage | undefined =>
-  extension.community ? undefined : (OWN_PAGES as Record<string, OwnPage>)[extension.id]
+export type Place = { page: string; anchor: string; own: boolean }
+
+/** Where a part of Kothar (a built-in extension) is in Settings; undefined for a community extension, listed on Extensions. */
+export function placeOf(extension: Pick<ExtensionInfo, 'id' | 'community'>): Place | undefined {
+  if (extension.community) return undefined
+  const own = (OWN_PAGES as Record<string, OwnPage>)[extension.id]
+  return own ? { page: own, anchor: OWN_PAGE_ANCHORS[own], own: true } : { page: PARTS_PAGE, anchor: settingAnchor('part', extension.id), own: false }
+}
+
+/** A part shown as a section has something to set there: a setup, settings, its own view, or a warning. */
+export const hasRowsOf = (extension: ExtensionInfo) =>
+  !!(extension.setup || extension.settings.length || extension.settingsView || extension.needs || extension.loadError || extension.market)
+
+const promptAnchorOf = (extension: string, prompt: string) => `prompt-${extension}-${prompt.replace(/[^a-z0-9-]/gi, '-')}`
 
 /**
  * A part of Kothar with a chat of its own (alwaysOn, ownsChat: Home) and only prompts to change: they show in Agents ›

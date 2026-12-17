@@ -447,7 +447,7 @@ export type MarketKindFilter = CatalogKind
 type ShowFilter = 'all' | 'installed' | 'updates'
 
 const KINDS: CatalogKind[] = ['extension', 'tool', 'theme', 'skill']
-const KIND_FILTERS: { value: MarketKindFilter; label: string }[] = [
+export const KIND_FILTERS: { value: MarketKindFilter; label: string }[] = [
   { value: 'extension', label: 'Extensions' },
   { value: 'tool', label: 'MCP servers' },
   { value: 'theme', label: 'Themes' },

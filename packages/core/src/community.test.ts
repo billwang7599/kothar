@@ -580,7 +580,7 @@ describe('the core', () => {
     expect(t.replies.at(-1)).toEqual({ type: 'market.localInstalled', path: folder, kind: 'extension', ids: ['mine'] })
     const info = t.core.extensions().find((m) => m.id === 'mine')!
     expect(info).toMatchObject({ enabled: false, community: { source: 'local', path: folder, version: '1.0.0' } })
-    expect(t.core.installed()).toEqual([{ kind: 'extension', id: 'mine', name: 'Extension mine', version: '1.0.0', source: 'local', path: folder }])
+    expect(t.core.installed()).toEqual([{ kind: 'extension', id: 'mine', name: 'Extension mine', version: '1.0.0', source: 'local', path: folder, installedAt: expect.any(String), updatedAt: expect.any(String) }])
 
     writeFileSync(join(folder, 'manifest.json'), JSON.stringify(manifestOf('mine', { version: '1.0.1' })))
     t.handle({ type: 'market.installLocal', path: folder })

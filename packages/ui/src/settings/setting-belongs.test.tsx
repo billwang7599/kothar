@@ -7,7 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
-import { extensionPages } from './extensions.tsx'
+import { PartPage } from './parts.tsx'
 import type { PageProps } from './types.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -60,9 +60,9 @@ const memory = (values: Record<string, boolean | string>): ExtensionInfo => ({
 })
 
 function page(extension: ExtensionInfo, sent: ClientMessage[] = []) {
-  const [entry] = extensionPages([extension], false)
-  const props = { connected: true, send: (m: ClientMessage) => sent.push(m) } as unknown as PageProps
-  show(entry!.body(props))
+  // Memory is part of Kothar, on a page of its own (Settings → Memory).
+  const props = { extensions: [extension], connected: true, send: (m: ClientMessage) => sent.push(m) } as unknown as PageProps
+  show(<PartPage page="memory" {...props} />)
   return sent
 }
 

@@ -64,6 +64,8 @@ const git: ExtensionInfo = {
   values: { checkCommands: '' },
 }
 const plain: ExtensionInfo = { id: 'pins', name: 'Pins', description: 'Pins messages.', enabled: true, settings: [], values: {} }
+// Extensions lists only what's installed from the Marketplace: these three are, and Usage limits is part of Kothar.
+const fromMarket = (extension: ExtensionInfo): ExtensionInfo => ({ ...extension, community: { version: '1.0.0', author: 'Someone', uses: [], source: 'marketplace' } })
 const rotation: ExtensionInfo = {
   id: 'account-rotation',
   name: 'Usage limits',
@@ -77,7 +79,8 @@ const space = { id: 'shop', name: 'shop', folders: [], files: [] } as unknown as
 const props = {
   engines: [engine],
   accounts: [{ engine: 'claude-code', accounts: [], active: 'default', apiKeys: true }],
-  extensions: [viewer, git, plain, rotation],
+  extensions: [fromMarket(viewer), fromMarket(git), fromMarket(plain), rotation],
+  communityExtensions: true,
   modelLists: { chat: [{ engine: 'claude-code', model: 'opus' }], workers: [{ engine: 'claude-code', model: 'opus' }] },
   workers,
   workFolder,
@@ -110,9 +113,9 @@ const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"
 const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 const click = (el: Element | null) => act(() => (el as HTMLElement).click())
 
-test('the nav has the nine pages, Browser among them, and one Extensions entry, and no entry per extension', () => {
+test('the nav has the eight pages and one Extensions entry, and no entry per extension; a part’s page shows only while Kothar has it', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Browser', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
   for (const name of ['Viewer', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
@@ -183,7 +186,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Engines', 'Usage', 'Agents', 'Browser', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
+const tabsWide = ['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')
@@ -241,7 +244,7 @@ test.each([
   ['keyboard', 'section-shortcuts'],
   ['reset', 'setting-shortcuts-reset'],
 ])('search finds “%s” first', (query, anchor) => {
-  const index = settingsIndex({ engines: [engine], extensions: props.extensions })
+  const index = settingsIndex({ engines: [engine], extensions: props.extensions, communityExtensions: true })
   expect(searchSettings(index, query)[0]?.anchor).toBe(anchor)
 })
 
