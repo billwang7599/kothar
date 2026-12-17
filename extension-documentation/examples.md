@@ -141,7 +141,7 @@ Its manifest would list `events`, `accounts` and `sendMessages`.
 [Source](https://github.com/billwang7599/kothar/blob/main/extensions/browser/index.ts)
 
 Browser gives agents a few browser tools of its own, which speak the Chrome DevTools Protocol to the user's own Chrome
-through a Chrome extension of Kothar's, a tab group per space. Parts worth copying:
+through a Chrome extension of Kothar's, in one Kothar tab group. Parts worth copying:
 
 - **Tools of its own instead of an MCP server.** `tools` lists `browser_open`, `browser_snapshot`, `browser_act`,
   `browser_type`, `browser_tabs`, `browser_screenshot` and `browser_cdp`, about 800 tokens in all. They connect through

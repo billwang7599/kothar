@@ -9,8 +9,8 @@ space, with nothing to set up per space.
 
 ## How it works
 
-- Each space gets its own blue **tab group** in the Chrome window you used last. Its tabs open in the background, so
-  nothing takes your focus.
+- Agents' tabs are in one blue **Kothar** tab group in the Chrome window you used last, each tab its space's: a
+  space's agents use only their own. Tabs open in the background, so nothing takes your focus.
 - When a page needs you, such as a sign-in, a CAPTCHA or a payment, or the agent wants to show you something, its tab
   comes to the front. You do it there and click **Done**, and the agent carries on.
 - Agents never ask you for passwords or codes. You type them yourself, in Chrome.

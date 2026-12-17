@@ -327,12 +327,14 @@ extension. Kothar runs no browser of its own and copies no profile. Setting it u
 
 Until it's connected, an agent's browser calls fail at once and say so, and the agent asks you instead.
 
-Each space gets a blue **Kothar · *space*** tab group in the Chrome window you last used (never an incognito one). Its
-tabs open in the background: no window opens, nothing takes focus, and the tab you're on stays in front. With no
-Chrome window open, one opens without taking focus. Each chat in the space gets a tab of its own. Agents open, read,
-click, type and close tabs only in their space's group. The extension refuses any other tab, and Kothar refuses calls
-that read every cookie, change permissions or close Chrome. Drag a tab out of the group to take it back: agents lose
-it at once. Popups from an agent's tab join its group. While agents work, Chrome shows its own "Kothar started
+Agents' tabs are in one blue **Kothar** tab group in the Chrome window you last used (never an incognito one), however
+many spaces browse. Each tab there belongs to the space that opened it. Tabs open in the background: no window opens,
+nothing takes focus, and the tab you're on stays in front. With no Chrome window open, one opens without taking focus.
+Each chat gets a tab of its own. Agents open, read, click, type and close only their own space's tabs in the group. The
+extension refuses any other tab, and Kothar refuses calls that read every cookie, change permissions or close Chrome.
+Drag a tab out of the group to take it back: agents lose it at once. A tab you drag into the group stays yours. Popups
+from an agent's tab are its space's too. If you used Kothar before the one group, reload the Kothar extension in
+`chrome://extensions` (Browser's page says so): its old group per space merges into the one group. While agents work, Chrome shows its own "Kothar started
 debugging this browser" bar. Clicking its Cancel detaches them until they next browse.
 
 The extension talks only to Kothar on `127.0.0.1`. It has to present the pairing code, and its connection must come

@@ -2,13 +2,13 @@ import { join } from 'node:path'
 import { rmSync } from 'node:fs'
 import type { ChatDetail, Extension, ExtensionHost, ExtensionSetting, ExtensionTool, ExtensionView } from '@kothar/extension-api'
 import { chromeExtensionDir, NOT_CONNECTED, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
+import { PROTOCOL } from './chrome-extension/agent.js'
 import { createBrowserTools } from './tools.ts'
 
 // Part of Kothar, off until the user turns it on and connects their Chrome once (Settings → Extensions → Browser);
 // from then on it works in every space. Agents browse in the user's own Chrome, through the Kothar Chrome extension
-// (relay.ts): each space has a blue
-// "Kothar · <space>" tab group in the window the user last used, its tabs opened in the background, and each chat a tab
-// of its own there. Agents drive their tabs with Kothar's own browser tools (tools.ts), over CDP through the relay.
+// (relay.ts): every space's tabs are in one blue "Kothar" tab group in the window the user last used, each tab its
+// space's, opened in the background, and each chat a tab of its own there. Agents drive their tabs with Kothar's own browser tools (tools.ts), over CDP through the relay.
 // When a page needs the user (a sign-in, CAPTCHA, payment), ask_user_in_browser brings the chat's tab to the front in
 // their Chrome; they do it there, with their own logins, and click Done in the chat. Kothar runs no browser of its own.
 
@@ -32,7 +32,7 @@ export const BROWSER_INSTRUCTIONS =
   `something on a page, call ${SHOW_TOOL}.`
 
 export const YOUR_CHROME_INSTRUCTIONS =
-  "The browser is the user's own Chrome: your tabs are in this space's blue Kothar tab group there, with the user's " +
+  "The browser is the user's own Chrome: your tabs are in its blue Kothar tab group there, with the user's " +
   "logins, and you can't see or touch their other tabs. If a site wants a sign-in, the user signs in there themselves " +
   `through ${HAND_OFF_TOOL}, and you carry on signed in.`
 
@@ -145,7 +145,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     const list = tabs.length
       ? tabs.map((t) => `${t.active ? '* ' : '- '}${t.title ? `${t.title} — ` : ''}${t.url}`).join('\n')
       : '(no tabs)'
-    return `${said} Your tabs are still in this space's Kothar tab group in the user's Chrome. Open tabs (* is the one in front):\n${list}`
+    return `${said} Your tabs are still in the Kothar tab group in the user's Chrome. Open tabs (* is the one in front):\n${list}`
   }
 
   // Shows the user the chat's tab in their Chrome and waits for Done.
@@ -245,15 +245,26 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       {
         type: 'text',
         text:
-          'Agents work in a blue “Kothar · space” tab group per space, in the Chrome window you last used, with your ' +
-          'logins. Their tabs open in the background, so your own tab stays in front. When a site needs you to sign ' +
-          'in, the agent brings its tab forward and you sign in there yourself. They can’t see or touch your other ' +
-          'tabs; drag a tab out of the group to take it back. While they work, Chrome shows “Kothar started ' +
-          'debugging this browser”.',
+          'Agents work in one blue “Kothar” tab group, in the Chrome window you last used, with your logins; each ' +
+          'space’s agents use only its own tabs there. Their tabs open in the background, so your own tab stays in ' +
+          'front. When a site needs you to sign in, the agent brings its tab forward and you sign in there yourself. ' +
+          'They can’t see or touch your other tabs; drag a tab out of the group to take it back. While they work, ' +
+          'Chrome shows “Kothar started debugging this browser”.',
         small: true,
         tone: 'muted',
       },
     )
+    // A Chrome extension from before the one group still makes a group per space until Chrome loads this release's.
+    if (connected && relay.protocol < PROTOCOL) {
+      children.push({
+        type: 'text',
+        text:
+          'Your Kothar extension in Chrome is out of date: open chrome://extensions and click its reload button, so ' +
+          'agents share one Kothar tab group.',
+        small: true,
+        tone: 'warning',
+      })
+    }
     if (!connected) {
       children.push(
         { type: 'text', text: 'Connect Chrome once. Until then, agents can’t browse:', small: true, tone: 'warning' },
@@ -288,8 +299,8 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     summary: 'Agents use your Chrome, with your logins',
     docs: 'https://kothar.sh/docs/extensions/browser/',
     description:
-      'Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a blue tab group per ' +
-      'space in the window you last used, its tabs opened in the background so nothing takes focus. When a page needs ' +
+      'Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: one blue Kothar tab ' +
+      'group in the window you last used, its tabs opened in the background so nothing takes focus. When a page needs ' +
       'you (a sign-in, CAPTCHA, payment) or the agent wants to show you something, its tab comes to the front, you do ' +
       'it there, and the agent carries on when you click Done. Off until you turn it on and connect Chrome once; then ' +
       'it works in every space.',
