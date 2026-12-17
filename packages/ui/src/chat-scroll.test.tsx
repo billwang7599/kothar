@@ -162,3 +162,45 @@ test('scrolling back down to the bottom follows the stream again', async () => {
   for (let i = 0; i < 3; i++) await delta()
   expect(list().scrollTop).toBe(bottom())
 })
+
+test("Kothar's own scroll to the bottom, reported after a big card went in below, keeps following", async () => {
+  // A browser reports a scroll on the next frame, before that frame's layout. Kothar scrolled to the bottom; then a
+  // plan card or a subagent's report went in (far more than FOLLOW_PX) before the scroll was reported. The view is
+  // where Kothar put it, so it isn't the user leaving the bottom: the layout that follows still brings the card in.
+  await streamAtBottom()
+  const kept = list().scrollTop
+  words += 'and a plan card '
+  contentPx += 600
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider delayDuration={0}>
+            <Chat
+              chat={{ id: 'c1', name: 'demo', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'running', items: [USER, { kind: 'text', text: words }], draft: '', queue: [] }}
+              chats={[]}
+              engines={[{ id: 'fake', enabled: true, installed: true, signedIn: true }]}
+              connected
+              send={() => {}}
+              openSettings={() => {}}
+              sidebarOpen
+              toggleSidebar={() => {}}
+              contextOpen={false}
+              contextOverlay={false}
+              toggleContext={() => {}}
+              columnPx={720}
+              notify={() => {}}
+              workFolder={{ defaultPath: '/work', canSandbox: true }}
+            />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+  expect(list().scrollTop).toBe(kept)
+  act(() => void list().dispatchEvent(new Event('scroll')))
+  await layoutChanged()
+  expect(list().scrollTop).toBe(bottom())
+  for (let i = 0; i < 3; i++) await delta()
+  expect(list().scrollTop).toBe(bottom())
+})
