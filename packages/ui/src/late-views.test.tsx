@@ -41,6 +41,15 @@ test('what the window reads at launch leaves out KaTeX, CodeMirror and the Setti
   expect(packages.filter((name) => /^(katex|rehype-katex|@codemirror\/|@lezer\/markdown)/.test(name))).toEqual([])
 })
 
+test('what the window reads at launch leaves out the syntax colouring (highlight.ts and its Lezer parsers)', () => {
+  const { files, packages } = launchFiles()
+  expect(files).toContain('code-colours.ts')
+  expect(files).toContain('extension-view.tsx')
+  expect(files).toContain('diff-view.tsx')
+  expect(files).not.toContain('highlight.ts')
+  expect(packages.filter((name) => name.startsWith('@lezer/'))).toEqual([])
+})
+
 test("the window's list of Settings pages is Settings' own", () => {
   expect(SETTINGS_PAGE_LIST).toEqual(SETTINGS_PAGES)
 })
