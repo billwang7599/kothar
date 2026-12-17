@@ -171,11 +171,19 @@ export type Page = {
   url: string
   title: string
   children: Map<string, string>
-  // Requests the page has going, for waiting until the network is quiet, and when the last one ended.
-  inflight: Set<string>
-  quietSince: number
+  // Requests the page has going that its content waits on (WAITED_TYPES), by when each started, for waiting until the
+  // network is quiet; and when one last started or ended.
+  inflight: Map<string, number>
+  activeAt: number
   prepared?: Promise<void>
 }
+
+// The requests a page's content waits on: the document, its styles and scripts, and what its scripts fetch. Pictures,
+// media, fonts, beacons and streams (EventSource, WebSocket) don't hold up reading or acting on a page.
+const WAITED_TYPES = new Set(['Document', 'Stylesheet', 'Script', 'XHR', 'Fetch'])
+// A request going longer than this is a long poll or a stream (a chat widget, live updates), not something the page is
+// about to show: waiting stops counting it.
+export const LONG_REQUEST_MS = 1000
 
 // The browser's tabs, as sessions: auto-attached, so the relay and a plain Chrome endpoint show them the same way.
 export class Pages {
@@ -205,8 +213,8 @@ export class Pages {
             url: info.url ?? '',
             title: info.title ?? '',
             children: new Map(),
-            inflight: new Set(),
-            quietSince: Date.now(),
+            inflight: new Map(),
+            activeAt: Date.now(),
           })
           return
         }
@@ -228,11 +236,17 @@ export class Pages {
       }),
       c.on('Page.frameNavigated', (params, sessionId) => {
         const page = sessionId && this.bySession(sessionId)
-        if (page && !params.frame?.parentId) page.url = params.frame?.url ?? page.url
+        if (!page || params.frame?.parentId) return
+        page.url = params.frame?.url ?? page.url
+        // A new document: the old one's requests (a long poll, say) are gone with it, whether or not Chrome says so.
+        page.inflight.clear()
+        page.activeAt = Date.now()
       }),
       c.on('Network.requestWillBeSent', (params, sessionId) => {
         const page = sessionId && this.bySession(sessionId)
-        if (page) page.inflight.add(params.requestId)
+        if (!page || (params.type !== undefined && !WAITED_TYPES.has(params.type))) return
+        page.inflight.set(params.requestId, Date.now())
+        page.activeAt = Date.now()
       }),
       c.on('Network.loadingFinished', (params, sessionId) => this.requestEnded(params.requestId, sessionId)),
       c.on('Network.loadingFailed', (params, sessionId) => this.requestEnded(params.requestId, sessionId)),
@@ -245,7 +259,7 @@ export class Pages {
   private requestEnded(requestId: string, sessionId: string | undefined) {
     const page = sessionId && this.bySession(sessionId)
     if (!page || !page.inflight.delete(requestId)) return
-    if (!page.inflight.size) page.quietSince = Date.now()
+    page.activeAt = Date.now()
   }
 
   bySession(sessionId: string): Page | undefined {
@@ -277,19 +291,29 @@ export class Pages {
     return page.prepared
   }
 
-  // Opens a tab and waits for its session.
+  // Opens a tab and waits for its session: told before createTarget answers (the relay) or after (Chrome).
   async create(url: string, timeoutMs = 10_000): Promise<Page> {
     await this.start()
-    const attached = this.client.waitFor('Target.attachedToTarget', (p) => p.targetInfo?.type === 'page', timeoutMs)
-    const { targetId } = await this.client.send<{ targetId: string }>('Target.createTarget', { url })
-    const known = this.pages.get(targetId)
-    if (known) return known
-    for (const end = Date.now() + timeoutMs; Date.now() < end; ) {
-      await Promise.race([attached, new Promise((r) => setTimeout(r, 50))])
+    let wanted: string | undefined
+    let arrived!: () => void
+    const came = new Promise<void>((resolve) => (arrived = resolve))
+    const off = this.client.on('Target.attachedToTarget', (params, sessionId) => {
+      if (sessionId === undefined && params.targetInfo?.targetId === wanted) arrived()
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const { targetId } = await this.client.send<{ targetId: string }>('Target.createTarget', { url })
+      wanted = targetId
+      if (!this.pages.has(targetId)) {
+        await Promise.race([came, new Promise((resolve) => (timer = setTimeout(resolve, timeoutMs)))])
+      }
       const page = this.pages.get(targetId)
-      if (page) return page
+      if (!page) throw new Error('The new tab never came up')
+      return page
+    } finally {
+      off()
+      clearTimeout(timer)
     }
-    throw new Error('The new tab never came up')
   }
 
   async close(targetId: string) {
@@ -322,25 +346,69 @@ export class Pages {
   }
 }
 
-// Waits for a tab's page to load (its load event, or the main frame to stop loading), then for the network to be
-// quiet for quietMs (no request going), all within timeoutMs. Says how it ended rather than throwing: a page that never
-// settles is still worth a look.
+// Waits for a tab's page to be ready (load, a promise such as nextReady's), then for its network to be quiet for quietMs
+// (none of the requests it waits on going, none started or ended, and none since `since`), all within timeoutMs.
+// Requests going longer than LONG_REQUEST_MS don't count. capMs: the most to wait for quiet once ready; a page that
+// keeps fetching (analytics, polling) is read as it is then ('busy'). Says how it ended rather than throwing: a page
+// that never settles is still worth a look. Wakes on the page's network events and on a timer for the moment the
+// answer can next change, never on a fixed beat.
 export async function settle(
   client: CdpClient,
   page: Page,
-  { load, timeoutMs = 15_000, quietMs = 500 }: { load?: Promise<unknown>; timeoutMs?: number; quietMs?: number } = {},
-): Promise<'settled' | 'timeout'> {
-  const end = Date.now() + timeoutMs
+  {
+    load,
+    timeoutMs = 15_000,
+    quietMs = 200,
+    capMs,
+    since = 0,
+  }: { load?: Promise<unknown>; timeoutMs?: number; quietMs?: number; capMs?: number; since?: number } = {},
+): Promise<'settled' | 'busy' | 'timeout'> {
+  const start = Date.now()
   if (load) {
-    const loaded = await Promise.race([load.then(() => true), new Promise<false>((r) => setTimeout(() => r(false), timeoutMs))])
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const loaded = await Promise.race([load.then(() => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), timeoutMs)))])
+    clearTimeout(timer)
     if (!loaded) return 'timeout'
   }
-  while (Date.now() < end) {
-    if (client.closed) return 'timeout'
-    if (!page.inflight.size && Date.now() - page.quietSince >= quietMs) return 'settled'
-    await new Promise((r) => setTimeout(r, Math.min(50, quietMs)))
-  }
-  return 'timeout'
+  const end = Math.min(start + timeoutMs, capMs === undefined ? Infinity : Date.now() + capMs)
+  const outOfTime = capMs !== undefined && start + timeoutMs > end ? 'busy' : 'timeout'
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const offs: (() => void)[] = []
+    const done = (how: 'settled' | 'busy' | 'timeout') => {
+      clearTimeout(timer)
+      for (const off of offs) off()
+      resolve(how)
+    }
+    const check = () => {
+      if (client.closed) return done('timeout')
+      const now = Date.now()
+      // The moment each request in flight stops counting, and the moment the network has been quiet long enough.
+      const going = [...page.inflight.values()].map((at) => at + LONG_REQUEST_MS).filter((until) => until > now)
+      const quietAt = Math.max(page.activeAt, since) + quietMs
+      if (!going.length && now >= quietAt) return done('settled')
+      if (now >= end) return done(outOfTime)
+      clearTimeout(timer)
+      timer = setTimeout(check, Math.max(1, Math.min(end, going.length ? Math.min(...going) : quietAt) - now))
+    }
+    const mine = (_params: unknown, sessionId: string | undefined) => {
+      if (sessionId === page.sessionId) queueMicrotask(check)
+    }
+    for (const event of ['Network.requestWillBeSent', 'Network.loadingFinished', 'Network.loadingFailed']) offs.push(client.on(event, mine))
+    offs.push(client.onClose(() => done('timeout')))
+    check()
+  })
+}
+
+// The promise of a tab's next document being ready to read: its DOMContentLoaded, its load event, its main frame
+// stopping loading, or a navigation within the document (an app changing its address), whichever comes first.
+export function nextReady(client: CdpClient, page: Page, timeoutMs = 15_000): Promise<unknown> {
+  return Promise.race([
+    client.waitFor('Page.domContentEventFired', () => true, timeoutMs, page.sessionId),
+    client.waitFor('Page.loadEventFired', () => true, timeoutMs, page.sessionId),
+    client.waitFor('Page.frameStoppedLoading', (p) => p.frameId === page.targetId, timeoutMs, page.sessionId),
+    client.waitFor('Page.navigatedWithinDocument', (p) => p.frameId === page.targetId, timeoutMs, page.sessionId),
+  ])
 }
 
 // The promise of a tab's next load: its load event, or its main frame stopping loading, whichever comes first.

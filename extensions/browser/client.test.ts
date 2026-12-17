@@ -146,6 +146,51 @@ describe('Pages', () => {
     expect(await settle(client, tab, { timeoutMs: 80, quietMs: 10 })).toBe('timeout')
     expect(await settle(client, tab, { load: new Promise(() => {}), timeoutMs: 30 })).toBe('timeout')
   })
+
+  it("waits only on what the page's content needs: pictures, beacons and streams don't hold it up", async () => {
+    const { client, pages, peer } = await browser()
+    const tab = pages.get('T1')!
+    for (const [requestId, type] of [['img', 'Image'], ['font', 'Font'], ['ping', 'Ping'], ['sse', 'EventSource'], ['ws', 'WebSocket']]) {
+      peer.emit('Network.requestWillBeSent', { requestId, type }, 'S1')
+    }
+    peer.emit('Network.requestWillBeSent', { requestId: 'api', type: 'Fetch' }, 'S1')
+    await until(() => tab.inflight.size === 1)
+    expect([...tab.inflight.keys()]).toEqual(['api'])
+    const settled = settle(client, tab, { timeoutMs: 2000, quietMs: 10 })
+    peer.emit('Network.loadingFinished', { requestId: 'api' }, 'S1')
+    expect(await settled).toBe('settled')
+  })
+
+  it("forgets the old document's requests when a new one comes, such as a long poll Chrome never says ended", async () => {
+    const { client, pages, peer } = await browser()
+    const tab = pages.get('T1')!
+    peer.emit('Network.requestWillBeSent', { requestId: 'poll', type: 'Fetch' }, 'S1')
+    await until(() => tab.inflight.size === 1)
+    peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: 'https://b.test/' } }, 'S1')
+    await until(() => tab.inflight.size === 0)
+    expect(await settle(client, tab, { timeoutMs: 2000, quietMs: 10 })).toBe('settled')
+  })
+
+  it('reads a page that keeps fetching as it is once capMs pass, saying it was busy', async () => {
+    const { client, pages, peer } = await browser()
+    const tab = pages.get('T1')!
+    peer.emit('Network.requestWillBeSent', { requestId: 'slow', type: 'XHR' }, 'S1')
+    await until(() => tab.inflight.size === 1)
+    expect(await settle(client, tab, { timeoutMs: 30_000, quietMs: 10, capMs: 40 })).toBe('busy')
+  })
+
+  it('waits at least quietMs after since, for what an action sets off a moment later', async () => {
+    const { client, pages, peer } = await browser()
+    const tab = pages.get('T1')!
+    const since = Date.now()
+    const settled = settle(client, tab, { since, timeoutMs: 2000, quietMs: 50 })
+    peer.emit('Network.requestWillBeSent', { requestId: 'save', type: 'Fetch' }, 'S1')
+    await until(() => tab.inflight.size === 1)
+    peer.emit('Network.loadingFinished', { requestId: 'save' }, 'S1')
+    expect(await settled).toBe('settled')
+    expect(Date.now() - since).toBeGreaterThanOrEqual(50)
+    expect(tab.inflight.size).toBe(0)
+  })
 })
 
 describe('readFrames', () => {

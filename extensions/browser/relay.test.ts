@@ -403,3 +403,20 @@ it("the agents' endpoint refuses a wrong token and requests from web pages", asy
   expect((await fetch(`${url}/json/version`)).status).toBe(200)
 })
 
+
+it('remembers that an extension paired, so callers can wait for it to reconnect, until a new code is made', async () => {
+  const { relay, agent, dir } = await setup()
+  expect(relay.paired).toBe(false)
+  expect(await relay.connection(20)).toBe(false)
+  const waited = relay.connection(3000)
+  await agent.pair(relay.code)
+  expect(await waited).toBe(true)
+  expect(relay.paired).toBe(true)
+  expect(JSON.parse(readFileSync(join(dir, 'relay.json'), 'utf8')).paired).toBe(true)
+  await relay.close()
+  const again = await startRelay({ stateFile: join(dir, 'relay.json'), port: 0 })
+  cleanups.push(() => again.close())
+  expect(again.paired).toBe(true)
+  again.repair()
+  expect(again.paired).toBe(false)
+})

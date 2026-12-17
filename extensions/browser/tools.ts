@@ -3,7 +3,7 @@
 // own tab, for the rest. All of them drive the space's tabs in the user's Chrome over Kothar's own CDP client
 // (client.ts), through the Kothar Chrome extension's relay (relay.ts).
 import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } from '@kothar/extension-api'
-import { CdpClient, CdpError, nextLoad, type Page, Pages, settle } from './client.ts'
+import { CdpClient, CdpError, nextReady, type Page, Pages, settle } from './client.ts'
 import { checkCdp } from './safety.ts'
 import { changes, format, paginate, readFrames, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
 
@@ -17,9 +17,14 @@ export type ToolsOptions = {
   activity: (chatId: string, title: string, detail?: string) => void
   // Whether the browser can be offered at all now (the extension started).
   ready: () => boolean
-  // Tests: shorter waits.
+  // How long the network must be quiet before a page is read (tests: shorter).
   settleMs?: number
 }
+
+// Once a page is ready, the most to wait for its network to go quiet: a page that keeps fetching is read as it is then.
+const QUIET_CAP_MS = 1500
+// After an action, how long nothing may start before it's taken to have set nothing off.
+const ACTION_QUIET_MS = 120
 
 // The longest a browser_cdp answer or its events may be, in characters.
 export const CDP_RESULT_CHARS = 8_000
@@ -55,7 +60,7 @@ export function createBrowserTools(options: ToolsOptions) {
   const connections = new Map<string, Promise<Connection>>()
   // Each chat's tab (its target id), so chats in one space each keep to their own.
   const current = new Map<string, string>()
-  const settleMs = options.settleMs ?? 500
+  const settleMs = options.settleMs ?? 200
 
   const connect = async (spaceId: string): Promise<Connection> => {
     const endpoint = await options.endpointOf(spaceId)
@@ -125,6 +130,8 @@ export function createBrowserTools(options: ToolsOptions) {
     const send = (method: string, params?: object, sessionId?: string) => connection.client.send(method, params, sessionId)
     return format(render(await readFrames(send, page.sessionId, page.children), { refs: tabOf(connection, page).refs }))
   }
+  // The page's lines and its header, read at once (each is a round trip to Chrome).
+  const read = (connection: Connection, page: Page) => Promise.all([lines(connection, page), header(connection, page)])
 
   const header = async (connection: Connection, page: Page) => {
     const { url, title } = await connection.pages.describe(page)
@@ -133,14 +140,14 @@ export function createBrowserTools(options: ToolsOptions) {
 
   // A full snapshot, or a page of one, with the cursor for the rest.
   const snapshotText = async (connection: Connection, page: Page, cursor = 0, maxChars = SNAPSHOT_CHARS) => {
-    const all = await lines(connection, page)
+    const [all, head] = await read(connection, page)
     tabOf(connection, page).last = all
     const part = paginate(all, { cursor, maxChars })
     const more =
       part.next !== undefined
         ? `\n[${(part.total - part.next).toLocaleString()} more lines: browser_snapshot with cursor ${part.next}]`
         : ''
-    return `${await header(connection, page)}\n${part.lines.join('\n') || '(nothing on the page)'}${more}`
+    return `${head}\n${part.lines.join('\n') || '(nothing on the page)'}${more}`
   }
 
   // What changed since the chat's last snapshot of the tab; a whole snapshot if it has none, or the page is new.
@@ -148,36 +155,36 @@ export function createBrowserTools(options: ToolsOptions) {
     const tab = tabOf(connection, page)
     if (!tab.last) return snapshotText(connection, page)
     const before = tab.last
-    const after = await lines(connection, page)
+    const [after, head] = await read(connection, page)
     tab.last = after
     const diff = changes(before, after)
-    if (!diff.added && !diff.removed) return `${await header(connection, page)}\nNothing on the page changed.`
+    if (!diff.added && !diff.removed) return `${head}\nNothing on the page changed.`
     const part = paginate(diff.lines)
     const cut = part.next !== undefined ? `\n[more changes: take a browser_snapshot]` : ''
     const gone = diff.removed ? `, ${diff.removed} gone` : ''
-    return `${await header(connection, page)}\nChanged (+ new lines${gone}):\n${part.lines.join('\n')}${cut}`
+    return `${head}\nChanged (+ new lines${gone}):\n${part.lines.join('\n')}${cut}`
   }
 
-  // Waits for what an action set off: a navigation to load, then a quiet network, briefly.
-  // Says whether the tab went to a new page.
+  // Waits for what an action set off, and no longer: the requests it started, or a new page to be ready, then a quiet
+  // network, up to QUIET_CAP_MS. An action that sets nothing off is done once ACTION_QUIET_MS pass with nothing
+  // starting. Says whether the tab went to a new page.
   const afterAction = async (connection: Connection, page: Page, run: () => Promise<unknown>) => {
     const client = connection.client
     const url = page.url
-    const loaded = nextLoad(client, page, 10_000)
-    let started = false
-    const off = client.on('Page.frameStartedLoading', (params, sessionId) => {
-      if (sessionId === page.sessionId && params.frameId === page.targetId) started = true
-    })
+    // Made when a navigation starts, so its document's ready events are the ones waited for.
+    let ready: Promise<unknown> | undefined
+    const started = (params: { frameId?: string }, sessionId: string | undefined) => {
+      if (sessionId === page.sessionId && params.frameId === page.targetId) ready ??= nextReady(client, page, 10_000)
+    }
+    const offs = [client.on('Page.frameRequestedNavigation', started), client.on('Page.frameStartedLoading', started)]
     try {
       await run()
-      // A click that navigates starts loading at once, or nearly.
-      await new Promise((r) => setTimeout(r, Math.min(150, settleMs)))
+      await settle(client, page, { since: Date.now(), timeoutMs: QUIET_CAP_MS, quietMs: Math.min(settleMs, ACTION_QUIET_MS) })
     } finally {
-      off()
+      for (const off of offs) off()
     }
-    if (started) await settle(client, page, { load: loaded, timeoutMs: 10_000, quietMs: settleMs })
-    else await settle(client, page, { timeoutMs: 3000, quietMs: Math.min(settleMs, 300) })
-    return started || page.url !== url
+    if (ready) await settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS })
+    return ready !== undefined || page.url !== url
   }
 
   const target = (connection: Connection, page: Page, ref: unknown) => {
@@ -198,11 +205,14 @@ export function createBrowserTools(options: ToolsOptions) {
     return { x, y }
   }
 
+  // The three mouse events go together, not each after the last's answer: Chrome runs a session's calls in order.
   const click = async (client: CdpClient, session: string, backendNodeId: number) => {
     const { x, y } = await pointOf(client, session, backendNodeId)
-    await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, session)
-    await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, session)
-    await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }, session)
+    await Promise.all([
+      client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, session),
+      client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, session),
+      client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }, session),
+    ])
   }
 
   // Runs a function on the element in the page, with its result by value.
@@ -235,8 +245,10 @@ export function createBrowserTools(options: ToolsOptions) {
     const [key, code, keyCode] = known ?? [name, name.length === 1 && /[a-z]/i.test(name) ? `Key${name.toUpperCase()}` : '', name.toUpperCase().charCodeAt(0)]
     const text = modifiers & ~MODIFIERS.Shift! ? undefined : key === 'Enter' ? '\r' : key.length === 1 ? key : undefined
     const base = { key, code, windowsVirtualKeyCode: keyCode, modifiers }
-    await client.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...base, ...(text && { text }) }, session)
-    await client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base }, session)
+    await Promise.all([
+      client.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...base, ...(text && { text }) }, session),
+      client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base }, session),
+    ])
   }
 
   // Asks the user first when the settings say so, as an engine's own tool would.
@@ -295,7 +307,7 @@ export function createBrowserTools(options: ToolsOptions) {
           await connection.pages.prepare(page)
         }
         const client = connection.client
-        const load = nextLoad(client, page, 30_000)
+        let load: Promise<unknown> | undefined = nextReady(client, page, 30_000)
         if (url === 'reload') await client.send('Page.reload', {}, page.sessionId)
         else if (url === 'back' || url === 'forward') {
           const { currentIndex, entries } = await client.send<{ currentIndex: number; entries: { id: number }[] }>('Page.getNavigationHistory', {}, page.sessionId)
@@ -304,10 +316,13 @@ export function createBrowserTools(options: ToolsOptions) {
           await client.send('Page.navigateToHistoryEntry', { entryId: entry.id }, page.sessionId)
         } else {
           const address = /^[a-z][\w+.-]*:/i.test(url) ? url : `https://${url}`
-          const { errorText: failed } = await client.send<{ errorText?: string }>('Page.navigate', { url: address }, page.sessionId)
+          const { errorText: failed, loaderId } = await client.send<{ errorText?: string; loaderId?: string }>('Page.navigate', { url: address }, page.sessionId)
           if (failed) throw new Error(`${address} didn't open: ${failed}`)
+          // No new document (only its #hash changed): it's ready now.
+          if (!loaderId) load = undefined
         }
-        const how = await settle(client, page, { load, timeoutMs: 30_000, quietMs: settleMs })
+        // Read once the document is ready and its network quiet, not when every picture has loaded.
+        const how = await settle(client, page, { ...(load && { load }), timeoutMs: 30_000, quietMs: settleMs, capMs: QUIET_CAP_MS })
         const text = await snapshotText(connection, page)
         return how === 'timeout' ? `(The page was still loading after 30s.)\n${text}` : text
       },
@@ -414,10 +429,12 @@ export function createBrowserTools(options: ToolsOptions) {
                 else if (this.isContentEditable) { const range = document.createRange(); range.selectNodeContents(this); const s = getSelection(); s.removeAllRanges(); s.addRange(range) }
               }`,
             )
-            await client.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }, at.session)
-            await client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }, at.session)
-          }
-          await client.send('Input.insertText', { text: String(input.text ?? '') }, at.session)
+            await Promise.all([
+              client.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }, at.session),
+              client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }, at.session),
+              client.send('Input.insertText', { text: String(input.text ?? '') }, at.session),
+            ])
+          } else await client.send('Input.insertText', { text: String(input.text ?? '') }, at.session)
           if (input.submit) await press(client, at.session, 'Enter')
         })
         return navigated ? snapshotText(connection, page) : changesText(connection, page)

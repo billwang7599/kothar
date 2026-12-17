@@ -343,3 +343,14 @@ it("says when the Kothar extension in Chrome is from before the one group, until
   await pair()
   await until(() => !view().includes('out of date'))
 })
+
+it('waits a moment for a Chrome that connected before to come back, rather than failing while it reconnects', async () => {
+  const { cdpUrl, pair, agent, view } = await started()
+  await pair()
+  await agent.unpair()
+  await until(() => view().includes('Not connected'))
+  const endpoint = cdpUrl('sales')
+  // Chrome comes back (Kothar or Chrome just restarted): the call goes on.
+  await agent.pair(/KOTHAR:\d+:[\w-]+/.exec(view())![0])
+  expect(await endpoint).toMatch(/^http:\/\/127\.0\.0\.1:\d+\//)
+})

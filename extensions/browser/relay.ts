@@ -89,6 +89,10 @@ export type Relay = {
   readonly connected: boolean
   // The connected Chrome extension's protocol (agent.js PROTOCOL), from its hello; 0 while it hasn't said.
   readonly protocol: number
+  // Whether an extension has ever connected with this pairing (kept across restarts): it reconnects on its own.
+  readonly paired: boolean
+  // Resolves true once an extension is connected, or false after ms.
+  connection(ms: number): Promise<boolean>
   // What the user pastes into the extension: KOTHAR:<port>:<token>.
   readonly code: string
   // A new token: the paired extension is dropped until it's given the new code.
@@ -117,7 +121,7 @@ type Client = { ws: WebSocket; space: string; autoAttach: boolean }
 type SpaceState = { tabs: Map<number, TabState>; attaching: Map<number, Promise<TabState>>; clients: Set<Client> }
 type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
 
-const readState = (file: string): { port?: number; token?: string } => {
+const readState = (file: string): { port?: number; token?: string; paired?: boolean } => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'))
   } catch {
@@ -140,6 +144,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const spaces = new Map<string, SpaceState>()
   let extension: WebSocket | undefined
   let protocol = 0
+  let paired = saved.paired === true
+  // Callers waiting for the extension to connect.
+  const waiting = new Set<() => void>()
   let nextId = 0
   const pending = new Map<number, Pending>()
 
@@ -300,11 +307,14 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         case 'Target.setAutoAttach': {
           client.autoAttach = true
           const tabs = await call<{ tabId: number }[]>('tabs', { space: spaceId })
-          for (const { tabId } of tabs) {
-            const known = space.tabs.get(tabId)
-            if (known) toClient(client, attachedFor(known))
-            else await attach(spaceId, tabId).catch(() => {})
-          }
+          // Every tab at once, not one attach after another.
+          await Promise.all(
+            tabs.map(({ tabId }) => {
+              const known = space.tabs.get(tabId)
+              if (known) return void toClient(client, attachedFor(known))
+              return attach(spaceId, tabId).catch(() => {})
+            }),
+          )
           return {}
         }
         case 'Target.createTarget': {
@@ -409,6 +419,11 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         ws.on('message', (data) => onExtensionMessage(String(data)))
         ws.on('close', () => extensionGone(ws))
         ws.on('error', () => {})
+        if (!paired) {
+          paired = true
+          save()
+        }
+        for (const wake of [...waiting]) wake()
         options.onChange?.()
       })
     }
@@ -437,7 +452,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   }
   const save = () => {
     mkdirSync(dirname(options.stateFile), { recursive: true })
-    writeFileSync(options.stateFile, `${JSON.stringify({ port, token })}\n`, { mode: 0o600 })
+    writeFileSync(options.stateFile, `${JSON.stringify({ port, token, ...(paired && { paired }) })}\n`, { mode: 0o600 })
   }
   if (saved.port !== port || saved.token !== token) save()
 
@@ -451,11 +466,28 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     get protocol() {
       return protocol
     },
+    get paired() {
+      return paired
+    },
+    connection: (ms) =>
+      new Promise<boolean>((resolve) => {
+        if (extension?.readyState === WebSocket.OPEN) return resolve(true)
+        const timer = setTimeout(() => finish(false), ms)
+        const finish = (connected: boolean) => {
+          clearTimeout(timer)
+          waiting.delete(wake)
+          resolve(connected)
+        }
+        const wake = () => finish(true)
+        waiting.add(wake)
+      }),
     get code() {
       return `KOTHAR:${port}:${token}`
     },
     repair() {
       token = randomBytes(24).toString('base64url')
+      // The extension needs the new code: it won't come back on its own.
+      paired = false
       save()
       const old = extension
       if (old) {
