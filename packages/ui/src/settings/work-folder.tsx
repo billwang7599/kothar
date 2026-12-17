@@ -14,7 +14,7 @@ import {
   type GitMode,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, useReturnFocus, type ToastItem } from '../controls.tsx'
+import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, Switch, useReturnFocus, type ToastItem } from '../controls.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { NotificationsSection } from './notifications.tsx'
 import { UpdatesSection } from './updates.tsx'
@@ -38,6 +38,10 @@ const TERMINAL_MORE = 'Automatic uses the app macOS opens shell scripts with, el
 const ATTACHMENT_LIMIT_HINT = 'Files bigger than this are refused when you attach them.'
 const ATTACHMENT_LIMIT_MORE =
   'The core refuses them too. Under it, files over 20 MB (or 75 MB together) still get a warning by the message box.'
+
+const DEBUG_MODE_HINT = 'Show background errors that fix themselves.'
+const DEBUG_MODE_MORE =
+  'Such as Memory retrying a summary. Off, Kothar retries them quietly and writes them to its log. Errors you need to act on, like a sign-in or a usage limit, always show.'
 
 export const PERMISSIONS_INTRO = `What agents may do without asking. A ${CHAT_NOUN.one} picks its profile from the shield in its message box.`
 
@@ -88,6 +92,14 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
       <Advanced page="general">
         <div className={GROUP}>
           <AttachmentLimitRow workFolder={workFolder} connected={connected} send={send} />
+          <SettingRow id={ANCHORS.debugMode} name="Debug mode" hint={DEBUG_MODE_HINT} more={DEBUG_MODE_MORE}>
+            <Switch
+              label="Debug mode"
+              checked={workFolder.debugMode === true}
+              disabled={!connected}
+              onChange={(on) => send({ type: 'debugMode.set', on })}
+            />
+          </SettingRow>
         </div>
       </Advanced>
     </>

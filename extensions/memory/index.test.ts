@@ -226,7 +226,7 @@ describe('Summary tree mode, saved by the user', () => {
     await until(() => t.completions.length > 0)
   })
 
-  it('shows one error, under its name, when summaries keep failing', async () => {
+  it('shows one error, under its name, when summaries keep failing on a usage limit, Debug mode off (the user must act)', async () => {
     const garage = tempGarage()
     writeLog(garage, 'aaaa0001', 40)
     writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
@@ -241,6 +241,35 @@ describe('Summary tree mode, saved by the user', () => {
     expect(t.messages.filter((m) => m.type === 'error')).toEqual([
       { type: 'error', message: `${MEMORY_NAME}: summaries paused: usage limit reached. They'll resume on their own.` },
     ])
+  })
+
+  // Debug mode (debug-notice.ts): a reply that isn't JSON retries on its own, so it shows only while Debug mode is on.
+  const badReplies = async (debugMode: boolean) => {
+    const garage = tempGarage()
+    writeLog(garage, 'aaaa0001', 40)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    if (debugMode) writeFileSync(join(garage, 'settings.json'), JSON.stringify({ debugMode: true }))
+    const warnings: unknown[] = []
+    const warn = console.warn
+    console.warn = (...args: unknown[]) => void warnings.push(args.join(' '))
+    cleanups.push(() => void (console.warn = warn))
+    const reply = `{"summaries":[{"key":"0+1","text":"LeetCode 269 test ["abc","ab"] expects "". ${'x'.repeat(400)}`
+    const t = await start({ garage, memory: createMemoryExtension({ debounceMs: 30, retryBaseMs: 5 }), complete: async () => reply })
+    await until(() => t.completions.length >= 3)
+    return { errors: t.messages.filter((m) => m.type === 'error'), warnings }
+  }
+
+  it('retries a reply that is not JSON quietly with Debug mode off, and logs it', async () => {
+    const { errors, warnings } = await badReplies(false)
+    expect(errors).toEqual([])
+    expect(warnings.some((w) => String(w).includes("summaries paused: the reply wasn't JSON"))).toBe(true)
+  })
+
+  it('shows a reply that is not JSON in Debug mode, with the whole error', async () => {
+    const { errors } = await badReplies(true)
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatchObject({ type: 'error', message: expect.stringContaining(`${MEMORY_NAME}: summaries paused: the reply wasn't JSON ({"summaries"`) })
+    expect((errors[0] as { message: string }).message).toMatch(/They'll resume on their own\.$/)
   })
 
   it("gives a subagent its parent's view frozen at launch, with read-only zoom and date into it", async () => {

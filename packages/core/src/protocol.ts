@@ -191,6 +191,7 @@ export type ProtocolDeps = {
   removeOpenWithType: (ext: unknown) => void
   setAttachmentLimit: (bytes: unknown) => void
   setShowTokens: (shown: unknown) => void
+  setDebugMode: (on: unknown) => void
 }
 
 type Handlers = {
@@ -504,6 +505,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'openWith.remove': (message) => deps.removeOpenWithType(message.ext),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
+    'debugMode.set': (message) => deps.setDebugMode(message.on),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
     'workers.set': (message) => deps.workers.set({ start: message.start, limit: message.limit, ownCheckouts: message.ownCheckouts, pickModels: message.pickModels }),
     'workers.prompt.set': (message) => deps.workers.setInstructions(typeof message.text === 'string' ? message.text : undefined),

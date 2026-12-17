@@ -575,7 +575,10 @@ export type ExtensionHost = {
   // panel. Optional: hosts before it don't have it.
   changed?(chatId: string, change: ExtensionChange): void
   // An error for the user, shown as one from a hook that throws is: after the extension's name. For background work.
-  error(text: string): void
+  // retrying: the work retries on its own, so the error shows only in Debug mode (Settings → General → Advanced) and is
+  // otherwise only logged; one that reads as needing the user (a sign-in, a usage limit, an engine that's off) still
+  // shows. Leave it out for an error that stops the work or that only the user can fix, such as a retry giving up.
+  error(text: string, options?: { retrying?: boolean }): void
   // A system notification, such as "Reconnect gave up" or "The browser needs you". Kothar shows it as the other
   // notifications are (Settings → Appearance → Notifications): only while the user isn't looking at the chat, and a
   // burst becomes one. With chatId, clicking it opens that chat. Title and body are plain text, cut if long.

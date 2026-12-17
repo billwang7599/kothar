@@ -78,6 +78,7 @@ export function openAppSettings(deps: SettingsDeps) {
     ...(settings.gitModeNotice && { gitModeNotice: settings.gitModeNotice }),
     ...(movedOutNotice(settings, deps.running).length && { movedOut: movedOutNotice(settings, deps.running) }),
     ...(settings.showTokens === true && { showTokens: true as const }),
+    ...(settings.debugMode === true && { debugMode: true as const }),
   })
   const setEngineEnabled = (engine: string, enabled: boolean) => {
     checkEngine(engine)
@@ -261,9 +262,20 @@ export function openAppSettings(deps: SettingsDeps) {
     deps.tokensShownChanged()
   }
 
+  // Debug mode: off isn't saved. It applies to the next background error (debug-notice.ts).
+  const setDebugMode = (on: unknown) => {
+    if (typeof on !== 'boolean') throw new Error('Debug mode is on or off')
+    if (on === (settings.debugMode === true)) return
+    if (on) settings.debugMode = true
+    else delete settings.debugMode
+    saveSettings()
+    broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
+  }
+
   return {
     workFolder,
     setShowTokens,
+    setDebugMode,
     setWorkFolder,
     setEngineEnabled,
     setMemory,

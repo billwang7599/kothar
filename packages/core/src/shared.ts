@@ -777,6 +777,9 @@ export type WorkFolder = PermissionSwitches & {
   movedOut?: { id: string; name: string; repo: string }[]
   // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
   showTokens?: true
+  // Settings → General → Advanced → Debug mode: true while background errors that retry on their own show; absent
+  // while off (the default).
+  debugMode?: true
 }
 
 // Settings → General → Open files with, past Code and text files: each row an .app's path, absent (or 'system' in an
@@ -1595,6 +1598,7 @@ export type ClientMessage =
   | { type: 'attachmentLimit.set'; bytes: number }
   // Settings → Appearance → Show token counts.
   | { type: 'tokens.show'; shown: boolean }
+  | { type: 'debugMode.set'; on: boolean }
 
 // One message matching a search. snippet is one line around the match, which sits at match.start; nth counts the
 // earlier messages in the same chat that match too.

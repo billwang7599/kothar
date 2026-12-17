@@ -2918,6 +2918,18 @@ describe('attachments', () => {
     expect(() => t.handle({ type: 'attachmentLimit.set', bytes: -1 })).toThrow('whole number of bytes')
   })
 
+  it('saves Debug mode, off unless turned on, and sends it with the settings', () => {
+    const t = setup(textScript)
+    expect(t.core.workFolder().debugMode).toBeUndefined()
+    t.handle({ type: 'debugMode.set', on: true })
+    expect(JSON.parse(readFileSync(join(t.garage, 'settings.json'), 'utf8')).debugMode).toBe(true)
+    expect(t.messages.findLast((m) => m.type === 'workFolder.updated')).toMatchObject({ workFolder: { debugMode: true } })
+    t.handle({ type: 'debugMode.set', on: false })
+    expect(JSON.parse(readFileSync(join(t.garage, 'settings.json'), 'utf8')).debugMode).toBeUndefined()
+    expect(t.core.workFolder().debugMode).toBeUndefined()
+    expect(() => t.handle({ type: 'debugMode.set', on: 'yes' as unknown as boolean })).toThrow('Debug mode is on or off')
+  })
+
   it('names a picture too big for image input by path only, still running the turn', async () => {
     const t = setup(textScript)
     const huge = await t.core.receiveUpload(Readable.from([Buffer.alloc(LARGE_ATTACHMENT_BYTES + 1)]))

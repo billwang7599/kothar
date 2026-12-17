@@ -33,6 +33,7 @@ export const ANCHORS = {
   terminal: 'setting-terminal',
   gitMode: 'setting-where-agents-edit',
   attachments: 'setting-largest-attachment',
+  debugMode: 'setting-debug-mode',
   notifications: 'section-notifications',
   updates: 'section-updates',
   fullDiskAccess: 'setting-full-disk-access',
@@ -93,6 +94,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'general', anchor: settingAnchor('notify', 'finished'), section: 'Notifications', label: 'Finished', text: 'notify done turn' },
   { page: 'general', anchor: settingAnchor('notify', 'errors'), section: 'Notifications', label: 'Errors', text: 'notify failed' },
   { page: 'general', anchor: ANCHORS.attachments, section: 'Work folder', label: 'Largest attachment', text: 'file size limit upload MB', advanced: true },
+  { page: 'general', anchor: ANCHORS.debugMode, section: 'Advanced', label: 'Debug mode', aliases: ['Show background errors'], text: 'debug errors retries memory summaries paused log troubleshoot', advanced: true },
   { page: 'shortcuts', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
   { page: 'shortcuts', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
   // Engines

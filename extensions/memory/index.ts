@@ -357,8 +357,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   }
 
   // Only real trouble reaches here (a usage limit, a sign-in, a reply that won't parse, one message that keeps running
-  // out of time): a call the computer slept through, or a batch too big for its time, is retried quietly.
-  const failing = (reason: string) => host?.error(`summaries paused: ${reason}. They'll resume on their own.`)
+  // out of time): a call the computer slept through, or a batch too big for its time, is retried quietly. The queue
+  // retries every one of these, so it's shown only in Debug mode, unless the user must act (a sign-in, a usage limit).
+  const failing = (reason: string) => host?.error(`summaries paused: ${reason}. They'll resume on their own.`, { retrying: true })
   const compactorFor = <M extends MemoryMode>(host: ExtensionHost, mode: M): NonNullable<typeof compactors>[M] => {
     const shared = {
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),
@@ -469,7 +470,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
             : { ...request, system: extractInstructions(promptOf(host, 'learned-notice', PIN_RULE), noticeKinds(values)) },
         ),
       changed: (chatId) => redraw(host, chatId),
-      onFailure: (message) => host.error(message),
+      // Retries show only in Debug mode; the pass giving up on a batch always shows.
+      onFailure: (message, retrying) => host.error(message, retrying ? { retrying: true } : undefined),
       ...(typeof host.whenOnline === 'function' && { whenOnline: () => host.whenOnline() }),
       // The card under the reply says the rule took the old one's place, so its Undo puts the old one back.
       merged(chatId, line, old) {
