@@ -17,7 +17,8 @@ export function fakeChrome() {
   let next = 100
   let window = 1
   const area = (name: string) => ({
-    get: async (key: string) => (key in store[name]! ? { [key]: store[name]![key] } : {}),
+    get: async (keys: string | string[]) =>
+      Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter((key) => key in store[name]!).map((key) => [key, store[name]![key]])),
     set: async (values: Record<string, unknown>) => void Object.assign(store[name]!, values),
     remove: async (key: string) => void delete store[name]![key],
   })
@@ -43,8 +44,14 @@ export function fakeChrome() {
           id = next++
           groups.set(id, { id, windowId: p.createProperties!.windowId })
         }
-        for (const tabId of p.tabIds) tabs.get(tabId)!.groupId = id
+        const group = groups.get(id)
+        if (!group) throw new Error('No group with id')
+        // Chrome moves a tab to its new group's window.
+        for (const tabId of p.tabIds) Object.assign(tabs.get(tabId)!, { groupId: id, windowId: group.windowId })
         return id
+      },
+      ungroup: async (ids: number[]) => {
+        for (const id of ids) tabs.get(id)!.groupId = -1
       },
       remove: async (id: number) => void tabs.delete(id),
       update: async (id: number, p: { active?: boolean }) => Object.assign(tabs.get(id)!, p),
@@ -83,7 +90,14 @@ export function fakeChrome() {
       },
     },
   }
-  return { chrome, tabs, groups, attached, sent, focused, addTab, windows, created }
+  // A group as Chrome has it, with its tabs in it: one an older Kothar extension made, say.
+  const addGroup = (fields: { title?: string; windowId?: number }, tabIds: number[]) => {
+    const id = next++
+    groups.set(id, { id, windowId: fields.windowId ?? 1, ...(fields.title && { title: fields.title }), color: 'blue' })
+    for (const tabId of tabIds) tabs.get(tabId)!.groupId = id
+    return id
+  }
+  return { chrome, tabs, groups, attached, sent, focused, addTab, addGroup, windows, created, store }
 }
 
 // The extension's own WebSocket, which Chrome opens with the extension's Origin.

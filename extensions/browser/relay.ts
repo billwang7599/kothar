@@ -7,12 +7,11 @@
 //   one replaces the old.
 // - Kothar's own CDP client's (client.ts), one per space, at http://127.0.0.1:<port>/<cdpToken>/<space>. Its
 //   /json/version points it at a WebSocket here that speaks enough of a browser's DevTools protocol to drive the
-//   space's tabs: the tabs in the space's Kothar tab group, each driven with chrome.debugger in
-//   the extension. Browser-wide calls that would read, change or end the user's own browser (every cookie, closing it,
+//   space's tabs: its tabs in the one Kothar tab group, each driven with chrome.debugger in the extension. Browser-wide calls that would read, change or end the user's own browser (every cookie, closing it,
 //   new profiles) are refused.
 //
-// The model follows Playwright's extension relay (playwright-core's cdpRelay and browserModel), with the tab group per
-// space and pairing of Kothar's own.
+// The model follows Playwright's extension relay (playwright-core's cdpRelay and browserModel), with the one tab group
+// (each tab a space's) and pairing of Kothar's own.
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
@@ -88,6 +87,8 @@ export type RelayTab = { url: string; title: string; active: boolean }
 export type Relay = {
   readonly port: number
   readonly connected: boolean
+  // The connected Chrome extension's protocol (agent.js PROTOCOL), from its hello; 0 while it hasn't said.
+  readonly protocol: number
   // What the user pastes into the extension: KOTHAR:<port>:<token>.
   readonly code: string
   // A new token: the paired extension is dropped until it's given the new code.
@@ -138,6 +139,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const callMs = options.callMs ?? CALL_MS
   const spaces = new Map<string, SpaceState>()
   let extension: WebSocket | undefined
+  let protocol = 0
   let nextId = 0
   const pending = new Map<number, Pending>()
 
@@ -229,6 +231,10 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     }
     const params = message.params ?? {}
     switch (message.method) {
+      case 'hello':
+        protocol = typeof params.protocol === 'number' ? params.protocol : 0
+        options.onChange?.()
+        return
       case 'event': {
         const found = findTab(params.tabId)
         if (!found) return
@@ -262,6 +268,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const extensionGone = (ws: WebSocket) => {
     if (extension !== ws) return
     extension = undefined
+    protocol = 0
     for (const [id, call] of pending) {
       clearTimeout(call.timer)
       call.reject(new Error(NOT_CONNECTED))
@@ -440,6 +447,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     },
     get connected() {
       return !!extension && extension.readyState === WebSocket.OPEN
+    },
+    get protocol() {
+      return protocol
     },
     get code() {
       return `KOTHAR:${port}:${token}`

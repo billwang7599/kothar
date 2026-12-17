@@ -124,7 +124,7 @@ it('the pairing token and port are kept for the next start', async () => {
   expect(again.code.split(':')[2]).toBe(saved.token)
 })
 
-it("a space's group is made on its first tab: blue, named for the space, in the user's window, in the background", async () => {
+it("the Kothar group is made on the first tab: blue, named Kothar, in the user's window, in the background", async () => {
   const { relay, fake } = await paired()
   const userTab = fake.addTab({ url: 'https://mail.example', active: true })
   const cdp = await cdpClient(relay, 'sales')
@@ -133,7 +133,7 @@ it("a space's group is made on its first tab: blue, named for the space, in the 
   const { targetId } = await cdp.send('Target.createTarget', { url: 'https://example.com' })
   const groups = [...fake.groups.values()]
   expect(groups).toHaveLength(1)
-  expect(groups[0]).toMatchObject({ title: 'Kothar · Sales', color: 'blue' })
+  expect(groups[0]).toMatchObject({ title: 'Kothar', color: 'blue' })
   // In the window the user is in, not one of its own, and nothing took focus or switched the user's tab.
   expect(groups[0]!.windowId).toBe(userTab.windowId)
   expect(fake.created).toEqual([])
@@ -155,6 +155,17 @@ it("a space's group is made on its first tab: blue, named for the space, in the 
   expect(fake.tabs.get(userTab.id)!.active).toBe(true)
   expect(fake.attached.has(userTab.id)).toBe(false)
   expect(fake.sent.some((s) => s.tabId === userTab.id)).toBe(false)
+
+  // Another space's first tab joins the same one group: one Kothar group in Chrome, however many spaces browse.
+  const web = await cdpClient(relay, 'web')
+  await web.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
+  expect(web.events).toEqual([])
+  await web.send('Target.createTarget', { url: 'https://example.net' })
+  expect(fake.groups.size).toBe(1)
+  expect([...fake.tabs.values()].filter((t) => t.groupId === groups[0]!.id)).toHaveLength(3)
+  expect(web.events.filter((e) => e.method === 'Target.attachedToTarget')).toHaveLength(1)
+  expect(await relay.tabs('web')).toEqual([{ url: 'https://example.net', title: '', active: false }])
+  expect((await relay.tabs('sales')).map((t) => t.url)).toEqual(['https://example.com', 'https://example.org'])
 })
 
 it("a new group skips incognito and popup windows, and with no window open it opens one unfocused", async () => {
@@ -169,17 +180,18 @@ it("a new group skips incognito and popup windows, and with no window open it op
   expect(fake.created).toEqual([])
 
   // No normal window at all: one opens, unfocused, with the space's tab grouped in it.
-  fake.windows.splice(0)
-  const web = await cdpClient(relay, 'web')
+  const empty = await paired()
+  empty.fake.windows.splice(0)
+  const web = await cdpClient(empty.relay, 'web')
   await web.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
   await web.send('Target.createTarget', { url: 'https://example.org' })
-  expect(fake.created).toEqual([{ focused: false }])
-  const group = [...fake.groups.values()].find((g) => g.title === 'Kothar · Website')!
+  expect(empty.fake.created).toEqual([{ focused: false }])
+  const group = [...empty.fake.groups.values()].find((g) => g.title === 'Kothar')!
   expect(group.windowId).not.toBe(1)
-  expect(fake.focused).toEqual([])
+  expect(empty.fake.focused).toEqual([])
 })
 
-it("agents can't reach tabs outside their space's group, nor another space's", async () => {
+it("agents can't reach tabs outside the Kothar group, nor another space's tabs in it", async () => {
   const { relay, fake, agent } = await paired()
   const userTab = fake.addTab({ url: 'https://bank.example' })
   const sales = await cdpClient(relay, 'sales')
@@ -195,9 +207,9 @@ it("agents can't reach tabs outside their space's group, nor another space's", a
   await expect(web.send('Runtime.evaluate', { expression: '1' }, salesSession)).rejects.toThrow(/No tab in this space/)
   await expect(sales.send('Runtime.evaluate', { expression: '1' }, `kothar-tab-${userTab.id}`)).rejects.toThrow(/No tab/)
   // And the extension itself refuses, whatever it's asked.
-  await expect(agent.call('attach', { space: 'sales', tabId: userTab.id })).rejects.toThrow(/isn't in this space/)
-  await expect(agent.call('send', { space: 'web', tabId: salesTab, method: 'Runtime.evaluate' })).rejects.toThrow(/isn't in this space/)
-  await expect(agent.call('close', { space: 'sales', tabId: userTab.id })).rejects.toThrow(/isn't in this space/)
+  await expect(agent.call('attach', { space: 'sales', tabId: userTab.id })).rejects.toThrow(/isn't one of this space's tabs/)
+  await expect(agent.call('send', { space: 'web', tabId: salesTab, method: 'Runtime.evaluate' })).rejects.toThrow(/isn't one of this space's tabs/)
+  await expect(agent.call('close', { space: 'sales', tabId: userTab.id })).rejects.toThrow(/isn't one of this space's tabs/)
   await expect(agent.call('send', { tabId: salesTab, method: 'Runtime.evaluate' })).rejects.toThrow(/No space/)
   await expect(agent.call('eval', { space: 'sales' })).rejects.toThrow(/Unknown command/)
   expect(fake.attached.has(userTab.id)).toBe(false)
@@ -219,14 +231,81 @@ it('a tab dragged out of the group is lost to agents and detached', async () => 
   expect(fake.attached.has(tabId)).toBe(false)
   await expect(cdp.send('Runtime.evaluate', { expression: '1' }, sessionId)).rejects.toThrow(/No tab/)
 
-  // Dragged back in, it's the agents' again.
+  // Dragged back in, it stays the user's: no space opened it, so no agent gets it.
   const group = [...fake.groups.keys()][0]!
   fake.tabs.get(tabId)!.groupId = group
   agent.events.onTabUpdated(tabId, { groupId: group })
-  await until(() => cdp.events.filter((e) => e.method === 'Target.attachedToTarget').length === 2)
+  await expect(agent.call('attach', { space: 'sales', tabId })).rejects.toThrow(/isn't one of this space's tabs/)
+  expect(fake.attached.has(tabId)).toBe(false)
 })
 
-it("a popup from an agent's tab joins its group, and Chrome's events reach the space's clients only", async () => {
+it("a tab the user drags into the Kothar group stays theirs, and a tab moving within it stays its space's", async () => {
+  const { relay, fake, agent } = await paired()
+  const cdp = await cdpClient(relay, 'sales')
+  await cdp.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
+  await cdp.send('Target.createTarget', { url: 'https://example.com' })
+  const group = [...fake.groups.keys()][0]!
+  const mine = fake.addTab({ url: 'https://bank.example' })
+  fake.tabs.get(mine.id)!.groupId = group
+  agent.events.onTabUpdated(mine.id, { groupId: group })
+  expect(await relay.tabs('sales')).toEqual([{ url: 'https://example.com', title: '', active: false }])
+  await expect(agent.call('attach', { space: 'sales', tabId: mine.id })).rejects.toThrow(/isn't one of this space's tabs/)
+  expect(fake.attached.has(mine.id)).toBe(false)
+})
+
+it("merges an older extension's group per space into the one Kothar group, each tab kept for its space, and touches nothing else", async () => {
+  const { relay, fake, agent } = await paired()
+  // What the older Kothar extension left: a group per space, and the user's own tabs and group beside them.
+  const sales = [fake.addTab({ url: 'https://a.example' }), fake.addTab({ url: 'https://b.example' })]
+  const web = [fake.addTab({ url: 'https://c.example', windowId: 2 })]
+  const user = fake.addTab({ url: 'https://mail.example', active: true })
+  const userGrouped = fake.addTab({ url: 'https://docs.example' })
+  const salesGroup = fake.addGroup({ title: 'Kothar · Sales' }, sales.map((t) => t.id))
+  const webGroup = fake.addGroup({ title: 'Kothar · Website', windowId: 2 }, web.map((t) => t.id))
+  const userGroup = fake.addGroup({ title: 'Reading' }, [userGrouped.id])
+  fake.store.session!.groups = { sales: salesGroup, web: webGroup }
+
+  // The first call after the update reads what was saved and merges.
+  expect((await relay.tabs('sales')).map((t) => t.url)).toEqual(['https://a.example', 'https://b.example'])
+  expect((await relay.tabs('web')).map((t) => t.url)).toEqual(['https://c.example'])
+  const kothar = fake.groups.get(salesGroup)!
+  expect(kothar).toMatchObject({ title: 'Kothar', color: 'blue' })
+  expect(fake.tabs.get(web[0]!.id)!.groupId).toBe(salesGroup)
+  expect(fake.store.session!.groups).toBeUndefined()
+  // Each tab still answers only to its space.
+  await expect(agent.call('attach', { space: 'sales', tabId: web[0]!.id })).rejects.toThrow(/isn't one of this space's tabs/)
+  expect(await agent.call('attach', { space: 'web', tabId: web[0]!.id })).toMatchObject({ targetInfo: { type: 'page' } })
+  // The user's own tabs and group are as they were.
+  expect(fake.tabs.get(user.id)).toMatchObject({ groupId: -1, active: true })
+  expect(fake.tabs.get(userGrouped.id)!.groupId).toBe(userGroup)
+  expect(fake.groups.get(userGroup)!.title).toBe('Reading')
+  expect(fake.attached.has(user.id)).toBe(false)
+  // A new tab for either space goes into the one group.
+  const cdp = await cdpClient(relay, 'web')
+  await cdp.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
+  await cdp.send('Target.createTarget', { url: 'https://d.example' })
+  expect([...fake.tabs.values()].find((t) => t.url === 'https://d.example')!.groupId).toBe(salesGroup)
+})
+
+it("hands a tab back to the user when it can't join the one group", async () => {
+  const { relay, fake } = await paired()
+  const sales = fake.addTab({ url: 'https://a.example' })
+  const web = fake.addTab({ url: 'https://c.example' })
+  const salesGroup = fake.addGroup({ title: 'Kothar · Sales' }, [sales.id])
+  const webGroup = fake.addGroup({ title: 'Kothar · Website' }, [web.id])
+  fake.store.session!.groups = { sales: salesGroup, web: webGroup }
+  const group = fake.chrome.tabs.group
+  fake.chrome.tabs.group = async (p) => {
+    if (p.tabIds.includes(web.id)) throw new Error('Tabs cannot be edited right now')
+    return group(p)
+  }
+  expect(await relay.tabs('web')).toEqual([])
+  expect(fake.tabs.get(web.id)!.groupId).toBe(-1)
+  expect(fake.tabs.has(web.id)).toBe(true)
+  expect((await relay.tabs('sales')).map((t) => t.url)).toEqual(['https://a.example'])
+})
+
+it("a popup from an agent's tab is its space's, in the Kothar group, and Chrome's events reach that space's clients only", async () => {
   const { relay, fake, agent } = await paired()
   const sales = await cdpClient(relay, 'sales')
   await sales.send('Target.setAutoAttach', { autoAttach: true, flatten: true })

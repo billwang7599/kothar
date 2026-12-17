@@ -202,7 +202,7 @@ it("the browser tools get the space's endpoint on the relay, and the tab opens i
   expect(await cdpUrl('sales')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\w-]+\/sales$/)
   expect(await openTab('sales', 'https://example.com')).toMatch(/^T\d+$/)
   const group = [...fake.groups.values()][0]!
-  expect(group).toMatchObject({ title: 'Kothar · Sales', color: 'blue', windowId: userTab.windowId })
+  expect(group).toMatchObject({ title: 'Kothar', color: 'blue', windowId: userTab.windowId })
   expect(fake.created).toEqual([])
   expect(fake.focused).toEqual([])
   expect(fake.tabs.get(userTab.id)!.active).toBe(true)
@@ -327,4 +327,19 @@ it("deletes the profiles and copies Kothar's own browser kept, logins and all, w
   for (const folder of OLD_PROFILE_FOLDERS) expect(existsSync(join(storage, folder))).toBe(false)
   // The pairing stays.
   expect(view()).toContain('kept-token-kept-token-kept')
+})
+
+it("says when the Kothar extension in Chrome is from before the one group, until Chrome loads this release's", async () => {
+  const { view, pair } = await started()
+  // An older Kothar extension, connected with the pairing code: it says protocol 1 when it connects.
+  const [, port, token] = /KOTHAR:(\d+):([\w-]+)/.exec(view())!
+  const old = new WebSocket(`ws://127.0.0.1:${port}/extension?token=${token}`, { origin: ORIGIN })
+  cleanups.push(() => old.close())
+  await new Promise((resolve) => old.once('open', resolve))
+  old.send(JSON.stringify({ method: 'hello', params: { protocol: 1 } }))
+  await until(() => view().includes('out of date'))
+  expect(view()).toContain('chrome://extensions and click its reload button')
+  // This release's extension says protocol 2: nothing to do.
+  await pair()
+  await until(() => !view().includes('out of date'))
 })
