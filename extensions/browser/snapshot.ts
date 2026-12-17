@@ -205,29 +205,31 @@ const MAX_FRAME_DEPTH = 6
 // cross-site one through the session its own target was attached on (children: frame id → session). An iframe whose
 // tree can't be read is left out, and shows as not loaded.
 export async function readFrames(send: Send, sessionId: string, children: Map<string, string> = new Map()): Promise<FrameTree> {
-  const read = async (node: FrameNode, session: string, own: boolean, depth: number): Promise<FrameTree> => {
+  const readFrame = async (node: FrameNode, session: string, own: boolean, depth: number): Promise<FrameTree> => {
     // A frame with a session of its own is that session's root: its tree is read without a frame id.
     const { nodes } = await send('Accessibility.getFullAXTree', own ? {} : { frameId: node.frame.id }, session)
     const tree: FrameTree = { session, nodes, children: new Map() }
     if (depth >= MAX_FRAME_DEPTH) return tree
-    for (const child of node.childFrames ?? []) {
+    // Every frame at once: a page with many iframes (ads, embeds) costs one round trip per level, not one per frame.
+    const read = async (child: FrameNode) => {
       try {
         const { backendNodeId } = await send('DOM.getFrameOwner', { frameId: child.frame.id }, session)
         const childSession = children.get(child.frame.id)
         if (childSession) {
           const { frameTree } = await send('Page.getFrameTree', {}, childSession)
-          tree.children!.set(backendNodeId, await read(frameTree, childSession, true, depth + 1))
-        } else {
-          tree.children!.set(backendNodeId, await read(child, session, false, depth + 1))
+          return [backendNodeId, await readFrame(frameTree, childSession, true, depth + 1)] as const
         }
+        return [backendNodeId, await readFrame(child, session, false, depth + 1)] as const
       } catch {
         // Gone, or not ready: shown as not loaded.
+        return undefined
       }
     }
+    for (const found of await Promise.all((node.childFrames ?? []).map(read))) if (found) tree.children!.set(found[0], found[1])
     return tree
   }
   const { frameTree } = await send('Page.getFrameTree', {}, sessionId)
-  return read(frameTree, sessionId, true, 0)
+  return readFrame(frameTree, sessionId, true, 0)
 }
 
 // The default size of one snapshot, in characters (about 3,400 tokens); a longer page goes on with a cursor.

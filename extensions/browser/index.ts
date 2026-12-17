@@ -68,7 +68,12 @@ export type BrowserExtensionOptions = {
   relay?: Partial<RelayOptions>
   // How long the browser tools wait for a quiet network after an action.
   settleMs?: number
+  // How long a call waits for an extension that connected before to come back (RECONNECT_WAIT_MS).
+  reconnectMs?: number
 }
+
+// The Chrome extension tries again within a second or so of Kothar starting, then every few seconds.
+const RECONNECT_WAIT_MS = 6000
 
 type HowEnded = 'done' | 'message' | 'stopped'
 
@@ -106,8 +111,11 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     await relayStarting
   }
 
-  // The space's DevTools endpoint on the relay; fails at once, saying why, while the extension isn't connected.
+  // The space's DevTools endpoint on the relay. While the extension isn't connected it fails at once, saying why,
+  // unless it has connected before: then it's likely reconnecting (Kothar or Chrome just started), so it waits a
+  // few seconds for it first.
   const cdpUrl = async (spaceId: string) => {
+    if (relay && !relay.connected && relay.paired) await relay.connection(options.reconnectMs ?? RECONNECT_WAIT_MS)
     if (!relay?.connected) throw new Error(NOT_CONNECTED)
     return relay.cdpUrl(spaceId)
   }

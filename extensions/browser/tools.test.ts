@@ -34,7 +34,7 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown> } = {}) {
-  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1 }
+  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     switch (method) {
       case 'Target.setAutoAttach':
@@ -54,11 +54,14 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         state.title = 'Shop'
         state.tree = pageTree('Shop')
         setTimeout(() => {
+          if (state.noLoad) return
           peer.emit('Page.frameStartedLoading', { frameId: 'T1' }, sessionId)
           peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: params.url } }, sessionId)
+          // A long poll: a request the page opens and never ends.
+          if (state.hold) peer.emit('Network.requestWillBeSent', { requestId: 'poll', type: 'Fetch' }, sessionId)
           peer.emit('Page.loadEventFired', {}, sessionId)
         }, 5)
-        return { frameId: 'T1' }
+        return { frameId: 'T1', ...(!params.url.includes('#') && { loaderId: `L${state.history.length}` }) }
       case 'Page.getNavigationHistory':
         return { currentIndex: state.history.length - 1, entries: state.history.map((url, id) => ({ id, url })) }
       case 'Page.getFrameTree':
@@ -136,6 +139,26 @@ describe('browser tools', () => {
     await expect(t.call('browser_open', { url: ' ' })).rejects.toThrow('Give a URL')
     await expect(t.call('browser_open', { url: 'forward' })).rejects.toThrow('no page to go forward')
     await expect(t.call('browser_open', { url: 'x' }, 'nowhere')).rejects.toThrow('This chat has no browser')
+  })
+
+  it("reads a page once it's ready, not when a request it holds open (a long poll) ends", async () => {
+    const t = await setup()
+    const began = Date.now()
+    t.state.hold = true
+    const text = String(await t.call('browser_open', { url: 'chat.test' }))
+    expect(text).toContain('Tab: Shop')
+    expect(text).not.toContain('still loading')
+    // Well inside its 30 seconds: the open request stops counting after a second.
+    expect(Date.now() - began).toBeLessThan(5000)
+  })
+
+  it('opens an address on the same page (only its #part changes) without waiting for a load that never comes', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    const began = Date.now()
+    t.state.noLoad = true
+    expect(String(await t.call('browser_open', { url: 'https://shop.test/#reviews' }))).toContain('Tab: Shop')
+    expect(Date.now() - began).toBeLessThan(5000)
   })
 
   it('pages a long snapshot with a cursor, and gives only what changed when asked', async () => {

@@ -19,6 +19,11 @@ Short records of why things are the way they are. One line each; link to a plan 
   and connects Chrome once, then on in every space. `MOVED_BACK` uninstalls a Marketplace copy at startup; round 4 of
   `moved-out.ts` keeps it on for an install that had it on. The Chrome extension's folder stays where the Marketplace
   copy wrote it (`<garage>/extensions/browser/chrome-extension/`), so a Chrome that loaded it keeps it.
+- **Browser reads a page once it's usable, not once it's idle.** `browser_open` waits for the document to be ready
+  (DOMContentLoaded), then at most 1.5s for the requests the content needs (document, scripts, styles, fetches) to go
+  quiet. Pictures, fonts, beacons and streams don't count, a request open over a second (a long poll) stops counting,
+  and a new document drops the old one's requests. Before, a page that polled or held a request open cost 30s per open
+  and 3–10s per action for the rest of the tab's life. Measured with `extensions/browser/bench/speed.ts`.
 - **First-run setup asks only for an engine.** Setup is Pick your AI, then Where do you want to start? only when
   there's something to import. Extensions aren't a setup step: they come from the Marketplace when wanted.
 - **A chat whose extension isn't here waits for it.** A chat.json naming an extension that no loaded extension
