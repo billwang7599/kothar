@@ -43,7 +43,6 @@
         "packages/ui/src/extension-view.tsx",
         "packages/ui/src/file-links.tsx",
         "packages/ui/src/folder-copies.tsx",
-        "packages/ui/src/get-started.tsx",
         "packages/ui/src/html-frame.tsx",
         "packages/ui/src/import-projects.tsx",
         "packages/ui/src/inbox-popup.tsx",
