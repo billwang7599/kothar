@@ -370,7 +370,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         deps.activity.emit(String(parentId), () => ({
           kind: 'worker',
           by: extension,
-          title: `Started ${quiet === true ? (shows ? 'a quiet worker, shown in the chat' : 'a quiet worker') : 'a worker'}: ${info.name}`,
+          title: `Started ${quiet === true ? (shows ? 'a quiet subagent, shown in the chat' : 'a quiet subagent') : 'a subagent'}: ${info.name}`,
           ...(role !== undefined && { detail: `On the ${role} model list` }),
           ...(task !== undefined && { sections: [{ label: 'Its task', text: task }] }),
         }))
