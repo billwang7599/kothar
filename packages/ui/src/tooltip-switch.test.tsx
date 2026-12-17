@@ -88,7 +88,8 @@ test('a tooltip lets the pointer through to what it covers', async () => {
 })
 
 test('a hint whose text comes and goes stays controlled: no warning, shut while empty, and shown again on hover', async () => {
-  const warned = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const said: unknown[][] = []
+  for (const level of ['error', 'warn'] as const) vi.spyOn(console, level).mockImplementation((...args) => void said.push(args))
   const draw = (text: string) =>
     root.render(
       <LazyMotion features={domAnimation}>
@@ -109,7 +110,8 @@ test('a hint whose text comes and goes stays controlled: no warning, shut while 
 
   await act(async () => draw('Where agents edit'))
   await act(async () => {
-    a.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse', clientX: 40, clientY: 40 }))
+    pointer(a, 'pointerout', 40, 40, { relatedTarget: document.body })
+    pointer(a, 'pointerover', 12, 12, { relatedTarget: document.body })
     pointer(a, 'pointermove', 12, 12)
   })
   await settle()
@@ -118,11 +120,11 @@ test('a hint whose text comes and goes stays controlled: no warning, shut while 
   // Emptied while open, it shuts, and its text coming back doesn't reopen it by itself.
   await act(async () => draw(''))
   expect(shownText()).toBe('')
-  await act(async () => void a.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse', clientX: 40, clientY: 40 })))
+  await act(async () => void pointer(a, 'pointerout', 40, 40, { relatedTarget: document.body }))
   await act(async () => draw('Back again'))
   await settle()
   expect(shownText()).toBe('')
 
-  const flips = warned.mock.calls.filter((call) => /controlled/i.test(call.map(String).join(' ')))
+  const flips = said.filter((call) => /controlled/i.test(call.map(String).join(' ')))
   expect(flips).toEqual([])
 })

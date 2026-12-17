@@ -303,7 +303,7 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
     <Tooltip.Root
       open={!!text && (whenCut ? own : (open ?? own))}
       onOpenChange={(next) => {
-        setOwn(whenCut ? next && isCut(trigger.current) : next)
+        setOwn(!!text && next && (!whenCut || isCut(trigger.current)))
         if (!whenCut) onOpenChange?.(next)
       }}
       disableHoverableContent
