@@ -33,8 +33,10 @@ export type Fetch = (url: string, init?: { signal?: AbortSignal; headers?: Recor
 type Asset = { name: string; size: number; download: string; api: string }
 type Release = { tag: string; assets: Asset[]; notes?: string }
 
-// installed.json, beside what it describes: where it came from and the sha256 of each file as installed.
-type InstallRecord = { version: string; installedAt: string; sha256: Record<string, string> } & (
+// installed.json, beside what it describes: where it came from and the sha256 of each file as installed. installedAt is
+// when these files were written (its last update); firstInstalledAt, kept across updates, when it was first installed
+// (absent in a record from before it was kept: installedAt stands in).
+type InstallRecord = { version: string; installedAt: string; firstInstalledAt?: string; sha256: Record<string, string> } & (
   | { source: 'marketplace'; repo: string; tag: string }
   | { source: 'local'; path: string }
 )
@@ -279,7 +281,9 @@ export function openMarketplace(options: {
   }
 
   // Writes the files and installed.json into a fresh folder, then swaps it in for the old one.
-  function writeItem(dir: string, files: Record<string, Buffer>, record: InstallRecord) {
+  function writeItem(dir: string, files: Record<string, Buffer>, written: InstallRecord) {
+    const before = readRecord(dir)
+    const record: InstallRecord = { ...written, firstInstalledAt: before?.firstInstalledAt ?? before?.installedAt ?? written.installedAt }
     mkdirSync(join(dir, '..'), { recursive: true })
     const fresh = `${dir}.${randomBytes(4).toString('hex')}.tmp`
     mkdirSync(fresh)
@@ -423,7 +427,8 @@ function itemOf(kind: MarketKind, about: { id: string; name: string; version: st
   const { id, name, version } = about
   const from =
     record.source === 'marketplace' ? { repo: record.repo, tag: record.tag } : { path: (record as { path: string }).path }
-  return { kind, id, name, version, source: record.source, ...from }
+  const dates = typeof record.installedAt === 'string' ? { installedAt: record.firstInstalledAt ?? record.installedAt, updatedAt: record.installedAt } : {}
+  return { kind, id, name, version, source: record.source, ...from, ...dates }
 }
 
 // Only what Kothar uses of GitHub's answer, and only links that stay on GitHub.

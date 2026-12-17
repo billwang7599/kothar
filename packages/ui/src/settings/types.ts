@@ -68,4 +68,6 @@ export type Page = {
   body: (props: PageProps) => ReactNode
   /** Reached by clicking its row on the Extensions page, not the nav. */
   sub?: boolean
+  /** A part of Kothar's page of its own (OWN_PAGES), shown only while this Kothar has the part. */
+  part?: boolean
 }

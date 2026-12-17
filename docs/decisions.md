@@ -25,8 +25,14 @@ Short records of why things are the way they are. One line each; link to a plan 
   page is its extension page (switch, Connect Chrome and pairing, the out-of-date notice, options), with its settings,
   anchors and data unchanged. `OWN_PAGES` in `settings/search.ts` names it; `pageOf` sends old
   `kothar:settings/extension:browser` links, and links to its old row, to the new page. A community copy with the same
-  id stays an ordinary extension. A side panel for Browser, if it gets one, would be a panel the extension declares
-  (`panels`), opened from the right sidebar like Processes'; none yet.
+  id stays an ordinary extension. No side panel: Settings → Browser is its only place.
+- **Every part of Kothar left the Extensions tab.** Memory, Skills, MCP servers and Browser have pages of their own
+  (`OWN_PAGES`); Plan, Reconnect and any later one are sections of Agents, and their prompts (with Processes' and
+  Home's) sit in Agents › Prompts (`placeOf`). The Extensions tab lists only what's installed from the Marketplace or a
+  folder, extensions and themes, with one Category select (the Marketplace's categories, plus All: a list you narrow,
+  not one you browse) and one Sort by (name, installed, last updated). Install dates come from `installed.json`: its
+  `installedAt` is the latest write, and a new `firstInstalledAt` is kept across updates. Its Built-in and Community
+  tabs, and the built-ins' setup dialog, are gone.
 - **Browser reads a page once it's usable, not once it's idle.** `browser_open` waits for the document to be ready
   (DOMContentLoaded), then at most 1.5s for the requests the content needs (document, scripts, styles, fetches) to go
   quiet. Pictures, fonts, beacons and streams don't count, a request open over a second (a long poll) stops counting,

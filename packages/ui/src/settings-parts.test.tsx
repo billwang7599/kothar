@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+// The parts of Kothar in Settings: Memory, Skills, MCP servers and Browser on pages of their own, the rest as sections
+// of Agents, and none on Extensions, which lists only what's installed from the Marketplace.
+import { act, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ClientMessage, ExtensionInfo, WorkFolder } from '@kothar/core/shared'
+import { pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
+import { placeOf, searchSettings, settingsIndex } from './settings/search.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+let scrolled: string[]
+
+beforeEach(() => {
+  localStorage.clear()
+  scrolled = []
+  Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+    scrolled.push(this.id)
+  })
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+})
+
+const workFolder: WorkFolder = { defaultPath: '/garage/work', path: '/garage/work', canSandbox: true }
+const part = (id: string, name: string, more: Partial<ExtensionInfo> = {}): ExtensionInfo => ({
+  id,
+  name,
+  description: `${name} does its thing.`,
+  enabled: true,
+  settings: [],
+  values: {},
+  ...more,
+})
+const always = { alwaysOn: true } as const
+const memory = part('memory', 'Memory', { settings: [{ key: 'full', label: 'Messages in full', type: 'number', default: 4 }], values: { full: 4 } })
+const skills = part('skills', 'Skills', { ...always, settings: [{ key: 'list', label: 'List skills', type: 'boolean', default: true }], values: { list: true } })
+const mcp = part('mcp', 'MCP servers', { ...always, settings: [{ key: 'apps', label: 'Show MCP Apps in chats', type: 'boolean', default: true }], values: { apps: true } })
+const browser = part('browser', 'Browser', { enabled: false })
+const plan = part('plan', 'Plan', {
+  ...always,
+  summary: 'Agree on a plan before the agent builds',
+  docs: 'https://kothar.sh/docs/extensions/plan/',
+  settings: [{ key: 'steps', label: 'Track steps', type: 'boolean', default: true }],
+  values: { steps: true },
+  prompts: [{ id: 'refuse', label: 'Told the agent when Plan first refuses a change', where: 'message', default: 'No.', text: 'No.' }],
+})
+const processes = part('processes', 'Processes', { ...always, prompts: [{ id: 'when', label: 'When to run a process', where: 'instructions', default: 'Run.', text: 'Run.' }] })
+const counter: ExtensionInfo = {
+  id: 'counter',
+  name: 'Counter',
+  description: 'Counts words.',
+  enabled: true,
+  settings: [],
+  values: {},
+  community: { version: '1.0.0', author: 'Someone', uses: [], source: 'marketplace' },
+}
+const all = [memory, skills, mcp, browser, plan, processes, counter]
+
+function Harness({ start, sent }: { start: SettingsPage; sent: ClientMessage[] }) {
+  const [page, setPage] = useState<SettingsPage>(start)
+  return (
+    <LazyMotion features={domAnimation} strict>
+      <MotionConfig transition={{ duration: 0 }}>
+        <Tooltip.Provider>
+          <SettingsDialog
+            open
+            page={page}
+            openPage={setPage}
+            close={() => {}}
+            engines={[]}
+            accounts={[]}
+            extensions={all}
+            modelLists={{ chat: [], workers: [] }}
+            workFolder={workFolder}
+            chooseWorkFolder={() => {}}
+            communityExtensions
+            connected
+            send={(m) => void (m.type !== 'toolCost.get' && m.type !== 'extension.settingsView.get' && sent.push(m))}
+          />
+        </Tooltip.Provider>
+      </MotionConfig>
+    </LazyMotion>
+  )
+}
+
+const render = (start: SettingsPage) => {
+  const sent: ClientMessage[] = []
+  act(() => root.render(<Harness start={start} sent={sent} />))
+  return sent
+}
+const dialog = () => document.querySelector('[role="dialog"]') as HTMLElement
+const tabs = () => [...dialog().querySelectorAll('[role="tab"]')].map((t) => t.textContent)
+const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"]')?.textContent
+const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60))) // real-time: revealSetting waits on frames
+
+test('Memory, Skills, MCP servers and Browser each have a page in the nav; the rest of Kothar has none', () => {
+  render('general')
+  expect(tabs()).toEqual([
+    'General',
+    'Engines',
+    'Usage',
+    'Agents',
+    'Memory',
+    'Skills',
+    'MCP servers',
+    'Browser',
+    'Tools and context',
+    'Permissions',
+    'Appearance',
+    'Shortcuts',
+    'Extensions',
+  ])
+  for (const name of ['Plan', 'Processes', 'Counter']) expect(tabs()).not.toContain(name)
+})
+
+test('Extensions lists only what’s installed from the Marketplace, never a part of Kothar', () => {
+  render('extensions')
+  expect(document.getElementById('setting-extension-counter')).not.toBeNull()
+  for (const id of ['memory', 'skills', 'mcp', 'browser', 'plan', 'processes']) expect(document.getElementById(`setting-extension-${id}`), id).toBeNull()
+  expect(dialog().textContent).not.toContain('Part of Kothar')
+  expect(dialog().textContent).not.toContain('Built-in')
+})
+
+test('a part’s page of its own has its settings and says Part of Kothar, with no ‹ Extensions', () => {
+  const sent = render('memory')
+  expect(activeTab()).toBe('Memory')
+  const page = document.getElementById('section-memory')!
+  expect(page.textContent).toContain('Part of Kothar')
+  expect(page.querySelector('input[aria-label="Messages in full"]')).not.toBeNull()
+  expect([...dialog().querySelectorAll('button')].some((b) => b.textContent === '‹ Extensions')).toBe(false)
+  act(() => (page.querySelector('[role="switch"][aria-label="Memory on"]') as HTMLButtonElement).click())
+  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'memory', enabled: false }])
+})
+
+test('Plan is a section of Agents: its title, short line, docs and settings, no tools; its prompts are in Agents › Prompts', () => {
+  render('agents')
+  const section = document.getElementById('setting-part-plan')!
+  expect(section.querySelector('h3')!.textContent).toBe('Plan')
+  expect(section.textContent).toContain('Agree on a plan before the agent builds')
+  expect((section.querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe('https://kothar.sh/docs/extensions/plan/')
+  expect(section.querySelector('[role="switch"][aria-label="Track steps"]')).not.toBeNull()
+  expect(section.textContent).not.toContain('Tools it adds')
+  // Processes has nothing to set: no section, only its prompts.
+  expect(document.getElementById('setting-part-processes')).toBeNull()
+  const prompts = document.getElementById('section-prompts')!
+  expect(prompts.querySelector('[aria-label="Plan prompts"]')).not.toBeNull()
+  expect(prompts.querySelector('[aria-label="Processes prompts"]')).not.toBeNull()
+  expect(document.getElementById('prompt-plan-refuse')).not.toBeNull()
+})
+
+test('old links to a part’s extension page or its row on Extensions land where it is now', async () => {
+  expect(pageOf('extension:memory')).toEqual({ page: 'memory' })
+  expect(pageOf('extension:mcp#setting-extension-mcp-apps')).toEqual({ page: 'mcp-servers', anchor: 'setting-extension-mcp-apps' })
+  expect(pageOf('extensions#setting-extension-skills')).toEqual({ page: 'skills', anchor: 'section-skills' })
+  for (const [link, tab, anchor] of [
+    ['extension:plan', 'Agents', 'setting-part-plan'],
+    ['extensions#setting-extension-plan', 'Agents', 'setting-part-plan'],
+    ['extension:plan#setting-extension-plan-steps', 'Agents', 'setting-extension-plan-steps'],
+    ['extension:processes', 'Agents', 'section-prompts'],
+    ['extension:mcp', 'MCP servers', undefined],
+  ] as const) {
+    scrolled = []
+    act(() => root.render(<></>))
+    render(link)
+    await frames()
+    expect(activeTab(), link).toBe(tab)
+    if (anchor) expect(scrolled, link).toContain(anchor)
+  }
+})
+
+test('search finds each part where it is, and none on Extensions', () => {
+  const index = settingsIndex({ engines: [], extensions: all, communityExtensions: true })
+  const first = (query: string) => searchSettings(index, query)[0]
+  expect(searchSettings(index, 'memory')).toContainEqual(expect.objectContaining({ page: 'memory', anchor: 'section-memory', label: 'Memory' }))
+  expect(first('mcp')).toMatchObject({ page: 'mcp-servers' })
+  expect(first('track steps')).toMatchObject({ page: 'agents', anchor: 'setting-extension-plan-steps' })
+  expect(index.filter((e) => e.page === 'extensions' && e.anchor.startsWith('setting-extension-')).map((e) => e.label)).toEqual(['Counter'])
+  expect(placeOf(counter)).toBeUndefined()
+})

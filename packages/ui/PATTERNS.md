@@ -87,31 +87,24 @@ One short line about it
   `SettingRow` + `Switch` (settings/rows.tsx). Today clicking a `SettingRow`'s name flips its switch; that goes.
 - Don't: put an "Options…" button, a gear and a › on the same row, or flip a switch from a click on its name.
 
-### Always-on rows (core pieces)
+### Parts of Kothar in Settings (core pieces)
 
-The parts of Kothar that ship as extensions but can't be turned off (`Extension.alwaysOn`: Skills, Plan, Usage limits,
-MCP servers, Processes, Reconnect) are the same row with no switch.
+The parts of Kothar that ship as extensions (Memory, Skills, Plan, MCP servers, Processes, Reconnect, Browser, Home)
+are never rows on Settings → Extensions, which lists only what the user installed from the Marketplace. Each sits where
+a user would look for it (`placeOf` in `settings/search.ts`):
 
-```
-PART OF KOTHAR
-Always on.
-┌──────────────────────────────────────────────┐
-│ Skills                                     › │
-│ Saved how-tos agents use when a task fits    │
-└──────────────────────────────────────────────┘
-OPTIONAL
-┌──────────────────────────────────────────────┐
-│ Git                                   ( ●) › │
-```
-
-- On Settings → Extensions → Built-in they come first, in their own `Section` titled "Part of Kothar" with the hint
-  "Always on."; the switchable ones follow under "Optional". Space and the kicker say the difference; no badge, no
-  greyed-out switch, no lock icon.
-- The row is a `NavRow` with no switch: clicking it opens its page, like every other row. The page says "Part of
-  Kothar" where a built-in says "Built-in extension", and has no switch at the top. Its own settings stay.
-- What can still be switched inside one stays switchable there (each MCP server, each skill, Usage limits' Switch
-  automatically). Only the extension as a whole has no switch.
-- One with nothing to set (Home, only prompts) has no row and no page; its prompts are under Agents › Prompts.
+- **A page of its own** in the nav, beside General and Agents, for the big ones (`OWN_PAGES`: Memory, Skills, MCP
+  servers, Browser). The page is the extension's page: a first row with its description, "Part of Kothar · Learn
+  more ↗" and its switch if it has one (Memory, Browser), then its settings, its view, its tools and, under Advanced,
+  its prompts. No "‹ Extensions". The page shows only while the core has the part.
+- **A section of Agents** for every other one, only if it has something to set (Plan, Reconnect): a `Section` titled
+  with its name, its short line as the hint and "Learn more ↗" as the section's action, then its settings rows. No
+  tools list (Tools and context has them) and no first row unless there's a switch or a warning. Its prompts, and
+  those of one with nothing to set (Processes, Home), are under Agents › Advanced › Prompts, under its name.
+- Old `kothar:settings/extension:<id>` links, and links to its old row (`extensions#setting-extension-<id>`), land on
+  its page or section (`pageOf`, `withoutPage`).
+- What can still be switched inside one stays switchable there (each MCP server, each skill). No badge, lock icon or
+  greyed-out switch says "always on": having no switch says it.
 
 ### Per-chat number rows
 
@@ -243,6 +236,11 @@ the way in stays visible and shows its keys.
   first). Search looks through every category at once: while it has text no tab is picked, each tab shows its match
   count in `text-faint`, and the results sit under each category's name (the same group heading as Installed /
   Available). Picking a tab clears the search. Rows never repeat the category name.
+- **Installed list (Settings → Extensions):** one row above the list: a `Select` chip, **Category**, on the left
+  ("All categories", then the Marketplace's own categories in its order, from `KIND_FILTERS`), and `SortControl` on the
+  right (Name A to Z, Installed and Last updated newest first). Both are kept in `localStorage`. A list the user
+  narrows, rather than browses, may have "All"; the Marketplace's tabs still don't. A category whose items live on a
+  page of their own (MCP servers, Skills) shows one row pointing there with **Open**, not a copy of that list.
 - Don't: add a list's own sort menu or a second search box.
 
 ### MCP servers: ready-made, your own, community

@@ -55,7 +55,6 @@
         "packages/ui/src/right-sidebar.tsx",
         "packages/ui/src/search.tsx",
         "packages/ui/src/settings.tsx",
-        "packages/ui/src/settings/extension-tabs.tsx",
         "packages/ui/src/settings/extensions.tsx",
         "packages/ui/src/settings/full-disk-access.tsx",
         "packages/ui/src/settings/profiles.tsx",

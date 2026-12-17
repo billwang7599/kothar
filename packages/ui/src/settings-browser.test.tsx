@@ -82,11 +82,11 @@ const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 // real-time: revealSetting looks for its anchor over animation frames, which jsdom runs on its own clock.
 const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60)))
 
-test('Extensions never lists Browser, on or off; other built-in extensions stay listed', () => {
+test('Extensions never lists Browser, on or off, nor any other part of Kothar', () => {
   for (const on of [false, true]) {
     render('extensions', [browser(on), git])
     expect(document.getElementById('setting-extension-browser')).toBeNull()
-    expect(document.getElementById('setting-extension-git')).not.toBeNull()
+    expect(document.getElementById('setting-extension-git')).toBeNull()
     expect(dialog().querySelector('[aria-label="Browser"][role="switch"]')).toBeNull()
   }
 })

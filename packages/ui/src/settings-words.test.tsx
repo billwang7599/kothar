@@ -64,6 +64,8 @@ const notes: ExtensionInfo = {
   enabled: true,
   settings: [],
   values: {},
+  // From the Marketplace, as Notes is: Extensions lists only what's installed from it.
+  community: { version: '1.0.0', author: 'Kothar', uses: [], source: 'marketplace' },
 }
 
 const wrap = (node: React.ReactNode) => (
@@ -92,6 +94,7 @@ function settings(page: SettingsPage, sent: ClientMessage[] = []) {
           workFolder={workFolder}
           chooseWorkFolder={() => {}}
           openSetup={() => {}}
+          communityExtensions
           connected
         />,
       ),
@@ -157,19 +160,20 @@ test('a missing engine shows its install command and Check again, which detects 
   expect(buttonIn(engineRow('pi'), 'Check again')).toBeUndefined()
 })
 
-test('the old Community extensions page lands on Extensions’ Community tab, and search finds it by either name', async () => {
+test('the old Community extensions page lands on Extensions, which has no tabs, and search finds it by either name', async () => {
   settings('community-extensions')
   await act(async () => await new Promise((done) => setTimeout(done, 60)))
   expect([...dialog().querySelectorAll('h2')].map((h) => h.textContent)).toContain('Extensions')
   const selected = [...dialog().querySelectorAll('[role="tab"][aria-selected="true"]')].map((t) => t.textContent)
-  expect(selected).toEqual(['Extensions', 'Community'])
-  expect(document.getElementById('section-community-hub')!.closest('[role="tabpanel"]')!.hasAttribute('hidden')).toBe(false)
+  expect(selected).toEqual(['Extensions'])
+  expect(document.getElementById('section-community-hub')).not.toBeNull()
   const index = settingsIndex({ engines: [], extensions: [] })
   const title = (id: string) => id
   for (const query of ['community extensions', 'community hub']) {
     expect(searchSettings(index, query, title).map((r) => r.label)).toContain('Community extensions')
   }
-  expect(searchSettings(index, 'core extensions', title).map((r) => r.label)).toContain('Built-in extensions')
+  // The parts of Kothar have pages of their own: there's no Built-in extensions list to find.
+  expect(searchSettings(index, 'core extensions', title).map((r) => r.label)).not.toContain('Built-in extensions')
 })
 
 test("a core prompt's description shows once, under its own prompt", () => {
@@ -180,7 +184,7 @@ test("a core prompt's description shows once, under its own prompt", () => {
   expect(document.getElementById('prompt-kothar-combine')!.textContent).toContain(combine.description)
 })
 
-test("a built-in extension's row shows one short line, with no tooltip, and its page the whole description", () => {
+test("an installed extension's row shows one short line, with no tooltip, and its page the whole description", () => {
   settings('extensions')
   const row = document.getElementById('setting-extension-notes')!
   expect(row.querySelector('[data-row-summary]')!.textContent).toBe('Your notes, in a popup')

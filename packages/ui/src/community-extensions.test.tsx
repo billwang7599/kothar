@@ -119,7 +119,7 @@ test('the Community part of Extensions lists only community extensions, with the
   expect(dialog.querySelector('a[href="https://github.com/someone/counter"]')).toBeTruthy()
 })
 
-test('an always-on extension (Home) has no switch: it is not among the built-in extensions, and its prompts are in Agents', () => {
+test('no part of Kothar is listed on Extensions, with or without a switch; Home’s prompts are in Agents', () => {
   const home: ExtensionInfo = {
     ...builtIn,
     alwaysOn: true,
@@ -129,7 +129,8 @@ test('an always-on extension (Home) has no switch: it is not among the built-in 
   const other: ExtensionInfo = { id: 'plan', name: 'Plan', description: 'Plans first.', enabled: true, settings: [], values: {} }
   settings([home, other], [], { communityExtensions: true }, 'extensions')
   let dialog = document.querySelector('[role="dialog"]')!
-  expect(dialog.querySelector('[role="switch"][aria-label="Plan"]')).toBeTruthy()
+  expect(dialog.querySelector('[role="switch"][aria-label="Plan"]')).toBeNull()
+  expect(document.getElementById('setting-extension-plan')).toBeNull()
   expect(dialog.querySelector('[role="switch"][aria-label="Home"]')).toBeNull()
   expect(dialog.textContent).not.toContain('Your assistant.')
   const tabs = [...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
@@ -151,7 +152,7 @@ test('an always-on extension (Home) has no switch: it is not among the built-in 
 
 test('says when no community extensions are installed', () => {
   settings([builtIn])
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('No community extensions installed.')
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Nothing installed yet. Find extensions and themes in the Marketplace.')
 })
 
 test('turning an extension on asks first, naming its repo and what it uses, and says it starts on a restart', async () => {

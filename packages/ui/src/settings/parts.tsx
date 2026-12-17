@@ -1,0 +1,43 @@
+// The parts of Kothar built as extensions, where Settings shows them: Memory, Skills, MCP servers and Browser each on a
+// page of its own (OWN_PAGES), every other one as a section of Agents (placeOf). None is on the Extensions page, which
+// lists only what's installed from the Marketplace.
+import type { ExtensionInfo } from '@kothar/core/shared'
+import { DocsLink, ExtensionPage, summaryOf } from './extensions.tsx'
+import { Section } from './rows.tsx'
+import { hasRowsOf, OWN_PAGE_ANCHORS, PARTS_PAGE, placeOf, type OwnPage } from './search.ts'
+import type { PageProps } from './types.ts'
+
+/** The part of Kothar a page of its own is for, if this Kothar has it. */
+export const partOf = (extensions: ExtensionInfo[], page: OwnPage) =>
+  extensions.find((extension) => placeOf(extension)?.page === page)
+
+/** A page of its own, such as Settings → Browser: the part's whole page, as a community extension's sub-page has. */
+export function PartPage({ page, extensions, connected, send, openMarketplace }: PageProps & { page: OwnPage }) {
+  const part = partOf(extensions, page)
+  return (
+    <section id={OWN_PAGE_ANCHORS[page]} aria-label={part?.name ?? page} className="flex scroll-mt-12 flex-col rounded transition-colors">
+      {part ? (
+        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" />
+      ) : (
+        <p className="text-sm text-muted">{connected ? 'This part of Kothar isn’t loaded.' : 'Connecting to Kothar…'}</p>
+      )}
+    </section>
+  )
+}
+
+/** The parts with no page of their own and something to set, as sections of Agents: Plan, Reconnect… */
+export function PartSections({ extensions, connected, send, openMarketplace }: PageProps) {
+  const parts = extensions.filter((extension) => placeOf(extension)?.page === PARTS_PAGE && hasRowsOf(extension))
+  return parts.map((part) => (
+    <Section
+      key={part.id}
+      id={placeOf(part)!.anchor}
+      title={part.name}
+      hint={summaryOf(part)}
+      action={part.docs && <DocsLink extension={part} />}
+      plain
+    >
+      <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="section" />
+    </Section>
+  ))
+}

@@ -185,11 +185,22 @@ describe('the marketplace', () => {
       tag: 'v1.2.0',
       version: nord.version,
       installedAt: '2026-11-09T00:00:00.000Z',
+      firstInstalledAt: '2026-11-09T00:00:00.000Z',
       sha256: { 'theme.json': sha256(Buffer.from(bytesOf(nord))) },
     })
     expect(market.themes()).toEqual([nord])
     expect(market.installed()).toEqual([
-      { kind: 'theme', id: 'nord', name: 'Nord', version: nord.version, source: 'marketplace', repo: REPO, tag: 'v1.2.0' },
+      {
+        kind: 'theme',
+        id: 'nord',
+        name: 'Nord',
+        version: nord.version,
+        source: 'marketplace',
+        repo: REPO,
+        tag: 'v1.2.0',
+        installedAt: '2026-11-09T00:00:00.000Z',
+        updatedAt: '2026-11-09T00:00:00.000Z',
+      },
     ])
     market.uninstall('theme', 'nord')
     expect(existsSync(dir)).toBe(false)
@@ -205,6 +216,17 @@ describe('the marketplace', () => {
     expect(market.themes()).toEqual([newer])
     expect(market.installed()[0]).toMatchObject({ version: '2.0.0', tag: 'v2' })
     expect(readdirSync(join(garage, 'themes'))).toEqual(['nord'])
+  })
+
+  it('keeps when it was first installed across an update, and says when it was last updated', async () => {
+    const garage = tempGarage()
+    await open(garage, served([nord], 'v1').fetch, () => Date.parse('2026-11-01T00:00:00Z')).install('theme', 'nord')
+    await open(garage, served([{ ...nord, version: '2.0.0' }], 'v2').fetch, () => Date.parse('2026-12-01T00:00:00Z')).install('theme', 'nord')
+    expect(open(garage, served([]).fetch).installed()[0]).toMatchObject({
+      version: '2.0.0',
+      installedAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    })
   })
 
   it('links the changes from the installed release to the latest, with its notes, when there is an update', async () => {

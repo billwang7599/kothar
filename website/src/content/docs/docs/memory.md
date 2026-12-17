@@ -21,7 +21,7 @@ needed. By default it's the cheapest model an engine you have on offers (such as
 Engines → Models → Summaries**. If your pick can't run (its engine is off or the model is gone), the cheapest runs
 instead and Settings says so.
 
-**Settings → Extensions → Memory → Older messages** picks how older messages are kept:
+**Settings → Memory → Older messages** picks how older messages are kept:
 
 | Mode | What it does |
 |---|---|
@@ -219,7 +219,7 @@ by line, and kept the old file beside it as `AGENTS.migrated.md`, so nothing you
 
 **Turn off** on Learned stops it for the chat, and nothing new is noted either.
 
-In **Settings → Extensions → Memory**:
+In **Settings → Memory**:
 
 - **Learned** sets whether new chats have Learned on.
 - **Notice rules in new messages** turns the background pass on or off. It's off for new installs; installs from

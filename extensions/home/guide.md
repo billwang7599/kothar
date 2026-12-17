@@ -43,7 +43,7 @@ full, older ones as short summaries. Agents can zoom back into any summary to re
 
 - Memory belongs to the chat, not to a folder, so you can switch engines mid-chat and keep the history.
 - Summaries are written in the background by a cheap model through your own engine login.
-- The **Memory** tab shows what the next session gets. Settings → Extensions → Memory picks the summary mode.
+- The **Memory** tab shows what the next session gets. Settings → Memory picks the summary mode.
 - Ask an agent to forget something: it shows a card listing what it would remove, and removes it only once you agree.
 - Agents keep standing rules and preferences you give them under **Learned**, in front of every session.
 
@@ -66,7 +66,10 @@ An **engine** is a coding-agent CLI that Kothar drives in the background. You ne
 
 Extensions add panels, commands, tools and rules to Kothar, and each one works with every engine.
 
-- Part of Kothar, always on: Home, Skills, Plan, MCP servers, Processes and Reconnect. Memory is on by default.
+- Part of Kothar, always on: Home, Skills, Plan, MCP servers, Processes and Reconnect. Memory is on by default, and
+  Browser is off until you turn it on. They aren't in Settings → Extensions: Memory, Skills, MCP servers and Browser
+  have Settings pages of their own, and Plan and Reconnect are in Settings → Agents.
+- Settings → Extensions lists only what you installed from the Marketplace, with a Category menu and Sort by.
 - Everything else comes from the **Marketplace** (⌘⇧X): Git, Notes, Browser, Artifacts, Research, Bookmarks,
   Inspector, Podcast, Second opinion, account switching, and community extensions and themes. Install one, then
   **Turn on…**; some start after Kothar restarts.
