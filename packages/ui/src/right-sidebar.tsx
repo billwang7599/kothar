@@ -1,7 +1,7 @@
 // The right sidebar: the open chat's extension tabs (Memory, Git, Plan, MCP and the rest), one shown at a time, under
 // an icon row the user can arrange (panel-sides.ts). It held the Context tab once; what that showed moved to the
 // space's folders panel (chat/space-folders.tsx), Settings → Agents (About you) and Settings → Tools and context.
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import type { ClientMessage, ContextItem, ExtensionInfo, PanelTab as ExtensionTab, WorkFolder } from '@kothar/core/shared'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { PanelToggle } from './controls.tsx'
@@ -14,7 +14,7 @@ import { arrange, movePanel, resetSide, sideItems, sideReordered, useSides } fro
 import { chooseSideTab, extensionTabId, spaceOf, usePanelTab } from './panel-tab.ts'
 import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
-import { revealLater } from './search.tsx'
+import { onReveal, revealLater } from './search.tsx'
 import { useBindings } from './shortcuts.ts'
 import { UpgradeNotice } from './upgrade-notice.tsx'
 import { SidebarTabBar, useNavStyle, useTabBarShown } from './sidebar-nav.tsx'
@@ -131,6 +131,21 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean })
   useEffect(() => {
     if (connected && tabExtension && tabPanel) send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel })
   }, [chatId, connected, tabExtension, tabPanel, send])
+  // Over the chat (a window too narrow to dock it, where hide is given), the sidebar closes on any jump to a message, so
+  // the message shows: its own quotes, and a jump the core asks for (a bookmark's row runs host.openChat, which reaches
+  // the window as extension.chat.open). Once: the right sidebar's hide toggles it, so a second call would reopen it.
+  const closeOnJump = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!el || !hide) return
+      let closed = false
+      return onReveal(() => {
+        if (closed) return
+        closed = true
+        hide()
+      })
+    },
+    [hide],
+  )
   if (!extensionTab) return null
   const act = (action: ExtensionAction) =>
     send({ type: 'extension.panel.action', chatId, extension: extensionTab.extension, panel: extensionTab.id, action })
@@ -138,7 +153,7 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean })
   // Its one-off update, offered at the top of the tab (upgrade-notice.tsx).
   const owner = props.extensions?.find((e) => e.id === extensionTab.extension)
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={closeOnJump} className="relative flex min-h-0 flex-1 flex-col">
       {owner && <UpgradeNotice extension={owner} connected={connected} send={send} />}
       <div
         // Padded on the right too: a scrollbar gutter is no padding, as overlay scrollbars (macOS) take no room, so the
@@ -174,10 +189,8 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean })
           act={act}
           set={set}
           reveal={(path) => send({ type: 'reveal', path })}
-          showMessage={(entry) => {
-            revealLater({ chatId, entry })
-            hide?.()
-          }}
+          // Over the chat, the sidebar then closes (closeOnJump).
+          showMessage={(entry) => revealLater({ chatId, entry })}
         />
       </div>
     </div>

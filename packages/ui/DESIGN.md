@@ -434,6 +434,9 @@ the pane's edge. Density is for when the user wants to see many items at once an
   the column's edge over the right sidebar.
 - **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
   (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
+- **A sidebar over the chat gets out of the way of a jump.** Too narrow to dock, a sidebar opens over the chat; any jump
+  to a message (a bookmark, a quote, search) closes it, so the message it lands on shows (`PanelBody`'s
+  `closeOnJump`, `right-sidebar.tsx`).
 - Gaps between sections stay 20. What gives way is the layout: toolbars wrap or move into Actions, side-by-side
   columns stack, shortcuts shown inline hide ([PATTERNS.md](PATTERNS.md#narrow-widths)).
 
@@ -662,6 +665,12 @@ names it.
 - **Extension off or gone:** the row still shows what was saved, faint and not clickable, with "Notes is off" (or "isn't
   installed") inline and what fixes it in a `Hint`.
 - What's open (the list, each diff) is kept per chat until reload. Reduce Motion: it opens and closes at once.
+
+**An extension's cards** (an artifact an agent made, `NoteCard` in `chat/transcript-items.tsx`) follow the same rule
+when their extension is off or gone: the card stays, quieter (70% opacity), with no click and none of its buttons, its
+line saying "Artifacts is off" or "Artifacts isn't installed". A gone one gets one labelled button, **Install…**, which
+opens the Marketplace on that extension. Nothing on it can fail with a raw error. Until the core has listed the
+extensions, a card draws as usual, so none flashes as gone while the app loads.
 
 ## Custom pages
 
