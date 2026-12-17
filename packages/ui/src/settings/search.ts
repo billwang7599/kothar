@@ -37,7 +37,7 @@ export const ANCHORS = {
   notifications: 'section-notifications',
   updates: 'section-updates',
   fullDiskAccess: 'setting-full-disk-access',
-  getStarted: 'setting-get-started',
+  setup: 'setting-setup',
   engines: 'section-engines',
   accounts: 'section-accounts',
   models: 'section-models',
@@ -99,7 +99,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'shortcuts', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
   { page: 'shortcuts', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
   // Engines
-  { page: 'engines', anchor: ANCHORS.getStarted, label: 'Get started', text: 'install sign in first space onboarding' },
+  { page: 'engines', anchor: ANCHORS.setup, label: 'Setup', text: 'get started install sign in pick your ai first run onboarding welcome' },
   { page: 'usage', anchor: ANCHORS.usage, label: 'Usage', aliases: ['Usage limits', 'Rate limits', 'Limit resets'], text: 'how much used left remaining reset resets weekly session 5-hour five hour quota plan claude codex' },
   { page: 'engines', anchor: ANCHORS.engines, section: 'Engines', label: 'Engines', text: 'turn on harness claude code codex opencode google gemini antigravity agy' },
   { page: 'engines', anchor: 'add-acp-agent', section: 'Engines', label: 'Add ACP agent', text: 'agent client protocol gemini custom engine' },
@@ -161,7 +161,7 @@ const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section =
 
 type IndexProps = Pick<PageProps, 'engines' | 'extensions' | 'corePrompts' | 'communityExtensions' | 'engineTools'> & {
   workFolder?: Pick<PageProps['workFolder'], 'terminals'>
-  /** Whether first run is done, which hides Get started. */
+  /** Whether first run is done, which hides Setup. */
   setUp?: boolean
 }
 
@@ -175,7 +175,7 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
       (e.anchor !== settingAnchor('updates') || !!window.kothar?.updates) &&
       // Full Disk Access shows only in the packaged Mac app.
       (e.anchor !== ANCHORS.fullDiskAccess || !!window.kothar?.fullDiskAccess) &&
-      (e.anchor !== ANCHORS.getStarted || !setUp),
+      (e.anchor !== ANCHORS.setup || !setUp),
   )
   for (const engine of engines) {
     entries.push({ page: 'engines', anchor: settingAnchor('engine', engine.id), section: 'Engines', label: engineName(engine) || engine.id, text: engine.id })

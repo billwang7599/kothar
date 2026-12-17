@@ -58,7 +58,7 @@ const props = {
   engineTools: { enabled: true, engines: [] },
   workFolder,
   chooseWorkFolder: () => {},
-  openGetStarted: () => {},
+  openSetup: () => {},
   connected: true,
 }
 

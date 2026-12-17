@@ -16,7 +16,7 @@ export function readiness(engine: EngineInfo, accounts?: EngineAccounts): Engine
   return engine.enabled ? 'ready' : 'off'
 }
 
-/** The words and colour for each state, the same in Settings → Engines and Get started. */
+/** The words and colour for each state, the same in Settings → Engines and on the setup screen. */
 export const ENGINE_STATUS: Record<EngineReadiness, { text: string; tone: string }> = {
   missing: { text: 'Not installed', tone: 'text-amber' },
   signedOut: { text: 'Not signed in', tone: 'text-amber' },

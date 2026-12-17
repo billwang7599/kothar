@@ -82,7 +82,7 @@ function Settings({ start, send }: { start: SettingsPage; send: (m: ClientMessag
       workers={workers}
       workFolder={workFolder}
       chooseWorkFolder={() => {}}
-      openGetStarted={() => {}}
+      openSetup={() => {}}
       connected
       send={send}
     />

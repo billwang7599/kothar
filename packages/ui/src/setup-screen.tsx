@@ -1,5 +1,5 @@
-// The setup screen: what a brand-new install opens to, in place of Get started (which stays for reopening from
-// Settings). One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while
+// The setup screen: Kothar's one first-run surface, what a brand-new install opens to; Settings → Engines and the
+// command palette's Setup reopen it on Pick your AI. One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while
 // Kothar looks for engines and the user's setup, then Pick your AI (the engine cards: install, sign in), the one thing
 // setup is for, then Where do you want to start? (Import from your setup, or Start new), only when the import scan found
 // something to bring over. Leaving the last step shown lands in the app; setup never makes a space or opens New space
@@ -22,7 +22,7 @@ import { Dialog } from 'radix-ui'
 import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo } from '@kothar/core/shared'
 import { Button, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
-import { EngineCard, engineReady, foundText, getStartedDismissed, setUpDone } from './get-started.tsx'
+import { EngineCard, foundText, setUpDone } from './setup-parts.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
 
@@ -60,7 +60,7 @@ type Props = {
   chats: ChatInfo[]
   connected: boolean
   send: (m: ClientMessage) => void
-  /** done: the user went through to the end (Get started needn't open again); false: skipped. */
+  /** done: the user went through to the end (remembered, so the next launch goes straight to the app); false: skipped. */
   close: (done: boolean) => void
   openSettings: (page: string, anchor?: string) => void
   /** Opens Import from your setup, over the app. */
@@ -83,10 +83,9 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
   // setup isn't done yet, or else straight into the workspace: the intro leaves as it would for setup (its dots let
   // go) while the screen fades out over the app. Once it has gone on to setup, setup it stays.
   // Set up: an engine is ready, and setup was gone through to the end before (it makes no space), or there's a space
-  // or Home from before setup ended without one.
+  // from before setup ended without one (setup-parts.tsx).
   const decided = step === 'intro' && introDone && props.engines.length > 0
-  const intoWorkspace =
-    decided && (setUpDone(props.engines, props.accounts, props.chats) || (getStartedDismissed() && engineReady(props.engines, props.accounts)))
+  const intoWorkspace = decided && setUpDone(props.engines, props.accounts, props.chats)
   // Decided, the intro plays its exit (Intro starts it); the next screen comes once the exit says so.
   const going = decided ? (intoWorkspace ? 'app' : 'ai') : undefined
   if (going === 'ai' && exit !== 'none') setStep('ai')

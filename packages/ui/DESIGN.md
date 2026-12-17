@@ -346,7 +346,7 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Element | Style | Where |
 |---|---|---|
 | Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), panel tabs, Settings section headings, Markdown table heads |
-| Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Get started, Marketplace, New space, the work folder, extension setup, Settings pages |
+| Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Marketplace, New space, the work folder, extension setup, Settings pages |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
 
 - Messages are 13, macOS's Body, like every other reading text; `text-body` and `text-ui` share the size but not the

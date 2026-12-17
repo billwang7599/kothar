@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 // Import from your setup: the dialog lists the core's suggestions in checkbox groups (projects, MCP servers, skills,
-// instructions), picks git repos, adds folders, and sends one setup.import; New space, ⌘P and Get started lead to it.
+// instructions), picks git repos, adds folders, and sends one setup.import; New space, ⌘P and the setup screen lead to it.
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { showTokenCounts } from './token-counts.ts'
-import { CARRYOVER_PROMPT, type CarryOver, type ChatInfo, type ClientMessage, type DetectedSetup, type EngineInfo, type SuggestedFolder } from '@kothar/core/shared'
+import { CARRYOVER_PROMPT, type CarryOver, type ChatInfo, type ClientMessage, type DetectedSetup, type SuggestedFolder } from '@kothar/core/shared'
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
-import { foundText, GetStartedDialog } from './get-started.tsx'
+import { foundText } from './setup-parts.tsx'
 import { CARRYOVER_PERMISSIONS_NOTE, readText, receiveCarryover, resetCarryover } from './carryover.tsx'
 import { ImportSetupDialog, PERMISSIONS_NOTE, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import mainSource from './main.tsx?raw'
@@ -239,7 +239,7 @@ test('⌘P lists Import from your setup… while connected, found by words a swi
     search: noop,
     inbox: noop,
     openMarketplace: noop,
-    getStarted: noop,
+    setup: noop,
     reportBug: noop,
     requestFeature: noop,
     ...change,
@@ -256,68 +256,10 @@ test('⌘P lists Import from your setup… while connected, found by words a swi
   expect(mainSource).toContain("if (action.type === 'projects.suggested') return receiveSuggestions(action)")
   expect(mainSource).toContain("if (action.type === 'setup.imported') return receiveImported(action)")
   expect(mainSource).toContain('pickFolders={window.kothar?.pickFolders}')
+  expect(mainSource).toContain("if (action.type === 'carryover.parsed') return receiveCarryover(action)")
 })
 
-const ready = { id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true } as EngineInfo
-function getStarted(chats: ChatInfo[] = []) {
-  const sent: ClientMessage[] = []
-  let imported = 0
-  render(
-    <GetStartedDialog
-      open
-      close={() => {}}
-      engines={[ready]}
-      accounts={[]}
-      chats={chats}
-      connected
-      send={(m) => sent.push(m)}
-      openSettings={() => {}}
-      newSpace={() => {}}
-      importProjects={() => imported++}
-    />,
-  )
-  return { sent, imported: () => imported }
-}
-const isPrimary = (b: Element) => b.className.split(' ').includes('enabled:bg-accent')
-
-test('Get started leads its space step with Import projects when the engines worked in folders', () => {
-  const { sent, imported } = getStarted()
-  expect(sent).toEqual([{ type: 'projects.suggest' }])
-  // Until the core answers, and with nothing found, the step is New space alone.
-  expect(button('Import from your setup…')).toBeUndefined()
-  expect(isPrimary(button('New space…')!)).toBe(true)
-  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
-  expect(dialog()!.textContent).toContain('Found 3 projects from your other agent apps.')
-  // The dialog's title follows the font size too.
-  expect(dialog()!.querySelector('h2')!.className).toContain('text-title')
-  expect(isPrimary(button('Import from your setup…')!)).toBe(true)
-  expect(isPrimary(button('New space…')!)).toBe(false)
-  click(button('Import from your setup…')!)
-  expect(imported()).toBe(1)
-})
-
-test('Get started skips the import when nothing is found, and once a space exists', () => {
-  getStarted()
-  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [] }))
-  expect(button('Import from your setup…')).toBeUndefined()
-  expect(dialog()!.textContent).not.toContain('Found')
-  act(() => root.unmount())
-  root = createRoot(container)
-  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
-  const { sent } = getStarted([space('storefront')])
-  // The step is done (folded), and the core isn't asked.
-  expect(sent).toEqual([])
-  expect(button('Import from your setup…')).toBeUndefined()
-})
-
-test('Get started counts what the setup offers beyond projects, and leads with the import for it alone', () => {
-  getStarted()
-  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: SETUP }))
-  expect(dialog()!.textContent).toContain('Found 3 MCP servers, 4 skills and your CLAUDE.md from your other agent apps.')
-  expect(button('Import from your setup…')).toBeTruthy()
-})
-
-test('Get started’s found line joins what it found', () => {
+test('setup’s found line joins what it found', () => {
   expect(foundText(1, undefined)).toBe('Found 1 project from your other agent apps.')
   expect(foundText(2, { ...EMPTY_SETUP, instructions: [{ path: '/a/CLAUDE.md', bytes: 1, engines: [] }, { path: '/b/AGENTS.md', bytes: 1, engines: [] }] })).toBe(
     'Found 2 projects and 2 instruction files from your other agent apps.',
@@ -454,25 +396,4 @@ test('an answer without the headings can go to AGENTS.md whole, only if ticked',
   click(whole)
   click(button('Import selected')!)
   expect(lastImport(sent)).toMatchObject({ carryover: { about: [], rules: [], text: 'You like Go.' } })
-})
-
-test('Get started offers Bring what it knows…, which opens the import there', () => {
-  let started: unknown
-  render(
-    <GetStartedDialog
-      open
-      close={() => {}}
-      engines={[ready]}
-      accounts={[]}
-      chats={[]}
-      connected
-      send={() => {}}
-      openSettings={() => {}}
-      newSpace={() => {}}
-      importProjects={(start) => (started = start)}
-    />,
-  )
-  click(button('Bring what it knows…')!)
-  expect(started).toBe('carryover')
-  expect(mainSource).toContain("if (action.type === 'carryover.parsed') return receiveCarryover(action)")
 })
