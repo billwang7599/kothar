@@ -6,7 +6,7 @@ import type { ExtensionSetting } from '@kothar/extension-api'
 import { Button, ErrorText, GROUP, Hint, Meter, Select, showToast, Switch } from '../controls.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
-import { Advanced, linked, SettingRow } from './rows.tsx'
+import { Advanced, linked, More, SettingRow } from './rows.tsx'
 import { placeOf, promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
@@ -139,9 +139,11 @@ type ExtensionPageProps = SetupProps & {
    * Prompts), under the section's title.
    */
   as?: 'sub' | 'own' | 'section'
+  /** A longer explanation for its first row's ⓘ tooltip, so the description stays one short line. */
+  more?: string
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub' }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   const section = as === 'section'
   // A section's title names it, so its first row shows only for a switch or something to say.
@@ -159,6 +161,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         description={
           <>
             {extension.description}
+            {more && <More text={more} />}
             <span className="block text-faint" data-testid="extension-kind">
               {community
                 ? `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`
