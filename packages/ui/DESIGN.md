@@ -74,7 +74,7 @@ the code today; **Differs** marks where the code and the decision don't match ye
 | **Hairlines, not glows** | Edges are 1 px hairlines; depth is a short, hard drop like paper on a desk; dark surfaces add a 1 px top highlight | `ELEVATION` |
 | **Near-square** | Radii 2 to 6 px. Switches and scrollbar thumbs are square too; round is kept for Send and Stop, and badges | styles.css |
 | **Focus** | Text fields, including the composer, show focus by turning their 1 px border accent (an earlier decision). Every other control gets a 2 px accent outline 2 px out. Focus never animates | composer.tsx `has-[textarea:focus]:border-accent`; fields `focus:border-accent`; styles.css `:focus-visible`. **Differs:** the "1 px accent border" decision covers fields only; buttons and rows still use the 2 px outline, which reads better on small targets. Keep both unless the maintainer says otherwise |
-| **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers and sticky headings stay solid (`--glass-base`, `bg-panel-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint |
+| **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers and sticky headings stay solid (`--glass-base`, `bg-panel-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint; its light amber (`#825406`) is darker instead, so amber warning text keeps 4.5:1 on the light tint |
 | **Themes from the Marketplace** | Replace the same 13 tokens, so every rule here holds for them | `THEME_TOKENS` |
 
 ### Type
@@ -167,14 +167,14 @@ Default theme (`THEMES.default` in `themes.tsx`):
 | `--accent` | `#8a9dc4` (site `--field`) | `#2563d9` (site `--blue`) | Primary buttons, focus, links, switches, the open tab and chat |
 | `--on-accent` | `#0e1016` | `#ffffff` | Text on the accent |
 | `--green` | `#73b07f` | `#3c7446` (a shade under the site's `#3f7a4a`, for 4.5:1 on the panel) | Done |
-| `--amber` | `#d9a24a` | `#9a6400` (site `--amber`) | Needs you: approvals, questions, warnings |
+| `--amber` | `#d9a24a` | `#8f5d00` (a shade under the site's `#9a6400`, for 4.5:1 as text on the panel) | Needs you: approvals, questions, warnings |
 | `--red` | `#e2685f` | `#b3362f` | Errors, Deny, Stop |
 
 - In the dark the accent is the website's field blue with ink text on it, as on the site's hero. In the light it is
   the site's `--blue`, as in the Wiki, because the field is too light to read as text on paper.
 - Glass keeps its backdrops and tints and takes the same accent.
-- `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted and faint 4.5:1 in light, labels 3:1 on the
-  accent) and that the accent stays far from amber. Run it after any change.
+- `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted, faint and amber 4.5:1 in light, labels 3:1 on
+  the accent) and that the accent stays far from amber. Run it after any change.
 
 ## Typography
 

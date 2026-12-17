@@ -67,7 +67,7 @@ export const THEMES = {
       'on-accent': '#ffffff',
       // 4.5:1 on the panel too (the Allowed pill on a tool step), a shade under the site's #3f7a4a.
       green: '#3c7446',
-      amber: '#9a6400',
+      amber: '#8f5d00',
       red: '#b3362f',
     },
   },
@@ -100,7 +100,7 @@ export const THEMES = {
       accent: '#2563d9',
       'on-accent': '#ffffff',
       green: '#1f8a55',
-      amber: '#a76a0c',
+      amber: '#825406',
       red: '#c9302c',
     },
     backdrop: {
