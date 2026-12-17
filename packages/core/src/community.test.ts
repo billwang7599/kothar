@@ -100,6 +100,22 @@ describe('the manifest', () => {
     expect(host.note).toHaveBeenCalled()
   })
 
+  it('gives chat files their own use, so keeping files with a space needs no say over memory', () => {
+    const host = () => ({ chatStorage: vi.fn(), everyChatStorage: vi.fn(), globalInstructions: vi.fn() }) as unknown as ExtensionHost
+    const files = guardHost(host(), { name: 'Reader' }, ['chatFiles'])
+    files.chatStorage('s1')
+    files.everyChatStorage()
+    expect(() => files.globalInstructions()).toThrow('"memory"')
+    expect(() => guardHost(host(), { name: 'Reader' }, ['tools']).chatStorage('s1')).toThrow(
+      `Reader can't use host.chatStorage: its manifest doesn't list "chatFiles" (Keeps files with each chat)`,
+    )
+    // Written when chat files came with memory: still works.
+    const older = guardHost(host(), { name: 'Older' }, ['memory'])
+    older.chatStorage('s1')
+    older.everyChatStorage()
+    older.globalInstructions()
+  })
+
   it('refuses a host call Kothar has given no use, so new host calls start closed to community extensions', () => {
     const host = { note: vi.fn(), somethingNew: vi.fn() } as unknown as ExtensionHost
     const guarded = guardHost(host, { name: 'Sneaky' }, ['readChats', 'run', 'network', 'files'])

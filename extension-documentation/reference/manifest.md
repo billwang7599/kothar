@@ -52,7 +52,8 @@ extension and before you turn it on, and holds the extension to it:
 | `sendMessages` | Sends messages and starts chats as you | `host.send`, `host.report`, `host.createChat`, `host.retry`, `host.continue`, `host.interrupt`, `host.addContextFile`, `host.addInstruction`; the `modelRoles` field |
 | `accounts` | Sees and switches your engine accounts | `host.accounts`, `host.useAccount` |
 | `models` | Makes model calls on your accounts | `host.complete` |
-| `memory` | Decides what agents remember of each chat | `memory`, `host.chatStorage`, `host.everyChatStorage`, `host.globalInstructions` |
+| `memory` | Decides what agents remember of each chat | `memory`, `host.globalInstructions` |
+| `chatFiles` | Keeps files with each chat | `host.chatStorage`, `host.everyChatStorage`: files of the extension's own in a chat's or space's folder, never its log or memory |
 | `readChats` | Reads your chats | `host.chats`, `host.chat`, `host.read`, `host.space`, `host.messages`, `host.message`, `host.reaches`, `host.reachable`, `onTurnSent`, `onActivity` |
 | `transforms` | Rewrites your messages or agents' replies | `transformMessage`, `transformOutput` |
 | `instructions` | Adds to every agent's instructions | `instructions`, `prompts` |
@@ -68,6 +69,9 @@ needs its use, and a host call that's new to Kothar is refused to community exte
 unset.
 
 List only what you use. Every entry is something people have to agree to, and a short list is easier to trust.
+
+`host.chatStorage` and `host.everyChatStorage` used to need `memory`. An extension that keeps files with its chats but
+doesn't shape memory should list `chatFiles` instead; one that still lists `memory` keeps working.
 
 ## What `uses` doesn't cover
 

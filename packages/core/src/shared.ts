@@ -1855,6 +1855,7 @@ export const EXTENSION_USES: Record<ExtensionUse, string> = {
   accounts: 'Sees and switches your engine accounts',
   models: 'Makes model calls on your accounts',
   memory: 'Decides what agents remember of each chat',
+  chatFiles: 'Keeps files with each chat',
   readChats: 'Reads your chats',
   transforms: 'Rewrites your messages or agents\' replies',
   instructions: 'Adds to every agent\'s instructions',

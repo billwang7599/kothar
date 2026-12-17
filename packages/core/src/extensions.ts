@@ -156,8 +156,8 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   setSpaceValue: 'settings',
   reaches: 'readChats',
   reachable: 'readChats',
-  chatStorage: 'memory',
-  everyChatStorage: 'memory',
+  chatStorage: 'chatFiles',
+  everyChatStorage: 'chatFiles',
   home: 'files',
   complete: 'models',
   send: 'sendMessages',
@@ -363,9 +363,11 @@ export function usesOf(extension: Extension): ExtensionUse[] {
 // added later is closed to community extensions until it's listed in HOST_USES or FREE_HOST_CALLS.
 export function guardHost(host: ExtensionHost, extension: { name: string }, uses: readonly ExtensionUse[]): ExtensionHost {
   const guarded = {} as Record<string, unknown>
+  // Chat files used to come with memory, so an extension written then, which lists memory, still gets them.
+  const listed = (use: ExtensionUse) => uses.includes(use) || (use === 'chatFiles' && uses.includes('memory'))
   for (const call of Object.keys(host) as (keyof ExtensionHost)[]) {
     const use = HOST_USES[call]
-    if (use ? uses.includes(use) : FREE_HOST_CALLS.includes(call)) {
+    if (use ? listed(use) : FREE_HOST_CALLS.includes(call)) {
       guarded[call] = host[call]
       continue
     }
