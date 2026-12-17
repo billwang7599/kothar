@@ -21,16 +21,16 @@ own space.
   the command palette (⌘P). A folder in Documents, Desktop or Downloads isn't looked inside until you import it, so
   macOS doesn't ask for access just to show the list.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
-  [subagents](/docs/workers/).
+  [subagents](/docs/subagents/).
 - Each space has its own folder inside your work folder, for the agents' scratch files. Where they edit a git
   folder is your choice, in **Settings → General → Where agents edit**:
   - **In the folder** (the default): agents edit and commit in the folder itself, on whatever branch
     it has checked out, as Claude Code does. Each subagent gets a worktree of its own, made from the last commit (so
     edits you haven't committed aren't in it), and you review its changes before they go into the folder
-    ([subagents](/docs/workers/)).
+    ([subagents](/docs/subagents/)).
   - **On a separate branch**: Kothar checks the folder out in the space's work folder as a git worktree, on a
     `kothar/<space>` branch, so your own checkout stays untouched until you merge. Subagents can each get their own
-    branch, reviewed before it's merged ([subagents](/docs/workers/)).
+    branch, reviewed before it's merged ([subagents](/docs/subagents/)).
   - Older installs used **On a separate branch**. They move to **In the folder** once, with a notice. A
     space whose old copy still holds work (edits not committed, commits not merged, or a subagent's changes waiting)
     stays on its copy until you switch that folder yourself. Old copies and branches are never deleted.

@@ -1,0 +1,21 @@
+---
+// The Subagents page's old address, from when helpers were called workers. /docs/workers/ goes to /docs/subagents/,
+// keeping any #heading. The meta refresh covers browsers without JS.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Subagents · Kothar</title>
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href="https://kothar.sh/docs/subagents/" />
+    <meta http-equiv="refresh" content="0; url=/docs/subagents/" />
+    <script is:inline>
+      location.replace(`/docs/subagents/${location.hash}`)
+    </script>
+  </head>
+  <body>
+    <p><a href="/docs/subagents/">This page is now Subagents.</a></p>
+  </body>
+</html>
