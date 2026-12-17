@@ -30,6 +30,14 @@ import { mathSpans } from './math.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
+// jsdom lays nothing out, and its Range has no getClientRects or getBoundingClientRect. CodeMirror asks a Range for
+// them when the [[ list places itself (coordsAtPos), so without these it throws inside its update listener and logs
+// the error. Empty boxes, as a page with no layout would give.
+const noBox = () => new DOMRect(0, 0, 0, 0)
+const noBoxes = () => Object.assign([] as DOMRect[], { item: () => null }) as unknown as DOMRectList
+Range.prototype.getClientRects ??= noBoxes
+Range.prototype.getBoundingClientRect ??= noBox
+
 // The editor's language, from a mounted editor's state, so the tests parse exactly as it does.
 let root: Root
 let host: HTMLDivElement
