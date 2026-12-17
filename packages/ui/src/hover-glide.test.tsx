@@ -2,7 +2,7 @@
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -172,4 +172,20 @@ test("shape: a marker such as a tab's underline sits where the shape says, over 
   // Over the tabs, not under them like a wash.
   expect(wash().className).not.toContain('-z-1')
   expect(host.querySelectorAll('.bg-accent')).toHaveLength(1)
+})
+
+test('follow: the wash is placed as the list renders, inside its act, with no update left for after it', async () => {
+  const errors = vi.spyOn(console, 'error')
+  draw(
+    <ul className="relative isolate" role="listbox">
+      <HoverGlide follow='[aria-selected="true"]' />
+      <li role="option" aria-selected="true" {...GLIDE_ROW}>
+        a
+      </li>
+    </ul>,
+  )
+  expect(shown()).toBe(true)
+  await Promise.resolve()
+  expect(errors.mock.calls.flat().join(' ')).not.toContain('not wrapped in act')
+  errors.mockRestore()
 })
