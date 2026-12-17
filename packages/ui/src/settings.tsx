@@ -12,7 +12,7 @@ import { InstalledSection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
 import { extensionPages, optionsId } from './settings/extensions.tsx'
 import { MovedOutNotice } from './moved-out-notice.tsx'
-import { ANCHORS, hasRowsOf, OWN_PAGE_ANCHORS, OWN_PAGES, type OwnPage, placeOf, revealSetting, settingAnchor, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
+import { ANCHORS, hasRowsOf, OWN_PAGE_ANCHORS, OWN_PAGES, type OwnPage, placeOf, revealSetting, settingAnchor, searchSettings, settingPath, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
 import { USAGE_PAGE_INTRO, UsagePage } from './settings/usage.tsx'
@@ -369,7 +369,7 @@ function Results({ results, titleOf, go }: { results: SettingEntry[]; titleOf: (
           >
             <span className="w-full truncate">{entry.label}</span>
             <span className="w-full truncate text-xs text-faint">
-              {[titleOf(entry.page), entry.section !== entry.label && entry.section, entry.advanced && 'Advanced'].filter(Boolean).join(' › ')}
+              {settingPath(entry, titleOf)}
             </span>
           </button>
         </li>

@@ -16,7 +16,7 @@ import { letGo } from './chat/use-attachments.ts'
 import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import { SETTINGS_PAGES, SettingsDialog, type SettingsPage } from './settings.tsx'
 import { aboutYouOf } from './context-panel.tsx'
-import { searchSettings, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingPath, settingsIndex } from './settings/search.ts'
 import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
 import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
@@ -546,7 +546,7 @@ function App() {
       id: `setting:${entry.anchor}`,
       label: entry.label,
       group: 'Settings',
-      detail: [titleOf(entry.page), entry.section].filter(Boolean).join(' › '),
+      detail: settingPath(entry, titleOf),
       run: () => openSettings(`${entry.page}#${entry.anchor}` as SettingsPage),
     }))
   }

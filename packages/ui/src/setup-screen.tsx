@@ -187,6 +187,8 @@ function Steps(props: StepsProps) {
   const held = exit === 'gathering'
   // Leaving for the app, the step can't be clicked or focused: a click or key then only jumps the hand-off to its end.
   const leaving = handingOff(handoff)
+  // With an AI ready, Continue is the way on; Skip setup would only sit beside it.
+  const aiReady = engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready')
   const gather = useCallback(
     (node: HTMLElement | null) => {
       if (node?.parentElement) field.target(hairlines(node.parentElement))
@@ -268,8 +270,8 @@ function Steps(props: StepsProps) {
       {/* The bar keeps its height on the intro, where it's empty, so the steps don't shift when it fills. */}
       <div className="flex min-h-36 items-center justify-end gap-8 px-16 pt-12">
         {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. Where to start has
-            none: its Start new already goes on into the app. */}
-        {shown === 'ai' && (
+            none: its Start new already goes on into the app. Pick your AI has it only until an AI is ready. */}
+        {shown === 'ai' && !aiReady && (
           // Comes in with the step after the intro's dots, not before it.
           <m.div
             initial={false}
@@ -546,7 +548,7 @@ function AiStep({ engines, accounts, connected, send, openSettings, next }: AiSt
   const turnOn = (engine: EngineInfo) => send({ type: 'engine.setEnabled', engine: engine.id, enabled: true })
   return (
     <>
-      <Heading title="Pick your AI" sub="Sign in to one. You can add more later." />
+      <Heading title="Pick your AI" sub="Turn on one. You can add more later." />
       <ul ref={watchFocus} className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-8" aria-label="Engines">
         {engines.map((engine) => (
           <EngineCard

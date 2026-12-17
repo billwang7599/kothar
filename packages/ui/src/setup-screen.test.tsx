@@ -99,14 +99,14 @@ test('opens on the intro: the heading once the K has settled, the prompt a beat 
 })
 
 test('intro: shows only the mark, the welcome and its prompt, with no Skip setup or step dots', async () => {
-  show()
+  show({ engines: [missingEngine] })
   expect(button('Skip setup')).toBeUndefined()
   expect(screen().querySelector('[aria-label="Setup steps"]')).toBeNull()
   expect(screen().querySelectorAll('button')).toHaveLength(0)
   press(' ')
   expect(phase()).toBe('ready')
   expect(button('Skip setup')).toBeUndefined()
-  // On the steps after it, Skip setup is there.
+  // On the steps after it, Skip setup is there (no AI is ready yet).
   press(' ')
   await settle()
   expect(title()).toBe('Pick your AI')
@@ -383,9 +383,19 @@ test('Pick your AI: Skip for now while none is ready, Continue once one is', asy
 
 
 test('Skip setup closes it as skipped, from any step', () => {
-  const { close } = show({ start: 'ai' })
+  const { close } = show({ start: 'ai', engines: [missingEngine] })
   click(button('Skip setup'))
   expect(close).toHaveBeenCalledWith(false)
+})
+
+test('Pick your AI drops Skip setup once an AI is ready: Continue is the way on, not two ways out', () => {
+  const { draw } = show({ start: 'ai', engines: [missingEngine] })
+  expect(button('Skip setup')).toBeTruthy()
+  expect(button('Continue')).toBeUndefined()
+  expect(screen().textContent).toContain('Turn on one.')
+  draw([readyEngine])
+  expect(button('Skip setup')).toBeUndefined()
+  expect(button('Continue')).toBeTruthy()
 })
 
 test('main opens it on the intro each time the app opens, from the first frame; reopened, it starts on Pick your AI', () => {
@@ -470,7 +480,7 @@ test('setup offers no extensions: no Install, Turn on… or Marketplace line on 
     if (go) click(button(go))
     await settle()
   }
-  expect(seen.join(' ')).not.toMatch(/Get extensions|Install|Turn on|Marketplace/)
+  expect(seen.join(' ')).not.toMatch(/Get extensions|Install|Turn on…|Marketplace/)
 })
 
 // Where do you want to start?: only when the import scan found something.
@@ -626,8 +636,9 @@ test('hand-off: Continue on Pick your AI with nothing to import plays it into th
   click(button('Continue'))
   expect(canvas()).not.toBeNull()
   expect(close).not.toHaveBeenCalled()
-  // Skip setup goes with the step: nothing on the screen can be clicked mid-hand-off.
-  expect(button('Skip setup')!.closest('[inert]')).not.toBeNull()
+  // Nothing on the screen can be clicked mid-hand-off (with an AI ready there's no Skip setup).
+  expect(button('Skip setup')).toBeUndefined()
+  expect(button('Continue')!.closest('[inert]')).not.toBeNull()
   particles.run(1400)
   await settle()
   expect(close).toHaveBeenCalledWith(true)
