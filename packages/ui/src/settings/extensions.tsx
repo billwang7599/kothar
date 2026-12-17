@@ -1,5 +1,6 @@
 // An extension's page: a community extension's sub-page of Extensions, a part of Kothar's page of its own (Memory,
-// Browser…) or its section of Agents (Plan…), with its setup row, settings, view, tools and prompts.
+// Browser…) or its section of Agents (Plan…), with its setup row, settings, view and prompts; a community one's also
+// with what it uses, its tools and its Updates.
 import { useEffect, useState, type ReactNode } from 'react'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
@@ -151,8 +152,14 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
   const topRow = !section || !alwaysOn || !!extension.needs || !!extension.blocked || extension.loadError !== undefined
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
   const shownOff = !!extension.settingsView && !community
-  const uses = community?.uses ?? extension.uses
-  const cost = useToolCost(send, connected, [extension])
+  // A part of Kothar ships and updates with the app, so its page is only what there is to set: no "What it does", no
+  // tools list (Settings → Tools and context lists every tool) and no Updates row while it's up to date. Its
+  // description keeps one short line; the rest goes under ⓘ. A community extension's page shows all of it.
+  const uses = community?.uses
+  const cost = useToolCost(send, connected && !!community, community ? [extension] : [])
+  const [line, rest] = community ? [extension.description, undefined] : firstSentence(extension.description.trim())
+  const moreText = [rest, more].filter(Boolean).join(' ')
+  const upgradeShown = !!community || (!!extension.upgrade && extension.upgrade.status !== 'current')
   return (
     <>
     <div className={GROUP}>
@@ -161,8 +168,8 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         name={extension.name}
         description={
           <>
-            {extension.description}
-            {more && <More text={more} />}
+            {line}
+            {moreText && <More text={moreText} />}
             <span className="block text-faint" data-testid="extension-kind">
               {community
                 ? `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`
@@ -187,7 +194,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
           onChange={(on) => send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: on })}
         />}
       </SettingRow>}
-      {uses && !section && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} {...(!community && { stock: extension.id })} />} />}
+      {uses && <SettingRow name="Uses" description={<UsesList uses={uses} />} />}
       {enabled && extension.market && openMarketplace && (
         <SettingRow
           id={settingAnchor('extension', extension.id, 'add')}
@@ -230,8 +237,8 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
     </div>
-    {enabled && <UpgradeSection extension={extension} connected={connected} send={send} />}
-    {!section && <ExtensionTools extension={extension} cost={cost} />}
+    {enabled && upgradeShown && <UpgradeSection extension={extension} connected={connected} send={send} />}
+    {community && <ExtensionTools extension={extension} cost={cost} />}
     {!section && extension.prompts?.some((prompt) => !promptUnder(extension, prompt)) ? (
       <Advanced page={`extension:${extension.id}`}>
         <PromptsSection extension={extension} connected={connected} send={send} />

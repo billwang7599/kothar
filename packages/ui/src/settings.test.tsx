@@ -8,7 +8,6 @@ import {
   EXTENSION_USES,
   PERMISSION_DEFAULTS,
   PERMISSION_SWITCHES,
-  STOCK_USE_TEXT,
   type ClientMessage,
   type EngineInfo,
   type ModelLists,
@@ -722,14 +721,13 @@ test('an installed extension with settings gets a page: the header, its switch a
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'plain', enabled: false }])
 })
 
-test("MCP servers' page says what it does in its own words, not that it approves agents' requests in general", () => {
+test("a part of Kothar's page leaves out What it does: built-ins ship with the app, so there's nothing to vet", () => {
   const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
   const mcp: ExtensionInfo = { id: 'mcp', name: 'MCP servers', description: 'Tools.', enabled: true, settings: [setting], values: { n: 1 }, uses: ['tools', 'permissions'] }
   renderExtensions([mcp], 'extension:mcp')
-  const uses = dialog().querySelector('[aria-label="Uses"]')!
-  expect(uses.textContent).not.toContain(EXTENSION_USES.permissions)
-  const own = [...uses.querySelectorAll('li')].find((li) => li.textContent === STOCK_USE_TEXT.mcp!.permissions)
-  expect(own?.className).toContain('text-muted')
+  expect(dialog().querySelector('[aria-label="Uses"]')).toBeNull()
+  expect(dialog().textContent).not.toContain('What it does')
+  expect(dialog().textContent).not.toContain(EXTENSION_USES.permissions)
 })
 
 test('an extension with docs links to them beside its kind on its page, never on its row', () => {

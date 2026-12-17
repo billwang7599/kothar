@@ -15,10 +15,12 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let root: Root
 let container: HTMLElement
 let scrolled: string[]
+let raw: ClientMessage[]
 
 beforeEach(() => {
   localStorage.clear()
   scrolled = []
+  raw = []
   Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
     scrolled.push(this.id)
   })
@@ -68,7 +70,7 @@ const counter: ExtensionInfo = {
 }
 const all = [memory, skills, mcp, browser, plan, processes, counter]
 
-function Harness({ start, sent }: { start: SettingsPage; sent: ClientMessage[] }) {
+function Harness({ start, sent, extensions = all }: { start: SettingsPage; sent: ClientMessage[]; extensions?: ExtensionInfo[] }) {
   const [page, setPage] = useState<SettingsPage>(start)
   return (
     <LazyMotion features={domAnimation} strict>
@@ -81,13 +83,13 @@ function Harness({ start, sent }: { start: SettingsPage; sent: ClientMessage[] }
             close={() => {}}
             engines={[]}
             accounts={[]}
-            extensions={all}
+            extensions={extensions}
             modelLists={{ chat: [], workers: [] }}
             workFolder={workFolder}
             chooseWorkFolder={() => {}}
             communityExtensions
             connected
-            send={(m) => void (m.type !== 'toolCost.get' && m.type !== 'extension.settingsView.get' && sent.push(m))}
+            send={(m) => void (raw.push(m), m.type !== 'toolCost.get' && m.type !== 'extension.settingsView.get' && sent.push(m))}
           />
         </Tooltip.Provider>
       </MotionConfig>
@@ -95,9 +97,9 @@ function Harness({ start, sent }: { start: SettingsPage; sent: ClientMessage[] }
   )
 }
 
-const render = (start: SettingsPage) => {
+const render = (start: SettingsPage, extensions?: ExtensionInfo[]) => {
   const sent: ClientMessage[] = []
-  act(() => root.render(<Harness start={start} sent={sent} />))
+  act(() => root.render(<Harness start={start} sent={sent} {...(extensions && { extensions })} />))
   return sent
 }
 const dialog = () => document.querySelector('[role="dialog"]') as HTMLElement
@@ -208,4 +210,54 @@ test('searching a part’s name lands on it first, not on a model list that star
     const rows = found(query).map((e) => `${e.label} · ${settingPath(e, title)}`)
     expect(new Set(rows).size, query).toBe(rows.length)
   }
+})
+
+test('a part’s own page shows only what there is to set: no What it does, no tools list, no Updates while up to date', () => {
+  const current = { status: 'current' } as const
+  const leftovers: Partial<ExtensionInfo> = { uses: ['tools', 'events', 'permissions'], upgrade: current }
+  const parts: ExtensionInfo[] = [
+    part('memory', 'Memory', {
+      ...leftovers,
+      description: 'Every chat remembers its whole conversation, as short summaries an agent can zoom back into. Off, a fresh session sees only the latest messages that fit.',
+      settings: memory.settings,
+      values: memory.values,
+    }),
+    { ...skills, ...leftovers },
+    { ...mcp, ...leftovers },
+    { ...browser, ...leftovers, enabled: true },
+    { ...counter, upgrade: current, community: { ...counter.community!, uses: ['events'] } },
+  ]
+  for (const page of ['memory', 'skills', 'mcp-servers', 'browser'] as const) {
+    raw = []
+    act(() => root.render(<></>))
+    render(page, parts)
+    const text = dialog().textContent!
+    expect(text, page).toContain('Part of Kothar')
+    for (const gone of ['What it does', 'Tools it adds', 'Updates', 'Watches chats as they run', 'Up to date']) expect(text, `${page}: ${gone}`).not.toContain(gone)
+    expect(dialog().querySelector('[data-testid="extension-tools"]'), page).toBeNull()
+    // Nothing asks the core for a tools list the page doesn't show.
+    expect(raw.filter((m) => m.type === 'toolCost.get'), page).toEqual([])
+  }
+  // A long description keeps its first sentence as the line; the rest is behind ⓘ.
+  act(() => root.render(<></>))
+  render('memory', parts)
+  const page = document.getElementById('section-memory')!
+  expect(page.textContent).toContain('Every chat remembers its whole conversation')
+  expect(page.textContent).not.toContain('Off, a fresh session')
+
+  // A one-off upgrade waiting on the user still has its row, so Update stays reachable after Not now.
+  act(() => root.render(<></>))
+  const waiting = { status: 'available', version: 1, title: 'Sort Learned rules into topics', muted: true } as const
+  render('memory', parts.map((p) => (p.id === 'memory' ? { ...p, upgrade: waiting } : p)))
+  expect(dialog().textContent).toContain('Update available: Sort Learned rules into topics')
+
+  // A community extension's page is unchanged: Uses, its tools and Updates.
+  act(() => root.render(<></>))
+  raw = []
+  render('extension:counter', parts)
+  const community = dialog().textContent!
+  expect(community).toContain('Uses')
+  expect(community).toContain('Watches chats as they run')
+  expect(community).toContain('Updates')
+  expect(raw.some((m) => m.type === 'toolCost.get')).toBe(true)
 })
