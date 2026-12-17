@@ -372,6 +372,11 @@ function assembleCore(options: {
     dismissGitModeNotice,
     dismissMovedOut,
     setEditor,
+    setOpenWith,
+    chooseOpenWith,
+    addOpenWithType,
+    renameOpenWithType,
+    removeOpenWithType,
     setAttachmentLimit,
     setShowTokens,
   } = openAppSettings({
@@ -393,6 +398,8 @@ function assembleCore(options: {
       for (const extension of extensions) refreshExtension(extension)
     },
     running: (id) => community.get(id)?.running !== undefined,
+    runHelper: (command, args, timeoutMs) => machine.run(command, args, { cwd: home, timeoutMs }),
+    now: () => now().getTime(),
   })
   const sandboxIn = (dir: string) => (machine.canSandbox ? { writable: [dir], tmpDir: join(dir, '.tmp') } : undefined)
   const chats = new Map<string, Chat>()
@@ -851,6 +858,7 @@ function assembleCore(options: {
     extensionWorkDir: () => join(chosenWorkFolder(), 'home'),
     openTerminalAt,
     editor: () => ({ choice: settings.editor, command: settings.editorCommand }),
+    openWith: () => settings.openWith,
   })
 
   const seesAll = (chatId: string) => extensionChats.some((chat) => chat.id === chatId && chat.seesAll)
@@ -1757,6 +1765,11 @@ function assembleCore(options: {
     terminalFor,
     fileLinks,
     setEditor,
+    setOpenWith,
+    chooseOpenWith,
+    addOpenWithType,
+    renameOpenWithType,
+    removeOpenWithType,
     setAttachmentLimit,
     setShowTokens,
   })

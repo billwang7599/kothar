@@ -265,12 +265,13 @@ test('Settings → General picks the terminal Open in Terminal uses, where there
   expect(select()!.textContent).toBe('Ghostty')
 })
 
-test('Settings → General picks what code and text files open with; other files always use their default app', () => {
+test('Settings → General → Open files with picks what code and text files open with, as before', () => {
   const editors = [{ id: 'vscode', name: 'Visual Studio Code' }]
   const select = () => dialog().querySelector<HTMLButtonElement>('button[aria-label="Code and text files"]')!
   const sent = renderSettings({ ...workFolder, editors })
   expect(select().textContent).toBe('Default app')
-  expect(dialog().textContent).toContain('Other files, like PDFs and pictures, open in their default app.')
+  // The rows say what other files open with now: no line for it.
+  expect(dialog().textContent).not.toContain('Other files, like PDFs and pictures, open in their default app.')
   act(() => select().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   const options = [...document.querySelectorAll('[role="option"]')]
   expect(options.map((o) => o.textContent?.replace('✓', ''))).toEqual(['Default app', 'Visual Studio Code', 'Terminal', 'Custom command'])
@@ -280,6 +281,85 @@ test('Settings → General picks what code and text files open with; other files
   // An earlier pick from before the split carries over.
   renderSettings({ ...workFolder, editors, editor: 'vscode' })
   expect(select().textContent).toBe('Visual Studio Code')
+})
+
+const pickIn = (label: string, option: string) => {
+  const trigger = dialog().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+  act(() => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  const options = [...document.querySelectorAll('[role="option"]')]
+  const names = options.map((o) => o.textContent?.replace('✓', ''))
+  const row = options.find((o) => o.textContent?.replace('✓', '') === option)
+  if (row) act(() => row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  return names
+}
+
+test('Settings → General → Open files with has a row each for PDFs, Pictures and Everything else, on the default app', () => {
+  const sent: ClientMessage[] = []
+  renderSettings(
+    {
+      ...workFolder,
+      chooseApp: true,
+      openWith: { image: '/Applications/Acorn.app' },
+      openWithApps: { pdf: [{ path: '/System/Applications/Preview.app', name: 'Preview' }, { path: '/Applications/Skim.app', name: 'Skim' }] },
+    },
+    sent,
+  )
+  const rows = [...dialog().querySelectorAll('#section-open-files-with [data-row-name]')].map((n) => n.firstChild?.textContent)
+  expect(rows).toEqual(['Code and text', 'PDFs', 'Pictures', 'Everything else'])
+  const face = (label: string) => dialog().querySelector(`button[aria-label="${label}"]`)!.textContent
+  expect([face('PDFs'), face('Pictures'), face('Everything else')]).toEqual(['Default app', 'Acorn', 'Default app'])
+  // Only the apps macOS lists for the type, then Other app….
+  expect(pickIn('PDFs', 'Skim')).toEqual(['Default app', 'Preview', 'Skim', 'Other app…'])
+  // An app picked with Other app… shows by name though macOS didn't list it.
+  expect(pickIn('Pictures', 'Other app…')).toEqual(['Default app', 'Acorn', 'Other app…'])
+  expect(pickIn('Everything else', 'Default app')).toEqual(['Default app', 'Other app…'])
+  expect(sent).toEqual([
+    { type: 'openWith.set', row: 'pdf', app: '/Applications/Skim.app' },
+    { type: 'openWith.choose', row: 'image' },
+  ])
+  // Off macOS there's no chooser: the default app only.
+  renderSettings({ ...workFolder })
+  expect(pickIn('PDFs', 'Default app')).toEqual(['Default app'])
+})
+
+test('Settings → General → Open files with adds a row for a file type in place, renames it in place, and removes it from its ⋯', () => {
+  const sent: ClientMessage[] = []
+  const shown: WorkFolder = { ...workFolder, chooseApp: true, openWith: { types: { '.md': '/Applications/Obsidian.app' } }, openWithApps: { '.md': [{ path: '/Applications/Obsidian.app', name: 'Obsidian' }] } }
+  renderSettings(shown, sent)
+  expect(dialog().querySelector('button[aria-label="Open .md files with"]')!.textContent).toBe('Obsidian')
+  // Add a file type: a field where the button was, no dialog.
+  act(() => dialog().querySelector<HTMLButtonElement>('[data-open-with-add]')!.click())
+  const field = dialog().querySelector<HTMLInputElement>('input[aria-label="New file type"]')!
+  expect(document.activeElement).toBe(field)
+  expect(field.placeholder).toBe('.md')
+  type(field, 'csv')
+  act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  expect(sent).toEqual([{ type: 'openWith.add', ext: 'csv' }])
+  expect(dialog().querySelector('[data-open-with-add]')).not.toBeNull()
+  // Esc leaves without adding.
+  act(() => dialog().querySelector<HTMLButtonElement>('[data-open-with-add]')!.click())
+  act(() => dialog().querySelector('input[aria-label="New file type"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  expect(sent).toHaveLength(1)
+  // Its ⋯ opens the shared Actions list: Rename and Remove.
+  const entries = () => {
+    act(() => dialog().querySelector<HTMLElement>('[aria-label="More for .md"]')!.click())
+    return [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+  }
+  const list = entries()
+  expect(list.map((o) => o.textContent)).toEqual(['Rename', 'Remove'])
+  act(() => list[0]!.click())
+  const rename = dialog().querySelector<HTMLInputElement>('input[aria-label="Rename .md"]')!
+  type(rename, '.markdown')
+  act(() => rename.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  // As the core sends it again, the row is back under its name; Remove is last, in red.
+  renderSettings(shown, sent)
+  const remove = entries()[1]!
+  expect(remove.dataset.danger).toBe('true')
+  act(() => remove.click())
+  expect(sent.slice(1)).toEqual([
+    { type: 'openWith.rename', from: '.md', to: '.markdown' },
+    { type: 'openWith.remove', ext: '.md' },
+  ])
 })
 
 test('Settings → General picks where agents edit git folders, in the folder or on a separate branch', () => {

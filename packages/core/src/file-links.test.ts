@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -7,9 +7,10 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import type { Chat } from './chat.ts'
 import { openCore } from './core.ts'
-import { customLaunch, editorLaunch, installedEditors, isCodeFile, splitCommand, systemLaunch } from './editors.ts'
+import { appLaunch, customLaunch, editorLaunch, installedEditors, isCodeFile, splitCommand, systemLaunch } from './editors.ts'
 import { openFileLinks } from './file-links.ts'
-import type { CoreMessage, Machine } from './shared.ts'
+import { APPS_TTL_MS, appsOf, fileType, openAppLists, openWithFor } from './open-with.ts'
+import type { CoreMessage, Machine, OpenWith } from './shared.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -85,8 +86,116 @@ describe('editors', () => {
   })
 })
 
+describe('open with', () => {
+  const isCode = (file: string) => isCodeFile(file, () => new Uint8Array([0]))
+
+  it('takes a file type as typed, as one plain extension', () => {
+    expect(['md', '.MD', ' *.md ', '.c++'].map(fileType)).toEqual(['.md', '.md', '.md', '.c++'])
+    for (const bad of ['', '.', 'a b', '../x', 'tar.gz', 'x'.repeat(17)]) expect(() => fileType(bad), bad).toThrow()
+  })
+
+  it('opens with a row added for the type first, then code and text, then the PDF, Pictures or Everything else row', () => {
+    const openWith: OpenWith = {
+      pdf: '/Applications/Skim.app',
+      image: '/Applications/Pixelmator Pro.app',
+      types: { '.md': '/Applications/Obsidian.app', '.csv': 'system', '.png': '/Applications/Acorn.app' },
+    }
+    const route = (file: string, settings: OpenWith | undefined = openWith) => openWithFor(file, { openWith: settings, isCode })
+    expect(route('/a/notes.MD')).toEqual({ app: '/Applications/Obsidian.app' })
+    // An added type on the default app beats code and text too.
+    expect(route('/a/data.csv')).toEqual({})
+    expect(route('/a/b.ts')).toEqual({ code: true })
+    expect(route('/a/Makefile')).toEqual({ code: true })
+    expect(route('/a/spec.pdf')).toEqual({ app: '/Applications/Skim.app' })
+    expect(route('/a/shot.jpeg')).toEqual({ app: '/Applications/Pixelmator Pro.app' })
+    expect(route('/a/shot.png')).toEqual({ app: '/Applications/Acorn.app' })
+    expect(route('/a/clip.mov')).toEqual({})
+    expect(route('/a/clip.mov', { ...openWith, other: '/Applications/IINA.app' })).toEqual({ app: '/Applications/IINA.app' })
+    // Nothing set: every row is the default app.
+    for (const file of ['/a/spec.pdf', '/a/shot.png', '/a/clip.mov', '/a/notes.md']) {
+      expect(route(file, {}), file).toEqual(file.endsWith('.md') ? { code: true } : {})
+    }
+  })
+
+  it("opens an app by path, an editor Kothar knows at the line through that app's own tool", () => {
+    const apps = new Set(['/Applications/Obsidian.app', '/Opt/Cursor.app', '/Opt/Cursor.app/Contents/Resources/app/bin/cursor'])
+    const exists = (path: string) => apps.has(path)
+    const spot = { file: '/a/b.md', line: 7 }
+    expect(appLaunch(spot, '/Applications/Obsidian.app', { platform: 'darwin', exists })).toEqual({
+      command: 'open',
+      args: ['-a', '/Applications/Obsidian.app', '/a/b.md'],
+    })
+    expect(appLaunch(spot, '/Opt/Cursor.app', { platform: 'darwin', exists })).toEqual({
+      command: '/Opt/Cursor.app/Contents/Resources/app/bin/cursor',
+      args: ['-g', '/a/b.md:7'],
+    })
+    expect(() => appLaunch(spot, '/Applications/Gone.app', { platform: 'darwin', exists })).toThrow("Couldn't find Gone")
+    expect(appLaunch(spot, '/Applications/Obsidian.app', { platform: 'linux', exists })).toEqual({ command: 'xdg-open', args: ['/a/b.md'] })
+  })
+
+  it('lists one app per name, by name', () => {
+    expect(appsOf(['/System/Applications/Preview.app', '/Applications/Skim.app/', '/Volumes/old/Preview.app', '/usr/bin/x', 'Acorn.app'])).toEqual([
+      { path: 'Acorn.app', name: 'Acorn' },
+      { path: '/System/Applications/Preview.app', name: 'Preview' },
+      { path: '/Applications/Skim.app', name: 'Skim' },
+    ])
+  })
+
+  it('asks LaunchServices once for every row without a fresh list, keeps the answer, and asks again when it is old', async () => {
+    const calls: string[][] = []
+    let clock = 0
+    let changed = 0
+    const answer: Record<string, string[]> = {
+      'com.adobe.pdf': ['/System/Applications/Preview.app', '/Applications/Skim.app'],
+      'public.png': ['/System/Applications/Preview.app'],
+      'public.jpeg': ['/Applications/Acorn.app'],
+      '.md': ['/Applications/Obsidian.app'],
+    }
+    const lists = openAppLists({
+      platform: 'darwin',
+      now: () => clock,
+      changed: () => changed++,
+      run: async (command, args) => (calls.push([command, ...args.slice(4)]), { code: 0, stdout: JSON.stringify(answer) }),
+    })
+    expect(lists.get(['pdf', 'image', '.md'])).toEqual({})
+    // Asked while the first call is out: no second call.
+    expect(lists.get(['pdf'])).toEqual({})
+    await until(() => changed === 1)
+    expect(calls).toEqual([['osascript', 'com.adobe.pdf', 'public.png', 'public.jpeg', 'public.heic', '.md']])
+    expect(lists.get(['pdf', 'image', '.md'])).toEqual({
+      pdf: [
+        { path: '/System/Applications/Preview.app', name: 'Preview' },
+        { path: '/Applications/Skim.app', name: 'Skim' },
+      ],
+      image: [
+        { path: '/Applications/Acorn.app', name: 'Acorn' },
+        { path: '/System/Applications/Preview.app', name: 'Preview' },
+      ],
+      '.md': [{ path: '/Applications/Obsidian.app', name: 'Obsidian' }],
+    })
+    expect(calls).toHaveLength(1)
+    clock += APPS_TTL_MS
+    lists.get(['pdf'])
+    await until(() => changed === 2)
+    expect(calls[1]).toEqual(['osascript', 'com.adobe.pdf'])
+    // Off macOS there's nothing to ask.
+    const linux = openAppLists({ platform: 'linux', now: () => 0, changed: () => {}, run: async () => ({ code: 0, stdout: '{}' }) })
+    expect(linux.get(['pdf'])).toEqual({})
+    await expect(linux.choose('x')).rejects.toThrow('macOS only')
+  })
+
+  it("takes the app macOS's chooser gives, and nothing when the user cancels", async () => {
+    let reply = { code: 0, stdout: '/Applications/Obsidian.app/\n' }
+    const lists = openAppLists({ platform: 'darwin', now: () => 0, changed: () => {}, run: async () => reply })
+    await expect(lists.choose('Choose an app')).resolves.toBe('/Applications/Obsidian.app')
+    reply = { code: 1, stdout: '' }
+    await expect(lists.choose('Choose an app')).resolves.toBeNull()
+  })
+})
+
 // A space with a context folder, a work folder holding one checkout of it, and a garage folder.
 function space(editor: { choice?: string; command?: string } = {}) {
+  let openWith: OpenWith | undefined
   const root = tempDir()
   const folder = join(root, 'code', 'app')
   const workDir = join(root, 'work', 'space')
@@ -111,11 +220,13 @@ function space(editor: { choice?: string; command?: string } = {}) {
     terminalRoots: () => [folder, workDir, checkout],
     openTerminalAt: async (d) => void terminals.push(d),
     editor: () => editor,
+    openWith: () => openWith,
   })
   return {
     root, folder, workDir, checkout, dir, elsewhere, chat, ran, terminals, links,
     tick: (ms: number) => (clock += ms),
     fail: () => (code = 1),
+    setOpenWith: (next: OpenWith) => (openWith = next),
   }
 }
 
@@ -200,6 +311,35 @@ describe('file links', () => {
       ['myedit', `${t.folder}:1`],
       ['open', code],
     ])
+  })
+
+  it('opens each kind with its row, an added type before code and text, and an editor app at the line', async () => {
+    const t = space({ choice: 'terminal' })
+    const app = (name: string) => join(t.root, 'Applications', `${name}.app`)
+    mkdirSync(app('Obsidian'), { recursive: true })
+    mkdirSync(app('Skim'), { recursive: true })
+    touch(join(app('Zed'), 'Contents', 'MacOS', 'cli'))
+    t.setOpenWith({ pdf: app('Skim'), other: app('Gone'), types: { '.md': app('Obsidian'), '.json': app('Zed'), '.csv': 'system' } })
+    const file = (name: string) => (touch(join(t.checkout, name)), join(t.checkout, name))
+    await t.links.openFile(t.chat, file('notes.md'), 3)
+    await t.links.openFile(t.chat, file('data.json'), 9, 2)
+    await t.links.openFile(t.chat, file('table.csv'))
+    await t.links.openFile(t.chat, file('spec.pdf'))
+    await t.links.openFile(t.chat, file('shot.png'))
+    await t.links.openFile(t.chat, file('a.ts'))
+    await expect(t.links.openFile(t.chat, file('clip.mov'))).rejects.toThrow("Couldn't find Gone. Is it installed?")
+    // Open in default app still means the default app, whatever the rows say.
+    await t.links.openFile(t.chat, join(t.checkout, 'notes.md'), undefined, undefined, 'default')
+    expect(t.ran.map(({ command, args }) => [command, ...args])).toEqual([
+      ['open', '-a', app('Obsidian'), join(t.checkout, 'notes.md')],
+      [join(app('Zed'), 'Contents', 'MacOS', 'cli'), `${join(t.checkout, 'data.json')}:9:2`],
+      ['open', join(t.checkout, 'table.csv')],
+      ['open', '-a', app('Skim'), join(t.checkout, 'spec.pdf')],
+      ['open', join(t.checkout, 'shot.png')],
+      ['open', join(t.checkout, 'notes.md')],
+    ])
+    // The code file went to the Terminal choice, as before.
+    expect(t.terminals).toEqual([t.checkout])
   })
 
   it('opens a terminal at the folder of a code or text file when the setting is Terminal, never for other files', async () => {
@@ -289,5 +429,34 @@ describe('in the core', () => {
     expect(t.settings()).not.toHaveProperty('workFolder.editor')
     expect(() => t.handle({ type: 'editor.set', editor: 'notepad' })).toThrow('Unknown editor "notepad"')
     expect(() => t.handle({ type: 'editor.set', editor: 'custom', command: 'a "b' })).toThrow('unclosed quote')
+  })
+
+  it('saves Open files with rows and added file types in settings.json', async () => {
+    const t = start()
+    const openWith = () => (t.settings() as { workFolder: { openWith?: OpenWith } } | undefined)?.workFolder.openWith
+    t.handle({ type: 'openWith.set', row: 'pdf', app: '/Applications/Skim.app/' })
+    expect(openWith()).toEqual({ pdf: '/Applications/Skim.app' })
+    t.handle({ type: 'openWith.add', ext: 'MD' })
+    t.handle({ type: 'openWith.add', ext: '.csv' })
+    expect(openWith()).toEqual({ pdf: '/Applications/Skim.app', types: { '.md': 'system', '.csv': 'system' } })
+    expect(() => t.handle({ type: 'openWith.add', ext: 'md' })).toThrow('.md already has a row')
+    t.handle({ type: 'openWith.set', row: '.md', app: '/Applications/Obsidian.app' })
+    // Renaming keeps the app and the row's place.
+    t.handle({ type: 'openWith.rename', from: '.md', to: 'markdown' })
+    expect(Object.entries(openWith()!.types!)).toEqual([['.markdown', '/Applications/Obsidian.app'], ['.csv', 'system']])
+    expect(() => t.handle({ type: 'openWith.rename', from: '.markdown', to: 'csv' })).toThrow('.csv already has a row')
+    expect(() => t.handle({ type: 'openWith.set', row: '.txt', app: 'system' })).toThrow("There's no row for .txt")
+    expect(() => t.handle({ type: 'openWith.set', row: 'pdf', app: 'Skim' })).toThrow('Not an app')
+    expect(() => t.handle({ type: 'openWith.remove', ext: 'pdf' })).toThrow('Only a row added for a file type')
+    t.handle({ type: 'openWith.remove', ext: '.csv' })
+    t.handle({ type: 'openWith.set', row: 'pdf', app: 'system' })
+    expect(openWith()).toEqual({ types: { '.markdown': '/Applications/Obsidian.app' } })
+    const saved = JSON.parse(readFileSync(join(t.garage, 'settings.json'), 'utf8')) as { openWith?: OpenWith; editor?: string }
+    expect(saved.openWith).toEqual({ types: { '.markdown': '/Applications/Obsidian.app' } })
+    // The Code and text files keys are untouched.
+    expect(saved.editor).toBeUndefined()
+    t.handle({ type: 'openWith.remove', ext: '.markdown' })
+    expect(openWith()).toBeUndefined()
+    expect(JSON.parse(readFileSync(join(t.garage, 'settings.json'), 'utf8'))).not.toHaveProperty('openWith')
   })
 })

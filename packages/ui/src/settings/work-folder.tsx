@@ -1,4 +1,4 @@
-// Settings → General (the work folder, what opens files and terminals, notifications, updates, Full Disk Access, the
+// Settings → General (the work folder and terminal, what opens files (open-with.tsx), notifications, updates, Full Disk Access, the
 // largest attachment), Settings → Permissions (the permission profiles, profiles.tsx), and the dialog that
 // picks the work folder (also shown before the first space).
 import { useState, type FormEvent } from 'react'
@@ -23,6 +23,7 @@ import { ANCHORS } from './search.ts'
 import type { PageProps } from './types.ts'
 import { ProfilesSection } from './profiles.tsx'
 import { DIALOG_PAD } from './pad.ts'
+import { OpenWithSection } from './open-with.tsx'
 import { GIT_MODE_UI } from '../context-panel.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
@@ -33,13 +34,6 @@ const GIT_MODE_SETTING_HINT = 'Agents edit your git folder itself, or a branch y
 
 const TERMINAL_ABOUT = 'What Open in Terminal opens.'
 const TERMINAL_MORE = 'Automatic uses the app macOS opens shell scripts with, else Terminal.'
-
-const EDITOR_NAME = 'Code and text files'
-const EDITOR_ABOUT = 'Other files, like PDFs and pictures, open in their default app.'
-const EDITOR_MORE =
-  'What a code or text file in a chat opens with when you click it: source files, Markdown, JSON, YAML, plain text and dotfiles. Terminal opens at its folder.'
-const COMMAND_HINT =
-  'Runs without a shell. {file}, {line} and {col} are filled in; without {file}, the file goes at the end.'
 
 const ATTACHMENT_LIMIT_HINT = 'Files bigger than this are refused when you attach them.'
 const ATTACHMENT_LIMIT_MORE =
@@ -72,7 +66,6 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
             onChange={(mode) => send({ type: 'gitMode.set', mode: mode as GitMode })}
           />
         </SettingRow>
-        <EditorRow workFolder={workFolder} connected={connected} send={send} />
         {workFolder.terminals && (
           <SettingRow id={ANCHORS.terminal} name="Terminal" hint={TERMINAL_ABOUT} more={TERMINAL_MORE}>
             <Select
@@ -88,6 +81,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
           </SettingRow>
         )}
       </Section>
+      <OpenWithSection workFolder={workFolder} connected={connected} send={send} />
       <NotificationsSection />
       <UpdatesSection />
       <FullDiskAccessSection />
@@ -119,61 +113,6 @@ function AttachmentLimitRow({ workFolder, connected, send }: Pick<PageProps, 'wo
         disabled={!connected}
         options={choices.map((b) => ({ value: String(b), label: labelOf(b) }))}
         onChange={(value) => send({ type: 'attachmentLimit.set', bytes: Number(value) })}
-      />
-    </SettingRow>
-  )
-}
-
-// What code and text files open with: the system's default app, an installed editor Kothar knows, a terminal at the
-// file's folder, or the user's own command. Other files always open in their default app, which the hint says.
-function EditorRow({ workFolder, connected, send }: Pick<PageProps, 'workFolder' | 'connected' | 'send'>) {
-  const choice = workFolder.editor ?? 'system'
-  const saved = workFolder.editorCommand ?? ''
-  const [command, setCommand] = useState(saved)
-  const [shownSaved, setShownSaved] = useState(saved)
-  if (saved !== shownSaved) {
-    setShownSaved(saved)
-    setCommand(saved)
-  }
-  const save = () => {
-    if (command.trim() !== saved) send({ type: 'editor.set', editor: 'custom', command })
-  }
-  return (
-    <SettingRow
-      id={ANCHORS.editor}
-      name={EDITOR_NAME}
-      hint={EDITOR_ABOUT}
-      more={EDITOR_MORE}
-      below={
-        choice === 'custom' && (
-          <div className="flex flex-col gap-4">
-            <input
-              className="w-full font-mono text-sm"
-              aria-label="Command to open files"
-              value={command}
-              placeholder="nvim-qt +{line} {file}"
-              spellCheck={false}
-              disabled={!connected}
-              onChange={(e) => setCommand(e.target.value)}
-              onBlur={save}
-              onKeyDown={(e) => e.key === 'Enter' && save()}
-            />
-            <p className="text-xs text-muted">{COMMAND_HINT}</p>
-          </div>
-        )
-      }
-    >
-      <Select
-        label={EDITOR_NAME}
-        value={choice}
-        disabled={!connected}
-        options={[
-          { value: 'system', label: 'Default app' },
-          ...(workFolder.editors ?? []).map((e) => ({ value: e.id, label: e.name })),
-          { value: 'terminal', label: 'Terminal' },
-          { value: 'custom', label: 'Custom command' },
-        ]}
-        onChange={(editor) => send({ type: 'editor.set', editor })}
       />
     </SettingRow>
   )

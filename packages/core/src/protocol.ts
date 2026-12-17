@@ -184,6 +184,11 @@ export type ProtocolDeps = {
   terminalFor: (chat: Chat, path: unknown) => Promise<void>
   fileLinks: ReturnType<typeof openFileLinks>
   setEditor: (editor: unknown, command?: unknown) => void
+  setOpenWith: (row: unknown, app: unknown) => void
+  chooseOpenWith: (row: unknown) => Promise<void>
+  addOpenWithType: (ext: unknown) => void
+  renameOpenWithType: (from: unknown, to: unknown) => void
+  removeOpenWithType: (ext: unknown) => void
   setAttachmentLimit: (bytes: unknown) => void
   setShowTokens: (shown: unknown) => void
 }
@@ -490,6 +495,13 @@ export function openProtocol(deps: ProtocolDeps) {
     'gitMode.dismissNotice': () => deps.dismissGitModeNotice(),
     'movedOut.dismiss': (message) => deps.dismissMovedOut(String(message.id)),
     'editor.set': (message) => deps.setEditor(message.editor, message.command),
+    'openWith.set': (message) => deps.setOpenWith(message.row, message.app),
+    // macOS's chooser waits on the user, so the reply doesn't: a failure comes back as an error toast.
+    'openWith.choose': (message, reply) =>
+      void deps.chooseOpenWith(message.row).catch((error) => reply({ type: 'error', message: messageOf(error) })),
+    'openWith.add': (message) => deps.addOpenWithType(message.ext),
+    'openWith.rename': (message) => deps.renameOpenWithType(message.from, message.to),
+    'openWith.remove': (message) => deps.removeOpenWithType(message.ext),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),

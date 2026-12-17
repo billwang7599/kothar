@@ -4,7 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type PermissionSwitches } from './shared.ts'
+import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type OpenWith, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { GIT_MODE_VERSION } from './git-mode-migration.ts'
 import { moveBackIn, MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
@@ -30,6 +30,8 @@ export type Settings = PermissionSwitches &
     editor?: string
     // The user's own command for files, with {file}, {line} and {col}.
     editorCommand?: string
+    // What other files open with: PDFs, pictures, everything else and added file types (open-with.ts).
+    openWith?: OpenWith
     // The largest attachment in bytes, 0 for no limit; absent, the default (shared.ts attachmentLimitOf).
     attachmentLimit?: number
     // The user's edits of extensions' prompts, by extension and prompt id (prompts.ts).

@@ -745,8 +745,10 @@ export function bySpaceOrder(a: Pick<ChatInfo, 'pinned' | 'order' | 'createdAt'>
 
 // terminal: the app Open in Terminal uses, absent for automatic; terminals: the ones the user can pick, only where
 // there's a choice (macOS). editor: what a code or text file link opens with, absent for the system's default app
-// ('terminal' opens the terminal at its folder, 'custom' runs editorCommand); other files always open in the system's
-// default app. editors: the installed editors Kothar knows.
+// ('terminal' opens the terminal at its folder, 'custom' runs editorCommand). editors: the installed editors Kothar
+// knows. openWith: what other files open with (OpenWith); openWithApps: the apps each of its rows can pick, by row key
+// ('pdf', 'image', 'other', or an added '.md'), only on macOS and once LaunchServices has answered; chooseApp: Other
+// app… can ask for any app (macOS).
 export type WorkFolder = PermissionSwitches & {
   path?: string
   defaultPath: string
@@ -756,6 +758,9 @@ export type WorkFolder = PermissionSwitches & {
   editor?: string
   editorCommand?: string
   editors?: { id: string; name: string }[]
+  openWith?: OpenWith
+  openWithApps?: Record<string, OpenWithApp[]>
+  chooseApp?: true
   // The largest attachment in bytes, 0 for no limit; absent, DEFAULT_ATTACHMENT_LIMIT (attachmentLimitOf).
   attachmentLimit?: number
   // The user's own permission profiles (Settings → Permissions → Profiles), and the one a new space starts on.
@@ -773,6 +778,12 @@ export type WorkFolder = PermissionSwitches & {
   // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
   showTokens?: true
 }
+
+// Settings → General → Open files with, past Code and text files: each row an .app's path, absent (or 'system' in an
+// added type) for the system's default app. types: rows the user added for one file type ('.md'), in the order added,
+// which beat every other row, Code and text files included.
+export type OpenWith = { pdf?: string; image?: string; other?: string; types?: Record<string, string> }
+export type OpenWithApp = { path: string; name: string }
 
 // Layers nearest first: a chat, the chats above it, then the work folder's defaults.
 // Allow all drops the sandbox too.
@@ -1572,6 +1583,14 @@ export type ClientMessage =
   | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' | 'viewer' }
   // 'system' for the system's default app, 'custom' for command, or one of WorkFolder.editors by id.
   | { type: 'editor.set'; editor: string; command?: string }
+  // Settings → General → Open files with. row: 'pdf', 'image', 'other' or an added type ('.md'); app: an .app's path or
+  // 'system' for the default app. choose: Other app…, macOS's own app chooser, then set. add: a row for one file type,
+  // on the default app; rename keeps its app; remove drops it.
+  | { type: 'openWith.set'; row: string; app: string }
+  | { type: 'openWith.choose'; row: string }
+  | { type: 'openWith.add'; ext: string }
+  | { type: 'openWith.rename'; from: string; to: string }
+  | { type: 'openWith.remove'; ext: string }
   // Settings → Work folder → Largest attachment: bytes, 0 for no limit.
   | { type: 'attachmentLimit.set'; bytes: number }
   // Settings → Appearance → Show token counts.

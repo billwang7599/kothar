@@ -9,6 +9,7 @@ import { DEFAULT_ATTACHMENT_LIMIT, EARLIER_GIT_MODE, PERMISSION_SWITCHES, type A
 import { AUTOMATIC, MAC_TERMINALS } from './terminal.ts'
 import { CUSTOM_EDITOR, EDITORS, installedEditors, splitCommand, SYSTEM_EDITOR, TERMINAL_EDITOR } from './editors.ts'
 import { within } from './util.ts'
+import { appPath, DEFAULT_APP, fileType, openAppLists, OPEN_WITH_ROWS, type OpenWithRow } from './open-with.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import { checkGitMode } from './folder-modes.ts'
 import { dropMovedOut, movedOutNotice } from './moved-out.ts'
@@ -37,11 +38,24 @@ export type SettingsDeps = {
   tokensShownChanged: () => void
   /** Whether a community extension with this id runs: Git or Notes back from the Marketplace. */
   running: (id: string) => boolean
+  /** Runs a short macOS helper (osascript) for Open files with: listing the apps for a type, or the app chooser. */
+  runHelper: (command: string, args: string[], timeoutMs: number) => Promise<{ code: number | null; stdout: string }>
+  platform?: NodeJS.Platform
+  now?: () => number
 }
 
 export function openAppSettings(deps: SettingsDeps) {
   const { garage, home, settings, saveSettings, broadcast, adapterFor, checkEngine, checkEnabled, offersModel, engineInfo, models } = deps
   const defaultWorkFolder = join(garage, 'work')
+  const platform = deps.platform ?? process.platform
+  // The apps each Open files with row can pick, asked of LaunchServices when the window first needs them.
+  const appLists = openAppLists({
+    platform,
+    run: deps.runHelper,
+    now: deps.now ?? Date.now,
+    changed: () => broadcast({ type: 'workFolder.updated', workFolder: workFolder() }),
+  })
+  const openWithApps = () => appLists.get([...OPEN_WITH_ROWS, ...Object.keys(settings.openWith?.types ?? {})])
   const workFolder = (): WorkFolder => ({
     ...(settings.workFolder && { path: settings.workFolder }),
     defaultPath: defaultWorkFolder,
@@ -51,6 +65,8 @@ export function openAppSettings(deps: SettingsDeps) {
     ...(settings.editor && settings.editor !== SYSTEM_EDITOR && { editor: settings.editor }),
     ...(settings.editorCommand && { editorCommand: settings.editorCommand }),
     editors: installedEditors(process.platform, home),
+    ...(settings.openWith && Object.keys(settings.openWith).length && { openWith: settings.openWith }),
+    ...(platform === 'darwin' && { openWithApps: openWithApps(), chooseApp: true as const }),
     ...Object.fromEntries(
       PERMISSION_SWITCHES.flatMap((name) => (settings[name] === undefined ? [] : [[name, settings[name]]])),
     ),
@@ -169,6 +185,60 @@ export function openAppSettings(deps: SettingsDeps) {
     broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
   }
 
+  // Open files with, past Code and text files. A row on the default app isn't saved; an added type is, as 'system'.
+  const saveOpenWith = (change: (openWith: NonNullable<Settings['openWith']>) => void) => {
+    const openWith = { ...settings.openWith, types: { ...settings.openWith?.types } }
+    change(openWith)
+    if (!Object.keys(openWith.types).length) delete (openWith as { types?: unknown }).types
+    if (Object.keys(openWith).length) settings.openWith = openWith
+    else delete settings.openWith
+    saveSettings()
+    broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
+  }
+  // A row's key as sent: one of OPEN_WITH_ROWS, or a type the user added.
+  const openWithRow = (raw: unknown): OpenWithRow | `.${string}` => {
+    if (OPEN_WITH_ROWS.includes(raw as OpenWithRow)) return raw as OpenWithRow
+    const ext = fileType(raw)
+    if (!settings.openWith?.types?.[ext]) throw new Error(`There's no row for ${ext}`)
+    return ext as `.${string}`
+  }
+  const setOpenWith = (rawRow: unknown, rawApp: unknown) => {
+    const row = openWithRow(rawRow)
+    const app = rawApp === DEFAULT_APP ? DEFAULT_APP : appPath(rawApp)
+    saveOpenWith((openWith) => {
+      if (row.startsWith('.')) openWith.types![row] = app
+      else if (app === DEFAULT_APP) delete openWith[row as OpenWithRow]
+      else openWith[row as OpenWithRow] = app
+    })
+  }
+  const ROW_NAMES: Record<OpenWithRow, string> = { pdf: 'PDFs', image: 'pictures', other: 'other files' }
+  // Other app…: macOS's own chooser; Cancel changes nothing.
+  const chooseOpenWith = async (rawRow: unknown) => {
+    const row = openWithRow(rawRow)
+    const app = await appLists.choose(`Choose an app to open ${row.startsWith('.') ? `${row} files` : ROW_NAMES[row as OpenWithRow]}`)
+    if (app) setOpenWith(row, app)
+  }
+  const addOpenWithType = (rawExt: unknown) => {
+    const ext = fileType(rawExt)
+    if (settings.openWith?.types?.[ext]) throw new Error(`${ext} already has a row`)
+    saveOpenWith((openWith) => (openWith.types![ext] = DEFAULT_APP))
+  }
+  // Renaming keeps the row's app and its place in the list.
+  const renameOpenWithType = (rawFrom: unknown, rawTo: unknown) => {
+    const from = openWithRow(rawFrom)
+    const to = fileType(rawTo)
+    if (!from.startsWith('.') || to === from) return
+    if (settings.openWith?.types?.[to]) throw new Error(`${to} already has a row`)
+    saveOpenWith((openWith) => {
+      openWith.types = Object.fromEntries(Object.entries(openWith.types!).map(([ext, app]) => [ext === from ? to : ext, app]))
+    })
+  }
+  const removeOpenWithType = (rawExt: unknown) => {
+    const ext = openWithRow(rawExt)
+    if (!ext.startsWith('.')) throw new Error(`Only a row added for a file type can be removed`)
+    saveOpenWith((openWith) => delete openWith.types![ext])
+  }
+
   // The largest attachment: any whole number of bytes, 0 for no limit; the default isn't saved.
   const setAttachmentLimit = (rawBytes: unknown) => {
     if (typeof rawBytes !== 'number' || !Number.isSafeInteger(rawBytes) || rawBytes < 0) {
@@ -204,6 +274,11 @@ export function openAppSettings(deps: SettingsDeps) {
     dismissGitModeNotice,
     dismissMovedOut,
     setEditor,
+    setOpenWith,
+    chooseOpenWith,
+    addOpenWithType,
+    renameOpenWithType,
+    removeOpenWithType,
     setAttachmentLimit,
   }
 }
