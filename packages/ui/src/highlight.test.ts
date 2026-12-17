@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { HIGHLIGHT_MAX_CHARS, highlightLines, highlights } from './highlight.ts'
+import { COLOURED_LANGUAGES, highlights } from './code-colours.ts'
+import { HIGHLIGHT_MAX_CHARS, highlightLines, PARSERS } from './highlight.ts'
 
 const classesOf = (lines: ReturnType<typeof highlightLines>, word: string) =>
   lines!.flat().find((run) => run.text === word)?.className
@@ -22,4 +23,8 @@ test('knows the usual names for each language, and leaves others, and huge texts
   expect(highlightLines('a'.repeat(HIGHLIGHT_MAX_CHARS + 1), 'js')).toBeUndefined()
   expect(classesOf(highlightLines('<svg width="4"></svg>', 'svg'), 'svg')).toContain('tok-typeName')
   expect(classesOf(highlightLines('def f():\n  pass', 'python'), 'def')).toContain('tok-keyword')
+})
+
+test("the language names known at launch are the late parsers' own", () => {
+  expect([...COLOURED_LANGUAGES].sort()).toEqual(Object.keys(PARSERS).sort())
 })

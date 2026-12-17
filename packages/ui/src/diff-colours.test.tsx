@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
 import { ExtensionViewer } from './extension-view.tsx'
 import { diffLines, paintDiff, type Painted } from './diff-view.tsx'
-import { highlightLines, languageOfPath } from './highlight.ts'
+import { languageOfPath, loadColours } from './code-colours.ts'
+import { highlightLines } from './highlight.ts'
 import { changedWords } from './word-diff.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+// Diffs colour once the late colouring code is in (code-colours.ts).
+beforeAll(() => loadColours())
 
 const paint = (text: string) => {
   const lines = diffLines(text)
