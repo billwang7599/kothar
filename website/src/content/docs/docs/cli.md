@@ -11,7 +11,7 @@ with `npm link -w @kothar/cli`.
 ## Commands
 
 ```sh
-kothar list                          # spaces and their workers, with status (--json for scripts)
+kothar list                          # spaces and their subagents, with status (--json for scripts)
 kothar space .                       # open this folder's space in the window, like code .
                                      # (makes it the first time)
 kothar new ~/code/app --name App     # make a new space on a folder; prints its id
