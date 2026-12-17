@@ -72,7 +72,7 @@ describe('searching servers', () => {
 })
 
 describe('no servers', () => {
-  it('says so, with Add servers… to the Marketplace's MCP servers list', () => {
+  it("says so, with Add servers… to the Marketplace's MCP servers list", () => {
     expect(draw([]).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers…', url: ADD }])
   })
 })
