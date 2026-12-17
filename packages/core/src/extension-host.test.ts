@@ -241,6 +241,20 @@ describe('openExtensionHosts', () => {
     expect(made).toEqual(['space B', 'child C of c1'])
   })
 
+  it('tells Activity it started a subagent, never a worker', () => {
+    const titles: string[] = []
+    const { hostFor } = hostsWith(chatAt(tempDir()), {
+      createChild: (_parentId, { name }) => ({ id: `id-${name}`, name }) as ChatInfo,
+      activity: { emit: (_chat, build) => void titles.push(build().title), listening: () => true },
+    })
+    const host = hostFor(extension)
+
+    host.createChat({ name: 'A', parentId: 'c1' })
+    host.createChat({ name: 'B', parentId: 'c1', quiet: true })
+    host.createChat({ name: 'C', parentId: 'c1', quiet: true, showReport: true })
+    expect(titles).toEqual(['Started a subagent: A', 'Started a quiet subagent: B', 'Started a quiet subagent, shown in the chat: C'])
+  })
+
   it('opens a terminal only inside a chat’s folders', async () => {
     const dir = tempDir()
     mkdirSync(join(dir, 'sub'))

@@ -145,7 +145,7 @@ function ChatRow(props: RowProps) {
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
   const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_GLIDE}` : `text-muted hover:text-text ${ROW_GLIDE}`
   const words = statusWords(status, unread)
-  const described = `${title} · ${chat.engine}${chat.worker ? ' (worker)' : ''}${words ? ` · ${words}` : ''}`
+  const described = `${title} · ${chat.engine}${chat.worker ? ' (subagent)' : ''}${words ? ` · ${words}` : ''}`
   // Dragged, the space (with its subagents' rows) lifts and follows the pointer while the rows it passes slide out of
   // its way, the same as every list (reorder.ts, INTERACTIONS.md [19]). Dropped into another group (or Pinned), it's
   // drawn anew there: the old row, leaving with the lift it had when let go, goes at once and unseen, since the rows that

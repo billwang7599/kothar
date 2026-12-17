@@ -200,6 +200,17 @@ describe('Kothar MCP server', () => {
     )
   })
 
+  it("reads a subagent's report as a subagent's, never a worker's", async () => {
+    const { chats, tool, grant } = await start()
+    chats.find((c) => c.id === 'cccc0001')!.entries = [
+      { at, type: 'worker.report', chatId: 'dddd0001', name: 'Sub', text: 'Done' },
+      { at, type: 'worker.report', chatId: 'dddd0002', name: 'Notes', text: '', from: 'notes' },
+    ] as ChatEntry[]
+    expect((await tool(grant('main'), 'read_chat', { chatId: 'cccc0001' })).text).toBe(
+      'Subagent "Sub" reported: Done\n\nExtension report "Notes" reported: (No reply)',
+    )
+  })
+
   it('refuses to read or message a chat the caller cannot reach', async () => {
     const { calls, tool, grant } = await start({ enabled: true, limit: 4 })
     const token = grant('aaaa0001')
