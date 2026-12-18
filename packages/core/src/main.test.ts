@@ -1,15 +1,29 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { defaultGarage, envVar, HIDDEN_ENGINES, registeredAdapters, startCore } from './main.ts'
 import { BAD_TOKEN_CLOSE_CODE, type Adapter, type CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
 
-const port = 4451
+// A port no one is using, picked for each test: a fixed one (it was 4451) failed with "Port 4451 is in use" whenever
+// two runs of the suite shared a computer. The tests still pass it in KOTHAR_PORT, to check the core uses it.
+let port = 0
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const server = createServer().once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number }
+      server.close(() => resolve(port))
+    })
+  })
+beforeEach(async () => {
+  port = await freePort()
+})
 const adapters: Adapter[] = [
   createFakeAdapter(),
   { ...createFakeAdapter(), id: 'broken', detect: () => Promise.reject(new Error('no binary')) },
@@ -167,7 +181,7 @@ async function runCore(engine: string) {
       KOTHAR_ENGINE: 'node',
       KOTHAR_GARAGE: ${JSON.stringify(garage)},
       KOTHAR_WORK: ${JSON.stringify(join(garage, 'work'))},
-      KOTHAR_PORT: '4551',
+      KOTHAR_PORT: '0',
     }
     // A chat an extension owns, as Home is: it runs in the scratch folder, work/home.
     const owner = { id: 'owner', name: 'Owner', description: '', enabledByDefault: true, chats: [{ id: 'main', name: 'Main', instructions: '' }] }
