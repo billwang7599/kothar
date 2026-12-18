@@ -14,7 +14,7 @@ import { usableKeys } from '../actions-list.tsx'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { ToolFrameView } from './tool-frame.tsx'
-import { rawArguments, toolLabel } from '../tool-labels.ts'
+import { kotharToolName, rawArguments, toolLabel } from '../tool-labels.ts'
 import { latestThought, stepSummary } from '../step-summary.ts'
 import { LiveTime } from '../live-time.tsx'
 import { UserText } from '../lists.tsx'
@@ -52,6 +52,9 @@ const TOOL_STATES: Record<string, string> = {
   error: 'text-red',
 }
 const STATE_MARK = 'flex shrink-0 items-center gap-6 text-sm before:size-6 before:rounded-full before:bg-current'
+
+// Kothar's tool that starts a subagent, and its old name.
+const STARTS_SUBAGENT = new Set(['spawn_subagent', 'spawn_worker'])
 
 const MCP_TOOL = /^mcp__.+?__(.+)$/
 
@@ -975,6 +978,8 @@ function ItemBody(props: ItemProps) {
       const running = item.state === 'running' ? 'shimmer' : ''
       const row = (
         <Row
+          // Starting a subagent is a step like any other, not a filled bar between the reply and its report card.
+          quiet={STARTS_SUBAGENT.has(kotharToolName(item.name) ?? '')}
           fold={foldKey(chat.id, 'tool', itemId(item))}
           summary={
             <>

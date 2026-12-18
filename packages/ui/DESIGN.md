@@ -833,6 +833,9 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   steps**. Edits and reads count files, not calls. Failed and denied calls stay out of the words, since the red counts
   beside them say so (**Read 1 file · 1 failed**). Thinking alone is **Thought**. The words are the row's secondary
   text: on a narrow window they're cut (the whole in a `Hint`) before the failed and denied counts lose room.
+- **Starting a subagent is a step.** A lone **Started subagent** row is a quiet step row like those in an opened
+  turn (no fill, the hover wash shows its edge), not a card: its report arrives later as the lifted card, and a filled
+  bar between the two read as a third kind of thing. Other lone calls keep their card.
 - **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
   tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time
   says it's alive and how long it's been. Its open body, with no output yet, keeps the dots.

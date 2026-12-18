@@ -291,3 +291,14 @@ test('MCP tool names read as words', () => {
   expect(mcpToolTitle('mcp__linear-server__create-issue')).toBe('Create issue')
   expect(mcpToolTitle('Bash')).toBeUndefined()
 })
+
+test('a lone Started subagent is a plain step row, not a filled bar; other lone calls keep their card', () => {
+  const spawn = tool('t1', 'mcp__kothar__spawn_subagent', '{"task":"Check the README"}', 'done', { input: { task: 'Check the README' } })
+  render([USER, { kind: 'text', text: 'Starting a subagent for that.' }, spawn, { kind: 'text', text: 'It’s running.' }])
+  const started = rows().find((r) => r.textContent!.includes('Started subagent'))!
+  expect(started.parentElement!.hasAttribute('data-quiet')).toBe(true)
+  expect(started.parentElement!.className).not.toContain('bg-panel')
+  render([USER, { kind: 'text', text: 'Listing first.' }, tool('t2', 'Bash', 'ls'), { kind: 'text', text: 'Done.' }])
+  const bash = rows().find((r) => r.textContent!.includes('Bash'))!
+  expect(bash.parentElement!.hasAttribute('data-quiet')).toBe(false)
+})
