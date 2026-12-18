@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import type { ChatDetail, Extension, ExtensionContext, SentTurn, SpaceDetail, Usage } from '@kothar/extension-api'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { openAccounts } from './accounts.ts'
 import { retireChat, retireSettings } from './retired-engines.ts'
 import { openGroupActions, openGroups } from './groups.ts'
@@ -13,7 +13,7 @@ import { openKotharMcp, summaryOf } from './kothar-mcp.ts'
 import { openToolFrames } from './tool-frames.ts'
 import { agentStartsWorkers, openWorkers, workerInstructionsFor } from './workers.ts'
 import { openEngineTools, type Provided } from './engine-tools.ts'
-import type { ToolCapability, ToolCost, Worktree } from './shared.ts'
+import type { ToolCapability, ToolCost } from './shared.ts'
 import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from './core-prompts.ts'
 import { toolCostOf } from './tool-cost.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
@@ -38,7 +38,6 @@ import {
   type MarketKind,
   type MemoryMessage,
   type ExtensionInfo,
-  changesSummary,
   subagentName,
 } from './shared.ts'
 import { followModels as followChatModels, nameModels, openModels, subagentModels } from './models.ts'
@@ -66,17 +65,8 @@ import { openConnectivity } from './connectivity.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
 import { openFileLinks } from './file-links.ts'
 import { keepPictures, PICTURES_DIR } from './chat-pictures.ts'
-import { openCheckouts, type Checkout } from './checkouts.ts'
-import {
-  changesText,
-  hasChanges,
-  openWorkerCheckouts,
-  reviewText,
-  totalsOf,
-  workerWorkDirOf,
-  type MergeResult,
-  type ReviewAction,
-} from './worker-checkouts.ts'
+import { openCheckouts } from './checkouts.ts'
+import { openSubagentReview } from './subagent-review.ts'
 import { openFolderCopies } from './folder-copies.ts'
 import { gitModeOf, placeAccess, placesOf } from './folder-modes.ts'
 import { migrateToInPlace } from './git-mode-migration.ts'
@@ -105,8 +95,6 @@ import { STREAMED_FILE } from './streamed-text.ts'
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
 
 export const STOP_GRACE_MS = 60_000
-// How long gh may take to say which pull request a worker's branch is up for.
-const GH_TIMEOUT_MS = 15_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
 const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
@@ -1240,158 +1228,27 @@ function assembleCore(options: {
     saveWorktrees: (space, worktrees) => updateChat(space, { worktrees }),
   })
 
-  // Workers' own checkouts (worker-checkouts.ts): kept on their space, since a worker goes once it reports.
-  const workerCheckouts = openWorkerCheckouts<Chat>({
+  // Subagent review (subagent-review.ts): subagents' own checkouts, and the review of their changes once they're gone.
+  const { checkoutOf, removeWorkDir, workerChanges, reviewWorker, reviewWorkerFor, settleLeftovers, recountWaiting } = openSubagentReview({
     machine,
     now,
-    saveBranches: (space, workerBranches) => {
-      if (chats.get(space.info.id) === space) updateChat(space, { workerBranches })
-    },
-    // A worker that sent its work for review: its pull request, when gh is there and signed in. Offline, or without
-    // gh, its own work is counted from git alone.
-    pullRequestOf: async (path, branch) => {
-      const { code, stdout } = await machine.run('gh', ['pr', 'view', branch, '--json', 'number,title,baseRefName'], { cwd: path, timeoutMs: GH_TIMEOUT_MS })
-      if (code !== 0) return undefined
-      const { number, title, baseRefName } = JSON.parse(stdout) as { number: number; title: string; baseRefName: string }
-      return { base: baseRefName, title, number }
-    },
+    chats,
+    current: (chat) => chats.get(chat.info.id) === chat,
+    chainOf,
+    gitMode: () => settings.gitMode,
+    updateChat,
+    append,
+    broadcast,
+    requestPermission,
+    spaceCheckoutOf,
+    gitAccess,
+    removeSpaceWorkDir,
   })
-  const ownsCheckouts = (chat: Chat) => !!chat.info.worker && chat.info.checkout === 'own'
-  // The space a worker's branches are kept on, while it's still there (not mid-delete with it).
-  const spaceOfWorker = (chat: Chat) => {
-    let at: Chat | undefined = chat
-    while (at?.info.parentId !== undefined) at = chats.get(at.info.parentId)
-    return at && at !== chat && !at.info.extension ? at : undefined
-  }
 
-  // The folder itself as the space's checkout, for a git folder edited in place: the branch it has checked out now.
-  const inPlaceCheckout = async (folder: string): Promise<Worktree> => {
-    const { code, stdout } = await machine.run('git', ['-C', folder, 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: folder })
-    const branch = code === 0 ? stdout.trim() : 'HEAD'
-    return { path: folder, branch }
-  }
+  // Subagents whose branches were still `working` when Kothar last stopped (loadAll has run) are settled; those waiting
+  // for review are counted again once the migration below has started (recountWaiting).
+  settleLeftovers()
 
-  // A git folder checked out for a turn: the space's checkout, or for a worker with its own checkouts a worktree of
-  // its own made from it, with the space's setup script run in it once it's made. In a folder edited in place the
-  // worker's is made from the folder itself (its last commit), and nothing is checked out for the space. Its sandbox
-  // may not move the branch of the space's checkout (or the folder's) or any other worker's.
-  const checkoutOf = async (space: Chat, folder: string, workDir: string, sandboxed: boolean, chat?: Chat): Promise<Checkout> => {
-    if (!chat || !ownsCheckouts(chat) || space.info.extension) return spaceCheckoutOf(space, folder, workDir, sandboxed)
-    const inPlace = gitModeOf(chainOf(chat).map((c) => c.info).reverse(), folder, settings.gitMode) === 'folder'
-    const from = inPlace ? await inPlaceCheckout(folder) : (await spaceCheckoutOf(space, folder, workDir, false)).worktree
-    const own = workerWorkDirOf(workDir, chat.info.id)
-    const { worktree, made } = await workerCheckouts.checkoutOf(space, chat, folder, from, own, inPlace)
-    const script = space.info.setupScript?.trim()
-    if (made && script) {
-      append(chat, { at: now().toISOString(), type: 'extension.note', text: `Running the space's setup script in ${worktree.path}…` })
-      const { ok, code, output } = await workerCheckouts.runSetup(script, worktree.path)
-      const shown = output ? `\n\n\`\`\`\n${output}\n\`\`\`` : ''
-      append(chat, {
-        at: now().toISOString(),
-        type: 'extension.note',
-        text: `${ok ? 'Setup script done' : `Setup script failed (exit ${code})`} in ${worktree.path}${shown}`,
-      })
-      if (!ok) throw new Error(`The space's setup script failed in ${worktree.path} (exit ${code})${output ? `: ${output.slice(-500)}` : ''}`)
-    }
-    const access = sandboxed ? await gitAccess(folder, own) : { writable: [], readOnly: [] }
-    return { folder, worktree, ...access, own: true }
-  }
-
-  // A chat goes: a space takes its workers' worktrees with it (their leftovers committed first), and a worker's own
-  // branches wait on its space for review, or go when it changed nothing.
-  const removeWorkDir = async (chat: Chat) => {
-    if (chat.info.worker) {
-      const space = ownsCheckouts(chat) ? spaceOfWorker(chat) : undefined
-      if (space) await workerCheckouts.settle(space, chat.info.id)
-      return
-    }
-    await workerCheckouts.removeAll(chat).catch((error) => broadcast({ type: 'error', message: messageOf(error) }))
-    await removeSpaceWorkDir(chat)
-  }
-
-  // A worker with its own checkouts reports: what it changed there, as lines for its lead and in plain words for the
-  // user. Undefined at once for a worker with none made (no git folders, or sharing the space's), so its report goes
-  // out as it always did.
-  const workerChanges = (chat: Chat) => {
-    const space = ownsCheckouts(chat) ? spaceOfWorker(chat) : undefined
-    if (!space?.info.workerBranches?.[chat.info.id]) return undefined
-    return workerCheckouts
-      .summarize(space, chat.info.id)
-      .then((entry) => (entry && hasChanges(entry.changes) ? { changes: changesText(entry), summary: changesSummary(entry.changes) } : undefined))
-  }
-
-  // Review of a worker's changes once it's gone: Merge or Squash into the space's branches, Discard, or Keep. The note
-  // in the space's chat says what happened; the text is returned too, for the lead's tool. One at a time per worker.
-  const reviewing = new Set<string>()
-  const reviewWorker = async (space: Chat, workerId: string, action: ReviewAction) => {
-    const entry = space.info.workerBranches?.[workerId]
-    if (!entry) throw new Error('That subagent has no changes waiting for review')
-    if (reviewing.has(workerId)) throw new Error(`Subagent "${entry.name}"'s changes are already being reviewed`)
-    reviewing.add(workerId)
-    try {
-      const into = entry.repos.map((r) => r.into)
-      let result: MergeResult | undefined
-      if (action === 'merge' || action === 'squash') result = await workerCheckouts.merge(space, workerId, action)
-      else if (action === 'discard') await workerCheckouts.discard(space, workerId)
-      else if (action === 'done') await workerCheckouts.done(space, workerId)
-      else workerCheckouts.keep(space, workerId)
-      const branches = result?.into?.length ? result.into : into
-      const text = reviewText(subagentName(entry.name).name, action, branches, result)
-      // Its report then says what became of its changes: merged or squashed only when something went in.
-      const reviewed =
-        action === 'discard'
-          ? { worker: workerId, action }
-          : (action === 'merge' || action === 'squash') && result?.merged.length
-            ? { worker: workerId, action, into: [...new Set(branches)] }
-            : undefined
-      append(space, { at: now().toISOString(), type: 'extension.note', text, ...(reviewed && { reviewed }) })
-      return text
-    } finally {
-      reviewing.delete(workerId)
-    }
-  }
-
-  // The lead's review_worker: Keep and Done at once (Done refuses while anything would be lost), anything else once the
-  // user says so on a card only they, or Allow all (turn.ts), can answer.
-  const reviewWorkerFor = async (caller: Chat, workerId: string, action: ReviewAction) => {
-    const space = chainOf(caller)[0]!
-    const entry = space.info.workerBranches?.[workerId]
-    if (!entry) throw new Error(`No subagent "${workerId}" has changes waiting for review in this space`)
-    if (entry.state === 'working') throw new Error(`Subagent "${entry.name}" is still running`)
-    if (action !== 'keep' && action !== 'done') {
-      const verb = { merge: 'Merge', squash: 'Squash', discard: 'Discard' }[action]
-      const { uncommitted } = totalsOf(entry.changes)
-      const lines = changesText(entry)
-      if (action === 'discard' && uncommitted) lines.push(`Its ${uncommitted} uncommitted change${uncommitted === 1 ? '' : 's'} go too.`)
-      const { allow } = await requestPermission(
-        caller,
-        {
-          name: `${verb} subagent "${entry.name}"'s changes`,
-          summary: lines.join('\n'),
-          kind: 'other',
-          input: { workerId, action },
-          buttons: { allow: verb, deny: 'Cancel', ...(action === 'discard' && { danger: true }) },
-        },
-        true,
-        { userOnly: true, requestId: `review-${randomBytes(6).toString('hex')}` },
-      )
-      if (!allow) return `The user said no: subagent "${entry.name}"'s changes stay as they are, waiting for review.`
-    }
-    return reviewWorker(space, workerId, action)
-  }
-
-  // Workers whose branches were still `working` when Kothar last stopped (loadAll has run) are gone now, or will be:
-  // their changes wait for review.
-  // Those waiting already are counted again, one at a time in the background, since a count saved before only a
-  // worker's own work was counted may hold everything under it (and show Merge where Done belongs).
-  const recount: [Chat, string][] = []
-  for (const space of [...chats.values()]) {
-    for (const [id, entry] of Object.entries(space.info.workerBranches ?? {})) {
-      if (entry.state === 'working' && !chats.has(id)) {
-        workerCheckouts.settle(space, id).catch((error) => console.error(`Kothar couldn't settle subagent ${id}'s branches:`, error))
-      } else if (entry.state !== 'working') recount.push([space, id])
-    }
-  }
   // An older install moves to In the folder once, a space whose old checkout still holds work staying on it
   // (git-mode-migration.ts).
   migrateToInPlace({
@@ -1403,12 +1260,7 @@ function assembleCore(options: {
     changed: () => broadcast({ type: 'workFolder.updated', workFolder: workFolder() }),
   })?.catch((error) => console.error("Kothar couldn't move older spaces to editing in place:", error))
 
-  void (async () => {
-    for (const [space, id] of recount) {
-      if (chats.get(space.info.id) !== space || reviewing.has(id)) continue
-      await workerCheckouts.summarize(space, id).catch(() => undefined)
-    }
-  })()
+  recountWaiting()
 
   // Where a command an extension starts for a chat runs, and its sandbox: the chat's own, over the space's work folder
   // and the checkouts it has now. Nothing is checked out for it.
