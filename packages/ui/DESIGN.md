@@ -563,6 +563,18 @@ usual size once something arrives. Today: the Inbox, Home, a new space and the w
 in one (starters, Home's New space…) share `CHIP` (starters.tsx): lifted, accent edge on hover, a shade darker while
 pressed. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
 
+## Key caps
+
+**Decision (2026-12-18, *ours*).** A key is always drawn the same way: `KEY_CAP` (key-hints.tsx), a quiet lifted cap
+(`bg-elevated`, `shadow-raised`, `rounded-sm`, `--muted` text in the sans face), with the text size from where it sits
+(`text-2xs` in a hint line, `text-sm` in an empty state). `EmptyKey` and `ListKeyHints` both use it.
+
+**Keys line under keyboard lists.** A list worked by keys ends with one quiet line naming them:
+"↑↓ Navigate · Enter Select · Esc Close" (`ListKeyHints`, `text-xs` `--faint`, middots between, behind a hairline).
+⌘O's search, ⌘P's commands and an Actions list long enough to have its search field show it; a short Actions list
+(no field) is read at a glance and doesn't. It's plain text, never buttons, and names only keys the list really takes.
+The arrows cap has a spoken label ("Up and down arrows") for screen readers.
+
 ## Shape and depth
 
 - **Radii** (styles.css): `rounded-sm` 2 px, `rounded` 3 px, `rounded-lg` 4 px, `rounded-xl` 6 px. Scrollbar thumbs

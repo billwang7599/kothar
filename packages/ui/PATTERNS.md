@@ -211,7 +211,7 @@ the way in stays visible and shows its keys.
 - **Actions list:** one shared component, `actions-list.tsx`, fed by the `actions` view (`{ type: 'actions'; label?;
   items }`, whose entries are menu entries with an optional `keys`). It opens on a click or ⌘K (while focus is in its
   popup or dock), takes typing at once to filter by name (fuzzy, one flat list), shows each action's keys, runs the
-  chosen one on ↵, and closes on Escape. It opens and closes with no animation; only the highlight glides. Danger
+  chosen one on ↵, and closes on Escape. With its search field showing, it ends with the keys line ([DESIGN.md → Key caps](DESIGN.md#key-caps)). It opens and closes with no animation; only the highlight glides. Danger
   actions sit last, under a divider, in red. Names wrap between words; the keys column gives way first. An entry's
   keys run it from anywhere in the popup or dock, unless an app shortcut or text editing has them.
 - **Menus:** every dropdown and right-click menu is `Menu` or `ContextMenu` from `menu.tsx`, fed a list of entries

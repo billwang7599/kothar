@@ -3,6 +3,7 @@
 // a few starters, the keys worth knowing). Centred in the space it fills, and it rises in once as it first shows.
 import type { ReactNode } from 'react'
 import { Icon } from './panel-icons.tsx'
+import { KEY_CAP } from './key-hints.tsx'
 import { formatBinding, useBindings } from './shortcuts.ts'
 
 type EmptyStateProps = {
@@ -45,7 +46,7 @@ export function EmptyKey({ id, does, className = '' }: { id: string; does: strin
   if (!binding) return null
   return (
     <span className={`flex items-baseline gap-6 text-sm text-faint ${className}`} data-empty-key={id}>
-      <kbd className="rounded-sm border bg-elevated px-4 font-sans tracking-[0.06em] text-muted shadow-raised">{formatBinding(binding)}</kbd>
+      <kbd className={KEY_CAP}>{formatBinding(binding)}</kbd>
       <span>{does}</span>
     </span>
   )
