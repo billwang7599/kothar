@@ -1356,7 +1356,7 @@ function assembleCore(options: {
       groups.push({
         name: 'Subagents',
         about: 'hand a whole task to a new chat below this one, which works while you talk and reports back.',
-        tools: ['spawn_subagent', ...['review_worker', 'stop_chat'].filter((name) => own.includes(name))],
+        tools: ['spawn_subagent', ...['review_subagent', 'stop_chat'].filter((name) => own.includes(name))],
       })
     }
     const reach = ['list_chats', 'read_chat', 'send_message', ...(starts ? [] : ['stop_chat'])].filter((name) => own.includes(name))

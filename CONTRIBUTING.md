@@ -225,6 +225,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **The catalog's developer examples (Hello) are listed only in Debug mode** (`EXAMPLE_EXTENSIONS`), so everyone else
   sees only extensions meant for use.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
+- **Renamed agent tools keep their old name as an alias** (`TOOL_ALIASES` in `kothar-mcp.ts`): `spawn_worker` and
+  `review_worker` still answer, described only as the old name, and Kothar's own lists leave them out. Old chats'
+  memory and users' edited prompts still name them. Don't drop an alias without a migration for those.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user
   clicks Update. Nothing checks by itself unless the user turns on Check for updates automatically (off by default).

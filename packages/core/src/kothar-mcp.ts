@@ -33,7 +33,7 @@ type Hub = {
   ask(chatId: string, questions: Question[]): Promise<Answers | undefined>
   // Whether the chat's engine has its own question tool on (Claude Code's AskUserQuestion), so ask_user isn't offered.
   asksItself(chatId: string): boolean
-  // review_worker: Keep, or Merge, Squash or Discard on the user's say (core.ts reviewWorkerFor).
+  // review_subagent: Keep, or Merge, Squash or Discard on the user's say (subagent-review.ts reviewWorkerFor).
   reviewWorker(chatId: string, workerId: string, action: 'merge' | 'squash' | 'discard' | 'keep' | 'done'): Promise<string>
   // Whether that chat's agent may start workers (Settings → Agents › Subagents, and its setup), and how many of its
   // children may run at once (-1: no limit).
@@ -161,7 +161,7 @@ const TOOLS: Record<string, Tool> = {
       return `Stopping chat "${chatId}"`
     },
   },
-  review_worker: {
+  review_subagent: {
     for: 'review',
     description:
       "Act on a finished subagent's changes, which wait on its own branch after its report: merge or squash them into " +
@@ -185,7 +185,7 @@ const TOOLS: Record<string, Tool> = {
       'tool takes one, to run it on that model. It gets the same ' +
       'tools as this chat (deep research, notes, MCP servers and the rest), so it can run any of them for you. Returns ' +
       'its id. In a space with git folders it works on a branch and worktree of its own by default, and its changes ' +
-      'wait in its report for review (review_worker); give checkout "shared" for a task that only reads, so it works in ' +
+      'wait in its report for review (review_subagent); give checkout "shared" for a task that only reads, so it works in ' +
       'your checkout instead.',
     // The roles are the ones extensions on for this chat declare (Plan's planning, Deep Research's searching); with
     // none, there's no role to give. The models are there only while Agents pick models is on and some engine that's
@@ -261,7 +261,7 @@ export function pickFor(picks: ModelPick[], model: string | undefined, engine: s
 
 // Old names a tool still answers to, offered beside it so instructions written for the old name (a user's edited
 // prompt or AGENTS.md) still work: alias -> the tool's name today.
-const TOOL_ALIASES: Record<string, string> = { spawn_worker: 'spawn_subagent' }
+const TOOL_ALIASES: Record<string, string> = { spawn_worker: 'spawn_subagent', review_worker: 'review_subagent' }
 
 export const CORE_TOOL_NAMES = [...Object.keys(TOOLS), ...Object.keys(TOOL_ALIASES)]
 

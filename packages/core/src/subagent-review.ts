@@ -156,7 +156,7 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
     }
   }
 
-  // The lead's review_worker: Keep and Done at once (Done refuses while anything would be lost), anything else once the
+  // The lead's review_subagent: Keep and Done at once (Done refuses while anything would be lost), anything else once the
   // user says so on a card only they, or Allow all (turn.ts), can answer.
   const reviewWorkerFor = async (caller: Chat, workerId: string, action: ReviewAction) => {
     const space = chainOf(caller)[0]!
