@@ -11,6 +11,8 @@ Then it works in every space, with nothing to set up per space.
 
 - Agents' tabs are in one blue **Kothar** tab group in the Chrome window you used last, each tab its space's: a
   space's agents use only their own. Tabs open in the background, so nothing takes your focus.
+- A pop-up window that an agent's page opens, such as **Sign in with Google**, stays that agent's too. Chrome can't
+  put a pop-up window in a tab group, so it stays outside the group until it closes.
 - When a page needs you, such as a sign-in, a CAPTCHA or a payment, or the agent wants to show you something, its tab
   comes to the front. You do it there and click **Done**, and the agent carries on.
 - Agents never ask you for passwords or codes. You type them yourself, in Chrome.
