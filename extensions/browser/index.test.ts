@@ -110,9 +110,11 @@ it('has no browser before it starts', async () => {
   await expect(cdpUrl('a')).rejects.toThrow(notConnected('off'))
 })
 
-it('tells agents to use the tools, close tabs, and hand sign-ins to the user in their own Chrome, never asking for passwords', () => {
+it('tells agents to use the tools, close tabs, and hand sign-ins to the user in their own Chrome, never asking for passwords', async () => {
   const chat = detail('a', { status: 'idle' })
-  const text = browser.instructions!({ chat, tools: true }, { values: defaults, host: {} as never })!
+  const { extension, pair, context } = await started()
+  await pair()
+  const text = extension.instructions!({ chat, tools: true }, { ...context, host: {} as never })!
   expect(text).toBe(`${BROWSER_INSTRUCTIONS} ${YOUR_CHROME_INSTRUCTIONS}`)
   for (const word of ['browser_open', 'snapshot', 'cursor', 'screenshot', 'browser_cdp', 'Close', HAND_OFF_TOOL, SHOW_TOOL]) {
     expect(text).toContain(word)
@@ -129,21 +131,30 @@ it('tells agents to use the tools, close tabs, and hand sign-ins to the user in 
   expect(browser.mcpServers).toBeUndefined()
 })
 
-it('offers the browser tools in a space and its workers, and while not connected they fail at once saying how to fix it', async () => {
-  const { extension, chat, tool, context, cdpUrl } = await started()
+it('offers the browser tools in a space and its subagents only once Chrome has connected, and while not connected they fail at once saying how to fix it', async () => {
+  const { extension, chat, tool, context, cdpUrl, pair, agent, view } = await started()
   const space = chat('sales')
   const worker = chat('worker', { parentId: 'sales', worker: true })
-  for (const t of extension.tools!) {
-    expect(t.offered(space)).toBe(true)
-    expect(t.offered(worker)).toBe(true)
-    expect(t.offered(detail('nowhere'))).toBe(false)
-  }
+  const instructions = () => extension.instructions!({ chat: space, tools: true }, context)
+  // On, but Chrome never connected: nothing for agents yet, neither tools nor their instructions.
+  for (const t of extension.tools!) expect(t.offered(space)).toBe(false)
+  expect(instructions()).toBeUndefined()
   await expect(cdpUrl('sales')).rejects.toThrow(notConnected('unpaired'))
   const began = Date.now()
   await expect(Promise.resolve(tool('browser_open').run({ url: 'https://example.com' }, { caller: space, ...context }))).rejects.toThrow(notConnected('unpaired'))
   await expect(Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: 'Sign in' }, { caller: space, ...context }))).rejects.toThrow(notConnected('unpaired'))
   expect(Date.now() - began).toBeLessThan(1000)
   expect(notConnected('unpaired')).toContain('Settings → Browser')
+  // Connected once, they're offered from then on, Chrome open or not.
+  await pair()
+  await agent.unpair()
+  await until(() => !view().includes('"Connected"'))
+  for (const t of extension.tools!) {
+    expect(t.offered(space)).toBe(true)
+    expect(t.offered(worker)).toBe(true)
+    expect(t.offered(detail('nowhere'))).toBe(false)
+  }
+  expect(instructions()).toContain('browser_open')
   // The tool list stays short: about 1,000 tokens.
   const listed = JSON.stringify(extension.tools!.filter((t) => BROWSER_TOOL_NAMES.includes(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
   expect(listed.length).toBeLessThan(4_500)

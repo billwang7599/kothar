@@ -128,6 +128,8 @@ export type Relay = {
   reload(): Promise<void>
   // Whether an extension has ever connected with this pairing (kept across restarts): it reconnects on its own.
   readonly paired: boolean
+  // Whether Chrome has ever connected, with this code or an older one (kept across restarts).
+  readonly everPaired: boolean
   // Why there's no connection, or connected.
   readonly state: RelayState
   // Resolves true once an extension is connected, or false after ms.
@@ -589,6 +591,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     },
     get paired() {
       return paired
+    },
+    get everPaired() {
+      return everPaired
     },
     get state() {
       return state()

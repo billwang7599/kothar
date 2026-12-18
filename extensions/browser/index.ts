@@ -150,7 +150,8 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     spaceIdOf,
     endpointOf: cdpUrl,
     activity: (chatId, title, detail) => activityOf(chatId, title, detail),
-    ready: () => !!relay,
+    // Agents get the browser once Chrome has connected at least once: before that they'd only pay for tools that fail.
+    ready: () => !!relay?.everPaired,
     ...(options.settleMs !== undefined && { settleMs: options.settleMs }),
   })
 
@@ -223,7 +224,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       },
       required: ['reason'],
     },
-    offered: (caller) => !!relay && !!spaceIdOf(caller.id),
+    offered: (caller) => !!relay?.everPaired && !!spaceIdOf(caller.id),
     async run(input, { caller }) {
       const reason = typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim() : 'Your turn'
       const spaceId = spaceIdOf(caller.id)
@@ -372,9 +373,9 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       },
     },
 
-    // Sessions that take MCP servers get the browser, so they get this too.
+    // Sessions that take MCP servers get the browser once Chrome has connected, so they get this too.
     instructions: ({ tools }, { host: h }) => {
-      if (!tools) return undefined
+      if (!tools || !relay?.everPaired) return undefined
       return `${promptOf(h, 'browser', BROWSER_INSTRUCTIONS)} ${promptOf(h, 'your-chrome', YOUR_CHROME_INSTRUCTIONS)}`
     },
 
