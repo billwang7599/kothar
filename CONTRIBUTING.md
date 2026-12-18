@@ -240,6 +240,8 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   accounts files go to a file beside them, flushed, then renamed over, because a crash mid-write once left Kothar
   unable to start. A damaged chat is left out and left as it is; a damaged settings.json or accounts file stops the
   core with an error naming it, never falls back to defaults that the next save would write over it.
+- **Sidebar row names truncate, with the full name on hover** (`Hint whenCut`), instead of wrapping like other names:
+  the sidebar's reorder slide, fold and drag all assume one-line rows. Revisit only with those animations.
 
 ## Pull requests
 

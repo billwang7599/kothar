@@ -20,6 +20,12 @@ export type NavStyle = 'list' | 'icons'
 export const NAV_DEFAULTS: Record<Side, NavStyle> = { left: 'list', right: 'icons' }
 export const NAV_STYLE_KEY = 'kothar.sidebarNav'
 
+// The open tab row looks like every open row (row-states.ts): lifted, with the accent edge. It used to take only
+// the fill the hover wash had too, so hovering Inbox looked the same as having it open. Spelled out, since Tailwind
+// only builds classes it finds whole in the source; sidebar-nav.test.tsx keeps it equal to ROW_SELECTED.
+export const OPEN_TAB =
+  'aria-selected:bg-elevated aria-selected:text-text aria-selected:shadow-[inset_2px_0_0_var(--accent),var(--shadow-raised)]'
+
 const listeners = new Set<() => void>()
 
 function read(): Record<Side, NavStyle> {
@@ -117,7 +123,8 @@ export function NavRows({ side, entries, active, choose, move }: Required<Pick<S
       data-reorder
       onKeyDown={onKeyDown}
     >
-      <HoverGlide className="bg-raised" />
+      {/* Half the open row's fill, as every list's hover (row-states.ts): a full --raised wash made a hovered tab look open. */}
+      <HoverGlide />
       {entries.map((entry) => {
         const launcher = !!entry.open
         const selected = !launcher && entry.id === active
@@ -139,7 +146,7 @@ export function NavRows({ side, entries, active, choose, move }: Required<Pick<S
               data-reorder-row={movable ? entry.id : undefined}
               {...(movable && mover.row(entry.id))}
               {...GLIDE_ROW}
-              className="flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors select-none hover:text-text aria-selected:bg-raised aria-selected:text-text data-dragging:cursor-grabbing data-dragging:text-text"
+              className={`flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-[background-color,color,box-shadow] select-none hover:text-text ${OPEN_TAB} data-dragging:cursor-grabbing data-dragging:text-text`}
               onClick={() => (entry.open ? entry.open() : choose(entry.id))}
               {...(movable && { ...mover.handlers(entry.id), onKeyDown: mover.onKeyDown(entry.id) })}
             >

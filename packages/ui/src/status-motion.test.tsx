@@ -11,6 +11,7 @@ import { Banner, EngineBanner, LostConnection } from './banners.tsx'
 import { collapseGroup, reloadCollapsed } from './collapsed-groups.ts'
 import { reloadFolded } from './folded.ts'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
+import { ROW_SELECTED } from './row-states.ts'
 import { ChatNav } from './sidebar.tsx'
 import type { ChatView } from './state.ts'
 
@@ -137,7 +138,7 @@ test('opening an archived space opens the Archived fold, so its row shows select
   expect(fold.open).toBe(false)
   nav(chats, 'old')
   expect(fold.open).toBe(true)
-  expect(row('old').parentElement!.className).toContain('shadow-[inset_2px_0_0_var(--accent)]')
+  for (const c of ROW_SELECTED.split(' ')) expect(row('old').parentElement!.classList).toContain(c)
 })
 
 test('the user can close the Archived fold again while the archived space stays open', () => {

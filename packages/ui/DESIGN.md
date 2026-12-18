@@ -36,7 +36,8 @@ others have decided what's there.
 
 ## Principles
 
-1. **One primary action shows.** It's the only filled button in the view. Secondary actions go in the view's
+1. **One primary action shows.** It's the only filled button in the view. Beside it, Cancel is a ghost button, so it
+   never outweighs the primary, even while the primary is disabled (New space with no name yet). Secondary actions go in the view's
    **Actions** list (⌘K): searchable by name, each with its key. The button that opens it stays visible, labelled
    with ⌘K, so nobody has to know it's there ([PATTERNS.md](PATTERNS.md#actions)).
 2. **Most-used first, the rest one step away.** Show the controls people use most; defer rare ones. At most **two
@@ -160,7 +161,7 @@ Default theme (`THEMES.default` in `themes.tsx`):
 |---|---|---|---|
 | `--bg` | `#0e1016` (site `--ink`) | `#f4f3ee` | The chat pane and inputs |
 | `--panel` | `#13161d` | `#ebeae3` (≈ site `--paper`) | Sidebar, side panel, cards, dialogs, menus |
-| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, inline code, the open chat's row, buttons |
+| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, inline code, buttons, half of it for a hovered row |
 | `--hover` | `#232731` | `#d9d7ce` | Hover on raised things |
 | `--border` | `#2c2f38` (Wiki dark hairline) | `#cfcdc4` (Wiki light hairline) | Every hairline |
 | `--text` | `#edece6` (site `--paper`) | `#0e1016` (site `--ink`) | Text |
@@ -289,6 +290,10 @@ follow the user's locale.
 - **Cut only what isn't a name:** a path (`PathLabel`, cut from the left so the file name stays), an id, a one-line
   preview of longer content (a message snippet in search). Each cut gets `Hint whenCut`. `line-clamp-2/3` only for
   previews.
+- **One exception: sidebar rows.** A space, group or launcher row in a sidebar is one line (`h-control`), since the
+  reorder slide, the fold and the drag all move rows of one height. Its name truncates and its `Hint whenCut` shows the
+  whole name; the name keeps at least 2.5em, so it never squeezes to a sliver. Where the full name matters (the chat
+  header's tooltip, the space's own views) it's never cut.
 - Today's 88 `truncate` uses are audited one by one when their files are touched.
 
 ### Never a collapsed column
@@ -437,7 +442,8 @@ from `packages/ui/src`, 2026-12-04):
 1. **Space** separates groups: 20 between sections, 12 between groups, 4–8 inside one.
 2. **A kicker** (`label-k`) names a group when space alone doesn't say what it is.
 3. **A hairline** only where space can't: between a header and scrolling content, between side-by-side panes, between
-   a toolbar and a list. Never a hairline and a 20 gap together, and never a hairline between every row.
+   a toolbar and a list. The chat header's rule shows only once the transcript is scrolled: at the top, nothing runs
+   under it, so it fades in over the first 16 px of scroll (a scroll timeline in styles.css; Firefox keeps it always). Never a hairline and a 20 gap together, and never a hairline between every row.
 4. **A box** (border or fill) only for a thing the user acts on as one unit: a card, an approval, a code block. Never
    a box around a section that space already groups, and never a box in a box.
 
@@ -592,8 +598,11 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
   from above. Dark shadows are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink
   at 3–26% per layer. Which surface takes which level is in [Surfaces](#surfaces).
 - **Selectable rows** (row-states.ts), in the sidebar, extension lists (Notes, Research, Artifacts, Inbox, …) and the
-  Memory tab's list, share one look. The open row is raised (`--raised`) with a 2 px accent edge on its left; a
-  hovered row gets only half that wash and no accent, and hovering the open row leaves it as it is. Keyboard focus
+  Memory tab's list, share one look. The open row is lifted like a card (`bg-elevated` with `shadow-raised`) with a
+  2 px accent edge on its left; a hovered row gets only a flat wash, half `--raised`, with no accent, and hovering the
+  open row leaves it as it is. The two go opposite ways from the panel (paper above it, a shade into it): a full
+  `--raised` fill was only 4 shades past the hover wash in the light theme, and nothing darker keeps `--faint` at
+  4.5:1. The sidebar's launcher and tab rows use the same two states. Keyboard focus
   keeps the accent outline from styles.css, so open, hovered and focused never look alike.
 - **Long menus** (`Select`'s `search`, used by the model menus): capped at about ten rows (360 px with the box,
   never taller than the room beside the trigger), scrolling under sticky group headings. Past `SEARCH_AFTER` (8)

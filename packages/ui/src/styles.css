@@ -1436,3 +1436,28 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     opacity: 0;
   }
 }
+
+/* The chat header's bottom rule fades in only once the transcript is scrolled, so a chat at its top has no line under
+   the header (t3ref #8). Scroll-driven, so nothing renders as the transcript scrolls: the scroller names its timeline,
+   the chat pane shares it with the header beside it, and the rule's colour follows the first 16 px of scroll. Where
+   scroll timelines aren't supported (Firefox) the rule simply stays, as before. */
+@supports (animation-timeline: scroll()) {
+  [data-chat-pane] {
+    timeline-scope: --transcript;
+  }
+  [data-transcript-scroller] {
+    scroll-timeline: --transcript block;
+  }
+  [data-chat-header] {
+    border-bottom-color: transparent;
+    animation: header-rule linear both;
+    animation-timeline: --transcript;
+    animation-range: 0 16px;
+  }
+}
+
+@keyframes header-rule {
+  to {
+    border-bottom-color: var(--border);
+  }
+}
