@@ -56,6 +56,10 @@ export function fakeChrome({ version }: { version?: string } = {}) {
         }
         const group = groups.get(id)
         if (!group) throw new Error('No group with id')
+        // As Chrome: only a normal window's tabs can be grouped.
+        if (p.tabIds.some((tabId) => windows.find((w) => w.id === tabs.get(tabId)?.windowId)?.type === 'popup')) {
+          throw new Error('Tabs can only be moved to and from normal windows.')
+        }
         // Chrome moves a tab to its new group's window.
         for (const tabId of p.tabIds) Object.assign(tabs.get(tabId)!, { groupId: id, windowId: group.windowId })
         return id
@@ -86,6 +90,11 @@ export function fakeChrome({ version }: { version?: string } = {}) {
         return { ...windows[0] }
       },
       getAll: async () => windows.map((w) => ({ ...w })),
+      get: async (id: number) => {
+        const found = windows.find((w) => w.id === id)
+        if (!found) throw new Error(`No window with id: ${id}.`)
+        return { ...found }
+      },
       update: async (id: number) => void focused.push(id),
     },
     debugger: {
