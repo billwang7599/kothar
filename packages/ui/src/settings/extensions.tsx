@@ -161,6 +161,39 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
   const [line, rest] = community ? [extension.description, undefined] : firstSentence(extension.description.trim())
   const moreText = [rest, more].filter(Boolean).join(' ')
   const upgradeShown = !!community || (!!extension.upgrade && extension.upgrade.status !== 'current')
+  // A setting or view few people need (advanced) waits in the page's Advanced fold with the prompts; a section of
+  // Agents has no fold of its own, so there it stays with the rest.
+  const settings = extension.settings.filter((setting) => !belongsUnder(extension, setting))
+  const folded = (setting: ExtensionSetting) => !section && setting.advanced === true
+  const foldedSettings = enabled ? settings.filter(folded) : []
+  const viewFolded = !section && !!extension.settingsView?.advanced
+  const view = extension.settingsView && <ExtensionSettingsView extension={extension} connected={connected} send={send} />
+  const prompts = !section && !!extension.prompts?.some((prompt) => !promptUnder(extension, prompt))
+  const settingRow = (setting: ExtensionSetting) => {
+    const save = (key: string) => (value: string | number | boolean) =>
+      send({ type: 'extension.setValue', extensionId: extension.id, key, value })
+    const disabled = !connected || extension.blockedSettings?.[setting.key] !== undefined
+    return (
+      <ExtensionSettingRow
+        key={setting.key}
+        id={settingAnchor('extension', extension.id, setting.key)}
+        setting={setting}
+        value={extension.values[setting.key]}
+        disabled={disabled}
+        blocked={extension.blockedSettings?.[setting.key]}
+        save={save(setting.key)}
+        below={
+          hasBelonging(extension, setting) && <BelongingTo
+            extension={extension}
+            setting={setting}
+            disabled={disabled}
+            save={save}
+            savePrompt={(id, text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: id, ...(text !== undefined && { text }) })}
+          />
+        }
+      />
+    )
+  }
   return (
     <>
     <div className={GROUP}>
@@ -218,41 +251,23 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         </SettingRow>
       )}
       {enabled && extension.setup && <ExtensionSetupRow extension={extension} connected={connected} send={send} />}
-      {enabled && extension.settings.filter((setting) => !belongsUnder(extension, setting)).map((setting) => {
-        const save = (key: string) => (value: string | number | boolean) =>
-          send({ type: 'extension.setValue', extensionId: extension.id, key, value })
-        const disabled = !connected || extension.blockedSettings?.[setting.key] !== undefined
-        return (
-          <ExtensionSettingRow
-            key={setting.key}
-            id={settingAnchor('extension', extension.id, setting.key)}
-            setting={setting}
-            value={extension.values[setting.key]}
-            disabled={disabled}
-            blocked={extension.blockedSettings?.[setting.key]}
-            save={save(setting.key)}
-            below={
-              hasBelonging(extension, setting) && <BelongingTo
-                extension={extension}
-                setting={setting}
-                disabled={disabled}
-                save={save}
-                savePrompt={(id, text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: id, ...(text !== undefined && { text }) })}
-              />
-            }
-          />
-        )
-      })}
-      {extension.settingsView && <ExtensionSettingsView extension={extension} connected={connected} send={send} />}
+      {enabled && settings.filter((setting) => !folded(setting)).map(settingRow)}
+      {!viewFolded && view}
       {!enabled && !shownOff && hasSettings(extension) && (
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
     </div>
     {enabled && upgradeShown && <UpgradeSection extension={extension} connected={connected} send={send} />}
     {community && <ExtensionTools extension={extension} cost={cost} />}
-    {!section && extension.prompts?.some((prompt) => !promptUnder(extension, prompt)) ? (
+    {prompts || foldedSettings.length > 0 || (viewFolded && view) ? (
       <Advanced page={`extension:${extension.id}`}>
-        <PromptsSection extension={extension} connected={connected} send={send} />
+        {(foldedSettings.length > 0 || (viewFolded && view)) && (
+          <div className={`${GROUP} ${prompts ? 'mb-24' : ''}`}>
+            {foldedSettings.map(settingRow)}
+            {viewFolded && view}
+          </div>
+        )}
+        {prompts && <PromptsSection extension={extension} connected={connected} send={send} />}
       </Advanced>
     ) : null}
     </>

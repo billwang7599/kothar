@@ -276,3 +276,31 @@ test('a part’s own page shows only what there is to set: no What it does, no t
   expect(community).toContain('Updates')
   expect(raw.some((m) => m.type === 'toolCost.get')).toBe(true)
 })
+
+test('a setting or view marked advanced waits in the page’s Advanced fold; the rest stay in the main card', () => {
+  const folded = part('memory', 'Memory', {
+    settings: [
+      { key: 'full', label: 'Messages in full', type: 'number', default: 4 },
+      { key: 'atOnce', label: 'Summaries at once', type: 'number', default: 3, advanced: true },
+    ],
+    values: { full: 4, atOnce: 3 },
+    settingsView: { view: { type: 'text', text: 'Storage readout' }, advanced: true },
+  })
+  render('memory', [folded])
+  const fold = dialog().querySelector('[data-advanced="extension:memory"]') as HTMLDetailsElement
+  expect(fold.open).toBe(false)
+  expect(fold.querySelector('input[aria-label="Summaries at once"]')).not.toBeNull()
+  expect(fold.textContent).toContain('Storage readout')
+  expect(fold.querySelector('input[aria-label="Messages in full"]')).toBeNull()
+  expect(dialog().querySelector('input[aria-label="Messages in full"]')).not.toBeNull()
+  // A section of Agents has no fold: there an advanced setting stays with the rest.
+  const reconnect = part('reconnect', 'Reconnect', {
+    ...always,
+    settings: [{ key: 'tries', label: 'Tries', type: 'number', default: 3, advanced: true }],
+    values: { tries: 3 },
+  })
+  act(() => root.render(<></>))
+  render('agents', [reconnect])
+  expect(dialog().querySelector('input[aria-label="Tries"]')).not.toBeNull()
+  expect(dialog().querySelector('[data-advanced="extension:reconnect"]')).toBeNull()
+})
