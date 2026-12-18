@@ -172,7 +172,7 @@ export function UsageTotal(props: { usage?: ReturnType<typeof usageFor>; limits?
       <span
         tabIndex={0}
         aria-label={`Usage: ${label}`}
-        className={`shrink-0 cursor-default font-mono text-xs text-faint tabular-nums outline-none focus-visible:text-muted ${HEADER_GIVES_WAY.cost}`}
+        className={`shrink-0 cursor-default text-xs text-faint tabular-nums outline-none focus-visible:text-muted ${HEADER_GIVES_WAY.cost}`}
       >
         {label}
       </span>
