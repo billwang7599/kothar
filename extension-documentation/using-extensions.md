@@ -16,7 +16,7 @@ Memory and Browser have a switch at the top of their page; the others are always
 or off without a restart. Chats pick up the change at their next message.
 
 A community extension with settings, a setup step or prompts gets a page of its own under **Extensions** in Settings,
-as in Obsidian: click its row; **‹ Extensions** goes back. Each page starts with what the extension is ("Part of
+as in Obsidian: click its row; **Extensions** at the top goes back. Each page starts with what the extension is ("Part of
 Kothar", or a community extension's version and author), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
 with an **Install** button when it isn't.
 

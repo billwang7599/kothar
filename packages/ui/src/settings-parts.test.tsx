@@ -142,7 +142,7 @@ test('a part’s page of its own has its settings and says Part of Kothar, with 
   const page = document.getElementById('section-memory')!
   expect(page.textContent).toContain('Part of Kothar')
   expect(page.querySelector('input[aria-label="Messages in full"]')).not.toBeNull()
-  expect([...dialog().querySelectorAll('button')].some((b) => b.textContent === '‹ Extensions')).toBe(false)
+  expect(document.getElementById('settings-back-to-extensions')).toBeNull()
   act(() => (page.querySelector('[role="switch"][aria-label="Memory on"]') as HTMLButtonElement).click())
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'memory', enabled: false }])
 })

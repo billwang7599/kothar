@@ -4,6 +4,7 @@ import { m } from 'motion/react'
 import { Tabs } from 'radix-ui'
 import { Button, confirm, MOTION, Select, unsavedChanges, useEscCancels } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
+import { Icon } from './panel-icons.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { setUpDone } from './setup-parts.tsx'
 import { ShortcutsPage } from './shortcuts-page.tsx'
@@ -319,8 +320,9 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                           animate={MOTION.fade.animate}
                         >
                           {p.sub && (
-                            <Button id={BACK_ID} variant="ghost" size="small" className="mb-6 -ml-8 text-muted" onClick={back}>
-                              ‹ Extensions
+                            <Button id={BACK_ID} variant="ghost" size="small" className="mb-6 -ml-8 inline-flex items-center gap-2 pl-4 text-muted" onClick={back}>
+                              <Icon icon="chevronLeft" size={14} />
+                              Extensions
                             </Button>
                           )}
                           <h2 className="display pr-24 text-page leading-[1.2]">{p.title}</h2>

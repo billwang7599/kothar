@@ -24,7 +24,7 @@ export const summaryOf = (extension: Pick<ExtensionInfo, 'description' | 'summar
   return text.match(/^(.+?)[.:;](?=\s|$)/s)?.[1] ?? text
 }
 
-/** The id of the button on an extension's row that opens its page; "‹ Extensions" brings focus back to it. */
+/** The id of the button on an extension's row that opens its page; the back button to Extensions brings focus back to it. */
 export const optionsId = (extension: string) => `extension-options-${extension.replace(/[^a-z0-9-]/gi, '-')}`
 
 const setupTitle = (extension: ExtensionInfo) => extension.setup?.message ?? `${extension.name} isn't set up`

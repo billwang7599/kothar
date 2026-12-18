@@ -15,7 +15,7 @@ Prompts or on its own page.
 the switch for community extensions and the Marketplace's switch. **Category** narrows the list to one of the
 Marketplace's categories, such as Themes, and **Sort by** orders it by name, install date or last update; the arrow
 beside it flips the order. Click an installed extension to open its own page, where its prompts and tool descriptions
-are also editable; **‹ Extensions** goes back. Each extension's page also lists **Tools it adds**: every
+are also editable; **Extensions** at the top goes back. Each extension's page also lists **Tools it adds**: every
 tool it gives agents, with its first line and, with **Show token counts** on (**Settings → Appearance**), roughly how
 many tokens it adds to each message (≈, about 4 characters a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
 yet*, since Kothar doesn't start a server just to count. An extension that's off lists its tools as they'd be if it

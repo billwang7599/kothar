@@ -126,7 +126,10 @@ test('clicking an extension’s row opens its sub-page, off ones and ones with n
   await frames()
   expect(heading()).toBe('Viewer')
   expect(activeTab()).toBe('Extensions')
-  const back = [...dialog().querySelectorAll('button')].find((b) => b.textContent === '‹ Extensions')!
+  const back = document.getElementById('settings-back-to-extensions') as HTMLButtonElement
+  // An icon from the set, never a text glyph.
+  expect(back.textContent).toBe('Extensions')
+  expect(back.querySelector('svg')).not.toBeNull()
   expect(document.activeElement).toBe(back)
   click(back)
   await frames()
