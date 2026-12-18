@@ -18,8 +18,8 @@ you're set up, that key takes you straight into Kothar. The first time, it goes 
 **Pick your AI** (turn on an engine, or sign in to it). If Kothar finds projects or setup from your other agent apps,
 one more step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes
 into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where **New space…** makes
-your first space whenever you want one. Memory is on from the start; there's nothing to pick. **Skip setup** (or
-**Skip for now**) goes into Kothar as it is, and setup comes back the next time Kothar opens until an engine is ready.
+your first space whenever you want one. Memory is on from the start; there's nothing to pick. **Skip for now** (or
+**Esc**) goes into Kothar as it is, and setup comes back the next time Kothar opens until an engine is ready.
 To open it yourself, use **Open setup** in the command palette (**⌘P**) or **Settings → Engines**. Agents work in a
 folder Kothar makes for them, `~/Library/Application Support/Kothar/work`; change it any time in **Settings →
 General**.
