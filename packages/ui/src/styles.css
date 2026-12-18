@@ -1463,3 +1463,29 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     border-bottom-color: var(--border);
   }
 }
+
+/* The ↓ button's lane (JUMP_LANE_PX, set as --jump-lane while the button shows): the transcript fades out above the
+   button, so it never sits on a line of text, and a message a key brings into view (scrollIntoView) stops above it.
+   A mask, not a painted gradient, so it works on every theme, Glass's see-through window included. The fade grows in
+   with the button (--base) and goes with it at once. */
+@property --jump-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+[data-transcript-scroller][data-jump-lane] {
+  --jump-fade: var(--jump-lane);
+  scroll-padding-bottom: calc(var(--jump-lane) + 20px);
+  mask-image: linear-gradient(to top, transparent var(--jump-fade), #000 calc(var(--jump-fade) + 20px));
+  animation: jump-lane-in var(--base) var(--ease);
+}
+@keyframes jump-lane-in {
+  from {
+    --jump-fade: 0px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-transcript-scroller][data-jump-lane] {
+    animation: none;
+  }
+}

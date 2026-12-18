@@ -25,7 +25,7 @@ import { openFoldersPanel } from './chat/space-folders.tsx'
 import { choosePanelTab, extensionTabId, openDock, openPopup, useDock } from './panel-tab.ts'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
 import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.ts'
-import { confirm, Hint, MOTION, SidePanel, useSettled } from './controls.tsx'
+import { confirm, Hint, JUMP_LANE_PX, MOTION, SidePanel, useSettled } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import {
   fromModelKey,
@@ -1256,6 +1256,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
           // edges keeps the column centred under a visible scrollbar, in line with the composer below.
           className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
           data-transcript-scroller=""
+          // While the ↓ button shows, the transcript fades out under its lane rather than running behind it (styles.css).
+          data-jump-lane={jumpShown || undefined}
+          style={jumpShown ? ({ '--jump-lane': `${JUMP_LANE_PX}px` } as CSSProperties) : undefined}
           ref={watchList}
           onScroll={scrolled}
           onWheel={(event) => userScrolls(event.deltaY)}
