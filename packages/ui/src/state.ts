@@ -1,7 +1,8 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
 import { kotharToolName } from './tool-labels.ts'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind, LimitsReport } from '@kothar/extension-api'
-import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, ROLE_NAMES, subagentName } from '@kothar/core/shared'
+import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, refusedForSandbox, ROLE_NAMES, subagentName } from '@kothar/core/shared'
+import { allowAllAction } from './chat/allow-all-request.ts'
 import type {
   RestartState,
   Connectivity,
@@ -916,15 +917,18 @@ function reduceAll(state: State, action: Action): State {
         ...c,
         restored: { text: action.text, attachments: action.attachments, nonce: (c.restored?.nonce ?? 0) + 1 },
       }))
-    // A message the core refused goes back to the composer the same way, and a toast says why.
-    case 'chat.refused':
+    // A message the core refused goes back to the composer the same way, and a toast says why. Refused because the
+    // system can't sandbox: the toast offers the shield's Allow all confirm for that chat (only opens it).
+    case 'chat.refused': {
+      const offer = refusedForSandbox(action.error) && state.chats.some((c) => c.id === action.chatId)
       return withToast(
         updateChat(state, action.chatId, (c) => ({
           ...c,
           restored: { text: action.text, attachments: action.attachments, nonce: (c.restored?.nonce ?? 0) + 1 },
         })),
-        { message: action.error, kind: 'error' },
+        { message: action.error, kind: 'error', ...(offer && { action: allowAllAction(action.chatId) }) },
       )
+    }
     case 'chat.delta':
       return updateChat(state, action.chatId, (c) => ({ ...c, draft: c.draft + action.text }))
     case 'chat.thinking':

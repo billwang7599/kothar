@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GLOBAL_CONTEXT, type ChatEntry, type ChatState, type ContextItem, type CoreMessage, type ExtensionInfo, type ThinkingLevel } from '@kothar/core/shared'
+import { COMMAND_SANDBOX_REFUSAL, GLOBAL_CONTEXT, SANDBOX_REFUSAL, type ChatEntry, type ChatState, type ContextItem, type CoreMessage, type ExtensionInfo, type ThinkingLevel } from '@kothar/core/shared'
 import type { Account, EngineAccounts } from '@kothar/core/shared'
 import {
   chatTree,
@@ -23,6 +23,7 @@ import {
   type State,
 } from './state.ts'
 import { accountDetail, accountName, listedAccounts } from './accounts.ts'
+import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { formatBytes } from './format.ts'
 import { CHAT_BESIDE_PANELS_PX, COLUMN_PX, columnSlider, dockedPanels, MIN_WINDOW_PX, PANEL_PX, storedColumn } from './layout.ts'
 
@@ -124,6 +125,25 @@ describe('deleted messages', () => {
     const state = run(snapshot([chat('a', [])]), refused)
     expect(state.chats.find((c) => c.id === 'a')!.restored).toEqual({ text: 'hello', attachments: [file], nonce: 1 })
     expect(state.toasts.map((t) => [t.message, t.kind])).toEqual([["Kothar can't sandbox engines", 'error']])
+  })
+
+  it('offers Allow all on a toast for a message refused because the system cannot sandbox, for that chat only', () => {
+    const asked: string[] = []
+    setAllowAllAsker((chatId) => asked.push(chatId))
+    try {
+      const refused = (chatId: string, error = SANDBOX_REFUSAL): Action => ({ type: 'chat.refused', chatId, text: 'hi', attachments: [], error })
+      const state = run(snapshot([chat('a', [])]), refused('a'))
+      const [toast] = state.toasts
+      expect(toast!.action?.label).toBe('Allow all…')
+      toast!.action!.run()
+      expect(asked).toEqual(['a'])
+      // The same words from a chat this window doesn't know, or another reason: no button.
+      expect(run(snapshot([chat('a', [])]), refused('gone')).toasts[0]!.action).toBeUndefined()
+      expect(run(snapshot([chat('a', [])]), refused('a', 'Something else')).toasts[0]!.action).toBeUndefined()
+      expect(run(snapshot([chat('a', [])]), refused('a', COMMAND_SANDBOX_REFUSAL)).toasts[0]!.action?.label).toBe('Allow all…')
+    } finally {
+      setAllowAllAsker()
+    }
   })
 
   it('takes the latest page in place of every page loaded before', () => {

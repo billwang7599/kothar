@@ -57,6 +57,8 @@ import {
   type Usage,
   type UsageWindow,
   type WorkerReport,
+  COMMAND_SANDBOX_REFUSAL,
+  SANDBOX_REFUSAL,
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
 import { openStreamedText } from './streamed-text.ts'
@@ -66,10 +68,8 @@ import { messageOf } from './util.ts'
 
 // Where the Machine can't sandbox (Linux, Windows for now), a chat runs only once the user allows edits anywhere.
 export const UNSANDBOXED_NEEDS_EDIT_ANYWHERE = true
-// Why a send or a command is refused there: names the profile to pick, not a switch.
-// Short enough for two lines of a toast; the FAQ names the other way out (a profile that allows edits outside).
-export const SANDBOX_REFUSAL = "Kothar can't sandbox engines on this system yet. Pick Allow all from the shield to run without it."
-export const COMMAND_SANDBOX_REFUSAL = "Kothar can't sandbox commands on this system yet. Pick Allow all from the shield to run them without it."
+// Why a send or a command is refused there (shared.ts, so the app can offer Allow all beside it).
+export { COMMAND_SANDBOX_REFUSAL, SANDBOX_REFUSAL }
 
 type Sandbox = { writable: string[]; tmpDir: string; readOnly?: string[] }
 

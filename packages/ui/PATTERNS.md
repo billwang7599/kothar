@@ -357,6 +357,9 @@ with paths and ids. Hidden by default, never unreachable.
   undefined"); that goes to the log, behind a "Details" link.
 - Toasts stack at the right, above everything below the chat's transcript (`data-toasts-above`: waits, queue, the
   box) and the ↓ button's lane over it (`JUMP_LANE_PX`), so they never cover a button you might want.
+- A toast about one chat may offer the way out for that chat as its one action, named like the control it stands in
+  for with an ellipsis ("Allow all…" on the sandbox refusal). It opens that control's own confirm for the chat it came
+  from and never makes the change itself. A toast with no chat behind it gets no such button.
 - The same toast twice (same words, tone and button) never stacks: the one showing counts it (×2) and its time starts
   over (`withToast` in `state.ts`).
 - A setting changed by a key, with nothing else on screen saying so, gets a toast naming the new value and the old one,
