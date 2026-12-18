@@ -331,6 +331,15 @@ with paths and ids. Hidden by default, never unreachable.
 - A toast (`showToast`) reports something the user did or something that broke. It says what happened in plain
   words and offers one action (Retry, Undo, Open). It never shows an exception message ("Cannot read properties of
   undefined"); that goes to the log, behind a "Details" link.
+- Toasts stack at the right, above everything below the chat's transcript (`data-toasts-above`: waits, queue, the
+  box) and the ↓ button's lane over it (`JUMP_LANE_PX`), so they never cover a button you might want.
+- The same toast twice (same words, tone and button) never stacks: the one showing counts it (×2) and its time starts
+  over (`withToast` in `state.ts`).
+- A setting changed by a key, with nothing else on screen saying so, gets a toast naming the new value and the old one,
+  with Undo (Shift+Tab's permission switch in an empty message box).
+- One line per fact. When the window loses Kothar, only the top banner says it; the message box stays typeable, keeps
+  its draft and says it sends once Kothar is back. A turn waiting out a dropped connection shows only Reconnect's bar
+  above the box, and doesn't badge the Inbox: nothing waits for the user.
 - A problem that lasts (summaries failing) is a status line in its own place (the Memory tab, the sidebar row), not a
   toast that comes back.
 

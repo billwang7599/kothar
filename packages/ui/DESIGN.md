@@ -137,7 +137,9 @@ no reference app gave us. Each is *ours*, untested with users, and has an entry 
 4. **Keys teach themselves.** When you click something that has a shortcut, its key cap lights for a moment. No tour,
    no tips popup. ([25](INTERACTIONS.md#25-keys-light-up))
 5. **Amber asks once.** A chat that starts waiting for you pulses once and then holds still. It's noticed, not
-   nagging. ([23](INTERACTIONS.md#23-status-dots))
+   nagging. ([23](INTERACTIONS.md#23-status-dots)) And a choice shows in one place at a time: an extension's waiting
+   bar above the box (Plan's "Plan ready · Show plan") steps aside while that extension's newest card in the chat is
+   mostly on screen, and comes back when it scrolls away.
 6. **Nothing moves under your pointer.** When something appears, the thing you're about to click stays where it is
    (Stop takes Send's slot only once the pointer has left it after a send; folds open below their header).
 7. **Still when you're away.** Every loop pauses while the window isn't in front, and running chats cost nearly no
@@ -637,6 +639,7 @@ Reduced motion turns every row above into an instant change. Everything not list
 | A card arriving under a reply (Memory's saves) | `--base` 220 ms rise of 4 px, once | styles.css `note-rise` |
 | The changes line arriving under a reply | The same 4 px rise, once; its fold opens with `SPRING.base` | styles.css `.changes-line` |
 | A notice stepping to its next state (Sign in → Waiting… → Signed in) | The same 4 px rise, each time its tone or busy changes | styles.css `[data-notice]` |
+| A picture opening full size | Zooms out of its thumbnail to fill the window (scaled to fit, at most 4× its own size) with the default spring, and back into it on close; reduced motion only fades | `ImageLightbox`, chat-image.tsx |
 | Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |
 | Hover washes | on at once, off over 150 ms (`--hover-in`, `--hover-out`) | styles.css base rules |
 
@@ -664,7 +667,9 @@ Reduced motion turns every row above into an instant change. Everything not list
   glide and ghost (tooltips swap at once); hover washes switch with no fade; `press` drops its lift and scale; shimmer
   and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
 - **No overscroll:** `overscroll-behavior: none` on `html` and `body`.
-- Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars.
+- Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars. A
+  loop stops when what it reports has: with the window's connection to Kothar lost, the caret holds still and dims and
+  Working… gives way to the box's reconnecting words.
 - **Loops are cheap:** every endless animation uses `steps()` at about 20 frames a second, never a smooth curve, and
   holds still while the window is unfocused or hidden (`window-focus.ts` sets `html[data-unfocused]`). Smooth loops
   repainted every display frame for as long as a chat ran: with three running chats, about 25% CPU against 4% stepped

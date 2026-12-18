@@ -279,11 +279,19 @@ export const initialState: State = {
   nextToastId: 1,
 }
 
-const withToast = (state: State, toast: ToastRequest): State => ({
-  ...state,
-  toasts: [...state.toasts, { kind: 'error', ...toast, id: state.nextToastId }],
-  nextToastId: state.nextToastId + 1,
-})
+/**
+ * Adds a toast. One saying the same as a toast already shown (same words, kind and button) isn't stacked under it: that
+ * toast counts it (×2) and starts its time again, so two sends refused for one reason read as one toast.
+ */
+const withToast = (state: State, toast: ToastRequest): State => {
+  const kind = toast.kind ?? 'error'
+  const same = state.toasts.find((t) => t.message === toast.message && (t.kind ?? 'error') === kind && t.action?.label === toast.action?.label)
+  if (same) {
+    const merged = { ...same, ...(toast.action && { action: toast.action }), count: (same.count ?? 1) + 1 }
+    return { ...state, toasts: state.toasts.map((t) => (t === same ? merged : t)) }
+  }
+  return { ...state, toasts: [...state.toasts, { kind, ...toast, id: state.nextToastId }], nextToastId: state.nextToastId + 1 }
+}
 
 const cancel = <P extends { outcome: string }>(p: P): P => (p.outcome === 'pending' ? { ...p, outcome: 'cancelled' } : p)
 
@@ -1171,6 +1179,25 @@ export const workerRequests = (chats: ChatView[], chatId: string): WorkerRequest
       ...pendingIn(chat).map((permission) => ({ kind: 'permission' as const, chat, permission })),
       ...questionsIn(chat).map((question) => ({ kind: 'question' as const, chat, question })),
     ])
+
+/**
+ * Reconnect's wait: a turn cut off by a network error, held until the connection is back. The user needn't act on it
+ * (it continues by itself), so it never badges the Inbox, and the box says it waits for the connection. Known by id
+ * since an extension's wait can't yet say it needs no answer (a gap in the extension API, like the defaults in
+ * CONTRIBUTING's Decisions); Reconnect is a built-in part of Kothar.
+ */
+export const CONNECTION_WAIT = 'reconnect'
+export const waitsForConnection = (wait: { extension: string }) => wait.extension === CONNECTION_WAIT
+
+/** What a waiting chat waits on when it isn't an approval or a question (composer.tsx WaitsOn), else undefined. */
+export function waitsOnOf(chat: Pick<ChatView, 'status' | 'items' | 'waits'>): 'connection' | 'you' | undefined {
+  if (chat.status !== 'waiting' || !chat.waits?.length) return undefined
+  if (chat.items.some((i) => (i.kind === 'permission' || i.kind === 'question') && i.outcome === 'pending')) return undefined
+  return chat.waits.some(waitsForConnection) ? 'connection' : 'you'
+}
+
+/** Whether a message is a command answered by a card instead of a reply (/usage on its own, as core usage-command.ts). */
+export const answeredByCard = (text: string, attachments = 0) => attachments === 0 && text.trim() === '/usage'
 
 /** What extensions wait on the user for in a chat and the workers below it, answered from that chat. */
 export const waitsBelow = (chats: ChatView[], chatId: string) =>

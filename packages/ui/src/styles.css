@@ -937,6 +937,16 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
       animation: blink 1s steps(2) infinite;
     }
   }
+  /* The window lost its connection to Kothar (chat.tsx data-disconnected): the reply has stopped arriving, so its caret
+     holds still and dims instead of blinking as if words were still coming. */
+  [data-disconnected]
+    .streaming
+    :is(p, li, pre, h1, h2, h3, h4, h5, h6, th, td):last-child:not(:has(> :is(p, ul, ol, .code-block, blockquote, table))):not(
+      .streaming :not(:last-child) *
+    )::after {
+    animation: none;
+    opacity: 0.35;
+  }
 }
 
 /* The Marketplace's install bar: no steps to count, so a band slides across while it runs. */

@@ -33,6 +33,17 @@ const WAITING_ON: Record<ChatStatus, string> = {
   stopping: 'Stopping…',
 }
 
+/**
+ * What a waiting chat waits on, when it isn't an approval card or a question: the connection to come back (a turn cut
+ * off by a network error, held until it's back), or something else the user can answer above the box.
+ */
+export type WaitsOn = 'connection' | 'you'
+const WAITS_ON: Record<WaitsOn, string> = { connection: 'Waiting for the connection…', you: 'Waiting for you…' }
+
+/** The box while the window has lost its connection to Kothar: still typeable, and the draft is kept. */
+export const RECONNECTING_PLACEHOLDER = 'Reconnecting to Kothar… Type now, send once it’s back'
+export const RECONNECTING_HINT = 'Sends once Kothar reconnects'
+
 export type ComposerWords = {
   placeholder: string
   /** Send's hover hint: what Send (and Enter) does now, and the other key. Send itself never changes. */
@@ -41,20 +52,26 @@ export type ComposerWords = {
 
 /**
  * What Enter and Send do in each state, said the same way by the placeholder and Send's hint. A steering engine takes
- * a message into a running or waiting turn; while stopping, or on one that can't steer, it's queued. The box never
- * grows a button or a line of text for this: Send's short hint says it, and that Esc stops the turn.
+ * a message into a running or waiting turn; while stopping, or on one that can't steer (or whose session hasn't opened
+ * yet, as when a subagent's report wakes its lead), it's sent after the turn. The placeholder uses the hint's own verb,
+ * so the two states read as the same sentence with a different when. The box never grows a button or a line of text
+ * for this: Send's short hint says it, and that Esc stops the turn. waitsOn: a waiting chat held for the connection,
+ * where a message is sent now, in place of continuing the cut-off turn.
  */
 export function composerWords(
-  { status, steers, questionWaits }: { status: ChatStatus; steers: boolean; questionWaits: boolean },
+  { status, steers, questionWaits, waitsOn }: { status: ChatStatus; steers: boolean; questionWaits: boolean; waitsOn?: WaitsOn },
   mac?: boolean,
 ): ComposerWords {
   if (status === 'idle') return { placeholder: WAITING_ON.idle, hint: SEND_HINT }
-  const waitingOn = questionWaits ? 'Waiting for your answer…' : WAITING_ON[status]
-  if (status === 'stopping') return { placeholder: `${waitingOn} Enter queues it for the next turn`, hint: 'Queues it for the next turn' }
+  if (status === 'waiting' && waitsOn === 'connection' && !questionWaits) {
+    return { placeholder: `${WAITS_ON.connection} Enter sends it now`, hint: 'Sends it now, instead of continuing the cut-off turn' }
+  }
+  const waitingOn = questionWaits ? 'Waiting for your answer…' : status === 'waiting' && waitsOn ? WAITS_ON[waitsOn] : WAITING_ON[status]
+  if (status === 'stopping') return { placeholder: `${waitingOn} Enter sends it once it’s stopped`, hint: 'Sends it once the turn stops' }
   const esc = 'Esc'
   if (!steers) {
     return {
-      placeholder: `${waitingOn} Enter queues it for after this turn`,
+      placeholder: `${waitingOn} Enter sends it after this turn`,
       hint: `Sends it after this turn · ${formatBinding('Mod+Enter', mac)} sends now · ${esc} stops`,
     }
   }
@@ -67,7 +84,7 @@ export function composerWords(
 }
 
 /** The placeholder for a narrow box: what Enter does, without when. */
-export const briefPlaceholder = (placeholder: string) => placeholder.replace(/ (at the next step|for after this turn|for the next turn)$/, '')
+export const briefPlaceholder = (placeholder: string) => placeholder.replace(/ (at the next step|after this turn|once it’s stopped|now)$/, '')
 
 type ComposerProps = {
   chat: ChatView
@@ -81,6 +98,8 @@ type ComposerProps = {
   steers: boolean
   /** A question card waits for the user's answer. */
   questionWaits: boolean
+  /** What a waiting chat waits on, when it's neither an approval nor a question (composerWords). */
+  waitsOn?: WaitsOn
   menu: ReturnType<typeof modelMenu>
   setModel: (key?: string, thinking?: ThinkingLevel) => void
   stop: () => void
@@ -241,10 +260,14 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const slash = useSlashPicker(text, put, props.commands)
   const archived = chat.archived
   const busy = chat.status !== 'idle'
-  const working = busy && !archived && !text
+  const working = busy && !archived && !text && connected
   const canAttach = canSend || canQueue
   const hasContent = text.trim() !== '' || pending.length > 0 || quotes.length > 0
-  const words = composerWords({ status: chat.status, steers, questionWaits })
+  // Lost connection to Kothar: the box stays typeable and keeps its draft; Send waits until it's back. Nothing is
+  // working that this window can see, so "Working…" and its shimmer give way to that.
+  const reconnecting = !connected && !archived
+  const statusWords = composerWords({ status: chat.status, steers, questionWaits, waitsOn: props.waitsOn })
+  const words = reconnecting ? { placeholder: RECONNECTING_PLACEHOLDER, hint: RECONNECTING_HINT } : statusWords
   const placeholder = words.placeholder
   const canStop = busy && !archived && connected
   // One round button: Stop while a turn runs and the box is empty, Send otherwise (Send steers or queues mid-turn).
@@ -270,7 +293,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
       <div
         // A raised sheet over the transcript that lifts to the floating shadow while you type (DESIGN.md → Surfaces): the
         // border turns accent at once (focus never animates), the shadow follows over --base.
-        className={`@container rounded-xl border transition-[box-shadow] duration-(--base) has-[textarea:focus]:border-accent ${canSend || canQueue ? 'bg-elevated shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
+        className={`@container rounded-xl border transition-[box-shadow] duration-(--base) has-[textarea:focus]:border-accent ${canSend || canQueue || reconnecting ? 'bg-elevated shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
         // The intro's dots draw this box's border as the app comes in (intro-field.ts).
         data-hairline="outline"
       >
@@ -315,7 +338,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             rows={1}
             placeholder={working ? undefined : archived ? 'Archived' : placeholder}
             aria-placeholder={working ? placeholder : undefined}
-            disabled={!(canSend || canQueue)}
+            disabled={!(canSend || canQueue || reconnecting)}
             onChange={(e) => {
               browsing.current = undefined
               if (bigPaste) setBigPaste(undefined)
@@ -375,12 +398,14 @@ export const Composer = memo(function Composer(props: ComposerProps) {
                   return
                 }
               }
-              // Shift+Tab off a list line switches the chat between Always ask and Read only. While a card waits for an
-              // answer, it still leaves the box backwards, which reaches the card (as the wiki says).
+              // Shift+Tab in an empty box (no text, no quote cards) switches the chat between Always ask and Read only, as
+              // in Claude Code, and a toast says so. With anything typed it moves focus back, as everywhere else. While a
+              // card waits for an answer, it always leaves the box backwards, which reaches the card (as the wiki says).
               const waits = chat.status === 'waiting' || questionWaits
-              if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !waits && props.permissions && props.send && connected && !archived) {
+              const empty = !e.currentTarget.value && !quotes.length
+              if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && empty && !waits && props.permissions && props.send && connected && !archived) {
                 e.preventDefault()
-                cycleProfile({ chat, ...props.permissions, send: props.send })
+                cycleProfile({ chat, ...props.permissions, send: props.send }, true)
                 return
               }
               // Esc stops the turn, since Stop gives its place to Send while something is typed. Not while stopping (a

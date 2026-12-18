@@ -6,6 +6,9 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
+import { RECONNECTING_PLACEHOLDER } from './chat/composer.tsx'
+import { setToastSink, type ToastRequest } from './controls.tsx'
+import { inboxEntries } from './inbox.ts'
 import { PERMISSIONS } from './context-panel.tsx'
 import { NO_TABS } from './right-sidebar.tsx'
 import { DRAFT_SAVE_MS } from './drafts.ts'
@@ -102,6 +105,7 @@ type RenderOptions = {
   accounts?: EngineAccounts
   openSettings?: (page?: string) => void
   connected?: boolean
+  connectivity?: ComponentProps<typeof Chat>['connectivity']
 }
 
 const viewOf = (chat: Partial<ChatView>): ChatView => ({
@@ -140,6 +144,7 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
               extensionUi={options.extensionUi}
               detailViews={options.detailViews}
               connected={options.connected ?? true}
+              connectivity={options.connectivity}
               send={send}
               accounts={options.accounts}
               openSettings={options.openSettings ?? (() => {})}
@@ -908,7 +913,7 @@ test('one question shows no tabs, and keys typed elsewhere never pick an option'
   press('1', composer)
   expect(checked()).toEqual([])
   const placeholder = composer.placeholder || composer.getAttribute('aria-placeholder')
-  expect(placeholder).toBe('Waiting for your answer… Enter queues it for after this turn')
+  expect(placeholder).toBe('Waiting for your answer… Enter sends it after this turn')
   render({ status: 'stopping', items: [USER, question({ questions: QUESTIONS.slice(0, 1) })] })
   expect(card()!.textContent).toContain('Stopping…')
   expect(choices().every((c) => c.disabled)).toBe(true)
@@ -941,7 +946,7 @@ test('with steps folded, a question waiting for an answer keeps its turn unfolde
   expect(before(first!, card()!)).toBe(true)
   const composer = container.querySelector('textarea')!
   expect(composer.placeholder || composer.getAttribute('aria-placeholder')).toBe(
-    'Waiting for your answer… Enter queues it for after this turn',
+    'Waiting for your answer… Enter sends it after this turn',
   )
 })
 
@@ -992,9 +997,9 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()).toBeNull()
   expect(box().placeholder).toBe('Message')
   render({ status: 'running' })
-  expect(shimmer()!.textContent).toBe('Working… Enter queues it for after this turn')
+  expect(shimmer()!.textContent).toBe('Working… Enter sends it after this turn')
   expect(box().getAttribute('placeholder')).toBeNull()
-  expect(box().getAttribute('aria-placeholder')).toBe('Working… Enter queues it for after this turn')
+  expect(box().getAttribute('aria-placeholder')).toBe('Working… Enter sends it after this turn')
   render({ status: 'waiting' })
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
@@ -1154,6 +1159,52 @@ test("a wait's closing button hides the bar on the click, before the core ends t
   render({ ...space, waits: [] }, (m) => sent.push(m))
   render(space, (m) => sent.push(m))
   expect(bar()!.textContent).toContain('Browser: Look at the chart')
+})
+
+test("a wait's bar steps aside while its extension's card is on screen, and comes back once it scrolls away", () => {
+  // jsdom has no IntersectionObserver: a stand-in that the test drives as scrolling would.
+  const observers: { target?: Element; root: Element | null; call: (entries: Partial<IntersectionObserverEntry>[]) => void }[] = []
+  class FakeObserver {
+    record: (typeof observers)[number]
+    constructor(call: (entries: Partial<IntersectionObserverEntry>[]) => void, options: IntersectionObserverInit = {}) {
+      this.record = { root: (options.root as Element | null) ?? null, call }
+      observers.push(this.record)
+    }
+    observe(target: Element) {
+      this.record.target = target
+    }
+    disconnect() {
+      observers.splice(observers.indexOf(this.record), 1)
+    }
+  }
+  const before = globalThis.IntersectionObserver
+  Object.assign(globalThis, { IntersectionObserver: FakeObserver })
+  try {
+    const wait = { extension: 'plan', text: 'Plan ready', buttons: [{ id: 'show', label: 'Show plan', primary: true }] }
+    const old: Item = { kind: 'note', text: 'An old plan', extension: 'plan', view: { id: 'card', key: 'p1' } }
+    const waiting: Item = { kind: 'note', text: 'The plan', extension: 'plan', view: { id: 'card', key: 'p2' } }
+    const bar = () => container.querySelector('[aria-label="Waiting for you"]')
+    render({ ...SPACE, status: 'waiting' as const, items: [USER, old, REPLY, waiting], waits: [wait] })
+    expect(bar()!.textContent).toContain('Plan ready')
+    // Each card is watched by its own observer; found by the card's text (the extension can't draw here, so it shows).
+    const watching = (key: string) => observers.find((o) => o.target?.textContent === (key === 'p1' ? 'An old plan' : 'The plan'))!
+    // It watches inside the transcript's own scroller, not the whole window (the box would cover the card there).
+    expect(watching('p2').root?.hasAttribute('data-transcript-scroller')).toBe(true)
+    const show = (key: string, ratio: number) =>
+      act(() => watching(key).call([{ isIntersecting: ratio > 0, intersectionRatio: ratio, intersectionRect: { height: ratio * 100 } as DOMRectReadOnly }]))
+    // An older card of the same extension on screen doesn't count: the bar points at the newest.
+    show('p1', 1)
+    expect(bar()).not.toBeNull()
+    // The waiting card a sliver in view still leaves the bar; mostly in view, it steps aside.
+    show('p2', 0.2)
+    expect(bar()).not.toBeNull()
+    show('p2', 0.8)
+    expect(bar()).toBeNull()
+    show('p2', 0)
+    expect(bar()!.textContent).toContain('Plan ready')
+  } finally {
+    Object.assign(globalThis, { IntersectionObserver: before })
+  }
 })
 
 test('an SSH card offers Always allow for its host, in this space or all spaces; other cards do not', async () => {
@@ -1458,7 +1509,7 @@ test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; o
   type('use y')
   type('then z', { altKey: true })
   render({ status: 'running', items: [USER] }, (m) => sent.push(m))
-  expect(shimmer()).toBe('Working… Enter queues it for after this turn')
+  expect(shimmer()).toBe('Working… Enter sends it after this turn')
   type('plain')
   render({ status: 'idle', items: [USER] }, (m) => sent.push(m), { steering: true })
   type('fresh')
@@ -2159,9 +2210,9 @@ describe('Try again', () => {
     expect(button('Sign in again')).toBeUndefined()
   })
 
-  test('the box says Queue while a held chat waits, even on an engine that steers', () => {
+  test('the box says Send after this turn while a held chat waits, even on an engine that steers', () => {
     render({ status: 'waiting', items: [USER] }, () => {}, { steering: true })
-    expect(container.querySelector('.shimmer')?.textContent).toContain('Enter queues it')
+    expect(container.querySelector('.shimmer')?.textContent).toContain('Enter sends it after this turn')
     render({ status: 'waiting', steers: true, items: [USER] }, () => {}, { steering: true })
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter steers it')
   })
@@ -2299,5 +2350,108 @@ describe('Shift+Tab in the message box', () => {
     press()
     expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([])
     expect(box.value).toBe('- one\n- two')
+  })
+})
+
+describe('the message box when the connection to Kothar drops or a turn waits for the network', () => {
+  const box = () => container.querySelector('textarea')!
+  const RECONNECT_WAIT = {
+    extension: 'reconnect',
+    text: 'Offline. Continues when the connection is back (gives up at 6:30 PM)',
+    buttons: [{ id: 'now', label: 'Try now', primary: true }],
+  }
+
+  test('lost Kothar: the box stays typeable and keeps the draft, says it sends once back, and nothing claims to work', async () => {
+    const sent: ClientMessage[] = []
+    render({ status: 'running', items: [USER], draft: 'Halfway through' }, (m) => sent.push(m), {
+      connected: false,
+      connectivity: { offline: true, reason: 'errors' },
+    })
+    expect(box().disabled).toBe(false)
+    expect(box().placeholder).toBe(RECONNECTING_PLACEHOLDER)
+    expect(container.querySelector('.shimmer')).toBeNull()
+    expect(container.textContent).not.toContain('Working…')
+    // The internet is fine; only Kothar is gone, and the top banner says that.
+    expect(container.textContent).not.toContain("Can't reach the internet")
+    // The streaming caret stops (styles.css keys it off this).
+    expect(container.querySelector('[role="feed"]')!.hasAttribute('data-disconnected')).toBe(true)
+    type('Keep this for later')
+    expect(sent.filter((m) => m.type === 'chat.send')).toEqual([])
+    expect(box().value).toBe('Keep this for later')
+    render({ status: 'running', items: [USER], draft: 'Halfway through' }, (m) => sent.push(m))
+    expect(container.querySelector('[role="feed"]')!.hasAttribute('data-disconnected')).toBe(false)
+  })
+
+  test('waiting out a network error says so, in one line, and never asks for an approval or badges the Inbox', () => {
+    const chat = { status: 'waiting' as const, items: [USER, REPLY], waits: [RECONNECT_WAIT] }
+    render(chat, () => {}, { connectivity: { offline: true, reason: 'errors' } })
+    expect(box().placeholder).toBe('Waiting for the connection… Enter sends it now')
+    expect(container.textContent).not.toContain('approval')
+    expect(container.textContent).not.toContain("Can't reach the internet")
+    expect(container.querySelectorAll('[aria-label="Waiting for you"] li')).toHaveLength(1)
+    expect(inboxEntries([viewOf(chat)])).toEqual([])
+    // Another extension's wait still asks the user, and still reaches the Inbox.
+    const other = { ...chat, waits: [{ ...RECONNECT_WAIT, extension: 'review', text: 'Review the change' }] }
+    render(other)
+    expect(box().placeholder).toBe('Waiting for you… Enter sends it after this turn')
+    expect(inboxEntries([viewOf(other)])).toHaveLength(1)
+  })
+
+  test('/usage scrolls its card into view above the box, instead of waiting for a message that never comes', async () => {
+    render({ items: [USER, REPLY] }, () => {}, { engines: [{ id: 'fake', enabled: true, installed: true, signedIn: true, usageCommand: true }] })
+    await layoutChanged()
+    expect(list().scrollTop).toBe(bottom())
+    type('/usage')
+    // The `/` picker took the first Enter; the second sends.
+    act(() => void box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    page.scrollHeight += 300
+    render({ items: [USER, REPLY, { kind: 'usage', engine: 'fake', checking: true }] }, () => {}, {
+      engines: [{ id: 'fake', enabled: true, installed: true, signedIn: true, usageCommand: true }],
+    })
+    await layoutChanged()
+    expect(list().scrollTop).toBe(bottom())
+  })
+})
+
+describe('Shift+Tab moves focus back unless the box is empty, and a keyboard switch of permissions says so', () => {
+  const box = () => container.querySelector('textarea')!
+  const shiftTab = () => {
+    const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+    act(() => {
+      box().focus()
+      box().dispatchEvent(event)
+    })
+    return event
+  }
+  const askAll = { allowAll: false, editAnywhere: false, autoRunCommands: false, autoNetworkCommands: false, autoEnvCommands: false, autoFetch: false, autoRead: false }
+
+  test('with text in the box, Shift+Tab is left to the browser and permissions stay as they are', () => {
+    const sent: ClientMessage[] = []
+    render(askAll, (m) => sent.push(m))
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), 'half a thought')
+      box().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const event = shiftTab()
+    expect(event.defaultPrevented).toBe(false)
+    expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([])
+  })
+
+  test('in an empty box it switches, and a toast names the new profile and the old, with Undo', () => {
+    const sent: ClientMessage[] = []
+    const toasts: ToastRequest[] = []
+    setToastSink((toast) => toasts.push(toast))
+    localStorage.clear()
+    try {
+      render({ ...askAll, profile: 'allow-all', allowAll: true }, (m) => sent.push(m))
+      shiftTab()
+      expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'always-ask' }])
+      expect(toasts).toHaveLength(1)
+      expect(toasts[0]!.message).toBe('Permissions in this chat: Always ask (was Allow all), from the next message')
+      toasts[0]!.action!.run()
+      expect(sent.at(-1)).toEqual({ type: 'chat.setProfile', chatId: 'c1', profile: 'allow-all' })
+    } finally {
+      setToastSink()
+    }
   })
 })

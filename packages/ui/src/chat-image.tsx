@@ -1,7 +1,7 @@
 // Pictures in a chat's replies: `![caption](path)` shows the file inline when it's in the chat's places (the core
 // serves it, GET /chats/<id>/image, and refuses anything else), and a click opens it full size. A picture on the web
 // never loads by itself, since loading it tells the site the user read the reply; a click loads it.
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage } from '@kothar/core/shared'
@@ -81,6 +81,7 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
   const [failure, setFailure] = useState<Failure>()
   const [loaded, setLoaded] = useState(false)
   const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState<Opening>()
   if (!scope) return <span className={NOTE}>Image: {path}</span>
   const url = windowChatImageUrl(scope.chatId, path)
   if (failure) {
@@ -104,7 +105,10 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
         type="button"
         className="block max-w-full cursor-zoom-in rounded-lg focus-visible:outline-2"
         aria-label={`Open ${alt || path} full size`}
-        onClick={() => setOpen(true)}
+        onClick={(e) => {
+          setFrom(openingOf(e.currentTarget))
+          setOpen(true)
+        }}
       >
         {/* Space kept while it loads, so the reply doesn't jump twice as the picture arrives. */}
         {!loaded && <span className="block h-160 w-240 max-w-full motion-safe:animate-blink rounded-lg border bg-raised" aria-hidden="true" />}
@@ -117,7 +121,7 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
           onError={failed}
         />
       </button>
-      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={alt || path} path={path} />
+      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={alt || path} path={path} from={from} />
     </Figure>
   )
 }
@@ -125,6 +129,7 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
 function WebImage({ url, alt }: { url: string; alt: string }) {
   const [shown, setShown] = useState(false)
   const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState<Opening>()
   if (!shown) {
     return (
       <span className={NOTE} data-web-image={url}>
@@ -146,11 +151,14 @@ function WebImage({ url, alt }: { url: string; alt: string }) {
         type="button"
         className="block max-w-full cursor-zoom-in rounded-lg focus-visible:outline-2"
         aria-label={`Open ${alt || url} full size`}
-        onClick={() => setOpen(true)}
+        onClick={(e) => {
+          setFrom(openingOf(e.currentTarget))
+          setOpen(true)
+        }}
       >
         <img src={url} alt={alt || url} referrerPolicy="no-referrer" className={IMAGE} />
       </button>
-      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={alt || url} />
+      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={alt || url} from={from} />
     </Figure>
   )
 }
@@ -169,6 +177,7 @@ export function ToolImages({ paths }: { paths: string[] }) {
 function ToolThumbnail({ path }: { path: string }) {
   const scope = useContext(ChatImages)
   const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState<Opening>()
   const [failure, setFailure] = useState<Failure>()
   if (!scope) return null
   const name = path.split('/').at(-1) ?? path
@@ -186,7 +195,10 @@ function ToolThumbnail({ path }: { path: string }) {
         type="button"
         className="block cursor-zoom-in rounded-lg focus-visible:outline-2"
         aria-label={`Open ${name} full size`}
-        onClick={() => setOpen(true)}
+        onClick={(e) => {
+          setFrom(openingOf(e.currentTarget))
+          setOpen(true)
+        }}
       >
         <img
           src={url}
@@ -201,14 +213,57 @@ function ToolThumbnail({ path }: { path: string }) {
           }
         />
       </button>
-      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={name} path={path} />
+      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={name} path={path} from={from} />
     </>
   )
 }
 
+/** Where a picture opened from: its thumbnail's place on screen, and the picture's own size once it's loaded. */
+export type Opening = { rect: { left: number; top: number; width: number; height: number }; natural?: { width: number; height: number } }
+
+/** The thumbnail's place and its picture's size, read from the button clicked (the <img> inside it). */
+export function openingOf(button: HTMLElement): Opening {
+  const img = button.querySelector('img')
+  const box = (img ?? button).getBoundingClientRect()
+  const rect = { left: box.left, top: box.top, width: box.width, height: box.height }
+  return img?.naturalWidth && img.naturalHeight ? { rect, natural: { width: img.naturalWidth, height: img.naturalHeight } } : { rect }
+}
+
+// The lightbox's room: 16 px clear of the window's edges, less its header (40 px and its border).
+const EDGE = 16
+const HEADER = 41
+/** How far a small picture is blown up at most to fill the window, so a tiny icon doesn't turn to mush. */
+export const MAX_UPSCALE = 4
+
+/** A picture's size in the lightbox: scaled to fit the window (up as well as down, to MAX_UPSCALE), keeping its shape. */
+export function fitSize(natural: { width: number; height: number }, view: { width: number; height: number }) {
+  const room = { width: Math.max(1, view.width - 2 * EDGE), height: Math.max(1, view.height - 2 * EDGE - HEADER) }
+  const scale = Math.min(room.width / natural.width, room.height / natural.height, MAX_UPSCALE)
+  return { width: Math.round(natural.width * scale), height: Math.round(natural.height * scale) }
+}
+
+const subscribeResize = (changed: () => void) => {
+  window.addEventListener('resize', changed)
+  return () => window.removeEventListener('resize', changed)
+}
+const windowWidth = () => window.innerWidth
+const windowHeight = () => window.innerHeight
+
+/** Where the lightbox starts and ends: on the thumbnail (its centre and width), so it zooms out of it and back in. */
+function zoomFrom(from: Opening['rect'], size: { width: number; height: number }, view: { width: number; height: number }) {
+  return {
+    opacity: 0,
+    scale: Math.max(0.05, from.width / Math.max(size.width, 320)),
+    x: from.left + from.width / 2 - view.width / 2,
+    y: from.top + from.height / 2 - view.height / 2,
+  }
+}
+
 /**
- * A picture full size over the window. With path (a file in the chat's places), buttons open it or show it in Finder;
- * actions go in the header beside them. Closing it gives focus back to what had it when it opened.
+ * A picture over the window, scaled to fit it. Opened from a thumbnail (from), it zooms out of that thumbnail and back
+ * into it on close; with reduced motion it only fades (MotionConfig reducedMotion="user" drops the movement). With path
+ * (a file in the chat's places), buttons open it or show it in Finder; actions go in the header beside them. Closing it
+ * gives focus back to what had it when it opened.
  */
 export function ImageLightbox(props: {
   open: boolean
@@ -217,12 +272,20 @@ export function ImageLightbox(props: {
   title: string
   path?: string
   actions?: ReactNode
+  from?: Opening
 }) {
-  const { open, onOpenChange, url, title } = props
+  const { open, onOpenChange, url, title, from } = props
   const opener = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     if (open) opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
   }, [open])
+  // The picture's own size: from the thumbnail when it had loaded, else once the big one loads.
+  const [loaded, setLoaded] = useState<{ url: string; width: number; height: number }>()
+  const natural = from?.natural ?? (loaded?.url === url ? loaded : undefined)
+  const view = { width: useSyncExternalStore(subscribeResize, windowWidth, () => 1024), height: useSyncExternalStore(subscribeResize, windowHeight, () => 768) }
+  const size = natural && fitSize(natural, view)
+  const zoom = from && size ? zoomFrom(from.rect, size, view) : undefined
+  const motion = zoom ? { initial: zoom, animate: { opacity: 1, scale: 1, x: 0, y: 0 }, exit: zoom } : MOTION.pop
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <AnimatePresence>
@@ -245,7 +308,8 @@ export function ImageLightbox(props: {
             >
               <m.div
                 className="fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated shadow-overlay"
-                {...MOTION.pop}
+                data-image-lightbox=""
+                {...motion}
               >
                 <header className="flex h-40 shrink-0 items-center gap-8 border-b pr-8 pl-12">
                   <Dialog.Title className="min-w-0 flex-1 truncate font-semibold">{title}</Dialog.Title>
@@ -262,6 +326,11 @@ export function ImageLightbox(props: {
                   alt={title}
                   referrerPolicy="no-referrer"
                   className="mx-auto block max-h-[calc(100vh-74px)] max-w-[calc(100vw-34px)] object-contain"
+                  style={size}
+                  onLoad={(e) => {
+                    const { naturalWidth: width, naturalHeight: height } = e.currentTarget
+                    if (width && height && !from?.natural) setLoaded({ url, width, height })
+                  }}
                 />
               </m.div>
             </Dialog.Content>

@@ -959,7 +959,8 @@ export type ToastKind = 'error' | 'info'
 /** A toast's one button. run is a UI function, such as an undo; the toast closes once it's pressed. */
 export type ToastAction = { label: string; run: () => void }
 export type ToastRequest = { message: string; kind?: ToastKind; action?: ToastAction }
-export type ToastItem = ToastRequest & { id: number }
+/** count: how many times the same toast was asked for while it showed (state.ts withToast merges them). */
+export type ToastItem = ToastRequest & { id: number; count?: number }
 
 let toastSink: ((toast: ToastRequest) => void) | undefined
 
@@ -977,11 +978,18 @@ export function showToast(toast: ToastRequest) {
 const toastMs = ({ kind = 'error', action }: ToastRequest) => (action || kind === 'error' ? LONG_TOAST_MS : TOAST_MS)
 
 export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
-  const { id, message, kind = 'error', action } = toast
+  const { id, message, kind = 'error', action, count = 1 } = toast
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const left = useRef(toastMs(toast))
+  const counted = useRef(count)
+  const fullMs = toastMs(toast)
   useEffect(() => {
+    // The same toast again: its time starts over.
+    if (counted.current !== count) {
+      counted.current = count
+      left.current = fullMs
+    }
     if (hovered || focused) return
     const started = Date.now()
     const timer = setTimeout(() => dismiss(id), Math.max(left.current, TOAST_GRACE_MS))
@@ -989,7 +997,7 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
       clearTimeout(timer)
       left.current -= Date.now() - started
     }
-  }, [hovered, focused, id, dismiss])
+  }, [hovered, focused, id, dismiss, count, fullMs])
   return (
     <m.div {...MOTION.collapse}>
       <div
@@ -1000,7 +1008,14 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
         onFocus={() => setFocused(true)}
         onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || setFocused(false)}
       >
-        <span className="flex-1 pt-3 [word-break:break-word]">{message}</span>
+        <span className="flex-1 pt-3 [word-break:break-word]">
+          {message}
+          {count > 1 && (
+            <span className="ml-6 text-sm text-faint tabular-nums" data-toast-count>
+              ×{count}
+            </span>
+          )}
+        </span>
         {action && (
           <Button
             size="small"
@@ -1021,25 +1036,35 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
   )
 }
 
-/** Where the toasts sit: just above the open chat's composer, ending at its right edge; else the window's corner. */
+// Room kept above everything below the transcript for the chat's ↓ jump button (32 px and its 12 px clearance), so
+// a toast never covers it; kept whether the button shows or not, so toasts don't hop when it comes and goes.
+export const JUMP_LANE_PX = 44
+
+/**
+ * Where the toasts sit: above the open chat's ↓ button, over what's below its transcript (waits, queue, the composer:
+ * [data-toasts-above]), ending at the composer's right edge; else the window's corner.
+ */
+export function toastPlace(view: { width: number; height: number }, below?: { top: number }, composer?: { right: number; width: number }) {
+  if (!below || !composer?.width) return { bottom: 16, right: 16 }
+  return { bottom: Math.max(16, view.height - below.top + JUMP_LANE_PX + 8), right: Math.max(16, view.width - composer.right) }
+}
+
 function useAboveComposer(active: boolean) {
   const [place, setPlace] = useState({ bottom: 16, right: 16 })
   useEffect(() => {
     if (!active || typeof ResizeObserver === 'undefined') return
-    let watched: Element | null = null
+    let watched: Element[] = []
     const measure = () => {
       const composer = document.querySelector('[data-composer]')
-      if (composer !== watched) {
-        if (watched) observer.unobserve(watched)
-        if (composer) observer.observe(composer)
-        watched = composer
+      const below = composer?.closest('[data-toasts-above]') ?? composer
+      const now = [composer, below].filter((e): e is Element => !!e?.isConnected)
+      if (now.length !== watched.length || now.some((e, i) => e !== watched[i])) {
+        for (const e of watched) observer.unobserve(e)
+        for (const e of now) observer.observe(e)
+        watched = now
       }
-      const box = composer?.isConnected ? composer.getBoundingClientRect() : undefined
-      setPlace(
-        box && box.width
-          ? { bottom: Math.max(16, window.innerHeight - box.top + 8), right: Math.max(16, window.innerWidth - box.right) }
-          : { bottom: 16, right: 16 },
-      )
+      const view = { width: window.innerWidth, height: window.innerHeight }
+      setPlace(composer?.isConnected && below ? toastPlace(view, below.getBoundingClientRect(), composer.getBoundingClientRect()) : toastPlace(view))
     }
     const observer = new ResizeObserver(measure)
     measure()
