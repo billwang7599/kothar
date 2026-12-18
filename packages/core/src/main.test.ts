@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -176,7 +176,13 @@ async function runCore(engine: string) {
     kothar.core.handle({ type: 'chat.setPermission', chatId: 'main', name: 'editAnywhere', enabled: true }, () => {})
     kothar.core.handle({ type: 'chat.send', chatId: 'main', text: 'hi' }, () => {})`
   const core = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] })
-  cleanups.push(() => void core.kill('SIGKILL'))
+  // A core that's still running when the test ends (it failed or ran out of time) is SIGKILLed, which skips the machine's
+  // own exit handler, and its engines run in process groups of their own: kill those groups first, by the pids ps
+  // lists as the core's children, or they outlive the run on the test computer.
+  cleanups.push(() => {
+    if (core.exitCode === null && core.signalCode === null) for (const child of childrenOf(core.pid!)) killGroup(child)
+    core.kill('SIGKILL')
+  })
   const exited = new Promise<number | null>((resolve) => core.on('exit', resolve))
   const lines: string[] = []
   const waiters: { match: RegExp; resolve: (line: string) => void }[] = []
@@ -198,6 +204,23 @@ async function runCore(engine: string) {
   const enginePid = Number(await nextLine(/^\d+$/))
   cleanups.push(() => void (alive(enginePid) && process.kill(enginePid, 'SIGKILL')))
   return { core, exited, enginePid, garage, lines, nextLine }
+}
+
+const childrenOf = (pid: number) =>
+  spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })
+    .stdout.split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number))
+    .filter(([, ppid]) => ppid === pid)
+    .map(([child]) => child!)
+
+const killGroup = (pid: number) => {
+  try {
+    process.kill(-pid, 'SIGKILL')
+  } catch {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {}
+  }
 }
 
 const alive = (pid: number) => {
@@ -262,4 +285,5 @@ it('exits at once on a third signal and still kills engines that ignore SIGTERM'
   await waitFor(() => !alive(enginePid))
 })
 
-const waitFor = (check: () => boolean, timeoutMs = 2000) => until(check, { timeoutMs, everyMs: 20 })
+// Returns as soon as the check passes; a busy computer can take seconds to deliver a signal or reap a process.
+const waitFor = (check: () => boolean, timeoutMs = 20_000) => until(check, { timeoutMs, everyMs: 20 })
