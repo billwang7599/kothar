@@ -23,6 +23,7 @@ import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
+import { openSubagentItem, SUBAGENT_CLOSED } from './chat/transcript-items.tsx'
 import {
   PERMISSION_SWITCHES,
   type ChatEntry,
@@ -1368,37 +1369,95 @@ test("shows a subagent's report as a report card, not as the user's message", ()
   // A removed worker's name is plain text; a report with no reply says so.
   const lint = container.querySelector('[aria-label="Report from subagent Lint"]')!
   expect(named(lint, 'Lint')).toBeUndefined()
-  expect(lint.textContent).toContain('Subagent Lint · reported · ended early: Interrupted')
+  expect(lint.querySelector('[data-report-heading]')!.textContent).toBe('Subagent Lint · reported')
+  // Why it ended early is a line of its own, whole, never cut with the heading.
+  expect(lint.querySelector('[data-report-error]')!.textContent).toBe('Ended early: Interrupted')
   expect(lint.textContent).toContain('No reply')
 })
 
-test('a subagent’s name cut short in its report heading shows its whole task on hover, after a Subagent kicker', async () => {
+// SA-01: the heading showed the name the core cut at about 40 characters, with the row's room left empty beside it.
+test("a subagent's report heading shows its whole task on one line, cut only at the card's edge, all of it in a hint then", async () => {
+  const task = 'Check the README for stale links and report back with a list of every broken one'
+  const report = { kind: 'report', chatId: 's1', name: 'Check the README for stale links and report…', task, text: 'Done' } as const
+  // Its chat is gone (subagents close once they report): the task comes from the report itself.
+  render({ items: [USER, report] })
+  const card = container.querySelector('[data-report-heading]')!
+  expect(card.querySelector('.label-k')?.textContent).toBe('Subagent')
+  expect(card.textContent).toBe(`Subagent ${task} · reported`)
+  const name = card.querySelector<HTMLElement>('[data-report-name]')!
+  expect(name.textContent).toBe(task)
+  expect(name.className).toMatch(/\btruncate\b/)
+  // Never a hint that repeats what shows whole; the whole task once the card's edge cuts it.
+  expect(await hintOf(name)).toBeUndefined()
+  act(() => name.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })))
+  // jsdom draws no CSS, so the cut the truncate class makes is set by hand.
+  name.style.overflowX = 'hidden'
+  Object.defineProperty(name, 'scrollWidth', { configurable: true, value: 900 })
+  Object.defineProperty(name, 'clientWidth', { configurable: true, value: 300 })
+  expect(await hintOf(name)).toBe(task)
+})
+
+test("an older report with no task kept finds it in the subagent's chat name, else its Started subagent step", () => {
   const task = 'Check the README for stale links and report back with a list of every broken one'
   const report = { kind: 'report', chatId: 's1', name: 'Check the README for stale links and report…', text: 'Done' } as const
   render({ items: [USER, report] }, () => {}, { chats: [viewOf({ id: 's1', name: task, worker: true, parentId: 'c1' })] })
-  const card = container.querySelector('[data-report-heading]')!
-  expect(card.querySelector('.label-k')?.textContent).toBe('Subagent')
-  expect(card.textContent).toBe('Subagent Check the README for stale links and report… · reported')
-  const name = [...card.querySelectorAll('button, span')].find((b) => b.textContent === report.name)!
-  expect(await hintOf(name)).toContain(task)
+  expect(container.querySelector('[data-report-name]')!.textContent).toBe(task)
+  const started: Item = {
+    kind: 'tool',
+    toolId: 't1',
+    name: 'mcp__kothar__spawn_subagent',
+    summary: '',
+    input: { task },
+    state: 'done',
+    output: '{"chatId":"s1"}',
+  }
+  render({ items: [USER, started, report] })
+  expect(container.querySelector('[data-report-name]')!.textContent).toBe(task)
+  // Nothing to find it in: the short name, as before.
+  render({ items: [USER, report] })
+  expect(container.querySelector('[data-report-name]')!.textContent).toBe(report.name)
+})
+
+// SA-03: once a subagent reports, its chat closes, and its name just stopped being a link with nothing saying why.
+test("a report's ⋯ opens the subagent's chat while it's there, and says why not once it closed", () => {
+  const selected: string[] = []
+  const report = (chatId: string, name: string, entry: number) => ({ kind: 'report', chatId, name, text: 'Done', entry }) as const
+  render({ items: [USER, report('s1', 'Docs', 1), report('s2', 'Lint', 2)] }, () => {}, {
+    chats: [viewOf({ id: 's1', name: 'Docs', worker: true, parentId: 'c1' })],
+    select: (id) => selected.push(id),
+  })
+  const option = (card: string) => {
+    const more = container.querySelector(`[aria-label="Report from subagent ${card}"]`)!.querySelector<HTMLElement>('[aria-label="More for this report"]')!
+    act(() => more.click())
+    return [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith('Open subagent chat'))!
+  }
+  const open = option('Docs')
+  expect(open.getAttribute('aria-disabled')).not.toBe('true')
+  act(() => open.click())
+  expect(selected).toEqual(['s1'])
+  act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  const closed = option('Lint')
+  expect(closed.getAttribute('aria-disabled')).toBe('true')
+  // The disabled item's hint, which the Actions list shows on hover, says why.
+  expect(openSubagentItem(undefined)).toMatchObject({ label: 'Open subagent chat', disabledReason: SUBAGENT_CLOSED })
 })
 
 // jsdom has no layout, so these check the classes that keep the transcript from scrolling sideways at a narrow width.
-test('the transcript never scrolls sideways, and a long report heading wraps instead of widening it', () => {
-  const long = 'ended early: Claude Code exited with code 143 while running a very long command'
+test('the transcript never scrolls sideways, and a long report heading is cut on one line instead of widening it', () => {
+  const long = 'Claude Code exited with code 143 while running a very long command'
   render({ items: [USER, { kind: 'report', chatId: 's1', name: 'Make Kothar subagents hands-off for the…', text: '', error: long }] })
   const list = container.querySelector('[class*="overflow-anchor"]')!
   expect(list.className).toContain('overflow-x-hidden')
   // Gutters on both edges keep the column centred under a visible scrollbar, in line with the composer.
   expect(list.className).toContain('[scrollbar-gutter:stable_both-edges]')
-  const heading = [...container.querySelectorAll('[aria-label^="Report from subagent"] span')].find((s) =>
-    s.textContent?.startsWith('Subagent'),
-  )!
-  expect(heading.className).not.toContain('shrink-0')
-  // It wraps between words and keeps 16ch, so it never collapses into a column of word pieces.
-  expect(heading.className).toContain('min-w-[min(16ch,100%)]')
-  expect(heading.className).toContain('wrap-break-word')
-  expect(heading.className).not.toMatch(/anywhere|break-all/)
+  const name = container.querySelector('[data-report-name]')!
+  // The name shrinks and is cut (…) on one line; the heading keeps room for 16ch of it, so it never collapses into a
+  // column of word pieces, and its set min-width lets the one-line name be cut instead of widening the card.
+  expect(container.querySelector('[data-report-heading]')!.className).toContain('min-w-[min(34ch,100%)]')
+  expect(name.parentElement!.className).toMatch(/\bmin-w-0\b/)
+  expect(name.className).toMatch(/\btruncate\b/)
+  expect(name.className).not.toMatch(/anywhere|break-all/)
+  expect(container.querySelector('[data-report-error]')!.textContent).toBe(`Ended early: ${long}`)
 })
 
 // The squeeze Bill saw: folded, a report's grey preview took the row and left its name a 50 px column split mid-word.
@@ -1412,7 +1471,7 @@ test('a folded report gives its name the room first: the preview takes only what
   const heading = container.querySelector('[data-report-heading]')!
   const preview = container.querySelector('[data-report-preview]')!
   expect(heading.textContent).toBe(name)
-  expect(heading.className).toContain('min-w-[min(16ch,100%)]')
+  expect(heading.className).toContain('min-w-[min(34ch,100%)]')
   expect(heading.className).not.toMatch(/\bmin-w-0\b|anywhere|break-all/)
   // Basis 0 and grow: the preview never competes with the name for its width, and it's cut off rather than wrapped.
   expect(preview.className).toMatch(/\bbasis-0\b/)

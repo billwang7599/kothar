@@ -528,9 +528,15 @@ export function openTurns(deps: TurnDeps) {
     const reply = chat.entries.slice(asked + 1).findLast((e) => e.type === 'text.completed')
     const text = reply?.type === 'text.completed' ? reply.text : ''
     const { changes: lines, summary } = changes ?? {}
+    const { name } = subagentName(chat.info.name)
+    // Its whole task, when its name is that task cut short: the message it was started with.
+    const first = chat.entries.find((e) => e.type === 'user.message')
+    const started = first?.type === 'user.message' ? first.text.replace(/\s+/g, ' ').trim() : ''
+    const fromTask = subagentName(started)
+    const task = fromTask.cut && fromTask.name === name ? started : undefined
     return {
       text,
-      report: { chatId: chat.info.id, name: subagentName(chat.info.name).name, ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
+      report: { chatId: chat.info.id, name, ...(task && { task }), ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
     }
   }
 
@@ -578,8 +584,8 @@ export function openTurns(deps: TurnDeps) {
     const again = chat.entries.slice(start, end + 1).map((e): QueuedMessage => {
       const id = randomBytes(4).toString('hex')
       if (e.type === 'worker.report') {
-        const { chatId, name, error, from } = e
-        return { id, text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }) } }
+        const { chatId, name, task, error, from } = e
+        return { id, text: e.text, report: { chatId, name, ...(task !== undefined && { task }), ...(error !== undefined && { error }), ...(from !== undefined && { from }) } }
       }
       const { text, attachments } = e as Extract<ChatEntry, { type: 'user.message' }>
       return { id, text, ...(attachments && { attachments }) }

@@ -73,7 +73,8 @@ export type Item =
   | { kind: 'user'; text: string; attachments?: Attachment[]; midTurn?: true; entry?: number }
   // from: an extension's report of its own background work (such as a research run), not a worker's.
   // reviewed: what the user did with its changes since (merged, squashed, discarded), from Kothar's note saying so.
-  | { kind: 'report'; chatId: string; name: string; text: string; error?: string; from?: string; summary?: string[]; reviewed?: WorkerReviewed; entry?: number }
+  // task: a subagent's whole task when its name is that task cut short (WorkerReport.task).
+  | { kind: 'report'; chatId: string; name: string; task?: string; text: string; error?: string; from?: string; summary?: string[]; reviewed?: WorkerReviewed; entry?: number }
   | { kind: 'text'; text: string; entry?: number }
   | { kind: 'thinking'; text: string }
   | {
@@ -332,12 +333,12 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
       ]
     }
     case 'worker.report': {
-      const { chatId, text, error, from, summary } = entry
+      const { chatId, text, error, from, summary, task } = entry
       // A subagent's short name, also for reports from before names were cut at a word; an extension's is its own.
       const name = from === undefined ? subagentName(entry.name).name : entry.name
       return [
         ...items,
-        { kind: 'report', chatId, name, text, ...(error && { error }), ...(from !== undefined && { from }), ...(summary?.length && { summary }), ...at },
+        { kind: 'report', chatId, name, ...(from === undefined && task && { task }), text, ...(error && { error }), ...(from !== undefined && { from }), ...(summary?.length && { summary }), ...at },
       ]
     }
     case 'text.completed':

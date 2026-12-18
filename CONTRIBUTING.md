@@ -256,6 +256,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   queued row with ×, and the socket sends it (connection.ts) once open and online. Don't send it straight to the socket.
 - **An extension waiting on the user shows Send, not Stop** (`composer.tsx` `yourTurn`). Nothing is working while a
   plan waits for approval, so a red Stop and "…after this turn" read wrong. Esc still stops, and the hint says so.
+- **A subagent's report keeps its whole task** (`WorkerReport.task`, only when its name cuts the task short), because
+  its chat, the only other copy, goes once it reports. The heading shows it on one line, cut at the card's edge; the
+  lead's agent still reads only the short name. Its ⋯ has Open subagent chat, disabled with why once the chat is gone.
 
 ## Pull requests
 
