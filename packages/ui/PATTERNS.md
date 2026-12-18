@@ -358,6 +358,16 @@ with paths and ids. Hidden by default, never unreachable.
   always `--color-warning-bg`) and `error` (red, something failed). Words stay in the text colour; the dot carries the
   tone, and the action buttons sit at the end and wrap under the words when narrow.
 - It's a `status`; `urgent` makes it an `alert`, for work that's stopped until it changes.
+- The chat column's banners show one at a time (`TopBanners`): listed in urgency order (the window rejected, quitting,
+  the engine can't run, restart to apply, then news), only the first one there shows, and the next comes once it's
+  dealt with. Never stack two lines of notices over the header.
+- A notice offers the next step in place when it can, rather than a trip to Settings: the engine banner's **Sign in…**
+  runs the sign-in right in the banner (`SignInAgain`, as on the Accounts page), and a missing engine shows its install
+  command with Copy and **Check again**. Kothar never runs an install itself. Open Engines is only the fallback.
+- While the chat's engine can't run (on, but not installed or not signed in), the message box says why in its
+  placeholder ("Sign in to Claude Code to send") and Send's hint, looks unready (flat, no lift), and stays typeable so
+  nothing is lost. Enter keeps the text and shows a toast saying why, never an unrelated error from a turn that can't
+  start (`EngineBlockContext`, `blockedWords` in `engine-state.tsx`).
 - A toast (`showToast`) reports something the user did or something that broke. It says what happened in plain
   words and offers one action (Retry, Undo, Open). It never shows an exception message ("Cannot read properties of
   undefined"); that goes to the log, behind a "Details" link.

@@ -1285,6 +1285,12 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   font-style: italic;
 }
 
+/* The banners over the chat column show one at a time (TopBanners, banners.tsx): the first one there, in the urgency
+   order main.tsx lists them in, and the rest wait their turn. Two stacked pushed the chat down 66 px. */
+[data-top-banners] > :not(:first-child) {
+  display: none;
+}
+
 /* A revealed message (search, a quoted message, Plan's Show plan) tints its row; when the row holds an extension's card,
    which is narrower than the column, the card itself lights up instead of the row's empty width beside it. */
 [data-revealed]:has([data-note-view]) {

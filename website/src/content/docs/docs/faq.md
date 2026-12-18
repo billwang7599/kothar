@@ -75,8 +75,9 @@ Not directly. Kothar extensions work with every engine, so they can't rely on on
 
 ### A bar over the chat says the engine "is not installed" or "is not signed in"
 
-Kothar runs the engine's own CLI, so it has to be on your Mac and signed in. Install it the usual way, such as Claude
-Code (`claude`) or Codex (`codex`), and sign in to it once in a terminal. **Settings → Engines** shows each engine's
+Kothar runs the engine's own CLI, so it has to be on your Mac and signed in. Not signed in: click **Sign in…** in the
+bar and finish in your browser. Not installed: copy the command in the bar, run it in a terminal, then click **Check
+again**. Until then the message box says what's missing and doesn't send. **Settings → Engines** shows each engine's
 status. Or add an account in **Settings → Engines → Accounts**. Until you're set up, **Setup**, at the top of
 **Settings → Engines**, opens the setup screen to walk you through both.
 

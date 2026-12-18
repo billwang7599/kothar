@@ -17,10 +17,12 @@ type Props = {
   connected: boolean
   send: (m: ClientMessage) => void
   size?: 'small' | 'normal'
+  /** The button's words: "Sign in again" for an account that was signed in, "Sign in…" where it may never have been. */
+  label?: string
 }
 
 /** Sign in again, or the sign-in it started while it runs. */
-export function SignInAgain({ accounts, account, connected, send, size = 'small' }: Props) {
+export function SignInAgain({ accounts, account, connected, send, size = 'small', label = 'Sign in again' }: Props) {
   const reduced = useReducedMotionConfig()
   const engine = accounts.engine
   const login = accounts.login?.accountId === account.id ? accounts.login : undefined
@@ -46,7 +48,7 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
             disabled={!connected || busy}
             onClick={() => send({ type: 'account.signInAgain', engine, accountId: account.id })}
           >
-            Sign in again
+            {label}
           </Button>
         </m.span>
       ) : login.error ? (

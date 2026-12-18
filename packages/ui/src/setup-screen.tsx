@@ -6,7 +6,7 @@
 // itself. Memory and Home aren't choices here: they're part of Kothar. Under the engines, Pick your AI has the
 // Community extensions switch, off by default; turned on, a few suggestions open under it, each installed only on its
 // own switch (chat/suggested-extensions.tsx, the same group as Home's first welcome). It reads nothing from the network.
-// Every step can be skipped (Skip setup, top right, on the steps only, never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
+// Every step can be skipped (Pick your AI's Skip for now, or Esc; never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
 // The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
 // "Press any key to continue" fade in under it and it waits. A click or key jumps to that finished screen; another goes
@@ -25,6 +25,7 @@ import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo, FirstRunState
 import { Button, CARD_LIFT, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
 import { EngineCard, foundText, setUpDone } from './setup-parts.tsx'
+import { settingAnchor } from './settings/search.ts'
 import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
@@ -113,7 +114,7 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
               asChild
               aria-describedby={undefined}
               // On the intro, Esc is "any key" (Intro's own listener): it finishes the animation, then goes on. On the
-              // steps it closes setup as skipped, as Skip setup does.
+              // steps it closes setup as skipped.
               // During a hand-off into the app, Esc is a key like any other: it jumps to the end, never skipping setup.
               onEscapeKeyDown={(e) => (shown === 'intro' || exit === 'gathering' || exit === 'revealed' || handingOff(handoff)) && e.preventDefault()}
               onOpenAutoFocus={(e) => {
@@ -194,8 +195,6 @@ function Steps(props: StepsProps) {
   const held = exit === 'gathering'
   // Leaving for the app, the step can't be clicked or focused: a click or key then only jumps the hand-off to its end.
   const leaving = handingOff(handoff)
-  // With an AI ready, Continue is the way on; Skip setup would only sit beside it.
-  const aiReady = engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready')
   const gather = useCallback(
     (node: HTMLElement | null) => {
       if (node?.parentElement) field.target(hairlines(node.parentElement))
@@ -274,24 +273,8 @@ function Steps(props: StepsProps) {
   )
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {/* The bar keeps its height on the intro, where it's empty, so the steps don't shift when it fills. */}
-      <div className="flex min-h-36 items-center justify-end gap-8 px-16 pt-12">
-        {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. Where to start has
-            none: its Start new already goes on into the app. Pick your AI has it only until an AI is ready. */}
-        {shown === 'ai' && !aiReady && (
-          // Comes in with the step after the intro's dots, not before it.
-          <m.div
-            initial={false}
-            animate={{ opacity: held || leaving ? 0 : 1 }}
-            transition={leaving ? BREAK_FADE : REVEAL_FADE}
-            inert={held || leaving || undefined}
-          >
-            <Button variant="ghost" size="small" onClick={() => close(false)}>
-              Skip setup
-            </Button>
-          </m.div>
-        )}
-      </div>
+      {/* One way past setup, not two: Pick your AI's own Skip for now (Continue once an AI is ready), beside Check
+          again, and Esc. A Skip setup in the corner as well read as a second, different exit. */}
       <div className="flex min-h-0 flex-1 overflow-y-auto">
         <AnimatePresence mode="wait" initial={false} custom={exit}>
           <m.section
@@ -570,6 +553,7 @@ function AiStep({ engines, accounts, connected, send, openSettings, next, extens
               openSettings('accounts', `accounts-${engine.id}`)
             }}
             turnOn={() => turnOn(engine)}
+            openEngine={() => openSettings('engines', settingAnchor('engine', engine.id))}
           />
         ))}
       </ul>
