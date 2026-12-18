@@ -655,8 +655,15 @@ export function createBrowserTools(options: ToolsOptions) {
         if (session !== page.sessionId && ![...page.children.values()].includes(session)) {
           throw new Error("That session isn't your tab's or one of its frames'")
         }
-        const params = input.params && typeof input.params === 'object' ? input.params : {}
-        if (verdict.verdict === 'ask') {
+        const params: Record<string, unknown> = input.params && typeof input.params === 'object' ? { ...input.params } : {}
+        // Page.navigate goes where browser_open would: localhost over http and so on. A file on this computer or a
+        // script is the user's to allow.
+        let ask = verdict.verdict === 'ask'
+        if (method === 'Page.navigate' && typeof params.url === 'string') {
+          params.url = addressOf(params.url.trim())
+          if (/^(file|javascript):/i.test(String(params.url))) ask = true
+        }
+        if (ask) {
           const answer = await host.requestPermission(caller.id, { name: 'browser_cdp', summary: `Browser: DevTools ${method}`, kind: 'other', input: { method, params } })
           if (!answer.allow) throw new Error(answer.message ?? `The user said no to ${method}`)
         }

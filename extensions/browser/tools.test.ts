@@ -477,6 +477,19 @@ describe('browser_cdp', () => {
     expect(t.asked).toEqual([])
   })
 
+  it('navigates as browser_open does, and asks before opening a file or running a script by address', async () => {
+    const t = await setup({ ask: () => false })
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    await t.call('browser_cdp', { method: 'Page.navigate', params: { url: 'localhost:3000' } })
+    expect(t.sent('Page.navigate').at(-1)!.params).toEqual({ url: 'http://localhost:3000' })
+    expect(t.asked).toEqual([])
+    for (const url of ['file:///etc/hosts', 'javascript:alert(1)']) {
+      await expect(t.call('browser_cdp', { method: 'Page.navigate', params: { url } })).rejects.toThrow('said no')
+    }
+    expect(t.asked.map((a) => a.name)).toEqual(['browser_cdp', 'browser_cdp'])
+    expect(t.sent('Page.navigate')).toHaveLength(2)
+  })
+
   it('keeps to the chat’s own tab and its frames', async () => {
     const t = await setup()
     await t.call('browser_open', { url: 'https://shop.test/' })
