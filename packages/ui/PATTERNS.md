@@ -266,6 +266,12 @@ the way in stays visible and shows its keys.
   page of their own (MCP servers, Skills) shows one row pointing there with **Open**, not a copy of that list.
 - **Marketplace list:** `SortControl` at the end of the filter row: Name (A to Z, the default) or Installed
   (installed first). Kept in `localStorage`; a search's groups and the Installed / Available groups keep the same order.
+- **Search previews** (⌘O's message hits, `snippet` in core `search.ts`): one line, starting at a word, never inside
+  one, at most about 40 characters before the match so the match shows even at 420 px; the cut is marked "…" (one
+  character, never "..."). Blocks a message keeps apart (a heading and its paragraph, list items, table rows) are
+  joined with " · ", so "What changed" doesn't run into "I read". The end is cut by CSS with its own ellipsis.
+- **Inbox groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker;
+  each card's **Open** sits right after its "waiting 4m" line, beside the name, not at the far edge.
 - Don't: add a list's own sort menu or a second search box.
 
 ### MCP servers: ready-made, your own, community

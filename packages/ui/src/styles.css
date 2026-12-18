@@ -826,11 +826,10 @@
     border: 1px solid var(--border);
   }
 
+  /* The agent's own words, in its case: sans semibold at the table's size, never mono capitals. */
   .markdown th {
     background: var(--panel);
-    font: var(--weight-semibold) var(--text-xs) / 1.4 var(--mono);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-weight: var(--weight-semibold);
     text-align: left;
   }
 

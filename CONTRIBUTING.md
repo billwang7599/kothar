@@ -264,6 +264,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **The sandbox refusal's "Allow all…" is a UI toast action, not a protocol field.** The refusal texts live in
   `shared.ts` and the app knows them; the button only opens the shield's confirm for the refused chat
   (`chat/allow-all-request.ts`), so no message type grows a sandbox-only field.
+- **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
+  only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
+  longer than the 40 characters kept before a match is skipped, so the match stays in view.
 
 ## Pull requests
 
