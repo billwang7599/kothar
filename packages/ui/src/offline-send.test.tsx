@@ -94,13 +94,16 @@ function typeAndSend(text: string) {
 }
 const sends = (send: ReturnType<typeof vi.fn>) => send.mock.calls.map(([m]) => m as ClientMessage).filter((m) => m.type === 'chat.send')
 const queueList = () => host.querySelector('[aria-label="Queued messages"]')
+// A row leaves with its collapse, which finishes on the next frame even at zero duration.
+const gone = (find: () => unknown) => vi.waitFor(() => expect(find()).toBeNull())
+const offlineLine = () => [...host.querySelectorAll('[role="status"]')].find((s) => s.textContent === OFFLINE_WORDS.os) ?? null
 function goOnline() {
   onLine = true
   act(() => void window.dispatchEvent(new Event('online')))
 }
 
 describe('a message sent while the computer is offline', () => {
-  test('stays in view as a queued row that says it sends when you are back, and the box clears', () => {
+  test('stays in view as a queued row that says it sends when you are back, and the box clears', async () => {
     const send = vi.fn()
     showChat(view(), send)
     onLine = false
@@ -113,17 +116,18 @@ describe('a message sent while the computer is offline', () => {
     expect(list.textContent).toContain(OFFLINE_WORDS.queued)
     expect(list.querySelector('[data-held]')).not.toBeNull()
     // One line, not two: the queue's own last line says it, so the line above the box steps aside.
-    expect(host.textContent).not.toContain(OFFLINE_WORDS.os)
+    await gone(offlineLine)
   })
 
-  test('goes out once the computer is back online, once, and its row gives way to the core’s', () => {
+  test('goes out once the computer is back online, once, and its row gives way to the core’s', async () => {
     const send = vi.fn()
     showChat(view(), send)
     onLine = false
     typeAndSend('Still there?')
+    expect(sends(send)).toEqual([])
     goOnline()
     expect(sends(send)).toEqual([{ type: 'chat.send', chatId: 'space', text: 'Still there?', draft: true }])
-    expect(queueList()).toBeNull()
+    await gone(queueList)
     goOnline()
     expect(sends(send)).toHaveLength(1)
   })
@@ -140,7 +144,7 @@ describe('a message sent while the computer is offline', () => {
     expect(sends(send)).toHaveLength(1)
   })
 
-  test('× takes it back before it goes, even while Kothar is out of reach', () => {
+  test('× takes it back before it goes, even while Kothar is out of reach', async () => {
     const send = vi.fn()
     showChat(view(), send)
     onLine = false
@@ -148,7 +152,7 @@ describe('a message sent while the computer is offline', () => {
     const remove = queueList()!.querySelector<HTMLButtonElement>('button[aria-label="Remove queued message"]')!
     expect(remove.disabled).toBe(false)
     act(() => remove.click())
-    expect(queueList()).toBeNull()
+    await gone(queueList)
     goOnline()
     expect(sends(send)).toEqual([])
   })

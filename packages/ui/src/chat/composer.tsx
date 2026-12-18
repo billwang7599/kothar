@@ -40,6 +40,13 @@ const WAITING_ON: Record<ChatStatus, string> = {
 export type WaitsOn = 'connection' | 'you'
 const WAITS_ON: Record<WaitsOn, string> = { connection: 'Waiting for the connection…', you: 'Waiting for you…' }
 
+/**
+ * An extension waits on the user (a plan to approve, Chrome handed over), not on an approval card or a question: the
+ * agent isn't working, so the box reads as the user's turn. A message answers what waits and goes to the agent (core
+ * turn.ts: it ends the wait), so the words say that, with no "when" for a narrow box to cut off (sweep2 PL-04, PL-05).
+ */
+export const WAITS_ON_YOU_WORDS = { placeholder: 'Write back, or answer above', hint: 'Goes to the agent as your answer · Esc stops' } as const
+
 /** The box while the window has lost its connection to Kothar: still typeable, and the draft is kept. */
 export const RECONNECTING_PLACEHOLDER = 'Reconnecting to Kothar… Type now, send once it’s back'
 export const RECONNECTING_HINT = 'Sends once Kothar reconnects'
@@ -66,6 +73,7 @@ export function composerWords(
   if (status === 'waiting' && waitsOn === 'connection' && !questionWaits) {
     return { placeholder: `${WAITS_ON.connection} Enter sends it now`, hint: 'Sends it now, instead of continuing the cut-off turn' }
   }
+  if (status === 'waiting' && waitsOn === 'you' && !questionWaits) return WAITS_ON_YOU_WORDS
   const waitingOn = questionWaits ? 'Waiting for your answer…' : status === 'waiting' && waitsOn ? WAITS_ON[waitsOn] : WAITING_ON[status]
   if (status === 'stopping') return { placeholder: `${waitingOn} Enter sends it once it’s stopped`, hint: 'Sends it once the turn stops' }
   const esc = 'Esc'
@@ -268,7 +276,10 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const slash = useSlashPicker(text, put, props.commands)
   const archived = chat.archived
   const busy = chat.status !== 'idle'
-  const working = busy && !archived && !text && connected
+  // Waiting on the user for something an extension asks above (a plan): nothing is working, so no "working" shimmer
+  // and no red Stop; Send shows, ready once something's typed (Esc still stops).
+  const yourTurn = chat.status === 'waiting' && props.waitsOn === 'you' && !questionWaits
+  const working = busy && !archived && !text && connected && !yourTurn
   const canAttach = canSend || canQueue
   const hasContent = text.trim() !== '' || pending.length > 0 || quotes.length > 0
   // Lost connection to Kothar: the box stays typeable and keeps its draft; Send waits until it's back. Nothing is
@@ -279,7 +290,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const placeholder = words.placeholder
   const canStop = busy && !archived && connected
   // One round button: Stop while a turn runs and the box is empty, Send otherwise (Send steers or queues mid-turn).
-  const sendShown = !busy || archived || hasContent
+  const sendShown = !busy || archived || hasContent || yourTurn
   const canInterruptAndSend = canQueue && chat.status !== 'stopping' && (hasContent || chat.queue.length > 0)
   // The agent gets each quote as a Markdown blockquote before the text, as when quotes went into the text itself.
   const submit = (steer = false) => {

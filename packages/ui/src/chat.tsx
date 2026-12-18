@@ -378,11 +378,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // Messages this window held while the computer was offline (chat/outbox.ts): shown as queued, and sent, every chat's,
   // once the computer is back online and the window is connected to Kothar. Syncing with the socket is what an effect
   // is for; nothing here is derived state.
-  const held = useHeld(chat.id)
+  const heldSends = useHeld(chat.id)
   const windowOnline = useOnline()
   useEffect(() => {
     if (windowOnline && connected) outbox.flush(send)
-  }, [windowOnline, connected, send, held])
+  }, [windowOnline, connected, send, heldSends])
   const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
@@ -1441,8 +1441,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
           )}
           {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
               while Reconnect's own bar above the box says the turn waits for the connection: one line, not two. */}
-          {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} held={held.length > 0} />}
-          <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={held} unhold={outbox.drop} />
+          {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
+          <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
           {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
           {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
           {viewOnly && !archived && (
