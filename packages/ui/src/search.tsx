@@ -6,9 +6,9 @@ import { agoWords } from '@kothar/core/shared'
 import { MOTION, useReturnFocus } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import type { IssueKind } from './report-issue.ts'
-import { LIST_KEYS, ListKeyHints, type ListKey } from './key-hints.tsx'
+import { KEY_CAP, LIST_KEYS, ListKeyHints, type ListKey } from './key-hints.tsx'
 import { Keys } from './shortcuts-page.tsx'
-import { marketplaceName, useBindings } from './shortcuts.ts'
+import { formatBinding, marketplaceName, useBindings } from './shortcuts.ts'
 import type { ChatView } from './state.ts'
 
 export const SEARCH_DEBOUNCE_MS = 150
@@ -269,7 +269,7 @@ type ShellProps = {
   onKeyDown: (e: KeyboardEvent) => void
   /** The id of the row arrows have reached, if any. */
   activeId?: string
-  /** The keys that open it, shown at the end of the field. */
+  /** The keys that open it, shown at the right end of the keys line (never in the field, where they'd read as typed). */
   binding?: string | null
   /** The listbox's id, which each row's id starts with. */
   listId?: string
@@ -280,8 +280,9 @@ type ShellProps = {
 
 /**
  * The popup both palettes share, ⌘O's search and ⌘P's commands: a field over a listbox, opened near the top of the
- * window. The field keeps focus; arrows move the listbox's active row (aria-activedescendant). A quiet line under the list
- * names the keys it takes (ListKeyHints).
+ * window, floating with no scrim, like Spotlight: its shadow sets it apart. The field keeps focus; arrows move the
+ * listbox's active row (aria-activedescendant). A quiet line under the list names the keys it takes (ListKeyHints), and
+ * the keys that open it at its right end.
  */
 export function PaletteShell({ open, close, title, placeholder, query, setQuery, onKeyDown, activeId, binding, listId = 'palette-results', keys = LIST_KEYS, children }: ShellProps) {
   const input = useRef<HTMLInputElement>(null)
@@ -291,9 +292,8 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
       <AnimatePresence>
         {open && (
           <Dialog.Portal forceMount>
-            <Dialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
-            </Dialog.Overlay>
+            {/* Clear: it only catches clicks outside, so opening never flashes the window grey (DESIGN.md → Surfaces). */}
+            <Dialog.Overlay className="fixed inset-0" data-palette-overlay />
             <Dialog.Content
               forceMount
               asChild
@@ -324,14 +324,23 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={onKeyDown}
                   />
-                  {binding && <Keys binding={binding} />}
                 </div>
                 <ul id={listId} role="listbox" aria-label="Results" className="relative isolate min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6">
                   {/* The active row's highlight, which glides as arrows or the pointer move it. */}
                   <HoverGlide follow='[aria-selected="true"]' className="bg-wash" />
                   {children}
                 </ul>
-                <ListKeyHints keys={keys} className="border-t px-14 py-6" />
+                {/* The same right edge as the rows' keys: the list's scrollbar gutter (scroll-inset, kept here though nothing
+                    scrolls) plus a row's 8 px, so the opener's keys sit in the rows' key column in every browser. */}
+                <div className={`flex items-center gap-8 border-t py-6 pl-14 ${ROW_END}`} data-palette-footer>
+                  <ListKeyHints keys={keys} />
+                  {binding && (
+                    <span className="ml-auto flex shrink-0 items-center gap-4 text-xs whitespace-nowrap text-faint select-none" data-palette-opener>
+                      <kbd className={`${KEY_CAP} text-2xs`}>{formatBinding(binding)}</kbd>
+                      <span>{title}</span>
+                    </span>
+                  )}
+                </div>
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>
@@ -340,6 +349,11 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
     </Dialog.Root>
   )
 }
+
+// A palette row's right padding, and the footer's matching end (the list's scrollbar gutter plus that padding), so the
+// keys the rows show and the keys that open the palette line up in one column (DESIGN.md → Key caps).
+const ROW_PAD_END = 'pr-8'
+const ROW_END = `scroll-inset overflow-y-hidden ${ROW_PAD_END}`
 
 /** A group's name above its rows in a palette's list. */
 export function PaletteHeading({ children, first = true }: { children: ReactNode; first?: boolean }) {
@@ -366,7 +380,7 @@ export function CommandRow({ id, index, active, label, detail, keys, hover, run 
       role="option"
       aria-selected={active}
       {...GLIDE_ROW}
-      className="flex min-h-32 cursor-default items-center gap-8 rounded px-8 py-6"
+      className={`flex min-h-32 cursor-default items-center gap-8 rounded pl-8 py-6 ${ROW_PAD_END}`}
       onPointerMove={hover}
       onClick={run}
     >
