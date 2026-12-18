@@ -45,6 +45,27 @@ describe('Plan editing', () => {
     expect(t.chatOf(id).waits).toHaveLength(1)
   })
 
+  it('the tests field says Required only while it’s empty, never under one that’s filled in', async () => {
+    type Field = { name: string; hint?: string }
+    const testsField = (view: unknown) =>
+      (JSON.parse(JSON.stringify(view)) as { children: { type: string; fields?: Field[] }[] }).children
+        .find((child) => child.type === 'form')!
+        .fields!.find((field) => field.name === 'tests')!
+    const { t, id } = await waitingPlan()
+    t.answer(id, 'edit')
+    expect(testsField(await t.panel(id))).not.toHaveProperty('hint')
+    // A plan handed in while the setting was off has no tests; with it back on, the empty field says it's needed.
+    const empty = await start()
+    const other = empty.create('Space')
+    empty.handle({ type: 'extension.setValue', extensionId: 'plan', key: 'requireTests', value: false })
+    empty.flip(other, true)
+    empty.send(other, 'Add dark mode', empty.submit({ ...PLAN, tests: '' }))
+    await empty.waiting(other)
+    empty.handle({ type: 'extension.setValue', extensionId: 'plan', key: 'requireTests', value: true })
+    empty.answer(other, 'edit')
+    expect(testsField(await empty.panel(other))).toMatchObject({ hint: 'Required' })
+  })
+
   it('Save keeps the wait pending with the edits, and Approve still starts the work with them', async () => {
     const { t, id } = await waitingPlan()
     t.answer(id, 'edit')
@@ -110,7 +131,7 @@ describe('Plan editing', () => {
 })
 
 describe('Plan steps', () => {
-  it('each step has a mark and a word, the first one to do is Next, and the count keeps skipped apart', async () => {
+  it('each step has its number as its one mark, and a word, the first one to do is Next, and the count keeps skipped apart', async () => {
     const { t, id } = await waitingPlan({ ...PLAN, steps: [...PLAN.steps, 'Write the docs'] })
     const tick: Agent = async (chatId, h) => {
       await h.callTool(chatId, 'update_plan_step', { step: 1, status: 'skipped' })
@@ -124,10 +145,10 @@ describe('Plan steps', () => {
     const list = ((await t.panel(id, POPUP)) as { main: unknown }).main as { children: { type: string; items?: { label: string; badges?: { text: string }[] }[] }[] }
     const items = list.children.find((child) => child.type === 'list')!.items!
     expect(items.map((item) => [item.label, item.badges?.map((b) => b.text)])).toEqual([
-      ['– 1. Add a theme setting', ['Skipped']],
-      ['✓ 2. Draw the switch', ['Done']],
-      ['○ 3. Apply the theme on load', ['Next']],
-      ['○ 4. Write the docs', ['To do']],
+      ['1. Add a theme setting', ['Skipped']],
+      ['2. Draw the switch', ['Done']],
+      ['3. Apply the theme on load', ['Next']],
+      ['4. Write the docs', ['To do']],
     ])
     expect(textOf(list)).toContain('1 done, 1 skipped, 2 to go')
   })
@@ -135,7 +156,7 @@ describe('Plan steps', () => {
   it('a waiting plan’s steps are all to do, with no Next mark', async () => {
     const { t, id } = await waitingPlan()
     const view = JSON.stringify(await t.panel(id, POPUP))
-    expect(view).toContain('"label":"○ 1. Add a theme setting"')
+    expect(view).toContain('"label":"1. Add a theme setting"')
     expect(view).not.toContain('"text":"Next"')
     expect(textOf(await t.panel(id, POPUP))).toContain('3 steps')
     expect(textOf(await t.panel(id))).toContain('3 steps')
