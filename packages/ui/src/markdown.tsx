@@ -1,4 +1,4 @@
-import { Fragment, memo, useState, type ComponentProps } from 'react'
+import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import type rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
@@ -6,6 +6,8 @@ import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
 import { late } from './late.ts'
+import { highlights, useColours } from './code-colours.ts'
+import type { HighlightModule, Run } from './highlight.ts'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
@@ -218,6 +220,56 @@ function FadingMath(props: ComponentProps<'span'>) {
   return <span {...props} ref={ref} className={`${props.className} edge-fade`} />
 }
 
+// Syntax highlighting for a code block in Markdown, through the same late-loaded parsers as code views
+// (code-colours.ts): until they're in, the block draws plain, and only its colours change when they arrive. The runs
+// are spans inside the block's own <code>, in the same font and size, so nothing moves.
+
+/**
+ * Longer blocks stay plain. Parsing is cheap (about 0.5 ms per 1,000 characters), but every highlighted token is a span,
+ * and in Chromium on kothar-ci a reply arriving with a 10,000-character block (~3,000 spans) dropped frames while it
+ * settled in; at 8,000 (~2,400 spans) none did. That's about 200 lines of typical code.
+ */
+export const CHAT_HIGHLIGHT_MAX_CHARS = 8_000
+/** How many blocks' runs are kept, so a row loaded again on scroll isn't parsed again. */
+const HIGHLIGHTS_KEPT = 200
+const highlighted = new Map<string, Run[][] | undefined>()
+
+function runsOf(module: HighlightModule, text: string, language: string) {
+  const key = `${language}\n${text}`
+  if (highlighted.has(key)) {
+    const kept = highlighted.get(key)
+    highlighted.delete(key)
+    highlighted.set(key, kept)
+    return kept
+  }
+  const runs = module.highlightLines(text, language)
+  highlighted.set(key, runs)
+  if (highlighted.size > HIGHLIGHTS_KEPT) highlighted.delete(highlighted.keys().next().value!)
+  return runs
+}
+
+// The text again as it was (each line ending in \n, as the parser leaves it), split into highlighted spans.
+const runNodes = (lines: Run[][]): ReactNode[] =>
+  lines.map((line, i) => (
+    <Fragment key={i}>
+      {line.map((run, k) => (run.className ? <span key={k} className={run.className}>{run.text}</span> : run.text))}
+      {'\n'}
+    </Fragment>
+  ))
+
+/**
+ * Whether code blocks here wait to be highlighted: the last block of a reply still streaming, whose fence may still be
+ * open and grows every frame. It's highlighted once the reply moves past it or ends, so it's parsed once.
+ */
+const HoldHighlight = createContext(false)
+
+/** A block's syntax highlighting: its runs once the parsers are in, else undefined (plain). */
+function useHighlight(text: string, language: string | undefined) {
+  const wanted = !useContext(HoldHighlight) && highlights(language) && text.length <= CHAT_HIGHLIGHT_MAX_CHARS
+  const module = useColours(wanted)
+  return wanted && module ? runsOf(module, text, language!) : undefined
+}
+
 // Code blocks on screen. One selectionchange listener serves them all: a block that the selection touches gets
 // data-selecting, and CSS fades its corner buttons out, so they never sit on top of the text being selected.
 const codeBlocks = new Set<HTMLElement>()
@@ -255,6 +307,9 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   const keys = useBindings().replyActions
   const command = run && shellCommandOf(language, text)
   const outcome = command && ran?.command === command ? ran.outcome : undefined
+  const runs = useHighlight(text, language)
+  const code = props.children
+  const body = runs && isValidElement(code) ? cloneElement(code as ReactElement<{ children?: ReactNode }>, undefined, runNodes(runs)) : code
   return (
     <div ref={selectingRef} className="code-block relative" data-runs={command ? '' : undefined}>
       {command && (
@@ -293,7 +348,9 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
         </Hint>
       )}
       {text && <CopyButton text={text} label="Copy code" className="absolute top-6 right-6 border bg-panel shadow-floating" />}
-      <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined} />
+      <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined}>
+        {body}
+      </pre>
     </div>
   )
 }
@@ -326,7 +383,7 @@ const parse = (text: string) => parseShown(shown(text))
 
 /**
  * A reply still streaming, cut into blocks (markdown-blocks.ts): the finished ones keep their parse while it grows, so
- * each frame parses only the last. Rewriting math reads a block's paragraphs, so it's done per block, except where
+ * each frame parses only the last. Code in that last block isn't syntax highlighted until the reply moves past it. Rewriting math reads a block's paragraphs, so it's done per block, except where
  * display math may run across blank lines ($$, \[), where the whole text is rewritten first.
  */
 function Draft({ text, math }: { text: string; math: boolean }) {
@@ -336,7 +393,9 @@ function Draft({ text, math }: { text: string; math: boolean }) {
   return blocks.map((block, i) => (
     <Fragment key={i}>
       {i > 0 && '\n'}
-      <DraftBlock text={block} rewritten={whole} math={math} />
+      <HoldHighlight value={i === blocks.length - 1}>
+        <DraftBlock text={block} rewritten={whole} math={math} />
+      </HoldHighlight>
     </Fragment>
   ))
 }

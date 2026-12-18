@@ -335,6 +335,14 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Inline code | 0.88em mono | 400 | |
 | Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12 |
 
+- **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
+  views and diffs (styles.css, from `--accent`, `--green`, `--amber`, `--red`, `--muted`, `--faint` and `--text`, so
+  every theme, light and dark, gets them for free). The parsers load late (`code-colours.ts`): until they're in, the
+  block draws plain in the same font, size and boxes, so only colours change (token spans take no line height of their
+  own, since IBM Plex Mono's 600 face is taller than its 400 and would push a line 1 px down). An unknown or missing
+  language, and a block over 8,000 characters (`CHAT_HIGHLIGHT_MAX_CHARS`, about 200 lines; more spans than that drop
+  frames as a reply settles in), stay plain. In a reply still streaming, the block being typed stays plain until the
+  reply moves past it, so it's parsed once, not every frame.
 - Headings use `text-wrap: balance`, 1.25 line height, no extra width (`font-stretch` 100%).
 - A narrow pane (under 480 px) changes no size: it keeps the padding in [Whitespace](#whitespace) and lets lines
   wrap. Headings are already small enough that a long one takes two or three lines, not fifteen.
