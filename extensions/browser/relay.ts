@@ -121,6 +121,11 @@ export type Relay = {
   readonly connected: boolean
   // The connected Chrome extension's protocol (agent.js PROTOCOL), from its hello; 0 while it hasn't said.
   readonly protocol: number
+  // Its manifest version, from its hello (none from a copy older than 1.2), and whether it can reload itself.
+  readonly version: string | undefined
+  readonly canReload: boolean
+  // Asks the connected extension to reload itself, so Chrome loads the files Kothar wrote to its folder.
+  reload(): Promise<void>
   // Whether an extension has ever connected with this pairing (kept across restarts): it reconnects on its own.
   readonly paired: boolean
   // Why there's no connection, or connected.
@@ -182,6 +187,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const spaces = new Map<string, SpaceState>()
   let extension: WebSocket | undefined
   let protocol = 0
+  let version: string | undefined
+  let canReload = false
   let paired = saved.paired === true
   // Whether Chrome has ever connected (kept across restarts), even with a code since replaced.
   let everPaired = saved.everPaired === true || paired
@@ -292,6 +299,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     switch (message.method) {
       case 'hello':
         protocol = typeof params.protocol === 'number' ? params.protocol : 0
+        version = typeof params.version === 'string' ? params.version : undefined
+        canReload = params.reload === true
         options.onChange?.()
         return
       case 'event': {
@@ -328,6 +337,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     if (extension !== ws) return
     extension = undefined
     protocol = 0
+    version = undefined
+    canReload = false
     for (const [id, call] of pending) {
       clearTimeout(call.timer)
       call.reject(new Error(notConnected(state(), port)))
@@ -565,6 +576,16 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     },
     get protocol() {
       return protocol
+    },
+    get version() {
+      return version
+    },
+    get canReload() {
+      return canReload
+    },
+    async reload() {
+      // Any space will do: the command is the extension's own, not a tab's.
+      await call('reload', { space: 'kothar' })
     },
     get paired() {
       return paired

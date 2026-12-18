@@ -246,6 +246,13 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
       return { focused: true }
     },
 
+    // Kothar shipped a newer copy of this extension into its folder: Chrome loads it on a reload. After this answer,
+    // so Kothar hears it was done; the connection then drops and the new copy connects.
+    async reload() {
+      setTimer(() => chrome.runtime.reload(), 50)
+      return {}
+    },
+
     // Every event of the tab while on (an agent's browser_cdp call that wants to see them), else only FORWARDED.
     async events({ space, tabId, all }) {
       await tabIn(space, tabId)
@@ -290,7 +297,10 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
     ws.onopen = () => {
       status = 'connected'
       retryMs = RETRY_MIN_MS
-      ws.send(JSON.stringify({ method: 'hello', params: { protocol: PROTOCOL } }))
+      // Its version, so Kothar can tell when Chrome still runs an older copy than the one Kothar ships (Chrome loads an
+      // unpacked extension's new files only when it's reloaded), and that it can reload itself when asked.
+      const version = chrome.runtime?.getManifest?.().version
+      ws.send(JSON.stringify({ method: 'hello', params: { protocol: PROTOCOL, ...(version && { version }), reload: true } }))
       clearInterval(keepalive)
       // Traffic keeps the service worker alive while Kothar is connected.
       keepalive = setInterval(() => emit('ping', {}), KEEPALIVE_MS)

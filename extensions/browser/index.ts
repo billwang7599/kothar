@@ -1,8 +1,7 @@
 import { join } from 'node:path'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import type { ChatDetail, Extension, ExtensionHost, ExtensionSetting, ExtensionTool, ExtensionView } from '@kothar/extension-api'
-import { chromeExtensionDir, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
-import { PROTOCOL } from './chrome-extension/agent.js'
+import { chromeExtensionDir, EXTENSION_DIR, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
 import { createBrowserTools } from './tools.ts'
 
 // Part of Kothar, off until the user turns it on and connects their Chrome once (Settings → Browser);
@@ -13,6 +12,10 @@ import { createBrowserTools } from './tools.ts'
 // their Chrome; they do it there, with their own logins, and click Done in the chat. Kothar runs no browser of its own.
 
 export const HAND_OFF_TOOL = 'ask_user_in_browser'
+
+// The version of the Chrome extension this Kothar ships (its manifest's). Chrome runs an unpacked extension's files as
+// they were when it last loaded them, so a connected copy that says another version (or none: before 1.2) is older.
+export const SHIPPED_VERSION: string = JSON.parse(readFileSync(join(EXTENSION_DIR, 'manifest.json'), 'utf8')).version
 export const SHOW_TOOL = 'show_browser'
 
 // One of this extension's prompts as the user left it in Settings (host.prompt), else its default, as with a host
@@ -102,7 +105,10 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     relayStarting ??= startRelay({
       stateFile: join(host.storage.dir, 'chrome-extension.json'),
       nameOf: (spaceId) => host?.space(spaceId)?.name,
-      onChange: () => host?.refresh?.(),
+      onChange: () => {
+        reloadIfOld()
+        host?.refresh?.()
+      },
       ...options.relay,
     })
       .then((made) => {
@@ -113,6 +119,18 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       .catch(() => (relayStarting = undefined))
     await relayStarting
   }
+
+  // An older copy of the Chrome extension, connected: it's asked to reload itself once per version it says, so Chrome
+  // loads the files written to its folder at start. One that can't (before 1.2), or is still old after, is the user's
+  // to reload: Settings says how.
+  const reloadsAsked = new Set<string>()
+  const outOfDate = () => !!relay?.connected && relay.version !== SHIPPED_VERSION
+  const reloadIfOld = () => {
+    if (!relay || !outOfDate() || !relay.canReload || reloadsAsked.has(relay.version ?? '')) return
+    reloadsAsked.add(relay.version ?? '')
+    void relay.reload().catch(() => {})
+  }
+  const userMustReload = () => outOfDate() && (!relay!.canReload || reloadsAsked.has(relay!.version ?? ''))
 
   // Why there's no browser now, for an agent or the user.
   const whyNot = () => notConnected(relay?.state ?? 'off', relay?.port)
@@ -270,13 +288,11 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
         tone: 'muted',
       },
     )
-    // A Chrome extension from before the one group still makes a group per space until Chrome loads this release's.
-    if (connected && relay.protocol < PROTOCOL) {
+    // An older copy in Chrome than the one Kothar wrote to its folder, that didn't (or couldn't) reload itself.
+    if (userMustReload()) {
       children.push({
         type: 'text',
-        text:
-          'Your Kothar extension in Chrome is out of date: open chrome://extensions and click its reload button, so ' +
-          'agents share one Kothar tab group.',
+        text: 'The Kothar extension in Chrome is an older copy: open chrome://extensions and click Kothar’s reload button.',
         small: true,
         tone: 'warning',
       })

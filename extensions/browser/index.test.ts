@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ import browser, {
   createBrowserExtension,
   HAND_OFF_TOOL,
   OLD_PROFILE_FOLDERS,
+  SHIPPED_VERSION,
   SHOW_TOOL,
   YOUR_CHROME_INSTRUCTIONS,
 } from './index.ts'
@@ -329,19 +331,45 @@ it("deletes the profiles and copies Kothar's own browser kept, logins and all, w
   expect(view()).toContain('kept-token-kept-token-kept')
 })
 
-it("says when the Kothar extension in Chrome is from before the one group, until Chrome loads this release's", async () => {
+it("says when the Kothar extension in Chrome is an older copy that can't reload itself, until Chrome loads this release's", async () => {
   const { view, pair } = await started()
-  // An older Kothar extension, connected with the pairing code: it says protocol 1 when it connects.
+  // A Kothar extension from before 1.2, connected with the pairing code: it says no version, and can't reload itself.
   const [, port, token] = /KOTHAR:(\d+):([\w-]+)/.exec(view())!
   const old = new WebSocket(`ws://127.0.0.1:${port}/extension?token=${token}`, { origin: ORIGIN })
   cleanups.push(() => old.close())
   await new Promise((resolve) => old.once('open', resolve))
-  old.send(JSON.stringify({ method: 'hello', params: { protocol: 1 } }))
-  await until(() => view().includes('out of date'))
-  expect(view()).toContain('chrome://extensions and click its reload button')
-  // This release's extension says protocol 2: nothing to do.
+  old.send(JSON.stringify({ method: 'hello', params: { protocol: 2 } }))
+  await until(() => view().includes('older copy'))
+  expect(view()).toContain('chrome://extensions and click Kothar’s reload button')
+  // This release's extension says its version: nothing to do.
   await pair()
-  await until(() => !view().includes('out of date'))
+  await until(() => !view().includes('older copy'))
+})
+
+it('asks an older copy that can reload itself to do so, once, and only then asks the user', async () => {
+  const s = await started()
+  const fake = fakeChrome({ version: '1.2.0-old' })
+  const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: (run: () => void) => setTimeout(run, 1) })
+  cleanups.push(() => agent.unpair())
+  await agent.pair(/KOTHAR:\d+:[\w-]+/.exec(s.view())![0])
+  await until(() => fake.runtime.reloads === 1)
+  // The fake's reload loads nothing new: it's still the older copy, so the user is told how.
+  await until(() => s.view().includes('older copy'))
+  expect(SHIPPED_VERSION).toBe(JSON.parse(readFileSync(join(EXTENSION_DIR, 'manifest.json'), 'utf8')).version)
+})
+
+// The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome
+// keeps running an unpacked extension's old files until it's reloaded, and Kothar tells by the version, so a change to
+// the files needs a new version: bump manifest.json's and put the new pair here.
+const SHIPPED: Record<string, string> = { '1.2.0': '74d42245a86bf02f' }
+it('the Chrome extension gets a new version whenever its files change, so Chrome is told to load them', () => {
+  const names = readdirSync(EXTENSION_DIR).filter((name) => !name.endsWith('.d.ts')).sort()
+  const hash = createHash('sha256')
+  for (const name of names) {
+    const text = readFileSync(join(EXTENSION_DIR, name), 'utf8')
+    hash.update(`${name}\n${name === 'manifest.json' ? text.replace(/"version": "[^"]*"/, '') : text}\n`)
+  }
+  expect({ [SHIPPED_VERSION]: hash.digest('hex').slice(0, 16) }).toEqual({ [SHIPPED_VERSION]: SHIPPED[SHIPPED_VERSION] })
 })
 
 it('waits once for a closed Chrome, then fails at once for a while saying Chrome is closed', async () => {
