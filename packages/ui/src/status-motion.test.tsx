@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -201,7 +202,7 @@ test("losing Kothar floats a notice over the chat in the composer's words, and n
   expect(host.querySelector('[data-overlay="lost-connection"]')).toBe(anchor)
 
   // The app uses it, under the other banners and right before the chat's header, and nothing says the old words.
-  const main = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8')
+  const main = readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8')
   expect(main).toContain('<LostConnection show={!state.connected')
   expect(main).not.toContain('Disconnected from the core')
   expect(main.indexOf('<LostConnection')).toBeGreaterThan(main.indexOf('<EngineBanner'))
