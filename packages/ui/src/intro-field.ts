@@ -221,6 +221,7 @@ function stretchKeyword(value: string): CanvasFontStretch {
 export function hairlines(root: ParentNode, skip?: string): Shape[] {
   const shapes: Shape[] = []
   const view = { width: window.innerWidth, height: window.innerHeight }
+  const clear = (colour: string) => colour === 'transparent' || /^rgba\(.*,\s*0\)$/.test(colour)
   for (const element of root.querySelectorAll<HTMLElement>('[data-hairline]')) {
     if (skip && element.closest(skip)) continue
     const r = element.getBoundingClientRect()
@@ -237,6 +238,8 @@ export function hairlines(root: ParentNode, skip?: string): Shape[] {
         y2: Math.min(view.height, r.bottom),
         colour: style.borderRightColor,
       })
+    // A line drawn clear isn't there to draw (the chat header's rule, before its transcript is scrolled: styles.css).
+    else if (kind === 'bottom' && clear(style.borderBottomColor)) continue
     else if (kind === 'bottom')
       shapes.push({
         kind: 'line',
