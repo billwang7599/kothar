@@ -12,8 +12,6 @@ export type KeepAwakeHold = () => () => void
 // lead waking), so the blocker isn't dropped and taken again every few seconds.
 export const KEEP_AWAKE_GRACE_MS = 30_000
 
-export type KeepAwake = ReturnType<typeof openKeepAwake>
-
 // Reference counted by key: a chat holds `chat:<id>` while it runs, each model call a key of its own. The blocker is
 // held while any key is, and let go KEEP_AWAKE_GRACE_MS after the last one ends; one key set twice counts once, and
 // ending a key that isn't held does nothing, so overlapping work can't release early or leak.

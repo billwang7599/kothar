@@ -119,5 +119,3 @@ export function openConnectivity(
     },
   }
 }
-
-export type ConnectivityState = ReturnType<typeof openConnectivity>
