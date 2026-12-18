@@ -64,3 +64,19 @@ export function stepSummary(steps: readonly Item[]): string {
   if (left) named.push(plural(left, 'more step', 'more steps'))
   return capital(named.join(', '))
 }
+
+const MARKS = /[*_`#>]/g
+
+/**
+ * One line of a thought still arriving, to show beside Thinking…: its newest bold heading (engines often open each
+ * part of a thought with one), else its newest finished sentence, else what there is of the first. Plain text, one
+ * line; empty while nothing has arrived.
+ */
+export function latestThought(text: string): string {
+  const headings = [...text.matchAll(/\*\*([^*\n]+)\*\*/g)]
+  const heading = headings.at(-1)?.[1]?.trim()
+  if (heading) return heading.replace(MARKS, '').trim()
+  const flat = text.replace(MARKS, '').replace(/\s+/g, ' ').trim()
+  const sentences = flat.match(/[^.!?]+[.!?]+(?=\s|$)/g)
+  return (sentences?.at(-1) ?? flat).trim()
+}

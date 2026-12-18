@@ -85,6 +85,8 @@ export type Item =
       // turn's folded steps are worded by (step-summary.ts). Absent on items built without them (some tests).
       toolKind?: ToolKind
       path?: string
+      // When it started (ms), from its log entry: what a running call's live time counts from.
+      since?: number
       // The call's full arguments, as the engine sent them: shown when a labelled row is open.
       input?: unknown
       state: 'running' | 'waiting' | 'done' | 'error' | 'stopped'
@@ -350,6 +352,7 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           summary: entry.summary,
           ...(entry.kind && { toolKind: entry.kind }),
           ...(entry.path && { path: entry.path }),
+          ...(!Number.isNaN(Date.parse(entry.at)) && { since: Date.parse(entry.at) }),
           ...(entry.input !== undefined && { input: entry.input }),
           state: 'running',
           output: '',

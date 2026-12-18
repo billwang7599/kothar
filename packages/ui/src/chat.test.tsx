@@ -243,14 +243,16 @@ test('shows the dots between tool calls while the turn still runs', () => {
   expect(working()).not.toBeNull()
 })
 
-test('a running tool shows the dots in its row instead of the transcript', () => {
+test('a running tool shows how long it has run in its row instead of the transcript’s dots', () => {
   render({ status: 'running', items: [USER, tool('running')] })
   expect(working()).toBeNull()
   const row = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Bash'))!
-  expect(row.querySelector('[aria-label="running"]')).not.toBeNull()
+  expect(row.querySelector('[data-running-time]')!.textContent).toMatch(/^Running for \d+s$/)
+  expect(row.querySelector('[aria-label="running"]')).toBeNull()
   act(() => row.click())
   expect(container.textContent).not.toContain('Running…')
-  expect(container.querySelectorAll('[aria-label="running"]')).toHaveLength(2)
+  // Opened with no output yet, its body still shows the dots.
+  expect(container.querySelectorAll('[aria-label="running"]')).toHaveLength(1)
 })
 
 const list = () => container.querySelector<HTMLElement>('main .overflow-y-auto')!

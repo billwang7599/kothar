@@ -167,7 +167,7 @@ test('a row marks only states that are not done', () => {
   expect(byName('a.ts').textContent).not.toMatch(/Done|Failed|Stopped/)
   expect(byName('npm test').textContent).toContain('Failed')
   expect(byName('npm run build').textContent).toContain('Stopped')
-  expect(byName('npm run dev').querySelector('[aria-label="running"]')).not.toBeNull()
+  expect(byName('npm run dev').querySelector('[data-running-time]')).not.toBeNull()
 })
 
 const denied = (toolId: string, path: string, auto = false): Item =>

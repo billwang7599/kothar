@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import type { ToolKind } from '@kothar/extension-api'
 import type { Item } from './state.ts'
-import { stepSummary } from './step-summary.ts'
+import { latestThought, stepSummary } from './step-summary.ts'
 import { stepGroup } from './tool-labels.ts'
 
 const tool = (name: string, summary: string, toolKind?: ToolKind, path?: string): Item => ({
@@ -82,5 +82,14 @@ describe('stepGroup', () => {
     expect(stepGroup('mcp__x__y')).toBe('mcp')
     expect(stepGroup('kothar_read_note', 'mcp')).toBe('read')
     expect(stepGroup('something')).toBe('other')
+  })
+})
+
+describe('latestThought', () => {
+  test('the newest bold heading, else the newest finished sentence, as one plain line', () => {
+    expect(latestThought('**Reading the code**\nI look.\n\n**Planning the fix**\nThen I')).toBe('Planning the fix')
+    expect(latestThought('First I read it. Then the `tests` run.\nAnd then')).toBe('Then the tests run.')
+    expect(latestThought('Just starting to')).toBe('Just starting to')
+    expect(latestThought('')).toBe('')
   })
 })

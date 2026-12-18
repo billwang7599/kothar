@@ -684,7 +684,8 @@ Reduced motion turns every row above into an instant change. Everything not list
   glide and ghost (tooltips swap at once); hover washes switch with no fade; `press` drops its lift and scale; shimmer
   and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
 - **No overscroll:** `overscroll-behavior: none` on `html` and `body`.
-- Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars. A
+- Nothing decorative loops. The only loops are status: the streaming caret, the Working… shimmer (also on a running
+  step's name and on Thinking…) and install bars. A
   loop stops when what it reports has: with the window's connection to Kothar lost, the caret holds still and dims and
   Working… gives way to the box's reconnecting words.
 - **Loops are cheap:** every endless animation uses `steps()` at about 20 frames a second, never a smooth curve, and
@@ -820,8 +821,9 @@ A transcript reads as finished when its turns are evenly spaced: the space says 
 Every finished reply ends its turn this way, one with no words too (only steps or an error), so the gap never depends on
 whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 
-- **Thinking stays.** A turn's thinking is a quiet row, "Thinking…" while it arrives and **Thought for 12s** once it's
-  over (timed from when the window saw it arrive; "Thought" for one it didn't see, or under a second). It stays in place when the turn
+- **Thinking stays.** A turn's thinking is a quiet row, "Thinking…" while it arrives (with the Working… shimmer, and its
+  newest bold heading or finished sentence beside it in `--faint`, cut to one line: `latestThought`) and **Thought for
+  12s** once it's over (timed from when the window saw it arrive; "Thought" for one it didn't see, or under a second). It stays in place when the turn
   ends, folded, and opens again like any row: dropping it moved the whole reply up by its height as the turn ended.
   Thinking isn't logged, so a reloaded chat has none.
 - **Folded steps say what happened.** A turn's folded steps read as plain words, not a count: **Edited 2 files, ran 1
@@ -831,6 +833,9 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   steps**. Edits and reads count files, not calls. Failed and denied calls stay out of the words, since the red counts
   beside them say so (**Read 1 file · 1 failed**). Thinking alone is **Thought**. The words are the row's secondary
   text: on a narrow window they're cut (the whole in a `Hint`) before the failed and denied counts lose room.
+- **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
+  tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time
+  says it's alive and how long it's been. Its open body, with no output yet, keeps the dots.
 - **A retry says it once.** A turn continued after the connection dropped (Reconnect) that starts its reply over with
   the same words draws them once: the repeat leaves no row and no gap, and Copy takes the words once
   (`liveFacts(chat).repeats`).

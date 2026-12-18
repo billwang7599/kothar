@@ -164,7 +164,7 @@ describe('reduce', () => {
     expect(items(state)).toEqual([
       { kind: 'user', text: 'hi', entry: 0 },
       { kind: 'text', text: 'hello', entry: 2 },
-      { kind: 'tool', toolId: 't1', name: 'Bash', summary: 'ls', toolKind: 'shell', input: { command: 'ls' }, state: 'done', output: 'README.md' },
+      { kind: 'tool', toolId: 't1', name: 'Bash', summary: 'ls', toolKind: 'shell', since: Date.parse(at), input: { command: 'ls' }, state: 'done', output: 'README.md' },
       { kind: 'error', text: 'boom', entry: 5 },
     ])
   })
@@ -430,6 +430,7 @@ describe('reduce', () => {
         name: 'Bash',
         summary: 'ls',
         toolKind: 'shell',
+        since: Date.parse(at),
         input: {},
         state: 'waiting',
         output: '',
@@ -486,7 +487,7 @@ describe('reduce', () => {
     expect(items(state, 'a')).toEqual([])
     expect(items(state, 'b')).toEqual([
       { kind: 'user', text: 'hi', entry: 0 },
-      { kind: 'tool', toolId: 't1', name: 'Edit', summary: '/x', toolKind: 'edit', input: { file_path: '/x' }, state: 'error', output: 'no such file' },
+      { kind: 'tool', toolId: 't1', name: 'Edit', summary: '/x', toolKind: 'edit', since: Date.parse(at), input: { file_path: '/x' }, state: 'error', output: 'no such file' },
     ])
   })
 

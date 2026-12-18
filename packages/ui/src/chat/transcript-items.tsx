@@ -15,7 +15,8 @@ import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { ToolFrameView } from './tool-frame.tsx'
 import { rawArguments, toolLabel } from '../tool-labels.ts'
-import { stepSummary } from '../step-summary.ts'
+import { latestThought, stepSummary } from '../step-summary.ts'
+import { LiveTime } from '../live-time.tsx'
 import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
 import { openReportCard, reportCardKey, ReportsOpen, useReportCardChoice } from '../steps.ts'
@@ -82,6 +83,23 @@ function noteThinking(chatId: string, text: string, at = Date.now()) {
   else kept.push({ text, from: at, to: at })
   if (kept.length > THOUGHTS_KEPT) kept.shift()
   thoughts.set(chatId, kept)
+}
+
+/**
+ * When each running call was first seen, by chat and call, for one whose item has no time of its own (built without its
+ * log entry): its live time then counts from when this window saw it.
+ */
+const toolsSeen = new Map<string, number>()
+const TOOLS_KEPT = 200
+function toolSince(chatId: string, item: Extract<Item, { kind: 'tool' }>): number {
+  if (item.since !== undefined) return item.since
+  const key = `${chatId}\n${item.toolId}`
+  let at = toolsSeen.get(key)
+  if (at === undefined) {
+    toolsSeen.set(key, (at = Date.now()))
+    if (toolsSeen.size > TOOLS_KEPT) toolsSeen.delete(toolsSeen.keys().next().value!)
+  }
+  return at
 }
 
 /**
@@ -926,7 +944,22 @@ function ItemBody(props: ItemProps) {
       // A cache of when it arrived, not state: the row draws again with every chunk while it's the newest.
       if (now) noteThinking(chat.id, item.text)
       return (
-        <Row quiet summary={<span className="italic">{now ? 'Thinking…' : thoughtFor(chat.id, item.text)}</span>}>
+        <Row
+          quiet
+          summary={
+            now ? (
+              // While it arrives: Thinking… with the Working… shimmer, and its newest line beside it, cut to one line.
+              <>
+                <span className="shimmer shrink-0 italic">Thinking…</span>
+                <span className="min-w-0 flex-1 basis-0 truncate text-faint" data-thought-line>
+                  {latestThought(item.text)}
+                </span>
+              </>
+            ) : (
+              <span className="italic">{thoughtFor(chat.id, item.text)}</span>
+            )
+          }
+        >
           <div className="mt-2 mb-4 ml-13 max-h-320 overflow-y-auto border-l-2 pl-12 text-sm leading-[1.5] whitespace-pre-wrap">
             <Revealed item={item} revealOf={revealOf}>
               {(text) => text}
@@ -938,6 +971,8 @@ function ItemBody(props: ItemProps) {
     case 'tool': {
       const mcpTitle = mcpToolTitle(item.name)
       const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
+      // A running call's name carries the Working… shimmer (stepped, paused while the window is in the background).
+      const running = item.state === 'running' ? 'shimmer' : ''
       const row = (
         <Row
           fold={foldKey(chat.id, 'tool', itemId(item))}
@@ -945,12 +980,12 @@ function ItemBody(props: ItemProps) {
             <>
               {label ? (
                 <>
-                  <span className={TOOL_LABEL}>{label.label}</span>
+                  <span className={`${TOOL_LABEL} ${running}`}>{label.label}</span>
                   <span className={TOOL_DETAIL}>{label.detail}</span>
                 </>
               ) : (
                 <>
-                  <span className={TOOL_NAME}>{item.name}</span>
+                  <span className={`${TOOL_NAME} ${running}`}>{item.name}</span>
                   <span className={TOOL_INPUT}>
                     {item.summary}
                   </span>
@@ -958,7 +993,11 @@ function ItemBody(props: ItemProps) {
               )}
               {item.permission && <Verdict permission={item.permission} />}
               {item.state === 'running' ? (
-                <Dots label="running" className="text-sm text-green" />
+                // How long it's run, ticking in place (LiveTime): the row doesn't render again each second.
+                <span className="shrink-0 text-sm text-muted" data-running-time>
+                  <span className="sr-only">Running for </span>
+                  <LiveTime since={toolSince(chat.id, item)} />
+                </span>
               ) : (
                 item.state !== 'done' &&
                 !(item.state === 'error' && deniedStep(item)) && (
