@@ -181,7 +181,7 @@ export function createBrowserTools(options: ToolsOptions) {
   // What the agent hears while a JavaScript dialog is open on its tab: the page is frozen until it's answered.
   const dialogText = (page: Page) => {
     const dialog = page.dialog!
-    const kind = dialog.type === 'beforeunload' ? 'a "leave this page?"' : `a ${dialog.type}`
+    const kind = dialog.type === 'beforeunload' ? 'a "leave this page?"' : `${/^[aeiou]/i.test(dialog.type) ? 'an' : 'a'} ${dialog.type}`
     const answer = dialog.type === 'prompt' ? 'accept (value: the text to enter)' : 'accept'
     return (
       `Tab: ${page.title ? `${page.title} — ` : ''}${page.url}\nThe page opened ${kind} dialog${dialog.message ? `: ${JSON.stringify(dialog.message)}` : ''}` +
