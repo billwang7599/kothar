@@ -205,7 +205,7 @@ test('release notes render as Markdown, with links that open in the browser', ()
     latest: {
       version: '1.1.0',
       tag: 'v1.1.0',
-      notes: '**Full Changelog**: https://github.com/kothar/hello/compare/v1.0.0...v1.1.0',
+      notes: '**Faster** greetings. See [the guide](https://github.com/kothar/hello#readme).',
       uses: [],
     },
   } as MarketEntry
@@ -216,9 +216,9 @@ test('release notes render as Markdown, with links that open in the browser', ()
   )
   const section = [...document.querySelectorAll('article section')].find((s) => s.textContent!.startsWith('Release notes'))!
   expect(section.textContent).not.toContain('**')
-  expect(section.querySelector('strong')!.textContent).toBe('Full Changelog')
+  expect(section.querySelector('strong')!.textContent).toBe('Faster')
   const link = section.querySelector('a')!
-  expect(link.getAttribute('href')).toBe('https://github.com/kothar/hello/compare/v1.0.0...v1.1.0')
+  expect(link.getAttribute('href')).toBe('https://github.com/kothar/hello#readme')
   expect(link.getAttribute('target')).toBe('_blank')
   expect(link.getAttribute('rel')).toBe('noreferrer')
 })
