@@ -3725,7 +3725,7 @@ describe('accounts', () => {
     expect(accountsOf(t.core).accounts.map((a) => a.id)).toEqual(['default'])
   })
 
-  it('starts sessions with the active account and switches only while idle', async () => {
+  it('starts sessions with the active account and switches mid-turn, for the next message', async () => {
     const t = setupAccounts(permissionScript)
     await signIn(t)
     const chat = folderChat(t)
@@ -3735,12 +3735,14 @@ describe('accounts', () => {
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
     expect(t.calls[0]?.options.accountDir).toBe(accountDir(t.garage, 'account'))
     await until(() => statusOf(t.core, chat.id) === 'waiting')
-    expect(() => t.handle({ type: 'account.use', engine: 'fake', accountId: 'default' })).toThrow(/turn/)
+    // A switch while a turn runs is taken (the header's account menu stays usable); the running turn keeps its own.
+    t.handle({ type: 'account.use', engine: 'fake', accountId: 'default' })
+    expect(accountsOf(t.core).active).toBe('default')
+    expect(t.calls).toHaveLength(1)
     expect(() => t.handle({ type: 'account.use', engine: 'fake', accountId: 'nope' })).toThrow(/Unknown account/)
     t.handle({ type: 'chat.interrupt', chatId: chat.id })
     await until(() => statusOf(t.core, chat.id) === 'idle')
 
-    t.handle({ type: 'account.use', engine: 'fake', accountId: 'default' })
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'again' })
     expect(t.calls[1]?.options.accountDir).toBeUndefined()
     const reopened = setupAccounts(textScript, t.garage)

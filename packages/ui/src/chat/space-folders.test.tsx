@@ -88,7 +88,6 @@ function header(items?: ContextItem[], chatView: ChatView = chat) {
           items={items}
           workFolder={{ defaultPath: '/w', canSandbox: true }}
           engineOff={false}
-          canSend
           send={(m) => sent.push(m)}
           openSettings={() => {}}
           sidebarOpen

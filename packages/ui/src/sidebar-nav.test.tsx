@@ -10,6 +10,7 @@ import { LeftSidebar } from './left-sidebar.tsx'
 import { reloadSides } from './panel-sides.ts'
 import { chooseSideTab, currentPopup, openPopup } from './panel-tab.ts'
 import { NAV_STYLE_KEY, reloadNavStyle, setNavStyle, tabBarShown } from './sidebar-nav.tsx'
+import { formatBinding, resetBinding, setBinding } from './shortcuts.ts'
 import { AppearancePage } from './settings/appearance.tsx'
 import type { ChatView, State } from './state.ts'
 
@@ -133,7 +134,7 @@ test('right: one tab hides the tab bar, its name heading the panel; two tabs sho
   expect(names(toolbar('right')!.querySelectorAll('button'))).toEqual(['Memory', 'Changes'])
 })
 
-test('the launchers sit first, above Home and the Spaces heading, as named rows with their keys by default', () => {
+test('the launchers sit first, above Home and the Spaces heading, as named rows by default', () => {
   render()
   const rows = part('left').querySelector('[data-nav-rows="left"]')!
   expect(names(rows.querySelectorAll('button'))).toEqual(['Inbox', 'Artifacts', 'Notes'])
@@ -143,6 +144,31 @@ test('the launchers sit first, above Home and the Spaces heading, as named rows 
   expect(before(home, part('left').querySelector('h2')!)).toBe(true)
   act(() => (rows.querySelector('button[aria-label="Notes"]') as HTMLButtonElement).click())
   expect(currentPopup()).toBe('extension:notes/notes')
+})
+
+test("a List row never prints its keys: they're its whole hint, on hover or keyboard focus, as remapped", async () => {
+  setBinding('inbox', 'Mod+Shift+J')
+  try {
+    render()
+    const rows = part('left').querySelector('[data-nav-rows="left"]')!
+    const inbox = rows.querySelector<HTMLButtonElement>('button[aria-label="Inbox"]')!
+    expect(inbox.textContent).toBe('Inbox')
+    expect(rows.querySelector('kbd')).toBeNull()
+    const tip = () => document.querySelector('[role="tooltip"]')?.textContent
+    // Keyboard focus shows it (a key was pressed, so the focus came from the keyboard).
+    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
+    act(() => inbox.focus())
+    expect(tip()).toBe(formatBinding('Mod+Shift+J'))
+    act(() => inbox.blur())
+    // So does hovering.
+    await act(async () => {
+      inbox.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(tip()).toBe(formatBinding('Mod+Shift+J'))
+  } finally {
+    resetBinding('inbox')
+  }
 })
 
 test('left Icons: the launchers become a row of icon buttons, still above Home, still opening their popups', () => {

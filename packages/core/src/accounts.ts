@@ -384,12 +384,13 @@ export function openAccounts(options: {
       addApiKey(engineFor(engine), key, provider, method),
     signInAgain: (engine: string, id: string) => signInAgain(engineFor(engine), id),
     cancelLogin: (engine: string) => cancelLogin(engineFor(engine)),
-    // whileBusy: turns already running keep the account they started on.
-    use(engineId: string, id: string, whileBusy = false) {
+    // Any time, even mid-turn: each session reads the account as it starts (sessionFor), so turns already running keep
+    // the one they started on and the next message uses the new one. Refusing while busy left the header's account
+    // button dead whenever any chat on the engine was replying.
+    use(engineId: string, id: string) {
       const engine = engineFor(engineId)
       accountFor(engine, id)
       if (engine.state.active === id) return
-      if (!whileBusy) checkIdle(engine)
       update(engine, { active: id }, true)
     },
     remove: (engine: string, id: string, reply: (message: CoreMessage) => void) => remove(engineFor(engine), id, reply),

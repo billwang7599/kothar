@@ -70,7 +70,6 @@ const header = (sidebarOpen: boolean) => (
     line={[chat('space', { name: 'Payments' })]}
     workFolder={{ defaultPath: '/w', canSandbox: true }}
     engineOff={false}
-    canSend
     send={() => {}}
     openSettings={() => {}}
     sidebarOpen={sidebarOpen}

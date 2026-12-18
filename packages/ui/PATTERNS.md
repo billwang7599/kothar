@@ -331,7 +331,8 @@ with paths and ids. Hidden by default, never unreachable.
 Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 
 - Names still wrap, never cut: the chat header's space name included.
-- Shortcuts shown inline in sidebar rows hide under 900 px; they stay in tooltips and the ⌘K panel.
+- Shortcuts shown inline hide under 900 px; they stay in tooltips and the ⌘K panel. (Sidebar rows show theirs only in
+  tooltips, at any width.)
 - Two side-by-side columns stack before either gets narrower than 280 px.
 - A pane's padding steps from 16 to 12 under 360 px and never lower; text never touches an edge
   ([Narrow widths](DESIGN.md#narrow-widths)). Sizes don't shrink.
