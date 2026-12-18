@@ -10,7 +10,7 @@ every community extension.
 ## Using it
 
 It isn't published to npm yet. Community extensions copy [`index.ts`](index.ts) into their own repo; the template
-[kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) does that for you. Inside this repo, import it as
+[kothar-sample-extension](https://github.com/billwang7599/kothar-sample-extension) does that for you. Inside this repo, import it as
 `@kothar/extension-api` (it's an npm workspace).
 
 ```ts

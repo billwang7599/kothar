@@ -69,7 +69,7 @@ Open the Marketplace with **⌘⇧X**, from Settings, or by searching for it wit
 If you used one of these extensions before it moved to the Marketplace, Kothar offers to install it once, and your
 data stays where it was.
 
-**Publish your own:** start from [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod), read
+**Publish your own:** start from [kothar-sample-extension](https://github.com/billwang7599/kothar-sample-extension), read
 [Writing an extension](https://kothar.sh/docs/writing-an-extension/), then submit it to the
 [Marketplace](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 
