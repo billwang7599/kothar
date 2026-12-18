@@ -892,8 +892,9 @@ export type ExtensionInfo = {
   // What it still needs from the user before it works, while it's on (Extension.needs), such as "Needs the Chrome
   // extension".
   needs?: string
-  // The extension's own part of its Settings page (Extension.settingsView), as drawn now, or why it couldn't be.
-  settingsView?: { view?: ExtensionView; error?: string }
+  // The extension's own part of its Settings page (Extension.settingsView), as drawn now, or why it couldn't be;
+  // advanced: it goes in the page's Advanced fold.
+  settingsView?: { view?: ExtensionView; error?: string; advanced?: true }
   // The Marketplace tab it fills (Extension.marketplace): its kind always, and its rows while it runs, or why they
   // couldn't be listed; uninstall: the Marketplace's Uninstall works on its rows; add: its Add button, while it runs.
   market?: { kind: ExtensionMarketKind; items?: ExtensionMarketItem[]; error?: string; empty?: string; uninstall?: true; add?: { label: string; item: string; hint?: string } }

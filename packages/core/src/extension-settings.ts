@@ -166,12 +166,13 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
   }
   const settingsViewOf = (extension: Extension): ExtensionInfo['settingsView'] => {
     if (!extension.settingsView || (community.has(extension.id) && !isOn(extension))) return undefined
+    const advanced = extension.settingsView.advanced === true && { advanced: true as const }
     try {
       const view = extension.settingsView.render(contextOf(extension))
       if (view instanceof Promise) throw new Error('A settings view renders synchronously')
-      return { view: withOwnIcons(extension, view) }
+      return { view: withOwnIcons(extension, view), ...advanced }
     } catch (error) {
-      return { error: messageOf(error) }
+      return { error: messageOf(error), ...advanced }
     }
   }
   // An extension's Marketplace tab: its kind always, its rows only while it runs.

@@ -57,6 +57,9 @@ Any setting can also take `requires: '<extension id>'`: while that extension is 
 Any setting can take a `hint`: the reason behind it, shown on hover over its description, such as what it costs. Keep
 the description to what the setting does and put the why in the hint.
 
+Any setting can take `advanced: true` to sit in the page's folded **Advanced** section instead of with the rest: for
+one few people change, such as how many background calls run at once.
+
 A `boolean` can take `under: '<key of another boolean>'`. It's then drawn as a checkbox inside that setting's row, and
 only while that switch is on, instead of as a row of its own. Use it for the options of a feature you switch on, such as
 which kinds of thing it looks for. A prompt can sit in a setting's row too: give it `setting: '<key>'` (see
@@ -134,6 +137,7 @@ export default {
 - `render(context)` returns the view. It's synchronous, so keep it quick. Kothar draws it again when the page opens,
   when a setting changes, after an action, and when you call `host.refresh()` without a chat.
 - `onAction(action, context)` gets the actions of its buttons and list rows. Throw to show an error.
+- `advanced: true` puts the view in the page's folded **Advanced** section, for a readout few people need.
 - A built-in extension's view shows while the extension is off too, with its page showing only the view, so the user
   can clean up after it. A community extension's shows only while it runs.
 

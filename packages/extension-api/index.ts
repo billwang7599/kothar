@@ -6,7 +6,9 @@
 // (https://…) in it can be clicked. hint: the why behind it, shown on hover over the description, such as what it costs.
 // under: the key of a boolean setting this one belongs to. A boolean with under is drawn as a checkbox inside that
 // setting's row, shown only while it's on, such as which kinds of thing a switched-on feature looks for.
-export type ExtensionSetting = { key: string; label: string; description?: string; hint?: string; requires?: string; under?: string } & (
+// advanced: drawn in the page's folded Advanced section instead of with the rest, for a setting few people change, such
+// as how many background calls run at once.
+export type ExtensionSetting = { key: string; label: string; description?: string; hint?: string; requires?: string; under?: string; advanced?: boolean } & (
   | { type: 'select'; options: { value: string | number; label: string }[]; default: string | number }
   // empty: the value an empty box stands for, such as 0 for "use the default" or -1 for "no limit". The box shows
   // empty with the placeholder in grey, and clearing it saves the value. It passes min and max even when outside them.
@@ -1843,7 +1845,9 @@ export type ExtensionFileOpener = {
 // pickers: those are for space settings). Unlike settings, it's shown while the extension is off too, for a built-in
 // extension. render is called whenever the page opens, a setting changes, after an action, and on host.refresh()
 // without a chat; keep it quick and synchronous.
+// advanced: drawn in the page's folded Advanced section, for a readout few people need, such as where files are kept.
 export type ExtensionSettingsView = {
+  advanced?: boolean
   render(context: ExtensionContext): ExtensionView
   onAction?(action: ExtensionAction, context: ExtensionContext): void | Promise<void>
 }
