@@ -450,6 +450,10 @@ the pane's edge. Density is for when the user wants to see many items at once an
   the column's edge over the right sidebar.
 - **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
   (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
+- **Sidebars fold away before the chat gets cramped.** A sidebar docks only while the chat keeps 440 px beside it
+  (`CHAT_BESIDE_PANELS_PX` in `layout.ts`): the left one from 672 px at its default width, both from 992 px. Narrower,
+  it slides shut (width to 0, no motion with Reduce motion on) and its header button and shortcut open it over the
+  chat; widen the window and it docks again, open or closed as the user last left it.
 - **A sidebar over the chat gets out of the way of a jump.** Too narrow to dock, a sidebar opens over the chat; any jump
   to a message (a bookmark, a quote, search) closes it, so the message it lands on shows (`PanelBody`'s
   `closeOnJump`, `right-sidebar.tsx`).

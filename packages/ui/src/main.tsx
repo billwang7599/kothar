@@ -584,7 +584,6 @@ function App() {
             {sidebarShown && (
               <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
                 <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }} data-hairline="right">
-                  <ResizeHandle panel="sidebar" />
                   <Sidebar
                     hide={sidebarDocks ? undefined : closeOverlay}
                     panels={panels}
@@ -620,6 +619,9 @@ function App() {
                       }
                     }
                   />
+                  {/* Last, as it sits on the sidebar's right edge: Tab goes through the sidebar's rows, then the handle,
+                      then the chat's header. */}
+                  <ResizeHandle panel="sidebar" />
                 </aside>
               </SidePanel>
             )}

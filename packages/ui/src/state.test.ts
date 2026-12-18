@@ -24,7 +24,7 @@ import {
 } from './state.ts'
 import { accountDetail, accountName, listedAccounts } from './accounts.ts'
 import { formatBytes } from './format.ts'
-import { COLUMN_PX, columnSlider, dockedPanels, MIN_WINDOW_PX, PANEL_PX, storedColumn } from './layout.ts'
+import { CHAT_BESIDE_PANELS_PX, COLUMN_PX, columnSlider, dockedPanels, MIN_WINDOW_PX, PANEL_PX, storedColumn } from './layout.ts'
 
 const MAIN_CHAT_ID = 'main'
 const at = '2026-11-06T00:00:00.000Z'
@@ -1122,8 +1122,8 @@ describe('chat width', () => {
 })
 
 describe('dockedPanels', () => {
-  it('docks a panel only while the chat keeps at least the minimum window width', () => {
-    const sidebar = PANEL_PX.sidebar + MIN_WINDOW_PX.width
+  it('docks a panel only while the chat keeps room beside it', () => {
+    const sidebar = PANEL_PX.sidebar + CHAT_BESIDE_PANELS_PX
     const both = sidebar + PANEL_PX.context
     expect(dockedPanels(MIN_WINDOW_PX.width)).toBe('none')
     expect(dockedPanels(sidebar - 1)).toBe('none')
@@ -1134,8 +1134,15 @@ describe('dockedPanels', () => {
 
   it('counts the widths the panels were resized to', () => {
     const widths = { sidebar: 400, context: 500 }
-    expect(dockedPanels(400 + MIN_WINDOW_PX.width + 499, widths)).toBe('sidebar')
-    expect(dockedPanels(400 + MIN_WINDOW_PX.width + 500, widths)).toBe('both')
+    expect(dockedPanels(400 + CHAT_BESIDE_PANELS_PX + 499, widths)).toBe('sidebar')
+    expect(dockedPanels(400 + CHAT_BESIDE_PANELS_PX + 500, widths)).toBe('both')
+  })
+
+  it('folds the sidebar away in a narrow window, so the chat keeps room', () => {
+    // The 0.6 audit's 640 px window: a docked 232 px sidebar left the chat 408 px.
+    expect(dockedPanels(640)).toBe('none')
+    expect(dockedPanels(900)).toBe('sidebar')
+    expect(dockedPanels(1024)).toBe('both')
   })
 })
 

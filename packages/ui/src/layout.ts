@@ -7,8 +7,15 @@ const PANE_PADDING_PX = 24
 /** The chat column's width. It never exceeds the pane (CSS caps it at 100%); `max` only bounds a saved value. */
 export const COLUMN_PX = { min: MIN_WINDOW_PX.width - 2 * PANE_PADDING_PX, max: 2400, default: 760 }
 
+/**
+ * The least room the chat keeps beside docked panels. Narrower than this, a panel folds away and opens over the chat
+ * instead (at 640 px a docked sidebar left the chat 408 px). Its button and shortcut still
+ * open it, and it docks again as it was once the window is wide enough.
+ */
+export const CHAT_BESIDE_PANELS_PX = 440
+
 export function dockedPanels(windowPx: number, widths: typeof PANEL_PX = PANEL_PX) {
-  const sidebar = widths.sidebar + MIN_WINDOW_PX.width
+  const sidebar = widths.sidebar + CHAT_BESIDE_PANELS_PX
   if (windowPx >= sidebar + widths.context) return 'both'
   return windowPx >= sidebar ? 'sidebar' : 'none'
 }
