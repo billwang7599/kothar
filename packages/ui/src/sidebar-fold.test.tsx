@@ -124,7 +124,7 @@ test('a folded row shows when a hidden subagent is running or waiting', async ()
   expect(dotOf('space').className).toContain('bg-green')
 
   render([chat('space'), sub('a')], 'other')
-  expect(dotOf('space').className).toContain('bg-faint')
+  expect(dotOf('space').className).not.toMatch(/\b(bg-|border)/)
 })
 
 test('a stopping chat shows a grey dot, never the amber one that means it waits on you', () => {
