@@ -399,25 +399,34 @@ function NoteCard({
 
 type Report = Extract<Item, { kind: 'report' }>
 
+/** A subagent's whole task, from its chat's name, when its report's name is that task cut short (it ends in …). */
+function reportTask(item: Report, chatName?: (chatId: string) => string): string | undefined {
+  if (item.from !== undefined || !item.name.endsWith('…') || !chatName) return undefined
+  const whole = chatName(item.chatId).replace(/\s+/g, ' ').trim()
+  return whole !== item.chatId && whole !== item.name && whole.startsWith(item.name.slice(0, -1).trim()) ? whole : undefined
+}
+
 /** A worker's report: unfolded or folded by the chat's setting until the user opens or closes it. */
 // review: a worker's changes waiting on its own branch (WorkerReview), shown folded or not.
 // id: what its open or closed choice is kept under: its log entry, else its place in the items.
-type ReportProps = { item: Report; chatId: string; id?: string; open?: () => void; actions?: ReactNode; review?: ReactNode }
+// task: the subagent's whole task, when its name is that task cut short: shown in a hint on the name.
+type ReportProps = { item: Report; chatId: string; id?: string; open?: () => void; actions?: ReactNode; review?: ReactNode; task?: string }
 
-function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
+function ReportCard({ item, chatId, id, open, actions, review, task }: ReportProps) {
   const opens = useContext(ReportsOpen)
   const key = id === undefined ? undefined : reportCardKey(chatId, id)
   const chosen = useReportCardChoice(key ?? '')
   const [local, setLocal] = useState<boolean>()
   const shown = (key ? chosen : local) ?? opens
   const toggle = () => (key ? openReportCard(key, !shown) : setLocal(!shown))
-  const name = open && item.from === undefined ? (
+  const shownName = open && item.from === undefined ? (
     <button type="button" className="text-left font-medium text-text hover:underline" onClick={open}>
       {item.name}
     </button>
   ) : (
     <span className="font-medium text-text">{item.name}</span>
   )
+  const name = task ? <Hint text={task}>{shownName}</Hint> : shownName
   const preview = item.text.split('\n').find((l) => l.trim())?.replace(/[*_`#>]/g, '').trim() || 'No reply'
   return (
     <section aria-label={item.from === undefined ? `Report from subagent ${item.name}` : `Report: ${item.name}`} className={`flex flex-col gap-4 px-12 py-8 ${CARD}`}>
@@ -435,7 +444,14 @@ function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
         {/* The name comes first: it takes the room it needs and wraps between words, never narrower than 16ch, so a
             long name can't push the chat sideways or collapse into a column. One long token still breaks to fit. */}
         <span className="min-w-[min(16ch,100%)] wrap-break-word" data-report-heading>
-          {item.from === undefined ? <>Subagent {name} reported</> : name}
+          {/* "Subagent" as a kicker before the name, so a name cut short (…) never sits between two words. */}
+          {item.from === undefined ? (
+            <>
+              <span className="label-k text-faint">Subagent</span> {name} · reported
+            </>
+          ) : (
+            name
+          )}
           {item.error && <span> · {item.from === undefined ? 'ended early' : 'failed'}: {item.error}</span>}
         </span>
         {actions}
@@ -815,6 +831,7 @@ function ItemBody(props: ItemProps) {
             chatId={chat.id}
             id={item.entry !== undefined ? `e${item.entry}` : props.at === undefined ? undefined : String(props.at)}
             open={openChat?.(item.chatId)}
+            {...(reportTask(item, chatName) && { task: reportTask(item, chatName) })}
             review={
               branch ? (
                 <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />

@@ -1335,7 +1335,7 @@ test("shows a subagent's report as a report card, not as the user's message", ()
     { chats: [viewOf({ id: 's1', name: 'Docs', worker: true, parentId: 'c1' })], select: (id) => selected.push(id) },
   )
   const docs = container.querySelector('[aria-label="Report from subagent Docs"]')!
-  expect(docs.textContent).toContain('Subagent Docs reported')
+  expect(docs.textContent).toContain('Subagent Docs · reported')
   expect(docs.querySelector('strong')?.textContent).toBe('it')
   expect(docs.closest('.self-end')).toBeNull()
   const named = (card: Element, name: string) => [...card.querySelectorAll('button')].find((b) => b.textContent === name)
@@ -1345,8 +1345,19 @@ test("shows a subagent's report as a report card, not as the user's message", ()
   // A removed worker's name is plain text; a report with no reply says so.
   const lint = container.querySelector('[aria-label="Report from subagent Lint"]')!
   expect(named(lint, 'Lint')).toBeUndefined()
-  expect(lint.textContent).toContain('Subagent Lint reported · ended early: Interrupted')
+  expect(lint.textContent).toContain('Subagent Lint · reported · ended early: Interrupted')
   expect(lint.textContent).toContain('No reply')
+})
+
+test('a subagent’s name cut short in its report heading shows its whole task on hover, after a Subagent kicker', async () => {
+  const task = 'Check the README for stale links and report back with a list of every broken one'
+  const report = { kind: 'report', chatId: 's1', name: 'Check the README for stale links and report…', text: 'Done' } as const
+  render({ items: [USER, report] }, () => {}, { chats: [viewOf({ id: 's1', name: task, worker: true, parentId: 'c1' })] })
+  const card = container.querySelector('[data-report-heading]')!
+  expect(card.querySelector('.label-k')?.textContent).toBe('Subagent')
+  expect(card.textContent).toBe('Subagent Check the README for stale links and report… · reported')
+  const name = [...card.querySelectorAll('button, span')].find((b) => b.textContent === report.name)!
+  expect(await hintOf(name)).toContain(task)
 })
 
 // jsdom has no layout, so these check the classes that keep the transcript from scrolling sideways at a narrow width.
