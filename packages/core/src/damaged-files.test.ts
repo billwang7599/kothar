@@ -176,3 +176,21 @@ describe('safe saves', () => {
     expect(readdirSync(join(garage, 'accounts')).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 })
+
+describe('removing a space while its subagent works', () => {
+  it('names the running subagent, not "the running chat"', async () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001')
+    saveChat(garage, 'aaaa0002', { name: 'Fix the tests', parentId: 'aaaa0001', worker: true })
+    const core = start(garage, waitScript)
+    core.handle({ type: 'chat.send', chatId: 'aaaa0002', text: 'go' }, () => {})
+    await until(() => statusOf(core, 'aaaa0002') === 'waiting')
+    expect(statusOf(core, 'aaaa0001')).toBe('idle')
+
+    const expected = 'Stop the subagent "Fix the tests" first: it\'s still working'
+    expect(() => core.handle({ type: 'chat.delete', chatId: 'aaaa0001' }, () => {})).toThrow(expected)
+    expect(() => core.handle({ type: 'chat.archive', chatId: 'aaaa0001', archived: true }, () => {})).toThrow(expected)
+    // The running chat itself still says it plainly.
+    expect(() => core.handle({ type: 'chat.delete', chatId: 'aaaa0002' }, () => {})).toThrow('Stop the running chat first')
+  })
+})

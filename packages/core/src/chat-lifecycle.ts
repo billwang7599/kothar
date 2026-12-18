@@ -104,9 +104,13 @@ const checkName = (name: unknown) => {
   return trimmed
 }
 
-const checkRemovable = (chat: Chat) => {
+// chat is one of target's family (target itself, or a subagent below it). A running subagent is named, since the
+// chat the user is removing can look idle while it works.
+const checkRemovable = (target: Chat) => (chat: Chat) => {
   if (chat.info.extension) throw new Error(`${chat.info.name} cannot be archived or deleted`)
-  if (chat.status !== 'idle') throw new Error('Stop the running chat first')
+  if (chat.status === 'idle') return
+  if (chat === target) throw new Error('Stop the running chat first')
+  throw new Error(`Stop the subagent "${chat.info.name}" first: it's still working`)
 }
 
 // Where an unpinned space goes back in its place (the spaces it lands among, in order): next to the nearest of its old
@@ -363,7 +367,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     const parent = deps.parentOf(chat)
     if (!archived && parent?.info.archived) throw new Error(`Unarchive "${parent.info.name}" first`)
     const family = deps.familyOf(chat)
-    family.forEach(checkRemovable)
+    family.forEach(checkRemovable(chat))
     family.forEach((c) => deps.updateChat(c, { archived }))
     for (const c of family) {
       deps.callExtensions('onChatArchived', (extension, context) => extension.onChatArchived!(deps.detailOf(c), archived, context))
@@ -448,7 +452,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
 
   const deleteChat = (chat: Chat) => {
     const family = deps.familyOf(chat)
-    family.forEach(checkRemovable)
+    family.forEach(checkRemovable(chat))
     removeChats(family)
   }
 
