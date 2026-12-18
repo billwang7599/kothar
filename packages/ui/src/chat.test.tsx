@@ -1389,9 +1389,9 @@ test("a subagent's report heading shows its whole task on one line, cut only at 
   expect(name.className).toMatch(/\btruncate\b/)
   // Never a hint that repeats what shows whole; the whole task once the card's edge cuts it.
   expect(await hintOf(name)).toBeUndefined()
-  act(() => name.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true })))
+  act(() => name.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })))
   // jsdom draws no CSS, so the cut the truncate class makes is set by hand.
-  name.style.overflow = 'hidden'
+  name.style.overflowX = 'hidden'
   Object.defineProperty(name, 'scrollWidth', { configurable: true, value: 900 })
   Object.defineProperty(name, 'clientWidth', { configurable: true, value: 300 })
   expect(await hintOf(name)).toBe(task)
