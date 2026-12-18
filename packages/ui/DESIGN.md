@@ -398,7 +398,9 @@ are a document's structure, so they sit **one or two steps above the body, never
 |---|---|---|
 | Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), Settings' list headings, panel tabs, Settings section headings, Markdown table heads |
 | Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Marketplace, New space, the work folder, extension setup, Settings pages |
+| Confirm questions | Sentence case, never `display`: `text-title` 700, 104% wide, over a body; `text-body` alone. A question in capitals shouts. The dialog is padded 16 px all round | `confirm()` (`ConfirmDialog`, controls.tsx) |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
+| Dialog answers | **Cancel is always a ghost** (`Button` draws a plain "Cancel" as one unless a variant is given), so backing out never looks heavier than the answer. The answer is `primary`; disabled, it stays the accent at 35%, still the default. A destructive answer in a confirm (Delete, Allow all) is `dangerSolid`, filled red; the outlined `danger` is for lone buttons in a page | every dialog's footer |
 
 - Messages are 13, macOS's Body, like every other reading text; `text-body` and `text-ui` share the size but not the
   line height (1.6 for reading, 1.45 for UI).
@@ -597,6 +599,8 @@ pressed. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-st
 "↑↓ Navigate · Enter Select · Esc Close" (`ListKeyHints`, `text-xs` `--faint`, middots between, behind a hairline).
 ⌘O's search, ⌘P's commands and an Actions list long enough to have its search field show it; a short Actions list
 (no field) is read at a glance and doesn't. It's plain text, never buttons, and names only keys the list really takes.
+⌘O and ⌘P end the line with the keys that open them ("⌘O Search"), right-aligned in the rows' key column (the list's
+scrollbar gutter plus a row's 8 px). Never inside the field, where a key reads like typed text.
 The arrows cap has a spoken label ("Up and down arrows") for screen readers.
 
 ## Shape and depth
@@ -656,7 +660,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | What moves | Decision | Today |
 |---|---|---|
 | Anything Motion animates, by default | Spring, `bounce: 0`, `visualDuration: 0.22` s (the same 220 ms as `--base`) | `TRANSITION`: a 0.22 s ease-out tween |
-| Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale | `MOTION.menu`: 150 ms rise of 4 px |
+| Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale. ⌘O and ⌘P float with no scrim, like Spotlight: their `shadow-overlay` sets them apart, so opening never flashes the window grey | `MOTION.menu`: 150 ms rise of 4 px |
 | Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | Varies |
 | The composer's `/` tray | Grows up out of the box's top edge (a clip reveal from the bottom over `--base`, `--ease`) with the menus' 80 ms fade; it never rises or drops over the chat. Closing is instant. Reduce Motion: the fade only | ✓ styles.css `.slash-tray` |
 | Rows when a list's order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, a group moved, another window) | Each row slides from where it was to its new place (`SPRING.layout`), at most `REORDER_TRAVEL` (120 px); further, it slides in that far and fades in. Never a snap, never a row flying the length of the list | ✓ the sidebar's spaces and groups (`ReorderSlide`, reorder.ts) |
@@ -702,6 +706,9 @@ Reduced motion turns every row above into an instant change. Everything not list
   box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar
   never blinks. A closing tooltip leaves a ghost (a copy hidden from screen readers) for 120 ms to bridge the gap
   between triggers; a click or key closes with no ghost. Only the first tooltip waits for the open delay.
+- **A tooltip never outlives a press:** any click or key anywhere closes every open tooltip, so one shown under the
+  pointer isn't left over the panel its shortcut toggled or a dialog that opened. It comes back only once the pointer
+  leaves its trigger and returns.
 - **Hover washes trail:** a button, link, menu item, tab or anything with a `hover:` class lights at once under the
   pointer and fades out over 150 ms (zero-specificity base rules, so an element's own `transition-*` utility wins).
   This is the fallback; lists move to the shared gliding highlight as they're touched (see above).

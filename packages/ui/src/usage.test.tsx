@@ -88,6 +88,9 @@ describe('UsageTotal', () => {
     show({ total, own, workers })
     const chip = host.querySelector('[aria-label="Usage: $0.50"]') as HTMLElement
     expect(chip.textContent).toBe('$0.50')
+    // Money is Archivo with tabular figures, never the code font (DESIGN.md → Mono).
+    expect(chip.className).toContain('tabular-nums')
+    expect(chip.className).not.toContain('font-mono')
     // Hints open on keyboard focus (controls.tsx), so a key goes first.
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))

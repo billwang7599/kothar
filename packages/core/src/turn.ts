@@ -67,8 +67,9 @@ import { messageOf } from './util.ts'
 // Where the Machine can't sandbox (Linux, Windows for now), a chat runs only once the user allows edits anywhere.
 export const UNSANDBOXED_NEEDS_EDIT_ANYWHERE = true
 // Why a send or a command is refused there: names the profile to pick, not a switch.
-export const SANDBOX_REFUSAL = "Kothar can't sandbox engines on this system yet. To run this chat without it, pick Allow all from the shield in its message box, or a profile of your own that allows edits outside the work folder."
-export const COMMAND_SANDBOX_REFUSAL = "Kothar can't sandbox commands on this system yet. To run them without it, pick Allow all from the shield in this chat's message box, or a profile of your own that allows edits outside the work folder."
+// Short enough for two lines of a toast; the FAQ names the other way out (a profile that allows edits outside).
+export const SANDBOX_REFUSAL = "Kothar can't sandbox engines on this system yet. Pick Allow all from the shield to run without it."
+export const COMMAND_SANDBOX_REFUSAL = "Kothar can't sandbox commands on this system yet. Pick Allow all from the shield to run them without it."
 
 type Sandbox = { writable: string[]; tmpDir: string; readOnly?: string[] }
 

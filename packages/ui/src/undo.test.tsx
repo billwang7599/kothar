@@ -208,7 +208,8 @@ describe('the sidebar', () => {
     expect(text).toContain('its 1 subagent')
     expect(text).toContain("can't be undone")
     expect(text).toContain('/w/c')
-    expect(button('Delete', dialog()!)!.className).toContain('text-red')
+    // A confirm's destructive answer is filled red (DESIGN.md → Elements today, Dialog answers).
+    expect(button('Delete', dialog()!)!.className).toContain('enabled:bg-red')
     await answer('Delete')
     expect(sent.at(-1)).toEqual({ type: 'chat.delete', chatId: 'c' })
   })
