@@ -458,12 +458,12 @@ test('the list shows as List, Grid or Compact, and the choice is remembered', ()
   // The view is picked in the ⋯ (the shared Actions list), each a checked row.
   const pickView = (view: string) => {
     act(() => document.querySelector<HTMLButtonElement>('button[aria-label="More Marketplace actions"]')!.click())
-    act(() => document.querySelector<HTMLElement>(`[data-market-view="${view}"]`)!.click())
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent!.endsWith(`${view} view`))!.click())
   }
   const list = () => document.querySelector('[role="listbox"]') as HTMLElement
   show(market)
   expect(list().dataset.view).toBe('list')
-  pickView('grid')
+  pickView('Grid')
   expect(list().dataset.view).toBe('grid')
   expect(localStorage.getItem('kothar.marketplaceView')).toBe('grid')
   // Each card is still an option with its name, author, description and install state.
@@ -471,7 +471,7 @@ test('the list shows as List, Grid or Compact, and the choice is remembered', ()
   expect(card.textContent).toContain('by ')
   expect(card.textContent).toContain('Installed')
   expect(options()).toEqual(['Catppuccin', 'Gruvbox', 'Nord'])
-  pickView('compact')
+  pickView('Compact')
   expect(option('Nord')!.textContent).not.toContain(nordEntry.description!)
   expect(options()).toHaveLength(3)
 

@@ -62,6 +62,11 @@ function show(market: Partial<Market> = {}, catalogOn = true) {
 const dialog = () => document.querySelector('[role="dialog"]')!
 const listed = () => [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) => o.getAttribute('aria-label'))
 const openMore = () => act(() => document.querySelector<HTMLButtonElement>('button[aria-label="More Marketplace actions"]')!.click())
+// A menu row's name, without its tick and the screen readers' "(selected)".
+const nameOf = (row: Element) => row.textContent!.replace('✓', '').replace('(selected) ', '')
+const menuRows = () => [...document.querySelectorAll('[data-menu] [role="option"]')].map(nameOf)
+const menuRow = (label: string) => [...document.querySelectorAll<HTMLElement>('[data-menu] [role="option"]')].find((o) => nameOf(o) === label)!
+const ticked = () => [...document.querySelectorAll('[data-menu] [role="option"]')].filter((o) => o.textContent!.includes('(selected)')).map(nameOf)
 const pick = (name: string) => {
   act(() => document.querySelector<HTMLElement>(`[role="option"][aria-label="${name}"]`)!.click())
   return document.querySelector(`article[aria-label="${name}"]`) as HTMLElement
@@ -90,11 +95,10 @@ test('one filter row: the categories first, then the search and the sort; no vie
 test("Show and View sit in the ⋯ as checked rows; a narrowed list says so beside the search, and a click shows everything", () => {
   show({ installed: [installed] })
   openMore()
-  const showRows = [...document.querySelectorAll('[data-market-show]')]
-  expect(showRows.map((r) => r.getAttribute('data-market-show'))).toEqual(['all', 'installed', 'updates'])
-  expect(document.querySelector('[data-market-show="updates"]')!.textContent).toContain('Updates available (1)')
-  expect([...document.querySelectorAll('[data-market-view]')].map((r) => r.getAttribute('data-market-view'))).toEqual(['list', 'grid', 'compact'])
-  act(() => document.querySelector<HTMLElement>('[data-market-show="installed"]')!.click())
+  // The ⋯ is the shared flat Actions list: each row names its axis, and the current choice of each is ticked.
+  expect(menuRows()).toEqual(['Show everything', 'Show installed', 'Show updates (1)', 'List view', 'Grid view', 'Compact view', 'Install from folder…'])
+  expect(ticked()).toEqual(['Show everything', 'List view'])
+  act(() => menuRow('Show installed').click())
   expect(listed()).toEqual(['Counter'])
   const chip = document.querySelector('[data-market-toolbar] [data-market-show-chip="installed"]') as HTMLElement
   expect(chip.textContent).toBe('Installed')
@@ -110,8 +114,7 @@ test("Show and View sit in the ⋯ as checked rows; a narrowed list says so besi
 test('with the Marketplace off, the ⋯ still picks the view but offers no Install from folder', () => {
   show({ catalog: undefined }, false)
   openMore()
-  expect(document.querySelector('[data-market-view="grid"]')).not.toBeNull()
-  expect([...document.querySelectorAll('[role="option"]')].some((o) => o.textContent === 'Install from folder…')).toBe(false)
+  expect(menuRows()).toEqual(['Show everything', 'Show installed', 'Show updates', 'List view', 'Grid view', 'Compact view'])
   expect(document.querySelector('[data-market-off]')!.textContent).toContain('The Marketplace is off')
 })
 

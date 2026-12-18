@@ -394,7 +394,8 @@ themes wait until you turn it on.
 
 The row at the top holds the categories, a search box and **Sort by**. It's split into categories: **Extensions**,
 **MCP servers**, **Themes** and **Skills**; there's no "All". The **⋯** in its title bar picks what's shown
-(**Everything**, **Installed** or **Updates available**) and how the list looks (**List**, **Grid** or **Compact**).
+(**Show everything**, **Show installed** or **Show updates**) and how the list looks (**List view**, **Grid view** or
+**Compact view**).
 While something has an update, a link beside the search (such as "2 updates") lists just those.
 Search always looks through every category: the results are grouped under each category's name, and each tab shows how
 many it matched. Picking a tab clears the search. The Marketplace lists only community extensions: what comes with
@@ -434,7 +435,7 @@ Each extension's row shows its state, such as **Starts when Kothar restarts** or
 ### Update an extension
 
 Kothar never updates an extension by itself. When an author publishes a new release, the Marketplace shows **Update** on
-that entry, and the **Updates available** filter counts it.
+that entry, and **Show updates** in the **⋯** counts it.
 
 Before you update, click **See changes**. It opens GitHub's comparison between the release you have and the latest
 one, so you can read what changed. Updates aren't reviewed by anyone.

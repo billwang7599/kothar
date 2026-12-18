@@ -14,14 +14,14 @@ import {
   type ThemeFile,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, CARD_LIFT, Chevron, confirm, ErrorText, Hint, Meter, Select, type ConfirmRequest } from './controls.tsx'
+import { Button, CARD_LIFT, Chevron, confirm, ErrorText, Hint, Meter, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { drawsIcon, Icon as Glyph, PanelIcon, useExtensionIcon } from './panel-icons.tsx'
 import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { Markdown } from './markdown.tsx'
 import { RestartButton } from './restart.tsx'
-import { MoreMenu, type MenuEntry } from './menu.tsx'
+import { MoreMenu, type MenuItem } from './menu.tsx'
 import { More } from './settings/rows.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
@@ -430,19 +430,16 @@ function MoreActions({ connected, pickFolder, open, catalogOn, show, setShow, up
   setView: (view: MarketView) => void
 }) {
   const offline = connected ? undefined : 'Lost connection to Kothar'
-  const items: MenuEntry[] = [
-    { type: 'heading', label: 'Show' },
+  // The Actions list is flat, so each row names its own axis ("Show installed", "Grid view"); a tick marks the current.
+  const items: MenuItem[] = [
     ...SHOW_FILTERS.map((f) => ({
-      label: f.value === 'updates' && updates ? `${f.label} (${updates})` : f.label,
+      label: f.value === 'updates' && updates ? `${f.menu} (${updates})` : f.menu,
       checked: show === f.value,
       run: () => setShow(f.value),
-      data: { 'data-market-show': f.value },
     })),
-    { type: 'heading', label: 'View' },
-    ...VIEWS.map((v) => ({ label: v.label, checked: view === v.value, run: () => setView(v.value), data: { 'data-market-view': v.value } })),
+    ...VIEWS.map((v) => ({ label: `${v.label} view`, checked: view === v.value, run: () => setView(v.value) })),
     ...(catalogOn
       ? [
-          { type: 'separator' as const },
           { label: 'Install from folder…', disabled: offline, run: () => open(pickFolder ? 'pick' : 'type') },
           ...(pickFolder ? [{ label: 'Install from a folder path…', disabled: offline, run: () => open('type') }] : []),
         ]
@@ -467,7 +464,7 @@ function ShowChip({ show, updates, setShow }: { show: ShowFilter; updates: numbe
           data-market-show-chip={show}
         >
           {label}
-          <Glyph icon="close" size={12} />
+          <Glyph icon="close" size={14} />
         </Button>
       </Hint>
     )
@@ -576,10 +573,11 @@ export function showInMarketplace(kind: MarketKindFilter, id: string) {
 
 /** The categories shown: all four, or with the Marketplace's switch off only those built-in extensions fill. */
 const kindsShown = (catalogOn: boolean) => KINDS.filter((k) => catalogOn || isSectionKind(k))
-const SHOW_FILTERS: { value: ShowFilter; label: string }[] = [
-  { value: 'all', label: 'Everything' },
-  { value: 'installed', label: 'Installed' },
-  { value: 'updates', label: 'Updates available' },
+// What the list shows, picked in the ⋯ by its menu name.
+const SHOW_FILTERS: { value: ShowFilter; menu: string }[] = [
+  { value: 'all', menu: 'Show everything' },
+  { value: 'installed', menu: 'Show installed' },
+  { value: 'updates', menu: 'Show updates' },
 ]
 const SKELETON_ROWS = 6
 

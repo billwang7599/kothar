@@ -247,9 +247,9 @@ the way in stays visible and shows its keys.
   (`tag:x`, `path:`) go in its `Hint`, not the placeholder, which must never be cut off.
 - **Sort:** `SortControl` only: a "Sort by" select plus the asc/desc arrow. Popups and side panel lists share it.
 - **Filters:** one control per axis, in one row. The Marketplace's row is its category tabs (first, at the left), the
-  search, then `SortControl`. What it shows (Everything / Installed / Updates available) and how it draws the list
-  (List / Grid / Compact) are checked rows under **Show** and **View** headings in its ⋯; they're set once and rarely
-  changed. A list narrowed by Show says so beside the search with a small chip ("Installed ×") that shows everything
+  search, then `SortControl`. What it shows and how it draws the list are rows in its ⋯ (the shared flat Actions
+  list), each naming its own axis ("Show installed", "Grid view") with a tick on the current one; they're set once and
+  rarely changed. A list narrowed by Show says so beside the search with a small chip ("Installed ×") that shows everything
   again; while something has an update, a quiet accent link ("2 updates") lists just those.
 - **Category tabs:** a list split by category has no "All" tab; one category is always picked (the last one, else the
   first). Search looks through every category at once: while it has text no tab is picked, each tab shows its match
