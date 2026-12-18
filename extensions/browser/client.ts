@@ -299,7 +299,8 @@ export class Pages {
       const s = page.sessionId
       await Promise.all([
         this.client.send('Page.enable', {}, s),
-        this.client.send('Network.enable', {}, s).catch(() => {}),
+        // Chrome keeps response bodies for Network.getResponseBody; in the user's own Chrome, not without bound.
+        this.client.send('Network.enable', { maxTotalBufferSize: 20_000_000, maxResourceBufferSize: 5_000_000 }, s).catch(() => {}),
         this.client.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, s).catch(() => {}),
       ])
     })().catch((error) => {

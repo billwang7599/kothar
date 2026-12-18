@@ -389,6 +389,29 @@ it("hands a tab back to the user when it can't join the one group", async () => 
   expect((await relay.tabs('sales')).map((t) => t.url)).toEqual(['https://a.example'])
 })
 
+it('passes on only the events the tools use, unless a call asks for all of a tab\'s for a while', async () => {
+  const { relay, agent } = await paired()
+  const sales = await cdpClient(relay, 'sales')
+  await sales.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
+  await sales.send('Target.createTarget', { url: 'https://example.com' })
+  const session = sales.events[0]!.params.sessionId as string
+  const tabId = Number(session.replace('kothar-tab-', ''))
+  const seen = () => sales.events.map((e) => e.method).filter((m) => m !== 'Target.attachedToTarget')
+  agent.events.onDebuggerEvent({ tabId }, 'Network.dataReceived', { requestId: '1', dataLength: 9 })
+  agent.events.onDebuggerEvent({ tabId }, 'Network.responseReceivedExtraInfo', { requestId: '1', headers: {} })
+  agent.events.onDebuggerEvent({ tabId }, 'Network.requestWillBeSent', { requestId: '1', type: 'Fetch' })
+  await until(() => seen().includes('Network.requestWillBeSent'))
+  expect(seen()).toEqual(['Network.requestWillBeSent'])
+  await sales.send('Kothar.allEvents', { on: true }, session)
+  agent.events.onDebuggerEvent({ tabId }, 'Network.dataReceived', { requestId: '2', dataLength: 9 })
+  await until(() => seen().includes('Network.dataReceived'))
+  await sales.send('Kothar.allEvents', { on: false }, session)
+  agent.events.onDebuggerEvent({ tabId }, 'Network.dataReceived', { requestId: '3', dataLength: 9 })
+  agent.events.onDebuggerEvent({ tabId }, 'Page.loadEventFired', {})
+  await until(() => seen().includes('Page.loadEventFired'))
+  expect(seen()).toEqual(['Network.requestWillBeSent', 'Network.dataReceived', 'Page.loadEventFired'])
+})
+
 it("a popup from an agent's tab is its space's, in the Kothar group, and Chrome's events reach that space's clients only", async () => {
   const { relay, fake, agent } = await paired()
   const sales = await cdpClient(relay, 'sales')

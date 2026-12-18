@@ -1,6 +1,7 @@
 // Types for agent.js, which runs untyped in Chrome, for the tests that run it with a fake chrome.
 export declare const PROTOCOL: number
 export declare const GROUP_TITLE: string
+export declare const FORWARDED: Set<string>
 export declare function parseCode(code: unknown): { port: number; token: string } | undefined
 export declare function errorText(error: unknown): string
 export type Agent = {

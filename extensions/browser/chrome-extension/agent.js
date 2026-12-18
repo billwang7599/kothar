@@ -19,6 +19,29 @@ const RETRY_MAX_MS = 5000
 // How Kothar closes a connection whose pairing code it doesn't take (relay.ts WRONG_CODE).
 const WRONG_CODE = 4001
 
+// The DevTools events Kothar's browser tools use. Each event of an attached tab is passed on as JSON twice (here, then
+// by Kothar to its client), so the rest (a busy page's dataReceived and responseReceived for every request, with full
+// headers) stay here, unless an agent's browser_cdp call asked to see them all (the events command).
+export const FORWARDED = new Set([
+  'Target.attachedToTarget',
+  'Target.detachedFromTarget',
+  'Target.targetInfoChanged',
+  'Page.frameNavigated',
+  'Page.frameRequestedNavigation',
+  'Page.frameStartedLoading',
+  'Page.frameStoppedLoading',
+  'Page.domContentEventFired',
+  'Page.loadEventFired',
+  'Page.navigatedWithinDocument',
+  'Page.javascriptDialogOpening',
+  'Page.javascriptDialogClosed',
+  'Network.requestWillBeSent',
+  'Network.loadingFinished',
+  'Network.loadingFailed',
+  'Inspector.detached',
+  'Inspector.targetCrashed',
+])
+
 // "KOTHAR:<port>:<token>", as Settings shows it.
 export function parseCode(code) {
   const match = /^KOTHAR:(\d{1,5}):([A-Za-z0-9_-]{16,})$/.exec(String(code ?? '').trim())
@@ -44,6 +67,8 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
   let group
   const members = new Map()
   const attached = new Set()
+  // Tabs whose every event goes to Kothar for now, by how many calls asked.
+  const allEvents = new Map()
   let socket
   let status = 'unpaired'
   let keepalive
@@ -221,8 +246,12 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
       return { focused: true }
     },
 
-    // Older Kothars named each space's group; the one group keeps its name.
-    async rename() {
+    // Every event of the tab while on (an agent's browser_cdp call that wants to see them), else only FORWARDED.
+    async events({ space, tabId, all }) {
+      await tabIn(space, tabId)
+      const count = (allEvents.get(tabId) ?? 0) + (all ? 1 : -1)
+      if (count > 0) allEvents.set(tabId, count)
+      else allEvents.delete(tabId)
       return {}
     },
   }
@@ -318,6 +347,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
     },
     onTabRemoved(tabId) {
       attached.delete(tabId)
+      allEvents.delete(tabId)
       leave(tabId)
     },
     onGroupRemoved(removed) {
@@ -330,6 +360,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
     },
     onDebuggerEvent(source, method, params) {
       if (source.tabId === undefined || !members.has(source.tabId)) return
+      if (!FORWARDED.has(method) && !allEvents.has(source.tabId)) return
       emit('event', { tabId: source.tabId, sessionId: source.sessionId, method, params })
     },
     // The user clicked Cancel on Chrome's debugging bar, or the tab went: agents lose the tab until they attach again.

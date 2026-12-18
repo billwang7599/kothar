@@ -4,6 +4,7 @@
 // (client.ts), through the Kothar Chrome extension's relay (relay.ts).
 import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } from '@kothar/extension-api'
 import { CdpClient, CdpError, nextReady, type Page, Pages, settle, unlessDialog } from './client.ts'
+import { ALL_EVENTS } from './relay.ts'
 import { checkCdp } from './safety.ts'
 import { changes, format, paginate, readFrames, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
 
@@ -665,6 +666,10 @@ export function createBrowserTools(options: ToolsOptions) {
               if ((from === session || from === page.sessionId) && events.length < EVENTS_MAX) events.push(event)
             })
           : undefined
+        // Through the relay, the user's Chrome passes on only the events the tools use until asked for all of them; a
+        // plain Chrome doesn't know the call and sends them all anyway.
+        const all = (on: boolean) => connection.client.send(ALL_EVENTS, { on }, page.sessionId).catch(() => {})
+        if (off) await all(true)
         try {
           const result = await connection.client.send(method, params, session)
           if (off) await new Promise((r) => setTimeout(r, Math.min(settleMs, 500)))
@@ -672,6 +677,7 @@ export function createBrowserTools(options: ToolsOptions) {
           return off ? `${text}\nEvents (${events.length}${events.length === EVENTS_MAX ? ', the first' : ''}):\n${trimmed(events.map((e) => JSON.stringify(e)).join('\n'))}` : text
         } finally {
           off?.()
+          if (off) void all(false)
         }
       },
     ),

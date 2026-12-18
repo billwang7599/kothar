@@ -111,6 +111,8 @@ export function notConnected(state: RelayState | 'off', port = DEFAULT_PORT): st
 // The extension's connection was refused for its token: the user made a new code. Closed with this, not a 401, so the
 // extension can tell it from Kothar not running (a WebSocket never sees an HTTP status).
 export const WRONG_CODE = 4001
+// A call only the relay answers, on a tab's session: { on } turns passing on all its events on or off.
+export const ALL_EVENTS = 'Kothar.allEvents'
 
 export type RelayTab = { url: string; title: string; active: boolean }
 
@@ -390,6 +392,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     for (const tab of space.tabs.values()) {
       if (tab.sessionId === sessionId) {
         if (method === 'Target.getTargetInfo') return { targetInfo: tab.targetInfo }
+        // Kothar's own: every event of the tab while on, not only those the tools use (agent.js FORWARDED).
+        if (method === ALL_EVENTS) return await call('events', { space: spaceId, tabId: tab.tabId, all: params?.on === true })
         return await call('send', { space: spaceId, tabId: tab.tabId, method, params })
       }
       if (tab.children.has(sessionId)) {
