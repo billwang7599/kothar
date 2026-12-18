@@ -148,6 +148,7 @@ type ExtensionPageProps = SetupProps & {
 export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   const section = as === 'section'
+  const own = as === 'own'
   // A section's title names it, so its first row shows only for a switch or something to say.
   const topRow = !section || !alwaysOn || !!extension.needs || !!extension.blocked || extension.loadError !== undefined
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
@@ -165,11 +166,21 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
     <div className={GROUP}>
       {topRow && <SettingRow
         id={settingAnchor('extension-page', extension.id)}
-        name={extension.name}
+        name={
+          // On a page of its own the page's title already names it, so the row leads with what it does instead.
+          own ? (
+            <span data-row-lead>
+              {line}
+              {moreText && <More text={moreText} />}
+            </span>
+          ) : (
+            extension.name
+          )
+        }
         description={
           <>
-            {line}
-            {moreText && <More text={moreText} />}
+            {!own && line}
+            {!own && moreText && <More text={moreText} />}
             <span className="block text-faint" data-testid="extension-kind">
               {community
                 ? `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`

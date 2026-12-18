@@ -3,7 +3,6 @@ import { createPortal, flushSync } from 'react-dom'
 import type { ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
 import { CountBadge, Hint, SECTION_LABEL } from './controls.tsx'
-import { ALWAYS_SHOWN } from './icon-visibility.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { HAIRLINE, layout, nearestGap, press, registerRow, takeSwallowedClick, useDrag, type Drag, type RowIcon } from './panel-drag.ts'
@@ -11,7 +10,7 @@ import type { Kind, Side } from './panel-sides.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { isMac, type Binding } from './shortcuts.ts'
 import { endWords, movedWords } from './reorder.ts'
-import { ContextMenu, MoreMenu, type MenuItem } from './menu.tsx'
+import { MoreMenu } from './menu.tsx'
 
 /**
  * A sidebar's icon row (the left one's and the right one's): its tabs, which show a panel in the sidebar, then a
@@ -94,20 +93,13 @@ type PanelTabsProps = {
   side?: Side
   // Moves a panel to `side`, at `index` among that side's movable icons.
   move?: (id: string, side: Side, index: number) => void
-  // Hides an icon from its row (Settings → Appearance → Icons): a right-click on one offers "Hide icon".
-  hide?: (id: string) => void
-  // The side's order: whether it differs from out of the box, and putting it back (a right-click's Reset order).
-  order?: SideOrder
 }
-
-/** A side's order as a sidebar's right-click menu needs it. */
-export type SideOrder = { reordered: boolean; reset: () => void }
 
 // The icons sliding aside for a dragged one: short, and instant under reduced motion (MotionConfig, main.tsx).
 const SLIDE = { duration: 0.16, ease: [0.16, 1, 0.3, 1] } as const
 const NO_SLIDE = { duration: 0 } as const
 
-export function PanelTabs({ tabs: given, active, choose, side = 'right', move, hide, order }: PanelTabsProps) {
+export function PanelTabs({ tabs: given, active, choose, side = 'right', move }: PanelTabsProps) {
   const tabs = [...given.filter((t) => !t.open), ...given.filter((t) => t.open)]
   const row = useRef<HTMLDivElement>(null)
   const ruler = useRef<HTMLDivElement>(null)
@@ -275,12 +267,6 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
     ) : (
       t.label
     )
-    const menu: RowMenuActions = {
-      ...(!!hide && !ALWAYS_SHOWN.has(t.id) && { hide: () => hide(t.id) }),
-      ...(order?.reordered && { reset: order.reset }),
-    }
-    // A movable icon keeps its right-click wrapper even while it offers nothing yet (Reset order comes with a move).
-    const hideable = hasRowMenu(menu) || canDrag
     const hint = (
       <Hint
         text={
@@ -300,13 +286,7 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
     )
     return (
       <Slot key={t.id} id={t.id} offset={offsetOf(t.id)} sliding={!!drag}>
-        {hideable ? (
-          <RowMenu label={t.label} {...menu}>
-            {hint}
-          </RowMenu>
-        ) : (
-          hint
-        )}
+        {hint}
       </Slot>
     )
   }
@@ -361,38 +341,6 @@ export function PanelTabs({ tabs: given, active, choose, side = 'right', move, h
 }
 
 const MORE = 'more'
-
-/**
- * What a right-click on a sidebar icon or row offers: Reset order (only while the side's order isn't the one out of the
- * box) and Hide icon, which Settings → Appearance → Icons undoes. Each is left out when not given. Moving one is dragging
- * it or ⌥ and an arrow, not a menu entry.
- */
-export type RowMenuActions = {
-  hide?: () => void
-  reset?: () => void
-}
-
-export const hasRowMenu = ({ hide, reset }: RowMenuActions) => !!hide || !!reset
-
-/** The right-click's entries, in this order everywhere: Reset order, Hide icon. */
-export function rowMenuItems({ hide, reset }: RowMenuActions): MenuItem[] {
-  return [
-    ...(reset ? [{ label: 'Reset order', run: reset }] : []),
-    ...(hide ? [{ type: 'separator' } as const, { label: 'Hide icon', run: hide }] : []),
-  ] as MenuItem[]
-}
-
-/**
- * A sidebar icon's or row's right-click (the shared ContextMenu, menu.tsx), wrapping the icon or row itself. With
- * nothing to offer it stays in place but opens nothing, so a movable row isn't drawn anew once Reset order appears.
- */
-export function RowMenu({ label, children, ...actions }: RowMenuActions & { label: string; children: ReactNode }) {
-  return (
-    <ContextMenu label={`${label} icon`} items={rowMenuItems(actions)} disabled={!hasRowMenu(actions)}>
-      {children}
-    </ContextMenu>
-  )
-}
 
 /** An icon's place in the row, offset while an icon is dragged. */
 function Slot({ id, offset, sliding, children }: { id: string; offset: number; sliding: boolean; children: ReactNode }) {

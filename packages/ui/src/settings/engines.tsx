@@ -55,8 +55,6 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
               turnOff={() => turnOff(engine, { engines, chats, chatList: modelLists.chat })}
             />
           ))}
-        </div>
-        <div className="pt-8">
           <AddAcpAgent connected={connected} send={send} />
         </div>
       </Section>

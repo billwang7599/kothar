@@ -7,6 +7,7 @@ export const SETTINGS_PAGE_LIST: readonly { id: string; title: string }[] = [
   { id: 'engines', title: 'Engines' },
   { id: 'usage', title: 'Usage' },
   { id: 'agents', title: 'Agents' },
+  { id: 'plan', title: 'Plan' },
   { id: 'memory', title: 'Memory' },
   { id: 'skills', title: 'Skills' },
   { id: 'mcp-servers', title: 'MCP servers' },

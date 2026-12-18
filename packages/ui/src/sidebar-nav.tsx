@@ -1,11 +1,10 @@
 import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { Hint } from './controls.tsx'
-import { ALWAYS_SHOWN } from './icon-visibility.ts'
 import { useDrag } from './panel-drag.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import type { Side } from './panel-sides.ts'
-import { hasRowMenu, PanelTabs, RowMenu, type RowMenuActions, type SideOrder, type TabEntry } from './panel-tabs.tsx'
+import { PanelTabs, type TabEntry } from './panel-tabs.tsx'
 import { moveRowKeys as moveKeysFor, placeAmong, useReorderRows, type ReorderItem } from './reorder.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { isMac } from './shortcuts.ts'
@@ -66,21 +65,17 @@ type SidebarNavProps = {
   choose?: (id: string) => void
   // Moves an entry to a place among the side's movable entries shown here (less itself): dragged, or ⌥ and the arrows.
   move?: (id: string, side: Side, index: number) => void
-  // Hides an entry (right-click → Hide icon), which Settings → Appearance → Icons undoes.
-  hide?: (id: string) => void
-  // The side's order, for a right-click's Reset order.
-  order?: SideOrder
 }
 
 /**
  * A sidebar's navigation in the style chosen for that side: the same entries, as labelled rows (NavRows) or as the
  * icon row (PanelTabs). Both sidebars use this, so they look and behave alike.
  */
-export function SidebarNav({ side, entries, active = '', choose = () => {}, move, hide, order }: SidebarNavProps) {
+export function SidebarNav({ side, entries, active = '', choose = () => {}, move }: SidebarNavProps) {
   const style = useNavStyle(side)
   if (!entries.length) return null
-  if (style === 'icons') return <PanelTabs tabs={entries} active={active} choose={choose} side={side} move={move} hide={hide} order={order} />
-  return <NavRows side={side} entries={entries} active={active} choose={choose} move={move} hide={hide} order={order} />
+  if (style === 'icons') return <PanelTabs tabs={entries} active={active} choose={choose} side={side} move={move} />
+  return <NavRows side={side} entries={entries} active={active} choose={choose} move={move} />
 }
 
 /** The words that say how to move a row from the keyboard, as this platform spells the keys. */
@@ -90,13 +85,11 @@ export const moveRowKeys = (mac = isMac()) => moveKeysFor(mac)
  * Entries as rows: icon, name and a count, with the keys in the row's hint (on hover or keyboard focus), never as text
  * on the row. A tab's row is lit while it's open; a launcher's
  * opens its popup. ↑/↓ move focus between rows. With `move`, a movable row can be put elsewhere among the rows of its
- * kind: dragged (it lifts and the rows it passes slide aside, reorder.ts, as every list does) or ⌥↑ / ⌥↓. A right-click
- * offers Reset order while the order isn't the one out of the box. A row's keys go with it.
+ * kind: dragged (it lifts and the rows it passes slide aside, reorder.ts, as every list does) or ⌥↑ / ⌥↓. Settings →
+ * Appearance → Icons puts the order back and hides icons; there's no right-click. A row's keys go with it.
  */
-export function NavRows({ side, entries, active, choose, move, hide, order }: Required<Pick<SidebarNavProps, 'side' | 'entries' | 'active' | 'choose'>> & {
+export function NavRows({ side, entries, active, choose, move }: Required<Pick<SidebarNavProps, 'side' | 'entries' | 'active' | 'choose'>> & {
   move?: (id: string, side: Side, index: number) => void
-  hide?: (id: string) => void
-  order?: SideOrder
 }) {
   const tabs = entries.some((e) => !e.open)
   const rows: ReorderItem[] = move ? entries.filter((e) => e.movable).map((e) => ({ id: e.id, label: e.label, group: e.open ? 'launcher' : 'tab' })) : []
@@ -162,17 +155,7 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
             </button>
           </Hint>
         )
-        const menu: RowMenuActions = {
-          ...(!!hide && !ALWAYS_SHOWN.has(entry.id) && { hide: () => hide(entry.id) }),
-          ...(movable && order?.reordered && { reset: order.reset }),
-        }
-        // A movable row keeps its right-click wrapper even while it offers nothing yet (Reset order comes with a move).
-        if (!hasRowMenu(menu) && !movable) return row
-        return (
-          <RowMenu key={entry.id} label={entry.label} {...menu}>
-            {row}
-          </RowMenu>
-        )
+        return row
       })}
       <span role="status" aria-live="polite" className="sr-only">
         {mover.said}
@@ -201,8 +184,6 @@ type SidebarTabBarProps = {
   active: string
   choose: (id: string) => void
   move?: (id: string, side: Side, index: number) => void
-  hide?: (id: string) => void
-  order?: SideOrder
   // The sidebar's close button, while it's shown over the chat.
   toggle?: ReactNode
   // How the tabs show; the left sidebar's tab bar is always icons (its List/Icons choice is for its launchers).
@@ -213,7 +194,7 @@ type SidebarTabBarProps = {
  * The top of a sidebar: its tabs, as the icon row in a 44px bar (with the close button at its end), or as labelled rows
  * under it. Both sidebars use it, so the one-tab rule and the two styles behave the same on each side.
  */
-export function SidebarTabBar({ side, bar, tabs, active, choose, move, hide, order, toggle, style = 'icons' }: SidebarTabBarProps) {
+export function SidebarTabBar({ side, bar, tabs, active, choose, move, toggle, style = 'icons' }: SidebarTabBarProps) {
   const pad = side === 'left' ? 'px-12' : 'pr-12 pl-20'
   if (!bar && !toggle) return null
   if (style === 'list') {
@@ -222,7 +203,7 @@ export function SidebarTabBar({ side, bar, tabs, active, choose, move, hide, ord
         {toggle && <header className={`flex h-44 shrink-0 items-center justify-end border-b ${pad}`}>{toggle}</header>}
         {bar && (
           <nav aria-label={side === 'left' ? 'Left sidebar tabs' : 'Right sidebar tabs'} className={`shrink-0 border-b py-6 ${side === 'left' ? 'px-8' : 'px-12'}`} data-tab-rows={side}>
-            <NavRows side={side} entries={tabs} active={active} choose={choose} move={move} hide={hide} order={order} />
+            <NavRows side={side} entries={tabs} active={active} choose={choose} move={move} />
           </nav>
         )}
       </>
@@ -230,7 +211,7 @@ export function SidebarTabBar({ side, bar, tabs, active, choose, move, hide, ord
   }
   return (
     <header className={`flex h-44 shrink-0 items-center ${bar ? 'justify-between' : 'justify-end'} gap-8 border-b ${pad}`} data-tab-bar={side}>
-      {bar && <PanelTabs tabs={tabs} active={active} choose={choose} side={side} move={move} hide={hide} order={order} />}
+      {bar && <PanelTabs tabs={tabs} active={active} choose={choose} side={side} move={move} />}
       {toggle}
     </header>
   )

@@ -1,4 +1,4 @@
-// The parts of Kothar built as extensions, where Settings shows them: Memory, Skills, MCP servers and Browser each on a
+// The parts of Kothar built as extensions, where Settings shows them: Plan, Memory, Skills, MCP servers and Browser each on a
 // page of its own (OWN_PAGES), every other one as a section of Agents (placeOf). None is on the Extensions page, which
 // lists only what's installed from the Marketplace.
 import type { ExtensionInfo } from '@kothar/core/shared'
@@ -34,7 +34,7 @@ export function PartPage({ page, extensions, connected, send, openMarketplace }:
   )
 }
 
-/** The parts with no page of their own and something to set, as sections of Agents: Plan, Reconnect… */
+/** The parts with no page of their own and something to set, as sections of Agents: Reconnect, Processes… */
 export function PartSections({ extensions, connected, send, openMarketplace }: PageProps) {
   const parts = extensions.filter((extension) => placeOf(extension)?.page === PARTS_PAGE && hasRowsOf(extension))
   return parts.map((part) => (

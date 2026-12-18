@@ -3,8 +3,8 @@ import type { PanelTab } from '@kothar/core/shared'
 import { CHAT_NOUN, PanelToggle } from './controls.tsx'
 import { PanelBody, type SidebarProps } from './right-sidebar.tsx'
 import { sideEntries } from './extension-popups.tsx'
-import { rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
-import { arrange, FIXED, inboxItem, movePanel, resetSide, sideItems, sideReordered, useSides, type Side } from './panel-sides.ts'
+import { rowEntries, useIconChoices, useRowItems } from './icon-visibility.ts'
+import { arrange, FIXED, inboxItem, movePanel, sideItems, useSides, type Side } from './panel-sides.ts'
 import { useInboxEntry } from './inbox-badge.tsx'
 import { INBOX_ID } from './inbox.ts'
 import { chooseSideTab, spaceOf, useSideTab } from './panel-tab.ts'
@@ -59,7 +59,6 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
   // The launcher rows count their places among themselves; on this side the tabs moved here come before them.
   const leftTabs = arranged.left.filter((i) => i.kind === 'tab' && movable.includes(i)).length
   const moveLauncher = (id: string, side: Side, index: number) => move(id, side, side === 'left' ? index + leftTabs : index)
-  const order = { reordered: sideReordered(items, 'left', saved), reset: () => resetSide(items, 'left') }
   const bar = useTabBarShown('left', tabs)
   return (
     <>
@@ -71,8 +70,6 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
           active={shown}
           choose={(id) => chooseSideTab('left', id, space)}
           move={move}
-          order={order}
-          hide={(id) => showIcon(id, false)}
           toggle={hide && <PanelToggle side="left" label="Left sidebar" noun="sidebar" open toggle={hide} action="toggleSidebar" />}
         />
       )}
@@ -80,7 +77,7 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
         <div role={bar ? 'tabpanel' : undefined} aria-label={SPACES} className="flex min-h-0 flex-1 flex-col">
           {nav(
             <div className="flex shrink-0 flex-col pr-8" data-launcher-rows>
-              <SidebarNav side="left" entries={launchers} move={moveLauncher} order={order} hide={(id) => showIcon(id, false)} />
+              <SidebarNav side="left" entries={launchers} move={moveLauncher} />
             </div>,
           )}
         </div>

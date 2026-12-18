@@ -146,6 +146,14 @@ export function sideReordered(items: SideItem[], side: Side, saved: Saved = curr
   return ids(saved) !== ids(resetSaved(items, side, saved))
 }
 
+/** Whether either sidebar keeps an order of its own: Settings → Appearance → Icons offers Reset order only then. */
+export const sidesMoved = (saved: Saved = current) => saved.left.length > 0 || saved.right.length > 0
+
+/** Puts every icon back on its own side, in its order out of the box (Settings → Appearance → Icons, Reset order). */
+export function resetAllSides() {
+  if (sidesMoved()) write({ left: [], right: [] })
+}
+
 /** Puts a side's icons back in their order out of the box; icons moved over from the other side stay. */
 export function resetSide(items: SideItem[], side: Side) {
   if (sideReordered(items, side)) write(resetSaved(items, side, current))

@@ -1,6 +1,7 @@
 // Settings → Engines: adding, editing and removing an ACP agent (any agent that speaks the Agent Client Protocol), which
 // then sits in the engine list like a built-in engine. The core checks and saves it (acp-agents.ts).
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { Plus } from 'lucide-react'
 import type { AcpAgent, ClientMessage } from '@kothar/core/shared'
 import { Button, confirm, useEscCancels } from '../controls.tsx'
 
@@ -183,15 +184,27 @@ export function AcpAgentActions({ agent, connected, send, edit }: { agent: AcpAg
   )
 }
 
-// The Add ACP agent button under the engine list, and its form while open.
+// The engine list's last row: "+ Add ACP agent", drawn like the other add rows inside their cards (Open files with's
+// Add a file type), and its form in the row while open.
 export function AddAcpAgent({ connected, send }: Omit<FormProps, 'agent' | 'done'>) {
   const [open, setOpen] = useState(false)
-  if (open) return <AcpAgentForm connected={connected} send={send} done={() => setOpen(false)} />
   return (
-    <div id="add-acp-agent" className="flex">
-      <Button size="small" disabled={!connected} onClick={() => setOpen(true)}>
-        Add ACP agent
-      </Button>
+    <div id="add-acp-agent" className="flex scroll-mt-12 border-t py-6" data-acp-add>
+      {open ? (
+        <div className="min-w-0 flex-1 py-6">
+          <AcpAgentForm connected={connected} send={send} done={() => setOpen(false)} />
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="-mx-8 flex min-h-30 w-fit items-center gap-8 rounded-md px-8 text-sm text-muted enabled:hover:bg-raised enabled:hover:text-text disabled:text-faint"
+          disabled={!connected}
+          onClick={() => setOpen(true)}
+        >
+          <Plus aria-hidden size={14} strokeWidth={2} />
+          Add ACP agent
+        </button>
+      )}
     </div>
   )
 }

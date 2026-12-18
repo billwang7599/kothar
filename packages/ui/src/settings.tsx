@@ -12,7 +12,7 @@ import { InstalledSection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
 import { extensionPages, optionsId } from './settings/extensions.tsx'
 import { MovedOutNotice } from './moved-out-notice.tsx'
-import { ANCHORS, hasRowsOf, OWN_PAGE_ANCHORS, OWN_PAGES, type OwnPage, placeOf, revealSetting, settingAnchor, searchSettings, settingPath, settingsIndex, type SettingEntry } from './settings/search.ts'
+import { ANCHORS, hasRowsOf, OWN_PAGE_ANCHORS, OWN_PAGES, type OwnPage, PARTS_PAGE, placeOf, revealSetting, settingAnchor, searchSettings, settingPath, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
 import { USAGE_PAGE_INTRO, UsagePage } from './settings/usage.tsx'
@@ -47,6 +47,12 @@ const PAGES = [
     body: (props: PageProps) => <AgentsPage {...props} />,
   },
   // Parts of Kothar with a page of their own (OWN_PAGES), not rows on Extensions; each shows while this Kothar has it.
+  {
+    id: 'plan',
+    title: 'Plan',
+    part: true,
+    body: (props: PageProps) => <PartPage page="plan" {...props} />,
+  },
   {
     id: 'memory',
     title: 'Memory',
@@ -159,6 +165,9 @@ export const pageOf = (link: string): { page: string; anchor?: string } => {
   // kothar:settings/extension:<id> links, and links to its row, land there. (The rest, sections of Agents: withoutPage.)
   const own = (OWN_PAGES as Record<string, OwnPage>)[page.startsWith('extension:') ? page.slice('extension:'.length) : '']
   if (own) return anchor ? { page: own, anchor } : { page: own }
+  // A part that was a section of Agents before it got a page of its own (Plan): links to that section land on its page.
+  const section = page === PARTS_PAGE && Object.entries(OWN_PAGES).find(([id]) => anchor === settingAnchor('part', id))
+  if (section) return { page: section[1], anchor: OWN_PAGE_ANCHORS[section[1]] }
   const row = page === 'extensions' && Object.entries(OWN_PAGES).find(([id]) => anchor === settingAnchor('extension', id))
   if (row) return { page: row[1], anchor: OWN_PAGE_ANCHORS[row[1]] }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }

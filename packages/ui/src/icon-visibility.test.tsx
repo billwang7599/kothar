@@ -9,7 +9,7 @@ import { appCommands, type AppCommandsContext } from './app-commands.ts'
 import { RightSidebar, type SidebarProps } from './right-sidebar.tsx'
 import { forgetPanelIcons, ICON_DEFAULTS, iconShown, reloadIconChoices, rememberPanelIcons } from './icon-visibility.ts'
 import { LeftSidebar } from './left-sidebar.tsx'
-import { reloadSides } from './panel-sides.ts'
+import { movePanel, reloadSides, sideItems } from './panel-sides.ts'
 import { chooseSideTab, openPopup, setSideOpener } from './panel-tab.ts'
 import { AppearancePage } from './settings/appearance.tsx'
 import type { ChatView, State } from './state.ts'
@@ -191,21 +191,19 @@ test('saved ids no icon has are ignored; a turned-off extension’s icons aren�
   expect(showAll().disabled).toBe(true)
 })
 
-test('right-clicking an icon offers Hide icon; fixed icons offer nothing', () => {
+test('a right-click on an icon opens no menu: Settings → Appearance → Icons hides it and puts moved ones back', () => {
   render()
-  const spaces = part('left').querySelector<HTMLButtonElement>('header [aria-label="Spaces"]')
-  if (spaces) {
-    act(() => void spaces.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
-    expect([...document.querySelectorAll('[role="menuitem"]')].some((i) => i.textContent === 'Hide icon')).toBe(false)
-  }
   const changes = part('right').querySelector<HTMLButtonElement>('header [aria-label="Changes"]')!
   act(() => void changes.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })))
-  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === 'Hide icon')!
-  expect(item).toBeTruthy()
-  act(() => {
-    item.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-    item.click()
-  })
-  expect(saved()).toEqual({ 'extension:git/changes': false })
-  expect(row('right')).toEqual([])
+  expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(0)
+  expect(icons().textContent).not.toMatch(/right-click/i)
+  const reset = [...icons().querySelectorAll('button')].find((b) => b.textContent === 'Reset order')!
+  // Nothing moved yet, so there's nothing to put back.
+  expect(reset.disabled).toBe(true)
+  act(() => movePanel(sideItems(PANELS, true), 'extension:git/changes', 'left'))
+  expect(reset.disabled).toBe(false)
+  expect(row('right')).not.toContain('Changes')
+  act(() => reset.click())
+  expect(row('right')).toContain('Changes')
+  expect(reset.disabled).toBe(true)
 })
