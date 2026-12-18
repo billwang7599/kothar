@@ -21,6 +21,7 @@ import { AgentsPage } from './settings/workers.tsx'
 import { partOf, PartPage } from './settings/parts.tsx'
 import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
 import { PAGE_PAD } from './settings/pad.ts'
+import { SETTINGS_BODY } from './settings/rows.tsx'
 
 const PAGES = [
   {
@@ -324,7 +325,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                           )}
                           <h2 className="display pr-24 text-page leading-[1.2]">{p.title}</h2>
                           {p.intro && <p className="mt-4 max-w-[60ch] pr-24 text-sm text-muted">{p.intro}</p>}
-                          <div className="mt-20 flex max-w-[680px] flex-col">{p.body(pageProps)}</div>
+                          <div className={`mt-20 flex max-w-[680px] flex-col ${SETTINGS_BODY}`}>{p.body(pageProps)}</div>
                         </m.div>
                       </Tabs.Content>
                     )

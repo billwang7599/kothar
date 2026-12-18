@@ -487,7 +487,7 @@ function SliderSettingRow({
   value: number
   disabled?: boolean
   save: (value: number) => void
-  row: (control: ReactNode, below?: ReactNode) => ReactNode
+  row: (control: ReactNode, below?: ReactNode, wide?: boolean) => ReactNode
 }) {
   const [shown, setShown] = useSliderValue(value)
   return row(
@@ -505,6 +505,7 @@ function SliderSettingRow({
       }}
     />,
     <SliderWarning warn={setting.warn} value={shown} />,
+    true,
   )
 }
 
@@ -534,9 +535,10 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hin
   const shownText = text && show(text)
   // The rest of a long description, then the extension's own hint, under ⓘ.
   const more = [rest, setting.hint, moreRow].filter(Boolean).join(' ')
-  const row = (control: ReactNode, below?: ReactNode) => (
+  const row = (control: ReactNode, below?: ReactNode, wide?: boolean) => (
     <SettingRow
       id={id}
+      wide={wide}
       name={setting.label}
       hint={hint}
       more={more ? show(more) : undefined}

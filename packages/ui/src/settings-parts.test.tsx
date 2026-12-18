@@ -304,3 +304,18 @@ test('a setting or view marked advanced waits in the page’s Advanced fold; the
   expect(dialog().querySelector('input[aria-label="Tries"]')).not.toBeNull()
   expect(dialog().querySelector('[data-advanced="extension:reconnect"]')).toBeNull()
 })
+
+test('a slider row gives its slider a line of its own on a narrow page, and other rows don’t', () => {
+  const slid = part('memory', 'Memory', {
+    settings: [
+      { key: 'full', label: 'Messages in full', type: 'number', default: 4, min: 2, max: 100, slider: {} },
+      { key: 'atOnce', label: 'Summaries at once', type: 'number', default: 3 },
+    ],
+    values: { full: 4, atOnce: 3 },
+  })
+  render('memory', [slid])
+  const controls = (label: string) => dialog().querySelector(`[aria-label="${label}"]`)!.closest('[data-row-controls]')!
+  expect(controls('Messages in full').className).toContain('@max-[600px]/settings:basis-full')
+  expect(controls('Summaries at once').className).not.toContain('basis-full')
+  expect(dialog().querySelector('[data-row-controls]')!.closest('.\\@container\\/settings')).not.toBeNull()
+})
