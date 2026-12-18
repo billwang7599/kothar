@@ -81,6 +81,9 @@ const MAX_NAME = 400
 // Passed down as the parent's name from a named control: text inside it is part of that name (or its label instead).
 const CONTROL_TEXT = '\u0000control'
 
+// Text that only separates other text ("|" between links, the brackets around a count): it says nothing on its own line.
+const SEPARATOR = /^[|()[\]·•,/–—]+$/
+
 export type Line = { depth: number; text: string }
 
 const prop = (node: AXNode, name: string) => node.properties?.find((p) => p.name === name)?.value?.value
@@ -120,14 +123,30 @@ function walkFrame(frame: FrameTree, depth: number, options: RenderOptions, line
   const base = str(prop(root, 'url'))
   let lastText: { line: Line; parent: string | undefined; whole: string } | undefined
   const controlNames = new Set(frame.nodes.filter((n) => CONTROLS.has(str(n.role?.value))).map((n) => str(n.name?.value).trim()))
+  // The text under a node, all of it run together without spaces, to tell a name made of its contents (a table cell's,
+  // a list item's) from one of its own.
+  const contents = new Map<string, string>()
+  const textUnder = (node: AXNode): string => {
+    let text = contents.get(node.nodeId)
+    if (text !== undefined) return text
+    const role = str(node.role?.value)
+    if (DROPPED.has(role)) text = ''
+    else if (role === 'StaticText') text = str(node.name?.value)
+    else text = (node.childIds ?? []).map((id) => byId.get(id)).map((child) => (child ? textUnder(child) : '')).join('')
+    text = text.replace(/\s+/g, '')
+    contents.set(node.nodeId, text)
+    return text
+  }
   const visit = (node: AXNode, depth: number, parentName: string) => {
     const role = str(node.role?.value)
     if (DROPPED.has(role)) return
     const children = () => (node.childIds ?? []).map((id) => byId.get(id)).filter((n): n is AXNode => !!n)
-    const name = str(node.name?.value).trim()
+    let name = str(node.name?.value).trim()
     if (role === 'StaticText') {
       // A control's own text is already its name.
-      if (!name || name === parentName || parentName === CONTROL_TEXT) return
+      if (!name || name === parentName || parentName === CONTROL_TEXT || SEPARATOR.test(name)) return
+      // A heading's own text is already in its name, beside the links in it.
+      if (byId.get(node.parentId ?? '')?.role?.value === 'heading' && parentName.includes(name)) return
       // A <label>'s text is the name of the field it labels, on that field's own line.
       if (byId.get(node.parentId ?? '')?.role?.value === 'LabelText' && controlNames.has(name)) return
       // Text of one element split into pieces (by a <b>, say) reads as one line when nothing came between.
@@ -153,6 +172,18 @@ function walkFrame(frame: FrameTree, depth: number, options: RenderOptions, line
     if (node.ignored || (WRAPPERS.has(role) && !name && !control) || role === 'RootWebArea') {
       for (const child of children()) visit(child, depth, parentName)
       return
+    }
+    // A container named by its contents ("1052 points by terramex | 290 comments" on a table cell) would say all of it
+    // again in the lines under it: the lines say it, with the links' refs, so the container goes nameless. Not a
+    // heading (its name is the line worth reading), nor one whose whole contents is the one text, which stays its name.
+    const kids = children()
+    const ownText = kids.length === 1 && kids[0]!.role?.value === 'StaticText'
+    if (name && !control && role !== 'heading' && !ownText && kids.length && textUnder(node) === name.replace(/\s+/g, '')) {
+      name = ''
+      if (WRAPPERS.has(role)) {
+        for (const child of kids) visit(child, depth, parentName)
+        return
+      }
     }
     const parts = [ROLE_NAMES[role] ?? role]
     if (role === 'heading') parts[0] = `heading${prop(node, 'level') ? ` ${str(prop(node, 'level'))}` : ''}`

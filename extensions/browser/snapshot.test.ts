@@ -45,6 +45,50 @@ const page: Spec[] = [
 ]
 
 describe('render', () => {
+  it('says a container named by its contents once, by its lines, and leaves out text that only separates', () => {
+    const refs = new Refs()
+    const nodes = tree([
+      ['1', undefined, 'RootWebArea', 'HN', { url: 'https://news.test/' }, 1],
+      ['2', '1', 'table', '', {}, 2],
+      ['3', '2', 'row', '', {}, 3],
+      ['4', '3', 'cell', '1052 points by terramex 8 hours ago | 290 comments', {}, 4],
+      ['5', '4', 'StaticText', '1052 points', {}, 5],
+      ['6', '4', 'StaticText', ' by ', {}, 6],
+      ['7', '4', 'link', 'terramex', { focusable: true, url: 'https://news.test/user?id=terramex' }, 7],
+      ['8', '7', 'StaticText', 'terramex', {}, 8],
+      ['9', '4', 'StaticText', ' 8 hours ago ', {}, 9],
+      ['10', '4', 'StaticText', '|', {}, 10],
+      ['11', '4', 'link', '290 comments', { focusable: true, url: 'https://news.test/item?id=1' }, 11],
+      ['12', '11', 'StaticText', '290 comments', {}, 12],
+      // A cell whose one text is its name keeps it on its own line.
+      ['13', '3', 'cell', '42.', {}, 13],
+      ['14', '13', 'StaticText', '42.', {}, 14],
+      // A heading keeps its name, even made of its contents.
+      ['15', '1', 'heading', 'Ask HN: what now', { level: 2 }, 15],
+      ['16', '15', 'StaticText', 'Ask HN: ', {}, 16],
+      ['17', '15', 'link', 'what now', { focusable: true, url: 'https://news.test/item?id=2' }, 17],
+      ['18', '17', 'StaticText', 'what now', {}, 18],
+      // A named region (its name its own, from aria-label) keeps it.
+      ['19', '1', 'region', 'Footer', {}, 19],
+      ['20', '19', 'StaticText', 'Made here', {}, 20],
+    ])
+    const lines = format(render({ session: '', nodes }, { refs }))
+    expect(lines).toEqual([
+      '- table',
+      '  - row',
+      '    - cell',
+      '      - text "1052 points by"',
+      '      - link "terramex" [e1] /user?id=terramex',
+      '      - text "8 hours ago"',
+      '      - link "290 comments" [e2] /item?id=1',
+      '    - cell "42."',
+      '- heading 2 "Ask HN: what now"',
+      '  - link "what now" [e3] /item?id=2',
+      '- region "Footer"',
+      '  - text "Made here"',
+    ])
+  })
+
   it('keeps what a reader needs, one line each, with refs on controls', () => {
     const refs = new Refs()
     const frame: AXNode[] = tree([
