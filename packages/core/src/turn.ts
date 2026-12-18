@@ -62,6 +62,7 @@ import {
   type WorkerReport,
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
+import { openStreamedText } from './streamed-text.ts'
 import type { TurnChanges } from './turn-changes.ts'
 import type { FileRoot, TurnFiles } from './turn-files.ts'
 import { messageOf } from './util.ts'
@@ -88,6 +89,8 @@ export type TurnDeps = {
   now: () => Date
   machine: Machine
   stopGraceMs: number
+  /** How often a reply's streamed text is saved to its chat's folder at most (streamed-text.ts); tests pass a short one. */
+  streamSaveMs?: number
   isQuitting: () => boolean
   chats: ReadonlyMap<string, Chat>
   broadcast: (message: CoreMessage) => void
@@ -294,6 +297,7 @@ export function openTurns(deps: TurnDeps) {
     now,
     machine,
     stopGraceMs,
+    streamSaveMs,
     isQuitting,
     chats,
     broadcast,
@@ -397,6 +401,7 @@ export function openTurns(deps: TurnDeps) {
     const end = { ...entry, ...(limit && entry.error && { error: limit.message }), ...(entry.error && errorKind && { errorKind }) }
     if (chat.unsavedText) completeText(chat, end.at, chat.unsavedText)
     chat.unsavedText = ''
+    streamed.drop(chat.info.id)
     append(chat, end)
     stopSession(chat)
     unsteer(chat)
@@ -701,7 +706,11 @@ export function openTurns(deps: TurnDeps) {
       }
     }, text)
 
+  // The running replies' streamed text, kept in their chats' folders until it's finished, so a crash keeps it.
+  const streamed = openStreamedText(streamSaveMs)
+
   const completeText = (chat: Chat, at: string, text: string) => {
+    streamed.drop(chat.info.id)
     const shown = transformed('transformOutput', chat, text)
     let done = shown
     try {
@@ -1035,6 +1044,7 @@ export function openTurns(deps: TurnDeps) {
       if (['text.delta', 'text.completed', 'thinking.delta', 'tool.started'].includes(event.type)) chat.produced = true
       if (event.type === 'text.delta') {
         chat.unsavedText += event.text
+        streamed.add(chat.info.id, chat.dir, event.text)
         broadcast({ type: 'chat.delta', chatId: chat.info.id, text: event.text })
         return
       }

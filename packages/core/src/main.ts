@@ -40,11 +40,12 @@ export const defaultGarage = (home = homedir()) => join(home, 'Library', 'Applic
 
 /**
  * The engines Kothar offers. The fake engine (scripted replies, no model) is for development and tests only: it's
- * registered when KOTHAR_DEV is set (npm run dev sets it) or KOTHAR_ENGINE names it, never in the packaged app.
+ * registered when KOTHAR_DEV is set (npm run dev sets it) or KOTHAR_ENGINE names it, never in the packaged app. It
+ * takes Kothar's MCP server like a real engine, so plans and subagents can be tried with it.
  */
 export function registeredAdapters(env: Record<string, string | undefined>): Adapter[] {
   const fake = envVar(env, 'DEV') || envVar(env, 'ENGINE') === 'fake'
-  return fake ? [...ENGINES, createFakeAdapter(undefined, undefined, { steering: true })] : ENGINES
+  return fake ? [...ENGINES, createFakeAdapter(undefined, undefined, { steering: true, kotharMcp: true })] : ENGINES
 }
 
 let strayRejectionsLogged = false

@@ -1754,7 +1754,8 @@ export type CoreMessage =
   // A changes line's file diff, as a unified patch of the file before the turn and as it was when the turn ended; gone
   // when its copies are no longer kept.
   | { type: 'changes.diffed'; id: number; chatId: string; key: string; diff: number; patch?: string; gone?: true }
-  | { type: 'error'; message: string }
+  // settings: where the user fixes it, as a kothar:settings/<page>#<anchor> link, for the toast's button (debug-notice.ts).
+  | { type: 'error'; message: string; settings?: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
   | { type: 'notify'; extension: string; title: string; body: string; chatId?: string }
   // An extension asks the UI to open one of its panels for the chat (host.showPanel), without taking focus.

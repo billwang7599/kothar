@@ -113,11 +113,14 @@ export function createFakeAdapter(
   delayMs = 40,
   {
     steering = false,
+    kotharMcp = false,
     completeUsage,
     limits = false,
     usage,
   }: {
     steering?: boolean
+    // Its sessions get Kothar's MCP server (zoom, spawn_subagent, the plan tools…), as a real engine's do.
+    kotharMcp?: boolean
     completeUsage?: Usage
     limits?: boolean
     usage?: (options: { cwd: string; accountDir?: string; apiKey?: string }) => LimitsReport | undefined | Error | Promise<LimitsReport | undefined | Error>
@@ -128,6 +131,7 @@ export function createFakeAdapter(
     name: 'Fake',
     imageInput: true,
     ...(steering && { steering }),
+    ...(kotharMcp && { kotharMcp }),
     ...(limits && { limits }),
     ...(usage && {
       async usage(_machine: Machine, options: { cwd: string; accountDir?: string; apiKey?: string }) {

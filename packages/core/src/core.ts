@@ -99,6 +99,7 @@ import { openAcpAgents } from './acp-agents.ts'
 import { openImportProjects } from './import-projects.ts'
 import { openImportSetup } from './import-setup.ts'
 import { openDebugNotices } from './debug-notice.ts'
+import { STREAMED_FILE } from './streamed-text.ts'
 
 // Kept here too, for code that imports them from the core.
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
@@ -108,7 +109,7 @@ export const STOP_GRACE_MS = 60_000
 const GH_TIMEOUT_MS = 15_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
-const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
+const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
 
 
 export type Core = ReturnType<typeof openCore>
@@ -159,6 +160,8 @@ function assembleCore(options: {
   // Extensions installed in the garage from the marketplace or a folder; see loadCommunityExtensions.
   community?: CommunityExtension[]
   stopGraceMs?: number
+  // How often a reply's streamed text is saved at most, so a crash keeps it (streamed-text.ts); tests pass a short one.
+  streamSaveMs?: number
   // Keeps the computer awake while a chat runs or a model call is out (keep-awake.ts): the desktop app passes Electron's
   // powerSaveBlocker, npm run dev on a Mac caffeinate. Without it, nothing holds. keepAwakeGraceMs is for tests.
   keepAwake?: KeepAwakeHold
@@ -755,9 +758,16 @@ function assembleCore(options: {
   }
 
   // Background errors that retry on their own show only in Debug mode (debug-notice.ts); every other one shows.
-  const notice = openDebugNotices({ debug: () => settings.debugMode === true, show: (message) => broadcast({ type: 'error', message }) })
-  const extensionError = (extension: Extension, error: unknown, options?: { retrying?: boolean }) =>
-    void notice(`${extension.name}: ${messageOf(error)}`, options)
+  const notice = openDebugNotices({
+    debug: () => settings.debugMode === true,
+    show: (message, link) => broadcast({ type: 'error', message, ...(link && { settings: link }) }),
+  })
+  // Named by its extension: "Memory: …", or as it is when it already starts with the name ("Memory can't …"), so a
+  // sentence about the extension doesn't read "Memory: Memory …" or gain a second colon.
+  const extensionError = (extension: Extension, error: unknown, options?: { retrying?: boolean }) => {
+    const text = messageOf(error)
+    void notice(text.startsWith(`${extension.name} `) ? text : `${extension.name}: ${text}`, options)
+  }
 
   // Runs one of an extension's hooks; a throw or a rejection shows as an error and goes no further.
   const callExtension = (extension: Extension, run: () => unknown) => {
@@ -926,6 +936,7 @@ function assembleCore(options: {
     now,
     machine,
     stopGraceMs,
+    ...(options.streamSaveMs !== undefined && { streamSaveMs: options.streamSaveMs }),
     isQuitting: () => quitting,
     chats,
     broadcast,

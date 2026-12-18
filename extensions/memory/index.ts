@@ -137,7 +137,24 @@ const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
   if (typeof host?.refresh === 'function') host.refresh(chatId)
 }
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+// The core's words when no engine that's on can make the one-shot calls summaries need (core.ts completeFor).
+const NO_SUMMARY_ENGINE = /no engine that(?: is|'s) on can write summaries/i
+// Keep "no engine that's on" in it: the core reads it as an error only the user can fix, shows it outside Debug mode
+// and links the toast to the Summaries model (debug-notice.ts).
+export const NO_SUMMARY_ENGINE_TEXT =
+  "Memory can't write summaries: no engine that's on can do it. Pick a model for summaries in Settings → Engines → Models."
+
+/**
+ * What the user reads when summaries stop, with one colon and nothing that contradicts it: what to do when only they
+ * can fix it, else that they'll retry, and why. The core names the extension ("Memory: …") unless it starts with it.
+ */
+export function pausedText(reason: string) {
+  if (NO_SUMMARY_ENGINE.test(reason)) return NO_SUMMARY_ENGINE_TEXT
+  const why = reason.trim().replace(/[.:\s]+$/, '').replace(/^\w/, (c) => c.toUpperCase())
+  return `summaries paused and will retry. ${why ? `${why}.` : ''}`.trim()
+}
+
+const plural = (n: number, one: string) =>`${n} ${one}${n === 1 ? '' : 's'}`
 
 /** The chat's status line in Context's ⋯ More menu: the mode, and how many messages its summaries cover. */
 export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
@@ -359,7 +376,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   // Only real trouble reaches here (a usage limit, a sign-in, a reply that won't parse, one message that keeps running
   // out of time): a call the computer slept through, or a batch too big for its time, is retried quietly. The queue
   // retries every one of these, so it's shown only in Debug mode, unless the user must act (a sign-in, a usage limit).
-  const failing = (reason: string) => host?.error(`summaries paused: ${reason}. They'll resume on their own.`, { retrying: true })
+  const failing = (reason: string) => host?.error(pausedText(reason), { retrying: true })
   const compactorFor = <M extends MemoryMode>(host: ExtensionHost, mode: M): NonNullable<typeof compactors>[M] => {
     const shared = {
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),
