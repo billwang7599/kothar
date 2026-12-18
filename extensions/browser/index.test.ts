@@ -335,7 +335,7 @@ it("queues two chats' hand-offs in one space, and drops a queued one whose chat 
   expect(answers.worker).toContain('The user is done.')
 })
 
-it('Show browser in the General tab is there while connected, and brings the space forward', async () => {
+it('Show browser in the Actions list is there while connected, and brings the space forward', async () => {
   const { extension, pair, chat, context, agent, view, fake, openTab } = await started()
   const space = chat('sales')
   const command = extension.commands!.find((c) => c.id === 'show-browser')!

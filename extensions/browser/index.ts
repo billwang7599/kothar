@@ -436,7 +436,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       handOffTool(SHOW_TOOL, SHOW_DESCRIPTION, '"The chart on this page is empty"'),
     ],
 
-    // From Context's Advanced, at any time: the space's tabs in front in Chrome.
+    // From the Actions list (⌘P), at any time: the space's tabs in front in Chrome.
     commands: [
       {
         id: 'show-browser',

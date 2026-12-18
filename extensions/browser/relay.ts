@@ -23,7 +23,8 @@ import { WebSocket, WebSocketServer } from 'ws'
 export const EXTENSION_DIR = fileURLToPath(new URL('./chrome-extension', import.meta.url))
 
 // The folder Chrome loads it from (Load unpacked), in Browser's own folder (host.storage.dir): the same place the
-// Marketplace's Browser wrote it, so a Chrome that loaded it from there keeps it, and it lives through app updates.
+// Browser wrote it when it was a Marketplace extension, so a Chrome that loaded it from there keeps it, and it lives
+// through app updates.
 export const chromeExtensionDir = (storageDir: string) => join(storageDir, 'chrome-extension')
 
 /** Writes this release's Chrome extension into dir, leaving files that already match alone, and returns dir. */
