@@ -174,6 +174,8 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   dead, looking unchanged, whenever a chat on that engine was replying.
 - **Setup's state lives in settings.json, not the window's storage** (`setup.note`, `WorkFolder.setup`). Kept in the
   browser, a window that had seen setup once skipped it for any main folder, even an empty one.
+- **A turn's thinking stays when the turn ends** (`turn.completed` in `ui/src/state.ts`), folded as "Thought for 12s":
+  dropping it moved the whole reply up under the reader. It's still never logged, so a reloaded chat has none.
 - **Allowed SSH hosts trust one server and key, not ssh** (`ssh-hosts.ts`). Lists add up across chat, space and
   Settings. The check fails closed on anything it can't read.
 - **Every engine tool can be switched off, but core tools default on** (`engine-tools.ts`): engines' models are trained

@@ -46,28 +46,38 @@ type Facts = {
   lastUser?: number
   // Where the running turn starts (Infinity while idle): a message from there on can't be deleted yet.
   runningFrom: number
-  // The last text of each finished reply: the one that draws the reply's Copy and ⋯ row (replyEnds).
-  replyEnds: ReadonlySet<Item>
+  // The last item of each finished reply, with the reply's last text if it has one: the row that ends the turn (its
+  // spacing) and draws the reply's Copy and ⋯ at its foot, after an error, Interrupted or a card that ends it.
+  replyTails: ReadonlyMap<Item, Extract<Item, { kind: 'text' }> | undefined>
+  // Texts a retry repeated word for word (repeatsOf): drawn as nothing, and left out of Copy.
+  repeats: ReadonlySet<Item>
 }
 
 /** What separates replies: the user's message or a report, as the core's Delete reads a reply's ends (isInput). */
 const isInput = (item: Item) => item.kind === 'user' || item.kind === 'report'
 
+type Text = Extract<Item, { kind: 'text' }>
+
 /**
- * The last text of each finished reply. A reply is everything between two inputs; it's finished once an input follows
- * it, or, for the last one, once the chat is idle. A reply still running has none, so its row appears once, at its end.
+ * Each finished reply's last item, with its last text. A reply is everything between two inputs; it's finished once an
+ * input follows it, or, for the last one, once the chat is idle. A reply still running has none, so its row appears
+ * once, at its end. A reply with no text (only steps or an error) maps to undefined: it ends a turn, with nothing to copy.
  */
-function replyEndsOf(items: readonly Item[], idle: boolean): Set<Item> {
-  const ends = new Set<Item>()
-  let last: Item | undefined
+function replyTailsOf(items: readonly Item[], idle: boolean): Map<Item, Text | undefined> {
+  const tails = new Map<Item, Text | undefined>()
+  let text: Text | undefined
+  let tail: Item | undefined
   for (const item of items) {
     if (isInput(item)) {
-      if (last) ends.add(last)
-      last = undefined
-    } else if (item.kind === 'text') last = item
+      if (tail) tails.set(tail, text)
+      text = tail = undefined
+      continue
+    }
+    tail = item
+    if (item.kind === 'text') text = item
   }
-  if (last && idle) ends.add(last)
-  return ends
+  if (tail && idle) tails.set(tail, text)
+  return tails
 }
 
 /**
@@ -80,11 +90,36 @@ export function replyText(chat: Pick<ChatView, 'items'>, item: Extract<Item, { k
   let at = items.findLastIndex((i) => i === item || (entry !== undefined && i.kind === 'text' && i.entry === entry))
   if (at < 0) return item.text
   const texts: string[] = []
+  const repeats = repeatsOf(items)
   for (; at >= 0 && !isInput(items[at]!); at--) {
     const i = items[at]!
-    if (i.kind === 'text' && i.text.trim()) texts.unshift(i.text.trim())
+    if (i.kind === 'text' && i.text.trim() && !repeats.has(i)) texts.unshift(i.text.trim())
   }
   return texts.join('\n\n')
+}
+
+/**
+ * Texts that repeat their reply's text before an error word for word: a turn continued after the connection dropped
+ * (the Reconnect extension) that started its reply over. The reply already says it; the error and its notes between fold
+ * into the turn's steps, so the repeat would read as the agent saying the same thing twice around them.
+ */
+function repeatsOf(items: readonly Item[]): Set<Item> {
+  const repeats = new Set<Item>()
+  let said: string | undefined
+  let failed = false
+  for (const item of items) {
+    if (isInput(item)) {
+      said = undefined
+      failed = false
+    } else if (item.kind === 'error') failed = true
+    else if (item.kind === 'text') {
+      const text = item.text.trim()
+      if (failed && text && text === said) repeats.add(item)
+      else said = text
+      failed = false
+    }
+  }
+  return repeats
 }
 
 const facts = new WeakMap<ChatView, Facts>()
@@ -101,7 +136,8 @@ export function liveFacts(chat: ChatView): Facts {
     ...(chat.status === 'idle' && reply >= 0 && !items.slice(reply + 1).some((i) => i.kind === 'user') && { latestReply: items[reply] }),
     lastUser: items.findLast((i): i is Extract<Item, { kind: 'user' }> => i.kind === 'user' && i.entry !== undefined)?.entry,
     runningFrom: runningFrom(chat),
-    replyEnds: replyEndsOf(items, chat.status === 'idle'),
+    replyTails: replyTailsOf(items, chat.status === 'idle'),
+    repeats: repeatsOf(items),
   }
   facts.set(chat, found)
   return found
@@ -117,7 +153,8 @@ function standing(chat: ChatView, item: Item) {
     (item === f.latestReply ? 4 : 0) |
     (entry !== undefined && entry === f.lastUser ? 8 : 0) |
     (entry !== undefined && entry >= f.runningFrom ? 16 : 0) |
-    (f.replyEnds.has(item) ? 32 : 0)
+    (f.replyTails.has(item) ? 32 : 0) |
+    (f.repeats.has(item) ? 64 : 0)
   ) + (statusShown(chat, item) ? `:${chat.status}` : '')
 }
 

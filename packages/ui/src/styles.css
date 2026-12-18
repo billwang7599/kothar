@@ -667,6 +667,64 @@
     overflow-wrap: anywhere;
   }
 
+  /* A known language's name, quiet, in a line of its own at the block's top, where its corner buttons sit (CodeBlock). */
+  .markdown .code-label {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 12px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--faint);
+    user-select: none;
+  }
+
+  .markdown .code-block[data-labelled] pre {
+    padding-top: 0;
+  }
+
+  /* A long block folds to its first lines (FOLD_LINES), which fade into Show all N lines; it opens and closes as one
+     height change. */
+  .markdown .code-block pre {
+    transition: max-height var(--base) var(--ease);
+  }
+
+  .markdown .code-block[data-folded] pre {
+    overflow-y: hidden;
+  }
+
+  .markdown .code-block[data-folded]::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: 28px;
+    height: 40px;
+    background: linear-gradient(to bottom, transparent, var(--panel));
+    pointer-events: none;
+  }
+
+  .markdown .code-fold {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 28px;
+    padding: 0 12px;
+    font-size: var(--text-sm);
+    color: var(--muted);
+    transition: color var(--fast), background-color var(--fast);
+  }
+
+  .markdown .code-fold:hover {
+    color: var(--text);
+    background: var(--color-wash);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .markdown .code-block pre {
+      transition: none;
+    }
+  }
+
   /* A sideways scroller fades out on each side where there's more to see (useEdgeFade sets the attributes). */
   .edge-fade {
     --fade-size: 32px;
@@ -1024,6 +1082,28 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   cursor: pointer;
 }
 
+/* A reply's Copy and ⋯ (ReplyEnd in chat/transcript-items.tsx) float at the foot of its last row, and show while any
+   row of that reply is hovered: the row that holds them, or one before it with no message between. Unlayered, so they
+   win over COPY_REVEAL's opacity-0. */
+[data-item-kind]:hover .reply-bar > *,
+[data-item-kind]:not([data-item-kind='user'], [data-item-kind='report']):hover ~ [data-item-kind] .reply-bar > * {
+  opacity: 1;
+}
+@media (hover: hover) {
+  [data-item-kind]:hover
+    ~ :is([data-item-kind='user'], [data-item-kind='report'])
+    ~ [data-item-kind]
+    .reply-bar
+    > :not(:focus-visible, [data-state='open'], [aria-expanded='true']) {
+    opacity: 0;
+  }
+}
+
+/* A retry's repeated words (liveFacts.repeats) leave no row, and no gap, behind. */
+[data-item-kind]:has(> [data-repeat]) {
+  display: none;
+}
+
 /* Syntax highlighting in code views, diffs and Markdown code blocks (highlight.ts), from the theme's own tokens. */
 .tok-keyword,
 .tok-operatorKeyword,
@@ -1069,6 +1149,20 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 .tok-punctuation,
 .tok-operator {
   color: var(--muted);
+}
+/* Markdown and the older stream modes (highlight-more.ts): a heading or strong words in the text's weight, links in the
+   accent. */
+.tok-heading,
+.tok-strong {
+  color: var(--text);
+  font-weight: var(--weight-semibold);
+}
+.tok-emphasis {
+  font-style: italic;
+}
+.tok-link,
+.tok-url {
+  color: var(--accent);
 }
 /* Code on an added or removed diff line: each colour pulled 30% toward the text, so it keeps 4.5:1 on the line's tint
    and on a changed word's stronger one, in every theme. */

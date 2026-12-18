@@ -387,9 +387,10 @@ const COPY_RESULTS = {
 export const COPY_REVEAL = 'opacity-0 [:hover>&]:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
 
 // text: what's copied, or a function giving it as the button is pressed (so it's read as things are then).
-type CopyButtonProps = { text: string | (() => string); label: string; className?: string }
+// side: where its tooltip (Copy, then Copied) opens; below a reply's Copy, so it never covers the reply's words.
+type CopyButtonProps = { text: string | (() => string); label: string; className?: string; side?: 'top' | 'bottom' }
 
-export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
+export function CopyButton({ text, label, className = '', side }: CopyButtonProps) {
   const [result, setResult] = useState<keyof typeof COPY_RESULTS>()
   const [hovered, setHovered] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -406,7 +407,7 @@ export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
     timer.current = setTimeout(() => setResult(undefined), COPIED_MS)
   }
   return (
-    <Hint text={result ? COPY_RESULTS[result].text : 'Copy'} open={!!result || hovered} onOpenChange={setHovered}>
+    <Hint text={result ? COPY_RESULTS[result].text : 'Copy'} side={side} open={!!result || hovered} onOpenChange={setHovered}>
       <button
         className={`grid size-24 shrink-0 place-items-center rounded text-muted transition-[opacity,background-color,color] duration-150 hover:bg-wash hover:text-text ${result ? '' : COPY_REVEAL} ${className}`}
         aria-label={result ? COPY_RESULTS[result].text : label}

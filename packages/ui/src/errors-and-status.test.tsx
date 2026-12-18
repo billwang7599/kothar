@@ -119,6 +119,22 @@ describe('thinking says whether it is still arriving', () => {
     item(thinking, { status: 'running' })
     expect(container.querySelector('button')!.textContent).toBe('Thinking…')
   })
+  test('Thought for 3s once it is over, timed from when it was seen arriving (it no longer vanishes as the turn ends)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(10_000)
+      const first: Item = { kind: 'thinking', text: 'Timing the first chunk' }
+      item(first, { id: 'timed', status: 'running' })
+      vi.setSystemTime(13_000)
+      const grown: Item = { kind: 'thinking', text: 'Timing the first chunk, then the last' }
+      item(grown, { id: 'timed', status: 'running' })
+      vi.setSystemTime(40_000)
+      item(grown, { id: 'timed', status: 'idle' })
+      expect(container.querySelector('button')!.textContent).toBe('Thought for 3s')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   test('Thought once something follows it', () => {
     const tool: Item = { kind: 'tool', toolId: 't1', name: 'Bash', summary: 'ls', state: 'waiting', output: '' }
     show(<ItemView item={thinking} chat={{ ...chat, status: 'waiting', items: [thinking, tool] }} contextItems={[]} connected send={() => {}} />)

@@ -694,6 +694,54 @@ describe('one Copy and ⋯ row per reply', () => {
     expect(copies()).toHaveLength(1)
   })
 
+  test('a reply that ends in an error or Interrupted draws its row after it, floating at the foot of the reply (S-A1)', () => {
+    const interrupted: Item = { kind: 'error', text: 'Interrupted', errorKind: 'interrupted', entry: 4 }
+    render({ items: [...pieces, interrupted] })
+    const copy = copies()[0]!
+    const word = [...list().querySelectorAll('div')].findLast((d) => d.textContent === 'Interrupted')!
+    expect(before(word, copy)).toBe(true)
+    // Over the room every reply's end keeps, rather than a line of its own under the text.
+    const bar = copy.closest<HTMLElement>('[data-reply-bar]')!
+    expect(bar.className).toMatch(/\babsolute\b/)
+    expect(bar.closest('[data-reply-end]')!.contains(word)).toBe(true)
+    expect(list().querySelector('[data-entry="3"] button[aria-label="Copy reply"]')).toBeNull()
+  })
+
+  test('every finished reply ends its turn with the same room under it, one with no words too, but only one with words gets a row', () => {
+    const failed: Item[] = [{ kind: 'user', text: 'Again', entry: 4 }, { kind: 'error', text: 'Interrupted', errorKind: 'interrupted', entry: 5 }]
+    render({ items: [...pieces, ...failed, { kind: 'user', text: 'Once more', entry: 6 }] })
+    const ends = [...list().querySelectorAll('[data-reply-end]')]
+    expect(ends).toHaveLength(2)
+    expect(ends.every((end) => end.classList.contains('mb-8'))).toBe(true)
+    expect(ends.map((end) => !!end.querySelector('[data-reply-bar]'))).toEqual([true, false])
+  })
+
+  test('a retry that starts its reply over draws the repeated words once, and Copy takes them once (N-A7)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const retried: Item[] = [
+      { kind: 'user', text: 'Go', entry: 0 },
+      { kind: 'text', text: 'Starting.', entry: 1 },
+      { kind: 'error', text: 'fetch failed', errorKind: 'network', entry: 2 },
+      { kind: 'note', text: 'The connection dropped', entry: 3 },
+      { kind: 'text', text: 'Starting.', entry: 4 },
+      { kind: 'text', text: 'Done.', entry: 5 },
+    ]
+    render({ items: retried })
+    const said = [...list().querySelectorAll('.markdown')].map((m) => m.textContent)
+    expect(said).toEqual(['Starting.', 'Done.'])
+    expect(list().querySelector('[data-entry="4"] [data-repeat]')).not.toBeNull()
+    await act(async () => copies()[0]!.click())
+    expect(writeText).toHaveBeenCalledWith('Starting.\n\nDone.')
+  })
+
+  test("the reply's Copy says Copied below itself, never over the reply's words (N-A6)", async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true })
+    render({ items: pieces })
+    await act(async () => copies()[0]!.click())
+    await vi.waitFor(() => expect(document.querySelector('[data-side]')?.getAttribute('data-side')).toBe('bottom'))
+  })
+
   test('each reply between messages gets its own row, and a new text moves the row down', () => {
     const two: Item[] = [...pieces, { kind: 'user', text: 'Again', entry: 4 }, { kind: 'text', text: 'Sure.', entry: 5 }]
     render({ items: two })
