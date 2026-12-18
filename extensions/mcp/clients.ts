@@ -11,6 +11,7 @@ import { Client, SSEClientTransport, StreamableHTTPClientTransport, Unauthorized
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { masked, type CachedTool, type ServerConfig, type Store } from './store.ts'
 import { counted } from './names.ts'
+import { messageOf } from './util.ts'
 
 export const MAX_CRASHES = 5
 export const CONNECT_TIMEOUT_MS = 60_000
@@ -62,7 +63,6 @@ export type ClientsDeps = {
 
 type Live = { client: Client; config: ServerConfig; closing: boolean; idle?: ReturnType<typeof setTimeout>; calls: number }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 // An HTTP error's status, the SDK's or a cause's.
 const httpStatus = (error: unknown): number | undefined => {
   const value = error as { status?: unknown; code?: unknown; cause?: unknown } | undefined
