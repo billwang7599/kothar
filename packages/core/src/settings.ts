@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { Settings } from './chat-store.ts'
 import type { openModels } from './models.ts'
-import { DEFAULT_ATTACHMENT_LIMIT, EARLIER_GIT_MODE, PERMISSION_SWITCHES, type Adapter, type CoreMessage, type EngineInfo, type PermissionSwitch, type SetupNote, type SetupState, type WorkFolder } from './shared.ts'
+import { DEFAULT_ATTACHMENT_LIMIT, EARLIER_GIT_MODE, PERMISSION_SWITCHES, type Adapter, type CoreMessage, type EngineInfo, type PermissionSwitch, type SetupNote, type FirstRunState, type WorkFolder } from './shared.ts'
 import { AUTOMATIC, MAC_TERMINALS } from './terminal.ts'
 import { CUSTOM_EDITOR, EDITORS, installedEditors, splitCommand, SYSTEM_EDITOR, TERMINAL_EDITOR } from './editors.ts'
 import { within } from './util.ts'
@@ -81,7 +81,7 @@ export function openAppSettings(deps: SettingsDeps) {
     ...(settings.debugMode === true && { debugMode: true as const }),
     ...(setupState() && { setup: setupState() }),
   })
-  const setupState = (): SetupState | undefined => {
+  const setupState = (): FirstRunState | undefined => {
     const { done, extensions } = settings.setup ?? {}
     if (!done && !extensions) return undefined
     return { ...(done && { done: true as const }), ...(extensions && { extensions }) }

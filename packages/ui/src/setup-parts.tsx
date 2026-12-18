@@ -1,7 +1,7 @@
 // What first run knows and shows, shared by the setup screen (setup-screen.tsx), the one first-run surface, and
 // Settings: whether setup is done, and an engine as a card on Pick your AI. Engine status comes from the adapters' own
 // detection (EngineInfo), never from engine names.
-import type { ChatInfo, DetectedSetup, EngineAccounts, EngineInfo, SetupState } from '@kothar/core/shared'
+import type { ChatInfo, DetectedSetup, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
 import { Button, CARD } from './controls.tsx'
 import { EngineStatus, InstallCommand, readiness, type EngineReadiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
@@ -22,10 +22,10 @@ export function retireSetupKeys() {
 }
 
 /** Setup was gone through to the end in this main folder. */
-export const setupFinished = (setup: SetupState | undefined) => setup?.done === true
+export const setupFinished = (setup: FirstRunState | undefined) => setup?.done === true
 
 /** Community extensions were dealt with in setup (turned on, or one installed): Home's first welcome leaves its suggestions out. */
-export const extensionsSetUp = (setup: SetupState | undefined) => !!setup?.extensions
+export const extensionsSetUp = (setup: FirstRunState | undefined) => !!setup?.extensions
 
 /** A top-level chat the user made: not Home or another extension's chat, and not a subagent. */
 export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
@@ -36,7 +36,7 @@ export const engineReady = (engines: EngineInfo[], accounts: EngineAccounts[]) =
   engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready')
 
 /** Set up: an engine is ready, and there's a space of the user's own or setup was gone through to the end before. */
-export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], chats: ChatInfo[], setup: SetupState | undefined) =>
+export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], chats: ChatInfo[], setup: FirstRunState | undefined) =>
   engineReady(engines, accounts) && (hasSpace(chats) || setupFinished(setup))
 
 export type EngineCardProps = {

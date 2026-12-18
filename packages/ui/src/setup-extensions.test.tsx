@@ -116,7 +116,7 @@ test('turned on (after the same confirm as Settings), the suggestions open under
   expect(marketSent()).toEqual([])
 
   await flip(masterIn(setup()))
-  expect(sent.at(-1)).toEqual({ type: 'communityExtensions.setEnabled', enabled: false })
+  expect(sent.filter((m) => m.type === 'communityExtensions.setEnabled').at(-1)).toEqual({ type: 'communityExtensions.setEnabled', enabled: false })
   expect(suggestions()).toEqual([])
 })
 

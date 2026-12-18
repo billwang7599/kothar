@@ -782,10 +782,10 @@ export type WorkFolder = PermissionSwitches & {
   debugMode?: true
   // First-run setup, from settings.json: done once gone through to the end; extensions, what the user did with
   // community extensions there. Absent in an empty main folder, so setup shows.
-  setup?: SetupState
+  setup?: FirstRunState
 }
 
-export type SetupState = { done?: true; extensions?: 'on' | 'installed' }
+export type FirstRunState = { done?: true; extensions?: 'on' | 'installed' }
 // What setup tells the core: gone through to the end, or community extensions turned on, off or one installed.
 export type SetupNote = 'done' | 'on' | 'off' | 'installed'
 

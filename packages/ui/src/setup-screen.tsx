@@ -21,7 +21,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog } from 'radix-ui'
-import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo, SetupState } from '@kothar/core/shared'
+import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo, FirstRunState } from '@kothar/core/shared'
 import { Button, CARD_LIFT, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
 import { EngineCard, foundText, setUpDone } from './setup-parts.tsx'
@@ -62,7 +62,7 @@ type Props = {
   accounts: EngineAccounts[]
   chats: ChatInfo[]
   /** Setup's own state from the main folder's settings.json: undefined in an empty one. */
-  setup?: SetupState
+  setup?: FirstRunState
   connected: boolean
   send: (m: ClientMessage) => void
   /** done: the user went through to the end (remembered, so the next launch goes straight to the app); false: skipped. */

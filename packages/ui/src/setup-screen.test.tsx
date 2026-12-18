@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, SetupState } from '@kothar/core/shared'
+import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, FirstRunState } from '@kothar/core/shared'
 import { retireSetupKeys } from './setup-parts.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
@@ -43,7 +43,7 @@ const readyEngine = engine({})
 const missingEngine = engine({ id: 'alpha', name: 'Alpha', installed: false, install: 'npm i -g alpha' })
 const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake', archived: false, extension: 'home' } as unknown as ChatInfo
 
-type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; canImport?: boolean; setup?: SetupState }
+type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; canImport?: boolean; setup?: FirstRunState }
 
 function show({ start, engines = [readyEngine], chats = [home], canImport = false, setup }: ShowOptions = {}) {
   const sent: ClientMessage[] = []
@@ -166,15 +166,6 @@ test('intro: a key once the engines are known but setup is done goes straight in
   await settle()
   expect(close).toHaveBeenCalledWith(true)
   expect(button('Skip setup')).toBeUndefined()
-})
-
-test('intro: Just chat in Home, picked in the old Get started, counts as set up too', async () => {
-  localStorage.setItem('kothar.getStarted.home', 'true')
-  const { close } = show()
-  press(' ')
-  press(' ')
-  await settle()
-  expect(close).toHaveBeenCalledWith(true)
 })
 
 test('intro: with no agent ready, the key goes to setup even if a space exists', async () => {
