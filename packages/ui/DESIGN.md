@@ -74,7 +74,7 @@ the code today; **Differs** marks where the code and the decision don't match ye
 | **Hairlines and paper, not glows** | Edges are 1 px hairlines. Depth is paper on a desk: a hard 1 px contact line, then one or two soft ambient layers that grow with the height; dark surfaces add a 1 px top highlight. Never a coloured glow | `ELEVATION`; [Surfaces](#surfaces) |
 | **Near-square** | Radii 2 to 6 px. Scrollbar thumbs are square too; round is kept for Send and Stop, badges, switches and an empty state's chips | styles.css |
 | **Focus** | Text fields, including the composer, show focus by turning their 1 px border accent (an earlier decision). Every other control gets a 2 px accent outline 2 px out. Focus never animates | composer.tsx `has-[textarea:focus]:border-accent`; fields `focus:border-accent`; styles.css `:focus-visible`. **Differs:** the "1 px accent border" decision covers fields only; buttons and rows still use the 2 px outline, which reads better on small targets. Keep both unless the maintainer says otherwise |
-| **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers and sticky headings stay solid (`--glass-base`, `bg-panel-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint; its light amber (`#825406`) is darker instead, so amber warning text keeps 4.5:1 on the light tint |
+| **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers, sticky headings and pinned bars stay solid (`--glass-base`, `bg-panel-solid`, `bg-bg-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint; its light amber (`#825406`) is darker instead, so amber warning text keeps 4.5:1 on the light tint |
 | **Themes from the Marketplace** | Replace the same 13 tokens, so every rule here holds for them | `THEME_TOKENS` |
 
 ### Type
@@ -296,6 +296,13 @@ the row's name gives up its width to the text beside it.
   (`overflow-wrap: break-word`): it breaks only a single token too long for the whole line. Never `wrap-anywhere`,
   `[overflow-wrap:anywhere]`, `break-all` or `word-break: break-all` on them. Those are for mono content only: code,
   diffs, paths, ids, URLs.
+- **A command to copy stays on one line.** An install command or other one-liner the user pastes into a terminal is
+  never wrapped: wider than its box, it scrolls sideways in it (`overflow-x-auto whitespace-pre edge-fade`, no
+  scrollbar) beside its Copy button (`InstallCommand`, engine-state.tsx). A URL split over three lines reads as three
+  things.
+- **The way on stays in reach.** A page whose main action row (Continue) sits under content that can grow, such as
+  setup's Pick your AI with the suggestions open, pins that row to the bottom (`sticky bottom-0 bg-bg-solid`) with a
+  short fade above it, so it never drops below the fold on a laptop-height window.
 - **A title keeps a minimum width.** In a row, the name is the item that keeps its room: `min-w-[min(16ch,100%)]`
   (never `min-w-0` alone on a name beside other text), and it takes the width it needs before anything secondary.
 - **Secondary text gives way first.** A preview, subtitle, path or meta line beside a name is

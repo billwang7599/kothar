@@ -671,12 +671,13 @@ const givenName = (text: string) =>
 export const SUBAGENT_NAME_MAX = 48
 
 /**
- * The community extensions Home's first welcome suggests, each with a switch, in this order: a short line each in
- * Kothar's own words (the catalog's descriptions run to a paragraph). Shipped with Kothar, so showing them reads
- * nothing from the network; only turning one on installs it (market.installSuggested). The Marketplace has the rest.
+ * The community extensions setup and Home's first welcome suggest, each with a switch, in this order: a short line
+ * each, the first words of the extension's own manifest description (which runs to a paragraph), so it reads the same
+ * everywhere. Shipped with Kothar, so showing them reads nothing from the network; only turning one on installs it
+ * (market.installSuggested). The Marketplace has the rest.
  */
 export const SUGGESTED_EXTENSIONS: readonly { id: string; name: string; repo: string; line: string }[] = [
-  { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', line: 'Branches, changes and pull requests for your git folders.' },
+  { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', line: "A Git tab for spaces with git folders: each checkout's branch, changes and pull request." },
   { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', line: 'Markdown notes, shared with the spaces you pick.' },
   { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', line: 'Long research that ends in a cited report.' },
 ]
@@ -779,7 +780,14 @@ export type WorkFolder = PermissionSwitches & {
   // Settings → General → Advanced → Debug mode: true while background errors that retry on their own show; absent
   // while off (the default).
   debugMode?: true
+  // First-run setup, from settings.json: done once gone through to the end; extensions, what the user did with
+  // community extensions there. Absent in an empty main folder, so setup shows.
+  setup?: SetupState
 }
+
+export type SetupState = { done?: true; extensions?: 'on' | 'installed' }
+// What setup tells the core: gone through to the end, or community extensions turned on, off or one installed.
+export type SetupNote = 'done' | 'on' | 'off' | 'installed'
 
 // Settings → General → Open files with, past Code and text files: each row an .app's path, absent (or 'system' in an
 // added type) for the system's default app. types: rows the user added for one file type ('.md'), in the order added,
@@ -1599,6 +1607,8 @@ export type ClientMessage =
   // Settings → Appearance → Show token counts.
   | { type: 'tokens.show'; shown: boolean }
   | { type: 'debugMode.set'; on: boolean }
+  // First-run setup: gone through to the end, or what the user did with community extensions there.
+  | { type: 'setup.note'; what: SetupNote }
 
 // One message matching a search. snippet is one line around the match, which sits at match.start; nth counts the
 // earlier messages in the same chat that match too.

@@ -59,6 +59,10 @@ export type Settings = PermissionSwitches &
     // Settings → General → Advanced → Debug mode: true to show background errors that retry on their own
     // (debug-notice.ts); absent for off (the default), when they're only logged.
     debugMode?: boolean
+    // First-run setup (setup.note): done once gone through to the end (it makes no space); extensions, what the user
+    // did with community extensions there ('on', or 'installed', which stays), so Home's first welcome doesn't suggest
+    // them again. Kept here, not in the window's storage, so an empty main folder is never set up.
+    setup?: { done?: boolean; extensions?: 'on' | 'installed' }
     // Git and Notes leaving Kothar for the Marketplace (moved-out.ts): 1 once looked at, and which of them an older
     // install had on, offered in a notice until installed or dismissed.
     movedOutVersion?: number

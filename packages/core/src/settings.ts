@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { Settings } from './chat-store.ts'
 import type { openModels } from './models.ts'
-import { DEFAULT_ATTACHMENT_LIMIT, EARLIER_GIT_MODE, PERMISSION_SWITCHES, type Adapter, type CoreMessage, type EngineInfo, type PermissionSwitch, type WorkFolder } from './shared.ts'
+import { DEFAULT_ATTACHMENT_LIMIT, EARLIER_GIT_MODE, PERMISSION_SWITCHES, type Adapter, type CoreMessage, type EngineInfo, type PermissionSwitch, type SetupNote, type SetupState, type WorkFolder } from './shared.ts'
 import { AUTOMATIC, MAC_TERMINALS } from './terminal.ts'
 import { CUSTOM_EDITOR, EDITORS, installedEditors, splitCommand, SYSTEM_EDITOR, TERMINAL_EDITOR } from './editors.ts'
 import { within } from './util.ts'
@@ -79,7 +79,13 @@ export function openAppSettings(deps: SettingsDeps) {
     ...(movedOutNotice(settings, deps.running).length && { movedOut: movedOutNotice(settings, deps.running) }),
     ...(settings.showTokens === true && { showTokens: true as const }),
     ...(settings.debugMode === true && { debugMode: true as const }),
+    ...(setupState() && { setup: setupState() }),
   })
+  const setupState = (): SetupState | undefined => {
+    const { done, extensions } = settings.setup ?? {}
+    if (!done && !extensions) return undefined
+    return { ...(done && { done: true as const }), ...(extensions && { extensions }) }
+  }
   const setEngineEnabled = (engine: string, enabled: boolean) => {
     checkEngine(engine)
     settings.engines = { ...settings.engines, [engine]: enabled }
@@ -272,8 +278,25 @@ export function openAppSettings(deps: SettingsDeps) {
     broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
   }
 
+  // First-run setup: done stays; turning community extensions off again forgets 'on', never 'installed'.
+  const noteSetup = (what: unknown) => {
+    if (!SETUP_NOTES.includes(what as SetupNote)) throw new Error(`Unknown setup note "${what}"`)
+    const was = settings.setup ?? {}
+    const next = { ...was }
+    if (what === 'done') next.done = true
+    else if (what === 'installed') next.extensions = 'installed'
+    else if (what === 'on' && was.extensions !== 'installed') next.extensions = 'on'
+    else if (what === 'off' && was.extensions === 'on') delete next.extensions
+    if (next.done === was.done && next.extensions === was.extensions) return
+    if (next.done || next.extensions) settings.setup = next
+    else delete settings.setup
+    saveSettings()
+    broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
+  }
+
   return {
     workFolder,
+    noteSetup,
     setShowTokens,
     setDebugMode,
     setWorkFolder,
@@ -294,6 +317,8 @@ export function openAppSettings(deps: SettingsDeps) {
     setAttachmentLimit,
   }
 }
+
+const SETUP_NOTES: SetupNote[] = ['done', 'on', 'off', 'installed']
 
 export const checkSwitch = (name: unknown) => {
   if (!PERMISSION_SWITCHES.includes(name as PermissionSwitch)) throw new Error(`Unknown permission switch "${name}"`)

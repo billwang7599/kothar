@@ -24,7 +24,7 @@ const MODELS_MORE =
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
 
-export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, memory, extensions, chats = [], connected, send, openSetup }: Props) {
+export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, memory, extensions, chats = [], workFolder, connected, send, openSetup }: Props) {
   // The added agent whose form is open.
   const [editing, setEditing] = useState<string>()
   const check = useCheckAgain(engines, send)
@@ -32,7 +32,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
   const shownAccounts = engines.flatMap((e) => (e.enabled ? accounts.filter((a) => a.engine === e.id) : []))
   return (
     <>
-      {openSetup && !setUpDone(engines, accounts, chats) && (
+      {openSetup && !setUpDone(engines, accounts, chats, workFolder?.setup) && (
         <div className={GROUP}>
           <SettingRow id={ANCHORS.setup} name="Setup" description="Pick your AI to get started.">
             <Button onClick={openSetup}>Open…</Button>

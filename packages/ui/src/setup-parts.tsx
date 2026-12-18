@@ -1,45 +1,31 @@
 // What first run knows and shows, shared by the setup screen (setup-screen.tsx), the one first-run surface, and
 // Settings: whether setup is done, and an engine as a card on Pick your AI. Engine status comes from the adapters' own
 // detection (EngineInfo), never from engine names.
-import type { ChatInfo, DetectedSetup, EngineAccounts, EngineInfo } from '@kothar/core/shared'
+import type { ChatInfo, DetectedSetup, EngineAccounts, EngineInfo, SetupState } from '@kothar/core/shared'
 import { Button, CARD } from './controls.tsx'
 import { EngineStatus, InstallCommand, readiness, type EngineReadiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
 
-// Setup was gone through to the end (it makes no space), remembered in localStorage like the window's other
-// preferences. Before 0.5.1 the old Get started checklist kept two keys instead: closing it, and its Just chat in Home.
-// Either means the same now, so it's carried over once and the old keys go.
-const DONE_KEY = 'kothar.setup.done'
-const OLD_KEYS = ['kothar.getStarted.dismissed', 'kothar.getStarted.home']
+// Setup's own state lives in the main folder's settings.json (WorkFolder.setup, changed with setup.note), never in the
+// window's storage: an empty main folder is never set up, whichever browser opens it. Keys this window kept before
+// 0.6.0 (setup done, and the old Get started checklist's) are dropped, not carried over, since they can't tell which
+// main folder they were for; a user with a space of their own stays set up by that.
+const RETIRED_KEYS = ['kothar.setup.done', 'kothar.setup.extensions', 'kothar.getStarted.dismissed', 'kothar.getStarted.home']
 
-function retireOldKeys() {
-  if (OLD_KEYS.some((key) => localStorage.getItem(key) === 'true')) localStorage.setItem(DONE_KEY, 'true')
-  for (const key of OLD_KEYS) localStorage.removeItem(key)
+/** Drops the setup keys an earlier version kept in this window's storage. */
+export function retireSetupKeys() {
+  try {
+    for (const key of RETIRED_KEYS) localStorage.removeItem(key)
+  } catch {
+    // Nothing kept here.
+  }
 }
 
-/** Setup was gone through to the end before, on this Mac. */
-export const setupFinished = () => {
-  retireOldKeys()
-  return localStorage.getItem(DONE_KEY) === 'true'
-}
-export const finishSetup = () => localStorage.setItem(DONE_KEY, 'true')
+/** Setup was gone through to the end in this main folder. */
+export const setupFinished = (setup: SetupState | undefined) => setup?.done === true
 
-// What the user did with community extensions in setup: turned them on ('on'), or installed a suggestion ('installed',
-// which stays). Either means Home's first welcome doesn't suggest them again; turning them off again in setup, with
-// nothing installed, forgets it, so Home still does. Kept in localStorage like setup's own done.
-const EXTENSIONS_KEY = 'kothar.setup.extensions'
-
-/** Community extensions were dealt with in setup: Home's first welcome leaves its suggestions out. */
-export const extensionsSetUp = () => {
-  const value = localStorage.getItem(EXTENSIONS_KEY)
-  return value === 'on' || value === 'installed'
-}
-export function noteSetupExtensions(what: 'on' | 'off' | 'installed') {
-  const was = localStorage.getItem(EXTENSIONS_KEY)
-  if (what === 'installed') localStorage.setItem(EXTENSIONS_KEY, 'installed')
-  else if (what === 'on' && was !== 'installed') localStorage.setItem(EXTENSIONS_KEY, 'on')
-  else if (what === 'off' && was === 'on') localStorage.removeItem(EXTENSIONS_KEY)
-}
+/** Community extensions were dealt with in setup (turned on, or one installed): Home's first welcome leaves its suggestions out. */
+export const extensionsSetUp = (setup: SetupState | undefined) => !!setup?.extensions
 
 /** A top-level chat the user made: not Home or another extension's chat, and not a subagent. */
 export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
@@ -50,8 +36,8 @@ export const engineReady = (engines: EngineInfo[], accounts: EngineAccounts[]) =
   engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready')
 
 /** Set up: an engine is ready, and there's a space of the user's own or setup was gone through to the end before. */
-export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], chats: ChatInfo[]) =>
-  engineReady(engines, accounts) && (hasSpace(chats) || setupFinished())
+export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], chats: ChatInfo[], setup: SetupState | undefined) =>
+  engineReady(engines, accounts) && (hasSpace(chats) || setupFinished(setup))
 
 export type EngineCardProps = {
   engine: EngineInfo

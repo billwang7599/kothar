@@ -381,6 +381,7 @@ function assembleCore(options: {
     setAttachmentLimit,
     setShowTokens,
     setDebugMode,
+    noteSetup,
   } = openAppSettings({
     garage,
     home,
@@ -1777,6 +1778,7 @@ function assembleCore(options: {
     setAttachmentLimit,
     setShowTokens,
     setDebugMode,
+    noteSetup,
   })
 
   for (const extension of extensions.filter(isOn)) void checkSetup(extension)

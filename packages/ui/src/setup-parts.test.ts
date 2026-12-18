@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-// What first run knows: whether setup is done, and the old Get started checklist's keys carried over and retired.
+// What first run knows: whether setup is done, from the main folder's settings.json, and the window's old keys dropped.
 import { beforeEach, expect, test } from 'vitest'
 import type { ChatInfo, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { readiness } from './engine-state.tsx'
-import { engineReady, finishSetup, foundText, setupFinished, setUpDone } from './setup-parts.tsx'
+import { engineReady, foundText, retireSetupKeys, setupFinished, setUpDone } from './setup-parts.tsx'
 
 beforeEach(() => localStorage.clear())
 
@@ -26,36 +26,26 @@ test('readiness follows the active account, and setup is done with a ready engin
   expect(readiness(ready, accounts)).toBe('signedOut')
   expect(engineReady([ready], [accounts])).toBe(false)
   expect(engineReady([ready], [])).toBe(true)
-  expect(setUpDone([ready], [], [home])).toBe(false)
-  expect(setUpDone([ready], [], [home, subagent])).toBe(false)
-  expect(setUpDone([ready], [], [home, space])).toBe(true)
-  expect(setUpDone([off], [], [space])).toBe(false)
+  expect(setUpDone([ready], [], [home], undefined)).toBe(false)
+  expect(setUpDone([ready], [], [home, subagent], undefined)).toBe(false)
+  expect(setUpDone([ready], [], [home, space], undefined)).toBe(true)
+  expect(setUpDone([off], [], [space], undefined)).toBe(false)
 })
 
-test('gone through to the end, setup is done with a ready engine and no space', () => {
-  expect(setupFinished()).toBe(false)
-  finishSetup()
-  expect(setupFinished()).toBe(true)
-  expect(setUpDone([ready], [], [home])).toBe(true)
-  expect(setUpDone([off], [], [home])).toBe(false)
+test('gone through to the end in this main folder, setup is done with a ready engine and no space', () => {
+  expect(setupFinished(undefined)).toBe(false)
+  expect(setupFinished({ extensions: 'on' })).toBe(false)
+  expect(setupFinished({ done: true })).toBe(true)
+  expect(setUpDone([ready], [], [home], { done: true })).toBe(true)
+  expect(setUpDone([off], [], [home], { done: true })).toBe(false)
 })
 
-test.each([['kothar.getStarted.dismissed'], ['kothar.getStarted.home']])(
-  'the old Get started key %s carries over once as setup done, and goes',
-  (key) => {
-    localStorage.setItem(key, 'true')
-    expect(setupFinished()).toBe(true)
-    expect(localStorage.getItem(key)).toBeNull()
-    expect(localStorage.getItem('kothar.setup.done')).toBe('true')
-    expect(setUpDone([ready], [], [])).toBe(true)
-  },
-)
-
-test('old Get started keys that never said yes are cleaned up without counting', () => {
-  localStorage.setItem('kothar.getStarted.dismissed', 'false')
-  expect(setupFinished()).toBe(false)
-  expect(localStorage.getItem('kothar.getStarted.dismissed')).toBeNull()
-  expect(Object.keys(localStorage).filter((k) => k.startsWith('kothar.getStarted.'))).toEqual([])
+test('an empty main folder is never set up, whatever this window kept before; those keys are dropped', () => {
+  for (const key of ['kothar.setup.done', 'kothar.getStarted.dismissed', 'kothar.getStarted.home']) localStorage.setItem(key, 'true')
+  localStorage.setItem('kothar.setup.extensions', 'installed')
+  expect(setUpDone([ready], [], [home], undefined)).toBe(false)
+  retireSetupKeys()
+  expect(Object.keys(localStorage)).toEqual([])
 })
 
 test('what setup says it found', () => {
