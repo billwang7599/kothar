@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createLocalMachine,
   NO_DIALOG_RULES,
@@ -37,8 +37,22 @@ const waitFor = (check: () => boolean, timeoutMs = 2000) => until(check, { timeo
 const spawnGrandchild = (code: string, options = '{}') =>
   `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(code)}], ${options})`
 
+// The machine's own timers (run timeouts, kill graces) on a fake clock, so a test moves time past them itself and a slow
+// start or exit under load can't land on the wrong side of one. Processes, their output and group polls stay real.
+const fakeTimeouts = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+// Resolves once a process's output holds `text`.
+const outputHas = (onStdout: (listener: (chunk: string) => void) => void, text: string) =>
+  new Promise<void>((resolve) => {
+    let output = ''
+    onStdout((chunk) => {
+      output += chunk
+      if (output.includes(text)) resolve()
+    })
+  })
+
 const leftovers: number[] = []
 afterEach(() => {
+  vi.useRealTimers()
   for (const pid of leftovers.splice(0)) if (alive(pid)) process.kill(pid, 'SIGKILL')
 })
 
@@ -98,18 +112,19 @@ describe('localMachine', () => {
   })
 
   it('keeps the first kill grace when killed again', async () => {
+    fakeTimeouts()
     const machine = createLocalMachine({ killGraceMs: 300 })
     const stubborn = `process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)`
     const proc = machine.spawn(node, ['-e', stubborn], { cwd })
-    await new Promise<void>((resolve) => proc.onStdout(() => resolve()))
+    await outputHas(proc.onStdout, 'ready')
     const exited = new Promise<number | null>((resolve) => proc.onExit(resolve))
-    const start = performance.now()
     proc.kill()
-    // real-time: a real process; the second kill must land inside its kill grace
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    vi.advanceTimersByTime(200)
     proc.kill()
-    await exited
-    expect(performance.now() - start).toBeLessThan(450)
+    // Still the one SIGKILL timer, due 100 ms on: a second grace would put it 300 ms on.
+    expect(vi.getTimerCount()).toBe(1)
+    vi.advanceTimersByTime(100)
+    expect(await exited).toBeNull()
   })
 
   it('kills the processes an engine started', async (context) => {
@@ -143,19 +158,37 @@ describe('localMachine', () => {
   })
 
   it('sends SIGTERM to a run that times out and SIGKILL only after the kill grace', async () => {
-    // The timeout must outlast node's start under load: a SIGTERM before the handler is set kills it outright.
+    // Time moves only once the child says its handler is set: a SIGTERM before then would kill it outright.
+    fakeTimeouts()
     const machine = createLocalMachine({ killGraceMs: 200, runTimeoutMs: 1000 })
-    const hang = `process.on('SIGTERM', () => console.log('term')); setInterval(() => {}, 1000)`
-    const start = performance.now()
-    const result = await machine.run(node, ['-e', hang], { cwd })
+    const hang = `process.on('SIGTERM', () => console.log('term')); console.log('ready'); setInterval(() => {}, 1000)`
+    let output = ''
+    const outputs: (() => void)[] = []
+    const onStdout = (chunk: string) => ((output += chunk), outputs.splice(0).forEach((wake) => wake()))
+    const printed = async (text: string) => {
+      while (!output.includes(text)) await new Promise<void>((wake) => outputs.push(wake))
+    }
+    const running = machine.run(node, ['-e', hang], { cwd, onStdout })
+    await printed('ready')
+    vi.advanceTimersByTime(1000)
+    await printed('term')
+    // SIGTERM'd and ignoring it: the grace's SIGKILL is still waiting until the grace is over.
+    vi.advanceTimersByTime(199)
+    expect(vi.getTimerCount()).toBe(1)
+    vi.advanceTimersByTime(1)
+    expect(vi.getTimerCount()).toBe(0)
+    const result = await running
     expect(result.code).toBeNull()
-    expect(result.stdout.trim()).toBe('term')
-    expect(performance.now() - start).toBeGreaterThanOrEqual(1190)
+    expect(result.stdout).toBe('ready\nterm\n')
   })
 
   it('lets one run take longer than the default timeout', async () => {
+    // The run's clock is fake and already past the default when the child finishes, however slowly it starts.
+    fakeTimeouts()
     const short = createLocalMachine({ runTimeoutMs: 300 })
-    const result = await short.run(node, ['-e', 'setTimeout(() => console.log("done"), 500)'], { cwd, timeoutMs: 2000 })
+    const running = short.run(node, ['-e', 'setTimeout(() => console.log("done"), 500)'], { cwd, timeoutMs: 2000 })
+    vi.advanceTimersByTime(1999)
+    const result = await running
     expect(result).toMatchObject({ code: 0, stdout: 'done\n' })
   })
 
@@ -230,6 +263,8 @@ describe('localMachine', () => {
 
   it('stopAll returns as soon as engines and the processes they started have exited', async (context) => {
     needs(context, cantPs)
+    // The grace's SIGKILL is on a fake clock that never moves, so stopAll can only return by seeing the exits.
+    fakeTimeouts()
     const machine = createLocalMachine({ killGraceMs: 5000 })
     const slowToStop = `process.on('SIGTERM', () => setTimeout(() => process.exit(), 300)); console.log('ready'); setInterval(() => {}, 1000)`
     const grandchild = spawnGrandchild(slowToStop, `{ stdio: ['ignore', 'pipe', 'ignore'] }`)
@@ -237,10 +272,8 @@ describe('localMachine', () => {
     const proc = machine.spawn(node, ['-e', parent], { cwd })
     const pid = await new Promise<number>((resolve) => proc.onStdout((chunk) => resolve(Number(chunk.trim()))))
     leftovers.push(pid)
-    const start = performance.now()
     await machine.stopAll()
     expect(alive(pid)).toBe(false)
-    expect(performance.now() - start).toBeLessThan(1000)
   })
 
   it('says whether it can sandbox: only on macOS so far', () => {
