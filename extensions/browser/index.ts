@@ -314,7 +314,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       case 'closed':
         return stack([
           heading,
-          { type: 'notice', tone: 'info', busy: true, text: 'Waiting for Chrome. Open it and it connects on its own.', hint: 'Chrome is closed, or the Kothar extension in it is turned off.' },
+          { type: 'notice', tone: 'info', busy: true, text: 'Waiting for Chrome. Open it and it connects on its own.', hint: 'Or its Kothar extension is off.' },
           { type: 'section', title: 'Set up again', open: false, children: [...steps(relay.code), newCode] },
         ])
       case 'newCode':
