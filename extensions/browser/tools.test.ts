@@ -34,8 +34,10 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown> } = {}) {
-  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false }
+  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
+    // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
+    if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
     switch (method) {
       case 'Target.setAutoAttach':
         if (!sessionId) peer.emit('Target.attachedToTarget', { sessionId: 'S1', targetInfo: { targetId: 'T1', type: 'page', url: 'about:blank', title: '' } })
@@ -78,7 +80,20 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         if (String(params.functionDeclaration).includes('this.checked')) return { result: { value: state.checked } }
         return { result: { value: state.callResult } }
       case 'Input.dispatchMouseEvent':
+        if (params.type === 'mouseReleased' && state.dialog) {
+          // The click opens a dialog, and its own call waits for the dialog to close.
+          state.dialogOpen = true
+          peer.emit('Page.javascriptDialogOpening', { ...state.dialog, url: state.url, hasBrowserHandler: true }, sessionId)
+          return 'never'
+        }
         if (params.type === 'mouseReleased' && state.checked === false) state.tree = pageTree('Shop', 0, true)
+        return {}
+      case 'Page.handleJavaScriptDialog':
+        if (!state.dialogOpen) throw new Error('No dialog is showing')
+        state.dialogOpen = false
+        state.dialog = undefined
+        state.tree = pageTree('Deleted')
+        peer.emit('Page.javascriptDialogClosed', { result: params.accept, userInput: params.promptText ?? '' }, sessionId)
         return {}
       case 'Page.captureScreenshot':
         return { data: 'aW1hZ2U=' }
@@ -214,6 +229,30 @@ describe('browser tools', () => {
     expect(text).toContain('Changed (+ new lines, 1 gone):\n+- checkbox "Remember me" [checked] [e3]')
     await expect(t.call('browser_act', { ref: 'e99', action: 'click' })).rejects.toThrow('No element e99')
     await expect(t.call('browser_act', { action: 'click' })).rejects.toThrow('Give the ref')
+  })
+
+  it('says when a click opens a dialog instead of hanging, and answers it with accept or dismiss', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.dialog = { type: 'prompt', message: 'Name the copy' }
+    const began = Date.now()
+    const text = String(await t.call('browser_act', { ref: 'e4', action: 'click' }))
+    expect(Date.now() - began).toBeLessThan(3000)
+    expect(text).toBe(
+      'Tab: Shop — https://shop.test/\nThe page opened a prompt dialog: "Name the copy". The page is paused until it\'s answered: browser_act with action accept (value: the text to enter) or dismiss.',
+    )
+    // While it's open nothing that needs the page is sent: each would wait for the dialog.
+    const reads = t.sent('Accessibility.getFullAXTree').length
+    expect(String(await t.call('browser_snapshot'))).toContain('prompt dialog')
+    expect(String(await t.call('browser_snapshot', { changes: true }))).toContain('prompt dialog')
+    await expect(t.call('browser_screenshot')).rejects.toThrow('prompt dialog')
+    await expect(t.call('browser_cdp', { method: 'DOM.getDocument' })).rejects.toThrow('prompt dialog')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(reads)
+    expect(t.sent('Page.captureScreenshot')).toEqual([])
+    const after = String(await t.call('browser_act', { action: 'accept', value: 'Copy 2' }))
+    expect(t.sent('Page.handleJavaScriptDialog')[0]!.params).toEqual({ accept: true, promptText: 'Copy 2' })
+    expect(after).toContain('heading 1 "Deleted"')
+    await expect(t.call('browser_act', { action: 'dismiss' })).rejects.toThrow('No dialog is open')
   })
 
   it('checks only what is unchecked, selects an option, and presses keys', async () => {

@@ -3,7 +3,7 @@
 // own tab, for the rest. All of them drive the space's tabs in the user's Chrome over Kothar's own CDP client
 // (client.ts), through the Kothar Chrome extension's relay (relay.ts).
 import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } from '@kothar/extension-api'
-import { CdpClient, CdpError, nextReady, type Page, Pages, settle } from './client.ts'
+import { CdpClient, CdpError, nextReady, type Page, Pages, settle, unlessDialog } from './client.ts'
 import { checkCdp } from './safety.ts'
 import { changes, format, paginate, readFrames, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
 
@@ -149,8 +149,21 @@ export function createBrowserTools(options: ToolsOptions) {
     return `Tab: ${title ? `${title} — ` : ''}${url}`
   }
 
+  // What the agent hears while a JavaScript dialog is open on its tab: the page is frozen until it's answered.
+  const dialogText = (page: Page) => {
+    const dialog = page.dialog!
+    const kind = dialog.type === 'beforeunload' ? 'a "leave this page?"' : `a ${dialog.type}`
+    const answer = dialog.type === 'prompt' ? 'accept (value: the text to enter)' : 'accept'
+    return (
+      `Tab: ${page.title ? `${page.title} — ` : ''}${page.url}\nThe page opened ${kind} dialog${dialog.message ? `: ${JSON.stringify(dialog.message)}` : ''}` +
+      `${dialog.defaultPrompt ? ` (its field holds ${JSON.stringify(dialog.defaultPrompt)})` : ''}. The page is paused until it's answered: ` +
+      `browser_act with action ${answer} or dismiss.`
+    )
+  }
+
   // A full snapshot, or a page of one, with the cursor for the rest.
   const snapshotText = async (connection: Connection, page: Page, cursor = 0, maxChars = SNAPSHOT_CHARS) => {
+    if (page.dialog) return dialogText(page)
     const [all, head] = await read(connection, page)
     tabOf(connection, page).last = all
     const part = paginate(all, { cursor, maxChars })
@@ -163,6 +176,7 @@ export function createBrowserTools(options: ToolsOptions) {
 
   // What changed since the chat's last snapshot of the tab; a whole snapshot if it has none, or the page is new.
   const changesText = async (connection: Connection, page: Page) => {
+    if (page.dialog) return dialogText(page)
     const tab = tabOf(connection, page)
     if (!tab.last) return snapshotText(connection, page)
     const before = tab.last
@@ -178,8 +192,9 @@ export function createBrowserTools(options: ToolsOptions) {
 
   // Waits for what an action set off, and no longer: the requests it started, or a new page to be ready, then a quiet
   // network, up to QUIET_CAP_MS. An action that sets nothing off is done once ACTION_QUIET_MS pass with nothing
-  // starting. Says whether the tab went to a new page.
-  const afterAction = async (connection: Connection, page: Page, run: () => Promise<unknown>) => {
+  // starting. Says whether the tab went to a new page, or 'dialog' when the action opened a JavaScript dialog, which
+  // pauses the page until it's answered.
+  const afterAction = async (connection: Connection, page: Page, run: () => Promise<unknown>): Promise<boolean | 'dialog'> => {
     const client = connection.client
     const url = page.url
     // Made when a navigation starts, so its document's ready events are the ones waited for.
@@ -189,12 +204,17 @@ export function createBrowserTools(options: ToolsOptions) {
     }
     const offs = [client.on('Page.frameRequestedNavigation', started), client.on('Page.frameStartedLoading', started)]
     try {
-      await run()
-      await settle(client, page, { since: Date.now(), timeoutMs: QUIET_CAP_MS, quietMs: Math.min(settleMs, ACTION_QUIET_MS) })
+      const how = await unlessDialog(client, page, async () => {
+        await run()
+        await settle(client, page, { since: Date.now(), timeoutMs: QUIET_CAP_MS, quietMs: Math.min(settleMs, ACTION_QUIET_MS) })
+      })
+      if (how === 'dialog') return how
     } finally {
       for (const off of offs) off()
     }
-    if (ready) await settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS })
+    if (ready && (await unlessDialog(client, page, () => settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS }))) === 'dialog') {
+      return 'dialog'
+    }
     return ready !== undefined || page.url !== url
   }
 
@@ -318,22 +338,28 @@ export function createBrowserTools(options: ToolsOptions) {
           await connection.pages.prepare(page)
         }
         const client = connection.client
-        let load: Promise<unknown> | undefined = nextReady(client, page, 30_000)
-        if (url === 'reload') await client.send('Page.reload', {}, page.sessionId)
-        else if (url === 'back' || url === 'forward') {
-          const { currentIndex, entries } = await client.send<{ currentIndex: number; entries: { id: number }[] }>('Page.getNavigationHistory', {}, page.sessionId)
-          const entry = entries[currentIndex + (url === 'back' ? -1 : 1)]
-          if (!entry) throw new Error(`There is no page to go ${url} to`)
-          await client.send('Page.navigateToHistoryEntry', { entryId: entry.id }, page.sessionId)
-        } else {
-          const address = addressOf(url)
-          const { errorText: failed, loaderId } = await client.send<{ errorText?: string; loaderId?: string }>('Page.navigate', { url: address }, page.sessionId)
-          if (failed) throw new Error(`${address} didn't open: ${failed}`)
-          // No new document (only its #hash changed): it's ready now.
-          if (!loaderId) load = undefined
+        if (page.dialog) return dialogText(page)
+        const at = page
+        const go = async () => {
+          let load: Promise<unknown> | undefined = nextReady(client, at, 30_000)
+          if (url === 'reload') await client.send('Page.reload', {}, at.sessionId)
+          else if (url === 'back' || url === 'forward') {
+            const { currentIndex, entries } = await client.send<{ currentIndex: number; entries: { id: number }[] }>('Page.getNavigationHistory', {}, at.sessionId)
+            const entry = entries[currentIndex + (url === 'back' ? -1 : 1)]
+            if (!entry) throw new Error(`There is no page to go ${url} to`)
+            await client.send('Page.navigateToHistoryEntry', { entryId: entry.id }, at.sessionId)
+          } else {
+            const address = addressOf(url)
+            const { errorText: failed, loaderId } = await client.send<{ errorText?: string; loaderId?: string }>('Page.navigate', { url: address }, at.sessionId)
+            if (failed) throw new Error(`${address} didn't open: ${failed}`)
+            // No new document (only its #hash changed): it's ready now.
+            if (!loaderId) load = undefined
+          }
+          // Read once the document is ready and its network quiet, not when every picture has loaded.
+          return settle(client, at, { ...(load && { load }), timeoutMs: 30_000, quietMs: settleMs, capMs: QUIET_CAP_MS })
         }
-        // Read once the document is ready and its network quiet, not when every picture has loaded.
-        const how = await settle(client, page, { ...(load && { load }), timeoutMs: 30_000, quietMs: settleMs, capMs: QUIET_CAP_MS })
+        // Leaving a page can open a "leave this page?" dialog, and the new one an alert: either pauses the page.
+        const how = await unlessDialog(client, page, go)
         const text = await snapshotText(connection, page)
         return how === 'timeout' ? `(The page was still loading after 30s.)\n${text}` : text
       },
@@ -353,10 +379,10 @@ export function createBrowserTools(options: ToolsOptions) {
     ),
     tool(
       'browser_act',
-      'Acts on an element by its ref: click, hover, check, uncheck, select (value: the option), upload (files: absolute paths) or press (value: a key such as Enter or Control+a; ref optional). Returns what changed.',
+      'Acts on an element by its ref: click, hover, check, uncheck, select (value: the option), upload (files: absolute paths) or press (value: a key such as Enter or Control+a; ref optional). accept or dismiss answers an open dialog (value: text for a prompt). Returns what changed.',
       {
         ref: REF,
-        action: { type: 'string', enum: ['click', 'hover', 'check', 'uncheck', 'select', 'upload', 'press'] },
+        action: { type: 'string', enum: ['click', 'hover', 'check', 'uncheck', 'select', 'upload', 'press', 'accept', 'dismiss'] },
         value: { type: 'string' },
         files: { type: 'array', items: { type: 'string' } },
       },
@@ -366,6 +392,20 @@ export function createBrowserTools(options: ToolsOptions) {
         const { connection, page } = await open(caller.id, false)
         const client = connection.client
         const action = String(input.action)
+        if (action === 'accept' || action === 'dismiss') {
+          const dialog = page.dialog
+          if (!dialog) throw new Error('No dialog is open on your tab')
+          // Answered: the page runs again, and what it does next (a navigation, another dialog) is waited for as usual.
+          page.dialog = undefined
+          const answer = { accept: action === 'accept', ...(input.value !== undefined && { promptText: String(input.value) }) }
+          const navigated = await afterAction(connection, page, () =>
+            client.send('Page.handleJavaScriptDialog', answer, page.sessionId).catch((error) => {
+              page.dialog ??= dialog
+              throw error
+            }),
+          )
+          return navigated ? snapshotText(connection, page) : changesText(connection, page)
+        }
         const navigated = await afterAction(connection, page, async () => {
           if (action === 'press') {
             if (input.ref) {
@@ -512,6 +552,7 @@ export function createBrowserTools(options: ToolsOptions) {
       (input) => (input.ref ? String(input.ref) : input.fullPage ? 'full page' : ''),
       async (input, { caller }) => {
         const { connection, page } = await open(caller.id, false)
+        if (page.dialog) throw new Error(dialogText(page))
         const client = connection.client
         const params: Record<string, unknown> = { format: 'jpeg', quality: 80 }
         if (input.ref) {
@@ -554,6 +595,7 @@ export function createBrowserTools(options: ToolsOptions) {
           throw new Error(`${method} is refused: ${verdict.why}`)
         }
         const { connection, page } = await open(caller.id, false)
+        if (page.dialog && method !== 'Page.handleJavaScriptDialog') throw new Error(dialogText(page))
         const session = input.sessionId ? String(input.sessionId) : page.sessionId
         // Only this chat's tab and its own frames.
         if (session !== page.sessionId && ![...page.children.values()].includes(session)) {
