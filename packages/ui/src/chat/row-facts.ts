@@ -46,6 +46,45 @@ type Facts = {
   lastUser?: number
   // Where the running turn starts (Infinity while idle): a message from there on can't be deleted yet.
   runningFrom: number
+  // The last text of each finished reply: the one that draws the reply's Copy and ⋯ row (replyEnds).
+  replyEnds: ReadonlySet<Item>
+}
+
+/** What separates replies: the user's message or a report, as the core's Delete reads a reply's ends (isInput). */
+const isInput = (item: Item) => item.kind === 'user' || item.kind === 'report'
+
+/**
+ * The last text of each finished reply. A reply is everything between two inputs; it's finished once an input follows
+ * it, or, for the last one, once the chat is idle. A reply still running has none, so its row appears once, at its end.
+ */
+function replyEndsOf(items: readonly Item[], idle: boolean): Set<Item> {
+  const ends = new Set<Item>()
+  let last: Item | undefined
+  for (const item of items) {
+    if (isInput(item)) {
+      if (last) ends.add(last)
+      last = undefined
+    } else if (item.kind === 'text') last = item
+  }
+  if (last && idle) ends.add(last)
+  return ends
+}
+
+/**
+ * The whole reply's text that item ends: each text from the input before it up to item, joined in order, without tool
+ * calls. Read as Copy is pressed, from the chat as it is then.
+ */
+export function replyText(chat: Pick<ChatView, 'items'>, item: Extract<Item, { kind: 'text' }>): string {
+  const { items } = chat
+  const entry = item.entry
+  let at = items.findLastIndex((i) => i === item || (entry !== undefined && i.kind === 'text' && i.entry === entry))
+  if (at < 0) return item.text
+  const texts: string[] = []
+  for (; at >= 0 && !isInput(items[at]!); at--) {
+    const i = items[at]!
+    if (i.kind === 'text' && i.text.trim()) texts.unshift(i.text.trim())
+  }
+  return texts.join('\n\n')
 }
 
 const facts = new WeakMap<ChatView, Facts>()
@@ -62,6 +101,7 @@ export function liveFacts(chat: ChatView): Facts {
     ...(chat.status === 'idle' && reply >= 0 && !items.slice(reply + 1).some((i) => i.kind === 'user') && { latestReply: items[reply] }),
     lastUser: items.findLast((i): i is Extract<Item, { kind: 'user' }> => i.kind === 'user' && i.entry !== undefined)?.entry,
     runningFrom: runningFrom(chat),
+    replyEnds: replyEndsOf(items, chat.status === 'idle'),
   }
   facts.set(chat, found)
   return found
@@ -76,7 +116,8 @@ function standing(chat: ChatView, item: Item) {
     (item === f.newest ? 2 : 0) |
     (item === f.latestReply ? 4 : 0) |
     (entry !== undefined && entry === f.lastUser ? 8 : 0) |
-    (entry !== undefined && entry >= f.runningFrom ? 16 : 0)
+    (entry !== undefined && entry >= f.runningFrom ? 16 : 0) |
+    (f.replyEnds.has(item) ? 32 : 0)
   ) + (statusShown(chat, item) ? `:${chat.status}` : '')
 }
 

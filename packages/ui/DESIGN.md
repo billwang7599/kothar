@@ -641,6 +641,16 @@ Settings or with ⌘⇧X", the keys from the live keymap. Showing it sends nothi
 turned on. Offline, that line says so and only installed ones can be switched. While the Marketplace is off, it
 isn't shown.
 
+## A reply's Copy and ⋯
+
+A reply gets one row of Copy, ⋯ and extensions' buttons, under its last text, however many texts and tool calls it
+has (`liveFacts(chat).replyEnds` in `chat/row-facts.ts`). A reply is everything between two of the user's messages or
+reports, as Delete reads it. Copy takes the whole reply's text, each text in order with a blank line between and no
+tool output, read as it's pressed; the ⋯ acts on the whole reply. A code block keeps its own Copy, and quoting a part
+goes by selecting it. While the reply runs it has no row; the row comes once, when the turn ends, at the bottom, so
+nothing above it moves. The row shows on hover or keyboard focus like any message's (`COPY_REVEAL`). A text the reply
+goes on after keeps only its marks, such as a bookmark set on it before.
+
 ## Changes line
 
 Every reply that changed something gets one quiet line under it (`chat/changes-line.tsx`, from the turn's

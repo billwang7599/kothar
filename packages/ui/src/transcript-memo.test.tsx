@@ -112,7 +112,8 @@ test('a streamed chunk redraws no transcript row', () => {
 test('a new item, or a change to the chats a row can name, still redraws the rows', () => {
   render({ draft: 'The' })
   rendered.rows = 0
-  render({ draft: '', items: [...history, { kind: 'text', text: 'The reply', entry: 80 }] })
+  // Its turn over, so the new reply draws its ⋯ (where the count comes from; a running reply has none).
+  render({ draft: '', status: 'idle', items: [...history, { kind: 'text', text: 'The reply', entry: 80 }] })
   expect(rendered.rows).toBeGreaterThan(0)
   rendered.rows = 0
   const other: ChatView = { id: 'c2', name: 'Other', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'idle', items: [], draft: '', queue: [] }
