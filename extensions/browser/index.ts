@@ -260,70 +260,91 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   const NEEDS_CHROME = 'Connect Chrome to start'
   // Whether it's on (started), so its page can say what to do while it's off.
   let started = false
-  // Settings → Browser: connecting the Kothar extension in the user's Chrome, and whether it's connected.
+
+  // Connecting Chrome, step by step: the folder Chrome loads the Kothar extension from (in Kothar's folder, which
+  // Chrome's folder picker hides: ⌘⇧G takes a pasted path, and Show in Finder opens it), and the pairing code.
+  const steps = (code: string): ExtensionView[] => [
+    { type: 'text', text: '1. In Chrome, open chrome://extensions and turn on Developer mode.', small: true },
+    { type: 'text', text: '2. Click Load unpacked and pick this folder. Chrome’s picker hides it: press ⌘⇧G there and paste the path.', small: true },
+    { type: 'text', text: chromeExtensionDir(host!.storage.dir), mono: true, small: true, tone: 'muted', copy: true, reveal: true },
+    { type: 'text', text: '3. Click the Kothar extension’s icon in Chrome and paste this code:', small: true },
+    { type: 'text', text: code, mono: true, small: true, tone: 'muted', copy: true },
+  ]
+  const newCode: ExtensionView = {
+    type: 'row',
+    children: [
+      {
+        type: 'button',
+        label: 'New code',
+        action: { name: 'repair' },
+        confirm: { text: 'Make a new pairing code?', body: 'Chrome disconnects until you paste the new code into the Kothar extension.', ok: 'New code' },
+      },
+    ],
+  }
+
+  // Settings → Browser: connecting the Kothar extension in the user's Chrome once, then only how it is now. Each state
+  // says what the user does about it, and a Chrome that's merely closed is a calm wait, not the setup steps again.
   const settingsView = (): ExtensionView => {
-    const children: ExtensionView[] = [{ type: 'heading', text: 'Your Chrome' }]
+    const stack = (children: ExtensionView[]): ExtensionView => ({ type: 'stack', gap: 'tight', children })
+    const heading: ExtensionView = { type: 'heading', text: 'Your Chrome' }
     if (!started) {
-      const off = 'Turn Browser on, then connect Chrome once: agents can then browse in every space, in your own Chrome.'
-      return { type: 'stack', gap: 'tight', children: [...children, { type: 'text', text: off, small: true, tone: 'muted' }] }
+      return stack([
+        heading,
+        { type: 'text', text: 'Click Connect Chrome, then three short steps in Chrome. You do it once; after that it works in every space.', small: true, tone: 'muted' },
+      ])
     }
-    if (!relay) return { type: 'stack', gap: 'tight', children: [...children, { type: 'text', text: 'Starting…', tone: 'muted' }] }
-    const connected = relay.connected
-    children.push(
-      {
-        type: 'row',
-        children: [
-          { type: 'text', text: 'Kothar extension' },
-          { type: 'badge', text: connected ? 'Connected' : 'Not connected', tone: connected ? 'success' : 'warning' },
-        ],
-      },
-      {
-        type: 'text',
-        text:
-          'Agents work in one blue “Kothar” tab group, in the Chrome window you last used, with your logins; each ' +
-          'space’s agents use only its own tabs there. Their tabs open in the background, so your own tab stays in ' +
-          'front. When a site needs you to sign in, the agent brings its tab forward and you sign in there yourself. ' +
-          'They can’t see or touch your other tabs; drag a tab out of the group to take it back. While they work, ' +
-          'Chrome shows “Kothar started debugging this browser”.',
-        small: true,
-        tone: 'muted',
-      },
-    )
-    // An older copy in Chrome than the one Kothar wrote to its folder, that didn't (or couldn't) reload itself.
-    if (userMustReload()) {
-      children.push({
-        type: 'text',
-        text: 'The Kothar extension in Chrome is an older copy: open chrome://extensions and click Kothar’s reload button.',
-        small: true,
-        tone: 'warning',
-      })
-    }
-    if (!connected) {
-      children.push(
-        { type: 'text', text: 'Connect Chrome once. Until then, agents can’t browse:', small: true, tone: 'warning' },
-        { type: 'text', text: '1. In Chrome, open chrome://extensions and turn on Developer mode.', small: true },
-        { type: 'text', text: '2. Click Load unpacked and pick this folder:', small: true },
-        { type: 'text', text: chromeExtensionDir(host!.storage.dir), mono: true, small: true, tone: 'muted', copy: true },
-        { type: 'text', text: '3. Click the Kothar extension’s icon and paste this code:', small: true },
-      )
-    } else {
-      children.push({ type: 'text', text: 'Pairing code', small: true, tone: 'faint' })
-    }
-    children.push(
-      { type: 'text', text: relay.code, mono: true, small: true, tone: 'muted', copy: true },
-      {
-        type: 'row',
-        children: [
+    if (!relay) return stack([heading, { type: 'text', text: 'Starting…', small: true, tone: 'muted' }])
+    switch (relay.state) {
+      case 'connected':
+        return stack([
+          heading,
+          { type: 'row', children: [{ type: 'text', text: 'Chrome' }, { type: 'badge', text: 'Connected', tone: 'success' }] },
+          { type: 'text', text: 'Agents can’t see or touch your other tabs. Drag a tab out of the Kothar group to take it back.', small: true, tone: 'muted' },
+          // An older copy in Chrome than the one Kothar wrote to its folder, that didn't (or couldn't) reload itself.
+          ...(userMustReload()
+            ? [{ type: 'notice', tone: 'warning', text: 'The Kothar extension in Chrome is an older copy: open chrome://extensions and click Kothar’s reload button.' } as ExtensionView]
+            : []),
+          { type: 'section', title: 'Pair again', open: false, children: [{ type: 'text', text: 'Only for a new Chrome profile or computer: paste this code into its Kothar extension.', small: true, tone: 'muted' }, { type: 'text', text: relay.code, mono: true, small: true, tone: 'muted', copy: true }, newCode] },
+        ])
+      case 'closed':
+        return stack([
+          heading,
+          { type: 'notice', tone: 'info', busy: true, text: 'Waiting for Chrome. Open it and it connects on its own.', hint: 'Chrome is closed, or the Kothar extension in it is turned off.' },
+          { type: 'section', title: 'Set up again', open: false, children: [...steps(relay.code), newCode] },
+        ])
+      case 'newCode':
+        return stack([
+          heading,
+          { type: 'notice', tone: 'warning', text: 'Chrome needs the new pairing code: click the Kothar extension’s icon in Chrome and paste it.' },
+          { type: 'text', text: relay.code, mono: true, small: true, tone: 'muted', copy: true },
+          { type: 'section', title: 'Set up again', open: false, children: [...steps(relay.code), newCode] },
+        ])
+      case 'portBusy':
+        return stack([
+          heading,
           {
-            type: 'button',
-            label: 'New code',
-            action: { name: 'repair' },
-            confirm: { text: 'Make a new pairing code?', body: 'Your Chrome disconnects until you paste the new code.', ok: 'New code' },
+            type: 'notice',
+            tone: 'warning',
+            busy: true,
+            text: `Another app is using port ${relay.port}, which Chrome connects on. Quit it and Chrome reconnects on its own.`,
+            hint: 'Often a second copy of Kothar.',
+            buttons: [
+              {
+                type: 'button',
+                label: 'Use another port',
+                action: { name: 'movePort' },
+                confirm: { text: 'Use another port?', body: 'Chrome then needs the new pairing code, pasted into the Kothar extension.', ok: 'Use another port' },
+              },
+            ],
           },
-        ],
-      },
-    )
-    return { type: 'stack', gap: 'tight', children }
+        ])
+      default:
+        return stack([
+          heading,
+          ...steps(relay.code),
+          { type: 'notice', tone: 'info', busy: true, text: 'Waiting for Chrome…' },
+        ])
+    }
   }
 
   const extension: Extension = {
@@ -362,14 +383,22 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     },
     settings: BASE_SETTINGS,
 
-    // On, nothing works until the Kothar Chrome extension connects: the list says so (the relay's onChange refreshes
+    // On, nothing works until the Kothar Chrome extension connects: the page says so (the relay's onChange refreshes
     // it). While the relay is still starting, nothing is known yet.
-    needs: () => (relay && !relay.connected ? NEEDS_CHROME : undefined),
+    // Closed after pairing is a calm wait, not something the user must do now.
+    needs: () => {
+      const state = relay?.state
+      if (state === 'unpaired') return NEEDS_CHROME
+      if (state === 'newCode') return 'Paste the new code in Chrome'
+      if (state === 'portBusy') return 'Chrome can’t connect: its port is busy'
+      return undefined
+    },
 
     settingsView: {
       render: () => settingsView(),
       onAction(action) {
         if (action.name === 'repair') relay?.repair()
+        if (action.name === 'movePort') return relay?.movePort()
       },
     },
 

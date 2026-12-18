@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, expect, it } from 'vitest'
@@ -165,7 +167,7 @@ it('is part of Kothar, off until the user turns it on, and its page says to turn
   expect(extension.enabledByDefault).toBe(false)
   expect(extension.alwaysOn).toBeUndefined()
   const view = JSON.stringify(extension.settingsView!.render({ values: defaults, host: {} } as never))
-  expect(view).toContain('Turn Browser on, then connect Chrome once')
+  expect(view).toContain('Click Connect Chrome, then three short steps in Chrome')
   expect(view).not.toContain('Starting')
 })
 
@@ -186,13 +188,35 @@ it('Settings walks through installing and pairing the extension, and pairing tur
   const { view, pair, extension } = await started()
   // No setup step: it said Ready while nothing was connected, and "Installs software" though nothing is installed.
   expect(extension.setup).toBeUndefined()
-  expect(view()).toContain('Not connected')
+  expect(view()).toContain('Waiting for Chrome…')
   expect(view()).toContain('Load unpacked')
   expect(view()).toContain('chrome://extensions')
-  expect(view()).toContain('Connect Chrome once. Until then, agents can’t browse')
+  // The folder is in Kothar's own, which Chrome's picker hides: Show in Finder, and how to paste a path there.
+  expect(view()).toContain('"reveal":true')
+  expect(view()).toContain('⌘⇧G')
+  // Nobody has a code yet, so there's none to replace.
+  expect(view()).not.toContain('New code')
   await pair()
   expect(view()).not.toContain('Load unpacked')
   expect(view()).toContain('"Connected"')
+  // The code is only for pairing again, folded away.
+  expect(JSON.parse(view()).children.find((c: { type: string }) => c.type === 'section')).toMatchObject({ title: 'Pair again', open: false })
+})
+
+it('says Chrome is closed calmly, a new code plainly and a busy port with a way out, never the setup steps up front', async () => {
+  const { view, pair, agent, extension, context } = await started()
+  const top = () => (JSON.parse(view()).children as { type: string; text?: string; title?: string }[])
+  await pair()
+  await agent.unpair()
+  await until(() => view().includes('Waiting for Chrome. Open it'))
+  // The steps are folded under Set up again, not shown as if it had never been set up, and nothing is amber.
+  expect(top().some((c) => c.text?.startsWith('1. In Chrome'))).toBe(false)
+  expect(top().find((c) => c.type === 'section')).toMatchObject({ title: 'Set up again', open: false })
+  expect(extension.needs!(context)).toBeUndefined()
+  // A new code: the user pastes it, said plainly.
+  await extension.settingsView!.onAction!({ name: 'repair' }, context)
+  await until(() => view().includes('Chrome needs the new pairing code'))
+  expect(extension.needs!(context)).toBe('Paste the new code in Chrome')
 })
 
 it('says in the extensions list to connect Chrome, until it connects', async () => {
@@ -323,7 +347,7 @@ it('Show browser in the General tab is there while connected, and brings the spa
   await command.run(chat('worker', { parentId: 'sales', worker: true }), context)
   await until(() => fake.focused.length === 1)
   await agent.unpair()
-  await until(() => view().includes('Not connected'))
+  await until(() => !view().includes('"Connected"'))
   expect(command.shown!(space, context)).toBe(false)
   // Kothar shows no Processes row: there's no browser of its own to stop.
   expect(extension.processes).toBeUndefined()
@@ -383,6 +407,27 @@ it('the Chrome extension gets a new version whenever its files change, so Chrome
   expect({ [SHIPPED_VERSION]: hash.digest('hex').slice(0, 16) }).toEqual({ [SHIPPED_VERSION]: SHIPPED[SHIPPED_VERSION] })
 })
 
+it('says when the paired port is busy, with Use another port as the way out', async () => {
+  const storage = tempDir('kothar-browser-')
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  cleanups.push(() => new Promise<void>((resolve) => holder.close(() => resolve())))
+  const busy = (holder.address() as AddressInfo).port
+  writeFileSync(join(storage, 'chrome-extension.json'), JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept', paired: true }))
+  const { extension } = createBrowserExtension({ relay: { origin: ORIGIN, portRetryMs: 60_000 } })
+  const host = { space: () => undefined, storage: { dir: storage } } as unknown as ExtensionHost
+  const context = { values: { ...defaults }, host }
+  await extension.onStart!(context)
+  cleanups.push(() => extension.onStop!(context))
+  const view = () => JSON.stringify(extension.settingsView!.render(context))
+  expect(view()).toContain(`Another app is using port ${busy}`)
+  expect(view()).toContain('Use another port')
+  expect(extension.needs!(context)).toBe('Chrome can’t connect: its port is busy')
+  await extension.settingsView!.onAction!({ name: 'movePort' }, context)
+  expect(view()).toContain('Chrome needs the new pairing code')
+  expect(view()).not.toContain(`KOTHAR:${busy}:`)
+})
+
 it('waits once for a closed Chrome, then fails at once for a while saying Chrome is closed', async () => {
   const storage = tempDir('kothar-browser-')
   const { extension } = createBrowserExtension({ relay: { port: 0, origin: ORIGIN }, reconnectMs: 1500 })
@@ -410,7 +455,7 @@ it('waits a moment for a Chrome that connected before to come back, rather than 
   const { cdpUrl, pair, agent, view } = await started()
   await pair()
   await agent.unpair()
-  await until(() => view().includes('Not connected'))
+  await until(() => !view().includes('"Connected"'))
   const endpoint = cdpUrl('sales')
   // Chrome comes back (Kothar or Chrome just restarted): the call goes on.
   await agent.pair(/KOTHAR:\d+:[\w-]+/.exec(view())![0])

@@ -143,9 +143,14 @@ type ExtensionPageProps = SetupProps & {
   as?: 'sub' | 'own' | 'section'
   /** A longer explanation for its first row's ⓘ tooltip, so the description stays one short line. */
   more?: string
+  /**
+   * While it's off, a primary button with this label turns it on in place of the switch, for a part whose turning on
+   * is the first step of setting it up (Browser's Connect Chrome). Once on, the switch is there to turn it off.
+   */
+  turnOn?: string
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   const section = as === 'section'
   const own = as === 'own'
@@ -228,7 +233,16 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         }
         below={extension.loadError && <ErrorText>Couldn't load: {extension.loadError}</ErrorText>}
       >
-        {!alwaysOn && <Switch
+        {!alwaysOn && turnOn && !enabled ? (
+          <Button
+            size="small"
+            variant="primary"
+            disabled={!connected || extension.loadError !== undefined || extension.blocked !== undefined}
+            onClick={() => send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: true })}
+          >
+            {turnOn}
+          </Button>
+        ) : !alwaysOn && <Switch
           label={`${extension.name} on`}
           checked={enabled}
           disabled={!connected || (!community && extension.loadError !== undefined) || (!enabled && extension.blocked !== undefined)}
