@@ -101,7 +101,7 @@ test('the banners above the chat show one at a time, the first one there first',
   document.head.append(style)
   render(
     <TopBanners>
-      {false && <Banner tone="error">Rejected</Banner>}
+      {null /* a banner with nothing to say renders nothing, and takes no turn */}
       <Banner tone="warning" data-first>
         Claude Code · Not signed in.
       </Banner>
