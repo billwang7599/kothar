@@ -941,7 +941,8 @@ export function Meter({ value, tone = 'accent', size = 'normal', label, valueTex
 
 export function Chevron() {
   return (
-    <span className="w-10 shrink-0 text-faint before:inline-block before:text-[14px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] group-open:before:rotate-90 group-data-open:before:rotate-90" />
+    // aria-hidden: the › is drawn as text, which screen readers would read out as part of the heading's name.
+    <span aria-hidden="true" className="w-10 shrink-0 text-faint before:inline-block before:text-[14px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] group-open:before:rotate-90 group-data-open:before:rotate-90" />
   )
 }
 

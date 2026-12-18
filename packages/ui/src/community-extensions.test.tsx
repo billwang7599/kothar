@@ -177,7 +177,9 @@ test('turning an extension on asks first, naming its repo and what it uses, and 
 test('the master switch is off by default: extensions are greyed out and can only be turned off', () => {
   settings([counter(), counter({ id: 'notes', name: 'Notes', enabled: true })], [], {})
   const text = document.querySelector('[role="dialog"]')!.textContent!
-  expect(text).toContain('Off. No community extension runs, whatever its own switch says.')
+  // The row says what the switch does, never its state, so it reads the same on and off.
+  expect(text).toContain('Lets extensions you install run inside Kothar. Each also has its own switch.')
+  expect(text).not.toContain('Off. No community extension runs')
   expect(extensionSwitch('Community extensions').getAttribute('aria-checked')).toBe('false')
   expect(document.querySelector('[aria-disabled="true"]')?.className).toContain('opacity-60')
   expect(extensionSwitch().disabled).toBe(true)
@@ -399,7 +401,7 @@ test("the Marketplace's switch: on by default; off, Browse… is disabled until 
   const openMarketplace = vi.fn()
   const sent = settings([], [], { marketplace: false, openMarketplace })
   expect(extensionSwitch('Marketplace').getAttribute('aria-checked')).toBe('false')
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Off. Nothing is listed or installed from it')
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Where you find themes, extensions, skills and MCP servers to install.')
   expect(buttons('Browse…')[0]!.disabled).toBe(true)
   act(() => extensionSwitch('Marketplace').click())
   expect(sent).toContainEqual({ type: 'marketplace.setEnabled', enabled: true })

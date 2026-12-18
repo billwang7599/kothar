@@ -107,13 +107,14 @@ const tabs = () => [...dialog().querySelectorAll('[role="tab"]')].map((t) => t.t
 const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"]')?.textContent
 const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60))) // real-time: revealSetting waits on frames
 
-test('Memory, Skills, MCP servers and Browser each have a page in the nav; the rest of Kothar has none', () => {
+test('Plan, Memory, Skills, MCP servers and Browser each have a page in the nav; the rest of Kothar has none', () => {
   render('general')
   expect(tabs()).toEqual([
     'General',
     'Engines',
     'Usage',
     'Agents',
+    'Plan',
     'Memory',
     'Skills',
     'MCP servers',
@@ -124,7 +125,7 @@ test('Memory, Skills, MCP servers and Browser each have a page in the nav; the r
     'Shortcuts',
     'Extensions',
   ])
-  for (const name of ['Plan', 'Processes', 'Counter']) expect(tabs()).not.toContain(name)
+  for (const name of ['Processes', 'Counter']) expect(tabs()).not.toContain(name)
 })
 
 test('Extensions lists only what’s installed from the Marketplace, never a part of Kothar', () => {
@@ -146,20 +147,32 @@ test('a part’s page of its own has its settings and says Part of Kothar, with 
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'memory', enabled: false }])
 })
 
-test('Plan is a section of Agents: its title, short line, docs and settings, no tools; its prompts are in Agents › Prompts', () => {
+test('Plan has a page of its own: what it does, docs and settings, no tools, its prompts under Advanced; Agents has no Plan section', () => {
+  render('plan')
+  expect(activeTab()).toBe('Plan')
+  const page = document.getElementById('section-plan')!
+  // A page of its own leads with its description's first sentence, as Memory's does.
+  expect(page.querySelector('[data-row-lead]')!.textContent).toBe('Plan does its thing.')
+  expect((page.querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe('https://kothar.sh/docs/extensions/plan/')
+  expect(page.querySelector('[role="switch"][aria-label="Track steps"]')).not.toBeNull()
+  expect(page.textContent).not.toContain('Tools it adds')
+  expect(dialog().querySelector('[data-advanced="extension:plan"]')).not.toBeNull()
+  act(() => root.render(<></>))
   render('agents')
-  const section = document.getElementById('setting-part-plan')!
-  expect(section.querySelector('h3')!.textContent).toBe('Plan')
-  expect(section.textContent).toContain('Agree on a plan before the agent builds')
-  expect((section.querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe('https://kothar.sh/docs/extensions/plan/')
-  expect(section.querySelector('[role="switch"][aria-label="Track steps"]')).not.toBeNull()
-  expect(section.textContent).not.toContain('Tools it adds')
-  // Processes has nothing to set: no section, only its prompts.
+  expect(document.getElementById('setting-part-plan')).toBeNull()
+  // Processes has nothing to set: no section, only its prompts, which stay in Agents › Prompts.
   expect(document.getElementById('setting-part-processes')).toBeNull()
   const prompts = document.getElementById('section-prompts')!
-  expect(prompts.querySelector('[aria-label="Plan prompts"]')).not.toBeNull()
+  expect(prompts.querySelector('[aria-label="Plan prompts"]')).toBeNull()
   expect(prompts.querySelector('[aria-label="Processes prompts"]')).not.toBeNull()
-  expect(document.getElementById('prompt-plan-refuse')).not.toBeNull()
+})
+
+test('a page of its own doesn’t repeat its title as the first row: the row says what the part does', () => {
+  render('memory')
+  const first = document.querySelector('#section-memory [data-row-name]')!
+  expect(first.querySelector('[data-row-lead]')).not.toBeNull()
+  expect(first.firstElementChild!.textContent).not.toBe('Memory')
+  expect(first.textContent).toContain('Part of Kothar')
 })
 
 test('old links to a part’s extension page or its row on Extensions land where it is now', async () => {
@@ -167,9 +180,11 @@ test('old links to a part’s extension page or its row on Extensions land where
   expect(pageOf('extension:mcp#setting-extension-mcp-apps')).toEqual({ page: 'mcp-servers', anchor: 'setting-extension-mcp-apps' })
   expect(pageOf('extensions#setting-extension-skills')).toEqual({ page: 'skills', anchor: 'section-skills' })
   for (const [link, tab, anchor] of [
-    ['extension:plan', 'Agents', 'setting-part-plan'],
-    ['extensions#setting-extension-plan', 'Agents', 'setting-part-plan'],
-    ['extension:plan#setting-extension-plan-steps', 'Agents', 'setting-extension-plan-steps'],
+    ['extension:plan', 'Plan', undefined],
+    ['extensions#setting-extension-plan', 'Plan', 'section-plan'],
+    ['extension:plan#setting-extension-plan-steps', 'Plan', 'setting-extension-plan-steps'],
+    // Plan was a section of Agents before it had a page.
+    ['agents#setting-part-plan', 'Plan', 'section-plan'],
     ['extension:processes', 'Agents', 'section-prompts'],
     ['extension:mcp', 'MCP servers', undefined],
   ] as const) {
@@ -187,7 +202,7 @@ test('search finds each part where it is, and none on Extensions', () => {
   const first = (query: string) => searchSettings(index, query)[0]
   expect(searchSettings(index, 'memory')).toContainEqual(expect.objectContaining({ page: 'memory', anchor: 'section-memory', label: 'Memory' }))
   expect(first('mcp')).toMatchObject({ page: 'mcp-servers' })
-  expect(first('track steps')).toMatchObject({ page: 'agents', anchor: 'setting-extension-plan-steps' })
+  expect(first('track steps')).toMatchObject({ page: 'plan', anchor: 'setting-extension-plan-steps' })
   expect(index.filter((e) => e.page === 'extensions' && e.anchor.startsWith('setting-extension-')).map((e) => e.label)).toEqual(['Counter'])
   expect(placeOf(counter)).toBeUndefined()
 })
@@ -196,11 +211,11 @@ test('searching a part’s name lands on it first, not on a model list that star
   // Plan declares a Planning model list, as the real one does; Engines › Models also lists Summaries as "Memory model".
   const planning = { ...plan, modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan.' }] }
   const index = settingsIndex({ engines: [], extensions: [memory, skills, mcp, browser, planning, processes], communityExtensions: true })
-  const titles: Record<string, string> = { memory: 'Memory', agents: 'Agents', engines: 'Engines', browser: 'Browser', 'mcp-servers': 'MCP servers', skills: 'Skills' }
+  const titles: Record<string, string> = { memory: 'Memory', agents: 'Agents', engines: 'Engines', browser: 'Browser', 'mcp-servers': 'MCP servers', skills: 'Skills', plan: 'Plan' }
   const title = (page: string) => titles[page] ?? page
   const found = (query: string) => searchSettings(index, query, title)
   expect(found('Memory')[0]).toMatchObject({ page: 'memory', anchor: 'section-memory' })
-  expect(found('Plan')[0]).toMatchObject({ page: 'agents', anchor: 'setting-part-plan' })
+  expect(found('Plan')[0]).toMatchObject({ page: 'plan', anchor: 'section-plan' })
   expect(found('browser')[0]).toMatchObject({ page: 'browser', anchor: 'section-browser' })
   expect(found('chrome')[0]).toMatchObject({ page: 'browser' })
   // The model lists are still found, just after.

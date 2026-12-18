@@ -95,6 +95,12 @@ describe('bindings', () => {
     expect(conflictsOf('newSpace', 'Mod+J')).toEqual([])
   })
 
+  test('a desktop-only action holds its keys only in the desktop app, where the Shortcuts page lists it', () => {
+    // New space from folder (Mod+Shift+O) isn't listed in a browser, so it mustn't block that key there.
+    expect(conflictsOf('newSpace', 'Mod+Shift+O', undefined, false)).toEqual([])
+    expect(conflictsOf('newSpace', 'Mod+Shift+O', undefined, true).map((a) => a.id)).toEqual(['newSpaceFromFolder'])
+  })
+
   test('changes persist in localStorage, and setting the default drops the change', () => {
     setBinding('newSpace', 'Mod+Shift+N')
     expect(JSON.parse(localStorage.getItem('kothar.shortcuts')!)).toEqual({ newSpace: 'Mod+Shift+N' })
@@ -247,9 +253,9 @@ describe('in the window', () => {
     // The recorder swallows the keys, so recording ⌘, doesn't open Settings.
     press(keysButton('newSpace'), { key: ',', code: 'Comma', ...mod })
     expect(ran).toEqual([])
-    expect(row('newSpace').textContent).toMatch(/Already Settings/)
+    expect(row('newSpace').textContent).toMatch(/is used by Settings\. Use it here instead\?/)
     expect(bindings().newSpace).toBe('Mod+N')
-    act(() => ([...row('newSpace').querySelectorAll('button')].find((b) => b.textContent === 'Use here instead')!).click())
+    act(() => ([...row('newSpace').querySelectorAll('button')].find((b) => b.textContent === 'Use it here')!).click())
     expect(bindings().newSpace).toBe('Mod+,')
     expect(bindings().settings).toBeNull()
 

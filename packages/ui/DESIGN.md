@@ -655,8 +655,8 @@ Default
 |---|---|
 | Track | 4 px, `--raised` with `shadow-sunken`, full rounding; 160 px wide, shrinking to 96 in a narrow pane (then it wraps under the name) |
 | Fill | `--accent` from the start to the thumb. Never amber, even when a warning shows: the warning says it |
-| Thumb | 14 px circle, `bg-panel-solid`, border, `shadow-raised`; grows to 115% under the pointer and while held (`--fast`); the accent focus ring on keyboard focus |
-| Number | Beside the track, body size, tabular figures, 3 characters wide and right-aligned so the row never jumps |
+| Thumb | 14 px circle, `bg-panel-solid`, border, `shadow-raised`; grows to 115% under the pointer and while held (`--fast`); the accent focus ring on keyboard focus. Its centre travels inset by its radius, so at either end it stays on the track and never touches the number |
+| Number | Beside the track, 10 px after it, body size, tabular figures, a fixed 3 characters wide and right-aligned so the row never jumps |
 | Name | The setting's name, with its explanation behind an ⓘ (`More`), a few words that say the trade-off. The number itself has no tooltip |
 
 - **Stops, not values.** It snaps to stops placed evenly along the track (`steps`), so uneven steps give the useful low

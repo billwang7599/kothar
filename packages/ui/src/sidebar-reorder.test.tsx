@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Putting the sidebars' rows in any order: the left's launchers (the Inbox among them) and the right's tabs shown as a
-// list. The order store (panel-sides.ts), dragging, ⌥↑ / ⌥↓ and the right-click menu.
+// list. The order store (panel-sides.ts), dragging, ⌥↑ / ⌥↓ and Settings' Reset order (no right-click menu).
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { PanelTab } from '@kothar/core/shared'
 import { RightSidebar, type SidebarProps } from './right-sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
-import { arrange, inboxItem, keepSlots, movePanel, reloadSides, resetSide, sideItems, sideReordered, type SideItem } from './panel-sides.ts'
+import { arrange, inboxItem, keepSlots, movePanel, reloadSides, resetAllSides, resetSide, sideItems, sideReordered, sidesMoved, type SideItem } from './panel-sides.ts'
 import { chooseSideTab, currentPopup, openPopup } from './panel-tab.ts'
 import { reloadNavStyle, setNavStyle } from './sidebar-nav.tsx'
 import { placeAmong } from './reorder.ts'
@@ -227,20 +227,21 @@ describe('moving rows', () => {
     expect(order('right')).toEqual(['MCP servers', 'Git', 'Plan'])
   })
 
-  test('a right-click offers no Move up / Move down, and Reset order only once the order changed', () => {
+  test('a row opens no right-click menu; moving it is ⌥↑ / ⌥↓ or a drag, and Settings’ Reset order puts it back', () => {
     render()
-    // The Inbox can't be hidden and the order is out of the box: nothing to offer, so no menu.
-    expect(menu(row('left', 'Inbox'))).toEqual([])
+    expect(menu(row('left', 'Notes'))).toEqual([])
     closeMenu()
-    expect(menu(row('left', 'Notes')).map((i) => i.textContent)).toEqual(['Hide icon'])
-    closeMenu()
+    expect(sidesMoved()).toBe(false)
     key(row('left', 'Inbox'), 'ArrowDown', { altKey: true })
     expect(order('left')).toEqual(['Artifacts', 'Inbox', 'Research', 'Notes'])
-    const items = menu(row('left', 'Notes'))
-    expect(items.map((i) => i.textContent)).toEqual(['Reset order', 'Hide icon'])
-    act(() => items.find((i) => i.textContent === 'Reset order')!.click())
+    expect(menu(row('left', 'Notes'))).toEqual([])
+    closeMenu()
+    expect(sidesMoved()).toBe(true)
+    act(() => resetAllSides())
     expect(order('left')).toEqual(['Inbox', 'Artifacts', 'Research', 'Notes'])
+    expect(sidesMoved()).toBe(false)
   })
+
 
   test('dragging a row: it lifts and follows, the rows it passes slide aside, and it lands where it’s let go', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {

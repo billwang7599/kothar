@@ -293,11 +293,17 @@ export function refusal(binding: Binding): string | undefined {
   return undefined
 }
 
-/** The other actions already on these keys. */
-export function conflictsOf(id: string, binding: Binding | null, all = current): ShortcutAction[] {
+/** Whether an action exists here: the desktop app's own (desktopOnly) only in the desktop app. */
+export const availableHere = (action: ShortcutAction, desktop = !!window.kothar) => desktop || !action.desktopOnly
+
+/**
+ * The other actions already on these keys. One that can't run here (the desktop app's own, in a browser) holds no keys,
+ * so it never blocks them: the Shortcuts page doesn't list it either.
+ */
+export function conflictsOf(id: string, binding: Binding | null, all = current, desktop = !!window.kothar): ShortcutAction[] {
   if (!binding) return []
   const keys = normalize(binding)
-  return actions.filter((a) => a.id !== id && all[a.id] && normalize(all[a.id]!) === keys)
+  return actions.filter((a) => a.id !== id && availableHere(a, desktop) && all[a.id] && normalize(all[a.id]!) === keys)
 }
 
 /** An Electron menu accelerator for a binding, such as `CmdOrCtrl+Shift+O`. */

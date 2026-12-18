@@ -117,7 +117,8 @@ test('a folded turn counts its steps and its failures, in red and in words', () 
   render(TURN)
   expect(visibleText(fold()!)).toBe('7 steps·2 failed')
   expect(fold()!.textContent).toBe('7 steps·, 2 failed')
-  expect(fold()!.querySelector('[aria-hidden="true"]')?.textContent).toBe('·')
+  // The chevron is hidden from screen readers too, so look for the dot among what's hidden.
+  expect([...fold()!.querySelectorAll('[aria-hidden="true"]')].map((e) => e.textContent)).toContain('·')
   const count = fold()!.querySelector('[data-failed-count]')!
   expect(count.textContent).toBe('2 failed')
   expect(count.className).toContain('text-red')

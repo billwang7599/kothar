@@ -28,13 +28,22 @@ export async function setCommunityExtensions(enabled: boolean, send: (m: ClientM
   return true
 }
 
+// Two switches, as they guard two different things: Community extensions is whether other people's code runs inside
+// Kothar; Marketplace is whether Kothar contacts the catalog at all (it also lists themes, skills and MCP servers, none of
+// which runs code in Kothar). Each row says what its switch does; what Off means is under ⓘ.
+export const COMMUNITY_HINT = 'Lets extensions you install run inside Kothar. Each also has its own switch.'
+export const MARKETPLACE_HINT = 'Where you find themes, extensions, skills and MCP servers to install.'
+const MARKETPLACE_MORE =
+  'Off: Kothar never contacts the Marketplace, so nothing new is listed or installed. What’s installed stays, and your skills and MCP servers still work.'
+
 /** The Marketplace's switch, with Browse… beside it while it's on. */
 export function MarketplaceRow({ connected, send, marketplace = true, openMarketplace }: PageProps) {
   return (
     <div id="section-marketplace" className="scroll-mt-12">
       <SettingRow
         name="Marketplace"
-        description={marketplace ? 'On. Browse and install themes and extensions.' : "Off. Nothing is listed or installed from it; what's installed stays, and your skills and MCP servers still open."}
+        hint={MARKETPLACE_HINT}
+        more={MARKETPLACE_MORE}
       >
         {openMarketplace && (
           <Button disabled={!marketplace} onClick={() => openMarketplace()}>
@@ -140,8 +149,8 @@ export function InstalledSection(props: PageProps) {
       <div className={`${GROUP} mb-12`}>
         <SettingRow
           name="Community extensions"
+          hint={COMMUNITY_HINT}
           more={COMMUNITY_MORE}
-          description={communityExtensions ? 'On. An extension below runs while its own switch is on.' : 'Off. No community extension runs, whatever its own switch says.'}
         >
           <Switch label="Community extensions" checked={communityExtensions} disabled={!connected} onChange={(on) => void setCommunityExtensions(on, send)} />
         </SettingRow>
@@ -216,7 +225,7 @@ export function InstalledSection(props: PageProps) {
   )
 }
 
-const COMMUNITY_MORE = 'Turning one on or off applies when Kothar restarts.'
+const COMMUNITY_MORE = 'Off: none of them runs, whatever its own switch says. Turning one on or off applies when Kothar restarts.'
 
 type RowProps = {
   m: ExtensionInfo

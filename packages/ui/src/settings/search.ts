@@ -63,6 +63,7 @@ export const ANCHORS = {
   usage: 'section-usage',
   browser: 'section-browser',
   memory: 'section-memory',
+  plan: 'section-plan',
   skills: 'section-skills',
   mcpServers: 'section-mcp-servers',
 } as const
@@ -137,7 +138,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', aliases: ['Dark mode', 'Light mode'], text: 'base color scheme dark light system glass themes' },
   { page: 'appearance', anchor: settingAnchor('sidebar-nav', 'left'), section: 'Sidebar navigation', label: 'Left sidebar', aliases: ['Launchers as icons', 'Launchers as a list'], text: 'sidebar navigation list icons launchers notes artifacts research rows' },
   { page: 'appearance', anchor: settingAnchor('sidebar-nav', 'right'), section: 'Sidebar navigation', label: 'Right sidebar', aliases: ['Tabs as a list', 'Tabs as icons'], text: 'sidebar navigation list icons tabs context git plan rows' },
-  { page: 'appearance', anchor: ANCHORS.icons, label: 'Icons', aliases: ['Hide icons', 'Show icons', 'Sidebar icons'], text: 'icon row tabs launchers hide show sidebar panel' },
+  { page: 'appearance', anchor: ANCHORS.icons, label: 'Icons', aliases: ['Hide icons', 'Show icons', 'Sidebar icons', 'Reset order'], text: 'icon row tabs launchers hide show sidebar panel reset order move back' },
   { page: 'appearance', anchor: settingAnchor('steps'), section: 'Display', label: 'Thinking and tool calls unfolded', aliases: ['Show thinking', 'Show tool calls'], text: 'steps fold' },
   { page: 'appearance', anchor: settingAnchor('reports'), section: 'Display', label: 'Subagent reports unfolded', text: 'fold report' },
   { page: 'appearance', anchor: settingAnchor('font'), section: 'Display', label: 'Font', aliases: ['Typeface', 'Installed fonts'], text: 'font family archivo system inter atkinson hyperlegible installed custom' },
@@ -148,8 +149,8 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the folders panel', text: 'file paths folders files' },
   { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Token counts', label: 'Show token counts', text: 'tokens estimate context cost size' },
   // Extensions
-  { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run' },
-  { page: 'extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes install an extension plugins store download from folder' },
+  { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run other people code' },
+  { page: 'extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes skills mcp servers install an extension plugins store download from folder catalog network' },
 ]
 
 const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section = 'Prompts'): SettingEntry => ({
@@ -235,14 +236,16 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
 }
 
 /**
- * Parts of Kothar built as extensions that get a Settings page of their own, in the nav beside General and Agents: by
+ * Parts of Kothar built as extensions that get a Settings page of their own, in the nav beside General and Agents (Plan,
+ * Memory, Skills, MCP servers, Browser): by
  * extension id, the page's id. Every other part of Kothar is a section of Agents (placeOf). None is on Extensions,
  * which lists only what's installed from the Marketplace.
  */
-export const OWN_PAGES = { memory: 'memory', skills: 'skills', mcp: 'mcp-servers', browser: 'browser' } as const
+export const OWN_PAGES = { plan: 'plan', memory: 'memory', skills: 'skills', mcp: 'mcp-servers', browser: 'browser' } as const
 export type OwnPage = (typeof OWN_PAGES)[keyof typeof OWN_PAGES]
 /** The anchor each page of its own carries on its section, which search and old links go to. */
 export const OWN_PAGE_ANCHORS: Record<OwnPage, string> = {
+  plan: ANCHORS.plan,
   memory: ANCHORS.memory,
   skills: ANCHORS.skills,
   'mcp-servers': ANCHORS.mcpServers,
@@ -252,6 +255,7 @@ const PAGE_ALIASES: Record<string, string[]> = {
   browser: ['Chrome', 'Connect Chrome', 'Tab group'],
   memory: ['Summaries', 'Learned'],
   'mcp-servers': ['MCP', 'Servers'],
+  plan: ['Plans', 'Plan mode', 'Approve plans'],
 }
 /** The Settings page that holds the parts of Kothar without a page of their own, each as a section. */
 export const PARTS_PAGE = 'agents'

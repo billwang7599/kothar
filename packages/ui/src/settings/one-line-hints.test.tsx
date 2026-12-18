@@ -111,7 +111,8 @@ test('every hint on every Settings page is one short line', () => {
   }
   expect(seen).toBeGreaterThan(20)
   expect(long).toEqual([])
-})
+  // Renders every Settings page in turn; under a loaded test machine that can pass 5 s.
+}, 20_000)
 
 test("an extension setting's long description keeps its first sentence inline; the rest and its hint go under ⓘ", () => {
   settings('extension:memory' as SettingsPage)

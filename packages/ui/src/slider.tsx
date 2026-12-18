@@ -57,6 +57,11 @@ type SliderProps = {
   onCommit(value: number): void
 }
 
+/** The thumb's size in px (size-14), which its travel along the track leaves room for at each end. */
+const THUMB = 14
+/** Where the thumb's centre sits along the track for a share of it: inset by its radius at both ends. */
+export const thumbAt = (percent: number) => `calc(${THUMB / 2}px + (100% - ${THUMB}px) * ${percent / 100})`
+
 export function Slider({ label, value, min, max, steps, disabled, onInput, onCommit }: SliderProps) {
   const stops = stopsOf(min, max, steps)
   const at = nearestStop(stops, value)
@@ -64,6 +69,9 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
   const track = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
   const percent = (at / last) * 100
+  // The thumb's centre travels between its own radius from each end, so at the ends it stays inside the track and never
+  // reaches the number beside it; the fill ends under the thumb's centre.
+  const along = thumbAt(percent)
 
   const pick = (index: number) => {
     const next = stops[Math.max(0, Math.min(last, index))]!
@@ -73,7 +81,9 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
   const stopAt = (clientX: number) => {
     const box = track.current?.getBoundingClientRect()
     if (!box || box.width === 0) return at
-    return Math.round(Math.max(0, Math.min(1, (clientX - box.left) / box.width)) * last)
+    const travel = box.width - THUMB
+    if (travel <= 0) return at
+    return Math.round(Math.max(0, Math.min(1, (clientX - box.left - THUMB / 2) / travel)) * last)
   }
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button !== 0) return
@@ -125,7 +135,7 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
         onPointerCancel={() => setDragging(false)}
       >
         <div className="relative h-4 w-full overflow-hidden rounded-full bg-raised shadow-sunken">
-          <div className="slider-glide absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${percent}%` }} />
+          <div className="slider-glide absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: along }} />
         </div>
         <div
           role="slider"
@@ -137,7 +147,7 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
           aria-disabled={disabled || undefined}
           aria-orientation="horizontal"
           className="slider-thumb slider-glide absolute top-1/2 size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-panel-solid shadow-raised"
-          style={{ left: `${percent}%` }}
+          style={{ left: along }}
           onKeyDown={onKeyDown}
         />
       </div>
