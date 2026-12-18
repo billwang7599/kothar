@@ -159,6 +159,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
   run after startup. Leftover processes from an earlier core are stopped only when pid start time and command match
   (`process-records.ts`), so a reused pid is never killed.
+- **A reply's streamed text is saved as it comes** (`streamed-text.ts`, `streaming.txt` in the chat's folder): only the
+  new text is appended, at most every 500 ms, and the file goes once the text is logged. A start after a crash logs it
+  as the cut-off turn's partial reply, before "Kothar quit during this turn". Don't log deltas instead: the log would
+  grow by every chunk and Memory would read each as a reply.
 - **Deleting a message leaves an `entry.removed` marker** (`message-edits.ts`), so log indexes, which extensions keep
   as keys, never move. Memory ids skip markers and close up; extensions hear `onMessagesRemoved`.
 - **`forget` is asked of the user alone** (`userOnly` in `turn.ts`), since an agent that could erase its own history
