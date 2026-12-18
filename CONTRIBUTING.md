@@ -253,7 +253,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   bottom `JUMP_LANE_PX`, not padding or an in-flow lane, which would move the view each time the button came and went.
 - **A message sent while the computer is offline waits in the window, not the socket** (`chat/outbox.ts`). An open
   socket doesn't mean it delivers: the message could sit unseen in it until the network was back. Held, it shows as a
-  queued row with ×, and the window sends it once it's online and connected. Don't send it straight to the socket.
+  queued row with ×, and the socket sends it (connection.ts) once open and online. Don't send it straight to the socket.
 - **An extension waiting on the user shows Send, not Stop** (`composer.tsx` `yourTurn`). Nothing is working while a
   plan waits for approval, so a red Stop and "…after this turn" read wrong. Esc still stops, and the hint says so.
 

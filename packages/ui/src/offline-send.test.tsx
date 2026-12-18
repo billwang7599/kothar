@@ -7,6 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
 import { Chat } from './chat.tsx'
+import { useCore } from './connection.ts'
 import { OFFLINE_WORDS, OfflineNote, QueuedMessages } from './chat/above-composer.tsx'
 import { createOutbox, outbox, OUTBOX_KEY } from './chat/outbox.ts'
 import type { ChatView } from './state.ts'
@@ -97,6 +98,57 @@ const queueList = () => host.querySelector('[aria-label="Queued messages"]')
 // A row leaves with its collapse, which finishes on the next frame even at zero duration.
 const gone = (find: () => unknown) => vi.waitFor(() => expect(find()).toBeNull())
 const offlineLine = () => [...host.querySelectorAll('[role="status"]')].find((s) => s.textContent === OFFLINE_WORDS.os) ?? null
+// A stand-in socket for useCore: opens when the test says, and keeps what's sent on it.
+class FakeSocket {
+  static OPEN = 1
+  static made: FakeSocket[] = []
+  readyState = 0
+  sent: ClientMessage[] = []
+  onopen?: () => void
+  onclose?: (e: { code: number }) => void
+  onmessage?: (e: { data: string }) => void
+  constructor() {
+    FakeSocket.made.push(this)
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data))
+  }
+  close() {}
+}
+const open = (socket: FakeSocket) =>
+  act(() => {
+    socket.readyState = FakeSocket.OPEN
+    socket.onopen?.()
+  })
+const socketSends = (socket: FakeSocket) => socket.sent.filter((m) => m.type === 'chat.send')
+/** The chat wired to a real useCore over a FakeSocket, as main.tsx wires it. */
+function showLive() {
+  FakeSocket.made = []
+  vi.stubGlobal('WebSocket', FakeSocket)
+  function Live() {
+    const send = useCore(() => {})
+    return (
+      <Chat
+        chat={view()}
+        chats={[view()]}
+        engines={[{ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true }]}
+        connected
+        send={send}
+        openSettings={() => {}}
+        sidebarOpen
+        toggleSidebar={() => {}}
+        contextOpen={false}
+        contextOverlay={false}
+        toggleContext={() => {}}
+        columnPx={720}
+        notify={() => {}}
+        workFolder={{ defaultPath: '/work', canSandbox: true }}
+      />
+    )
+  }
+  show(<Live />)
+  return FakeSocket.made[0]!
+}
 function goOnline() {
   onLine = true
   act(() => void window.dispatchEvent(new Event('online')))
@@ -119,29 +171,31 @@ describe('a message sent while the computer is offline', () => {
     await gone(offlineLine)
   })
 
-  test('goes out once the computer is back online, once, and its row gives way to the core’s', async () => {
-    const send = vi.fn()
-    showChat(view(), send)
+  test('goes out through the socket once the computer is back online, once, after the online report', async () => {
+    const socket = showLive()
+    open(socket)
     onLine = false
+    act(() => void window.dispatchEvent(new Event('offline')))
     typeAndSend('Still there?')
-    expect(sends(send)).toEqual([])
+    expect(socketSends(socket)).toEqual([])
     goOnline()
-    expect(sends(send)).toEqual([{ type: 'chat.send', chatId: 'space', text: 'Still there?', draft: true }])
+    expect(socket.sent.slice(-2)).toEqual([
+      { type: 'connectivity.report', online: true },
+      { type: 'chat.send', chatId: 'space', text: 'Still there?', draft: true },
+    ])
     await gone(queueList)
     goOnline()
-    expect(sends(send)).toHaveLength(1)
+    expect(socketSends(socket)).toHaveLength(1)
   })
 
-  test('waits for the window to reach Kothar again before it goes', () => {
-    const send = vi.fn()
-    showChat(view(), send)
+  test('waits for the socket to open again before it goes', () => {
+    const socket = showLive()
     onLine = false
     typeAndSend('Still there?')
-    showChat(view(), send, false)
     goOnline()
-    expect(sends(send)).toEqual([])
-    showChat(view(), send, true)
-    expect(sends(send)).toHaveLength(1)
+    expect(socketSends(socket)).toEqual([])
+    open(socket)
+    expect(socketSends(socket)).toHaveLength(1)
   })
 
   test('× takes it back before it goes, even while Kothar is out of reach', async () => {
@@ -153,6 +207,7 @@ describe('a message sent while the computer is offline', () => {
     expect(remove.disabled).toBe(false)
     act(() => remove.click())
     await gone(queueList)
+    expect(outbox.all()).toEqual([])
     goOnline()
     expect(sends(send)).toEqual([])
   })

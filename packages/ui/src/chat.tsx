@@ -47,7 +47,7 @@ import {
 import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { useCardsInView } from './chat/cards-in-view.ts'
 import { ArchivedNote, EngineNote, OfflineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
-import { isOnline, useOffline, useOnline } from './online.ts'
+import { isOnline, useOffline } from './online.ts'
 import { outbox, useHeld } from './chat/outbox.ts'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
@@ -375,14 +375,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
   // Offline as this window knows it (navigator.onLine) or the core does (its calls failed on the network).
   const offline = useOffline(props.connectivity ?? ONLINE)
-  // Messages this window held while the computer was offline (chat/outbox.ts): shown as queued, and sent, every chat's,
-  // once the computer is back online and the window is connected to Kothar. Syncing with the socket is what an effect
-  // is for; nothing here is derived state.
+  // Messages this window held while the computer was offline (chat/outbox.ts), shown as queued; the socket sends them
+  // once it's open and the computer is back online (connection.ts).
   const heldSends = useHeld(chat.id)
-  const windowOnline = useOnline()
-  useEffect(() => {
-    if (windowOnline && connected) outbox.flush(send)
-  }, [windowOnline, connected, send, heldSends])
   const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
