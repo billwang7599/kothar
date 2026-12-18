@@ -16,7 +16,7 @@ import {
   type PermissionSwitch,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { Button } from '../controls.tsx'
+import { Button, showToast } from '../controls.tsx'
 import { Menu, type MenuEntry } from '../menu.tsx'
 import { accessSummary, setAllowAll } from '../context-panel.tsx'
 import { usePermissionMenuAsks } from '../panel-tab.ts'
@@ -70,7 +70,7 @@ export function switchesSummary(switches: Partial<Record<PermissionSwitch, boole
   return `${runs} ${switches.editAnywhere ? 'Not sandboxed: edits outside ask.' : 'Sandboxed.'}`
 }
 
-/** What Shift+Tab in the message box switches to: Read only from Always ask, Always ask from anything else. Never Allow all. */
+/** What Shift+Tab in an empty message box switches to: Read only from Always ask, Always ask from anything else. Never Allow all. */
 export const nextProfile = (profile: string) => (profile === 'always-ask' ? 'read-only' : 'always-ask')
 
 export type ChipProps = View & {
@@ -88,8 +88,25 @@ export function chooseProfile(id: string, { chat, above, workFolder, send }: Omi
   void setAllowAll(true, `in ${chat.name}`, apply)
 }
 
-/** Switches the chat to nextProfile, as Shift+Tab in the message box does. */
-export const cycleProfile = (props: Omit<ChipProps, 'disabled'>) => chooseProfile(nextProfile(permissionProfile(props)), props)
+/**
+ * Switches the chat to nextProfile, as Shift+Tab in an empty message box does. By keyboard (byKey) a toast names the new
+ * profile and the one it left, since nothing else but the chip's shield says so: Allow all is never switched off
+ * silently. Its Undo puts the chat back on the profile it left (not through Allow all's confirm: it was already on).
+ */
+export function cycleProfile(props: Omit<ChipProps, 'disabled'>, byKey = false) {
+  const custom = props.workFolder.profiles ?? []
+  const was = permissionProfile(props)
+  const next = nextProfile(was)
+  chooseProfile(next, props)
+  if (!byKey) return
+  showToast(profileToast(profileSummary(next, custom).name, profileSummary(was, custom).name, was === 'custom' ? undefined : () => props.send({ type: 'chat.setProfile', chatId: props.chat.id, profile: was })))
+}
+
+/** The toast a keyboard switch of the chat's permissions shows: the new profile, the old one, and Undo when it can go back. */
+export const profileToast = (name: string, was: string, undo?: () => void) => ({
+  message: `Permissions in this chat: ${name} (was ${was}), from the next message`,
+  ...(undo && { action: { label: 'Undo', run: undo } }),
+})
 
 /**
  * The chip's hover hint: the profile and what it does, whose it is when the chat follows its space's, what agents may
@@ -101,7 +118,7 @@ export const chipHint = (profile: string, custom: readonly PermissionProfile[] =
   const now = view ? ` Now: ${accessSummary([view.chat, ...view.above], view.workFolder).parts.join(' · ')}.` : ''
   return (
     `Permissions in this chat: ${name}${from ? `, from ${from}` : ''}. ${about}${now} ` +
-    `Shift+Tab in the message box switches between Always ask and Read only. ${NEVER_ASKS}`
+    `Shift+Tab in an empty message box switches between Always ask and Read only. ${NEVER_ASKS}`
   )
 }
 

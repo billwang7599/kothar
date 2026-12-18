@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ChatWait } from '@kothar/core/shared'
 import { spanWords } from '@kothar/core/shared'
 import { currentPopup, openPopup } from './panel-tab.ts'
-import { lineOf, pendingIn, type ChatView, type Item, type Permission } from './state.ts'
+import { lineOf, pendingIn, waitsForConnection, type ChatView, type Item, type Permission } from './state.ts'
 
 /** The Inbox's id in the popup slot (it opens from its button in the top bar). */
 export const INBOX_ID = 'inbox'
@@ -73,6 +73,8 @@ export function inboxEntries(chats: ChatView[], now = Date.now()): InboxEntry[] 
       }
     }
     for (const wait of chat.waits ?? []) {
+      // Waiting out a dropped connection continues by itself: nothing for the user to do, so no entry and no badge.
+      if (waitsForConnection(wait)) continue
       const key = `${chat.id}\u0000${wait.extension}\u0000${wait.text}`
       seen.add(key)
       if (!waitSeen.has(key)) waitSeen.set(key, latestAt(chat) ?? now)

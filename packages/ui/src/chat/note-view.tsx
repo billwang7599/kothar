@@ -15,6 +15,7 @@ import { ExtensionViewer } from '../extension-view.tsx'
 import { SPRING } from '../motion-tokens.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
 import { noteViewKey, type PanelView } from '../state.ts'
+import { watchCardInView } from './cards-in-view.ts'
 
 type Props = {
   chatId: string
@@ -80,10 +81,12 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
     observer.observe(content)
     return () => observer.disconnect()
   }, [])
+  // Whether the card is on screen, for what repeats it below the transcript (Plan's bar) to step aside meanwhile.
+  const watchInView = useCallback((card: HTMLDivElement | null) => watchCardInView(chatId, extension, id, key)(card), [chatId, extension, id, key])
   const box = bare ? 'min-w-0 flex-1 text-left' : BOX
   if (!drawn) {
     return (
-      <div className={`${box} text-sm text-muted`} data-note-view={`${extension}:${id}`}>
+      <div ref={watchInView} className={`${box} text-sm text-muted`} data-note-view={`${extension}:${id}`}>
         {text}
       </div>
     )
@@ -108,6 +111,7 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
   }
   return (
     <div
+      ref={watchInView}
       className={box}
       data-note-view={`${extension}:${id}`}
       {...(waiting && { inert: true, 'aria-busy': true, 'data-pending': '' })}

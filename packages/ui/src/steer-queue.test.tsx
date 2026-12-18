@@ -112,12 +112,12 @@ describe('composerWords', () => {
       hint: 'Steers it in once you answer the question · Alt+Enter queues · Esc stops',
     })
     expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true)).toEqual({
-      placeholder: 'Waiting for your approval… Enter queues it for after this turn',
+      placeholder: 'Waiting for your approval… Enter sends it after this turn',
       hint: 'Sends it after this turn · ⌘↩\uFE0E sends now · Esc stops',
     })
     expect(composerWords({ status: 'stopping', steers: false, questionWaits: false })).toEqual({
-      placeholder: 'Stopping… Enter queues it for the next turn',
-      hint: 'Queues it for the next turn',
+      placeholder: 'Stopping… Enter sends it once it’s stopped',
+      hint: 'Sends it once the turn stops',
     })
   })
 
@@ -262,7 +262,7 @@ describe('the composer', () => {
 
   test('running on an engine that cannot steer: Send queues, like Enter', () => {
     const { submit } = renderComposer({ status: 'running' })
-    expect(placeholder()).toBe('Working… Enter queues it for after this turn')
+    expect(placeholder()).toBe('Working… Enter sends it after this turn')
     type('later')
     act(() => buttonNamed('Send')!.click())
     expect(submit.mock.calls).toEqual([['later', false]])
@@ -272,12 +272,12 @@ describe('the composer', () => {
     renderComposer({ status: 'waiting', steers: true, questionWaits: true })
     expect(placeholder()).toBe('Waiting for your answer… Enter steers it in at the next step')
     renderComposer({ status: 'waiting', questionWaits: true })
-    expect(placeholder()).toBe('Waiting for your answer… Enter queues it for after this turn')
+    expect(placeholder()).toBe('Waiting for your answer… Enter sends it after this turn')
   })
 
   test('stopping: Enter queues', () => {
     renderComposer({ status: 'stopping', steers: true })
-    expect(placeholder()).toBe('Stopping… Enter queues it for the next turn')
+    expect(placeholder()).toBe('Stopping… Enter sends it once it’s stopped')
   })
 
   test('⌘Enter with nothing to send, or only spaces, neither sends nor interrupts', () => {

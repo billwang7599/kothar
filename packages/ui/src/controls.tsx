@@ -959,7 +959,8 @@ export type ToastKind = 'error' | 'info'
 /** A toast's one button. run is a UI function, such as an undo; the toast closes once it's pressed. */
 export type ToastAction = { label: string; run: () => void }
 export type ToastRequest = { message: string; kind?: ToastKind; action?: ToastAction }
-export type ToastItem = ToastRequest & { id: number }
+/** count: how many times the same toast was asked for while it showed (state.ts withToast merges them). */
+export type ToastItem = ToastRequest & { id: number; count?: number }
 
 let toastSink: ((toast: ToastRequest) => void) | undefined
 
@@ -977,11 +978,18 @@ export function showToast(toast: ToastRequest) {
 const toastMs = ({ kind = 'error', action }: ToastRequest) => (action || kind === 'error' ? LONG_TOAST_MS : TOAST_MS)
 
 export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
-  const { id, message, kind = 'error', action } = toast
+  const { id, message, kind = 'error', action, count = 1 } = toast
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const left = useRef(toastMs(toast))
+  const counted = useRef(count)
+  const fullMs = toastMs(toast)
   useEffect(() => {
+    // The same toast again: its time starts over.
+    if (counted.current !== count) {
+      counted.current = count
+      left.current = fullMs
+    }
     if (hovered || focused) return
     const started = Date.now()
     const timer = setTimeout(() => dismiss(id), Math.max(left.current, TOAST_GRACE_MS))
@@ -989,7 +997,7 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
       clearTimeout(timer)
       left.current -= Date.now() - started
     }
-  }, [hovered, focused, id, dismiss])
+  }, [hovered, focused, id, dismiss, count, fullMs])
   return (
     <m.div {...MOTION.collapse}>
       <div
@@ -1000,7 +1008,14 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
         onFocus={() => setFocused(true)}
         onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || setFocused(false)}
       >
-        <span className="flex-1 pt-3 [word-break:break-word]">{message}</span>
+        <span className="flex-1 pt-3 [word-break:break-word]">
+          {message}
+          {count > 1 && (
+            <span className="ml-6 text-sm text-faint tabular-nums" data-toast-count>
+              ×{count}
+            </span>
+          )}
+        </span>
         {action && (
           <Button
             size="small"

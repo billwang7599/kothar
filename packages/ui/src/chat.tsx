@@ -40,9 +40,12 @@ import {
   endOf,
   TAIL_KEEP,
   waitsBelow,
+  waitsOnOf,
+  answeredByCard,
   workerRequests,
 } from './state.ts'
 import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
+import { useCardsInView } from './chat/cards-in-view.ts'
 import { ArchivedNote, EngineNote, OfflineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { useOffline } from './online.ts'
 import { ChatHeader } from './chat/header.tsx'
@@ -518,7 +521,13 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // Workers never ask in their own view: their requests wait in the space above them.
   const requests = useMemo(() => (viewOnly ? [] : workerRequests(props.chats, chat.id)), [viewOnly, props.chats, chat.id])
   // A worker's waits show in its space, where the user is; its own view shows them too.
-  const waits = viewOnly ? (chat.waits ?? []).map((wait) => ({ chat, wait })) : waitsBelow(props.chats, chat.id)
+  const allWaits = viewOnly ? (chat.waits ?? []).map((wait) => ({ chat, wait })) : waitsBelow(props.chats, chat.id)
+  // A wait of this chat's own whose extension has a live card in it, such as Plan's "Plan ready · Show plan" and the
+  // plan's card with its Approve: the bar steps aside while the newest such card is on screen, and comes back once it
+  // scrolls away, so the same choice never shows twice.
+  const waitCards = useMemo(() => cardsOfWaits(chat.items, chat.waits), [chat.items, chat.waits])
+  const cardsShown = useCardsInView(chat.id, waitCards)
+  const waits = cardsShown ? allWaits.filter(({ chat: of, wait }) => of.id !== chat.id || !cardsShown.split('\n').includes(wait.extension)) : allWaits
   const asks = useMemo(
     () => [
       ...(viewOnly ? [] : pendingIn(chat)).map((permission) => ({
@@ -980,7 +989,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const canQueue = connected && busy && !archived
   const showEngineNote = engineOff && !archived && chat.status === 'idle' && !viewOnly
   const last = chat.items.at(-1)
-  const awaitingOutput = chat.status === 'running' && !chat.draft && !(last?.kind === 'tool' && last.state === 'running')
+  // Not while the window has lost Kothar: nothing it shows is working then, so the dots (and the reply's caret) stop.
+  const awaitingOutput = connected && chat.status === 'running' && !chat.draft && !(last?.kind === 'tool' && last.state === 'running')
+  // What a waiting chat waits on when it isn't an approval or a question: the connection (Reconnect holds the turn
+  // until it's back), or another wait the user can answer above the box.
+  const waitsOn = waitsOnOf(chat)
   const canAttach = canSend || canQueue
   const { dragging, dropHandlers } = useFileDrop(canAttach, attach)
   const submit = (text: string, steer = false) => {
@@ -1002,7 +1015,13 @@ export const Chat = memo(function Chat(props: ChatProps) {
     jumping.current = false
     landing.current = null
     revealing.current = null
-    if (chat.status === 'idle') {
+    if (answeredByCard(text, attachments.length)) {
+      // A command answered by a card of its own (/usage): no message of the user's comes back to hold near the top,
+      // so the view follows the bottom, where the card lands, above the message box.
+      unpin()
+      following.current = true
+      toBottom()
+    } else if (chat.status === 'idle') {
       const users = listRef.current?.querySelectorAll('[data-part="tail"][data-item-kind="user"]').length ?? 0
       // The message comes back as the log's next entry: found by that, not by how many messages are drawn, which a
       // page of older ones loading in (or let go of) before it arrives changes.
@@ -1232,6 +1251,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           // transcript never scrolls sideways (code blocks and tables scroll on their own), and a gutter on both
           // edges keeps the column centred under a visible scrollbar, in line with the composer below.
           className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
+          data-transcript-scroller=""
           ref={watchList}
           onScroll={scrolled}
           onWheel={(event) => userScrolls(event.deltaY)}
@@ -1250,6 +1270,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
             role="feed"
             aria-label="Messages"
             aria-busy={busy}
+            // The window lost Kothar: the reply streaming in has stopped, so its caret stops too (styles.css).
+            data-disconnected={connected ? undefined : ''}
             onKeyDown={moveInFeed}
           >
             <ChatImages.Provider value={images}>
@@ -1395,7 +1417,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
               openSettings={openSettings}
             />
           )}
-          <OfflineNote chat={chat} offline={offline} />
+          {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
+              while Reconnect's own bar above the box says the turn waits for the connection: one line, not two. */}
+          {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} />}
           <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} />
           {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
           {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
@@ -1426,6 +1450,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
               canChange={canChange}
               steers={steers}
               questionWaits={questionWaits}
+              waitsOn={waitsOn}
               menu={menu}
               setModel={steady.setModel}
               stop={steady.stop}
@@ -1479,3 +1504,14 @@ export const Chat = memo(function Chat(props: ChatProps) {
     </div>
   )
 })
+
+/** For each extension waiting on this chat, its newest live card in the chat, if it has one (see useCardsInView). */
+export function cardsOfWaits(items: ChatView['items'], waits: ChatView['waits']): { extension: string; view: string; key: string }[] {
+  const waiting = new Set((waits ?? []).map((w) => w.extension))
+  const cards: { extension: string; view: string; key: string }[] = []
+  for (const extension of waiting) {
+    const card = items.findLast((i) => i.kind === 'note' && i.extension === extension && i.view !== undefined)
+    if (card?.kind === 'note' && card.view) cards.push({ extension, view: card.view.id, key: card.view.key })
+  }
+  return cards
+}
