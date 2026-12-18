@@ -1,7 +1,7 @@
 // The garage's plain files for settings and chats (design rule 9): settings.json, and each chat's chat.json and
 // log.jsonl, with the renames older installs need. Only reads and writes; the core keeps chats in memory and decides
 // when to save.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, truncateSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
 import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type OpenWith, type PermissionSwitches } from './shared.ts'
@@ -9,6 +9,7 @@ import type { SavedEngineTools } from './engine-tools.ts'
 import { GIT_MODE_VERSION } from './git-mode-migration.ts'
 import { moveBackIn, MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
 import { NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
+import { isRecord, messageOf, readJsonFile, writeFileAtomic } from './util.ts'
 
 export type Settings = PermissionSwitches &
   ModelSettings & {
@@ -69,14 +70,19 @@ export type Settings = PermissionSwitches &
     movedOut?: string[]
   }
 
-/** The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved. */
+/**
+ * The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved.
+ * One that won't parse (cut off by a crash before saves were safe, or a hand edit) stops the core with an error naming
+ * it, and is left as it is: starting on defaults would quietly change the user's permissions, engines and folders, and
+ * the next save would write over what they could still recover.
+ */
 export function openSettings(garage: string) {
   const file = join(garage, 'settings.json')
   const existed = existsSync(file)
   // context: Settings' "Context from above" defaults, gone with the per-chat switches; dropped with the next save.
-  const { context: _defaults, ...saved } = readJson(file)
+  const { context: _defaults, ...saved } = readSaved(file, 'with default settings')
   const settings: Settings = { engines: {}, ...saved }
-  const save = () => writeFileSync(file, JSON.stringify(settings, null, 2) + '\n')
+  const save = () => writeFileAtomic(file, JSON.stringify(settings, null, 2) + '\n')
   // A garage from before Where agents edit was on worktrees. Written with the next save; until then the core reads an
   // absent one the same way. The core then moves it to In the folder once (git-mode-migration.ts).
   if (existed && settings.gitMode === undefined) settings.gitMode = EARLIER_GIT_MODE
@@ -103,12 +109,12 @@ export function seedNewInstall(garage: string, profile: string, extensions: read
   const workers: SavedWorkers = { limit: NEW_INSTALL_WORKER_LIMIT }
   const versions = Object.fromEntries(extensions.flatMap(({ id, settingsVersion }) => (settingsVersion ? [[id, settingsVersion]] : [])))
   const extensionVersions = Object.keys(versions).length ? { extensionVersions: versions } : {}
-  writeFileSync(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, gitModeVersion: GIT_MODE_VERSION, movedOutVersion: MOVED_OUT_VERSION, ...extensionVersions }, null, 2) + '\n')
+  writeFileAtomic(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, gitModeVersion: GIT_MODE_VERSION, movedOutVersion: MOVED_OUT_VERSION, ...extensionVersions }, null, 2) + '\n')
 }
 
-/** Writes a chat's chat.json: its info. */
+/** Writes a chat's chat.json: its info, safely (writeFileAtomic), as it's written again at the end of every turn. */
 export const saveChatFile = (dir: string, info: ChatInfo) => {
-  writeFileSync(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
+  writeFileAtomic(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
 }
 
 /** Adds one entry to a chat's log.jsonl. */
@@ -120,12 +126,8 @@ export const appendEntry = (dir: string, entry: ChatEntry) =>
  * over it, so a crash leaves the old log or the new one, never half of one. Appends are synchronous too, so none lands
  * in between.
  */
-export const rewriteLog = (dir: string, entries: ChatEntry[]) => {
-  const file = join(dir, 'log.jsonl')
-  const temp = `${file}.${process.pid}.tmp`
-  writeFileSync(temp, entries.map((entry) => JSON.stringify(entry) + '\n').join(''))
-  renameSync(temp, file)
-}
+export const rewriteLog = (dir: string, entries: ChatEntry[]) =>
+  writeFileAtomic(join(dir, 'log.jsonl'), entries.map((entry) => JSON.stringify(entry) + '\n').join(''))
 
 /** The ids of the chats stored under chatsDir: each folder with a chat.json. */
 export const storedChatIds = (chatsDir: string) =>
@@ -141,7 +143,9 @@ export const storedChatIds = (chatsDir: string) =>
 export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: string; extension: string }) => {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'chat.json')
-  const raw = readJson(file)
+  const read: unknown = readJsonFile(file)
+  if (!isRecord(read)) throw new Error(`${file} is damaged (it doesn't hold a chat's info)`)
+  const raw: Record<string, any> = read
   // context: the per-chat on/off switches of the Context tab, gone with it; everything is on, and chat.json is written
   // again without them.
   const { context, title, parentId, extension, ...saved } = raw
@@ -153,15 +157,58 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
     ...(saved.worker && parentId !== undefined && { parentId }),
     ...(declared && { name: declared.name, extension: declared.extension, folders: [], files: [] }),
   }
-  const logFile = join(dir, 'log.jsonl')
-  const log = existsSync(logFile) ? readFileSync(logFile, 'utf8') : ''
-  const entries: ChatEntry[] = log
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => renameEntry(JSON.parse(line)))
+  const entries = readLog(join(dir, 'log.jsonl'))
   const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
   const away = !declared && typeof extension === 'string' && extension ? extension : undefined
   return { info, entries, resave, ...(away && { away }) }
+}
+
+/**
+ * A chat's log.jsonl, oldest entry first. Appends aren't atomic, so a crash, power cut or full disk can leave the last
+ * line cut off: that line alone is skipped, its bytes kept beside the log as log.jsonl.torn-<time> and cut from the
+ * log, so the next append starts on a line of its own. A last line that parses but lost its newline gets one back. A
+ * bad line anywhere else isn't a torn append: the chat doesn't load, with an error naming the file and line, and the
+ * log is left as it is.
+ */
+export function readLog(file: string): ChatEntry[] {
+  if (!existsSync(file)) return []
+  const log = readFileSync(file, 'utf8')
+  const lines = log.split('\n')
+  // A log ending in a newline splits into its lines and a last ''; otherwise the last is the line the crash cut.
+  const tail = lines.pop() ?? ''
+  const entries: ChatEntry[] = []
+  lines.forEach((line, i) => {
+    if (!line) return
+    try {
+      entries.push(renameEntry(JSON.parse(line)))
+    } catch (error) {
+      throw new Error(`${file} is damaged at line ${i + 1} (${messageOf(error)})`)
+    }
+  })
+  if (!tail) return entries
+  try {
+    entries.push(renameEntry(JSON.parse(tail)))
+    appendFileSync(file, '\n')
+  } catch {
+    writeFileSync(`${file}.torn-${new Date().toISOString().replace(/[:.]/g, '-')}`, tail)
+    truncateSync(file, Buffer.byteLength(log) - Buffer.byteLength(tail))
+  }
+  return entries
+}
+
+/**
+ * A saved settings or accounts file that must be read for Kothar to start. One that won't parse throws an error naming
+ * it and saying it was left as it is; without is what moving it out of the folder starts Kothar with.
+ */
+export function readSaved(file: string, without: string): Record<string, any> {
+  let saved: unknown
+  try {
+    saved = readJsonFile(file)
+    if (!isRecord(saved)) throw new Error(`${file} is damaged (it doesn't hold an object)`)
+  } catch (error) {
+    throw new Error(`${messageOf(error)}. Kothar left it as it is: fix it, or move it out of that folder to start ${without}.`)
+  }
+  return saved
 }
 
 /**

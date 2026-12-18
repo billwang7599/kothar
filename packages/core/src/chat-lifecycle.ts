@@ -8,6 +8,7 @@ import type { ChatDetail, Extension, ExtensionContext, SpaceDetail } from '@koth
 import type { Chat } from './chat.ts'
 import { quitMidTurn, readChat, readJson, storedChatIds } from './chat-store.ts'
 import { takeStreamed } from './streamed-text.ts'
+import { messageOf } from './util.ts'
 import type { DeclaredChat } from './community-load.ts'
 import { checkPath } from './context.ts'
 import type { ExtensionHook } from './extensions.ts'
@@ -130,6 +131,10 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
 
   // The chats left as they are for an extension that isn't here (loadChat), and their subagents with them.
   const awayIds = new Set<string>()
+  // The chats whose files couldn't be read (a damaged chat.json or log), and their subagents with them: left out and
+  // left as they are, never written or removed, so the user can still recover them. startupProblems says which.
+  const damagedIds = new Set<string>()
+  const problems: string[] = []
   // What a stored chat.json says ties it to something: the extension that owns it, the lead of a subagent. A chat.json
   // that can't be read ties it to nothing; loading it says what's wrong.
   const savedLinks = (id: string): { extension?: string; parentId?: string } => {
@@ -192,8 +197,22 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
 
   // Once, as the core opens: extensions' chats first, then every chat in the garage, then the workers left over from
   // before (restartedWorker). Nothing runs yet: what this queues runs once the core resumes.
+  // Each chat loads on its own: one whose files are damaged is left out, with a problem naming the file, and the rest
+  // load as usual. A damaged chat fails in readChat, before anything of it is written.
+  const loadOne = (dir: string, fallback: ChatInfo) => {
+    try {
+      loadChat(dir, fallback)
+    } catch (error) {
+      chats.delete(fallback.id)
+      damagedIds.add(fallback.id)
+      const problem = `Kothar couldn't open a chat: ${messageOf(error)}. Its folder was left as it is, so it can still be recovered.`
+      problems.push(problem)
+      console.error(problem)
+    }
+  }
+
   const loadAll = () => {
-    for (const { id, name } of deps.extensionChats) loadChat(join(chatsDir, id), freshInfo(id, name))
+    for (const { id, name } of deps.extensionChats) loadOne(join(chatsDir, id), freshInfo(id, name))
     const stored = storedChatIds(chatsDir).filter((id) => !chats.has(id))
     // Which are away before any loads, so none is touched (a cut-off turn isn't marked): an extension's own chat whose
     // extension isn't here, then every subagent below one, all the way down.
@@ -207,7 +226,18 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
         more = true
       }
     }
-    for (const id of stored) if (!awayIds.has(id)) loadChat(join(chatsDir, id), freshInfo(id, id))
+    for (const id of stored) if (!awayIds.has(id)) loadOne(join(chatsDir, id), freshInfo(id, id))
+    // A damaged chat's subagents stay as they are with it: without their lead, restartedWorker would remove them.
+    for (let more = true; more; ) {
+      more = false
+      for (const chat of chats.values()) {
+        const parentId = chat.info.worker ? chat.info.parentId : undefined
+        if (parentId === undefined || !damagedIds.has(parentId)) continue
+        chats.delete(chat.info.id)
+        damagedIds.add(chat.info.id)
+        more = true
+      }
+    }
     for (const chat of [...chats.values()]) restartedWorker(chat)
   }
 
@@ -267,7 +297,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     const folders = [...new Set((spec.folders ?? []).map((path) => checkPath(path, 'folders', deps.home)))]
     const files = [...new Set((spec.files ?? []).map((path) => checkPath(path, 'files', deps.home)))]
     let id = randomBytes(4).toString('hex')
-    while (chats.has(id)) id = randomBytes(4).toString('hex')
+    // Never the id of a chat left as it is on disk (away or damaged), whose folder would be written over.
+    while (chats.has(id) || awayIds.has(id) || damagedIds.has(id)) id = randomBytes(4).toString('hex')
     const parentMessages = parent && messagesOf(parent.entries)
     const info: ChatInfo = {
       id,
@@ -424,5 +455,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   // The chats left as they are for an extension that isn't here: their ids and folders, for counting what's stored.
   const awayChats = () => [...awayIds].map((id) => ({ info: { id }, dir: join(chatsDir, id) }))
 
-  return { loadAll, awayChats, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
+  // What couldn't be loaded at start (damaged chats), for each window that connects.
+  const startupProblems = () => [...problems]
+
+  return { loadAll, awayChats, startupProblems, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
 }

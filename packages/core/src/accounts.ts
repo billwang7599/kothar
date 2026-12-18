@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { accountName } from './shared.ts'
+import { readSaved } from './chat-store.ts'
+import { writeFileAtomic } from './util.ts'
 import type { Account, AccountChoice, AccountStatus, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'
@@ -75,8 +77,10 @@ export function openAccounts(options: {
   for (const adapter of options.adapters) {
     if (!adapter.accounts) continue
     const file = savedFile(adapter.id)
-    const saved = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { active: DEFAULT_ID, accounts: [] }
-    const listed: Account[] = [{ id: DEFAULT_ID, kind: 'login' }, ...(saved.accounts as Account[]).map(savedAccount)]
+    // One that won't parse stops the core with an error naming it, left as it is (readSaved): with defaults the next
+    // save would write over the accounts the user added.
+    const saved = existsSync(file) ? readSaved(file, `with only ${adapter.name ?? adapter.id}'s default account`) : { active: DEFAULT_ID, accounts: [] }
+    const listed: Account[] = [{ id: DEFAULT_ID, kind: 'login' }, ...(Array.isArray(saved.accounts) ? (saved.accounts as Account[]) : []).map(savedAccount)]
     const expired = new Set<string>(Array.isArray(saved.expired) ? saved.expired : [])
     const accounts = listed.map((account) => {
       const limits = readLimits(join(dirOf(adapter.id, account.id), LIMITS_FILE))
@@ -96,7 +100,7 @@ export function openAccounts(options: {
       const accounts = engine.state.accounts.filter((a) => a.id !== DEFAULT_ID).map(savedAccount)
       const expired = engine.state.accounts.filter((a) => a.expired).map((a) => a.id)
       const saved = { active: engine.state.active, accounts, ...(expired.length && { expired }) }
-      writeFileSync(savedFile(engine.state.engine), JSON.stringify(saved, null, 2) + '\n')
+      writeFileAtomic(savedFile(engine.state.engine), JSON.stringify(saved, null, 2) + '\n')
     }
     broadcast({ type: 'accounts.updated', accounts: engine.state })
   }

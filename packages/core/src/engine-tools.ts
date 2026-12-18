@@ -11,7 +11,7 @@
 // per-tool choices stay saved and come back as they were.
 // Saved in settings.json under `engineTools`; the tools each engine last reported, in <garage>/engine-tools.json.
 // Sessions start fresh each message, so a change counts from the next one.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
   Adapter,
@@ -22,7 +22,7 @@ import type {
   SessionOptions,
   ToolCapability,
 } from './shared.ts'
-import { isRecord } from './util.ts'
+import { isRecord, writeFileAtomic } from './util.ts'
 
 export type { EngineToolRow }
 
@@ -216,7 +216,7 @@ export function openEngineTools({
       if (before && before.length === sorted.length && before.every((name, i) => name === sorted[i])) return
       reported = { ...reported, [engine]: sorted }
       try {
-        writeFileSync(file, JSON.stringify(reported, null, 2) + '\n')
+        writeFileAtomic(file, JSON.stringify(reported, null, 2) + '\n')
       } catch {}
       changed()
     },

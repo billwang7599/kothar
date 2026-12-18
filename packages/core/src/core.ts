@@ -1021,7 +1021,7 @@ function assembleCore(options: {
       updateChat: (chat, change) => updateChat(chat, change),
     })
 
-  const { loadAll, awayChats, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
+  const { loadAll, awayChats, startupProblems, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
@@ -1680,6 +1680,8 @@ function assembleCore(options: {
     resume: resumeQueues,
     // Whether Kothar can reach the internet, for a window that connects (connectivity.ts).
     connectivity: () => connectivity.state(),
+    // What couldn't be loaded at start (a damaged chat), shown to each window that connects until it's fixed.
+    startupProblems,
     // A window's socket closed: its online report goes with it.
     windowClosed: (client: object) => connectivity.forget(client),
     serveMcp(url: string) {
