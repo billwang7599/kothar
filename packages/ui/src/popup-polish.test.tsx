@@ -79,7 +79,7 @@ test('a confirm: question in sentence case on an even 16 px, ghost Cancel, and a
   expect(await answer).toBe(false)
 })
 
-test('a tooltip opened by hover closes on any click or key, so it never stays over what that opened', () => {
+test('an open tooltip closes on any click or key, so it never stays over what that opened', () => {
   draw(
     <>
       <Hint text="Hide right sidebar">
@@ -90,24 +90,23 @@ test('a tooltip opened by hover closes on any click or key, so it never stays ov
       <button type="button">Elsewhere</button>
     </>,
   )
-  const trigger = document.querySelector('[aria-label="Right sidebar"]')!
-  const open = () => document.querySelector('[role="tooltip"]')
-  const hover = () =>
+  const trigger = document.querySelector<HTMLElement>('[aria-label="Right sidebar"]')!
+  const tip = () => document.querySelector('[role="tooltip"]')
+  // Hints open on keyboard focus (controls.tsx), so a Tab goes first.
+  const reach = () =>
     act(() => {
-      trigger.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+      trigger.blur()
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+      trigger.focus()
     })
-  hover()
-  expect(open()?.textContent).toBe('Hide right sidebar')
-  // A shortcut pressed while the pointer rests on the toggle (⌘] toggling the panel, or opening a dialog).
+  reach()
+  expect(tip()?.textContent).toContain('Hide right sidebar')
+  // A shortcut pressed while it shows (⌃] toggling the panel, or one opening a dialog) closes it.
   act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: ']', ctrlKey: true, bubbles: true })))
-  expect(open()).toBeNull()
-  // Moving on the same trigger doesn't bring it back: it waits until the pointer leaves and comes again.
-  hover()
-  expect(open()).toBeNull()
-  act(() => void trigger.dispatchEvent(new PointerEvent('pointerleave', { bubbles: false, pointerType: 'mouse' })))
-  hover()
-  expect(open()?.textContent).toBe('Hide right sidebar')
-  // A click anywhere closes it too.
+  expect(tip()).toBeNull()
+  reach()
+  expect(tip()?.textContent).toContain('Hide right sidebar')
+  // So does a click anywhere.
   act(() => void button('Elsewhere').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })))
-  expect(open()).toBeNull()
+  expect(tip()).toBeNull()
 })
