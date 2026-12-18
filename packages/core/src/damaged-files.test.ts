@@ -1,0 +1,196 @@
+// A damaged saved file (cut off by a crash, power cut or full disk) never stops Kothar starting without saying which
+// file it is, and never takes the other chats down with it. Damaged files are left as they are, so they can be
+// recovered.
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
+import { sandboxingMachine } from './adapters/test-machine.ts'
+import { openCore, type Core } from './core.ts'
+import { openSettings, saveChatFile } from './chat-store.ts'
+import type { ChatEntry } from './shared.ts'
+import { until } from './test-wait.ts'
+
+const at = '2026-01-01T00:00:00.000Z'
+const dirs: string[] = []
+const cores: Core[] = []
+afterEach(async () => {
+  await Promise.all(cores.splice(0).map((core) => core.close(true)))
+  dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+})
+const tempDir = () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-damaged-')))
+  dirs.push(dir)
+  return dir
+}
+
+const waitScript: FakeStep[] = [
+  { type: 'tool.started', toolId: 't1', name: 'Bash', kind: 'shell', summary: 'touch x', input: { command: 'touch x' } },
+  { type: 'permission', toolId: 't1', name: 'Bash', kind: 'shell', summary: 'touch x', input: { command: 'touch x' }, output: 'created' },
+  { type: 'text.completed', text: 'Done' },
+]
+
+const start = (garage: string, script: FakeStep[] = []) => {
+  const core = openCore({ garage, adapters: [createFakeAdapter(script, 0)], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [] })
+  cores.push(core)
+  core.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true }, () => {})
+  core.handle({ type: 'workFolder.set', path: join(garage, 'work') }, () => {})
+  return core
+}
+
+const chatDir = (garage: string, id: string) => join(garage, 'chats', id)
+const saveChat = (garage: string, id: string, fields: Record<string, unknown> = {}, log: ChatEntry[] = []) => {
+  mkdirSync(chatDir(garage, id), { recursive: true })
+  const info = { id, name: `Chat ${id}`, folders: [], files: [], engine: 'fake', archived: false, createdAt: at, ...fields }
+  writeFileSync(join(chatDir(garage, id), 'chat.json'), JSON.stringify(info, null, 2) + '\n')
+  writeFileSync(join(chatDir(garage, id), 'log.jsonl'), log.map((entry) => JSON.stringify(entry) + '\n').join(''))
+}
+const said = (text: string): ChatEntry => ({ at, type: 'user.message', text }) as ChatEntry
+const replied = (text: string): ChatEntry => ({ at, type: 'text.completed', text }) as ChatEntry
+const ended: ChatEntry = { at, type: 'turn.completed' } as ChatEntry
+const entriesOf = (core: Core, id: string) => core.chats().find((c) => c.id === id)?.entries ?? []
+const statusOf = (core: Core, id: string) => core.chats().find((c) => c.id === id)?.status
+
+describe('a cut-off log line', () => {
+  it('skips only a half-written last line, keeps its bytes beside the log, and the next append starts clean', () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001', {}, [said('hi'), replied('Hello'), ended])
+    const log = join(chatDir(garage, 'aaaa0001'), 'log.jsonl')
+    const torn = '{"at":"2026-01-01T00:00:01.000Z","type":"text.compl'
+    writeFileSync(log, readFileSync(log, 'utf8') + torn)
+
+    const core = start(garage)
+    expect(entriesOf(core, 'aaaa0001').map((e) => e.type)).toEqual(['user.message', 'text.completed', 'turn.completed'])
+    expect(core.startupProblems()).toEqual([])
+    const kept = readdirSync(chatDir(garage, 'aaaa0001')).filter((name) => name.startsWith('log.jsonl.torn-'))
+    expect(kept).toHaveLength(1)
+    expect(readFileSync(join(chatDir(garage, 'aaaa0001'), kept[0]!), 'utf8')).toBe(torn)
+    expect(readFileSync(log, 'utf8').endsWith('}\n')).toBe(true)
+  })
+
+  it('gives a last line that only lost its newline one back, so the next entry gets its own line', () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001', {}, [said('hi'), ended])
+    const log = join(chatDir(garage, 'aaaa0001'), 'log.jsonl')
+    writeFileSync(log, readFileSync(log, 'utf8').trimEnd())
+
+    const core = start(garage)
+    expect(entriesOf(core, 'aaaa0001')).toHaveLength(2)
+    expect(readFileSync(log, 'utf8').endsWith('\n')).toBe(true)
+  })
+
+  it('leaves out a chat with a bad line before its last, names the file, and loads the others', () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001', {}, [said('hi'), ended])
+    saveChat(garage, 'bbbb0002', {}, [said('fine'), ended])
+    const log = join(chatDir(garage, 'aaaa0001'), 'log.jsonl')
+    const damaged = `{"at":"${at}","type":"user.mess\n` + readFileSync(log, 'utf8')
+    writeFileSync(log, damaged)
+
+    const core = start(garage)
+    expect(core.chats().map((c) => c.id)).toEqual(['bbbb0002'])
+    expect(core.startupProblems()).toEqual([expect.stringContaining(`${log} is damaged at line 1`)])
+    expect(readFileSync(log, 'utf8')).toBe(damaged)
+  })
+})
+
+describe('a damaged chat.json', () => {
+  it('leaves out that chat and its subagents untouched, names the file, and loads the others', () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001', {}, [said('hi'), ended])
+    saveChat(garage, 'aaaa0002', { parentId: 'aaaa0001', worker: true }, [said('task'), replied('done'), ended])
+    saveChat(garage, 'bbbb0002', {}, [said('fine'), ended])
+    const file = join(chatDir(garage, 'aaaa0001'), 'chat.json')
+    const cut = readFileSync(file, 'utf8').slice(0, 40)
+    writeFileSync(file, cut)
+    const subagentFiles = readFileSync(join(chatDir(garage, 'aaaa0002'), 'log.jsonl'), 'utf8')
+
+    const core = start(garage)
+    expect(core.chats().map((c) => c.id)).toEqual(['bbbb0002'])
+    expect(entriesOf(core, 'bbbb0002')).toHaveLength(2)
+    const [problem] = core.startupProblems()
+    expect(problem).toContain(`${file} is damaged`)
+    expect(problem).toContain('left as it is')
+    expect(readFileSync(file, 'utf8')).toBe(cut)
+    // Its subagent isn't taken away for having no lead: it's left with it.
+    expect(readFileSync(join(chatDir(garage, 'aaaa0002'), 'log.jsonl'), 'utf8')).toBe(subagentFiles)
+  })
+})
+
+describe('a damaged settings.json or accounts file', () => {
+  it('stops with an error naming settings.json, and leaves it as it is', () => {
+    const garage = tempDir()
+    const file = join(garage, 'settings.json')
+    writeFileSync(file, '{\n  "engines": {},\n  "workFol')
+    expect(() => start(garage)).toThrow(`${file} is damaged`)
+    expect(() => start(garage)).toThrow(/Kothar left it as it is/)
+    expect(readFileSync(file, 'utf8')).toBe('{\n  "engines": {},\n  "workFol')
+  })
+
+  it("stops with an error naming the engine's accounts file, and leaves it as it is", () => {
+    const garage = tempDir()
+    const file = join(garage, 'accounts', 'fake.json')
+    mkdirSync(join(garage, 'accounts'))
+    writeFileSync(file, '{"active":"wo')
+    expect(() => start(garage)).toThrow(`${file} is damaged`)
+    expect(readFileSync(file, 'utf8')).toBe('{"active":"wo')
+  })
+})
+
+describe('safe saves', () => {
+  // A file written in place keeps its inode; one written beside it and renamed over it gets a new one, so a crash
+  // midway leaves the old file whole.
+  const inode = (file: string) => statSync(file).ino
+
+  it('writes settings.json and chat.json beside the old file and renames them over it, leaving no temp files', () => {
+    const garage = tempDir()
+    const { settings, save } = openSettings(garage)
+    save()
+    const settingsFile = join(garage, 'settings.json')
+    const before = inode(settingsFile)
+    settings.workFolder = '/work'
+    save()
+    expect(inode(settingsFile)).not.toBe(before)
+
+    saveChat(garage, 'aaaa0001')
+    const chatFile = join(chatDir(garage, 'aaaa0001'), 'chat.json')
+    const chatBefore = inode(chatFile)
+    saveChatFile(chatDir(garage, 'aaaa0001'), { id: 'aaaa0001', name: 'Renamed', folders: [], files: [], engine: 'fake', archived: false, createdAt: at })
+    expect(inode(chatFile)).not.toBe(chatBefore)
+    expect(JSON.parse(readFileSync(chatFile, 'utf8')).name).toBe('Renamed')
+    expect(readdirSync(garage).filter((name) => name.endsWith('.tmp'))).toEqual([])
+    expect(readdirSync(chatDir(garage, 'aaaa0001')).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  })
+
+  it("writes an engine's accounts file the same way", () => {
+    const garage = tempDir()
+    const file = join(garage, 'accounts', 'fake.json')
+    mkdirSync(join(garage, 'accounts'))
+    writeFileSync(file, JSON.stringify({ active: 'default', accounts: [{ id: 'k1', kind: 'apiKey' }] }))
+    const before = inode(file)
+    const core = start(garage)
+    core.handle({ type: 'account.use', engine: 'fake', accountId: 'k1' }, () => {})
+    expect(inode(file)).not.toBe(before)
+    expect(JSON.parse(readFileSync(file, 'utf8')).active).toBe('k1')
+    expect(readdirSync(join(garage, 'accounts')).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  })
+})
+
+describe('removing a space while its subagent works', () => {
+  it('names the running subagent, not "the running chat"', async () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001')
+    saveChat(garage, 'aaaa0002', { name: 'Fix the tests', parentId: 'aaaa0001', worker: true })
+    const core = start(garage, waitScript)
+    core.handle({ type: 'chat.send', chatId: 'aaaa0002', text: 'go' }, () => {})
+    await until(() => statusOf(core, 'aaaa0002') === 'waiting')
+    expect(statusOf(core, 'aaaa0001')).toBe('idle')
+
+    const expected = 'Stop the subagent "Fix the tests" first: it\'s still working'
+    expect(() => core.handle({ type: 'chat.delete', chatId: 'aaaa0001' }, () => {})).toThrow(expected)
+    expect(() => core.handle({ type: 'chat.archive', chatId: 'aaaa0001', archived: true }, () => {})).toThrow(expected)
+    // The running chat itself still says it plainly.
+    expect(() => core.handle({ type: 'chat.delete', chatId: 'aaaa0002' }, () => {})).toThrow('Stop the running chat first')
+  })
+})

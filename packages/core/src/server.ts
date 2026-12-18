@@ -229,6 +229,7 @@ export async function startServer(options: {
       restart: core.restart(),
       connectivity: core.connectivity(),
     })
+    for (const message of core.startupProblems()) send(socket, { type: 'error', message })
     // One reply per socket, so the core can tell windows apart (connectivity.ts keys each window's report by it).
     const reply = (message: CoreMessage) => send(socket, message)
     const failed = (error: unknown) => send(socket, { type: 'error', message: error instanceof Error ? error.message : String(error) })
