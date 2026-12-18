@@ -25,7 +25,7 @@ import { MoreMenu } from './menu.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
-import { marketplaceName } from './shortcuts.ts'
+import { marketplaceName, runShortcut } from './shortcuts.ts'
 
 export type Market = Pick<State, 'catalog' | 'themes' | 'installed' | 'marketFailures'> &
   Partial<Pick<State, 'extensions' | 'localInstall' | 'communityExtensions' | 'marketViews'>>
@@ -474,6 +474,15 @@ function saveKind(kind: MarketKindFilter) {
   }
 }
 
+// An entry the Marketplace opens on, set by showInMarketplace and read as it opens; dropped once it closes.
+let nextPick: { kind: MarketKindFilter; id: string } | undefined
+
+/** Opens the Marketplace on one entry (Home's suggested extensions), picked in its category, as ⌘⇧X opens it. */
+export function showInMarketplace(kind: MarketKindFilter, id: string) {
+  nextPick = { kind, id }
+  runShortcut('marketplace')
+}
+
 /** The categories shown: all four, or with the Marketplace's switch off only those built-in extensions fill. */
 const kindsShown = (catalogOn: boolean) => KINDS.filter((k) => catalogOn || isSectionKind(k))
 const SHOW_FILTERS: { value: ShowFilter; label: string }[] = [
@@ -650,14 +659,16 @@ export function MarketplaceDialog(props: DialogProps) {
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
+    // An entry asked for (showInMarketplace) opens in its category, picked; read only here, so a re-render reads it again.
+    const pick = nextPick && kinds.includes(nextPick.kind) ? nextPick : undefined
     if (open) {
-      setKind(startKind)
+      setKind(pick?.kind ?? startKind)
       setShow('all')
       setQuery('')
-      setPicked(undefined)
+      setPicked(pick && marketKey(pick.kind, pick.id))
       setFolder(null)
       local.clear()
-    }
+    } else nextPick = undefined
   }
   // What Install from folder installed is picked, so its Turn on… is the next thing in view.
   const [installedShown, setInstalledShown] = useState(local.shown)
