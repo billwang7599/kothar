@@ -136,11 +136,11 @@ test('Extensions lists only what’s installed from the Marketplace, never a par
   expect(dialog().textContent).not.toContain('Built-in')
 })
 
-test('a part’s page of its own has its settings and says Part of Kothar, with no ‹ Extensions', () => {
+test('a part’s page of its own has its settings, no Part of Kothar line and no way back to Extensions', () => {
   const sent = render('memory')
   expect(activeTab()).toBe('Memory')
   const page = document.getElementById('section-memory')!
-  expect(page.textContent).toContain('Part of Kothar')
+  expect(page.textContent).not.toContain('Part of Kothar')
   expect(page.querySelector('input[aria-label="Messages in full"]')).not.toBeNull()
   expect(document.getElementById('settings-back-to-extensions')).toBeNull()
   act(() => (page.querySelector('[role="switch"][aria-label="Memory on"]') as HTMLButtonElement).click())
@@ -154,6 +154,7 @@ test('Plan has a page of its own: what it does, docs and settings, no tools, its
   // A page of its own leads with its description's first sentence, as Memory's does.
   expect(page.querySelector('[data-row-lead]')!.textContent).toBe('Plan does its thing.')
   expect((page.querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe('https://kothar.sh/docs/extensions/plan/')
+  expect(page.querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Learn more ↗')
   expect(page.querySelector('[role="switch"][aria-label="Track steps"]')).not.toBeNull()
   expect(page.textContent).not.toContain('Tools it adds')
   expect(dialog().querySelector('[data-advanced="extension:plan"]')).not.toBeNull()
@@ -172,7 +173,7 @@ test('a page of its own doesn’t repeat its title as the first row: the row say
   const first = document.querySelector('#section-memory [data-row-name]')!
   expect(first.querySelector('[data-row-lead]')).not.toBeNull()
   expect(first.firstElementChild!.textContent).not.toBe('Memory')
-  expect(first.textContent).toContain('Part of Kothar')
+  expect(first.textContent).not.toContain('Part of Kothar')
 })
 
 test('old links to a part’s extension page or its row on Extensions land where it is now', async () => {
@@ -247,7 +248,7 @@ test('a part’s own page shows only what there is to set: no What it does, no t
     act(() => root.render(<></>))
     render(page, parts)
     const text = dialog().textContent!
-    expect(text, page).toContain('Part of Kothar')
+    expect(text, page).not.toContain('Part of Kothar')
     for (const gone of ['What it does', 'Tools it adds', 'Updates', 'Watches chats as they run', 'Up to date']) expect(text, `${page}: ${gone}`).not.toContain(gone)
     expect(dialog().querySelector('[data-testid="extension-tools"]'), page).toBeNull()
     // Nothing asks the core for a tools list the page doesn't show.

@@ -214,17 +214,14 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
           <>
             {!own && line}
             {!own && moreText && <More text={moreText} />}
-            <span className="block text-faint" data-testid="extension-kind">
-              {community
-                ? `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`
-                : 'Part of Kothar'}
-              {extension.docs && (
-                <>
-                  {' · '}
-                  <DocsLink extension={extension} />
-                </>
-              )}
-            </span>
+            {/* A community extension says whose it is; a part of Kothar says nothing the user acts on, so only its docs. */}
+            {(community || extension.docs) && (
+              <span className="block text-faint" data-testid="extension-kind">
+                {community && `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`}
+                {community && extension.docs && ' · '}
+                {extension.docs && <DocsLink extension={extension} />}
+              </span>
+            )}
             {enabled && extension.needs && <NeedsLine text={extension.needs} />}
             {extension.blocked && <BlockedLine text={extension.blocked} />}
           </>
