@@ -1763,6 +1763,7 @@ function assembleCore(options: {
     marketListedChanged: () => extensions.filter((extension) => extension.marketplace).forEach(settingsViewChanged),
     setCommunityExtensions,
     marketplaceOn,
+    debugMode: () => settings.debugMode === true,
     // Turning the switch on or off changes what Skills and Tools list (the catalog's entries or none), so they list again.
     setMarketplace: (enabled) => {
       setMarketplace(enabled)

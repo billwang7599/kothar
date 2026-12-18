@@ -302,7 +302,7 @@ const detail = (name: string) => {
   return document.querySelector(`article[aria-label="${name}"]`)!
 }
 
-test('the Marketplace lists extensions with what they use and the warning, and asks before installing', async () => {
+test('the Marketplace lists extensions with what they use and the warning, and asks once before installing and turning on', async () => {
   const sent = market({ catalog: { entries: [entry] } })
   const row = detail('Counter')
   expect(row.textContent).toContain('Runs programs on your computer')
@@ -310,10 +310,11 @@ test('the Marketplace lists extensions with what they use and the warning, and a
   expect(row.textContent).toContain('A community extension runs code on your computer')
   await act(async () => buttons('Install')[0]!.click())
   expect(confirmText()).toContain('Install Counter?')
-  expect(confirmText()).toContain('It stays off until you turn it on.')
+  expect(confirmText()).toContain('Install and turn on')
+  expect(confirmText()).not.toContain('stays off')
   expect(confirmText()).toContain('• Adds panels')
   await answer(true)
-  expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter' })
+  expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true })
 })
 
 test('the Marketplace says an installed extension is off, and offers its update', () => {

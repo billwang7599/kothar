@@ -16,7 +16,8 @@ import {
 } from '@kothar/core/shared'
 import { Button, CARD_LIFT, Chevron, confirm, ErrorText, Hint, Meter, Select, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
-import { PanelIcon } from './panel-icons.tsx'
+import { drawsIcon, Icon as Glyph, PanelIcon, useExtensionIcon } from './panel-icons.tsx'
+import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { Markdown } from './markdown.tsx'
 import { RestartButton } from './restart.tsx'
@@ -112,7 +113,7 @@ function rowsOf({ catalog, themes = [], installed = [] }: Market, kind: MarketKi
         ...(latest && {
           latest: latest.version,
           latestTag: latest.tag,
-          notes: latest.notes,
+          notes: releaseNotes(latest.notes),
           preview: latest.preview,
           uses: latest.uses,
         }),
@@ -157,6 +158,16 @@ export function uninstallQuestion({ kind, name, local, inUse }: { kind: CatalogK
           ? 'Agents stop seeing it. Its folder and everything in it are deleted.'
           : `${inUse ? 'It’s the theme in use, so the window goes back to Default. ' : ''}Its files are deleted. ${again}`
   return { text: `Uninstall ${name}?`, body, ok: 'Uninstall', danger: true }
+}
+
+// GitHub's generated "**Full Changelog**: https://github.com/…/compare/v1...v2" line: a link, not a note. A release whose
+// notes are only that has none to show.
+const FULL_CHANGELOG = /^\s*\**\s*Full Changelog\s*\**\s*:?\s*\**\s*<?https:\/\/github\.com\/\S+\/compare\/\S+?>?\s*$/i
+
+/** A release's notes without GitHub's Full Changelog line; undefined when that's all they were. */
+export function releaseNotes(notes: string | undefined): string | undefined {
+  const kept = notes?.split('\n').filter((line) => !FULL_CHANGELOG.test(line)).join('\n').trim()
+  return kept || undefined
 }
 
 function SeeChanges({ row }: { row: Row }) {
@@ -333,13 +344,21 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
   return { text: `Turn on ${info.name} ${version}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Turn on' }
 }
 
-/** The confirm before a community extension installs, from the Marketplace or setup's Get extensions. */
-export function installQuestion(name: string, uses: readonly ExtensionUse[] | undefined): ConfirmRequest {
-  return {
-    text: `Install ${name}?`,
-    body: 'It stays off until you turn it on.\n\n' + (uses?.length ? `It says it:\n${usesText(uses)}` : 'It says it uses nothing through the extension API.'),
-    ok: 'Install',
-  }
+/**
+ * The one confirm before the Marketplace's Install: Install turns it on, as setup's and Home's suggestions do
+ * (installOnQuestion), so it says where it's from, what it says it uses and what else turns on, in the same words.
+ */
+export function installQuestion(
+  { name, repo, uses }: { name: string; repo?: string; uses?: readonly ExtensionUse[] },
+  communityExtensions: boolean,
+): ConfirmRequest {
+  const paragraphs = [
+    `From ${repo ? `github.com/${repo}` : 'the Marketplace'}. Like every community extension, it runs code on your computer with your permissions.`,
+    uses?.length ? `It says it:\n${usesText(uses)}` : 'It says it uses nothing through the extension API.',
+    communityExtensions ? undefined : 'Community extensions are off, so this turns them on too.',
+    'Kothar installs it from the Marketplace now. It starts when Kothar restarts.',
+  ]
+  return { text: `Install ${name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install and turn on' }
 }
 
 /** Asks with turnOnQuestion, then turns on what's off: community extensions, and the extension itself. */
@@ -523,6 +542,45 @@ function gridColumns(list: HTMLElement | null) {
   return Math.max(1, options.filter((o) => o.offsetTop === top).length)
 }
 
+// How the list is ordered: by name (the default, A to Z) or with what's installed first. Kept in localStorage, like
+// the view; the shared Sort by and its direction arrow, as Settings → Extensions has.
+type SortBy = 'name' | 'installed'
+export type MarketOrder = { by: SortBy; direction: 'asc' | 'desc' }
+const SORT_KEY = 'kothar.marketplaceSort'
+const SORTS = [
+  { value: 'name', label: 'Name', asc: 'A to Z', desc: 'Z to A', first: 'asc' },
+  { value: 'installed', label: 'Installed', asc: 'Installed last', desc: 'Installed first', first: 'desc' },
+] as const satisfies { value: SortBy; label: string; asc: string; desc: string; first: 'asc' | 'desc' }[]
+export const BY_NAME: MarketOrder = { by: 'name', direction: 'asc' }
+
+function savedOrder(): MarketOrder {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null')
+    const order = saved as MarketOrder | null
+    return order && SORTS.some((s) => s.value === order.by) && (order.direction === 'asc' || order.direction === 'desc') ? order : BY_NAME
+  } catch {
+    return BY_NAME
+  }
+}
+
+function saveOrder(order: MarketOrder) {
+  try {
+    localStorage.setItem(SORT_KEY, JSON.stringify(order))
+  } catch {
+    // Kept for this window only.
+  }
+}
+
+const byName = (a: Row, b: Row) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
+
+/** The rows in the order picked; ties (and the installed sort's two halves) go by name, A to Z. */
+export function sortRows(rows: Row[], { by, direction }: MarketOrder): Row[] {
+  const sign = direction === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) =>
+    by === 'name' ? sign * byName(a, b) : sign * (Number(isInstalled(a)) - Number(isInstalled(b))) || byName(a, b),
+  )
+}
+
 const matches = (row: Row, query: string) => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const text = [row.name, row.author, row.description, row.repo, row.id].join(' ').toLowerCase()
@@ -530,18 +588,19 @@ const matches = (row: Row, query: string) => {
 }
 
 // What a category lists: its catalog entries and installed items that pass the filter and the search.
-export function shownRows(market: Market, kind: MarketKindFilter, show: ShowFilter, query: string): Row[] {
-  const rows = (isSectionKind(kind) ? sectionRows(market, kind) : rowsOf(market, kind))
+export function shownRows(market: Market, kind: MarketKindFilter, show: ShowFilter, query: string, order: MarketOrder = BY_NAME): Row[] {
+  const found = (isSectionKind(kind) ? sectionRows(market, kind) : rowsOf(market, kind))
     .filter((row) => (show === 'installed' ? isInstalled(row) : show === 'updates' ? outdated(row) && row.listed : true))
     .filter((row) => matches(row, query))
+  const rows = sortRows(found, order)
   // An MCP servers or Skills tab lists what the user has first, under Installed, then the rest under Available.
   return isSectionKind(kind) ? [...rows.filter(isInstalled), ...rows.filter((row) => !isInstalled(row))] : rows
 }
 
 /** A search's results: every category's matches, in the tabs' order, under its name; a category with none is left out. */
-export function searchGroups(market: Market, kinds: MarketKindFilter[], show: ShowFilter, query: string) {
+export function searchGroups(market: Market, kinds: MarketKindFilter[], show: ShowFilter, query: string, order: MarketOrder = BY_NAME) {
   return kinds
-    .map((kind) => ({ id: kind, label: KIND_FILTERS.find((f) => f.value === kind)!.label, rows: shownRows(market, kind, show, query) }))
+    .map((kind) => ({ id: kind, label: KIND_FILTERS.find((f) => f.value === kind)!.label, rows: shownRows(market, kind, show, query, order) }))
     .filter((group) => group.rows.length > 0)
 }
 
@@ -630,6 +689,7 @@ export function MarketplaceDialog(props: DialogProps) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string>()
   const [view, setView] = useState<MarketView>(savedView)
+  const [order, setOrder] = useState<MarketOrder>(savedOrder)
   const [folder, setFolder] = useState<FolderMode | null>(null)
   const local = useLocalInstall(market, send)
   const listRef = useRef<HTMLDivElement>(null)
@@ -700,8 +760,8 @@ export function MarketplaceDialog(props: DialogProps) {
 
   // A search looks through every category, its matches grouped under each one's name.
   const searching = query.trim() !== ''
-  const found = searching ? searchGroups(market, kinds, show, query) : undefined
-  const rows = found ? found.flatMap((group) => group.rows) : shownRows(market, kind, show, query)
+  const found = searching ? searchGroups(market, kinds, show, query, order) : undefined
+  const rows = found ? found.flatMap((group) => group.rows) : shownRows(market, kind, show, query, order)
   const add = searching ? undefined : addOf(market, kind)
   const adding = !!add && picked === addKey(add.extension)
   const selected = adding ? undefined : (rows.find((row) => marketKey(row.kind, row.id) === picked) ?? rows[0])
@@ -749,10 +809,13 @@ export function MarketplaceDialog(props: DialogProps) {
       })
       if (!ok) return
     }
-    if (row.kind === 'extension' && !row.installed && !(await confirm(installQuestion(row.name, row.uses)))) return
+    // A new extension: one confirm, then it's installed and turned on. An update keeps the extension off until the user
+    // turns it on again, so it never sends turnOn.
+    const turnOn = row.kind === 'extension' && !row.installed
+    if (turnOn && !(await confirm(installQuestion(row, market.communityExtensions ?? false)))) return
     start(marketKey(row.kind, row.id))
     if (use) applyOnceInstalled(marketKey(row.kind, row.id))
-    send({ type: 'market.install', kind: row.kind as MarketKind, id: row.id })
+    send({ type: 'market.install', kind: row.kind as MarketKind, id: row.id, ...(turnOn && { turnOn: true as const }) })
   }
 
   // Up and Down step through the list; in the grid they move a row of cards, and Left and Right (on the list itself,
@@ -831,6 +894,14 @@ export function MarketplaceDialog(props: DialogProps) {
                       f.value === 'updates' && updates ? { ...f, label: `${f.label} (${updates})` } : f,
                     )}
                     onChange={(value) => setShow(value as ShowFilter)}
+                  />
+                  <SortControl
+                    node={{ type: 'sort', value: order.by, direction: order.direction, action: 'sort', options: [...SORTS] }}
+                    act={({ value }) => {
+                      const next = value as MarketOrder
+                      setOrder(next)
+                      saveOrder(next)
+                    }}
                   />
                 </div>
                 <div className={`flex shrink-0 items-center gap-x-12 gap-y-6 border-b px-16 py-6 ${catalogOn ? 'overflow-x-auto' : 'flex-wrap'}`}>
@@ -1123,8 +1194,14 @@ function SkeletonRow({ view }: { view: MarketView }) {
   )
 }
 
-// A card's picture: a theme's colours, or an extension's first letter.
+// What a card shows when its entry has no picture of its own: its category's glyph, never a letter.
+const KIND_GLYPHS: Record<CatalogKind, string> = { extension: 'puzzle', tool: 'plug', theme: 'palette', skill: 'sparkle' }
+
+// A card's picture: a theme's colours, an extension's own icon (its sidebar tab's, once Kothar has run it), or its
+// category's glyph.
 function Icon({ row }: { row: Row }) {
+  const icon = useExtensionIcon(row.kind === 'extension' ? row.id : undefined)
+  const own = drawsIcon(icon) ? icon : undefined
   if (row.kind === 'theme' && row.preview) {
     const { bg, panel, accent } = row.preview.dark
     return (
@@ -1136,10 +1213,11 @@ function Icon({ row }: { row: Row }) {
   }
   return (
     <span
-      className="grid size-32 shrink-0 place-items-center rounded border bg-raised text-sm font-semibold text-muted"
+      className="grid size-32 shrink-0 place-items-center rounded border bg-raised text-muted shadow-raised"
       aria-hidden="true"
+      data-market-icon={own ? 'own' : row.kind}
     >
-      {row.name.trim().charAt(0).toUpperCase() || '?'}
+      <Glyph icon={own ?? KIND_GLYPHS[row.kind]} />
     </span>
   )
 }

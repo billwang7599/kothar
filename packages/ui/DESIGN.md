@@ -166,7 +166,7 @@ Default theme (`THEMES.default` in `themes.tsx`):
 | `--faint` | `#878680` | `#5e626c` | Placeholders, hints, group labels |
 | `--accent` | `#8a9dc4` (site `--field`) | `#2563d9` (site `--blue`) | Primary buttons, focus, links, switches, the open tab and chat |
 | `--on-accent` | `#0e1016` | `#ffffff` | Text on the accent |
-| `--green` | `#73b07f` | `#3c7446` (a shade under the site's `#3f7a4a`, for 4.5:1 on the panel) | Done |
+| `--green` | `#73b07f` | `#386d42` (two shades under the site's `#3f7a4a`, for 4.5:1 on the panel and on raised rows) | Done |
 | `--amber` | `#d9a24a` | `#8f5d00` (a shade under the site's `#9a6400`, for 4.5:1 as text on the panel) | Needs you: approvals, questions, warnings. On its own tint (`--color-warning-bg`: 8% into the page in the light, 12% in the dark) it stays 4.5:1, as in the Not sandboxed pill |
 | `--red` | `#e2685f` | `#b3362f` | Errors, Deny, Stop |
 
@@ -705,6 +705,14 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
   Notion."); the raw text goes to the log.
 - **Success is quiet.** No toast, no tool list, no explanation of where the token is kept.
 - **Moving between states** rises the new notice in by 4 px over `--base`; with Reduce Motion it just changes.
+
+## Marketplace cards
+
+A grid card's picture is never a letter. A theme shows its colours; an extension shows its own icon (its sidebar tab's,
+once Kothar has run it); anything else shows its category's glyph from Kothar's icon set (`puzzle` for an extension,
+`plug` for an MCP server, `palette` for a theme, `sparkle` for a skill), in `--muted` on a raised 32 px tile. Release
+notes that are only GitHub's "Full Changelog: …compare…" link aren't shown; the compare view is **See changes**.
+**Install** asks once, in the same words as turning on a suggestion, then installs and turns the extension on.
 
 ## Something that moved
 
