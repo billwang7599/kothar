@@ -44,8 +44,11 @@ export function writeChromeExtension(dir: string, from = EXTENSION_DIR): string 
   }
   return dir
 }
-// A port of its own, so the pairing code stays the same across Kothar's restarts; another is picked if it's taken.
+// A port of its own, so the pairing code stays the same across Kothar's restarts. Once Chrome has paired on a port,
+// Kothar keeps it: if something else holds it at start, Kothar tries it again every few seconds (PORT_RETRY_MS) rather
+// than moving, since the paired extension only knows that one. Before any pairing, another is picked if it's taken.
 export const DEFAULT_PORT = 41751
+const PORT_RETRY_MS = 3000
 const CALL_MS = 15_000
 
 // The extension's id comes from the key in its manifest, so it's the same wherever it's loaded unpacked from.
@@ -126,6 +129,8 @@ export type Relay = {
   readonly code: string
   // A new token: the paired extension is dropped until it's given the new code.
   repair(): void
+  // Moves to a free port now, for when the paired one stays busy: Chrome needs the new code.
+  movePort(): Promise<void>
   cdpUrl(spaceId: string): string
   // Brings the space's group in front, with this tab (a target id) showing if it's given and still the space's;
   // false when there's no group yet.
@@ -143,6 +148,8 @@ export type RelayOptions = {
   nameOf?: (spaceId: string) => string | undefined
   onChange?: () => void
   callMs?: number
+  // How often a busy paired port is tried again (tests: shorter).
+  portRetryMs?: number
 }
 
 type TabState = { tabId: number; sessionId: string; targetInfo: Record<string, unknown>; children: Set<string> }
@@ -176,8 +183,18 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   let paired = saved.paired === true
   // Whether Chrome has ever connected (kept across restarts), even with a code since replaced.
   let everPaired = saved.everPaired === true || paired
+  // Whether something else holds the port Chrome is paired on, so Kothar isn't listening yet.
+  let portBusy = false
   const state = (): RelayState =>
-    extension && extension.readyState === WebSocket.OPEN ? 'connected' : paired ? 'closed' : everPaired ? 'newCode' : 'unpaired'
+    extension && extension.readyState === WebSocket.OPEN
+      ? 'connected'
+      : portBusy
+        ? 'portBusy'
+        : paired
+          ? 'closed'
+          : everPaired
+            ? 'newCode'
+            : 'unpaired'
   // Callers waiting for the extension to connect.
   const waiting = new Set<() => void>()
   let nextId = 0
@@ -471,25 +488,69 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
 
   const listen = (at: number) =>
     new Promise<number>((resolve, reject) => {
-      const failed = (error: Error) => reject(error)
-      server.once('error', failed)
-      server.listen(at, '127.0.0.1', () => {
+      // Both go once either happens: a port tried again every few seconds mustn't pile up listeners.
+      const failed = (error: Error) => {
+        server.off('listening', listening)
+        reject(error)
+      }
+      const listening = () => {
         server.off('error', failed)
         const address = server.address()
         resolve(typeof address === 'object' && address ? address.port : at)
-      })
+      }
+      server.once('error', failed)
+      server.once('listening', listening)
+      server.listen(at, '127.0.0.1')
     })
   const wanted = options.port ?? saved.port ?? DEFAULT_PORT
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let closed = false
+  // The paired port, tried again until it's free.
+  const tryAgain = () => {
+    retry = setTimeout(() => {
+      if (closed || !portBusy) return
+      listen(wanted).then(
+        (at) => {
+          if (closed) return void server.close()
+          port = at
+          portBusy = false
+          options.onChange?.()
+        },
+        () => tryAgain(),
+      )
+    }, options.portRetryMs ?? PORT_RETRY_MS)
+    retry.unref?.()
+  }
   try {
     port = await listen(wanted)
   } catch {
-    port = await listen(0)
+    if (everPaired && wanted !== 0) {
+      port = wanted
+      portBusy = true
+      tryAgain()
+    } else port = await listen(0)
   }
   const save = () => {
     mkdirSync(dirname(options.stateFile), { recursive: true })
     writeFileSync(options.stateFile, `${JSON.stringify({ port, token, ...(paired && { paired }), ...(everPaired && { everPaired }) })}\n`, { mode: 0o600 })
   }
   if (saved.port !== port || saved.token !== token) save()
+  // Listening on a port of Kothar's choosing now, for this pairing.
+  const movePort = async () => {
+    if (!portBusy) return
+    portBusy = false
+    clearTimeout(retry)
+    try {
+      port = await listen(0)
+    } catch (error) {
+      portBusy = true
+      tryAgain()
+      throw error
+    }
+    paired = false
+    save()
+    options.onChange?.()
+  }
 
   return {
     get port() {
@@ -534,6 +595,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       }
       options.onChange?.()
     },
+    movePort,
     cdpUrl: (spaceId) => `http://127.0.0.1:${port}/${cdpToken}/${encodeURIComponent(spaceId)}`,
     async focus(spaceId, targetId) {
       const tab = targetId === undefined ? undefined : [...(spaces.get(spaceId)?.tabs.values() ?? [])].find((t) => t.targetInfo.targetId === targetId)
@@ -546,8 +608,12 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     },
     close: () =>
       new Promise<void>((resolve) => {
+        closed = true
+        clearTimeout(retry)
         for (const client of wss.clients) client.terminate()
         server.closeAllConnections()
+        // Not listening (the port stayed busy): nothing to close.
+        if (!server.listening) return resolve()
         server.close(() => resolve())
       }),
   }

@@ -1,4 +1,6 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, expect, it } from 'vitest'
@@ -134,6 +136,66 @@ it('says why Chrome is not there, and what the user does about it, never the old
   expect(notConnected('portBusy', 41751)).toContain('port 41751')
   await agent.pair(relay.code)
   await until(() => relay.state === 'connected')
+})
+
+it('keeps the paired port when something else holds it at start, says so, and takes it once it is free', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-relay-')))
+  dirs.push(dir)
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  const busy = (holder.address() as AddressInfo).port
+  const stateFile = join(dir, 'relay.json')
+  writeFileSync(stateFile, JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept', paired: true }))
+  let changes = 0
+  const relay = await startRelay({ stateFile, portRetryMs: 20, onChange: () => changes++ })
+  cleanups.push(() => relay.close())
+  expect(relay.state).toBe('portBusy')
+  expect(relay.code).toBe(`KOTHAR:${busy}:kept-token-kept-token-kept`)
+  expect(JSON.parse(readFileSync(stateFile, 'utf8')).port).toBe(busy)
+  await new Promise<void>((resolve) => holder.close(() => resolve()))
+  await until(() => relay.state === 'closed')
+  expect(relay.port).toBe(busy)
+  expect(changes).toBeGreaterThan(0)
+  // The extension, paired on that port all along, connects.
+  const fake = fakeChrome()
+  const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: () => 0 })
+  cleanups.push(() => agent.unpair())
+  await agent.pair(relay.code)
+  await until(() => relay.connected)
+})
+
+it('moves to a free port only when the user asks, with a new code to paste', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-relay-')))
+  dirs.push(dir)
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  cleanups.push(() => new Promise<void>((resolve) => holder.close(() => resolve())))
+  const busy = (holder.address() as AddressInfo).port
+  const stateFile = join(dir, 'relay.json')
+  writeFileSync(stateFile, JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept', paired: true }))
+  const relay = await startRelay({ stateFile, portRetryMs: 20 })
+  cleanups.push(() => relay.close())
+  expect(relay.state).toBe('portBusy')
+  await relay.movePort()
+  expect(relay.port).not.toBe(busy)
+  expect(relay.state).toBe('newCode')
+  expect(JSON.parse(readFileSync(stateFile, 'utf8')).port).toBe(relay.port)
+})
+
+it('before any pairing, a taken port is simply swapped for a free one', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-relay-')))
+  dirs.push(dir)
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  cleanups.push(() => new Promise<void>((resolve) => holder.close(() => resolve())))
+  const busy = (holder.address() as AddressInfo).port
+  const stateFile = join(dir, 'relay.json')
+  writeFileSync(stateFile, JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept' }))
+  const relay = await startRelay({ stateFile })
+  cleanups.push(() => relay.close())
+  expect(relay.state).toBe('unpaired')
+  expect(relay.port).not.toBe(busy)
+  expect(JSON.parse(readFileSync(stateFile, 'utf8')).port).toBe(relay.port)
 })
 
 it('the pairing token and port are kept for the next start', async () => {
