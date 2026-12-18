@@ -126,7 +126,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
       data-chat={chat.id}
       data-request={item.requestId}
       {...(live && { [WAITING_CARD]: '' })}
-      className="flex flex-col gap-10 rounded-lg border border-l-3 border-l-accent bg-panel px-14 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex flex-col gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-12 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent"
     >
       {questions.length > 1 && (
         <div role="tablist" aria-label="Questions" className="-mx-6 -mt-2 flex flex-wrap gap-2">
