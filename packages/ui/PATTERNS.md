@@ -392,6 +392,8 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
   **Continue**. It always works, offline or not.
 - **Skip setup** (top right) shows on Pick your AI only until an AI is ready; then Continue is the way on.
 - **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
+- **A reload mid-setup comes back to setup.** The intro doesn't replay, but if the main folder's setup isn't done the
+  window opens on Pick your AI, never on Home (`setup-gate.ts`).
 - **Leaving for the app** plays the intro's hand-off: the step's heading, words and card outlines turn into dots that
   draw the app's lines, then the app fades in ([the startup intro](DESIGN.md)). Mark new step text `data-handoff-text`
   and new cards `data-hairline="outline"` so they take part.

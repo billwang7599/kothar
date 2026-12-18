@@ -400,11 +400,11 @@ test('Pick your AI drops Skip setup once an AI is ready: Continue is the way on,
 })
 
 test('main opens it on the intro each time the app opens, from the first frame; reopened, it starts on Pick your AI', () => {
-  expect(mainSource).toContain('const [introDue] = useState(() => !introPlayed())')
-  expect(mainSource).toContain('const [setupScreen, setSetupScreen] = useState(introDue)')
+  expect(mainSource).toContain('const setupGate = useSetupGate(')
+  expect(mainSource).toContain('const { open: setupScreen, setOpen: setSetupScreen } = setupGate')
   expect(mainSource).toContain('open={setupScreen && !(firstRun && defaultRefused) && !settingsOpen}')
   expect(mainSource).toContain('instant={!state.loaded}')
-  expect(mainSource).toContain("start={setupAgain ? 'ai' : undefined}")
+  expect(mainSource).toContain("start={setupAgain ? 'ai' : setupGate.start}")
   expect(mainSource).toContain("if (done) send({ type: 'setup.note', what: 'done' })")
   expect(mainSource).toContain('setup={state.workFolder.setup}')
   expect(mainSource).not.toMatch(/GetStarted|getStarted/)

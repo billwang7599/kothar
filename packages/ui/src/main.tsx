@@ -25,7 +25,8 @@ import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { extensionsSetUp, retireSetupKeys, setUpDone } from './setup-parts.tsx'
-import { introPlayed, SetupScreen } from './setup-screen.tsx'
+import { useSetupGate } from './setup-gate.ts'
+import { SetupScreen } from './setup-screen.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
@@ -277,10 +278,11 @@ function App() {
   // it does the dialog open, so the user isn't stuck.
   const [defaultRefused, setDefaultRefused] = useState(false)
   const [triedDefaultAfter, setTriedDefaultAfter] = useState<number>()
-  // Each time the app opens, the setup screen opens on its intro: it goes on to setup if
-  // setup isn't done, or else into the workspace. Once per window session, so a reload doesn't play it again.
-  const [introDue] = useState(() => !introPlayed())
-  const [setupScreen, setSetupScreen] = useState(introDue)
+  // Each time the app opens, the setup screen opens on its intro: it goes on to setup if setup isn't done, or else into
+  // the workspace. The intro plays once per window session, so a reload doesn't play it again; but a reload while
+  // setup isn't done still opens setup, on Pick your AI (setup-gate.ts).
+  const setupGate = useSetupGate({ loaded: state.loaded, engines: state.engines, accounts: state.accounts, chats: listed, setup: state.workFolder.setup })
+  const { open: setupScreen, setOpen: setSetupScreen } = setupGate
   if (firstRun && state.connected && triedDefaultAfter === undefined) setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
   useEffect(() => {
     if (triedDefaultAfter !== undefined) send({ type: 'workFolder.set', path: state.workFolder.defaultPath })
@@ -747,7 +749,7 @@ function App() {
           <Toasts toasts={state.toasts} dismiss={dismissToast} />
           <Setup
             key={setupAgain}
-            start={setupAgain ? 'ai' : undefined}
+            start={setupAgain ? 'ai' : setupGate.start}
             // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
             // At launch it covers the window from the first frame, before the core answers, so the app never shows
             // under it first. It gives way only to Settings, or to the work-folder dialog if first run's default is refused.
