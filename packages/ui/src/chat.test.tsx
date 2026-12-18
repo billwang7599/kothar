@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import type { TurnErrorKind } from '@kothar/extension-api'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -7,7 +9,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
 import { RECONNECTING_PLACEHOLDER } from './chat/composer.tsx'
-import { setToastSink, type ToastRequest } from './controls.tsx'
+import { JUMP_LANE_PX, setToastSink, type ToastRequest } from './controls.tsx'
 import { inboxEntries } from './inbox.ts'
 import { PERMISSIONS } from './context-panel.tsx'
 import { NO_TABS } from './right-sidebar.tsx'
@@ -331,6 +333,25 @@ test('a down button shows once more than the threshold of output is below the vi
   expect(jumpButton()).not.toBeNull()
   scrollTo(bottom() - JUMP_BELOW_PX)
   await vi.waitFor(() => expect(jumpButton()).toBeNull())
+})
+
+test("the down button never sits on text: while it shows, the transcript fades out under its lane", async () => {
+  render({ status: 'running', items: [USER, REPLY], draft: 'More' })
+  await layoutChanged()
+  expect(list().hasAttribute('data-jump-lane')).toBe(false)
+  scrollTo(bottom() - FOLLOW_PX - 1)
+  await grow(JUMP_BELOW_PX)
+  expect(jumpButton()).not.toBeNull()
+  expect(list().hasAttribute('data-jump-lane')).toBe(true)
+  // The lane is the button and its clearance above the box, the same room toasts keep for it.
+  expect(list().style.getPropertyValue('--jump-lane')).toBe(`${JUMP_LANE_PX}px`)
+  const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const rule = css.match(/\[data-transcript-scroller\]\[data-jump-lane\]\s*\{([^}]*)\}/)?.[1] ?? ''
+  expect(rule).toMatch(/mask-image:\s*linear-gradient\(to top, transparent var\(--jump-fade\)/)
+  expect(rule).toMatch(/scroll-padding-bottom:\s*calc\(var\(--jump-lane\)/)
+  scrollTo(bottom())
+  await vi.waitFor(() => expect(jumpButton()).toBeNull())
+  expect(list().hasAttribute('data-jump-lane')).toBe(false)
 })
 
 test('the down button turns amber while a permission request waits below', async () => {

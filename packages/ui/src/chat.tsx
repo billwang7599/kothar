@@ -25,7 +25,7 @@ import { openFoldersPanel } from './chat/space-folders.tsx'
 import { choosePanelTab, extensionTabId, openDock, openPopup, useDock } from './panel-tab.ts'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
 import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.ts'
-import { confirm, Hint, MOTION, SidePanel, useSettled } from './controls.tsx'
+import { confirm, Hint, JUMP_LANE_PX, MOTION, SidePanel, useSettled } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import {
   fromModelKey,
@@ -65,7 +65,7 @@ import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
 import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
-import { FEED_ARTICLE, moveInFeed } from './chat/feed.ts'
+import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
 import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.tsx'
 import { streamingNow } from './connection.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
@@ -397,6 +397,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const listRef = useRef<HTMLDivElement>(null)
   const quoteRef = useRef<((quote: Quote) => void) | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  // The message focus was last in, where Tab lands coming back into the transcript (chat/feed.ts).
+  const feedPlace = useRef<HTMLElement | null>(null)
   // True while the user is at the bottom: new output then scrolls into view. Scrolling up turns it off.
   const following = useRef(true)
   // True during a jump to the bottom, so the smooth scroll's own steps don't count as scrolling up.
@@ -1207,6 +1209,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         data-chat-pane
         {...dropHandlers}
+        onKeyDown={(e) => tabPastFeed(e, contentRef.current, feedPlace)}
       >
         <div aria-live="polite" aria-atomic="true" className="sr-only" data-ask-announcement>
           <span key={said.n}>{said.text}</span>
@@ -1253,6 +1256,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
           // edges keeps the column centred under a visible scrollbar, in line with the composer below.
           className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
           data-transcript-scroller=""
+          // While the ↓ button shows, the transcript fades out under its lane rather than running behind it (styles.css).
+          data-jump-lane={jumpShown || undefined}
+          style={jumpShown ? ({ '--jump-lane': `${JUMP_LANE_PX}px` } as CSSProperties) : undefined}
           ref={watchList}
           onScroll={scrolled}
           onWheel={(event) => userScrolls(event.deltaY)}
@@ -1274,6 +1280,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
             // The window lost Kothar: the reply streaming in has stopped, so its caret stops too (styles.css).
             data-disconnected={connected ? undefined : ''}
             onKeyDown={moveInFeed}
+            onFocus={(e) => notePlace(e, feedPlace)}
           >
             <ChatImages.Provider value={images}>
             <FileLinks.Provider value={fileLinks}>
