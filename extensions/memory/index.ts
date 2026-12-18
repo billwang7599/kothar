@@ -644,6 +644,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         label: 'Summaries at once',
         description: 'How many summary calls run at the same time, each for a different chat or part of a long chat.',
         hint: 'More catches up sooner but uses your limits faster.',
+        // Few people change it, so it waits under Advanced.
+        advanced: true,
         type: 'number',
         default: SUMMARIES_AT_ONCE,
         min: 1,
@@ -654,9 +656,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: FULL_SETTING,
         label: 'Messages in full',
         description:
-          'How many of the latest messages each new session gets word for word, at least; older ones go as short ' +
-          'summaries it can zoom into. This is the default for each chat; change one chat in its Memory tab. Subagents ' +
-          'take the number of the chat that started them. With the summary tree.',
+          'How many recent messages each session gets word for word. Older ones go as short summaries it can zoom ' +
+          'into. This is the default for each chat; change one chat in its Memory tab. Subagents take the number of ' +
+          'the chat that started them. With the summary tree.',
         hint: FULL_HINT,
         type: 'number',
         default: FULL_MESSAGES,
@@ -670,9 +672,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'learned',
         label: 'Learned',
         description:
-          'Rules and facts the agent notes itself, such as "always run the tests", sent to every session right after its ' +
-          'AGENTS.md, so they last after old messages are summarized. This is the default for each chat; switch one ' +
-          'chat in its Memory tab. Subagents take the setting of the chat that started them.',
+          'Rules and facts the agent notes itself, sent to every session. Such as "always run the tests": they go ' +
+          'right after AGENTS.md, so they last after old messages are summarized. This is the default for each chat; ' +
+          'switch one chat in its Memory tab. Subagents take the setting of the chat that started them.',
         type: 'boolean',
         default: true,
       },
@@ -686,7 +688,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       {
         key: 'learnedNotice',
         label: 'Notice rules in new messages',
-        description: 'After each turn, one small model call on your own login reads your new messages and notes the rules it finds in Learned.',
+        description: 'After each turn, a small model reads your new messages for rules to keep. It runs one call on your own login and notes what it finds in Learned.',
         hint: 'Off by default: it spends usage after every turn. Off, the agent still notes rules itself.',
         type: 'boolean',
         default: false,
@@ -915,7 +917,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         },
       },
     ],
+    // Where the summaries are kept, and deleting the unused mode's: few people need it, so it waits under Advanced.
     settingsView: {
+      advanced: true,
       render(context) {
         remember(context)
         return storageView(context.host, running ? modeOf(context.values) : undefined)

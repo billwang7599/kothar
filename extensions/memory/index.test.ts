@@ -492,8 +492,11 @@ describe('Storage: where summaries live, and cleaning them up', () => {
     const t = await start({ garage, mode: 'rolling', memory })
     await until(() => existsSync(rollingFile(garage, 'aaaa0001')))
     await memory.whenIdle()
-    const { view, error } = memoryInfo(t).settingsView!
+    const { view, error, advanced } = memoryInfo(t).settingsView!
     expect(error).toBeUndefined()
+    // Where summaries are kept is a readout few need: it waits in the page's Advanced fold, as does Summaries at once.
+    expect(advanced).toBe(true)
+    expect(memoryInfo(t).settings.filter((s) => s.advanced).map((s) => s.key)).toEqual(['summariesAtOnce'])
     const shown = texts(view)
     expect(shown).toContain(join(garage, 'chats'))
     expect(shown).toContain(join('<id>', 'summaries.jsonl'))
