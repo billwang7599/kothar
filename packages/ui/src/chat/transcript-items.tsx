@@ -404,7 +404,7 @@ type Report = Extract<Item, { kind: 'report' }>
  * that it says why there's nowhere to go, rather than the name just stopping being a link.
  */
 export const SUBAGENT_CLOSED = 'Subagents close once they report. This report is what stays.'
-function openSubagentItem(open: (() => void) | undefined): MessageMenuItem {
+export function openSubagentItem(open: (() => void) | undefined): MessageMenuItem {
   return { label: 'Open subagent chat', run: () => open?.(), ...(!open && { disabledReason: SUBAGENT_CLOSED }) }
 }
 

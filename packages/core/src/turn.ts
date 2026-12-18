@@ -531,9 +531,9 @@ export function openTurns(deps: TurnDeps) {
     const { name } = subagentName(chat.info.name)
     // Its whole task, when its name is that task cut short: the message it was started with.
     const first = chat.entries.find((e) => e.type === 'user.message')
-    const asked = first?.type === 'user.message' ? first.text.replace(/\s+/g, ' ').trim() : ''
-    const fromTask = subagentName(asked)
-    const task = fromTask.cut && fromTask.name === name ? asked : undefined
+    const started = first?.type === 'user.message' ? first.text.replace(/\s+/g, ' ').trim() : ''
+    const fromTask = subagentName(started)
+    const task = fromTask.cut && fromTask.name === name ? started : undefined
     return {
       text,
       report: { chatId: chat.info.id, name, ...(task && { task }), ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },

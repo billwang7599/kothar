@@ -23,7 +23,7 @@ import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
-import { SUBAGENT_CLOSED } from './chat/transcript-items.tsx'
+import { openSubagentItem, SUBAGENT_CLOSED } from './chat/transcript-items.tsx'
 import {
   PERMISSION_SWITCHES,
   type ChatEntry,
@@ -1389,6 +1389,7 @@ test("a subagent's report heading shows its whole task on one line, cut only at 
   expect(name.className).toMatch(/\btruncate\b/)
   // Never a hint that repeats what shows whole; the whole task once the card's edge cuts it.
   expect(await hintOf(name)).toBeUndefined()
+  act(() => name.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true })))
   // jsdom draws no CSS, so the cut the truncate class makes is set by hand.
   name.style.overflow = 'hidden'
   Object.defineProperty(name, 'scrollWidth', { configurable: true, value: 900 })
@@ -1418,7 +1419,7 @@ test("an older report with no task kept finds it in the subagent's chat name, el
 })
 
 // SA-03: once a subagent reports, its chat closes, and its name just stopped being a link with nothing saying why.
-test("a report's ⋯ opens the subagent's chat while it's there, and says why not once it closed", async () => {
+test("a report's ⋯ opens the subagent's chat while it's there, and says why not once it closed", () => {
   const selected: string[] = []
   const report = (chatId: string, name: string, entry: number) => ({ kind: 'report', chatId, name, text: 'Done', entry }) as const
   render({ items: [USER, report('s1', 'Docs', 1), report('s2', 'Lint', 2)] }, () => {}, {
@@ -1437,8 +1438,8 @@ test("a report's ⋯ opens the subagent's chat while it's there, and says why no
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   const closed = option('Lint')
   expect(closed.getAttribute('aria-disabled')).toBe('true')
-  await hintOf(closed)
-  expect([...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent)).toContain(SUBAGENT_CLOSED)
+  // The disabled item's hint, which the Actions list shows on hover, says why.
+  expect(openSubagentItem(undefined)).toMatchObject({ label: 'Open subagent chat', disabledReason: SUBAGENT_CLOSED })
 })
 
 // jsdom has no layout, so these check the classes that keep the transcript from scrolling sideways at a narrow width.
