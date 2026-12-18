@@ -529,6 +529,9 @@ with a few heights, each nearer the light than the one under it. Kothar keeps fo
   over `--base` and settles back while pressed; the composer lifts from `shadow-raised` to `shadow-floating` while you
   type, its border turning accent at once. Reduce Motion: no rise, the shadow still changes.
 - **Pages** get the same lifted surface as `--k-elevated` on `k-card` (kit-css.ts).
+- **An extension's card in the chat** (`NoteView`, the plan card among them) takes the column's full width and left edge,
+  as the tool rows above it do, and its body starts at the card's left padding. Its extension's icon sits small and
+  `--faint` in the top right corner (the body keeps 28 px clear there), not as a 24 px tile the body is indented past.
 
 ## Switches
 
@@ -773,8 +776,11 @@ Copy takes the whole reply's text, each text in order with a blank line between 
 pressed; the ⋯ acts on the whole reply. A code block keeps its own Copy, and quoting a part goes by selecting it.
 While the reply runs it has no row; the row comes once, when the turn ends, at the bottom, so nothing above it moves.
 
-- **It takes no room of its own.** The row floats (`absolute`, 2 px under the reply's last row) over the room every
-  reply's end keeps anyway (the turn's rhythm, below), so hidden it leaves no band, and showing it moves nothing.
+- **It takes no room of its own.** The row floats (`absolute`, at the foot of the reply's end, 2 px under its last row)
+  over the room every reply's end keeps anyway (the turn's rhythm, below), so hidden it leaves no band, and showing it
+  moves nothing. That room is inside the row's box, not a margin under it: a row skipping drawing off screen
+  (`content-visibility`, `ROW_SKIPS`) clips whatever hangs outside it, so a row hung below would be neither seen nor
+  clickable.
 - **It shows while any row of the reply is hovered** (styles.css, `.reply-bar`), not only the row it's in, and on
   keyboard focus like any message's (`COPY_REVEAL`); always on touch screens. A text the reply goes on after keeps only
   its marks, such as a bookmark set on it before.
@@ -787,10 +793,10 @@ A transcript reads as finished when its turns are evenly spaced: the space says 
 | Between | Space |
 |---|---|
 | Rows of one turn (the message, its steps, texts, cards, an error) | 10 (the feed's gap) |
-| The end of a reply and the next message or report | 32: the reply's end keeps 8 (`mb-8` on `ReplyEnd`), plus the gap and the message's 14 |
+| The end of a reply and the next message or report | 36: the reply's end keeps 26 inside its own box (`pb-26` on `ReplyEnd`), plus the gap; the message drops its own 14 there |
 
 Every finished reply ends its turn this way, one with no words too (only steps or an error), so the gap never depends on
-whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 32.
+whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 
 - **Thinking stays.** A turn's thinking is a quiet row, "Thinking…" while it arrives and **Thought for 12s** once it's
   over (timed from when the window saw it arrive; "Thought" for one it didn't see, or under a second). It stays in place when the turn

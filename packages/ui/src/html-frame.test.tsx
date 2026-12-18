@@ -197,7 +197,7 @@ test('a code view colours a known language and numbers its lines; a markdown vie
   expect(pre.className).toContain('flex-1')
   expect(pre.querySelector('.tok-keyword')!.textContent).toBe('const')
   expect([...pre.querySelectorAll('[aria-hidden="true"]')].map((n) => n.textContent)).toEqual(['1', '2'])
-  show({ type: 'code', text: 'plain text', language: 'rust' })
+  show({ type: 'code', text: 'plain text', language: 'haskell' })
   expect(host.querySelector('pre')!.dataset.language).toBeUndefined()
   expect(host.querySelector('pre')!.className).toContain('max-h-480')
   show({ type: 'markdown', text: '# Plan\n\n- [x] one\n\n<script>alert(1)</script>' })

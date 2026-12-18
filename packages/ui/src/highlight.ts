@@ -55,7 +55,7 @@ export type Highlighter = (text: string, emit: (from: number, to: number, classN
 // modes, which are small (about 15 kB together), so they come with this file.
 const sh = streamHighlighter(shell)
 const patch = streamHighlighter(diff)
-const STREAMS: Record<string, Highlighter> = {
+export const STREAMS: Record<string, Highlighter> = {
   sh,
   bash: sh,
   shell: sh,

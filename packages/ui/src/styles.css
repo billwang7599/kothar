@@ -1099,6 +1099,12 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   }
 }
 
+/* A reply's end keeps the room its Copy and ⋯ float in (ReplyEnd's pb-26), so the message after it drops its own top
+   margin: the space between turns is the same whether or not the reply had words. */
+[data-item-kind]:has(> [data-reply-end]) + :is([data-item-kind='user'], [data-item-kind='report']) {
+  margin-top: 0;
+}
+
 /* A retry's repeated words (liveFacts.repeats) leave no row, and no gap, behind. */
 [data-item-kind]:has(> [data-repeat]) {
   display: none;
@@ -1311,6 +1317,9 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 }
 [data-note-view='memory:remembered'] [data-card-icon] {
   display: none;
+}
+[data-note-view='memory:remembered'] .note-view-body {
+  padding-right: 0;
 }
 [data-note-view='memory:remembered'] :is(li, button, span) {
   color: var(--muted);

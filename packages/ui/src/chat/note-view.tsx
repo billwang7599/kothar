@@ -30,7 +30,8 @@ type Props = {
   bare?: boolean
 }
 
-const BOX = 'w-full max-w-560 min-w-0 rounded-lg border bg-elevated px-12 py-10 text-left shadow-raised'
+// The column's full width and left edge, like the tool rows above it (DESIGN.md, Surfaces).
+const BOX = 'relative w-full min-w-0 rounded-lg border bg-elevated px-12 py-10 text-left shadow-raised'
 // How long a click waits for its answer before the card takes clicks again anyway (the core never answered).
 export const PENDING_MS = 8000
 // A size change this soon after a click is that click's answer, and folds; later ones (a step ticked) don't.
@@ -107,16 +108,18 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
   }
   return (
     <div
-      className={`${box} flex items-start gap-10`}
+      className={box}
       data-note-view={`${extension}:${id}`}
       {...(waiting && { inert: true, 'aria-busy': true, 'data-pending': '' })}
     >
+      {/* The extension's icon sits small in the top right corner, so the body starts at the card's left edge, as the
+          tool rows' text does, instead of indented past it. */}
       {icon && !bare && (
-        <span aria-hidden="true" className="grid size-24 shrink-0 place-items-center rounded bg-raised text-muted" data-card-icon={icon}>
+        <span aria-hidden="true" className="absolute top-10 right-10 grid size-20 place-items-center text-faint" data-card-icon={icon}>
           <PanelIcon icon={icon} title={extension} />
         </span>
       )}
-      <div ref={watchSize} className="note-view-body flex min-w-0 flex-1 flex-col">
+      <div ref={watchSize} className={`note-view-body flex min-w-0 flex-col ${icon && !bare ? 'pr-28' : ''}`}>
         <ExtensionViewer
           view={shown?.view}
           error={shown?.error}

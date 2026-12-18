@@ -704,6 +704,10 @@ describe('one Copy and ⋯ row per reply', () => {
     const bar = copy.closest<HTMLElement>('[data-reply-bar]')!
     expect(bar.className).toMatch(/\babsolute\b/)
     expect(bar.closest('[data-reply-end]')!.contains(word)).toBe(true)
+    // Inside the reply end's own box, at its foot: a row that skips drawing off screen (content-visibility) clips what
+    // hangs outside it, so a row below the box would be neither seen nor clickable.
+    expect(bar.className).toMatch(/\bbottom-0\b/)
+    expect(bar.className).not.toMatch(/top-full/)
     expect(list().querySelector('[data-entry="3"] button[aria-label="Copy reply"]')).toBeNull()
   })
 
@@ -712,7 +716,7 @@ describe('one Copy and ⋯ row per reply', () => {
     render({ items: [...pieces, ...failed, { kind: 'user', text: 'Once more', entry: 6 }] })
     const ends = [...list().querySelectorAll('[data-reply-end]')]
     expect(ends).toHaveLength(2)
-    expect(ends.every((end) => end.classList.contains('mb-8'))).toBe(true)
+    expect(ends.every((end) => end.classList.contains('pb-26'))).toBe(true)
     expect(ends.map((end) => !!end.querySelector('[data-reply-bar]'))).toEqual([true, false])
   })
 

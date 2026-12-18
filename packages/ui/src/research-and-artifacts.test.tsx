@@ -154,3 +154,30 @@ test('a live card in the chat wears its extension’s icon, as a static card doe
   expect(icon?.getAttribute('data-card-icon')).toBe('search')
   expect(icon?.getAttribute('aria-hidden')).toBe('true')
 })
+
+test('a live card takes the column’s width and left edge, its body not indented past its icon', () => {
+  rememberExtensionIcons([{ extension: 'deep-research', id: 'history', title: 'Research', icon: 'search', placement: 'popup', launcher: true } as never])
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <NoteView
+          chatId="c"
+          extension="deep-research"
+          view={{ id: 'run', key: 'r1' }}
+          text="Deep research: Greek letters?"
+          offered={[{ extension: 'deep-research', id: 'run' }]}
+          views={{}}
+          connected={false}
+          send={() => {}}
+        />
+      </Tooltip.Provider>,
+    ),
+  )
+  const card = host.querySelector('[data-note-view]')!
+  // No cap narrower than the column, as the tool rows above have none.
+  expect(card.className).not.toMatch(/max-w-/)
+  // The icon is out of the flow, in the corner; the body is the card's first box in it, at its left padding.
+  expect(card.querySelector('[data-card-icon]')?.className).toMatch(/\babsolute\b/)
+  expect(card.className).not.toMatch(/\bflex\b/)
+  expect(card.querySelector('.note-view-body')?.className).not.toMatch(/\bflex-1\b/)
+})
