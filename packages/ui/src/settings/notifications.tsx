@@ -1,6 +1,6 @@
 // Settings → General → Notifications. They live in this window, not the garage.
 import { useState } from 'react'
-import { Button, CHAT_NOUN, Switch } from '../controls.tsx'
+import { CHAT_NOUN, Switch } from '../controls.tsx'
 import {
   askNotificationLeave,
   notificationsAllowed,
@@ -27,12 +27,22 @@ export function NotificationsSection() {
   const allow = async () => setAllowed((await askNotificationLeave()) === 'granted')
   return (
     <Section id={ANCHORS.notifications} title="Notifications" hint={NOTIFY_HINT} more={NOTIFY_MORE}>
-      <SettingRow id={settingAnchor('notifications')} name="Show notifications">
-        {prefs.enabled && !allowed && (
-          <Button size="small" onClick={() => void allow()}>
-            Allow in this browser
-          </Button>
-        )}
+      <SettingRow
+        id={settingAnchor('notifications')}
+        name="Show notifications"
+        // On but blocked by the browser (a browser tab, in development): a quiet line says so under the row, rather
+        // than a button beside a switch that already reads on.
+        below={
+          prefs.enabled && !allowed && (
+            <p className="text-sm text-muted" data-notify-blocked>
+              Your browser blocks them.{' '}
+              <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={() => void allow()}>
+                Allow…
+              </button>
+            </p>
+          )
+        }
+      >
         <Switch label="Show notifications" checked={prefs.enabled} onChange={(on) => setNotificationPref('enabled', on)} />
       </SettingRow>
       {NOTIFY_KINDS.map(({ kind, name, hint }) => (
