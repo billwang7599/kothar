@@ -18,12 +18,14 @@ const COMMUNITY_RISKS =
   '• An update can change what an extension does.\n\n' +
   'Each extension still stays off until you turn it on.'
 
-export async function setCommunityExtensions(enabled: boolean, send: (m: ClientMessage) => void) {
+/** Turns community extensions on (after asking) or off; whether it went ahead. Settings, Home and setup all use it. */
+export async function setCommunityExtensions(enabled: boolean, send: (m: ClientMessage) => void): Promise<boolean> {
   if (enabled) {
     const ok = await confirm({ text: 'Turn on community extensions?', body: COMMUNITY_RISKS, ok: 'Turn on community extensions' })
-    if (!ok) return
+    if (!ok) return false
   }
   send({ type: 'communityExtensions.setEnabled', enabled })
+  return true
 }
 
 /** The Marketplace's switch, with Browse… beside it while it's on. */
