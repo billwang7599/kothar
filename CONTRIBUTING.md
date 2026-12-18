@@ -217,6 +217,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Sidebars dock only while the chat keeps 440 px** (`CHAT_BESIDE_PANELS_PX`, `layout.ts`). Narrower, they fold away and
   open over the chat from their button or shortcut, then dock again as the user left them. Keep it at or under 440: a
   1024 px window must still dock both at their default widths.
+- **Install turns a community extension on, everywhere.** The Marketplace's Install asks once (where it's from, what it
+  says it uses) and then installs and turns it on, as setup's and Home's suggestions do. Only an update turns it off
+  until the user turns it on again.
+- **The catalog's developer examples (Hello) are listed only in Debug mode** (`EXAMPLE_EXTENSIONS`), so everyone else
+  sees only extensions meant for use.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user

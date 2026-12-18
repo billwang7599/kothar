@@ -15,6 +15,9 @@ const CORE_PATHS: Record<string, string> = {
   chevronDown: 'M4 6l4 4 4-4',
   // Home, the main chat: a house (the sidebar's Home row draws the same one).
   home: 'M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3v-3.5h2V13h3V6.5',
+  // The Marketplace's category glyphs, on a card whose entry has no icon of its own: an extension, a theme.
+  puzzle: 'M3 5.5h2.5a1.5 1.5 0 1 1 3 0H11v2.5a1.5 1.5 0 1 1 0 3v3H3z',
+  palette: 'M8 2.5a5.5 5.5 0 1 0 0 11c.9 0 1.2-.8.8-1.5-.5-.9.1-1.8 1.1-1.8h1.6a2 2 0 0 0 2-2A5.5 5.5 0 0 0 8 2.5zM5.5 7h0M8 5h0M10.5 6.5h0',
   inbox: 'M2.5 9.5l1.4-5.1a1 1 0 0 1 1-.9h6.2a1 1 0 0 1 1 .9l1.4 5.1v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM2.5 9.5h3l1 1.5h3l1-1.5h3',
 }
 

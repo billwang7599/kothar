@@ -681,6 +681,12 @@ export const SUGGESTED_EXTENSIONS: readonly { id: string; name: string; repo: st
   { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', line: 'Markdown notes, shared with the spaces you pick.' },
   { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', line: 'Long research that ends in a cited report.' },
 ]
+/**
+ * The catalog's examples for extension authors (Hello, from kothar-sample-mod): the Marketplace lists them only in Debug
+ * mode, so everyone else sees only extensions meant for use. One already installed still shows, as installed.
+ */
+export const EXAMPLE_EXTENSIONS: ReadonlySet<string> = new Set(['hello'])
+export const isExample = (entry: Pick<CatalogEntry, 'kind' | 'id'>) => entry.kind === 'extension' && EXAMPLE_EXTENSIONS.has(entry.id)
 // Subagents named before names were cut at words had their task cut at this many characters, often mid-word.
 const OLD_NAME_CUT = 40
 
@@ -1553,8 +1559,9 @@ export type ClientMessage =
   // Replies with marketplace.catalog.
   | { type: 'marketplace.list' }
   // Installs the catalog entry from its repo's latest release, or updates it, then sends everyone market.installed (and
-  // themes.updated for a theme); replies market.installFailed if it can't.
-  | { type: 'market.install'; kind: MarketKind; id: string }
+  // themes.updated for a theme); replies market.installFailed if it can't. turnOn (an extension not yet installed, once
+  // the user confirmed): turns it on too, and community extensions, as market.installSuggested does.
+  | { type: 'market.install'; kind: MarketKind; id: string; turnOn?: true }
   | { type: 'market.uninstall'; kind: MarketKind; id: string }
   // Copies a folder on this computer (an extension or themes) as a local install; replies market.localInstalled or
   // market.localFailed.

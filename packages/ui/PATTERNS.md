@@ -245,6 +245,8 @@ the way in stays visible and shows its keys.
   right (Name A to Z, Installed and Last updated newest first). Both are kept in `localStorage`. A list the user
   narrows, rather than browses, may have "All"; the Marketplace's tabs still don't. A category whose items live on a
   page of their own (MCP servers, Skills) shows one row pointing there with **Open**, not a copy of that list.
+- **Marketplace list:** `SortControl` in the filter row, after **Show**: Name (A to Z, the default) or Installed
+  (installed first). Kept in `localStorage`; a search's groups and the Installed / Available groups keep the same order.
 - Don't: add a list's own sort menu or a second search box.
 
 ### MCP servers: ready-made, your own, community

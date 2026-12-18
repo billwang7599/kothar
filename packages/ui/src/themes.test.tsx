@@ -228,6 +228,11 @@ describe('theme table', () => {
     for (const surface of [light.bg, light.panel]) expect(contrast(light.green, surface), `light green on ${surface}`).toBeGreaterThanOrEqual(4.5)
   })
 
+  it('keeps green "Installed" readable on a picked Marketplace row (raised) in light', () => {
+    const { light } = THEMES.default
+    expect(contrast(light.green, light.raised), `light green on ${light.raised}`).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('keeps text readable on the lifted surface and on a row lit by the wash, in every opaque theme', () => {
     // --elevated and --color-wash in styles.css: worked out from each theme's own tokens, so every Marketplace theme
     // gets them too. Read from the stylesheet, so the numbers here can't drift from it.

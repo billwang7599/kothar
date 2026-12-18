@@ -71,8 +71,9 @@ export const THEMES = {
       faint: '#5e626c',
       accent: '#2563d9',
       'on-accent': '#ffffff',
-      // 4.5:1 on the panel too (the Allowed pill on a tool step), a shade under the site's #3f7a4a.
-      green: '#3c7446',
+      // 4.5:1 on the panel and on raised rows too (the Allowed pill on a tool step, a picked Marketplace row's
+      // "Installed"), two shades under the site's #3f7a4a.
+      green: '#386d42',
       amber: '#8f5d00',
       red: '#b3362f',
     },
