@@ -10,7 +10,7 @@
       input { box-sizing: border-box; width: 100%; padding: 6px; font: 12px ui-monospace, monospace; }
       button { margin-top: 8px; padding: 5px 10px; }
       #status.connected { color: #1a7f37; }
-      #status.offline, #status.error { color: #cf222e; }
+      #status.offline, #status.wrongCode, #status.error { color: #cf222e; }
       @media (prefers-color-scheme: dark) { body { background: #1f2328; color: #e6edf3; } p { color: #9198a1; } }
     </style>
   </head>
@@ -18,7 +18,7 @@
     <h1>Kothar</h1>
     <p id="status">…</p>
     <form id="pair">
-      <p>Paste the pairing code from Kothar: Settings → Extensions → Browser.</p>
+      <p>Paste the pairing code from Kothar’s Settings → Browser.</p>
       <input id="code" placeholder="KOTHAR:…" autocomplete="off" spellcheck="false" />
       <button type="submit">Pair</button>
     </form>

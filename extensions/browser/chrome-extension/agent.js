@@ -1,7 +1,7 @@
 // The Kothar Chrome extension's logic, apart from background.js so tests can run it with a fake `chrome`.
 //
 // Kothar's core (extensions/browser/relay.ts) connects agents to this over one WebSocket on 127.0.0.1, with the token
-// the user pasted from Settings → Extensions → Browser. Agents act only in tabs inside the one blue "Kothar" tab group,
+// the user pasted from Settings → Browser. Agents act only in tabs inside the one blue "Kothar" tab group,
 // and each tab there belongs to the space that opened it: every command names its space, and a tab is driven only while
 // it's in the group and that space's. A tab the user drags out of the group is detached and the agents lose it. Tabs are
 // driven with chrome.debugger, so Chrome shows its "Kothar started debugging this browser" bar while any tab is
@@ -16,6 +16,8 @@ export const GROUP_TITLE = 'Kothar'
 // so Chrome connects within seconds of Kothar starting rather than at the next minute's alarm.
 const RETRY_MIN_MS = 1000
 const RETRY_MAX_MS = 5000
+// How Kothar closes a connection whose pairing code it doesn't take (relay.ts WRONG_CODE).
+const WRONG_CODE = 4001
 
 // "KOTHAR:<port>:<token>", as Settings shows it.
 export function parseCode(code) {
@@ -265,14 +267,16 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
       keepalive = setInterval(() => emit('ping', {}), KEEPALIVE_MS)
     }
     ws.onmessage = (event) => void onMessage(event.data)
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (socket !== ws) return
       socket = undefined
       clearInterval(keepalive)
       // The debugger stays only while Kothar is there to use it.
       for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
       attached.clear()
-      status = status === 'connected' || status === 'connecting' ? 'offline' : status
+      // Kothar refused this code (the user made a new one): it keeps trying, in case it's put back, but says so.
+      if (event?.code === WRONG_CODE) status = 'wrongCode'
+      else status = status === 'connected' || status === 'connecting' ? 'offline' : status
       setTimer(() => void connect(), retryMs)
       retryMs = Math.min(retryMs * 2, RETRY_MAX_MS)
     }
@@ -338,7 +342,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
   // From the popup.
   async function pair(code) {
     const pairing = parseCode(code)
-    if (!pairing) throw new Error('That isn’t a Kothar pairing code. Copy it from Settings → Extensions → Browser.')
+    if (!pairing) throw new Error('That isn’t a Kothar pairing code. Copy it from Kothar’s Settings → Browser.')
     await chrome.storage.local.set({ pairing })
     disconnect()
     await connect()

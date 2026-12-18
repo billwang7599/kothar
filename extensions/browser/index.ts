@@ -1,11 +1,11 @@
 import { join } from 'node:path'
 import { rmSync } from 'node:fs'
 import type { ChatDetail, Extension, ExtensionHost, ExtensionSetting, ExtensionTool, ExtensionView } from '@kothar/extension-api'
-import { chromeExtensionDir, NOT_CONNECTED, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
+import { chromeExtensionDir, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
 import { PROTOCOL } from './chrome-extension/agent.js'
 import { createBrowserTools } from './tools.ts'
 
-// Part of Kothar, off until the user turns it on and connects their Chrome once (Settings → Extensions → Browser);
+// Part of Kothar, off until the user turns it on and connects their Chrome once (Settings → Browser);
 // from then on it works in every space. Agents browse in the user's own Chrome, through the Kothar Chrome extension
 // (relay.ts): every space's tabs are in one blue "Kothar" tab group in the window the user last used, each tab its
 // space's, opened in the background, and each chat a tab of its own there. Agents drive their tabs with Kothar's own browser tools (tools.ts), over CDP through the relay.
@@ -74,6 +74,9 @@ export type BrowserExtensionOptions = {
 
 // The Chrome extension tries again within a second or so of Kothar starting, then every few seconds.
 const RECONNECT_WAIT_MS = 6000
+// After a wait for Chrome that came to nothing, calls fail at once for this long rather than each waiting again: an
+// agent that tries again shouldn't spend the wait on every call while Chrome stays closed.
+const FAIL_FAST_MS = 30_000
 
 type HowEnded = 'done' | 'message' | 'stopped'
 
@@ -111,12 +114,17 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     await relayStarting
   }
 
+  // Why there's no browser now, for an agent or the user.
+  const whyNot = () => notConnected(relay?.state ?? 'off', relay?.port)
   // The space's DevTools endpoint on the relay. While the extension isn't connected it fails at once, saying why,
   // unless it has connected before: then it's likely reconnecting (Kothar or Chrome just started), so it waits a
-  // few seconds for it first.
+  // few seconds for it first, once: after a wait that came to nothing, calls fail at once for a while.
+  let gaveUpAt = -Infinity
   const cdpUrl = async (spaceId: string) => {
-    if (relay && !relay.connected && relay.paired) await relay.connection(options.reconnectMs ?? RECONNECT_WAIT_MS)
-    if (!relay?.connected) throw new Error(NOT_CONNECTED)
+    if (relay && !relay.connected && relay.paired && Date.now() - gaveUpAt > FAIL_FAST_MS) {
+      if (!(await relay.connection(options.reconnectMs ?? RECONNECT_WAIT_MS))) gaveUpAt = Date.now()
+    }
+    if (!relay?.connected) throw new Error(whyNot())
     return relay.cdpUrl(spaceId)
   }
   const browserTools = createBrowserTools({
@@ -130,7 +138,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
 
   // Brings the space's group to the front in the user's Chrome, with the chat's own tab showing when it has one.
   const focus = (spaceId: string, chatId?: string) => {
-    if (!relay) return Promise.reject(new Error(NOT_CONNECTED))
+    if (!relay) return Promise.reject(new Error(whyNot()))
     return relay.focus(spaceId, chatId === undefined ? undefined : browserTools.tabOf(chatId))
   }
 
@@ -158,7 +166,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
 
   // Shows the user the chat's tab in their Chrome and waits for Done.
   const inYourChrome = async (spaceId: string, chatId: string, reason: string, tool: string) => {
-    if (!relay?.connected) throw new Error(NOT_CONNECTED)
+    if (!relay?.connected) throw new Error(whyNot())
     if (chromeWaits.has(chatId)) throw new Error('This chat is already waiting on the user in Chrome')
     if (!(await focus(spaceId, chatId))) {
       throw new Error("This space has no tabs in the user's Chrome yet; open the page first, then call this again")
@@ -202,7 +210,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       const reason = typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim() : 'Your turn'
       const spaceId = spaceIdOf(caller.id)
       if (!spaceId) throw new Error('This chat has no browser')
-      if (!relay?.connected) throw new Error(NOT_CONNECTED)
+      if (!relay?.connected) throw new Error(whyNot())
       // One hand-off at a time per space: a chat that asks while another waits on the user waits its turn. Stopping
       // the chat meanwhile drops it from the line.
       const before = handOffs.get(spaceId) ?? Promise.resolve()
@@ -233,7 +241,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   const NEEDS_CHROME = 'Connect Chrome to start'
   // Whether it's on (started), so its page can say what to do while it's off.
   let started = false
-  // Settings → Extensions → Browser: connecting the Kothar extension in the user's Chrome, and whether it's connected.
+  // Settings → Browser: connecting the Kothar extension in the user's Chrome, and whether it's connected.
   const settingsView = (): ExtensionView => {
     const children: ExtensionView[] = [{ type: 'heading', text: 'Your Chrome' }]
     if (!started) {

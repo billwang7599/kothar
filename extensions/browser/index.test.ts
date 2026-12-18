@@ -14,7 +14,7 @@ import browser, {
   SHOW_TOOL,
   YOUR_CHROME_INSTRUCTIONS,
 } from './index.ts'
-import { chromeExtensionDir, EXTENSION_DIR, extensionId, NOT_CONNECTED } from './relay.ts'
+import { chromeExtensionDir, EXTENSION_DIR, extensionId, notConnected } from './relay.ts'
 import { fakeChrome, socketWith } from './test-chrome.ts'
 import { BROWSER_TOOL_NAMES } from './tools.ts'
 
@@ -105,7 +105,7 @@ it('runs only in your own Chrome: one setting, and saved profile and idle settin
 it('has no browser before it starts', async () => {
   const { extension, cdpUrl } = createBrowserExtension()
   expect(extension.tools!.find((t) => t.name === 'browser_open')!.offered(detail('a'))).toBe(false)
-  await expect(cdpUrl('a')).rejects.toThrow(NOT_CONNECTED)
+  await expect(cdpUrl('a')).rejects.toThrow(notConnected('off'))
 })
 
 it('tells agents to use the tools, close tabs, and hand sign-ins to the user in their own Chrome, never asking for passwords', () => {
@@ -136,12 +136,12 @@ it('offers the browser tools in a space and its workers, and while not connected
     expect(t.offered(worker)).toBe(true)
     expect(t.offered(detail('nowhere'))).toBe(false)
   }
-  await expect(cdpUrl('sales')).rejects.toThrow(NOT_CONNECTED)
+  await expect(cdpUrl('sales')).rejects.toThrow(notConnected('unpaired'))
   const began = Date.now()
-  await expect(Promise.resolve(tool('browser_open').run({ url: 'https://example.com' }, { caller: space, ...context }))).rejects.toThrow(NOT_CONNECTED)
-  await expect(Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: 'Sign in' }, { caller: space, ...context }))).rejects.toThrow(NOT_CONNECTED)
+  await expect(Promise.resolve(tool('browser_open').run({ url: 'https://example.com' }, { caller: space, ...context }))).rejects.toThrow(notConnected('unpaired'))
+  await expect(Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: 'Sign in' }, { caller: space, ...context }))).rejects.toThrow(notConnected('unpaired'))
   expect(Date.now() - began).toBeLessThan(1000)
-  expect(NOT_CONNECTED).toContain('Settings → Extensions → Browser')
+  expect(notConnected('unpaired')).toContain('Settings → Browser')
   // The tool list stays short: about 1,000 tokens.
   const listed = JSON.stringify(extension.tools!.filter((t) => BROWSER_TOOL_NAMES.includes(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
   expect(listed.length).toBeLessThan(4_500)
@@ -342,6 +342,29 @@ it("says when the Kothar extension in Chrome is from before the one group, until
   // This release's extension says protocol 2: nothing to do.
   await pair()
   await until(() => !view().includes('out of date'))
+})
+
+it('waits once for a closed Chrome, then fails at once for a while saying Chrome is closed', async () => {
+  const storage = tempDir('kothar-browser-')
+  const { extension } = createBrowserExtension({ relay: { port: 0, origin: ORIGIN }, reconnectMs: 1500 })
+  const host = { space: () => ({ id: 'sales', name: 'Sales' }), storage: { dir: storage } } as unknown as ExtensionHost
+  const fake = fakeChrome()
+  const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: () => 0 })
+  await extension.onStart!({ values: { ...defaults }, host })
+  cleanups.push(() => extension.onStop!({ values: { ...defaults }, host }))
+  cleanups.push(() => agent.unpair())
+  const view = () => JSON.stringify(extension.settingsView!.render({ values: defaults, host }))
+  await agent.pair(/KOTHAR:\d+:[\w-]+/.exec(view())![0])
+  await until(() => view().includes('"Connected"'))
+  await agent.unpair()
+  await until(() => !view().includes('"Connected"'))
+  const open = extension.tools!.find((t) => t.name === 'browser_open')!
+  const call = () => Promise.resolve(open.run({ url: 'example.com' }, { caller: detail('sales'), values: defaults, host }))
+  await expect(call()).rejects.toThrow(notConnected('closed'))
+  // The next one doesn't wait again: it can't be shorter than the wait if it did.
+  const began = performance.now()
+  await expect(call()).rejects.toThrow("Chrome isn't open")
+  expect(performance.now() - began).toBeLessThan(1000)
 })
 
 it('waits a moment for a Chrome that connected before to come back, rather than failing while it reconnects', async () => {

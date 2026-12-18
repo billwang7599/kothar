@@ -7,7 +7,7 @@ import { until as waitUntil } from '@kothar/core/test-wait'
 import { createAgent, parseCode } from './chrome-extension/agent.js'
 import { fakeChrome, socketWith } from './test-chrome.ts'
 import { CdpClient, Pages } from './client.ts'
-import { extensionId, EXTENSION_DIR, NOT_CONNECTED, type Relay, startRelay } from './relay.ts'
+import { extensionId, EXTENSION_DIR, notConnected, type Relay, startRelay, WRONG_CODE } from './relay.ts'
 
 const dirs: string[] = []
 const cleanups: (() => unknown)[] = []
@@ -86,17 +86,23 @@ it('refuses an extension connection without the token, with a wrong one, or from
     new Promise<number>((resolve) => {
       const ws = new WebSocket(url, origin ? { origin } : {})
       ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0))
-      ws.on('open', () => (ws.close(), resolve(101)))
+      // A wrong code is taken and closed at once, saying so: a WebSocket can't see a 401.
+      ws.on('close', (code) => resolve(code))
+      ws.on('open', () => ws.once('message', () => {}))
       ws.on('error', () => {})
     })
   const token = relay.code.split(':')[2]!
   const base = `ws://127.0.0.1:${relay.port}/extension`
-  expect(await status(base, ORIGIN)).toBe(401)
-  expect(await status(`${base}?token=wrong-token-wrong-token`, ORIGIN)).toBe(401)
+  expect(await status(base, ORIGIN)).toBe(WRONG_CODE)
+  expect(await status(`${base}?token=wrong-token-wrong-token`, ORIGIN)).toBe(WRONG_CODE)
+  expect(relay.connected).toBe(false)
   expect(await status(`${base}?token=${token}`, 'https://evil.example')).toBe(403)
   expect(await status(`${base}?token=${token}`)).toBe(403)
   expect(await status(`${base}?token=${token}`, 'chrome-extension://abcdefghijklmnopabcdefghijklmnop')).toBe(403)
-  expect(await status(`${base}?token=${token}`, ORIGIN)).toBe(101)
+  const right = new WebSocket(`${base}?token=${token}`, { origin: ORIGIN })
+  cleanups.push(() => right.close())
+  await new Promise((resolve) => right.once('open', resolve))
+  await until(() => relay.connected)
 })
 
 it('an extension paired with the right code connects; pairing again drops it until it has the new code', async () => {
@@ -106,12 +112,28 @@ it('an extension paired with the right code connects; pairing again drops it unt
   relay.repair()
   expect(relay.code).not.toBe(old)
   await until(() => !relay.connected)
+  expect(relay.state).toBe('newCode')
   await agent.pair(old)
-  // real-time: absence check: the old code must never connect
-  await new Promise((r) => setTimeout(r, 100))
+  // The extension hears its code was refused, rather than that Kothar isn't running.
+  await until(() => agent.status === 'wrongCode')
   expect(relay.connected).toBe(false)
   await agent.pair(relay.code)
   await until(() => relay.connected)
+})
+
+it('says why Chrome is not there, and what the user does about it, never the old Settings path', async () => {
+  const { relay, agent } = await setup()
+  expect(relay.state).toBe('unpaired')
+  for (const state of ['off', 'unpaired', 'newCode', 'closed', 'portBusy'] as const) {
+    const text = notConnected(state, 41751)
+    expect(text, state).toMatch(/Ask the user to/)
+    expect(text, state).not.toContain('Extensions → Browser')
+  }
+  expect(new Set(['off', 'unpaired', 'newCode', 'closed', 'portBusy'].map((s) => notConnected(s as never))).size).toBe(5)
+  expect(notConnected('unpaired')).toContain('Settings → Browser')
+  expect(notConnected('portBusy', 41751)).toContain('port 41751')
+  await agent.pair(relay.code)
+  await until(() => relay.state === 'connected')
 })
 
 it('the pairing token and port are kept for the next start', async () => {
@@ -391,8 +413,10 @@ it('when the extension disconnects, agents’ connections close and their next c
   await until(() => !relay.connected && cdp.closed())
   const answer = await fetch(`${relay.cdpUrl('sales')}/json/version/`)
   expect(answer.status).toBe(503)
-  expect(await answer.text()).toBe(NOT_CONNECTED)
-  await expect(relay.focus('sales')).rejects.toThrow(NOT_CONNECTED)
+  // Paired before, so Chrome is taken to be closed: it reconnects on its own.
+  expect(relay.state).toBe('closed')
+  expect(await answer.text()).toBe(notConnected('closed'))
+  await expect(relay.focus('sales')).rejects.toThrow(notConnected('closed'))
 })
 
 it("the agents' endpoint refuses a wrong token and requests from web pages", async () => {
