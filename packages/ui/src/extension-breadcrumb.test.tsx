@@ -41,17 +41,22 @@ const press = (el: Element, key: string) => {
   return event
 }
 
-test('Esc, like Backspace and ⌘↑, goes one level up in a popup, and is left to the popup at the top', () => {
-  expect(goesUp({ key: 'Escape', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })).toBe(true)
-  expect(goesUp({ key: 'Escape', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false })).toBe(false)
+test('Esc closes the popup at any depth; Backspace and ⌘↑ go one level up (KB-01)', () => {
+  expect(goesUp({ key: 'Escape', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })).toBe(false)
+  expect(goesUp({ key: 'Backspace', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })).toBe(true)
+  expect(goesUp({ key: 'ArrowUp', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false }, true)).toBe(true)
   const acts = show(true)
   const button = host.querySelector('button:not([aria-label])')!
+  // Esc deep in the path is left to the popup, which closes.
   const esc = press(button, 'Escape')
+  expect(acts).toEqual([])
+  expect(esc.defaultPrevented).toBe(false)
+  // Backspace goes up, and is taken here.
+  const back = press(button, 'Backspace')
   expect(acts).toEqual([{ name: 'up' }])
-  // Taken here, so the popup doesn't also close.
-  expect(esc.defaultPrevented).toBe(true)
-  // Typing in a field keeps its Esc.
-  press(host.querySelector('input')!, 'Escape')
+  expect(back.defaultPrevented).toBe(true)
+  // Typing in a field keeps its Backspace.
+  press(host.querySelector('input')!, 'Backspace')
   expect(acts).toHaveLength(1)
 })
 

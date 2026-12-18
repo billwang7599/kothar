@@ -46,6 +46,10 @@ Inbox, Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. 
   controls at a window's bottom). Where it was saved is in Actions → Copy path, not a "Saved as /Users/…" line.
 - **Empty popup:** a sentence and the one action that fills it ([Empty states](#empty-states)), centred in the
   detail area, not in a popup-sized void.
+- **Esc closes the popup**, from any depth. A popup that drills down (Memory's history, a folder path) goes up a level
+  with its ← button, Backspace or ⌘↑, never Esc.
+- **A way into a popup looks like a control:** a button (Memory's **Browse history**), not only rows that read as a
+  legend.
 - Don't: give a popup two filled buttons, put the same name in the header and the list head, or open on an empty
   detail when the list has items (open the first one).
 
@@ -118,12 +122,12 @@ of options. Both places draw it on the same slider (DESIGN.md → Sliders).
 
 ```
 Messages in full ⓘ                 ━━━━●─────────────   4
-Default
+From Settings
 ```
 
 - The name is the setting's, word for word. The number stays visible beside the slider; the trade-off is the ⓘ after
   the name, never hover-only text for the number itself.
-- Under the name, one quiet `text-sm` `--muted` line says where the number comes from: **Default** (Settings), **From
+- Under the name, one quiet `text-sm` `--muted` line says where the number comes from: **From Settings**, **From
   the chat that started it** (a subagent), or **This chat only** followed by a ghost **Use default** (its tooltip names
   the default). No badge, no reset icon.
 - Its stops go one at a time while small, then bigger (`FULL_STEPS`). Picking the default follows it again, so a later
@@ -320,6 +324,8 @@ with paths and ids. Hidden by default, never unreachable.
   its short title. The full path is in the `Hint` and in Copy path.
 - **Long paths** that must show use `PathLabel` (path-label.tsx), cut from the left of the folders so the file name
   stays.
+- **Message numbers** (a chat's `#0–15`, `#147`) are ids too: a stretch of a chat or a message is titled by when it
+  was written ("Dec 7, 3:35 – 4:10 PM") and who wrote it, with its numbers in the `Hint` (Memory's popup).
 - **Ids** (chat ids, slugs, engine ids such as `claude-code`) never show unless the user is a developer looking for
   them, and then only in a tooltip, Actions → Copy id, or a developer-only detail line.
 - **Raw input** (a prompt, Markdown source) is never a title. Make a short title from it, and show the full text in
