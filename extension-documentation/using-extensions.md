@@ -392,8 +392,10 @@ With the Marketplace's switch off, Skills and MCP servers still open, in a windo
 skills and servers and your own, with **Add skill** and **Add server**. The Marketplace's own listings, extensions and
 themes wait until you turn it on.
 
-The window has a search box and filters at the top. It's split into categories: **Extensions**, **MCP servers**,
-**Themes** and **Skills**; there's no "All". The show filter is **Everything**, **Installed** or **Updates available**.
+The row at the top holds the categories, a search box and **Sort by**. It's split into categories: **Extensions**,
+**MCP servers**, **Themes** and **Skills**; there's no "All". The **⋯** in its title bar picks what's shown
+(**Everything**, **Installed** or **Updates available**) and how the list looks (**List**, **Grid** or **Compact**).
+While something has an update, a link beside the search (such as "2 updates") lists just those.
 Search always looks through every category: the results are grouped under each category's name, and each tab shows how
 many it matched. Picking a tab clears the search. The Marketplace lists only community extensions: what comes with
 Kothar (Home, Skills, Plan, Memory, MCP server support, Processes, Sign in again, Usage limits) is never listed. Pick an entry in the list to see its details on the right: its versions, its release

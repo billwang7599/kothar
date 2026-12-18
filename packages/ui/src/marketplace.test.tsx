@@ -198,14 +198,17 @@ test('filters by kind and by what is installed or has an update', () => {
   expect(shownRows(market, 'extension', 'installed', '')).toEqual([])
   const current = { ...market, installed: [installedNord()] }
   expect(shownRows(current, 'theme', 'updates', '')).toEqual([])
-  expect(document.querySelector('[role="dialog"] button[aria-label="Show"]')!.textContent).toContain('Everything')
+  // The filter row has no Show select; with an update waiting, one quiet link lists just those.
+  expect(document.querySelector('[role="dialog"] button[aria-label="Show"]')).toBeNull()
+  expect(document.querySelector('[data-market-show-chip="updates-available"]')!.textContent).toBe('1 update')
 })
 
 test("links each entry to its author's repo", () => {
   show({ catalog: { entries }, themes: [], marketFailures: {} })
   const link = row('Nord')!.querySelector('a')!
-  expect(link.textContent).toBe(`github.com/${REPO}`)
+  expect(link.textContent).toBe('View on GitHub ↗')
   expect(link.getAttribute('href')).toBe(`https://github.com/${REPO}`)
+  expect(link.getAttribute('target')).toBe('_blank')
 })
 
 test('installs a theme with Install and use, shows its progress, then puts it in use and offers Uninstall', async () => {
@@ -452,12 +455,15 @@ test('a search looks through every category, grouped under their names, with eac
 
 test('the list shows as List, Grid or Compact, and the choice is remembered', () => {
   const market: Market = { catalog: { entries }, themes: [nord], installed: [installedNord()], marketFailures: {} }
-  const views = () => document.querySelector('[role="group"][aria-label="View"]')
+  // The view is picked in the ⋯ (the shared Actions list), each a checked row.
+  const pickView = (view: string) => {
+    act(() => document.querySelector<HTMLButtonElement>('button[aria-label="More Marketplace actions"]')!.click())
+    act(() => document.querySelector<HTMLElement>(`[data-market-view="${view}"]`)!.click())
+  }
   const list = () => document.querySelector('[role="listbox"]') as HTMLElement
   show(market)
-  expect(views()!.querySelector('[aria-pressed="true"]')!.textContent).toBe('List')
   expect(list().dataset.view).toBe('list')
-  act(() => button(views(), 'Grid')!.click())
+  pickView('grid')
   expect(list().dataset.view).toBe('grid')
   expect(localStorage.getItem('kothar.marketplaceView')).toBe('grid')
   // Each card is still an option with its name, author, description and install state.
@@ -465,7 +471,7 @@ test('the list shows as List, Grid or Compact, and the choice is remembered', ()
   expect(card.textContent).toContain('by ')
   expect(card.textContent).toContain('Installed')
   expect(options()).toEqual(['Catppuccin', 'Gruvbox', 'Nord'])
-  act(() => button(views(), 'Compact')!.click())
+  pickView('compact')
   expect(option('Nord')!.textContent).not.toContain(nordEntry.description!)
   expect(options()).toHaveLength(3)
 

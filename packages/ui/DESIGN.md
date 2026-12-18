@@ -761,6 +761,13 @@ once Kothar has run it); anything else shows its category's glyph from Kothar's 
 notes that are only GitHub's "Full Changelog: …compare…" link aren't shown; the compare view is **See changes**.
 **Install** asks once, in the same words as turning on a suggestion, then installs and turns the extension on.
 
+The detail pane says what the entry is once: its name as the title (the tab already names its kind, so no kind label),
+"by Kothar" and a plain **View on GitHub ↗** link that opens the repo in a new tab, its address only in the link's
+hint. Under **What it says it uses**, only the uses that act as the user (approves requests, sends messages as you,
+switches accounts) are amber; the rest are muted. The trust warning is one muted line, "Runs with your permissions.
+Install only what you trust.", with the rest behind its ⓘ (`More`): reading about an extension needs nothing of the
+user, so the pane is never mostly amber. Install's confirm still names the source in full.
+
 ## Something that moved
 
 When something the user had leaves Kothar (Git, Notes and others went to the Marketplace), they're told once, in
