@@ -4,13 +4,16 @@ import { createRoot, type Root } from 'react-dom/client'
 import { EditorSelection, Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { selectAll } from '@codemirror/commands'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
 import { ExtensionViewer } from './extension-view.tsx'
-import { fencedBody } from './markdown-editor.tsx'
+import { MarkdownEditor } from './markdown-editor.tsx'
+import { fencedBody } from './markdown-editor-view.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+// The editor loads late (markdown-editor.tsx); these tests draw it with its code already in.
+beforeAll(async () => void (await MarkdownEditor.late.start()))
 
 // An editor in fenced mode holds one code block, as a Pseudocode sheet does, and keeps the cursor and the user's typing
 // between its fences.

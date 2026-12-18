@@ -25,7 +25,7 @@ import {
   tableDecorations,
   tableRows,
   wikiLinksIn,
-} from './markdown-editor.tsx'
+} from './markdown-editor-view.tsx'
 import { mathSpans } from './math.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
