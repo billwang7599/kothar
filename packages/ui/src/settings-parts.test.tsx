@@ -111,18 +111,18 @@ test('Plan, Memory, Skills, MCP servers and Browser each have a page in the nav;
   render('general')
   expect(tabs()).toEqual([
     'General',
+    'Appearance',
+    'Shortcuts',
     'Engines',
     'Usage',
     'Agents',
+    'Permissions',
+    'Tools and context',
     'Plan',
     'Memory',
     'Skills',
     'MCP servers',
     'Browser',
-    'Tools and context',
-    'Permissions',
-    'Appearance',
-    'Shortcuts',
     'Extensions',
   ])
   for (const name of ['Processes', 'Counter']) expect(tabs()).not.toContain(name)

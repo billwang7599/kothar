@@ -136,6 +136,18 @@ Default
 - Extensions draw it with `ExtensionView` `slider` (with `under` and `warn`), and in Settings with a number setting's
   `slider` and `warn`.
 
+## Settings' list
+
+- **Groups under small headings:** App, Agents, Built in, Installed (`SETTINGS_GROUPS` in settings/page-list.ts). Each
+  heading is the sidebar's group label (`SECTION_LABEL`, as `NAV_LABEL` spaces it), a label and never a tab, so arrow
+  keys skip it. A page no group names (an extension's) goes in the last group. Four groups at most; a new page joins
+  one rather than starting a fifth.
+- **A quiet 16 px icon per page** from the one icon set (`PAGE_ICONS`), in the row's muted text colour, never the
+  accent. The title beside it keeps its capitals ("Tools and context").
+- **`/` searches:** from anywhere in Settings but a text field, `/` focuses Search settings; the field shows `/` as
+  its key until something is typed. ⌘/ stays Shortcuts.
+- The palette (⌘P) lists the pages in the same order as the groups.
+
 ## Settings rows
 
 - A row's `hint` is **one line** at the page's normal width (about 90 characters). **Proposed:** anything longer

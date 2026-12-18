@@ -644,7 +644,8 @@ test('Settings → Models lists each role once across engines, each model with i
 
   // Adding a model offers every engine's, grouped; the core gives it the level it runs at.
   open('Add a Searching model')
-  expect([...document.querySelectorAll('[role="group"]')].map((g) => g.firstElementChild?.textContent)).toEqual([
+  // (The picker's groups, not the Settings list's.)
+  expect([...document.querySelectorAll('[role="group"]')].filter((g) => !g.closest('[role="tablist"]')).map((g) => g.firstElementChild?.textContent)).toEqual([
     'Claude Code',
     'pi',
   ])

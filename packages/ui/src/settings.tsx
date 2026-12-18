@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { m } from 'motion/react'
 import { Tabs } from 'radix-ui'
-import { Button, confirm, MOTION, Select, unsavedChanges, useEscCancels } from './controls.tsx'
+import { Button, confirm, MOTION, SECTION_LABEL, Select, unsavedChanges, useEscCancels } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon } from './panel-icons.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
@@ -22,6 +22,7 @@ import { AgentsPage } from './settings/workers.tsx'
 import { partOf, PartPage } from './settings/parts.tsx'
 import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
 import { PAGE_PAD } from './settings/pad.ts'
+import { PAGE_ICONS, SETTINGS_GROUPS } from './settings/page-list.ts'
 import { SETTINGS_BODY } from './settings/rows.tsx'
 
 const PAGES = [
@@ -29,6 +30,22 @@ const PAGES = [
     id: 'general',
     title: 'General',
     body: (props: PageProps) => <GeneralPage {...props} />,
+  },
+  {
+    id: 'appearance',
+    title: 'Appearance',
+    body: ({ openMarketplace, extensions }: PageProps) => <AppearancePage openMarketplace={openMarketplace} extensions={extensions} />,
+  },
+  {
+    // A page of its own, as ⌘/ and search treat it, rather than the end of General.
+    id: 'shortcuts',
+    title: 'Shortcuts',
+    intro: 'Click an action’s keys, then press new ones. Esc cancels, Delete clears.',
+    body: () => (
+      <section id={ANCHORS.shortcuts}>
+        <ShortcutsPage />
+      </section>
+    ),
   },
   {
     id: 'engines',
@@ -47,6 +64,18 @@ const PAGES = [
     title: 'Agents',
     intro: 'Subagents and the models they use, and what agents are told.',
     body: (props: PageProps) => <AgentsPage {...props} />,
+  },
+  {
+    id: 'permissions',
+    title: 'Permissions',
+    intro: PERMISSIONS_INTRO,
+    body: (props: PageProps) => <PermissionsPage {...props} />,
+  },
+  {
+    id: 'tools',
+    title: 'Tools and context',
+    intro: TOOLS_PAGE_INTRO,
+    body: (props: PageProps) => <ToolsPage {...props} />,
   },
   // Parts of Kothar with a page of their own (OWN_PAGES), not rows on Extensions; each shows while this Kothar has it.
   {
@@ -78,34 +107,6 @@ const PAGES = [
     title: 'Browser',
     part: true,
     body: (props: PageProps) => <PartPage page="browser" {...props} />,
-  },
-  {
-    id: 'tools',
-    title: 'Tools and context',
-    intro: TOOLS_PAGE_INTRO,
-    body: (props: PageProps) => <ToolsPage {...props} />,
-  },
-  {
-    id: 'permissions',
-    title: 'Permissions',
-    intro: PERMISSIONS_INTRO,
-    body: (props: PageProps) => <PermissionsPage {...props} />,
-  },
-  {
-    id: 'appearance',
-    title: 'Appearance',
-    body: ({ openMarketplace, extensions }: PageProps) => <AppearancePage openMarketplace={openMarketplace} extensions={extensions} />,
-  },
-  {
-    // A page of its own, as ⌘/ and search treat it, rather than the end of General.
-    id: 'shortcuts',
-    title: 'Shortcuts',
-    intro: 'Click an action’s keys, then press new ones. Esc cancels, Delete clears.',
-    body: () => (
-      <section id={ANCHORS.shortcuts}>
-        <ShortcutsPage />
-      </section>
-    ),
   },
   {
     id: 'extensions',
@@ -190,6 +191,22 @@ const withoutPage = (moved: { page: string; anchor?: string }, extensions: Exten
   return { page: place.page, anchor }
 }
 
+/** The nav's pages under their group headings (SETTINGS_GROUPS); a page no group names goes in the last. Empty groups go. */
+export function groupPages<T extends { id: string }>(pages: readonly T[]): { title: string; pages: T[] }[] {
+  const named = new Set(SETTINGS_GROUPS.flatMap((g) => g.pages))
+  const last = SETTINGS_GROUPS.length - 1
+  return SETTINGS_GROUPS.map((group, i) => ({
+    title: group.title,
+    pages: pages.filter((p) => group.pages.includes(p.id) || (i === last && !named.has(p.id))),
+  })).filter((group) => group.pages.length > 0)
+}
+
+const groupId = (title: string) => `settings-group-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+
+/** Whether a key press is typing into something, where / is a character and not the search key. */
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+
 const NARROW = '(max-width: 600px)'
 const watchNarrow = (change: () => void) => {
   if (typeof matchMedia !== 'function') return () => {}
@@ -269,6 +286,12 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                   orientation="vertical"
                   value={navId}
                   onValueChange={(id) => openPage(id as SettingsPage)}
+                  // / jumps to search from anywhere in Settings but a text field, as in Raycast and T3 Code.
+                  onKeyDown={(e) => {
+                    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
+                    e.preventDefault()
+                    e.currentTarget.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')?.focus()
+                  }}
                 >
                   <div className="flex w-200 shrink-0 flex-col border-r bg-panel max-[720px]:w-170 max-[600px]:w-auto max-[600px]:border-r-0 max-[600px]:border-b">
                     <SearchBox query={query} setQuery={setQuery} first={results[0]} go={go} />
@@ -290,21 +313,32 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                         className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8"
                       >
                         <HoverGlide className="bg-raised" />
-                        {nav.map((p) => (
-                          <Tabs.Trigger key={p.id} value={p.id} asChild>
-                            <button
-                              {...GLIDE_ROW}
-                              className={`flex h-control min-w-0 shrink-0 items-center rounded px-8 text-left text-muted transition-colors hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text data-pointer:outline-none ${p.id === 'extensions' ? 'mt-12' : ''}`}
-                              onPointerDown={(e) => {
-                                e.currentTarget.dataset.pointer = ''
-                              }}
-                              onClick={() => p.id === navId && current.sub && openPage(p.id as SettingsPage)}
-                              onKeyDown={(e) => delete e.currentTarget.dataset.pointer}
-                              onBlur={(e) => delete e.currentTarget.dataset.pointer}
-                            >
-                              <span className="truncate">{p.title}</span>
-                            </button>
-                          </Tabs.Trigger>
+                        {groupPages(nav).map((group, i) => (
+                          // A group is a heading and its pages; the heading is a label, not a tab, so arrows skip it.
+                          // The sidebar's group label (NAV_LABEL), with less room above the first.
+                          <div key={group.title} role="group" aria-labelledby={groupId(group.title)} className="flex flex-col gap-1">
+                            <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-14' : 'mt-4'} ${SECTION_LABEL}`}>
+                              {group.title}
+                            </p>
+                            {group.pages.map((p) => (
+                              <Tabs.Trigger key={p.id} value={p.id} asChild>
+                                <button
+                                  {...GLIDE_ROW}
+                                  className="flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text data-pointer:outline-none"
+                                  onPointerDown={(e) => {
+                                    e.currentTarget.dataset.pointer = ''
+                                  }}
+                                  onClick={() => p.id === navId && current.sub && openPage(p.id as SettingsPage)}
+                                  onKeyDown={(e) => delete e.currentTarget.dataset.pointer}
+                                  onBlur={(e) => delete e.currentTarget.dataset.pointer}
+                                >
+                                  {/* Quiet: the icon follows the row's muted text, never the accent. */}
+                                  <Icon icon={PAGE_ICONS[p.id] ?? 'puzzle'} size={16} />
+                                  <span className="truncate">{p.title}</span>
+                                </button>
+                              </Tabs.Trigger>
+                            ))}
+                          </div>
                         ))}
                       </Tabs.List>
                     )}
@@ -348,13 +382,14 @@ type SearchProps = { query: string; setQuery: (q: string) => void; first?: Setti
 function SearchBox({ query, setQuery, first, go }: SearchProps) {
   const ref = useEscCancels<HTMLInputElement>(() => setQuery(''), { active: query !== '' })
   return (
-    <div className="shrink-0 px-8 pt-12 pb-4">
+    <div className="relative shrink-0 px-8 pt-12 pb-4">
       <input
         ref={ref}
         type="search"
         aria-label="Search settings"
+        aria-keyshortcuts="/"
         placeholder="Search settings"
-        className="h-control w-full min-w-0 text-sm"
+        className="h-control w-full min-w-0 pr-24 text-sm"
         value={query}
         spellCheck={false}
         onChange={(e) => setQuery(e.target.value)}
@@ -365,6 +400,12 @@ function SearchBox({ query, setQuery, first, go }: SearchProps) {
           }
         }}
       />
+      {/* Its key, as T3 Code and Raycast show it: / from anywhere in Settings. Gone once something's typed. */}
+      {!query && (
+        <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-16 mt-4 -translate-y-1/2 rounded-sm border px-4 font-sans text-xs leading-[1.4] text-faint" data-search-key>
+          /
+        </kbd>
+      )}
     </div>
   )
 }
