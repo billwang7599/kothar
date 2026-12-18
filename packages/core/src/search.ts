@@ -78,22 +78,32 @@ const MARKUP_LINE = /^[ \t]*(?:(?:```|~~~).*|([-*_])(?:[ \t]*\1){2,}[ \t]*|(?=[|
 const PAIRED = [/(`+)[^\n]*?\1/g, /(?<![\w*~])(\*\*|__|~~)(?=\S)[^\n]*?\S\1(?![\w*~])/g, /(?<![\w*])([*_])(?=[^\s*])[^\n]*?[^\s*]\1(?![\w*])/g]
 const LINK = /(!?\[)[^\]\n]*(\]\([^)\s]*(?:\s+"[^"\n]*")?\))/g
 
+// Where a search preview joins two blocks (a heading and its paragraph, two paragraphs, list items, table rows).
+export const BLOCK_JOIN = ' · '
+
 /**
  * `text` as a preview reads it: Markdown marks left out and whitespace runs as one space, with `from[i]`, the index
- * in `text` of the preview's character i, so a match found in the raw text can be placed in it.
+ * in `text` of the preview's character i, so a match found in the raw text can be placed in it. With `blocks`, a line
+ * break between two blocks reads as `BLOCK_JOIN` instead of a space, so a heading isn't glued to the words under it;
+ * a line break inside a paragraph stays a space, as Markdown draws it.
  */
-function plainText(text: string): { text: string; from: number[] } {
+function plainText(text: string, blocks = false): { text: string; from: number[] } {
   const drop = new Uint8Array(text.length)
   const space = new Uint8Array(text.length)
+  const join = new Uint8Array(text.length)
   const cut = (start: number, length: number) => drop.fill(1, start, start + length)
+  const lines = text.split('\n')
+  // A line that stands as its own block: blank, markup only, or led by a heading, list, quote or table mark.
+  const own = (line: string | undefined) => line === undefined || !line.trim() || MARKUP_LINE.test(line) || LINE_LEAD.exec(line)![0].length > 0 || line.trimStart().startsWith('|')
   let offset = 0
-  for (const line of text.split('\n')) {
+  for (const [n, line] of lines.entries()) {
     if (MARKUP_LINE.test(line)) cut(offset, line.length)
     else {
       cut(offset, LINE_LEAD.exec(line)![0].length)
       if (line.trimStart().startsWith('|')) for (const [i, c] of [...line].entries()) if (c === '|') space[offset + i] = 1
     }
     offset += line.length + 1
+    if (blocks && n < lines.length - 1 && (own(line) || own(lines[n + 1]))) join[offset - 1] = 1
   }
   for (const pattern of PAIRED)
     for (const m of text.matchAll(pattern)) {
@@ -107,12 +117,33 @@ function plainText(text: string): { text: string; from: number[] } {
   }
   let out = ''
   const from: number[] = []
+  // A run of whitespace (and dropped marks) between words: a space, or BLOCK_JOIN if a block ends in it.
+  let gap = -1
+  let joined = false
   for (let i = 0; i < text.length; i++) {
+    if (join[i]) joined = true
     if (drop[i]) continue
     const white = space[i] === 1 || /\s/.test(text[i]!)
-    if (white && out.endsWith(' ')) continue
-    out += white ? ' ' : text[i]
+    if (white) {
+      if (gap < 0) gap = i
+      continue
+    }
+    if (gap >= 0 && out) {
+      const glue = joined ? BLOCK_JOIN : ' '
+      out += glue
+      for (let k = 0; k < glue.length; k++) from.push(gap)
+    } else if (gap >= 0) {
+      out += ' '
+      from.push(gap)
+    }
+    gap = -1
+    joined = false
+    out += text[i]
     from.push(i)
+  }
+  if (gap >= 0) {
+    out += ' '
+    from.push(gap)
   }
   return { text: out, from }
 }
@@ -126,7 +157,7 @@ function snippet(raw: string, index: number, length: number) {
   const next = raw.indexOf('\n', index + length + WINDOW_AFTER)
   const to = next < 0 ? raw.length : next
   const more = { before: from > 0, after: to < raw.length }
-  const plain = plainText(raw.slice(from, to))
+  const plain = plainText(raw.slice(from, to), true)
   // Where the match sits in the preview: its characters that weren't markup. A match that is all markup (a search for
   // `**`) has none, so the preview shows the raw text instead.
   const at = index - from
@@ -139,15 +170,39 @@ function snippet(raw: string, index: number, length: number) {
   return flatSnippet(plain.text, first, last - first, more)
 }
 
+/**
+ * Where a preview of `text` starts, at most `SNIPPET_BEFORE` characters before the match: at a word's start, never in
+ * the middle of one ("…hanged I read"). A word reaching back past that is left out; with no word start in reach, the
+ * preview starts at the match.
+ */
+export function snippetStart(text: string, index: number): number {
+  const earliest = index - SNIPPET_BEFORE
+  if (earliest <= 0) return 0
+  if (/\s/.test(text[earliest - 1]!)) return earliest
+  for (let i = earliest; i < index; i++) if (/\s/.test(text[i]!)) return i + 1
+  return index
+}
+
+/** Where a preview of `text` ends: at a word's end, at or after the match's end, so the last word isn't cut either. */
+function snippetEnd(text: string, start: number, matchEnd: number): number {
+  const latest = Math.max(matchEnd, start + SNIPPET_LENGTH)
+  if (latest >= text.length) return text.length
+  if (/\s/.test(text[latest]!)) return latest
+  for (let i = latest; i > matchEnd; i--) if (/\s/.test(text[i - 1]!)) return i - 1
+  return latest
+}
+
 function flatSnippet(text: string, index: number, length: number, more: { before: boolean; after: boolean }) {
-  const start = Math.max(0, index - SNIPPET_BEFORE)
-  const end = Math.min(text.length, Math.max(index + length, start + SNIPPET_LENGTH))
+  const start = snippetStart(text, index)
+  const end = snippetEnd(text, start, index + length)
   const lead = start > 0 || more.before ? '…' : ''
   const raw = text.slice(start, end)
   // One line: whitespace runs become a space, so the match's place in the snippet has to be counted after that.
   const flat = (s: string) => s.replace(/\s+/g, ' ')
-  const before = lead + flat(raw.slice(0, index - start)).trimStart()
+  // A cut beside a block's end doesn't keep the join's dot ("…· I read" reads as "…I read").
+  const dot = BLOCK_JOIN.trim()
+  const before = lead + flat(raw.slice(0, index - start)).trimStart().replace(new RegExp(`^${dot} `), '')
   const match = flat(raw.slice(index - start, index - start + length))
-  const after = flat(raw.slice(index - start + length)).trimEnd() + (end < text.length || more.after ? '…' : '')
+  const after = flat(raw.slice(index - start + length)).trimEnd().replace(new RegExp(` ${dot}$`), '') + (end < text.length || more.after ? '…' : '')
   return { snippet: before + match + after, match: { start: before.length, length: match.length } }
 }

@@ -355,6 +355,7 @@ are a document's structure, so they sit **one or two steps above the body, never
 | h4–h6 | 13 | 600, `text-muted` | 12 / 4 |
 | Paragraph, list, table, code block | body | 400 | 0 / 12 |
 | `**bold**` | body | 600 | |
+| Table head | the table's 13 | 600, sans, as written (no capitals, no mono) | on `--panel` |
 | List item | body | 400 | 4 between items; 20 indent |
 | Inline code | 0.88em mono | 400 | |
 | Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`) |
@@ -396,7 +397,7 @@ are a document's structure, so they sit **one or two steps above the body, never
 
 | Element | Style | Where |
 |---|---|---|
-| Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), Settings' list headings, panel tabs, Settings section headings, Markdown table heads |
+| Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), Settings' list headings, panel tabs, Settings section headings. Never for words someone else wrote: a Markdown table's heads and a space's name (the Inbox's groups) are content, in sans 600 and their own case |
 | Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Marketplace, New space, the work folder, extension setup, Settings pages |
 | Confirm questions | Sentence case, never `display`: `text-title` 700, 104% wide, over a body; `text-body` alone. A question in capitals shouts. The dialog is padded 16 px all round | `confirm()` (`ConfirmDialog`, controls.tsx) |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
