@@ -146,6 +146,14 @@ test('the launchers sit first, above Home and the Spaces heading, as named rows 
   expect(currentPopup()).toBe('extension:notes/notes')
 })
 
+test("the launcher rows' hover wash is half the open row's fill, never the same full fill (P-08)", () => {
+  render()
+  const rows = part('left').querySelector('[data-nav-rows="left"]')!
+  const wash = rows.querySelector<HTMLElement>(':scope > span[aria-hidden="true"]')!
+  expect(wash.classList).toContain('bg-raised/50')
+  expect(wash.classList).not.toContain('bg-raised')
+})
+
 test("a List row never prints its keys: they're its whole hint, on hover or keyboard focus, as remapped", async () => {
   setBinding('inbox', 'Mod+Shift+J')
   try {

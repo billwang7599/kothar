@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
 import { ExtensionViewer } from './extension-view.tsx'
-import { ROW_PRESSABLE, ROW_SELECTED } from './row-states.ts'
+import { ROW_GLIDE, ROW_HOVER, ROW_PRESSABLE, ROW_SELECTED } from './row-states.ts'
+import { OPEN_TAB } from './sidebar-nav.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -57,4 +58,16 @@ test('extension list rows mark the open one with aria-pressed and use the shared
     expect(row.classList).not.toContain('aria-pressed:bg-hover')
     expect(row.classList).not.toContain('hover:bg-hover')
   }
+})
+
+test('the open row is lifted as well as raised, so its fill never reads as the flat hover wash (P-08)', () => {
+  // In the light theme --raised is only a few shades off the panel, so a half wash and a full one looked alike.
+  expect(ROW_SELECTED).toContain('var(--shadow-raised)')
+  expect(ROW_SELECTED).toContain('var(--accent)')
+  expect(ROW_GLIDE).not.toContain('shadow')
+  expect(ROW_HOVER).not.toContain('shadow')
+})
+
+test("the sidebar's open tab row takes the same open look as every open row", () => {
+  expect(classes(OPEN_TAB)).toEqual(classes(ROW_SELECTED).map((c) => `aria-selected:${c}`))
 })
