@@ -515,6 +515,11 @@ describe('the panels', () => {
     expect(html).toContain('prefers-color-scheme:dark')
   })
 
+  it("writes the strip's ends in the app's text font, like the popup's times", () => {
+    const html = stripHtml(rollingMap(chat(10), { upTo: 4, at: at(3), text: 'S' }))
+    expect(html).toMatch(/body\{font:var\(--k-text-xs,11px\) var\(--k-font,/)
+  })
+
   it('draws the strip as an estimate: one band per kind, however the runs interleave', () => {
     const messages = chat(600)
     // Every other block unwritten, so summaries, stand-ins and own-word lines alternate along the log.
