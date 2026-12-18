@@ -245,6 +245,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **An animation that unclips when done names `overflow: 'hidden'` in its open state too** (`MOTION.collapse`,
   `SidePanel`), though the start already has it: Motion paints a `transitionEnd` value only if it already tracks it, so
   without it every toast kept a cut-off shadow (a grey band) until something redrew it.
+- **The transcript is one Tab stop** (`tabPastFeed`, `chat/feed.ts`): Tab lands on one message, walks only its part,
+  then leaves for the message box; ↑↓ move between messages. Don't make every message's buttons Tab stops again: in a
+  70-turn chat that was ~127 presses from the header to the box. The handler sits on the chat pane, not the feed,
+  because Tab coming in starts outside it.
+- **The ↓ button's lane fades the transcript, it doesn't push it** (`data-jump-lane`, styles.css): a mask over the
+  bottom `JUMP_LANE_PX`, not padding or an in-flow lane, which would move the view each time the button came and went.
 
 ## Pull requests
 

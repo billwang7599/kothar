@@ -836,6 +836,22 @@ While the reply runs it has no row; the row comes once, when the turn ends, at t
   its marks, such as a bookmark set on it before.
 - **Copied says so below the button** (`CopyButton`'s `side="bottom"`), never over the reply's words.
 
+### The transcript and the keyboard
+
+The transcript is one Tab stop, so a long chat never stands between the header and the message box
+(`tabPastFeed` in `chat/feed.ts`, on the chat pane).
+
+- **Tab in lands on one message:** the one focus was last on while it's still in view, else the lowest one in view,
+  else the newest. Shift+Tab from the box lands the same way (after a waiting card, which comes first).
+- **From there Tab walks only that message's part:** its own buttons, then the step rows and cards under it up to the
+  next message, then leaves for the box (Shift+Tab: back through them, the message, then the header).
+- **↑↓ move between messages, Home and End to the first and newest** (`moveInFeed`); each message is an `article`
+  with its place in the `feed`, and the focus ring is the usual one.
+- **The ↓ button never sits on text.** While it shows, the transcript fades out over its lane (`JUMP_LANE_PX`, the
+  button and its 12 px above the box, then a 20 px fade), with a mask rather than a painted gradient so every theme,
+  Glass included, gets it; `scroll-padding-bottom` keeps a message a key brings into view above it. The fade grows in
+  with the button (`--base`) and goes with it.
+
 ### Turn rhythm
 
 A transcript reads as finished when its turns are evenly spaced: the space says where one ends.
