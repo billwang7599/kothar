@@ -432,12 +432,12 @@ function App() {
     setSettingsOpen(false)
     setSetupAgain((n) => n + 1)
     setSetupScreen(true)
-  }, [])
+  }, [setSetupScreen])
   // Gone through to the end, the next launch goes from the intro straight into the app; skipped, setup comes back.
   const closeSetupScreen = useCallback((done: boolean) => {
     setSetupScreen(false)
     if (done) send({ type: 'setup.note', what: 'done' })
-  }, [send])
+  }, [send, setSetupScreen])
   // The chats there were, so a space that's just been made opens as if picked: its message box takes focus.
   const knownChats = useRef<Set<string> | null>(null)
   useEffect(() => {
