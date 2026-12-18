@@ -641,6 +641,16 @@ Settings or with ⌘⇧X", the keys from the live keymap. Showing it sends nothi
 turned on. Offline, that line says so and only installed ones can be switched. While the Marketplace is off, it
 isn't shown.
 
+Setup's **Pick your AI** has the same group under the engine cards, folded (`folded`): only the master switch, off,
+until the user turns it on (the same confirm as Settings); then the suggestions and the line under them open below it
+as a fold does (height with `SPRING.base`, instant under reduced motion), and fold away again when it's turned off.
+Each suggestion keeps its own switch rather than a picker to install several on Continue: one click (and the same
+one confirm) installs it, as on Home, so the two places work alike and setup never installs anything the user didn't
+switch on. It's a section of Pick your AI, not a step of its own, so setup stays one screen long. Turning community
+extensions on there, or installing a suggestion, is remembered (`kothar.setup.extensions` in `setup-parts.tsx`), and
+Home's first welcome then leaves its suggestions out; turned back off with nothing installed, it's forgotten, and Home
+still suggests them. Settings → Extensions keeps its switch: it's the one setting.
+
 ## A reply's Copy and ⋯
 
 A reply gets one row of Copy, ⋯ and extensions' buttons, under its last text, however many texts and tool calls it

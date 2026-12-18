@@ -3,7 +3,7 @@
 // open under it. It's the same setting as Settings → Extensions, and what's done here keeps Home from asking again.
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { domAnimation, LazyMotion, MotionConfig, MotionGlobalConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { SUGGESTED_EXTENSIONS, type ChatInfo, type ClientMessage, type EngineInfo } from '@kothar/core/shared'
@@ -15,6 +15,8 @@ import { extensionsSetUp, noteSetupExtensions } from './setup-parts.tsx'
 import { SetupScreen } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+// jsdom never ends an exit on its own: skipped, a fold that closes is gone once it's done.
+MotionGlobalConfig.skipAnimations = true
 
 let root: Root
 let host: HTMLElement
@@ -82,8 +84,14 @@ const suggestions = () => [...setup().querySelectorAll('[data-suggested]')].map(
 const answer = async (ok: boolean) => {
   const [cancel, confirming] = [...document.querySelector('[role="alertdialog"]')!.querySelectorAll('button')]
   await act(async () => (ok ? confirming : cancel)!.click())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 }
-const flip = (button: HTMLButtonElement) => act(async () => button.click())
+// A fold's exit ends on the next frames, even with no duration.
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+const flip = async (button: HTMLButtonElement) => {
+  await act(async () => button.click())
+  await settle()
+}
 // Anything from the Marketplace: its catalog, an install. Showing setup must send none of it.
 const marketSent = () => sent.filter((m) => m.type.startsWith('market.'))
 
