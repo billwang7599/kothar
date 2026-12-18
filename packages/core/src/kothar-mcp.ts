@@ -34,8 +34,8 @@ type Hub = {
   asksItself(chatId: string): boolean
   // review_worker: Keep, or Merge, Squash or Discard on the user's say (core.ts reviewWorkerFor).
   reviewWorker(chatId: string, workerId: string, action: 'merge' | 'squash' | 'discard' | 'keep' | 'done'): Promise<string>
-  // Whether that chat's agent may start workers (Settings → Workers, and its setup), and how many of its children may
-  // run at once (-1: no limit).
+  // Whether that chat's agent may start workers (Settings → Agents › Subagents, and its setup), and how many of its
+  // children may run at once (-1: no limit).
   workers(chatId: string): { enabled: boolean; limit: number }
   // The tools of the extensions that shape this chat's sessions (its setup can leave some out).
   // listing: only counting them (Settings → Tools and context): start nothing to list them (Extension.toolsFor).

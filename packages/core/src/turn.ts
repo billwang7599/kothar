@@ -150,7 +150,7 @@ export type TurnDeps = {
   turnSent?: (chat: Chat, sent: SentInput) => void
   // What Kothar and extensions do on their own (activity.ts): permission answers, how extensions changed a turn.
   activity?: Activity
-  /** How many of one chat's children may run at once (Settings → Workers; -1: no limit). Absent: no limit. */
+  /** How many of one chat's children may run at once (Settings → Agents › Subagents; -1 or absent: no limit). */
   workerLimit?: () => number
   // The engine's built-in tools for a chat's session (engine-tools.ts). Absent: the adapter's own defaults.
   engineToolsFor?: (chat: Chat, engine: string) => Pick<SessionOptions, 'tools' | 'noTools'>
@@ -1229,8 +1229,8 @@ export function openTurns(deps: TurnDeps) {
     }
   }
 
-  // A worker that hasn't started while its parent already runs as many children as Settings → Workers allows: its
-  // first message waits in its queue, and it starts as soon as one of them is done (startWaitingWorkers).
+  // A worker that hasn't started while its parent already runs as many children as Settings → Agents › Subagents
+  // allows: its first message waits in its queue, and it starts as soon as one of them is done (startWaitingWorkers).
   const waitsForSlot = (chat: Chat) => {
     if (!chat.info.worker || chat.turns > 0 || chat.info.parentId === undefined) return false
     const limit = deps.workerLimit?.() ?? -1

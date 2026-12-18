@@ -1,7 +1,7 @@
 // Workers: a chat hands a task to a new chat below it, which reports back when it ends. They're part of the core, not
 // an extension: child chats are the core's own chat tree, spawn_subagent is a Kothar MCP tool (kothar-mcp.ts), and
 // extensions start workers through host.createChat({ parentId }), so every engine and extension can count on them.
-// Their settings live in settings.json under `workers` (Settings → Workers):
+// Their settings live in settings.json under `workers` (Settings → Agents › Subagents):
 // - start: whether agents may start workers with spawn_subagent (default on). Off, chats get neither the tool nor the
 //   instructions; extensions can still start workers for their own work (Deep Research's searches).
 // - limit: how many workers one chat runs at once (-1: no limit), counting every child, spawn_subagent's and extensions'.
@@ -29,7 +29,8 @@ export const WORKER_INSTRUCTIONS =
 // that, which ran 4, so it keeps 4.
 export const NEW_INSTALL_WORKER_LIMIT = 2
 export const DEFAULT_WORKER_LIMIT = 4
-// The id the Inspector and Settings use for the workers' instructions (Settings → Workers, #prompt-workers-instructions).
+// The id the Inspector and Settings use for the workers' instructions (Settings → Agents › Subagents,
+// #prompt-workers-instructions).
 export const WORKERS_PROMPT = { page: 'workers', id: 'instructions', label: 'When to start subagents' } as const
 
 export type SavedWorkers = { start?: boolean; limit?: number; checkout?: 'shared'; pickModels?: true; instructions?: PromptEdit }
@@ -125,7 +126,8 @@ export function openWorkers({ settings, saveSettings, broadcast, changed }: Work
 
 export type Workers = ReturnType<typeof openWorkers>
 
-// Whether a chat may start workers itself (spawn_subagent): agents may (Settings → Workers) and it isn't a worker.
+// Whether a chat may start workers itself (spawn_subagent): agents may (Settings → Agents › Subagents) and it isn't a
+// worker.
 export const agentStartsWorkers = (chat: Chat, workers: Pick<Workers, 'start'>) => !chat.info.worker && workers.start()
 
 // What a chat that may start workers is told about them: undefined for a chat that may not.

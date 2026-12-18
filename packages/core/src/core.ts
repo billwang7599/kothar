@@ -434,7 +434,7 @@ function assembleCore(options: {
     })
   // Kothar's own named prompts, edited in Settings → Prompts (core-prompts.ts).
   const corePrompts = openCorePrompts({ settings, saveSettings, broadcast })
-  // Settings → Workers: part of the core (workers.ts).
+  // Settings → Agents › Subagents: part of the core (workers.ts).
   const workers = openWorkers({ settings, saveSettings, broadcast, changed: () => startWaitingWorkers() })
   // Settings → Engines → Tools: engines' own tools, switched from Kothar (engine-tools.ts).
   // What Kothar has its own version of: workers stand in for engines' subagents everywhere, since extensions start

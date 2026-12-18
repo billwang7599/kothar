@@ -42,8 +42,8 @@ export type ChatSpec = NewChat & {
   // A worker the agent picked a model for (spawn_subagent's model, with Settings → Subagents' Agents pick models on):
   // its own pick of that model on `engine`, as if picked in its composer. The caller checks the engine offers it.
   model?: string
-  // A worker's checkouts: its own worktrees or the space's. Absent: Settings → Workers for an agent's or a shown
-  // worker, the space's for a quiet one (an extension's own work, such as research, rarely edits a repo).
+  // A worker's checkouts: its own worktrees or the space's. Absent: Settings → Agents › Subagents for an agent's or a
+  // shown worker, the space's for a quiet one (an extension's own work, such as research, rarely edits a repo).
   checkout?: WorkerCheckout
 }
 
@@ -88,7 +88,7 @@ export type ChatLifecycleDeps = {
   queueMessage: (chat: Chat, message: Omit<QueuedMessage, 'id'>) => void
   // Whether a sidebar group with this id exists (groups.ts).
   hasGroup: (id: string | undefined) => boolean
-  // Settings → Workers: whether a new worker gets worktrees of its own by default.
+  // Settings → Agents › Subagents: whether a new worker gets worktrees of its own by default.
   ownCheckouts: () => boolean
 }
 
