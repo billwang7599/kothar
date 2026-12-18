@@ -123,7 +123,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   // Starts the workers waiting for a slot, oldest first, while the limit allows: below parentId, or below every chat.
   const startWaitingWorkers = (parentId?: string) => {
     const waiting = [...chats.values()].filter(
-      (c) => c.info.worker && c.status === 'idle' && c.turns === 0 && c.queue.length > 0 && (parentId === undefined || c.info.parentId === parentId),
+      (c) => c.info.worker && c.status === 'idle' && !c.finishing && c.turns === 0 && c.queue.length > 0 && (parentId === undefined || c.info.parentId === parentId),
     )
     for (const chat of waiting) {
       if (isQuitting() || offline() || waitsForSlot(chat) || !chats.has(chat.info.id)) continue
@@ -138,7 +138,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   const resumeQueues = () => {
     for (const chat of chats.values()) {
       if (isQuitting() || offline()) return
-      if (chat.info.worker || chat.info.archived || chat.status !== 'idle' || !chat.queue.length) continue
+      if (chat.info.worker || chat.info.archived || chat.status !== 'idle' || chat.finishing || !chat.queue.length) continue
       reportErrors(() => sendQueue(chat))
     }
     if (!isQuitting()) startWaitingWorkers()
@@ -149,8 +149,9 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     if (isQuitting()) throw new Error('Kothar is quitting')
     checkActive(chat)
     const ahead = before.map((m) => ({ id: randomBytes(4).toString('hex'), ...m }))
-    // Offline, an idle chat's message waits in its queue, as one sent mid-turn does, and goes once it's back.
-    if (chat.status === 'idle' && !waitsForSlot(chat) && !offline()) {
+    // Offline, an idle chat's message waits in its queue, as one sent mid-turn does, and goes once it's back. So does
+    // one sent while the last turn's changes line is made (Chat.finishing): it goes once the line is logged.
+    if (chat.status === 'idle' && !chat.finishing && !waitsForSlot(chat) && !offline()) {
       if (ahead.length) chat.queue = [...chat.queue, ...ahead]
       return sendQueue(chat, message)
     }

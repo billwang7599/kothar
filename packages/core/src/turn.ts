@@ -355,7 +355,13 @@ export function openTurns(deps: TurnDeps) {
     if (!held) return
     chat.held = undefined
     setStatus(chat, 'idle')
-    if (finish && !isQuitting()) finishTurn(chat, held.error)
+    if (finish && !isQuitting()) afterChanges(chat, () => finishTurn(chat, held.error))
+  }
+
+  // Runs then once the ended turn's changes line is logged (Chat.finishing), at once if it already is.
+  const afterChanges = (chat: Chat, then: () => void) => {
+    if (!chat.finishing) return then()
+    void chat.finishing.then(() => reportErrors(then))
   }
 
   const broadcastStatus = (chat: Chat) =>
@@ -427,13 +433,23 @@ export function openTurns(deps: TurnDeps) {
     }
     // After onTurnCompleted, so what extensions report there (Memory's saved rules) joins the turn's line.
     const changed = deps.turnChanges?.ended(chat)
+    // Its files take a moment (a git status): until the line is logged, the chat is finishing, and a message sent now
+    // queues instead of starting a turn the line would land in. A line that can't be written (the chat's folder is
+    // gone) is told as a failed write is; the turn still finishes.
+    if (changed) {
+      const finishing: Promise<void> = changed
+        .catch((error: unknown) => lostChat(chat, error))
+        .finally(() => {
+          if (chat.finishing === finishing) chat.finishing = undefined
+        })
+      chat.finishing = finishing
+    }
     if (chat.held) chat.held.error = end.error
     if (limit) reportLimit(chat, account, runModel, limit)
     // An extension sent the message again, so the turn goes on, or holds the chat until it does or lets go.
     if (chat.status !== 'idle') return
     // The turn's changes line is logged before what follows (a report, queued messages), so it sits under its reply.
-    if (!changed) return finishTurn(chat, end.error)
-    void changed.then(() => finishTurn(chat, end.error))
+    afterChanges(chat, () => finishTurn(chat, end.error))
   }
 
   // What follows a turn that's over: a worker reports and goes, queued messages run. A worker with its own checkouts
@@ -454,7 +470,8 @@ export function openTurns(deps: TurnDeps) {
     const parent = chat.info.worker && !chat.info.quiet ? parentOf(chat) : undefined
     if (parent) reportErrors(() => enqueue(parent, reportOf(chat, error, changes)))
     showReport(chat, error)
-    if (chat.queue.length && !offline()) reportErrors(() => sendQueue(chat))
+    // Only an idle chat sends its queue: one a message already started (or an extension holds) sends it when that ends.
+    if (chat.queue.length && chat.status === 'idle' && !chat.finishing && !offline()) reportErrors(() => sendQueue(chat))
     // Workers are there for one task: once the lead has their reply, they go. The reply lives on in the lead's log.
     if (chat.info.worker && chat.status === 'idle') {
       removeChats(familyOf(chat))
@@ -569,8 +586,9 @@ export function openTurns(deps: TurnDeps) {
     })
     setQueue(chat, [...again, ...chat.queue])
     release(chat, false)
-    // Offline, Try again's messages wait in the queue and go once Kothar is back online.
-    if (chat.status === 'idle' && !offline()) sendQueue(chat)
+    // Offline, Try again's messages wait in the queue and go once Kothar is back online; while the last turn's changes
+    // line is made, they go once it's logged (finishWith).
+    if (chat.status === 'idle' && !chat.finishing && !offline()) sendQueue(chat)
   }
 
   // The user's Try again: the failed turn that ended at entry runs again, only while nothing has run or waits since.
@@ -585,7 +603,7 @@ export function openTurns(deps: TurnDeps) {
     if (!text.trim()) throw new Error('A continuation needs a prompt')
     release(chat, false)
     if (chat.status !== 'idle') throw new Error(`${chat.info.name} is still running`)
-    send(chat, '', [], [], text)
+    afterChanges(chat, () => send(chat, '', [], [], text))
   }
 
   // Each extension's text transform in turn; one that throws leaves the text as it was.
