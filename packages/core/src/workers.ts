@@ -17,6 +17,7 @@ import type { Chat } from './chat.ts'
 import type { PromptEdit } from './prompts.ts'
 import { MAX_PROMPT_CHARS } from './prompts.ts'
 import type { CoreMessage, WorkersSettings } from './shared.ts'
+import { isRecord } from './util.ts'
 
 export const WORKER_INSTRUCTIONS =
   'Do the work yourself by default. Start a subagent with spawn_subagent only for a task that runs long or can run in ' +
@@ -34,9 +35,6 @@ export const DEFAULT_WORKER_LIMIT = 4
 export const WORKERS_PROMPT = { page: 'workers', id: 'instructions', label: 'When to start subagents' } as const
 
 export type SavedWorkers = { start?: boolean; limit?: number; checkout?: 'shared'; pickModels?: true; instructions?: PromptEdit }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export type WorkersDeps = {
   settings: Settings

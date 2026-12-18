@@ -8,6 +8,7 @@ import { answersText, questionsFrom, QUESTIONS_SCHEMA } from './ask-user.ts'
 import { reaches } from './reach.ts'
 import type { ModelPick } from './models.ts'
 import { subagentName, type Answers, type ChatInfo, type ChatState, type ModelRole, type Question } from './shared.ts'
+import { isRecord } from './util.ts'
 
 const READ_CHAT_DEFAULT_LAST = 20
 
@@ -266,8 +267,6 @@ export const CORE_TOOL_NAMES = [...Object.keys(TOOLS), ...Object.keys(TOOL_ALIAS
 
 // A relayed tool's result (ExtensionTool.result 'mcp'), checked: content blocks pass as they are, anything else is
 // sent as text.
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
-
 function mcpResultOf(result: unknown) {
   const value = result as { content?: unknown; isError?: unknown; structuredContent?: unknown } | null
   const blocks = value && typeof value === 'object' && Array.isArray(value.content) ? value.content : undefined

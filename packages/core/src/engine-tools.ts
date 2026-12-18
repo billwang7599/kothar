@@ -22,6 +22,7 @@ import type {
   SessionOptions,
   ToolCapability,
 } from './shared.ts'
+import { isRecord } from './util.ts'
 
 export type { EngineToolRow }
 
@@ -34,9 +35,6 @@ export type SavedEngineTools = {
 // What Kothar has its own version of, by capability, with who provides it ("Workers"). A chat's own (an extension on
 // for it) or, for Settings, what's on anywhere.
 export type Provided = ReadonlyMap<ToolCapability, string>
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export function defaultOn(spec: Pick<EngineToolSpec, 'group' | 'on' | 'capability'>, provided: Provided): boolean {
   if (spec.on !== undefined) return spec.on
