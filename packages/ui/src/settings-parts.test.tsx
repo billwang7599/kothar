@@ -111,18 +111,18 @@ test('Plan, Memory, Skills, MCP servers and Browser each have a page in the nav;
   render('general')
   expect(tabs()).toEqual([
     'General',
+    'Appearance',
+    'Shortcuts',
     'Engines',
     'Usage',
     'Agents',
+    'Permissions',
+    'Tools and context',
     'Plan',
     'Memory',
     'Skills',
     'MCP servers',
     'Browser',
-    'Tools and context',
-    'Permissions',
-    'Appearance',
-    'Shortcuts',
     'Extensions',
   ])
   for (const name of ['Processes', 'Counter']) expect(tabs()).not.toContain(name)
@@ -136,13 +136,13 @@ test('Extensions lists only what’s installed from the Marketplace, never a par
   expect(dialog().textContent).not.toContain('Built-in')
 })
 
-test('a part’s page of its own has its settings and says Part of Kothar, with no ‹ Extensions', () => {
+test('a part’s page of its own has its settings, no Part of Kothar line and no way back to Extensions', () => {
   const sent = render('memory')
   expect(activeTab()).toBe('Memory')
   const page = document.getElementById('section-memory')!
-  expect(page.textContent).toContain('Part of Kothar')
+  expect(page.textContent).not.toContain('Part of Kothar')
   expect(page.querySelector('input[aria-label="Messages in full"]')).not.toBeNull()
-  expect([...dialog().querySelectorAll('button')].some((b) => b.textContent === '‹ Extensions')).toBe(false)
+  expect(document.getElementById('settings-back-to-extensions')).toBeNull()
   act(() => (page.querySelector('[role="switch"][aria-label="Memory on"]') as HTMLButtonElement).click())
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'memory', enabled: false }])
 })
@@ -154,6 +154,7 @@ test('Plan has a page of its own: what it does, docs and settings, no tools, its
   // A page of its own leads with its description's first sentence, as Memory's does.
   expect(page.querySelector('[data-row-lead]')!.textContent).toBe('Plan does its thing.')
   expect((page.querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe('https://kothar.sh/docs/extensions/plan/')
+  expect(page.querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Learn more ↗')
   expect(page.querySelector('[role="switch"][aria-label="Track steps"]')).not.toBeNull()
   expect(page.textContent).not.toContain('Tools it adds')
   expect(dialog().querySelector('[data-advanced="extension:plan"]')).not.toBeNull()
@@ -172,7 +173,7 @@ test('a page of its own doesn’t repeat its title as the first row: the row say
   const first = document.querySelector('#section-memory [data-row-name]')!
   expect(first.querySelector('[data-row-lead]')).not.toBeNull()
   expect(first.firstElementChild!.textContent).not.toBe('Memory')
-  expect(first.textContent).toContain('Part of Kothar')
+  expect(first.textContent).not.toContain('Part of Kothar')
 })
 
 test('old links to a part’s extension page or its row on Extensions land where it is now', async () => {
@@ -247,7 +248,7 @@ test('a part’s own page shows only what there is to set: no What it does, no t
     act(() => root.render(<></>))
     render(page, parts)
     const text = dialog().textContent!
-    expect(text, page).toContain('Part of Kothar')
+    expect(text, page).not.toContain('Part of Kothar')
     for (const gone of ['What it does', 'Tools it adds', 'Updates', 'Watches chats as they run', 'Up to date']) expect(text, `${page}: ${gone}`).not.toContain(gone)
     expect(dialog().querySelector('[data-testid="extension-tools"]'), page).toBeNull()
     // Nothing asks the core for a tools list the page doesn't show.
@@ -303,4 +304,42 @@ test('a setting or view marked advanced waits in the page’s Advanced fold; the
   render('agents', [reconnect])
   expect(dialog().querySelector('input[aria-label="Tries"]')).not.toBeNull()
   expect(dialog().querySelector('[data-advanced="extension:reconnect"]')).toBeNull()
+})
+
+test('a slider row gives its slider a line of its own on a narrow page, and other rows don’t', () => {
+  const slid = part('memory', 'Memory', {
+    settings: [
+      { key: 'full', label: 'Messages in full', type: 'number', default: 4, min: 2, max: 100, slider: {} },
+      { key: 'atOnce', label: 'Summaries at once', type: 'number', default: 3 },
+    ],
+    values: { full: 4, atOnce: 3 },
+  })
+  render('memory', [slid])
+  const controls = (label: string) => dialog().querySelector(`[aria-label="${label}"]`)!.closest('[data-row-controls]')!
+  expect(controls('Messages in full').className).toContain('@max-[600px]/settings:basis-full')
+  expect(controls('Summaries at once').className).not.toContain('basis-full')
+  expect(dialog().querySelector('[data-row-controls]')!.closest('.\\@container\\/settings')).not.toBeNull()
+})
+
+test('a page’s intro is as wide as the page body, not cut at 60 characters', () => {
+  render('extensions')
+  const intro = dialog().querySelector('[data-page-intro]')!
+  expect(intro.className).toContain('max-w-[680px]')
+  expect(intro.className).not.toContain('60ch')
+})
+
+test('search says a setting marked advanced is under its page’s Advanced', () => {
+  const folded = part('memory', 'Memory', {
+    settings: [
+      { key: 'full', label: 'Messages in full', type: 'number', default: 4 },
+      { key: 'atOnce', label: 'Summaries at once', type: 'number', default: 3, advanced: true },
+    ],
+    values: { full: 4, atOnce: 3 },
+  })
+  const index = settingsIndex({ engines: [], extensions: [folded], workFolder })
+  const title = (id: string) => (id === 'memory' ? 'Memory' : id)
+  const [atOnce] = searchSettings(index, 'Summaries at once', title)
+  expect(settingPath(atOnce!, title)).toBe('Memory › Advanced')
+  const [full] = searchSettings(index, 'Messages in full', title)
+  expect(settingPath(full!, title)).toBe('Memory')
 })

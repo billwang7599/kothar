@@ -4,7 +4,7 @@
 // itself, so Kothar can't.
 import { useState } from 'react'
 import { formatTokens, type ToolCostSection } from '@kothar/core/shared'
-import { Chevron, Hint, Select } from '../controls.tsx'
+import { Chevron, GROUP, Hint, Select } from '../controls.tsx'
 import { EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
 import { Section } from './rows.tsx'
 import { ANCHORS } from './search.ts'
@@ -100,12 +100,16 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
             onChange={(e) => setFilter(e.target.value)}
             className="mb-12 h-26 text-sm"
           />
-          <div className="flex flex-col gap-8">
-            {sections.map((section) => (
-              <CostSection key={section.id} section={section} open={!!text} />
-            ))}
-            {!sections.length && <p className="py-8 text-sm text-faint">Nothing matches “{filter.trim()}”.</p>}
-          </div>
+          {/* One card for the group, a hairline between folds: never a box per row. */}
+          {sections.length ? (
+            <div className={GROUP} data-testid="tools-sources">
+              {sections.map((section) => (
+                <CostSection key={section.id} section={section} open={!!text} />
+              ))}
+            </div>
+          ) : (
+            <p className="py-8 text-sm text-faint">Nothing matches “{filter.trim()}”.</p>
+          )}
           </>
         )}
       </Section>
@@ -113,12 +117,8 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
         <Section
           id={ANCHORS.engineTools}
           title="Engine tools"
+          hint={`${engineName} sends these itself, so they aren’t counted.`}
           plain
-          action={
-            <Hint text={`${engineName} sends these itself`}>
-              <span tabIndex={0} className="text-xs text-faint">not counted</span>
-            </Hint>
-          }
         >
           <EngineToolsMaster settings={engineTools} connected={connected} send={send} />
           <EngineToolsSections settings={engineTools} engines={engines} connected={connected} send={send} />
@@ -137,7 +137,7 @@ function CostSection({ section, open }: { section: ToolCostSection; open: boolea
   return (
     <details
       id={`tools-${section.id.replace(/[^a-z0-9-]/gi, '-')}`}
-      className="group scroll-mt-12 rounded-lg border bg-elevated px-14 shadow-raised"
+      className="group scroll-mt-12 not-first:border-t"
       open={open || shown}
       onToggle={(e) => !open && setShown(e.currentTarget.open)}
     >

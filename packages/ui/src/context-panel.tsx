@@ -362,7 +362,7 @@ function AboutYouText({ item, disabled, send }: { item: ContextItem; disabled: b
   return (
     <div className="flex flex-col gap-6 py-8">
       <textarea
-        className="min-h-128 resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent read-only:text-muted"
+        className="min-h-128 resize-y px-8 py-6 font-sans text-body leading-[1.6] focus:border-accent read-only:text-muted"
         value={text}
         rows={8}
         spellCheck={false}

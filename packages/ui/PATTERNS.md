@@ -95,8 +95,9 @@ a user would look for it (`placeOf` in `settings/search.ts`):
 
 - **A page of its own** in the nav, beside General and Agents, for the big ones (`OWN_PAGES`: Memory, Skills, MCP
   servers, Browser). The page is the extension's page: a first row with its description's first sentence (the rest
-  behind ⓘ), "Part of Kothar · Learn more ↗" and its switch if it has one (Memory, Browser), then its settings, its
-  view and, under Advanced, its prompts. No "‹ Extensions". The page shows only while the core has the part.
+  behind ⓘ), "Learn more ↗" when it has docs (never "Part of Kothar", which says nothing the user acts on) and its
+  switch if it has one (Memory, Browser), then its settings, its view and, under Advanced, its prompts and anything
+  marked `advanced`. No way back to Extensions. The page shows only while the core has the part.
 - **Only what there is to set.** A part ships and updates with Kothar, so its page has none of a community
   extension's vetting: no "Uses" / "What it does", no "Tools it adds" (Settings → Tools and context lists every tool)
   and no Updates row while it's up to date. A one-off upgrade waiting on the user (Memory's Sort Learned rules into
@@ -134,6 +135,18 @@ Default
   went instead ("Only 3 fit in full now: the latest messages are long."). No warning tone: nothing is wrong.
 - Extensions draw it with `ExtensionView` `slider` (with `under` and `warn`), and in Settings with a number setting's
   `slider` and `warn`.
+
+## Settings' list
+
+- **Groups under small headings:** App, Agents, Built in, Installed (`SETTINGS_GROUPS` in settings/page-list.ts). Each
+  heading is the sidebar's group label (`SECTION_LABEL`, as `NAV_LABEL` spaces it), a label and never a tab, so arrow
+  keys skip it. A page no group names (an extension's) goes in the last group. Four groups at most; a new page joins
+  one rather than starting a fifth.
+- **A quiet 16 px icon per page** from the one icon set (`PAGE_ICONS`), in the row's muted text colour, never the
+  accent. The title beside it keeps its capitals ("Tools and context").
+- **`/` searches:** from anywhere in Settings but a text field, `/` focuses Search settings; the field shows `/` as
+  its key until something is typed. ⌘/ stays Shortcuts.
+- The palette (⌘P) lists the pages in the same order as the groups.
 
 ## Settings rows
 

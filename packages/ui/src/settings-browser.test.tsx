@@ -97,9 +97,9 @@ test('Browser has its own page in the nav, with its switch, its options once on,
   expect(activeTab()).toBe('Browser')
   expect(heading()).toBe('Browser')
   const section = document.getElementById('section-browser')!
-  expect(section.textContent).toContain('Part of Kothar')
+  expect(section.textContent).not.toContain('Part of Kothar')
   expect(section.textContent).not.toContain('Built-in extension')
-  expect([...dialog().querySelectorAll('button')].some((b) => b.textContent === '‹ Extensions')).toBe(false)
+  expect(document.getElementById('settings-back-to-extensions')).toBeNull()
   // Off on a new install: its options wait for the switch.
   expect(section.textContent).toContain('Turn Browser on to change its settings.')
   const toggle = section.querySelector('[role="switch"][aria-label="Browser on"]') as HTMLButtonElement
@@ -117,7 +117,7 @@ test('Browser’s page keeps its description to one line, with how it works behi
   const row = document.getElementById('setting-extension-page-browser')!
   const more = row.querySelector('[data-row-more]') as HTMLElement
   expect(more).not.toBeNull()
-  // The ⓘ sits with the description, not after Part of Kothar · Learn more.
+  // The ⓘ sits with the description, not after Learn more.
   expect(more.closest('[data-testid="extension-kind"]')).toBeNull()
   expect(BROWSER_MORE).toMatch(/sign-in/)
   expect(BROWSER_MORE).not.toMatch(/your own Chrome|with your logins|tab group|connect Chrome|every space/i)

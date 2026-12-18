@@ -433,3 +433,25 @@ test("a built-in extension that fills a Marketplace tab has Add skills… on its
   act(() => button.click())
   expect(openMarketplace).toHaveBeenCalledWith('skill')
 })
+
+test('with nothing installed, Extensions shows no category or sort and no amber warning; the risk is under ⓘ', () => {
+  settings([], [], { communityExtensions: false, openMarketplace: () => {} }, 'extensions')
+  const page = document.getElementById('section-community-hub')!
+  expect(page.querySelector('[data-installed-toolbar]')).toBeNull()
+  expect(page.querySelector('.text-amber')).toBeNull()
+  expect(page.textContent).toContain('Nothing installed yet')
+  expect(page.querySelector('[data-community-warning]')).toBeNull()
+  // Turned on, the risk shows once, muted, under the switch.
+  settings([], [], { communityExtensions: true, openMarketplace: () => {} }, 'extensions')
+  const warning = document.querySelector('[data-community-warning]')!
+  expect(warning.className).toContain('text-muted')
+  expect(warning.className).not.toContain('text-amber')
+})
+
+test('the Marketplace’s switch row holds only its switch; Browse… has a row of its own', () => {
+  settings([], [], { communityExtensions: true, openMarketplace: () => {} }, 'extensions')
+  const browse = buttons('Browse…')[0]!
+  const switchRow = extensionSwitch('Marketplace').closest('[data-row-controls]')!
+  expect(switchRow.contains(browse)).toBe(false)
+  expect(browse.closest('#section-marketplace')).not.toBeNull()
+})

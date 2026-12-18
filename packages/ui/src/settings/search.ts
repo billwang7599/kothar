@@ -226,7 +226,8 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
     // A page of its own already has its entry above, under the page's anchor.
     if (!place?.own) entries.push({ page, anchor: settingAnchor('extension-page', extension.id), label: extension.name, text: `${extension.description} extension settings` })
     for (const setting of extension.settings) {
-      entries.push({ page, anchor: settingAnchor('extension', extension.id, setting.key), section: extension.name, label: setting.label, text: `${setting.description ?? ''} ${setting.key}${setting.type === 'text' ? ' reset to default restore' : ''}` })
+      // One marked advanced is in the page's Advanced fold, and its path says so.
+      entries.push({ page, anchor: settingAnchor('extension', extension.id, setting.key), section: extension.name, label: setting.label, text: `${setting.description ?? ''} ${setting.key}${setting.type === 'text' ? ' reset to default restore' : ''}`, ...(setting.advanced && { advanced: true }) })
     }
     for (const prompt of extension.prompts ?? []) {
       entries.push(promptEntry(page, `prompt-${extension.id}-${prompt.id.replace(/[^a-z0-9-]/gi, '-')}`, prompt, extension.name))

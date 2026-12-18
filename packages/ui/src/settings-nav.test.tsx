@@ -115,7 +115,7 @@ const click = (el: Element | null) => act(() => (el as HTMLElement).click())
 
 test('the nav has the eight pages and one Extensions entry, and no entry per extension; a part’s page shows only while Kothar has it', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Appearance', 'Shortcuts', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Extensions'])
   for (const name of ['Viewer', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
@@ -126,7 +126,10 @@ test('clicking an extension’s row opens its sub-page, off ones and ones with n
   await frames()
   expect(heading()).toBe('Viewer')
   expect(activeTab()).toBe('Extensions')
-  const back = [...dialog().querySelectorAll('button')].find((b) => b.textContent === '‹ Extensions')!
+  const back = document.getElementById('settings-back-to-extensions') as HTMLButtonElement
+  // An icon from the set, never a text glyph.
+  expect(back.textContent).toBe('Extensions')
+  expect(back.querySelector('svg')).not.toBeNull()
   expect(document.activeElement).toBe(back)
   click(back)
   await frames()
@@ -186,7 +189,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions']
+const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Extensions']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')

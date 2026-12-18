@@ -35,11 +35,19 @@ type RowProps = {
   description?: ReactNode
   children?: ReactNode
   below?: ReactNode
+  /**
+   * A control that needs room, such as a slider: on a narrow page (under 600 px, the page body's SETTINGS_BODY container)
+   * it takes a line of its own under the name instead of squeezing the name into a narrow column.
+   */
+  wide?: boolean
 }
+
+/** The container Settings' page body is, so a row can lay out by the page's width, not the window's. */
+export const SETTINGS_BODY = '@container/settings'
 
 // Only a row's switch turns its setting on or off: a click on its name or description does nothing, so reading or
 // selecting a row's text never changes it.
-export function SettingRow({ id, name, hint, more, description, children, below }: RowProps) {
+export function SettingRow({ id, name, hint, more, description, children, below, wide }: RowProps) {
   return (
     <div id={id} className="flex scroll-mt-12 flex-wrap items-center gap-x-16 gap-y-6 rounded-sm py-10 transition-[background-color,box-shadow] not-first:border-t">
       <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-break-word" data-row-name>
@@ -59,7 +67,10 @@ export function SettingRow({ id, name, hint, more, description, children, below 
         )}
       </div>
       {children && (
-        <div data-row-controls className="flex max-w-full min-w-0 flex-wrap items-center justify-end gap-6">
+        <div
+          data-row-controls
+          className={`flex max-w-full min-w-0 flex-wrap items-center justify-end gap-6 ${wide ? '@max-[600px]/settings:basis-full @max-[600px]/settings:justify-start' : ''}`}
+        >
           {children}
         </div>
       )}

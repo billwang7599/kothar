@@ -24,7 +24,7 @@ export const summaryOf = (extension: Pick<ExtensionInfo, 'description' | 'summar
   return text.match(/^(.+?)[.:;](?=\s|$)/s)?.[1] ?? text
 }
 
-/** The id of the button on an extension's row that opens its page; "‹ Extensions" brings focus back to it. */
+/** The id of the button on an extension's row that opens its page; the back button to Extensions brings focus back to it. */
 export const optionsId = (extension: string) => `extension-options-${extension.replace(/[^a-z0-9-]/gi, '-')}`
 
 const setupTitle = (extension: ExtensionInfo) => extension.setup?.message ?? `${extension.name} isn't set up`
@@ -214,17 +214,14 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
           <>
             {!own && line}
             {!own && moreText && <More text={moreText} />}
-            <span className="block text-faint" data-testid="extension-kind">
-              {community
-                ? `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`
-                : 'Part of Kothar'}
-              {extension.docs && (
-                <>
-                  {' · '}
-                  <DocsLink extension={extension} />
-                </>
-              )}
-            </span>
+            {/* A community extension says whose it is; a part of Kothar says nothing the user acts on, so only its docs. */}
+            {(community || extension.docs) && (
+              <span className="block text-faint" data-testid="extension-kind">
+                {community && `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`}
+                {community && extension.docs && ' · '}
+                {extension.docs && <DocsLink extension={extension} />}
+              </span>
+            )}
             {enabled && extension.needs && <NeedsLine text={extension.needs} />}
             {extension.blocked && <BlockedLine text={extension.blocked} />}
           </>
@@ -487,7 +484,7 @@ function SliderSettingRow({
   value: number
   disabled?: boolean
   save: (value: number) => void
-  row: (control: ReactNode, below?: ReactNode) => ReactNode
+  row: (control: ReactNode, below?: ReactNode, wide?: boolean) => ReactNode
 }) {
   const [shown, setShown] = useSliderValue(value)
   return row(
@@ -505,6 +502,7 @@ function SliderSettingRow({
       }}
     />,
     <SliderWarning warn={setting.warn} value={shown} />,
+    true,
   )
 }
 
@@ -534,9 +532,10 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hin
   const shownText = text && show(text)
   // The rest of a long description, then the extension's own hint, under ⓘ.
   const more = [rest, setting.hint, moreRow].filter(Boolean).join(' ')
-  const row = (control: ReactNode, below?: ReactNode) => (
+  const row = (control: ReactNode, below?: ReactNode, wide?: boolean) => (
     <SettingRow
       id={id}
+      wide={wide}
       name={setting.label}
       hint={hint}
       more={more ? show(more) : undefined}

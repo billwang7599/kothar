@@ -110,3 +110,11 @@ test('files linked from other apps are listed under About you, each with Unlink;
   act(() => rows[0]!.querySelector('button')!.click())
   expect(sent.at(-1)).toEqual({ type: 'instructions.unlink', path: '/Users/me/.claude/CLAUDE.md' })
 })
+
+test('says About you once, and the box is prose in the body font, not code', () => {
+  show(global)
+  const section = document.getElementById('section-about-you')!
+  expect(section.textContent!.match(/About you/g)).toHaveLength(1)
+  expect(box()!.className).not.toContain('font-mono')
+  expect(box()!.className).toContain('font-sans')
+})

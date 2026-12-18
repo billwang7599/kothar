@@ -32,24 +32,19 @@ export async function setCommunityExtensions(enabled: boolean, send: (m: ClientM
 // Kothar; Marketplace is whether Kothar contacts the catalog at all (it also lists themes, skills and MCP servers, none of
 // which runs code in Kothar). Each row says what its switch does; what Off means is under ⓘ.
 export const COMMUNITY_HINT = 'Lets extensions you install run inside Kothar. Each also has its own switch.'
+export const MARKETPLACE_SWITCH_HINT = 'Lets Kothar list and install what the Marketplace offers.'
 export const MARKETPLACE_HINT = 'Where you find themes, extensions, skills and MCP servers to install.'
 const MARKETPLACE_MORE =
   'Off: Kothar never contacts the Marketplace, so nothing new is listed or installed. What’s installed stays, and your skills and MCP servers still work.'
 
-/** The Marketplace's switch, with Browse… beside it while it's on. */
+/**
+ * The Marketplace's switch, then Browse… on a row of its own: a switch's row holds only its switch, so a click meant for
+ * one never lands on the other. Browse… is greyed while the switch is off.
+ */
 export function MarketplaceRow({ connected, send, marketplace = true, openMarketplace }: PageProps) {
   return (
-    <div id="section-marketplace" className="scroll-mt-12">
-      <SettingRow
-        name="Marketplace"
-        hint={MARKETPLACE_HINT}
-        more={MARKETPLACE_MORE}
-      >
-        {openMarketplace && (
-          <Button disabled={!marketplace} onClick={() => openMarketplace()}>
-            Browse…
-          </Button>
-        )}
+    <div id="section-marketplace" className={`${GROUP} scroll-mt-12`}>
+      <SettingRow name="Marketplace" hint={MARKETPLACE_SWITCH_HINT} more={MARKETPLACE_MORE}>
         <Switch
           label="Marketplace"
           checked={marketplace}
@@ -57,6 +52,13 @@ export function MarketplaceRow({ connected, send, marketplace = true, openMarket
           onChange={(enabled) => send({ type: 'marketplace.setEnabled', enabled })}
         />
       </SettingRow>
+      {openMarketplace && (
+        <SettingRow name="Browse the Marketplace" hint={MARKETPLACE_HINT}>
+          <Button disabled={!marketplace} onClick={() => openMarketplace()}>
+            Browse…
+          </Button>
+        </SettingRow>
+      )}
     </div>
   )
 }
@@ -150,13 +152,15 @@ export function InstalledSection(props: PageProps) {
         <SettingRow
           name="Community extensions"
           hint={COMMUNITY_HINT}
-          more={COMMUNITY_MORE}
+          more={`${COMMUNITY_MORE} ${EXTENSION_WARNING}`}
+          // Nothing needs the user while it's off, so no amber: the risk is under ⓘ, and a quiet line while it's on.
+          below={communityExtensions && <p className="text-sm text-muted" data-community-warning>{EXTENSION_WARNING}</p>}
         >
           <Switch label="Community extensions" checked={communityExtensions} disabled={!connected} onChange={(on) => void setCommunityExtensions(on, send)} />
         </SettingRow>
       </div>
-      <p className="pb-12 text-sm text-amber">{EXTENSION_WARNING}</p>
-      <div className="flex flex-wrap items-center justify-between gap-8 pb-8" data-installed-toolbar>
+      {/* A list's filter and order show only once there's a list (hide what's empty). */}
+      {anything && <div className="flex flex-wrap items-center justify-between gap-8 pb-8" data-installed-toolbar>
         <Select
           variant="chip"
           label="Category"
@@ -175,8 +179,8 @@ export function InstalledSection(props: PageProps) {
             keep(SORT_KEY, next)
           }}
         />
-      </div>
-      {elsewhere ? (
+      </div>}
+      {elsewhere && anything ? (
         <div className={GROUP}>
           <SettingRow name={KIND_FILTERS.find((k) => k.value === category)!.label} description={`${elsewhere.words} from the Marketplace are on their own page.`}>
             {openPage && (

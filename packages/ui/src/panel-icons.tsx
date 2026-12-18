@@ -13,6 +13,11 @@ const CORE_PATHS: Record<string, string> = {
   // One chevron up or down: the previous and next match (Find in this chat).
   chevronUp: 'M4 10l4-4 4 4',
   chevronDown: 'M4 6l4 4 4-4',
+  // Back to the page above (Settings' extension pages → Extensions).
+  chevronLeft: 'M10 4L6 8l4 4',
+  // Settings' nav: Permissions (a shield) and Shortcuts (a keyboard).
+  shield: 'M8 2.5l4.5 1.6v3.6c0 2.7-1.9 4.8-4.5 5.8-2.6-1-4.5-3.1-4.5-5.8V4.1z',
+  keyboard: 'M2 4.5h12v7H2zM4.5 7h0M6.8 7h0M9.2 7h0M11.5 7h0M5.5 9.5h5',
   // Home, the main chat: a house (the sidebar's Home row draws the same one).
   home: 'M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3v-3.5h2V13h3V6.5',
   // The Marketplace's category glyphs, on a card whose entry has no icon of its own: an extension, a theme.
