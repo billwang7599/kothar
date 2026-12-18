@@ -225,8 +225,11 @@ const MOST_ROWS = ((2 * DROP_VIEWS + 1) * VIEW_PX) / ROW_PX + 2 * (PAGE / 2) + T
 // How long a wait for the view to settle (a page served, a glide finished) may take before it fails. It returns as soon
 // as the view is there; 2.5 s ran out on a busy computer, the full suite twice over beside it.
 const SETTLE_MS = 20_000
+// The limit for one test here, a backstop for a hung one. Rendering a 300-turn chat page by page takes about 15 s alone,
+// a minute or more beside the full suite, and up to 3 minutes with two suites running at once, past the 180 s it had.
+const LONG_TEST_MS = 600_000
 
-describe('a long chat in the view', { timeout: 180_000 }, () => {
+describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
   test('scrolling all the way up and back down keeps a bounded number of rows, and never moves what you look at', async () => {
     render()
     await layoutChanged()
@@ -313,7 +316,7 @@ describe('a long chat in the view', { timeout: 180_000 }, () => {
 
 // A click on a bookmark (or a search match, or a quote) asks the view to show a message by its log entry (revealLater):
 // it lands on that message, centred and highlighted, however often it's asked and wherever the message is.
-describe('going to a message far back', { timeout: 180_000 }, () => {
+describe('going to a message far back', { timeout: LONG_TEST_MS }, () => {
   const row = (entry: number) => content().querySelector<HTMLElement>(`[data-entry="${entry}"]`)
   /** Asks for the message at entry, answers what the view loads for it, and lets a glide there finish. */
   const goTo = async (entry: number) => {
@@ -369,7 +372,7 @@ describe('going to a message far back', { timeout: 180_000 }, () => {
 
 // Sending a message goes back down to the latest output, wherever the view was: it shows the message just sent, and
 // the reply as it streams in under it.
-describe('sending a message', { timeout: 180_000 }, () => {
+describe('sending a message', { timeout: LONG_TEST_MS }, () => {
   /** Types text and presses Enter, as in the composer. */
   const typeAndSend = (text: string) => {
     const area = container.querySelector('textarea')!
