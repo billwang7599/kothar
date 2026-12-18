@@ -191,10 +191,10 @@ describe('theme table', () => {
     // A blur of σ px leaves a bar w px across at most w / (σ√2π) of its color; nothing solid outsizes a control.
     const coverage = Math.min(1, controlPx / (blurPx * Math.sqrt(2 * Math.PI))) * opacity
     for (const scheme of SCHEMES) {
-      const { text, muted, faint } = THEMES.glass[scheme]
+      const { text, muted, faint, amber } = THEMES.glass[scheme]
       const palette = { ...THEMES.glass[scheme], ...THEMES.glass.vibrancy[scheme] }
       const { bg, panel } = palette
-      const read = scheme === 'light' ? { text, muted, faint } : { text }
+      const read = scheme === 'light' ? { text, muted, faint, amber } : { text }
       for (const material of THEMES.glass.backdrop[scheme]) {
         const window = over(bg, material)
         const behind = [window, ...Object.values(palette).map((color) => over(fade(color, coverage), window))]
@@ -224,6 +224,12 @@ describe('theme table', () => {
     for (const surface of [dark.bg, dark.panel, dark.raised])
       expect(contrast(dark.faint, surface), `dark faint on ${surface}`).toBeGreaterThanOrEqual(4.5)
     for (const surface of [light.bg, light.panel]) expect(contrast(light.green, surface), `light green on ${surface}`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('keeps amber warnings readable as text on light pages and panels', () => {
+    // The Marketplace's "A community extension runs code…" warning is amber text on the light dialog's panel.
+    const { light } = THEMES.default
+    for (const surface of [light.bg, light.panel]) expect(contrast(light.amber, surface), `light amber on ${surface}`).toBeGreaterThanOrEqual(4.5)
   })
 
   it('keeps button labels readable on the built-in accents', () => {
