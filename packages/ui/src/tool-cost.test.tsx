@@ -156,3 +156,31 @@ test('the filter keeps the sources with a matching tool, opened', () => {
   expect(container.querySelector('details')!.open).toBe(true)
   expect([...container.querySelectorAll('#section-tools-sources li')].map((li) => li.textContent)).toEqual(['read_noteReads one≈120'])
 })
+
+test('the sources sit in one card with hairlines between them, not a card each; Engine tools says why it isn’t counted', () => {
+  renderPage()
+  const card = container.querySelector('[data-testid="tools-sources"]')!
+  const folds = [...container.querySelectorAll('details')]
+  expect(folds.length).toBe(3)
+  expect(folds.every((d) => d.parentElement === card)).toBe(true)
+  expect(folds.some((d) => /shadow|bg-elevated|rounded/.test(d.className))).toBe(false)
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <ToolsPage
+          engines={[]}
+          accounts={[]}
+          extensions={[]}
+          modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
+          workFolder={{ defaultPath: '/w', canSandbox: true }}
+          chooseWorkFolder={() => {}}
+          engineTools={{ enabled: true, engines: [] }}
+          connected
+          send={() => {}}
+        />
+      </Tooltip.Provider>,
+    ),
+  )
+  const engine = container.querySelector('#section-engine-tools')!
+  expect(engine.querySelector('[data-section-hint]')!.textContent).toBe('Fake sends these itself, so they aren’t counted.')
+})
