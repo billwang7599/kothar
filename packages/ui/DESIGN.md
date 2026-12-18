@@ -161,7 +161,7 @@ Default theme (`THEMES.default` in `themes.tsx`):
 |---|---|---|---|
 | `--bg` | `#0e1016` (site `--ink`) | `#f4f3ee` | The chat pane and inputs |
 | `--panel` | `#13161d` | `#ebeae3` (≈ site `--paper`) | Sidebar, side panel, cards, dialogs, menus |
-| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, inline code, the open chat's row, buttons |
+| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, inline code, buttons, half of it for a hovered row |
 | `--hover` | `#232731` | `#d9d7ce` | Hover on raised things |
 | `--border` | `#2c2f38` (Wiki dark hairline) | `#cfcdc4` (Wiki light hairline) | Every hairline |
 | `--text` | `#edece6` (site `--paper`) | `#0e1016` (site `--ink`) | Text |
@@ -598,10 +598,11 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
   from above. Dark shadows are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink
   at 3–26% per layer. Which surface takes which level is in [Surfaces](#surfaces).
 - **Selectable rows** (row-states.ts), in the sidebar, extension lists (Notes, Research, Artifacts, Inbox, …) and the
-  Memory tab's list, share one look. The open row is raised (`--raised`), lifted by `--shadow-raised`'s contact line,
-  with a 2 px accent edge on its left; a hovered row gets only half that wash, flat, with no accent, and hovering the
-  open row leaves it as it is. The lift matters in the light theme, where `--raised` is only a few shades off the
-  panel and a half wash and a full one read alike. The sidebar's launcher and tab rows use the same two states. Keyboard focus
+  Memory tab's list, share one look. The open row is lifted like a card (`bg-elevated` with `shadow-raised`) with a
+  2 px accent edge on its left; a hovered row gets only a flat wash, half `--raised`, with no accent, and hovering the
+  open row leaves it as it is. The two go opposite ways from the panel (paper above it, a shade into it): a full
+  `--raised` fill was only 4 shades past the hover wash in the light theme, and nothing darker keeps `--faint` at
+  4.5:1. The sidebar's launcher and tab rows use the same two states. Keyboard focus
   keeps the accent outline from styles.css, so open, hovered and focused never look alike.
 - **Long menus** (`Select`'s `search`, used by the model menus): capped at about ten rows (360 px with the box,
   never taller than the room beside the trigger), scrolling under sticky group headings. Past `SEARCH_AFTER` (8)

@@ -60,8 +60,11 @@ test('extension list rows mark the open one with aria-pressed and use the shared
   }
 })
 
-test('the open row is lifted as well as raised, so its fill never reads as the flat hover wash (P-08)', () => {
-  // In the light theme --raised is only a few shades off the panel, so a half wash and a full one looked alike.
+test('the open row is lifted like a card, so it never reads as the flat hover wash (P-08)', () => {
+  // In the light theme --raised is only a few shades off the panel, so a half wash and a full one looked alike: the open
+  // row now goes the other way, to the lifted surface, with the raised shadow under it.
+  expect(classes(ROW_SELECTED)).toContain('bg-elevated')
+  expect(classes(ROW_SELECTED)).not.toContain('bg-raised')
   expect(ROW_SELECTED).toContain('var(--shadow-raised)')
   expect(ROW_SELECTED).toContain('var(--accent)')
   expect(ROW_GLIDE).not.toContain('shadow')

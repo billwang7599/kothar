@@ -20,11 +20,11 @@ export type NavStyle = 'list' | 'icons'
 export const NAV_DEFAULTS: Record<Side, NavStyle> = { left: 'list', right: 'icons' }
 export const NAV_STYLE_KEY = 'kothar.sidebarNav'
 
-// The open tab row looks like every open row (row-states.ts): raised, lifted, with the accent edge. It used to take only
+// The open tab row looks like every open row (row-states.ts): lifted, with the accent edge. It used to take only
 // the fill the hover wash had too, so hovering Inbox looked the same as having it open. Spelled out, since Tailwind
 // only builds classes it finds whole in the source; sidebar-nav.test.tsx keeps it equal to ROW_SELECTED.
 export const OPEN_TAB =
-  'aria-selected:bg-raised aria-selected:text-text aria-selected:shadow-[inset_2px_0_0_var(--accent),var(--shadow-raised)]'
+  'aria-selected:bg-elevated aria-selected:text-text aria-selected:shadow-[inset_2px_0_0_var(--accent),var(--shadow-raised)]'
 
 const listeners = new Set<() => void>()
 
