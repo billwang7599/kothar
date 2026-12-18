@@ -30,7 +30,10 @@ const ACTION_QUIET_MS = 120
 export const CDP_RESULT_CHARS = 8_000
 const EVENTS_MAX = 50
 
-type Tab = { refs: Refs; last?: string[] }
+// A tab as the tools know it: its refs, its last snapshot's lines (for changes), and the read a cursor pages through
+// (paged), kept until the tab goes to a new page or an agent acts on it, so later parts are cut from the same read
+// rather than a new one: quick on a long page, and nothing shifts between parts on a page that keeps changing.
+type Tab = { refs: Refs; last?: string[]; paged?: { lines: string[]; head: string } }
 type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab> }
 
 // Addresses on this computer or the local network: dev servers, mostly, which speak plain http.
@@ -94,6 +97,7 @@ export function createBrowserTools(options: ToolsOptions) {
         if (tab) {
           tab.refs.clear()
           tab.last = undefined
+          tab.paged = undefined
         }
       })
       await pages.start()
@@ -164,8 +168,13 @@ export function createBrowserTools(options: ToolsOptions) {
   // A full snapshot, or a page of one, with the cursor for the rest.
   const snapshotText = async (connection: Connection, page: Page, cursor = 0, maxChars = SNAPSHOT_CHARS) => {
     if (page.dialog) return dialogText(page)
-    const [all, head] = await read(connection, page)
-    tabOf(connection, page).last = all
+    const tab = tabOf(connection, page)
+    const kept = cursor > 0 ? tab.paged : undefined
+    const [all, head] = kept ? [kept.lines, kept.head] : await read(connection, page)
+    if (!kept) {
+      tab.last = all
+      tab.paged = { lines: all, head }
+    }
     const part = paginate(all, { cursor, maxChars })
     const more =
       part.next !== undefined
@@ -182,6 +191,7 @@ export function createBrowserTools(options: ToolsOptions) {
     const before = tab.last
     const [after, head] = await read(connection, page)
     tab.last = after
+    tab.paged = { lines: after, head }
     const diff = changes(before, after)
     if (!diff.added && !diff.removed) return `${head}\nNothing on the page changed.`
     const part = paginate(diff.lines)
@@ -197,6 +207,8 @@ export function createBrowserTools(options: ToolsOptions) {
   const afterAction = async (connection: Connection, page: Page, run: () => Promise<unknown>): Promise<boolean | 'dialog'> => {
     const client = connection.client
     const url = page.url
+    // The page is about to change: a cursor from before reads it again.
+    tabOf(connection, page).paged = undefined
     // Made when a navigation starts, so its document's ready events are the ones waited for.
     let ready: Promise<unknown> | undefined
     const started = (params: { frameId?: string }, sessionId: string | undefined) => {

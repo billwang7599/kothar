@@ -215,6 +215,36 @@ describe('browser tools', () => {
     expect(String(await t.call('browser_snapshot', { changes: true }))).toBe('Tab: Shop — https://shop.test/\nChanged (+ new lines):\n+- link "More 600" [e605] /600')
   })
 
+  it('pages later parts of a long snapshot from the first read, not a new one, until the page changes', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.tree = pageTree('Shop', 1200)
+    const first = String(await t.call('browser_snapshot'))
+    const reads = t.sent('Accessibility.getFullAXTree').length
+    const cursor = Number(/browser_snapshot with cursor (\d+)\]$/.exec(first)![1])
+    // The page grows meanwhile (a live feed): the next part is still cut from the same read, so nothing shifts.
+    t.state.tree = pageTree('Shop', 1300)
+    t.state.title = 'Feed'
+    const second = String(await t.call('browser_snapshot', { cursor }))
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(reads)
+    expect(second.startsWith('Tab: Shop — ')).toBe(true)
+    expect(second).toContain(`More ${cursor - 5}`)
+    // Acting on the page reads it again, and later parts come from that read.
+    await t.call('browser_act', { ref: 'e1', action: 'hover' })
+    const afterAct = t.sent('Accessibility.getFullAXTree').length
+    expect(afterAct).toBe(reads + 1)
+    expect(String(await t.call('browser_snapshot', { cursor })).startsWith('Tab: Feed — ')).toBe(true)
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(afterAct)
+    // So does a new page: an old cursor never reaches into the last page's read.
+    t.peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: 'https://shop.test/next' } }, 'S1')
+    t.state.title = 'Next'
+    // A call's answer comes after the event sent before it.
+    await t.call('browser_cdp', { method: 'DOM.getDocument' })
+    const next = String(await t.call('browser_snapshot', { cursor: 3 }))
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(afterAct + 1)
+    expect(next.startsWith('Tab: Next — ')).toBe(true)
+  })
+
   it('clicks an element in the middle of it, in its own session, and returns what changed', async () => {
     const t = await setup()
     await t.call('browser_open', { url: 'https://shop.test/' })
