@@ -1,6 +1,6 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
 import type { ExtensionAction, ExtensionNoteCard, ExtensionNoteCardButton } from '@kothar/extension-api'
-import { Fragment, memo, useContext, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, Fragment, memo, useContext, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
 import { reviewedWords, type ClientMessage, type ContextItem, type MessageActionInfo, type MessageDetailInfo, type NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
@@ -64,6 +64,35 @@ const namesPath = (summary: string) => splitByRefs(summary).some((part) => typeo
 
 /** Whether this thinking is still arriving: the newest item of a running turn. */
 const thinkingNow = (chat: ChatView, item: Item) => liveFacts(chat).last === item && chat.status === 'running'
+
+/**
+ * When each thought was seen arriving, by chat: its text so far, its first and its latest chunk. A thought grows into a
+ * new item with every chunk, so it's found by its text: the one the new text goes on from. Only the window's own view:
+ * a thought isn't logged, so one loaded from history has no time and just says Thought.
+ */
+const thoughts = new Map<string, { text: string; from: number; to: number }[]>()
+const THOUGHTS_KEPT = 50
+
+/** Notes that the thought is arriving now (called as its row draws while it's the running turn's newest item). */
+function noteThinking(chatId: string, text: string, at = Date.now()) {
+  const kept = thoughts.get(chatId) ?? []
+  const was = kept.findLast((t) => text.startsWith(t.text))
+  if (was) Object.assign(was, { text, to: at })
+  else kept.push({ text, from: at, to: at })
+  if (kept.length > THOUGHTS_KEPT) kept.shift()
+  thoughts.set(chatId, kept)
+}
+
+/**
+ * "Thought for 12s", from when it was seen arriving; "Thought" for one that arrived before this window saw it, or took
+ * under a second (often a single chunk, whose length the window can't tell).
+ */
+export function thoughtFor(chatId: string, text: string): string {
+  const seen = thoughts.get(chatId)?.findLast((t) => t.text === text)
+  const s = seen ? Math.round((seen.to - seen.from) / 1000) : 0
+  if (s < 1) return 'Thought'
+  return `Thought for ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}`}`
+}
 
 /**
  * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now.
@@ -508,6 +537,48 @@ function NewestMessageKey() {
 // rather than more of the reply's text.
 const STEP_LIST = `mt-4 mb-4 ml-13 flex flex-col gap-2 px-8 py-6 text-text ${CARD}`
 
+/** True inside a turn's opened (or pinned) steps' card, whose rows leave the reply's Copy and ⋯ to the steps' row. */
+const InStepList = createContext(false)
+
+function StepList({ children }: { children: ReactNode }) {
+  return (
+    <InSteps.Provider value>
+      <InStepList.Provider value>{children}</InStepList.Provider>
+    </InSteps.Provider>
+  )
+}
+
+type ReplyEndProps = Pick<ItemProps, 'chat' | 'connected' | 'send' | 'messageActions'> & {
+  // The reply's last text: what Copy starts from and what its ⋯ and extensions' buttons act on. None: a reply with no
+  // words (only steps or an error) still ends its turn, with nothing to copy.
+  text: Extract<Item, { kind: 'text' }> | undefined
+  children: ReactNode
+}
+
+/**
+ * A finished reply's last row, with the reply's Copy, ⋯ and extensions' buttons at its foot, after whatever ends it (an
+ * error, Interrupted, a card, its steps). They float over the space under the reply (DESIGN.md → A reply's Copy and ⋯),
+ * which every reply's end keeps inside its own box (`pb-26`, the turn's rhythm; a row skipping drawing off screen clips
+ * what hangs outside it), so they take no room of their own and nothing moves when they show.
+ */
+function ReplyEnd({ text, chat, connected, send, messageActions, children }: ReplyEndProps) {
+  const live = useContext(LiveChat)
+  return (
+    <div className="relative flex flex-col pb-26" data-reply-end>
+      {children}
+      {text && <div className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
+        <CopyButton label="Copy reply" side="bottom" text={() => replyText(live.current ?? chat, text)} />
+        {text.entry !== undefined && (
+          <MessageMenu label="More for this reply" items={[deleteItem(chat, text.entry, 'talk', send)]} connected={connected} />
+        )}
+        {messageActions?.length ? (
+          <MessageActions actions={messageActions} chatId={chat.id} entry={text.entry} kind="talk" connected={connected} send={send} only="unmarked" />
+        ) : null}
+      </div>}
+    </div>
+  )
+}
+
 /** One count after "8 steps": a dot, a comma for screen readers, and the words in their colour. */
 function StepCount({ className, count, children }: { className: string; count: 'failed' | 'denied'; children: ReactNode }) {
   return (
@@ -601,41 +672,63 @@ export const itemId = (item: Item) =>
 /** A turn's steps folded into one row with their counts; failed and denied steps stay in view under it while folded. */
 export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
   const pinned = steps.flatMap((item, i) => (failedStep(item) || deniedStep(item) ? [{ item, i }] : []))
-  return (
+  // The steps end their reply (a tool call after its last words): the reply's Copy and ⋯ go under them.
+  const { replyTails } = liveFacts(props.chat)
+  const ends = replyTails.has(steps.at(-1)!)
+  const text = replyTails.get(steps.at(-1)!)
+  const row = (
     <Row
       quiet
       fold={foldKey(props.chat.id, 'steps', steps.map(itemId).find(Boolean))}
       summary={<StepCounts total={steps.length} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
       closed={
         pinned.length > 0 && (
-          <InSteps.Provider value>
+          <StepList>
             <div className={STEP_LIST} data-failed-steps>
               {pinned.map(({ item, i }) => (
                 <ItemView key={i} item={item} {...props} />
               ))}
             </div>
-          </InSteps.Provider>
+          </StepList>
         )
       }
     >
-      <InSteps.Provider value>
+      <StepList>
         <div className={STEP_LIST}>
           {steps.map((item, i) => (
             <ItemView key={i} item={item} {...props} />
           ))}
         </div>
-      </InSteps.Provider>
+      </StepList>
     </Row>
+  )
+  return ends ? (
+    <ReplyEnd text={text} {...props}>
+      {row}
+    </ReplyEnd>
+  ) : (
+    row
   )
 }, sameRow)
 
 /** One transcript row. Memoized (sameRow): a streamed chunk doesn't redraw it. */
 export const ItemView = memo(function ItemView(props: ItemProps) {
-  const newest = liveFacts(props.chat).newest === props.item
+  const facts = liveFacts(props.chat)
+  const newest = facts.newest === props.item
+  // A step inside a turn's opened steps leaves the reply's foot to the steps' row (TurnSteps).
+  const ends = !useContext(InStepList) && facts.replyTails.has(props.item)
+  const text = facts.replyTails.get(props.item)
+  const body = <ItemBody {...props} />
   return (
     <>
       {newest && <NewestMessageKey />}
-      <ItemBody {...props} />
+      {ends ? (
+        <ReplyEnd text={text} {...props}>
+          {body}
+        </ReplyEnd>
+      ) : (
+        body
+      )}
     </>
   )
 }, sameRow)
@@ -732,8 +825,10 @@ function ItemBody(props: ItemProps) {
         />
       )
     case 'text':
+      // A retry that started its reply over draws nothing in place of the repeated words (liveFacts.repeats).
+      if (liveFacts(chat).repeats.has(item)) return <span hidden data-repeat />
       return (
-        // Wraps so Copy and the extensions' buttons sit in one line under the reply, all children of what's hovered.
+        // Wraps so a bookmark's mark sits in one line under the text. The reply's Copy and ⋯ are at its foot (ReplyEnd).
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <div className="w-full min-w-0">
             <ReplyActionsScope
@@ -752,15 +847,6 @@ function ItemBody(props: ItemProps) {
             </ReplyActionsScope>
           </div>
           {actions('talk', item.entry, undefined, 'marked')}
-          {/* One row per reply, under its last text once it's finished (liveFacts.replyEnds): a text the reply goes on
-              after keeps only its marks. Copy takes the whole reply's text; the ⋯ acts on the whole reply. */}
-          {liveFacts(chat).replyEnds.has(item) && (
-            <>
-              <CopyButton label="Copy reply" text={() => replyText(live.current ?? chat, item)} />
-              {menu('talk', item.entry, 'More for this reply')}
-              {actions('talk', item.entry)}
-            </>
-          )}
           {details('talk', item.entry)}
         </div>
       )
@@ -827,9 +913,12 @@ function ItemBody(props: ItemProps) {
         </button>
       )
     }
-    case 'thinking':
+    case 'thinking': {
+      const now = thinkingNow(chat, item)
+      // A cache of when it arrived, not state: the row draws again with every chunk while it's the newest.
+      if (now) noteThinking(chat.id, item.text)
       return (
-        <Row quiet summary={<span className="italic">{thinkingNow(chat, item) ? 'Thinking…' : 'Thought'}</span>}>
+        <Row quiet summary={<span className="italic">{now ? 'Thinking…' : thoughtFor(chat.id, item.text)}</span>}>
           <div className="mt-2 mb-4 ml-13 max-h-320 overflow-y-auto border-l-2 pl-12 text-sm leading-[1.5] whitespace-pre-wrap">
             <Revealed item={item} revealOf={revealOf}>
               {(text) => text}
@@ -837,6 +926,7 @@ function ItemBody(props: ItemProps) {
           </div>
         </Row>
       )
+    }
     case 'tool': {
       const mcpTitle = mcpToolTitle(item.name)
       const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })

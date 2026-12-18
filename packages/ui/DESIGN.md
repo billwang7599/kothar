@@ -351,6 +351,21 @@ are a document's structure, so they sit **one or two steps above the body, never
   language, and a block over 8,000 characters (`CHAT_HIGHLIGHT_MAX_CHARS`, about 200 lines; more spans than that drop
   frames as a reply settles in), stay plain. In a reply still streaming, the block being typed stays plain until the
   reply moves past it, so it's parsed once, not every frame.
+- **Which languages.** JS/TS, HTML, CSS, JSON, Python, Go, YAML, Sass, shell (`sh`, `bash`, `shell`, `zsh`,
+  `console`), diff, TOML and Swift come with the first late file (`highlight.ts`, fetched when the window is idle).
+  Rust, C/C++, Java, SQL and Markdown, whose parsers are big (about 280 kB together), are in a second
+  (`highlight-more.ts`), fetched only the first time a block or file in one of them needs it. Shell, diff, TOML, SQL
+  and Swift use CodeMirror's older stream modes, run by a small copy of its `StringStream` (`highlight-stream.ts`), so
+  none of CodeMirror's editor comes with them.
+- **Language label.** A block in a language Kothar knows names it as written in the fence (`ts`, `sh`), in a 28 px line
+  of its own at the block's top: `text-xs` mono, `--faint`, not selectable. The corner buttons (Run, Wrap lines, Copy
+  code) sit in that line, so they never cover the code's first line. An unknown or missing language gets no label.
+- **Long blocks fold.** Past 30 lines (`FOLD_LINES`) a block shows its first 30, fading into the well's colour over its
+  last 40 px, above a full-width **Show all N lines** (`text-sm`, `--muted`, the ink wash on hover). It opens and closes
+  as one height change (`max-height` in the pre's own `lh`, `--base`, `--ease`; instant with Reduce Motion), and **Show
+  less** folds it back, bringing its top into view if it's above the window. Every line stays in the page, so Copy code,
+  find and screen readers get it all. A block still streaming folds as it passes 30 lines and stops growing there, so
+  nothing jumps back when the reply ends.
 - Headings use `text-wrap: balance`, 1.25 line height, no extra width (`font-stretch` 100%).
 - A narrow pane (under 480 px) changes no size: it keeps the padding in [Whitespace](#whitespace) and lets lines
   wrap. Headings are already small enough that a long one takes two or three lines, not fifteen.
@@ -514,6 +529,9 @@ with a few heights, each nearer the light than the one under it. Kothar keeps fo
   over `--base` and settles back while pressed; the composer lifts from `shadow-raised` to `shadow-floating` while you
   type, its border turning accent at once. Reduce Motion: no rise, the shadow still changes.
 - **Pages** get the same lifted surface as `--k-elevated` on `k-card` (kit-css.ts).
+- **An extension's card in the chat** (`NoteView`, the plan card among them) takes the column's full width and left edge,
+  as the tool rows above it do, and its body starts at the card's left padding. Its extension's icon sits small and
+  `--faint` in the top right corner (the body keeps 28 px clear there), not as a 24 px tile the body is indented past.
 
 ## Switches
 
@@ -751,13 +769,42 @@ still suggests them. Settings → Extensions keeps its switch: it's the one sett
 
 ## A reply's Copy and ⋯
 
-A reply gets one row of Copy, ⋯ and extensions' buttons, under its last text, however many texts and tool calls it
-has (`liveFacts(chat).replyEnds` in `chat/row-facts.ts`). A reply is everything between two of the user's messages or
-reports, as Delete reads it. Copy takes the whole reply's text, each text in order with a blank line between and no
-tool output, read as it's pressed; the ⋯ acts on the whole reply. A code block keeps its own Copy, and quoting a part
-goes by selecting it. While the reply runs it has no row; the row comes once, when the turn ends, at the bottom, so
-nothing above it moves. The row shows on hover or keyboard focus like any message's (`COPY_REVEAL`). A text the reply
-goes on after keeps only its marks, such as a bookmark set on it before.
+A reply gets one row of Copy, ⋯ and extensions' buttons, at its foot, after whatever ends it: its last text, an error,
+Interrupted, a card or its folded steps (`liveFacts(chat).replyTails` in `chat/row-facts.ts`, `ReplyEnd` in
+`chat/transcript-items.tsx`). A reply is everything between two of the user's messages or reports, as Delete reads it.
+Copy takes the whole reply's text, each text in order with a blank line between and no tool output, read as it's
+pressed; the ⋯ acts on the whole reply. A code block keeps its own Copy, and quoting a part goes by selecting it.
+While the reply runs it has no row; the row comes once, when the turn ends, at the bottom, so nothing above it moves.
+
+- **It takes no room of its own.** The row floats (`absolute`, at the foot of the reply's end, 2 px under its last row)
+  over the room every reply's end keeps anyway (the turn's rhythm, below), so hidden it leaves no band, and showing it
+  moves nothing. That room is inside the row's box, not a margin under it: a row skipping drawing off screen
+  (`content-visibility`, `ROW_SKIPS`) clips whatever hangs outside it, so a row hung below would be neither seen nor
+  clickable.
+- **It shows while any row of the reply is hovered** (styles.css, `.reply-bar`), not only the row it's in, and on
+  keyboard focus like any message's (`COPY_REVEAL`); always on touch screens. A text the reply goes on after keeps only
+  its marks, such as a bookmark set on it before.
+- **Copied says so below the button** (`CopyButton`'s `side="bottom"`), never over the reply's words.
+
+### Turn rhythm
+
+A transcript reads as finished when its turns are evenly spaced: the space says where one ends.
+
+| Between | Space |
+|---|---|
+| Rows of one turn (the message, its steps, texts, cards, an error) | 10 (the feed's gap) |
+| The end of a reply and the next message or report | 36: the reply's end keeps 26 inside its own box (`pb-26` on `ReplyEnd`), plus the gap; the message drops its own 14 there |
+
+Every finished reply ends its turn this way, one with no words too (only steps or an error), so the gap never depends on
+whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
+
+- **Thinking stays.** A turn's thinking is a quiet row, "Thinking…" while it arrives and **Thought for 12s** once it's
+  over (timed from when the window saw it arrive; "Thought" for one it didn't see, or under a second). It stays in place when the turn
+  ends, folded, and opens again like any row: dropping it moved the whole reply up by its height as the turn ended.
+  Thinking isn't logged, so a reloaded chat has none.
+- **A retry says it once.** A turn continued after the connection dropped (Reconnect) that starts its reply over with
+  the same words draws them once: the repeat leaves no row and no gap, and Copy takes the words once
+  (`liveFacts(chat).repeats`).
 
 ## Changes line
 

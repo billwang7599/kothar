@@ -529,7 +529,7 @@ describe('reduce', () => {
     expect(reduce(more, { type: 'chat.queue', chatId: 'a', queue: [] }).chats[0]!.queue).toEqual([])
   })
 
-  it('streams thinking into the turn in order and drops it when the turn ends', () => {
+  it('streams thinking into the turn in order and keeps it in place when the turn ends', () => {
     const state = run(
       snapshot([chat('a')]),
       { type: 'chat.thinking', chatId: 'a', text: 'Let me ' },
@@ -544,8 +544,10 @@ describe('reduce', () => {
       'Found it.',
       'text',
     ])
+    // Dropping it as the turn ended moved the whole reply up under the reader (audit S-A2); it stays, folded.
     const ended = reduce(state, entry('a', { type: 'turn.completed' }))
-    expect(items(ended).map((i) => i.kind)).toEqual(['tool', 'text'])
+    expect(items(ended).map((i) => i.kind)).toEqual(['thinking', 'tool', 'thinking', 'text'])
+    expect(items(ended)[0]).toBe(items(state)[0])
   })
 
   it('tracks chat status', () => {

@@ -407,7 +407,8 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
     case 'turn.completed':
     case 'session.ended': {
       // Only what was still going changes: the rest keep their objects, so their rows don't redraw at every turn's end.
-      const settled = items.filter((i) => i.kind !== 'thinking').map((i): Item =>
+      // Thinking stays, folded as Thought for 12s: dropping it moved the whole reply up as the turn ended.
+      const settled = items.map((i): Item =>
         i.kind === 'tool' && (i.state === 'running' || i.state === 'waiting' || i.permission?.outcome === 'pending')
           ? {
               ...i,

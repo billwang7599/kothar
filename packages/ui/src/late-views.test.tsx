@@ -47,7 +47,10 @@ test('what the window reads at launch leaves out the syntax colouring (highlight
   expect(files).toContain('extension-view.tsx')
   expect(files).toContain('diff-view.tsx')
   expect(files).not.toContain('highlight.ts')
-  expect(packages.filter((name) => name.startsWith('@lezer/'))).toEqual([])
+  // The second set (shell, diff, Rust…) comes later still, only when a block in one of them needs it.
+  expect(files).not.toContain('highlight-more.ts')
+  expect(files).not.toContain('highlight-stream.ts')
+  expect(packages.filter((name) => name.startsWith('@lezer/') || name.startsWith('@codemirror/'))).toEqual([])
 })
 
 test("the window's list of Settings pages is Settings' own", () => {
