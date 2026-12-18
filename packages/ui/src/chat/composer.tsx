@@ -1,8 +1,9 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, and one round Send-or-Stop button.
-import { memo, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { memo, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
-import { Button, Hint } from '../controls.tsx'
+import { Button, Hint, showToast } from '../controls.tsx'
+import { blockedWords, EngineBlockContext } from '../engine-state.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
 import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
 import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon, setStashInBox, stashDraft, stashedCount, takeStashedDraft } from '../drafts.ts'
@@ -285,8 +286,14 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   // Lost connection to Kothar: the box stays typeable and keeps its draft; Send waits until it's back. Nothing is
   // working that this window can see, so "Working…" and its shimmer give way to that.
   const reconnecting = !connected && !archived
+  // The chat's engine is on but not installed or not signed in (the banner above says so, with the way to fix it):
+  // the box stays typeable and keeps the draft, but it looks unready, says why, and Send waits. Enter says why too,
+  // rather than letting the core fail with something unrelated.
+  const block = useContext(EngineBlockContext)(chat.run?.engine ?? chat.engine)
+  const blocked = block && !busy && !archived && connected && canChange ? blockedWords(block) : undefined
+  const sendable = canSend && !blocked
   const statusWords = composerWords({ status: chat.status, steers, questionWaits, waitsOn: props.waitsOn })
-  const words = reconnecting ? { placeholder: RECONNECTING_PLACEHOLDER, hint: RECONNECTING_HINT } : statusWords
+  const words = reconnecting ? { placeholder: RECONNECTING_PLACEHOLDER, hint: RECONNECTING_HINT } : blocked ?? statusWords
   const placeholder = words.placeholder
   const canStop = busy && !archived && connected
   // One round button: Stop while a turn runs and the box is empty, Send otherwise (Send steers or queues mid-turn).
@@ -294,6 +301,10 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const canInterruptAndSend = canQueue && chat.status !== 'stopping' && (hasContent || chat.queue.length > 0)
   // The agent gets each quote as a Markdown blockquote before the text, as when quotes went into the text itself.
   const submit = (steer = false) => {
+    if (blocked) {
+      showToast({ message: blocked.toast })
+      return
+    }
     if (!props.submit(withQuotes(quotes, text), steer)) return
     browsing.current = undefined
     setTyped('')
@@ -315,7 +326,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
       <div
         // A raised sheet over the transcript that lifts to the floating shadow while you type (DESIGN.md → Surfaces): the
         // border turns accent at once (focus never animates), the shadow follows over --base.
-        className={`@container relative z-1 rounded-xl border transition-[box-shadow] duration-(--base) has-[textarea:focus]:border-accent ${canSend || canQueue || reconnecting ? 'bg-elevated shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
+        className={`@container relative z-1 rounded-xl border transition-[box-shadow] duration-(--base) has-[textarea:focus]:border-accent ${sendable || canQueue || reconnecting ? 'bg-elevated shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
         // The intro's dots draw this box's border as the app comes in (intro-field.ts).
         data-hairline="outline"
       >
@@ -360,6 +371,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             placeholder={working ? undefined : archived ? 'Archived' : placeholder}
             aria-placeholder={working ? placeholder : undefined}
             disabled={!(canSend || canQueue || reconnecting)}
+            data-engine-blocked={blocked ? '' : undefined}
             onChange={(e) => {
               browsing.current = undefined
               if (bigPaste) setBigPaste(undefined)
@@ -505,7 +517,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               stopping={busy && !sendShown}
               status={chat.status}
               hint={sendShown ? words.hint : chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(chat.queue.length > 0)}
-              canSend={(busy ? canQueue : canSend) && hasContent}
+              canSend={(busy ? canQueue : sendable) && hasContent}
               canStop={canStop}
               send={() => submit(busy && steers)}
               stop={stop}

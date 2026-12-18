@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useEffect, useRef, useState } from 'react'
 import type { ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { Button, CopyButton, useEdgeFade } from './controls.tsx'
 import { engineName } from './state.ts'
@@ -14,6 +14,27 @@ export function readiness(engine: EngineInfo, accounts?: EngineAccounts): Engine
   const active = accounts?.accounts.find((a) => a.id === accounts.active)
   if (!(active?.signedIn ?? engine.signedIn)) return 'signedOut'
   return engine.enabled ? 'ready' : 'off'
+}
+
+/** An engine that's on but can't run a message: not installed, or its active account isn't signed in. */
+export type EngineBlock = { name: string; state: 'missing' | 'signedOut' }
+
+/** The engine with this id can't take a message now, and why; undefined when it can (or it's off: EngineNote says so). */
+export function engineBlockOf(engines: EngineInfo[], accounts: EngineAccounts[], id: string | undefined): EngineBlock | undefined {
+  const engine = engines.find((e) => e.id === id)
+  if (!engine?.enabled) return undefined
+  const state = readiness(engine, accounts.find((a) => a.engine === engine.id))
+  return state === 'missing' || state === 'signedOut' ? { name: engineName(engine), state } : undefined
+}
+
+// The app's engines, for the message box to ask about its chat's engine without the chat passing them down.
+export const EngineBlockContext = createContext<(engine: string | undefined) => EngineBlock | undefined>(() => undefined)
+
+/** What the message box says while its engine can't run: the placeholder, Send's hint, and the toast on Enter. */
+export function blockedWords({ name, state }: EngineBlock) {
+  return state === 'missing'
+    ? { placeholder: `Install ${name} to send`, hint: `${name} isn't installed · Install it from the banner above`, toast: `${name} isn't installed, so this can't be sent yet. Install it from the banner above; your message stays in the box.` }
+    : { placeholder: `Sign in to ${name} to send`, hint: `${name} isn't signed in · Sign in from the banner above`, toast: `${name} isn't signed in, so this can't be sent yet. Sign in from the banner above; your message stays in the box.` }
 }
 
 /** The words and colour for each state, the same in Settings → Engines and on the setup screen. */
