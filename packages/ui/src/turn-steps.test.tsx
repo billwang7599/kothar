@@ -316,3 +316,14 @@ test('in an Allow all chat a call let through without asking shows no pill; deni
   render(items, 'idle')
   expect(verdicts()).toEqual(['Allowed automatically', 'Allowed', 'Denied'])
 })
+
+test('a step row moves its chevron down onto its text’s lowercase, further for a mono tool name (P-04, measured in pixels)', () => {
+  render([USER, { kind: 'text', text: 'First.' }, tool('t1', 'Bash', 'ls'), { kind: 'text', text: 'Then.' }, tool('t2', 'mcp__kothar__spawn_subagent', '{}', 'done', { input: { task: 'x' } }), REPLY])
+  const bash = rows().find((r) => r.textContent!.includes('Bash'))!
+  expect(bash.className).toContain('[--chevron-y:1.5px]')
+  expect(bash.className).toContain('has-[>.font-mono]:[--chevron-y:3px]')
+  expect(bash.querySelector(':scope > .font-mono')).not.toBeNull()
+  const started = rows().find((r) => r.textContent!.includes('Started subagent'))!
+  expect(started.querySelector(':scope > .font-mono')).toBeNull()
+  expect(bash.firstElementChild!.className).toContain('before:translate-y-(--chevron-y,0)')
+})

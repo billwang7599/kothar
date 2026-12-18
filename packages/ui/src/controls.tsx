@@ -940,10 +940,11 @@ export function Meter({ value, tone = 'accent', size = 'normal', label, valueTex
   )
 }
 
+/** The fold arrow. A row can move its glyph down onto its text's lowercase with --chevron-y (Row does). */
 export function Chevron() {
   return (
     // aria-hidden: the › is drawn as text, which screen readers would read out as part of the heading's name.
-    <span aria-hidden="true" className="w-10 shrink-0 text-faint before:inline-block before:text-[14px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] group-open:before:rotate-90 group-data-open:before:rotate-90" />
+    <span aria-hidden="true" className="w-10 shrink-0 text-faint before:inline-block before:translate-y-(--chevron-y,0) before:text-[14px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] group-open:before:rotate-90 group-data-open:before:rotate-90" />
   )
 }
 

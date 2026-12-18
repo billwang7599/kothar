@@ -41,7 +41,9 @@ export function Row({ summary, quiet, closed, fold, children }: RowProps) {
   return (
     <div className={`rounded border ${plain ? 'border-transparent text-muted' : 'bg-panel shadow-raised'}`} data-quiet={plain || undefined}>
       <button
-        className={`group @container/step flex h-28 w-full items-center gap-8 rounded pr-10 pl-8 text-left transition-colors hover:bg-raised ${plain ? 'text-sm' : 'text-ui'}`}
+        // The Chevron's glyph sits above the middle of the row's lowercase letters: 1.5 px for Archivo, 3 px for a
+        // row led by a mono name (a tool's), as IBM Plex Mono draws lower in its box. Measured from pixels.
+        className={`group @container/step flex h-28 w-full items-center gap-8 rounded pr-10 pl-8 text-left transition-colors hover:bg-raised [--chevron-y:1.5px] has-[>.font-mono]:[--chevron-y:3px] ${plain ? 'text-sm' : 'text-ui'}`}
         aria-expanded={open}
         data-open={open || undefined}
         onClick={() => setOpen(!open)}

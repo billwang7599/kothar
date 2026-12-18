@@ -843,6 +843,9 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 - **No pill for what Allow all let through.** A step's verdict pill (Allowed, Allowed automatically, Denied) is left off
   a call Kothar allowed without asking in a chat set to Allow all, where every call is: the header already says Allow
   all. Denied and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.
+- **The fold arrow sits on the letters.** A step row's `›` is centred on its text's lowercase, not its box: `Row` moves
+  the `Chevron` down 1.5 px (`--chevron-y`), and 3 px when the row is led by a mono name, since IBM Plex Mono draws
+  lower in its box than Archivo. Measured from pixels at 4×; within about half a pixel on quiet and card rows.
 - **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
   tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time
   says it's alive and how long it's been. Its open body, with no output yet, keeps the dots.
