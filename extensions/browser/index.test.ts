@@ -406,7 +406,7 @@ it('asks an older copy that can reload itself to do so, once, and only then asks
 // The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome
 // keeps running an unpacked extension's old files until it's reloaded, and Kothar tells by the version, so a change to
 // the files needs a new version: bump manifest.json's and put the new pair here.
-const SHIPPED: Record<string, string> = { '1.3.0': 'e2f99b55b95f6153' }
+const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953' }
 it('the Chrome extension gets a new version whenever its files change, so Chrome is told to load them', () => {
   const names = readdirSync(EXTENSION_DIR).filter((name) => !name.endsWith('.d.ts')).sort()
   const hash = createHash('sha256')
@@ -415,6 +415,19 @@ it('the Chrome extension gets a new version whenever its files change, so Chrome
     hash.update(`${name}\n${name === 'manifest.json' ? text.replace(/"version": "[^"]*"/, '') : text}\n`)
   }
   expect({ [SHIPPED_VERSION]: hash.digest('hex').slice(0, 16) }).toEqual({ [SHIPPED_VERSION]: SHIPPED[SHIPPED_VERSION] })
+})
+
+it("the Chrome extension's popup wears the app's Default theme, light and dark", () => {
+  // The popup can't load the app's styles, so it carries the tokens itself: they must match THEMES.default.
+  const themes = readFileSync(join(EXTENSION_DIR, '../../../packages/ui/src/themes.tsx'), 'utf8')
+  const block = themes.slice(themes.indexOf('default: {'), themes.indexOf('glass: {'))
+  const tokens = (text: string) => Object.fromEntries([...text.matchAll(/'?([a-z-]+)'?: '(#[0-9a-f]{6})'/g)].map((m) => [m[1], m[2]]))
+  const app = { dark: tokens(block.slice(block.indexOf('dark: {'), block.indexOf('light: {'))), light: tokens(block.slice(block.indexOf('light: {'))) }
+  expect(Object.keys(app.light)).toHaveLength(13)
+  const popup = readFileSync(join(EXTENSION_DIR, 'popup.html'), 'utf8')
+  const vars = (text: string) => Object.fromEntries([...text.matchAll(/--([a-z-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]))
+  const dark = popup.indexOf('prefers-color-scheme: dark')
+  expect({ light: vars(popup.slice(0, dark)), dark: vars(popup.slice(dark)) }).toEqual(app)
 })
 
 it('says when the paired port is busy, with Use another port as the way out', async () => {
