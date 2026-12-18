@@ -210,6 +210,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Surfaces come in four heights** (packages/ui/DESIGN.md → Surfaces): desk (`--panel`), page (`--bg`), lifted
   (`--elevated`, worked out from the theme's tokens) and floating (`material`). A card on the canvas is lifted, never
   `bg-panel` or `bg-bg`: on the light canvas the panel is darker than the page, so a card read as pressed in.
+- **Sidebars dock only while the chat keeps 440 px** (`CHAT_BESIDE_PANELS_PX`, `layout.ts`). Narrower, they fold away and
+  open over the chat from their button or shortcut, then dock again as the user left them. Keep it at or under 440: a
+  1024 px window must still dock both at their default widths.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user
