@@ -290,6 +290,10 @@ follow the user's locale.
 - **Cut only what isn't a name:** a path (`PathLabel`, cut from the left so the file name stays), an id, a one-line
   preview of longer content (a message snippet in search). Each cut gets `Hint whenCut`. `line-clamp-2/3` only for
   previews.
+- **A subagent report's heading is its task, not a name.** It shows the whole task the subagent was given (the core
+  keeps it with the report), one line wide as the card, cut only at the card's edge with `Hint whenCut`. A task runs
+  to a paragraph, so wrapping it would make the heading a block; the short name the core cut at about 40 characters
+  left most of the row empty. Why it ended early sits whole on its own line under it, never in the cut.
 - **One exception: sidebar rows.** A space, group or launcher row in a sidebar is one line (`h-control`), since the
   reorder slide, the fold and the drag all move rows of one height. Its name truncates and its `Hint whenCut` shows the
   whole name; the name keeps at least 2.5em, so it never squeezes to a sliver. Where the full name matters (the chat
@@ -334,8 +338,9 @@ and the name got about 50 px: "Res / earc / h: / Desi / gn …", one row as tall
 
 ![A report row whose name is squeezed into a one-syllable column beside a wide grey preview](design/squeezed-report-row.png)
 
-The fix: the name gets `min-w-[min(16ch,100%)] wrap-break-word`, and the preview gets `flex-1 basis-0`. Now the name wraps
-between words over the full row, and the preview shows in whatever room is left.
+The fix: the name gets `min-w-[min(16ch,100%)]`, and the preview gets `flex-1 basis-0`. Now the name takes the full
+row before the preview gets any, and the preview shows in whatever room is left. (A subagent report's heading is then
+cut on one line at the card's edge, with `Hint whenCut`, since it shows the whole task; see Wrap or cut.)
 
 ### Documents and Markdown in panes
 
