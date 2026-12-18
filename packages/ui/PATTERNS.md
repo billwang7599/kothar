@@ -331,6 +331,8 @@ with paths and ids. Hidden by default, never unreachable.
 - A toast (`showToast`) reports something the user did or something that broke. It says what happened in plain
   words and offers one action (Retry, Undo, Open). It never shows an exception message ("Cannot read properties of
   undefined"); that goes to the log, behind a "Details" link.
+- Toasts stack at the right, above everything below the chat's transcript (`data-toasts-above`: waits, queue, the
+  box) and the ↓ button's lane over it (`JUMP_LANE_PX`), so they never cover a button you might want.
 - The same toast twice (same words, tone and button) never stacks: the one showing counts it (×2) and its time starts
   over (`withToast` in `state.ts`).
 - A setting changed by a key, with nothing else on screen saying so, gets a toast naming the new value and the old one,

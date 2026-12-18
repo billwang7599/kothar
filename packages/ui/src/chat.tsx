@@ -1330,7 +1330,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           </div>
           <div ref={roomRef} className="shrink-0" aria-hidden="true" data-room />
         </div>
-        <div ref={bottomRef} className={`relative shrink-0 px-24 pb-16`} onKeyDown={backToCard}>
+        <div ref={bottomRef} className={`relative shrink-0 px-24 pb-16`} onKeyDown={backToCard} data-toasts-above="">
           <div className="pointer-events-none absolute inset-x-24 bottom-full mx-auto flex max-w-column justify-end pb-12">
             <AnimatePresence>
               {jumpShown && (

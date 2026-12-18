@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ReactNode } from 'react'
 import { fitSize, ImageLightbox, MAX_UPSCALE } from './chat-image.tsx'
 import { briefPlaceholder, composerWords } from './chat/composer.tsx'
-import { Toasts } from './controls.tsx'
+import { JUMP_LANE_PX, Toasts } from './controls.tsx'
 import { initialState, reduce } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -86,4 +86,29 @@ test('a turn that can steer and one that can only send after it (as in a report 
   expect(after.hint.startsWith('Sends it after this turn')).toBe(true)
   expect(steering.hint.startsWith('Steers it in')).toBe(true)
   expect(briefPlaceholder(after.placeholder)).toBe('Working… Enter sends it')
+})
+
+test("toasts sit above the chat's ↓ button and whatever waits above the box, never over them", () => {
+  // jsdom lays nothing out: a chat's bottom block (a wait bar over the composer) at fixed places, as a window would.
+  const below = document.body.appendChild(document.createElement('div'))
+  below.setAttribute('data-toasts-above', '')
+  const composer = below.appendChild(document.createElement('div'))
+  composer.setAttribute('data-composer', '')
+  const rect = (top: number, right: number, width: number) => () => ({ top, right, width, bottom: top + 100, left: right - width, height: 100, x: 0, y: 0, toJSON() {} }) as DOMRect
+  below.getBoundingClientRect = rect(560, 1180, 1100)
+  composer.getBoundingClientRect = rect(640, 1100, 760)
+  Object.assign(window, { innerWidth: 1280, innerHeight: 800 })
+  const before = globalThis.ResizeObserver
+  Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } })
+  try {
+    draw(<Toasts toasts={[{ id: 1, message: 'Memory: summaries paused', count: 1 }]} dismiss={() => {}} />)
+    const stack = container.querySelector<HTMLElement>('[aria-label="Notifications"]')!
+    // Clear of the whole bottom block (its top is 800 − 560 = 240 px up) and the ↓ button's lane above it.
+    expect(parseFloat(stack.style.bottom)).toBeGreaterThanOrEqual(240 + JUMP_LANE_PX)
+    // Still ending at the composer's right edge.
+    expect(stack.style.right).toBe('180px')
+  } finally {
+    Object.assign(globalThis, { ResizeObserver: before })
+    below.remove()
+  }
 })

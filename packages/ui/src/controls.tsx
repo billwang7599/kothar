@@ -1036,25 +1036,35 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
   )
 }
 
-/** Where the toasts sit: just above the open chat's composer, ending at its right edge; else the window's corner. */
+// Room kept above everything below the transcript for the chat's ↓ jump button (32 px and its 12 px clearance), so
+// a toast never covers it; kept whether the button shows or not, so toasts don't hop when it comes and goes.
+export const JUMP_LANE_PX = 44
+
+/**
+ * Where the toasts sit: above the open chat's ↓ button, over what's below its transcript (waits, queue, the composer:
+ * [data-toasts-above]), ending at the composer's right edge; else the window's corner.
+ */
+export function toastPlace(view: { width: number; height: number }, below?: { top: number }, composer?: { right: number; width: number }) {
+  if (!below || !composer?.width) return { bottom: 16, right: 16 }
+  return { bottom: Math.max(16, view.height - below.top + JUMP_LANE_PX + 8), right: Math.max(16, view.width - composer.right) }
+}
+
 function useAboveComposer(active: boolean) {
   const [place, setPlace] = useState({ bottom: 16, right: 16 })
   useEffect(() => {
     if (!active || typeof ResizeObserver === 'undefined') return
-    let watched: Element | null = null
+    let watched: Element[] = []
     const measure = () => {
       const composer = document.querySelector('[data-composer]')
-      if (composer !== watched) {
-        if (watched) observer.unobserve(watched)
-        if (composer) observer.observe(composer)
-        watched = composer
+      const below = composer?.closest('[data-toasts-above]') ?? composer
+      const now = [composer, below].filter((e): e is Element => !!e?.isConnected)
+      if (now.length !== watched.length || now.some((e, i) => e !== watched[i])) {
+        for (const e of watched) observer.unobserve(e)
+        for (const e of now) observer.observe(e)
+        watched = now
       }
-      const box = composer?.isConnected ? composer.getBoundingClientRect() : undefined
-      setPlace(
-        box && box.width
-          ? { bottom: Math.max(16, window.innerHeight - box.top + 8), right: Math.max(16, window.innerWidth - box.right) }
-          : { bottom: 16, right: 16 },
-      )
+      const view = { width: window.innerWidth, height: window.innerHeight }
+      setPlace(composer?.isConnected && below ? toastPlace(view, below.getBoundingClientRect(), composer.getBoundingClientRect()) : toastPlace(view))
     }
     const observer = new ResizeObserver(measure)
     measure()
