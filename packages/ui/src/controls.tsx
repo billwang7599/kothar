@@ -39,10 +39,12 @@ export const MOTION = {
   // Menus and tooltips open dozens of times a day, so they just appear: at most a --quick (80 ms) fade, never a rise
   // (INTERACTIONS.md [07]).
   menu: { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.08, ease: EASE_OUT } },
-  // Overflow is hidden only while animating, so focus rings aren't clipped once open.
+  // Overflow is hidden only while animating, so focus rings and a toast's shadow aren't clipped once open. The open state
+  // names overflow too: Motion paints a transitionEnd value only if it already tracks that value, and without it the box
+  // stayed clipped until something else redrew it (collapse-unclips.test.tsx).
   collapse: {
     initial: { height: 0, opacity: 0, overflow: 'hidden' },
-    animate: { height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } },
+    animate: { height: 'auto', opacity: 1, overflow: 'hidden', transitionEnd: { overflow: 'visible' } },
     exit: { height: 0, opacity: 0, overflow: 'hidden' },
   },
 } as const
@@ -67,7 +69,7 @@ export function SidePanel({ side, overlay, children }: { side: 'left' | 'right';
       className={`flex ${position}`}
       // Clipped only while sliding, so a resize handle can reach past the edge once open.
       initial={{ width: 0, overflow: 'hidden' }}
-      animate={{ width: 'auto', transitionEnd: { overflow: 'visible' } }}
+      animate={{ width: 'auto', overflow: 'hidden', transitionEnd: { overflow: 'visible' } }}
       exit={{ width: 0, overflow: 'hidden' }}
       {...sheet}
     >
