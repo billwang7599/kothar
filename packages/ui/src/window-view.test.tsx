@@ -222,6 +222,10 @@ const MOST_ROWS = ((2 * DROP_VIEWS + 1) * VIEW_PX) / ROW_PX + 2 * (PAGE / 2) + T
 
 // These long-chat tests scroll a 300-turn chat end to end, rendering it at every step: ~9 s each alone on a Linux box
 // (half what they took while the fake layout above read dataset per row per row), so 180 s leaves a wide margin.
+// How long a wait for the view to settle (a page served, a glide finished) may take before it fails. It returns as soon
+// as the view is there; 2.5 s ran out on a busy computer, the full suite twice over beside it.
+const SETTLE_MS = 20_000
+
 describe('a long chat in the view', { timeout: 180_000 }, () => {
   test('scrolling all the way up and back down keeps a bounded number of rows, and never moves what you look at', async () => {
     render()
@@ -297,7 +301,7 @@ describe('a long chat in the view', { timeout: 180_000 }, () => {
     await layoutChanged()
     expect(chat().window).toBeUndefined()
     // It glides the last stretch down once the latest part shows.
-    await vi.waitFor(() => expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX), { timeout: 2500 })
+    await vi.waitFor(() => expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX), { timeout: SETTLE_MS })
     expect(rows().at(-1)!.textContent).toContain(`answer ${TURNS - 1}`)
     expect(endOf(chat())).toBe(log.length)
   })
@@ -315,8 +319,8 @@ describe('going to a message far back', { timeout: 180_000 }, () => {
   const goTo = async (entry: number) => {
     act(() => revealLater({ chatId: 'c1', entry }))
     await serve()
-    await vi.waitFor(() => expect(row(entry)?.dataset.revealed).toBe(''), { timeout: 2500 })
-    await vi.waitFor(() => expect(centred(entry)).toBe(true), { timeout: 2500 })
+    await vi.waitFor(() => expect(row(entry)?.dataset.revealed).toBe(''), { timeout: SETTLE_MS })
+    await vi.waitFor(() => expect(centred(entry)).toBe(true), { timeout: SETTLE_MS })
   }
   // The row's middle is in the middle of the view, or as near as the list's ends let it be.
   const centred = (entry: number) => {
@@ -414,7 +418,7 @@ describe('sending a message', { timeout: 180_000 }, () => {
     await serve()
     act(() => revealLater({ chatId: 'c1', entry: 600 }))
     await serve()
-    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: 2500 })
+    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: SETTLE_MS })
     expect(chat().window).toBeDefined()
     // Sent at once, while the bookmarked message is still held in place and highlighted.
     typeAndSend('Next')
@@ -447,7 +451,7 @@ describe('sending a message', { timeout: 180_000 }, () => {
     await serve()
     act(() => revealLater({ chatId: 'c1', entry: 600 }))
     await serve()
-    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: 2500 })
+    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: SETTLE_MS })
     typeAndSend('Next')
     await act(async () => {})
     render()
