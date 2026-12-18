@@ -68,6 +68,39 @@ async function cdpClient(relay: Relay, space: string) {
   return { send, events, closed: () => closed }
 }
 
+it('tries a closed Kothar again soon, then every half minute once it has been gone a few minutes', async () => {
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  const port = (holder.address() as AddressInfo).port
+  await new Promise<void>((resolve) => holder.close(() => resolve()))
+  const fake = fakeChrome()
+  let clock = 0
+  const waits: number[] = []
+  let again: (() => void) | undefined
+  const agent = createAgent({
+    chrome: fake.chrome,
+    WebSocket: socketWith(ORIGIN),
+    now: () => clock,
+    setTimer: (run: () => void, ms: number) => {
+      waits.push(ms)
+      again = run
+      return 0
+    },
+  })
+  cleanups.push(() => agent.unpair())
+  // Nothing listens on the port: each try fails, and the next is planned.
+  await agent.pair(`KOTHAR:${port}:abcdefghijklmnopqrstuvwx`)
+  for (const at of [0, 1000, 3000, 7000, 12_000, 200_000, 230_000]) {
+    await until(() => waits.length > 0 && again !== undefined)
+    clock = at
+    const run = again!
+    again = undefined
+    run()
+  }
+  await until(() => waits.length >= 7)
+  expect(waits.slice(0, 7)).toEqual([1000, 2000, 4000, 5000, 5000, 5000, 30_000])
+})
+
 it('pairing codes carry the port and token, and only well-formed ones are taken', () => {
   expect(parseCode('KOTHAR:41751:abcdefghijklmnopqrstuvwx')).toEqual({ port: 41751, token: 'abcdefghijklmnopqrstuvwx' })
   expect(parseCode(' KOTHAR:41751:abcdefghijklmnopqrstuvwx\n')).toBeDefined()

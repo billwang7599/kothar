@@ -14,8 +14,12 @@ export const GROUP_TITLE = 'Kothar'
 // While paired and Kothar isn't there, the extension tries again soon, then less often: a second, doubling to five.
 // Each try is local (127.0.0.1) and calls Chrome's storage, which keeps the service worker from being stopped as idle,
 // so Chrome connects within seconds of Kothar starting rather than at the next minute's alarm.
+// After a few minutes of that, Kothar is likely closed for a while: every half minute, so Chrome's service worker
+// can rest (the minute's alarm in background.js wakes it too).
 const RETRY_MIN_MS = 1000
 const RETRY_MAX_MS = 5000
+const RETRY_SLOW_AFTER_MS = 3 * 60_000
+const RETRY_SLOW_MS = 30_000
 // How Kothar closes a connection whose pairing code it doesn't take (relay.ts WRONG_CODE).
 const WRONG_CODE = 4001
 
@@ -60,7 +64,7 @@ export function errorText(error) {
   return text
 }
 
-export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
+export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Date.now }) {
   // The one Kothar group (its id, kept for the browser session: group ids change on restart) and which space each tab
   // in it belongs to (tabId → spaceId), saved with it as owners so a restarted service worker still knows; and the tabs
   // attached to the debugger.
@@ -73,6 +77,8 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
   let status = 'unpaired'
   let keepalive
   let retryMs = RETRY_MIN_MS
+  // Since when Kothar hasn't been reachable, while it isn't.
+  let failingSince
   let loaded
   // A create in progress: Chrome tells of its tab joining the group before the create knows the group's id.
   let creating = Promise.resolve()
@@ -297,6 +303,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
     ws.onopen = () => {
       status = 'connected'
       retryMs = RETRY_MIN_MS
+      failingSince = undefined
       // Its version, so Kothar can tell when Chrome still runs an older copy than the one Kothar ships (Chrome loads an
       // unpacked extension's new files only when it's reloaded), and that it can reload itself when asked.
       const version = chrome.runtime?.getManifest?.().version
@@ -316,8 +323,10 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
       // Kothar refused this code (the user made a new one): it keeps trying, in case it's put back, but says so.
       if (event?.code === WRONG_CODE) status = 'wrongCode'
       else status = status === 'connected' || status === 'connecting' ? 'offline' : status
+      failingSince ??= now()
+      if (now() - failingSince >= RETRY_SLOW_AFTER_MS) retryMs = RETRY_SLOW_MS
       setTimer(() => void connect(), retryMs)
-      retryMs = Math.min(retryMs * 2, RETRY_MAX_MS)
+      retryMs = Math.min(retryMs * 2, Math.max(retryMs, RETRY_MAX_MS))
     }
   }
 

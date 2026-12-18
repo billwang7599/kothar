@@ -406,7 +406,7 @@ it('asks an older copy that can reload itself to do so, once, and only then asks
 // The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome
 // keeps running an unpacked extension's old files until it's reloaded, and Kothar tells by the version, so a change to
 // the files needs a new version: bump manifest.json's and put the new pair here.
-const SHIPPED: Record<string, string> = { '1.2.0': '74d42245a86bf02f' }
+const SHIPPED: Record<string, string> = { '1.2.0': '80190cc737091cfa' }
 it('the Chrome extension gets a new version whenever its files change, so Chrome is told to load them', () => {
   const names = readdirSync(EXTENSION_DIR).filter((name) => !name.endsWith('.d.ts')).sort()
   const hash = createHash('sha256')

@@ -23,4 +23,5 @@ export declare function createAgent(options: {
   chrome: any
   WebSocket: any
   setTimer?: (run: () => void, ms: number) => unknown
+  now?: () => number
 }): Agent
