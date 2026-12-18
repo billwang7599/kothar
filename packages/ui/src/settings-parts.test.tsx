@@ -319,3 +319,10 @@ test('a slider row gives its slider a line of its own on a narrow page, and othe
   expect(controls('Summaries at once').className).not.toContain('basis-full')
   expect(dialog().querySelector('[data-row-controls]')!.closest('.\\@container\\/settings')).not.toBeNull()
 })
+
+test('a page’s intro is as wide as the page body, not cut at 60 characters', () => {
+  render('extensions')
+  const intro = dialog().querySelector('[data-page-intro]')!
+  expect(intro.className).toContain('max-w-[680px]')
+  expect(intro.className).not.toContain('60ch')
+})

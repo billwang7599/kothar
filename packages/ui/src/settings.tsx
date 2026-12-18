@@ -326,7 +326,8 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                             </Button>
                           )}
                           <h2 className="display pr-24 text-page leading-[1.2]">{p.title}</h2>
-                          {p.intro && <p className="mt-4 max-w-[60ch] pr-24 text-sm text-muted">{p.intro}</p>}
+                          {/* As wide as the page body below it, so a one-sentence intro doesn't break into two short lines. */}
+                          {p.intro && <p className="mt-4 max-w-[680px] pr-24 text-sm text-muted" data-page-intro>{p.intro}</p>}
                           <div className={`mt-20 flex max-w-[680px] flex-col ${SETTINGS_BODY}`}>{p.body(pageProps)}</div>
                         </m.div>
                       </Tabs.Content>
