@@ -48,14 +48,25 @@ export type EngineCardProps = {
   primary: boolean
   signIn: () => void
   turnOn: () => void
+  /** Opens the engine's row in Settings → Engines: where an ACP agent's command is fixed when it isn't found. */
+  openEngine?: () => void
 }
 
+/** What a Not installed card says to do, so it's never a dead end. */
+export const INSTALL_WORDS = {
+  command: 'Run this in a terminal, then Check again.',
+  agent: 'Fix its command in Settings, then Check again.',
+  other: 'Install it, then Check again.',
+} as const
+
 /** One engine as a card: its name, where it stands, and the one thing to do next. A ready one has a green edge. */
-export function EngineCard({ engine, state, canSignIn, connected, primary, signIn, turnOn }: EngineCardProps) {
+export function EngineCard({ engine, state, canSignIn, connected, primary, signIn, turnOn, openEngine }: EngineCardProps) {
   const name = engineName(engine)
-  // Without an install command (an ACP agent), what detection said, such as "x not found".
-  const install = state === 'missing' && !!engine.install
-  const note = state === 'missing' && !install ? engine.detail : state === 'signedOut' && !canSignIn ? engine.detail : undefined
+  const missing = state === 'missing'
+  const install = missing && !!engine.install
+  // Without an install command (an ACP agent), what detection said, such as "x not found", and the way to fix it.
+  const note = missing && !install ? engine.detail : state === 'signedOut' && !canSignIn ? engine.detail : undefined
+  const fixAgent = missing && !install && !!engine.acp && !!openEngine
   const ready = state === 'ready'
   return (
     <li
@@ -83,8 +94,18 @@ export function EngineCard({ engine, state, canSignIn, connected, primary, signI
           Turn on
         </Button>
       )}
-      {install && <InstallCommand engine={engine} />}
       {note && <span className="text-sm text-muted wrap-break-word">{note}</span>}
+      {missing && (
+        <span className="text-sm text-muted text-pretty" data-install-how>
+          {install ? INSTALL_WORDS.command : fixAgent ? INSTALL_WORDS.agent : INSTALL_WORDS.other}
+        </span>
+      )}
+      {install && <InstallCommand engine={engine} />}
+      {fixAgent && (
+        <Button size="small" className="w-fit" disabled={!connected} onClick={openEngine}>
+          Edit agent…
+        </Button>
+      )}
     </li>
   )
 }
