@@ -29,6 +29,8 @@ const ACTION_QUIET_MS = 120
 // The longest a browser_cdp answer or its events may be, in characters.
 export const CDP_RESULT_CHARS = 8_000
 const EVENTS_MAX = 50
+// The tallest whole-page screenshot, in CSS pixels; a longer page is cut there, and the reply says so.
+const FULL_PAGE_MAX = 8_000
 
 // A tab as the tools know it: its refs, its last snapshot's lines (for changes), and the read a cursor pages through
 // (paged), kept until the tab goes to a new page or an agent acts on it, so later parts are cut from the same read
@@ -567,6 +569,17 @@ export function createBrowserTools(options: ToolsOptions) {
         if (page.dialog) throw new Error(dialogText(page))
         const client = connection.client
         const params: Record<string, unknown> = { format: 'jpeg', quality: 80 }
+        // In CSS pixels, not the screen's: a Retina Mac's 2x picture costs about 4x the tokens and shows no more.
+        type Metrics = {
+          cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number }
+          visualViewport?: { clientWidth: number }
+          cssContentSize: { width: number; height: number }
+        }
+        const metrics = await client.send<Metrics>('Page.getLayoutMetrics', {}, page.sessionId)
+        const v = metrics.cssVisualViewport
+        const ratio = metrics.visualViewport && v.clientWidth > 0 ? metrics.visualViewport.clientWidth / v.clientWidth : 1
+        const scale = ratio > 1.01 ? Math.round((1 / ratio) * 1000) / 1000 : 1
+        let cut = ''
         if (input.ref) {
           const at = target(connection, page, input.ref)
           if (at.session !== page.sessionId) throw new Error("That element is in a cross-site frame: take a screenshot of the page instead")
@@ -574,15 +587,20 @@ export function createBrowserTools(options: ToolsOptions) {
           const { model } = await client.send<{ model: { border: number[] } }>('DOM.getBoxModel', { backendNodeId: at.backendNodeId }, at.session)
           const xs = model.border.filter((_, i) => i % 2 === 0)
           const ys = model.border.filter((_, i) => i % 2 === 1)
-          const { cssVisualViewport: v } = await client.send<{ cssVisualViewport: { pageX: number; pageY: number } }>('Page.getLayoutMetrics', {}, page.sessionId)
-          params.clip = { x: Math.min(...xs) + v.pageX, y: Math.min(...ys) + v.pageY, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), scale: 1 }
+          // Scrolling it into view moved the page: where it is now.
+          const { cssVisualViewport: now } = await client.send<Metrics>('Page.getLayoutMetrics', {}, page.sessionId)
+          params.clip = { x: Math.min(...xs) + now.pageX, y: Math.min(...ys) + now.pageY, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), scale }
         } else if (input.fullPage) {
-          const { cssContentSize: size } = await client.send<{ cssContentSize: { width: number; height: number } }>('Page.getLayoutMetrics', {}, page.sessionId)
+          const size = metrics.cssContentSize
+          const height = Math.min(size.height, FULL_PAGE_MAX)
+          if (height < size.height) cut = `Cut at ${FULL_PAGE_MAX.toLocaleString()} px of the page's ${Math.round(size.height).toLocaleString()}: scroll and take another for the rest.`
           params.captureBeyondViewport = true
-          params.clip = { x: 0, y: 0, width: size.width, height: Math.min(size.height, 16_000), scale: 1 }
+          params.clip = { x: 0, y: 0, width: size.width, height, scale }
+        } else if (scale !== 1) {
+          params.clip = { x: v.pageX, y: v.pageY, width: v.clientWidth, height: v.clientHeight, scale }
         }
         const { data } = await client.send<{ data: string }>('Page.captureScreenshot', params, page.sessionId)
-        const result: McpToolResult = { content: [{ type: 'image', data, mimeType: 'image/jpeg' }] }
+        const result: McpToolResult = { content: [{ type: 'image', data, mimeType: 'image/jpeg' }, ...(cut ? [{ type: 'text' as const, text: cut }] : [])] }
         return result
       },
       true,

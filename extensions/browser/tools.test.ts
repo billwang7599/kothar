@@ -34,7 +34,7 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown> } = {}) {
-  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false }
+  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000 }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
@@ -98,7 +98,11 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
       case 'Page.captureScreenshot':
         return { data: 'aW1hZ2U=' }
       case 'Page.getLayoutMetrics':
-        return { cssContentSize: { width: 800, height: 3000 }, cssVisualViewport: { pageX: 0, pageY: 100 } }
+        return {
+          cssContentSize: { width: 800, height: state.pageHeight },
+          cssVisualViewport: { pageX: 0, pageY: 100, clientWidth: 800, clientHeight: 600 },
+          visualViewport: { clientWidth: 800 * state.dpr },
+        }
       case 'DOM.getBoxModel':
         return { model: { border: [10, 20, 30, 20, 30, 40, 10, 40] } }
       case 'Runtime.getHeapUsage':
@@ -402,6 +406,20 @@ describe('browser tools', () => {
     expect(t.sent('Page.captureScreenshot')[2]!.params).toMatchObject({ captureBeyondViewport: true, clip: { width: 800, height: 3000 } })
     const tool = t.tools.find((x) => x.name === 'browser_screenshot')!
     expect(tool.result).toBe('mcp')
+  })
+
+  it('takes screenshots in CSS pixels on a Retina screen, and cuts a very long page saying where', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.dpr = 2
+    await t.call('browser_screenshot')
+    expect(t.sent('Page.captureScreenshot')[0]!.params.clip).toEqual({ x: 0, y: 100, width: 800, height: 600, scale: 0.5 })
+    await t.call('browser_screenshot', { ref: 'e4' })
+    expect(t.sent('Page.captureScreenshot')[1]!.params.clip).toMatchObject({ scale: 0.5 })
+    t.state.pageHeight = 20_000
+    const long = (await t.call('browser_screenshot', { fullPage: true })) as { content: { type: string; text?: string }[] }
+    expect(t.sent('Page.captureScreenshot')[2]!.params.clip).toEqual({ x: 0, y: 0, width: 800, height: 8000, scale: 0.5 })
+    expect(long.content[1]).toEqual({ type: 'text', text: "Cut at 8,000 px of the page's 20,000: scroll and take another for the rest." })
   })
 
   it('asks before every call when the setting says so, as a read for the ones that only read', async () => {
