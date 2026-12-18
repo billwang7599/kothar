@@ -72,6 +72,10 @@ const actions: ShortcutAction[] = [
   // Apple Mail's key for quoting.
   { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'", menu: true },
   { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },
+  // Switches the open chat between Always ask and Read only (permission-chip.tsx cycleProfile). Never Shift+Tab, which
+  // moves focus back as in every field, nor ⌥⇧Tab, Safari's and Chrome's move-to-links. P for permissions; off macOS,
+  // Ctrl+Shift+P opens Firefox's private window, so it's Alt there, as replyActions does.
+  { id: 'switchPermissions', label: 'Switch between Always ask and Read only', defaultKeys: isMac() ? 'Mod+Shift+P' : 'Alt+Shift+P' },
   // Save is what ⌘S means elsewhere; here it saves the draft aside. On an empty message box it takes the newest back.
   { id: 'stashDraft', label: 'Stash the draft, or bring it back', defaultKeys: 'Mod+S' },
   // Every app's Find. ⌘⇧F is an artifact's Expand (extensions/artifacts), so the two never meet.

@@ -1389,6 +1389,33 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     animation: note-rise var(--base) var(--ease) both;
   }
 }
+/* The `/` tray (SlashPicker, slash-skills.tsx) grows up out of the message box's top edge: revealed from the bottom
+   over --base with --ease, so it seems to come from behind the box, never dropping in over the chat; its rows fade in
+   over the menus' 80 ms. Closing is instant, as a menu's is. Reduce Motion: only the 80 ms fade. */
+.slash-tray {
+  animation: tray-fade 80ms linear both;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slash-tray {
+    animation:
+      tray-grow var(--base) var(--ease) both,
+      tray-fade 80ms linear both;
+  }
+}
+@keyframes tray-grow {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes tray-fade {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes note-rise {
   from {
     opacity: 0;

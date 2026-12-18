@@ -80,11 +80,11 @@ test('the viewer opened from a thumbnail draws the picture at its fitted size', 
 test('a turn that can steer and one that can only send after it (as in a report wake) read as one sentence', () => {
   const steering = composerWords({ status: 'running', steers: true, questionWaits: false }, true)
   const after = composerWords({ status: 'running', steers: false, questionWaits: false }, true)
-  expect(steering.placeholder).toBe('Working… Enter steers it in at the next step')
+  expect(steering.placeholder).toBe('Working… Type to add to this turn')
   expect(after.placeholder).toBe('Working… Enter sends it after this turn')
   // Each placeholder uses its own hint's verb, so the box and Send's hint never disagree.
   expect(after.hint.startsWith('Sends it after this turn')).toBe(true)
-  expect(steering.hint.startsWith('Steers it in')).toBe(true)
+  expect(steering.hint.startsWith('Adds it to this turn')).toBe(true)
   expect(briefPlaceholder(after.placeholder)).toBe('Working… Enter sends it')
 })
 

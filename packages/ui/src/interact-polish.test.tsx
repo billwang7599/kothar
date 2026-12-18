@@ -128,8 +128,8 @@ describe('keys for Run and ticks', () => {
 
 describe('the composer while a card waits', () => {
   it("Send's hint says the steer lands once the card is answered", () => {
-    expect(composerWords({ status: 'waiting', steers: true, questionWaits: false }, true).hint).toMatch(/^Steers it in once you answer the card · /)
-    expect(composerWords({ status: 'running', steers: true, questionWaits: true }, true).hint).toMatch(/^Steers it in once you answer the question · /)
+    expect(composerWords({ status: 'waiting', steers: true, questionWaits: false }, true).hint).toMatch(/^Adds it to this turn once you answer the card · /)
+    expect(composerWords({ status: 'running', steers: true, questionWaits: true }, true).hint).toMatch(/^Adds it to this turn once you answer the question · /)
   })
 
   it('keeps the steering, queueing and idle hints', () => {

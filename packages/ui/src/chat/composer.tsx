@@ -75,16 +75,17 @@ export function composerWords(
       hint: `Sends it after this turn · ${formatBinding('Mod+Enter', mac)} sends now · ${esc} stops`,
     }
   }
+  // Plain words for steering: what's typed joins the running turn. No "steers": that's our word, not the user's.
   const cardWaits = questionWaits || status === 'waiting'
-  const steer = cardWaits ? `Steers it in once you answer the ${questionWaits ? 'question' : 'card'}` : 'Steers it in'
+  const steer = cardWaits ? `Adds it to this turn once you answer the ${questionWaits ? 'question' : 'card'}` : 'Adds it to this turn'
   return {
-    placeholder: `${waitingOn} Enter steers it in at the next step`,
+    placeholder: questionWaits ? 'Answer above, or type to add to this turn' : `${waitingOn} Type to add to this turn`,
     hint: `${steer} · ${formatBinding('Alt+Enter', mac)} queues · ${esc} stops`,
   }
 }
 
 /** The placeholder for a narrow box: what Enter does, without when. */
-export const briefPlaceholder = (placeholder: string) => placeholder.replace(/ (at the next step|after this turn|once it’s stopped|now)$/, '')
+export const briefPlaceholder = (placeholder: string) => placeholder.replace(/ (at the next step|after this turn|once it’s stopped|now|to this turn)$/, '')
 
 type ComposerProps = {
   chat: ChatView
@@ -222,7 +223,14 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   // The latest ⌘S, for the command palette's Stash after this render (drafts.ts stashInOpenBox); none while it can't.
   const latestStash = useRef<(() => void) | undefined>(undefined)
   const canStash = (canSend || canQueue) && !chat.archived
-  useShortcuts({ stashDraft: canStash ? () => toggleStash(true) : undefined })
+  // The Switch permissions key (⌘⇧P, remappable): Always ask ⇄ Read only, with a toast and Undo. Shift+Tab is left
+  // alone, so it always moves focus back, as in every other field.
+  const { permissions, send } = props
+  const canSwitch = !!permissions && !!send && connected && !chat.archived
+  useShortcuts({
+    stashDraft: canStash ? () => toggleStash(true) : undefined,
+    switchPermissions: canSwitch ? () => cycleProfile({ chat, ...permissions, send }, true) : undefined,
+  })
   // oxlint-disable-next-line react/refs -- the latest handler, for the palette's command after this render
   latestStash.current = canStash ? () => toggleStash() : undefined
   const keys = useBindings()
@@ -290,10 +298,13 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   return (
     <div data-composer className="mx-auto max-w-column">
       {props.send && <ProfileNotice chat={chat} send={props.send} />}
+      {/* The box and the `/` tray that grows out of its top edge, tucked behind it (SlashPicker). */}
+      <div className="relative z-20">
+      {slash.open && <SlashPicker {...slash.picker} />}
       <div
         // A raised sheet over the transcript that lifts to the floating shadow while you type (DESIGN.md → Surfaces): the
         // border turns accent at once (focus never animates), the shadow follows over --base.
-        className={`@container rounded-xl border transition-[box-shadow] duration-(--base) has-[textarea:focus]:border-accent ${canSend || canQueue || reconnecting ? 'bg-elevated shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
+        className={`@container relative z-1 rounded-xl border transition-[box-shadow] duration-(--base) has-[textarea:focus]:border-accent ${canSend || canQueue || reconnecting ? 'bg-elevated shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
         // The intro's dots draw this box's border as the app comes in (intro-field.ts).
         data-hairline="outline"
       >
@@ -325,7 +336,6 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               <span className="@max-[480px]:hidden">{placeholder}</span>
             </span>
           )}
-          {slash.open && <SlashPicker {...slash.picker} />}
           <textarea
             ref={attachBox}
             aria-label="Message"
@@ -397,16 +407,6 @@ export const Composer = memo(function Composer(props: ComposerProps) {
                   applyEdit(box, edit)
                   return
                 }
-              }
-              // Shift+Tab in an empty box (no text, no quote cards) switches the chat between Always ask and Read only, as
-              // in Claude Code, and a toast says so. With anything typed it moves focus back, as everywhere else. While a
-              // card waits for an answer, it always leaves the box backwards, which reaches the card (as the wiki says).
-              const waits = chat.status === 'waiting' || questionWaits
-              const empty = !e.currentTarget.value && !quotes.length
-              if (e.key === 'Tab' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && empty && !waits && props.permissions && props.send && connected && !archived) {
-                e.preventDefault()
-                cycleProfile({ chat, ...props.permissions, send: props.send }, true)
-                return
               }
               // Esc stops the turn, since Stop gives its place to Send while something is typed. Not while stopping (a
               // second Stop force-stops, which takes a click) or when a menu, dialog or sheet should take the key. Nor
@@ -501,6 +501,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             />
           </span>
         </div>
+      </div>
       </div>
     </div>
   )

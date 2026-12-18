@@ -16,7 +16,7 @@ import { prunePending } from './pending-attachments.ts'
 import { forgetFolds } from './chat/folds.ts'
 import { currentDock, currentPopup, openDock, openPopup, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
 import { showPaths } from './paths.ts'
-import { formatBinding } from './shortcuts.ts'
+import { bindings, formatBinding, isMac, parseBinding } from './shortcuts.ts'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
@@ -471,8 +471,10 @@ test('the header warns while a chat may edit anywhere, and where nothing is sand
   render({}, () => {}, { workFolder: { canSandbox: false } })
   expect(header()).toContain('Not sandboxed')
   expect(header()).not.toContain('Edits anywhere')
+  // Allow all is said once, by the message box's shield (amber-filled), not again in the header.
   render({ allowAll: true })
-  expect(header()).toContain('Allow all')
+  expect(header()).not.toContain('Allow all')
+  expect(container.querySelector('[data-composer] [data-permission-chip]')!.getAttribute('data-permission-chip')).toBe('allow-all')
   expect(header()).not.toContain('Edits anywhere')
   render({ allowAll: false }, () => {}, { workFolder: { allowAll: true } })
   expect(header()).not.toContain('Allow all')
@@ -1518,7 +1520,7 @@ test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; o
   const sent: ClientMessage[] = []
   const shimmer = () => container.querySelector('.shimmer')?.textContent
   render({ status: 'running', steers: true, items: [USER] }, (m) => sent.push(m), { steering: true })
-  expect(shimmer()).toBe('Working… Enter steers it in at the next step')
+  expect(shimmer()).toBe('Working… Type to add to this turn')
   type('use y')
   type('then z', { altKey: true })
   render({ status: 'running', items: [USER] }, (m) => sent.push(m))
@@ -2227,7 +2229,7 @@ describe('Try again', () => {
     render({ status: 'waiting', items: [USER] }, () => {}, { steering: true })
     expect(container.querySelector('.shimmer')?.textContent).toContain('Enter sends it after this turn')
     render({ status: 'waiting', steers: true, items: [USER] }, () => {}, { steering: true })
-    expect(container.querySelector('.shimmer')?.textContent).toContain('Enter steers it')
+    expect(container.querySelector('.shimmer')?.textContent).toContain('Type to add to this turn')
   })
 })
 
@@ -2322,13 +2324,16 @@ describe('the usage meter in the top bar, beside the cost', () => {
   })
 })
 
-describe('Shift+Tab in the message box', () => {
-  const press = () =>
+describe('Shift+Tab in the message box always moves focus back', () => {
+  const press = () => {
+    const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
     act(() => {
       const box = container.querySelector('textarea')!
       box.focus()
-      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }))
+      box.dispatchEvent(event)
     })
+    return event
+  }
   const askAll = { allowAll: false, editAnywhere: false, autoRunCommands: false, autoNetworkCommands: false, autoEnvCommands: false, autoFetch: false, autoRead: false }
 
   test('shows the chat’s permission chip beside the model', () => {
@@ -2336,23 +2341,15 @@ describe('Shift+Tab in the message box', () => {
     expect(container.querySelector('[data-composer-toolbar] [data-permission-chip]')!.textContent).toBe('Always ask')
   })
 
-  test('switches the chat from Always ask to Read only, and back', () => {
+  test('in an empty box, three presses switch nothing and leave the key to the browser each time', () => {
     const sent: ClientMessage[] = []
-    const profiles = () => sent.filter((m) => m.type === 'chat.setProfile')
-    render(askAll, (m) => sent.push(m))
-    press()
-    expect(profiles()).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'read-only' }])
-    sent.length = 0
-    render({ ...askAll, autoFetch: true, autoRead: true }, (m) => sent.push(m))
-    press()
-    expect(profiles()).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'always-ask' }])
+    render({ ...askAll, profile: 'allow-all', allowAll: true }, (m) => sent.push(m))
+    for (let i = 0; i < 3; i++) expect(press().defaultPrevented).toBe(false)
+    expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([])
   })
 
-  test('still leaves the box for a waiting card, and still outdents a list line', () => {
+  test('still outdents a list line', () => {
     const sent: ClientMessage[] = []
-    render({ ...askAll, status: 'waiting' }, (m) => sent.push(m))
-    press()
-    expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([])
     render({ ...askAll, draft: '' }, (m) => sent.push(m))
     const box = container.querySelector('textarea')!
     act(() => {
@@ -2426,43 +2423,49 @@ describe('the message box when the connection to Kothar drops or a turn waits fo
   })
 })
 
-describe('Shift+Tab moves focus back unless the box is empty, and a keyboard switch of permissions says so', () => {
-  const box = () => container.querySelector('textarea')!
-  const shiftTab = () => {
-    const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+describe('the Switch permissions key switches Always ask and Read only, and says so', () => {
+  const askAll = { allowAll: false, editAnywhere: false, autoRunCommands: false, autoNetworkCommands: false, autoEnvCommands: false, autoFetch: false, autoRead: false }
+  const switchKey = () => {
+    const keys = parseBinding(bindings().switchPermissions!)!
+    const event = new KeyboardEvent('keydown', {
+      key: keys.key.toLowerCase(),
+      code: `Key${keys.key}`,
+      shiftKey: keys.mods.has('Shift'),
+      altKey: keys.mods.has('Alt'),
+      ...(isMac() ? { metaKey: keys.mods.has('Mod') } : { ctrlKey: keys.mods.has('Mod') }),
+      bubbles: true,
+      cancelable: true,
+    })
     act(() => {
-      box().focus()
-      box().dispatchEvent(event)
+      container.querySelector('textarea')!.focus()
+      container.querySelector('textarea')!.dispatchEvent(event)
     })
     return event
   }
-  const askAll = { allowAll: false, editAnywhere: false, autoRunCommands: false, autoNetworkCommands: false, autoEnvCommands: false, autoFetch: false, autoRead: false }
 
-  test('with text in the box, Shift+Tab is left to the browser and permissions stay as they are', () => {
-    const sent: ClientMessage[] = []
-    render(askAll, (m) => sent.push(m))
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), 'half a thought')
-      box().dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    const event = shiftTab()
-    expect(event.defaultPrevented).toBe(false)
-    expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([])
+  test('it has keys of its own out of the box, never Shift+Tab', () => {
+    const keys = bindings().switchPermissions
+    expect(keys).toBeTruthy()
+    expect(keys).not.toMatch(/Tab/)
   })
 
-  test('in an empty box it switches, and a toast names the new profile and the old, with Undo', () => {
+  test('switches with text in the box too, and a toast names the new profile and the old, with Undo', () => {
     const sent: ClientMessage[] = []
     const toasts: ToastRequest[] = []
     setToastSink((toast) => toasts.push(toast))
     localStorage.clear()
     try {
-      render({ ...askAll, profile: 'allow-all', allowAll: true }, (m) => sent.push(m))
-      shiftTab()
+      render({ ...askAll, profile: 'allow-all', allowAll: true, draft: 'half a thought' }, (m) => sent.push(m))
+      expect(switchKey().defaultPrevented).toBe(true)
       expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'always-ask' }])
       expect(toasts).toHaveLength(1)
       expect(toasts[0]!.message).toBe('Permissions in this chat: Always ask (was Allow all), from the next message')
       toasts[0]!.action!.run()
       expect(sent.at(-1)).toEqual({ type: 'chat.setProfile', chatId: 'c1', profile: 'allow-all' })
+      sent.length = 0
+      render(askAll, (m) => sent.push(m))
+      switchKey()
+      expect(sent.filter((m) => m.type === 'chat.setProfile')).toEqual([{ type: 'chat.setProfile', chatId: 'c1', profile: 'read-only' }])
     } finally {
       setToastSink()
     }

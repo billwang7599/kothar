@@ -1244,6 +1244,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           headerPanels={headerPanels}
           panelViews={props.panelViews}
           connected={connected}
+          shieldShown={!showEngineNote && !viewOnly}
         />
         <FindInChat chatId={chat.id} connected={connected} send={send} listRef={listRef} contentRef={contentRef} />
         <div

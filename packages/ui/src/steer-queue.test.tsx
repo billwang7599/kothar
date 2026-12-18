@@ -104,12 +104,12 @@ describe('composerWords', () => {
       hint: 'Enter to send · Shift+Enter for a new line',
     })
     expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true)).toEqual({
-      placeholder: 'Working… Enter steers it in at the next step',
-      hint: 'Steers it in · ⌥↩\uFE0E queues · Esc stops',
+      placeholder: 'Working… Type to add to this turn',
+      hint: 'Adds it to this turn · ⌥↩\uFE0E queues · Esc stops',
     })
     expect(composerWords({ status: 'waiting', steers: true, questionWaits: true }, false)).toEqual({
-      placeholder: 'Waiting for your answer… Enter steers it in at the next step',
-      hint: 'Steers it in once you answer the question · Alt+Enter queues · Esc stops',
+      placeholder: 'Answer above, or type to add to this turn',
+      hint: 'Adds it to this turn once you answer the question · Alt+Enter queues · Esc stops',
     })
     expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true)).toEqual({
       placeholder: 'Waiting for your approval… Enter sends it after this turn',
@@ -246,7 +246,7 @@ describe('the composer', () => {
 
   test('running on a steering engine: Send steers, like Enter; ⌥Enter queues', () => {
     const { submit } = renderComposer({ status: 'running', steers: true })
-    expect(placeholder()).toBe('Working… Enter steers it in at the next step')
+    expect(placeholder()).toBe('Working… Type to add to this turn')
     type('use y')
     act(() => buttonNamed('Send')!.click())
     type('then z')
@@ -270,7 +270,7 @@ describe('the composer', () => {
 
   test('while a question waits, the placeholder says Enter steers when it does', () => {
     renderComposer({ status: 'waiting', steers: true, questionWaits: true })
-    expect(placeholder()).toBe('Waiting for your answer… Enter steers it in at the next step')
+    expect(placeholder()).toBe('Answer above, or type to add to this turn')
     renderComposer({ status: 'waiting', questionWaits: true })
     expect(placeholder()).toBe('Waiting for your answer… Enter sends it after this turn')
   })
