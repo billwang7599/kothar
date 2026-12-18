@@ -34,7 +34,7 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown> } = {}) {
-  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000 }
+  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
@@ -77,6 +77,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
       case 'DOM.resolveNode':
         return { object: { objectId: `obj-${params.backendNodeId}` } }
       case 'Runtime.callFunctionOn':
+        if (String(params.functionDeclaration).includes('elementFromPoint')) return { result: { value: state.cover } }
         if (String(params.functionDeclaration).includes('this.checked')) return { result: { value: state.checked } }
         return { result: { value: state.callResult } }
       case 'Input.dispatchMouseEvent':
@@ -287,6 +288,21 @@ describe('browser tools', () => {
     expect(t.sent('Page.handleJavaScriptDialog')[0]!.params).toEqual({ accept: true, promptText: 'Copy 2' })
     expect(after).toContain('heading 1 "Deleted"')
     await expect(t.call('browser_act', { action: 'dismiss' })).rejects.toThrow('No dialog is open')
+  })
+
+  it('says what covers an element instead of clicking the cover', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.cover = '<div#cookies.banner> "We use cookies"'
+    await expect(t.call('browser_act', { ref: 'e4', action: 'click' })).rejects.toThrow(
+      'e4 is covered by <div#cookies.banner> "We use cookies", which would take the click: close it or scroll it away first, or focus e4 and press Enter',
+    )
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mousePressed')).toEqual([])
+    // The hit test runs at the point the click would go to.
+    expect(t.sent('Runtime.callFunctionOn').at(-1)!.params.arguments).toEqual([{ value: 20 }, { value: 30 }])
+    t.state.cover = null
+    await t.call('browser_act', { ref: 'e4', action: 'click' })
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mousePressed')).toHaveLength(1)
   })
 
   it('checks only what is unchecked, selects an option, and presses keys', async () => {

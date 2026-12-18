@@ -72,6 +72,23 @@ const KEYS: Record<string, [string, string, number]> = {
 }
 const MODIFIERS: Record<string, number> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }
 
+// Run on the element about to be clicked, with the point: null when the click would reach it (it, something in it, or
+// its label is on top), else what's on top, short. Only in the page's top frame, where the point is in the document's
+// own terms.
+const COVERED = `function (x, y) {
+  if (window !== window.top || !(this instanceof Element)) return null
+  const root = this.getRootNode()
+  const hit = (typeof root.elementFromPoint === 'function' ? root : document).elementFromPoint(x, y)
+  if (!hit || hit === this || this.contains(hit) || hit.contains(this)) return null
+  const label = hit.closest('label')
+  if (label && label.control === this) return null
+  const el = hit.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]') || hit
+  const id = el.id ? '#' + el.id : ''
+  const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 2).join('.') : ''
+  const text = (el.getAttribute('aria-label') || el.innerText || '').replace(/\\s+/g, ' ').trim()
+  return '<' + el.tagName.toLowerCase() + id + cls + '>' + (text ? ' "' + (text.length > 60 ? text.slice(0, 59) + '…' : text) + '"' : '')
+}`
+
 export function createBrowserTools(options: ToolsOptions) {
   const connections = new Map<string, Promise<Connection>>()
   // Each chat's tab (its target id), so chats in one space each keep to their own.
@@ -250,9 +267,15 @@ export function createBrowserTools(options: ToolsOptions) {
     return { x, y }
   }
 
-  // The three mouse events go together, not each after the last's answer: Chrome runs a session's calls in order.
-  const click = async (client: CdpClient, session: string, backendNodeId: number) => {
+  // The three mouse events go together, not each after the last's answer: Chrome runs a session's calls in order. First
+  // what's under the pointer: something on top (a cookie banner, a sticky header, a modal) would take the click, so the
+  // agent hears what covers it instead.
+  const click = async (client: CdpClient, session: string, backendNodeId: number, ref: string) => {
     const { x, y } = await pointOf(client, session, backendNodeId)
+    const cover = await onElement<string | null>(client, session, backendNodeId, COVERED, [x, y]).catch(() => null)
+    if (typeof cover === 'string' && cover) {
+      throw new Error(`${ref} is covered by ${cover}, which would take the click: close it or scroll it away first, or focus ${ref} and press Enter`)
+    }
     await Promise.all([
       client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, session),
       client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, session),
@@ -429,14 +452,14 @@ export function createBrowserTools(options: ToolsOptions) {
             return press(client, page.sessionId, String(input.value ?? ''))
           }
           const at = target(connection, page, input.ref)
-          if (action === 'click') return click(client, at.session, at.backendNodeId)
+          if (action === 'click') return click(client, at.session, at.backendNodeId, String(input.ref).trim())
           if (action === 'hover') {
             const { x, y } = await pointOf(client, at.session, at.backendNodeId)
             return client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, at.session)
           }
           if (action === 'check' || action === 'uncheck') {
             const checked = await onElement<boolean>(client, at.session, at.backendNodeId, 'function () { return this.checked ?? this.getAttribute("aria-checked") === "true" }')
-            if (checked !== (action === 'check')) await click(client, at.session, at.backendNodeId)
+            if (checked !== (action === 'check')) await click(client, at.session, at.backendNodeId, String(input.ref).trim())
             return
           }
           if (action === 'select') {
