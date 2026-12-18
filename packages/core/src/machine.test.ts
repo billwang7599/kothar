@@ -32,7 +32,9 @@ const alive = (pid: number) => {
   return state !== '' && !/^[ZE]/.test(state)
 }
 
-const waitFor = (check: () => boolean, timeoutMs = 2000) => until(check, { timeoutMs, everyMs: 20 })
+// Returns as soon as the check passes; the limit is only for a check that never will, and a busy computer can take
+// seconds to start node, deliver a signal or reap a process.
+const waitFor = (check: () => boolean, timeoutMs = 20_000) => until(check, { timeoutMs, everyMs: 20 })
 
 const spawnGrandchild = (code: string, options = '{}') =>
   `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(code)}], ${options})`
@@ -154,7 +156,7 @@ describe('localMachine', () => {
     proc.kill()
     await exited
     expect(alive(pid)).toBe(true)
-    await waitFor(() => !alive(pid), 5000)
+    await waitFor(() => !alive(pid))
   })
 
   it('sends SIGTERM to a run that times out and SIGKILL only after the kill grace', async () => {

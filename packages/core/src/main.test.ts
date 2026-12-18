@@ -1,15 +1,29 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { defaultGarage, envVar, HIDDEN_ENGINES, registeredAdapters, startCore } from './main.ts'
 import { BAD_TOKEN_CLOSE_CODE, type Adapter, type CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
 
-const port = 4451
+// A port no one is using, picked for each test: a fixed one (it was 4451) failed with "Port 4451 is in use" whenever
+// two runs of the suite shared a computer. The tests still pass it in KOTHAR_PORT, to check the core uses it.
+let port = 0
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const server = createServer().once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number }
+      server.close(() => resolve(port))
+    })
+  })
+beforeEach(async () => {
+  port = await freePort()
+})
 const adapters: Adapter[] = [
   createFakeAdapter(),
   { ...createFakeAdapter(), id: 'broken', detect: () => Promise.reject(new Error('no binary')) },
@@ -167,7 +181,7 @@ async function runCore(engine: string) {
       KOTHAR_ENGINE: 'node',
       KOTHAR_GARAGE: ${JSON.stringify(garage)},
       KOTHAR_WORK: ${JSON.stringify(join(garage, 'work'))},
-      KOTHAR_PORT: '4551',
+      KOTHAR_PORT: '0',
     }
     // A chat an extension owns, as Home is: it runs in the scratch folder, work/home.
     const owner = { id: 'owner', name: 'Owner', description: '', enabledByDefault: true, chats: [{ id: 'main', name: 'Main', instructions: '' }] }
@@ -176,7 +190,13 @@ async function runCore(engine: string) {
     kothar.core.handle({ type: 'chat.setPermission', chatId: 'main', name: 'editAnywhere', enabled: true }, () => {})
     kothar.core.handle({ type: 'chat.send', chatId: 'main', text: 'hi' }, () => {})`
   const core = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] })
-  cleanups.push(() => void core.kill('SIGKILL'))
+  // A core that's still running when the test ends (it failed or ran out of time) is SIGKILLed, which skips the machine's
+  // own exit handler, and its engines run in process groups of their own: kill those groups first, by the pids ps
+  // lists as the core's children, or they outlive the run on the test computer.
+  cleanups.push(() => {
+    if (core.exitCode === null && core.signalCode === null) for (const child of childrenOf(core.pid!)) killGroup(child)
+    core.kill('SIGKILL')
+  })
   const exited = new Promise<number | null>((resolve) => core.on('exit', resolve))
   const lines: string[] = []
   const waiters: { match: RegExp; resolve: (line: string) => void }[] = []
@@ -198,6 +218,23 @@ async function runCore(engine: string) {
   const enginePid = Number(await nextLine(/^\d+$/))
   cleanups.push(() => void (alive(enginePid) && process.kill(enginePid, 'SIGKILL')))
   return { core, exited, enginePid, garage, lines, nextLine }
+}
+
+const childrenOf = (pid: number) =>
+  spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })
+    .stdout.split('\n')
+    .map((line) => line.trim().split(/\s+/).map(Number))
+    .filter(([, ppid]) => ppid === pid)
+    .map(([child]) => child!)
+
+const killGroup = (pid: number) => {
+  try {
+    process.kill(-pid, 'SIGKILL')
+  } catch {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {}
+  }
 }
 
 const alive = (pid: number) => {
@@ -262,4 +299,5 @@ it('exits at once on a third signal and still kills engines that ignore SIGTERM'
   await waitFor(() => !alive(enginePid))
 })
 
-const waitFor = (check: () => boolean, timeoutMs = 2000) => until(check, { timeoutMs, everyMs: 20 })
+// Returns as soon as the check passes; a busy computer can take seconds to deliver a signal or reap a process.
+const waitFor = (check: () => boolean, timeoutMs = 20_000) => until(check, { timeoutMs, everyMs: 20 })

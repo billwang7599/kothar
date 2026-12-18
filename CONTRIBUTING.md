@@ -276,6 +276,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
   only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
   longer than the 40 characters kept before a match is skipped, so the match stays in view.
+- **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
+  tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
+  a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
 
 ## Pull requests
 

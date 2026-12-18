@@ -222,7 +222,14 @@ const MOST_ROWS = ((2 * DROP_VIEWS + 1) * VIEW_PX) / ROW_PX + 2 * (PAGE / 2) + T
 
 // These long-chat tests scroll a 300-turn chat end to end, rendering it at every step: ~9 s each alone on a Linux box
 // (half what they took while the fake layout above read dataset per row per row), so 180 s leaves a wide margin.
-describe('a long chat in the view', { timeout: 180_000 }, () => {
+// How long a wait for the view to settle (a page served, a glide finished) may take before it fails. It returns as soon
+// as the view is there; 2.5 s ran out on a busy computer, the full suite twice over beside it.
+const SETTLE_MS = 20_000
+// The limit for one test here, a backstop for a hung one. Rendering a 300-turn chat page by page takes about 15 s alone,
+// a minute or more beside the full suite, and up to 3 minutes with two suites running at once, past the 180 s it had.
+const LONG_TEST_MS = 600_000
+
+describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
   test('scrolling all the way up and back down keeps a bounded number of rows, and never moves what you look at', async () => {
     render()
     await layoutChanged()
@@ -297,7 +304,7 @@ describe('a long chat in the view', { timeout: 180_000 }, () => {
     await layoutChanged()
     expect(chat().window).toBeUndefined()
     // It glides the last stretch down once the latest part shows.
-    await vi.waitFor(() => expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX), { timeout: 2500 })
+    await vi.waitFor(() => expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX), { timeout: SETTLE_MS })
     expect(rows().at(-1)!.textContent).toContain(`answer ${TURNS - 1}`)
     expect(endOf(chat())).toBe(log.length)
   })
@@ -309,14 +316,28 @@ describe('a long chat in the view', { timeout: 180_000 }, () => {
 
 // A click on a bookmark (or a search match, or a quote) asks the view to show a message by its log entry (revealLater):
 // it lands on that message, centred and highlighted, however often it's asked and wherever the message is.
-describe('going to a message far back', { timeout: 180_000 }, () => {
+describe('going to a message far back', { timeout: LONG_TEST_MS }, () => {
   const row = (entry: number) => content().querySelector<HTMLElement>(`[data-entry="${entry}"]`)
-  /** Asks for the message at entry, answers what the view loads for it, and lets a glide there finish. */
+  /**
+   * Asks for the message at entry, answers what the view loads for it, and lets a glide there finish. The highlight
+   * goes again after FLASH_MS (1.6 s) of real time, which a busy computer can spend serving the pages, so this checks
+   * that the row was lit, not that it still is.
+   */
   const goTo = async (entry: number) => {
-    act(() => revealLater({ chatId: 'c1', entry }))
-    await serve()
-    await vi.waitFor(() => expect(row(entry)?.dataset.revealed).toBe(''), { timeout: 2500 })
-    await vi.waitFor(() => expect(centred(entry)).toBe(true), { timeout: 2500 })
+    const lit = new Set<string | null>()
+    const watch = new MutationObserver((changes) => {
+      for (const { target } of changes)
+        if ((target as Element).hasAttribute('data-revealed')) lit.add((target as Element).getAttribute('data-entry'))
+    })
+    watch.observe(container, { subtree: true, attributes: true, attributeFilter: ['data-revealed'] })
+    try {
+      act(() => revealLater({ chatId: 'c1', entry }))
+      await serve()
+      await vi.waitFor(() => expect(lit).toContain(String(entry)), { timeout: SETTLE_MS })
+      await vi.waitFor(() => expect(centred(entry)).toBe(true), { timeout: SETTLE_MS })
+    } finally {
+      watch.disconnect()
+    }
   }
   // The row's middle is in the middle of the view, or as near as the list's ends let it be.
   const centred = (entry: number) => {
@@ -365,7 +386,7 @@ describe('going to a message far back', { timeout: 180_000 }, () => {
 
 // Sending a message goes back down to the latest output, wherever the view was: it shows the message just sent, and
 // the reply as it streams in under it.
-describe('sending a message', { timeout: 180_000 }, () => {
+describe('sending a message', { timeout: LONG_TEST_MS }, () => {
   /** Types text and presses Enter, as in the composer. */
   const typeAndSend = (text: string) => {
     const area = container.querySelector('textarea')!
@@ -414,7 +435,7 @@ describe('sending a message', { timeout: 180_000 }, () => {
     await serve()
     act(() => revealLater({ chatId: 'c1', entry: 600 }))
     await serve()
-    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: 2500 })
+    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: SETTLE_MS })
     expect(chat().window).toBeDefined()
     // Sent at once, while the bookmarked message is still held in place and highlighted.
     typeAndSend('Next')
@@ -447,7 +468,7 @@ describe('sending a message', { timeout: 180_000 }, () => {
     await serve()
     act(() => revealLater({ chatId: 'c1', entry: 600 }))
     await serve()
-    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: 2500 })
+    await vi.waitFor(() => expect(content().querySelector('[data-entry="600"]')).not.toBeNull(), { timeout: SETTLE_MS })
     typeAndSend('Next')
     await act(async () => {})
     render()
