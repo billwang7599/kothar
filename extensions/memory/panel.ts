@@ -219,7 +219,8 @@ const sizeText = (chars: number, sent: number) =>
 // The strip: the whole log left to right, as an estimate: one band per way of sending (explore.ts, bandsOf), as wide as
 // its share of the messages, so it's drawn at once at any length; the popup shows the detail. Drawn in a frame of its
 // own (html view, theme: true), so its colours are the palette's, written out for light and dark. mark: a range to
-// underline, such as the picked part.
+// underline, such as the picked part. Its text is the app's (--k-font from the page kit), like the popup's times, never
+// a system or code font.
 export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }, ends: [string, string] = [`#0`, `#${map.messages - 1}`]) {
   const total = Math.max(1, map.messages)
   const pct = (count: number) => `${((count / total) * 100).toFixed(3)}%`
@@ -232,7 +233,7 @@ export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }, e
 @media (prefers-color-scheme:dark){:root{--full:#8a9dc4;--summary:#73b07f;--pending:#d9a24a;--lines:#85847e;--out:#2c2f38;--muted:#a9a8a2}}
 html,body{margin:0;background:transparent;overflow:hidden}
 body{padding:8px}
-body{font:11px system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;color:var(--muted)}
+body{font:var(--k-text-xs,11px) var(--k-font,system-ui,sans-serif);font-variant-numeric:tabular-nums;color:var(--muted)}
 .bar{display:flex;height:14px;gap:2px;position:relative}
 .bar i{display:block;min-width:5px;height:100%;border-radius:2px}
 .full{background:var(--full)}.summary{background:var(--summary)}.pending{background:var(--pending)}
