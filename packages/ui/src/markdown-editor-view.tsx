@@ -1174,7 +1174,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
         <ul
           role="listbox"
           aria-label="Link to a note"
-          className="absolute z-10 max-h-240 min-w-200 overflow-y-auto rounded-lg border bg-panel py-4 text-sm shadow-floating"
+          className="absolute z-10 max-h-240 min-w-200 overflow-y-auto rounded-lg border material py-4 text-sm shadow-floating"
           style={{ left: suggest.left, top: suggest.top }}
         >
           {suggest.items.map((item, i) => (

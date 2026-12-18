@@ -95,7 +95,7 @@ export function SlashPicker({ shown, active, pick, browse, setActive, listId }: 
       id={listId}
       role="listbox"
       aria-label="Skills"
-      className="absolute inset-x-0 bottom-full z-20 mb-4 max-h-[min(280px,40vh)] scroll-inset overflow-y-auto rounded-lg border bg-panel p-4 shadow-floating"
+      className="absolute inset-x-0 bottom-full z-20 mb-4 max-h-[min(280px,40vh)] scroll-inset overflow-y-auto rounded-lg border material p-4 shadow-floating"
       onMouseDown={(e) => e.preventDefault()}
     >
       {shown.length === 0 && <li className="px-8 py-6 text-sm text-muted">No skill that's on matches.</li>}

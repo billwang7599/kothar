@@ -250,7 +250,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
               <m.div
                 ref={content}
                 tabIndex={-1}
-                className={`@container fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-panel text-text shadow-overlay outline-none ${
+                className={`@container fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-elevated text-text shadow-overlay outline-none ${
                   full
                     ? 'inset-16 max-[640px]:inset-8'
                     : size.max

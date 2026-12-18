@@ -205,6 +205,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
+- **Surfaces come in four heights** (packages/ui/DESIGN.md → Surfaces): desk (`--panel`), page (`--bg`), lifted
+  (`--elevated`, worked out from the theme's tokens) and floating (`material`). A card on the canvas is lifted, never
+  `bg-panel` or `bg-bg`: on the light canvas the panel is darker than the page, so a card read as pressed in.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user

@@ -100,7 +100,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
               onCloseAutoFocus={focus.restore}
             >
               <m.div
-                className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-panel p-16 pt-14 text-text shadow-overlay"
+                className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-elevated p-16 pt-14 text-text shadow-overlay"
                 {...MOTION.pop}
               >
                 <Dialog.Title className="display text-title leading-[1.2]">Copy changes back</Dialog.Title>

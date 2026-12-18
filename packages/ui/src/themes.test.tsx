@@ -133,16 +133,17 @@ describe('theme table', () => {
       }
   })
 
-  it('blurs only in the gradient fallback, since the OS already blurs a see-through window', () => {
-    const blurred = [...css.matchAll(/([^{}]+)\{[^}]*backdrop-filter/g)].map((m) => m[1]!.trim())
+  it('blurs only in the gradient fallback and the floating material, never on a see-through window the OS blurs', () => {
+    const blurred = [...css.matchAll(/([^{}]+)\{[^}]*backdrop-filter/g)].map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, '').trim())
     expect(blurred.length).toBeGreaterThan(0)
-    for (const selector of blurred) expect(selector).toContain(`[data-glass='blur']`)
+    for (const selector of blurred)
+      expect(selector.includes(`[data-glass='blur']`) || selector === `:root:not([data-glass='vibrancy']) .material`, selector).toBe(true)
   })
 
   it('tints every surface of the see-through window, and paints floating layers solid', () => {
     expect(css).toMatch(/:root \{[^}]*\bbackground: var\(--bg\)/)
     expect(css).toMatch(
-      /:root\[data-glass='vibrancy'\] :is\(\.shadow-floating, \.shadow-overlay, \.surface-over\) \{[^}]*background-color: var\(--glass-base\)/,
+      /:root\[data-glass='vibrancy'\] :is\(\.shadow-floating, \.shadow-overlay, \.surface-over, \.material\) \{[^}]*background-color: var\(--glass-base\)/,
     )
     for (const scheme of SCHEMES) {
       const alpha = parseInt(THEMES.glass.vibrancy[scheme].bg.slice(7), 16)
@@ -224,6 +225,28 @@ describe('theme table', () => {
     for (const surface of [dark.bg, dark.panel, dark.raised])
       expect(contrast(dark.faint, surface), `dark faint on ${surface}`).toBeGreaterThanOrEqual(4.5)
     for (const surface of [light.bg, light.panel]) expect(contrast(light.green, surface), `light green on ${surface}`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('keeps text readable on the lifted surface and on a row lit by the wash, in every opaque theme', () => {
+    // --elevated and --color-wash in styles.css: worked out from each theme's own tokens, so every Marketplace theme
+    // gets them too. Read from the stylesheet, so the numbers here can't drift from it.
+    const [, lightWhite, darkPanel] = css.match(
+      /--elevated: light-dark\(color-mix\(in srgb, var\(--bg\) (\d+)%, white\), color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\)\);/,
+    )!.map(Number)
+    const wash = Number(css.match(/--color-wash: color-mix\(in srgb, var\(--text\) (\d+)%, transparent\);/)![1]) / 100
+    expect(css).toMatch(/:root\[data-glass\] \{\s*--elevated: var\(--panel\);/)
+    for (const [id, theme] of EVERY.filter(([, t]) => !t.backdrop))
+      for (const scheme of SCHEMES) {
+        const { bg, panel, text, muted, faint } = theme[scheme]
+        const elevated =
+          scheme === 'light' ? over(fade('#ffffff', 1 - lightWhite! / 100), bg) : over(fade(text, 1 - darkPanel! / 100), panel)
+        const lit = over(fade(text, wash), elevated)
+        for (const [name, color] of [['text', text], ['muted', muted]] as const) {
+          expect(contrast(color, elevated), `${id} ${scheme} ${name} on ${elevated}`).toBeGreaterThanOrEqual(4.5)
+          expect(contrast(color, lit), `${id} ${scheme} ${name} on lit ${lit}`).toBeGreaterThanOrEqual(4.5)
+        }
+        if (id === 'default') expect(contrast(faint, elevated), `${scheme} faint on ${elevated}`).toBeGreaterThanOrEqual(4.5)
+      }
   })
 
   it('keeps amber warnings readable as text on light pages and panels', () => {

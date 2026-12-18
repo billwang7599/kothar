@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type CSSProperties } from 'react'
 import { checkTheme } from '@kothar/core/catalog-check'
 import { THEME_TOKENS, type ThemeFile, type ThemePalette } from '@kothar/core/shared'
-import { Button, GROUP, Select } from './controls.tsx'
+import { Button, CARD_LIFT, GROUP, Select } from './controls.tsx'
 
 export const TOKENS = THEME_TOKENS
 
@@ -16,20 +16,26 @@ export type Theme = {
   dialog?: { dark: string; light: string }
 }
 
-// One light from above for every theme, kept low and hard like the website's paper: hairline edges and short drops
-// rather than soft glows. Dark surfaces swallow shadows, so dark ones are stronger and add a top highlight.
+// One light from above for every theme. Each level is paper stacked on a desk: a hard 1 px contact line where the
+// sheet meets what's under it, then one or two soft ambient layers that grow with the height, so a card sits, the
+// composer and menus float, and a dialog hovers (DESIGN.md → Shape and depth). Dark surfaces swallow shadows, so dark
+// ones are stronger and add a 1 px top highlight.
 export const ELEVATION = {
   dark: {
     sunken: 'inset 0 1px 0 rgb(0 0 0 / 0.4)',
-    raised: 'inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 0 rgb(0 0 0 / 0.55)',
-    floating: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(0 0 0 / 0.35), 0 14px 32px -10px rgb(0 0 0 / 0.7)',
-    overlay: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(0 0 0 / 0.35), 0 32px 72px -16px rgb(0 0 0 / 0.8)',
+    raised: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 0 rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.45)',
+    floating:
+      'inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(0 0 0 / 0.4), 0 2px 4px -1px rgb(0 0 0 / 0.35), 0 12px 28px -8px rgb(0 0 0 / 0.6), 0 24px 48px -16px rgb(0 0 0 / 0.45)',
+    overlay:
+      'inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 0 1px rgb(0 0 0 / 0.45), 0 4px 8px -2px rgb(0 0 0 / 0.4), 0 24px 56px -12px rgb(0 0 0 / 0.7), 0 48px 96px -24px rgb(0 0 0 / 0.5)',
   },
   light: {
-    sunken: 'inset 0 1px 0 rgb(14 16 22 / 0.06)',
-    raised: '0 1px 0 rgb(14 16 22 / 0.12)',
-    floating: '0 1px 0 rgb(14 16 22 / 0.08), 0 14px 32px -12px rgb(14 16 22 / 0.24)',
-    overlay: '0 2px 0 rgb(14 16 22 / 0.08), 0 32px 64px -18px rgb(14 16 22 / 0.34)',
+    sunken: 'inset 0 1px 1px rgb(14 16 22 / 0.06)',
+    raised: '0 1px 0 rgb(14 16 22 / 0.06), 0 1px 2px rgb(14 16 22 / 0.06), 0 2px 6px -2px rgb(14 16 22 / 0.08)',
+    floating:
+      '0 0 0 1px rgb(14 16 22 / 0.03), 0 1px 2px rgb(14 16 22 / 0.06), 0 8px 20px -6px rgb(14 16 22 / 0.14), 0 20px 40px -16px rgb(14 16 22 / 0.18)',
+    overlay:
+      '0 0 0 1px rgb(14 16 22 / 0.04), 0 2px 4px rgb(14 16 22 / 0.06), 0 20px 44px -12px rgb(14 16 22 / 0.24), 0 44px 88px -24px rgb(14 16 22 / 0.26)',
   },
 }
 
@@ -288,7 +294,7 @@ export function Appearance({ browse }: { browse?: () => void } = {}) {
             key={id}
             type="button"
             aria-pressed={id === picked}
-            className="flex flex-col gap-6 rounded-lg border bg-panel p-6 text-left shadow-raised transition-[background-color,border-color,box-shadow] hover:bg-raised active:shadow-sunken aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent"
+            className={`flex flex-col gap-6 p-6 text-left aria-pressed:border-accent aria-pressed:ring-1 aria-pressed:ring-accent ${CARD_LIFT}`}
             onClick={() => chooseAppearance({ theme: id })}
           >
             <Preview theme={theme} scheme={shown} />

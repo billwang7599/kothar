@@ -133,7 +133,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | The `press` utility; `active:` classes for rows and icon buttons |
 | **Reduced motion** | No lift or scale; the colour still changes |
 | **Avoid** | Scale on rows (text shimmers when scaled); press effects on disabled controls; a press that waits for the release to show anything |
-| **Today** | ✓ main buttons. Rows and icon buttons have no held state |
+| **Today** | ✓ main buttons; ghost and icon `Button`s darken while held (`PRESS_SMALL`, controls.tsx); cards clicked whole lift 1 px on hover and settle while pressed (`CARD_LIFT`). Rows have no held state |
 
 #### [04] Selection moves
 
@@ -439,7 +439,7 @@ small PR.
 | 8 | ~~Chat images' loading placeholder uses `animate-pulse`, which does nothing here~~ Done | [12] | 1 | XS |
 | 9 | ~~Menus and tooltips still rise 4 px on open~~ Done | [07] | 1 | XS |
 | 10 | Chevrons turn over 120 ms, off the token scale | [08] | 1 | XS |
-| 11 | Rows and icon buttons have no held (pressed) state | [03] | 1 | XS |
+| 11 | Rows have no held (pressed) state (~~icon buttons~~ done) | [03] | 1 | XS |
 | 12 | ~~Dragging a space shows a see-through row and a line instead of rows making room~~ Done for spaces; groups and a styled drag image left | [19] | 3 | M |
 | 13 | Waiting for you has no one-time amber pulse | [23] | 2 | S |
 | 14 | Errors appear with no settle, and refused key presses give no sign | [11] | 2 | S |

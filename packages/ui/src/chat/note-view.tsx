@@ -30,7 +30,7 @@ type Props = {
   bare?: boolean
 }
 
-const BOX = 'w-full max-w-560 min-w-0 rounded-lg border bg-bg px-12 py-10 text-left shadow-raised'
+const BOX = 'w-full max-w-560 min-w-0 rounded-lg border bg-elevated px-12 py-10 text-left shadow-raised'
 // How long a click waits for its answer before the card takes clicks again anyway (the core never answered).
 export const PENDING_MS = 8000
 // A size change this soon after a click is that click's answer, and folds; later ones (a step ticked) don't.
