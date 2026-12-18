@@ -4,9 +4,10 @@
 //   shown in full, and never passed to an engine: Kothar is the only MCP client, so they go to the server alone;
 // - tools/<id>.json: the tools each server listed when Kothar last connected, so a session's tool list is ready at
 //   once without starting every server.
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { oauthSecretValues } from './oauth.ts'
+import { isRecord, readJson } from './util.ts'
 
 export type Transport = 'stdio' | 'http' | 'sse'
 // Who may call a server's tools without asking: nobody (ask each time), its read-only tools, or all of them.
@@ -55,16 +56,6 @@ export type CachedTool = {
 }
 
 export const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,19}$/
-// Names that would read as Kothar's own or another built-in's.
-export const RESERVED_IDS = ['kothar', 'browser', 'mcp']
-
-const readJson = (file: string): unknown => {
-  try {
-    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined
-  } catch {
-    return undefined
-  }
-}
 
 // Written whole, then moved into place, so a crash leaves the old file rather than half a new one.
 const writeJson = (file: string, value: unknown, mode?: number) => {
@@ -75,7 +66,6 @@ const writeJson = (file: string, value: unknown, mode?: number) => {
   renameSync(fresh, file)
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const strings = (value: unknown) =>
   isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : undefined
 const stringList = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined)

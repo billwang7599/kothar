@@ -6,7 +6,8 @@
 // and the space's total keeps them; a deleted space takes its file with it.
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Usage, UsageRecord, UsageTotals } from '@kothar/extension-api'
+import type { ChatDetail, ChatUsage, Usage, UsageRecord, UsageTotals } from '@kothar/extension-api'
+import type { CoreMessage } from './shared.ts'
 
 export const USAGE_FILE = 'usage.jsonl'
 
@@ -133,4 +134,86 @@ export function usedText(used: readonly Usage[]) {
   const tokens = totals.inputTokens + totals.outputTokens + totals.cacheReadTokens + totals.cacheWriteTokens
   if (!tokens && !totals.costUsd) return ''
   return `, ${short(tokens)} tokens${totals.costUsd ? `, $${Number(totals.costUsd.toPrecision(2))}` : ''}`
+}
+
+// The part of a chat the bookkeeping below reads: its folder, its id and the totals it keeps once read.
+type UsageChat = { dir: string; info: { id: string }; usage?: { own: UsageTotals; carried: UsageTotals } }
+
+export type UsageDeps<C extends UsageChat> = {
+  garage: string
+  now: () => Date
+  // Whether chat is still one of the core's chats (not removed since a call began).
+  current: (chat: C) => boolean
+  parentOf: (chat: C) => C | undefined
+  chainOf: (chat: C) => C[]
+  familyOf: (chat: C) => C[]
+  broadcast: (message: CoreMessage) => void
+  // Whether Kothar is quitting: extensions aren't told then.
+  quitting: () => boolean
+  detailOf: (chat: C) => ChatDetail
+  // Hands a saved report to the extensions that watch (onUsage).
+  notify: (report: UsageReport) => void
+}
+
+type UsageReport = { usage: UsageRecord; chat?: ChatDetail }
+
+/** The core's usage bookkeeping: each chat's totals, read from its usage.jsonl once and kept up to date as reports come in. */
+export function openUsage<C extends UsageChat>(deps: UsageDeps<C>) {
+  const { garage, now, current, parentOf, chainOf, familyOf, broadcast, quitting, detailOf, notify } = deps
+
+  const usageOf = (chat: C) => (chat.usage ??= totalsOf(chat.dir, chat.info.id))
+  // Saves what an engine reported, tells the UI the chat's new totals and the extensions that watch (onUsage). chat
+  // absent: a one-shot call no chat asked for, kept in the garage's usage.jsonl.
+  const recordUsage = (chat: C | undefined, reported: Usage, meta: Pick<UsageRecord, 'engine' | 'source' | 'turn' | 'extension'>) => {
+    const usage = cleanUsage(reported)
+    if (!usage) return
+    // A chat removed since the call began (a discarded worker): its folder and totals are gone, so the report is dropped
+    // rather than written into a folder that's no longer there, or handed to extensions that can't reach the chat.
+    if (chat && !current(chat)) return
+    const record: UsageRecord = {
+      at: now().toISOString(),
+      ...(chat && { chatId: chat.info.id }),
+      ...Object.fromEntries(Object.entries(meta).filter(([, value]) => value !== undefined)),
+      ...usage,
+    } as UsageRecord
+    // Read before the file grows, or the new record would count twice.
+    const totals = chat && usageOf(chat)
+    try {
+      appendUsage(chat?.dir ?? garage, record)
+    } catch (error) {
+      console.error('Kothar could not save usage:', error)
+      return
+    }
+    if (chat && totals) {
+      addUsage(totals.own, record)
+      broadcast({ type: 'chat.usage', chatId: chat.info.id, usage: { ...totals.own } })
+    }
+    if (quitting()) return
+    notify({ usage: record, ...(chat && { chat: detailOf(chat) }) })
+  }
+  // A chat's usage, its workers' (running and removed) and its space's: the top chat and every chat below it.
+  const chatUsage = (chat: C): ChatUsage => {
+    const everything = (c: C) => [usageOf(c).own, usageOf(c).carried]
+    return {
+      chat: { ...usageOf(chat).own },
+      workers: sumTotals([usageOf(chat).carried, ...familyOf(chat).slice(1).flatMap(everything)]),
+      space: sumTotals(familyOf(chainOf(chat)[0] ?? chat).flatMap(everything)),
+    }
+  }
+  // A worker's folder is about to go (removeChats): its usage, and that of any chat below it, moves to the chat above, so
+  // the space's total keeps it.
+  const keepUsage = (family: C[]) => {
+    const parent = family[0] && parentOf(family[0])
+    if (!parent || family.includes(parent)) return
+    try {
+      const totals = usageOf(parent)
+      const moved = carryUsage(family.map((c) => c.dir), parent.dir)
+      if (!moved.length) return
+      for (const record of moved) addUsage(totals.carried, record)
+      broadcast({ type: 'chat.usage', chatId: parent.info.id, usage: { ...totals.own }, workers: { ...totals.carried } })
+    } catch (error) {
+      console.error('Kothar could not keep a subagent’s usage:', error)
+    }
+  }
+  return { usageOf, recordUsage, chatUsage, keepUsage }
 }

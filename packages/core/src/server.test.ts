@@ -1249,7 +1249,7 @@ it('records a message steered into a running turn against that turn', async () =
   session.end('ok')
 })
 
-it("lets a lead review a subagent's changes with review_worker, but merges only once the user says so on a card", async () => {
+it("lets a lead review a subagent's changes with review_subagent, but merges only once the user says so on a card", async () => {
   const { core, garage, json, tool, send, sessionOf, when } = await startHeld()
   workersOn(core, -1)
   const repo = join(garage, 'repo')
@@ -1277,11 +1277,11 @@ it("lets a lead review a subagent's changes with review_worker, but merges only 
   expect(chatIn(core, spaceId).queue).toMatchObject([{ report: { chatId, changes: [expect.stringContaining('1 file changed')] } }])
 
   // Keep needs no card; Merge waits for the user's answer.
-  expect(await tool(token, 'review_worker', { workerId: chatId, action: 'keep' })).toMatchObject({ isError: false })
+  expect(await tool(token, 'review_subagent', { workerId: chatId, action: 'keep' })).toMatchObject({ isError: false })
   const cards = () => chatIn(core, spaceId).entries.filter((e) => e.type === 'permission.requested')
   for (const [action, danger] of [['squash', undefined], ['discard', true]] as const) {
     const before = cards().length
-    const asking = tool(token, 'review_worker', { workerId: chatId, action })
+    const asking = tool(token, 'review_subagent', { workerId: chatId, action })
     await when(() => cards().length > before)
     const asked = cards().at(-1)!
     if (asked.type !== 'permission.requested') throw new Error('no card')
@@ -1290,7 +1290,7 @@ it("lets a lead review a subagent's changes with review_worker, but merges only 
     expect((await asking).text).toMatch(/^The user said no/)
   }
   const asked = cards().length
-  const merging = tool(token, 'review_worker', { workerId: chatId, action: 'merge' })
+  const merging = tool(token, 'review_subagent', { workerId: chatId, action: 'merge' })
   await when(() => cards().length > asked)
   const card = chatIn(core, spaceId).entries.findLast((e) => e.type === 'permission.requested')!
   expect(card).toMatchObject({ name: `Merge subagent "Fix the bug"'s changes`, buttons: { allow: 'Merge', deny: 'Cancel' } })
@@ -1304,7 +1304,7 @@ it("lets a lead review a subagent's changes with review_worker, but merges only 
   sessionOf(spaceId).end('Done')
 })
 
-// Allow all approves everything, so it also answers the cards that otherwise only the user can (forget, review_worker).
+// Allow all approves everything, so it also answers the cards that otherwise only the user can (forget, review_subagent).
 async function startWatched() {
   const events: ActivityEvent[] = []
   const watcher: Extension = { id: 'watcher', name: 'Watcher', description: '', enabledByDefault: true, onActivity: (event) => void events.push(event) }
@@ -1352,7 +1352,7 @@ it("asks the user before a forget while Allow all is off, and lets Allow all app
   sessionOf(id).end('Done')
 })
 
-it("lets Allow all approve a lead's review_worker merge without a card to answer", async () => {
+it("lets Allow all approve a lead's review_subagent merge without a card to answer", async () => {
   const { core, garage, json, tool, send, sessionOf, events, when } = await startWatched()
   workersOn(core, -1)
   const repo = join(garage, 'repo')
@@ -1376,7 +1376,7 @@ it("lets Allow all approve a lead's review_worker merge without a card to answer
   sessionOf(chatId).end('Fixed')
   await when(() => chatIn(core, spaceId).workerBranches?.[chatId]?.state === 'review')
 
-  expect((await tool(token, 'review_worker', { workerId: chatId, action: 'merge' })).text).toMatch(/^Merged subagent "Fix the bug"'s changes/)
+  expect((await tool(token, 'review_subagent', { workerId: chatId, action: 'merge' })).text).toMatch(/^Merged subagent "Fix the bug"'s changes/)
   const card = chatIn(core, spaceId).entries.findLast((e) => e.type === 'permission.requested')!
   if (card.type !== 'permission.requested') throw new Error('no card')
   expect(card.name).toBe(`Merge subagent "Fix the bug"'s changes`)

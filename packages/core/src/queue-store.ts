@@ -4,11 +4,9 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { QueuedMessage } from './shared.ts'
+import { isRecord } from './util.ts'
 
 export const QUEUE_FILE = 'queue.json'
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Writes a chat's queue, or removes the file when it's empty. Written beside it first, then renamed over it. */
 export function saveQueue(dir: string, queue: readonly QueuedMessage[]) {

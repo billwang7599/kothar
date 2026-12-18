@@ -361,19 +361,32 @@ describe('Kothar MCP server', () => {
 
       const { names, chats } = await on()
       expect(await names('main')).toContain('spawn_subagent')
-      // spawn_worker: spawn_subagent's old name, still answered.
-      const tools = ['forget', 'list_chats', 'read_chat', 'review_worker', 'send_message', 'spawn_subagent', 'spawn_worker', 'stop_chat']
+      // spawn_worker and review_worker: spawn_subagent's and review_subagent's old names, still answered.
+      const tools = ['forget', 'list_chats', 'read_chat', 'review_subagent', 'review_worker', 'send_message', 'spawn_subagent', 'spawn_worker', 'stop_chat']
       expect(await names('aaaa0001')).toEqual(tools)
       expect(await names('bbbb0001')).toEqual(tools)
       chats.push(chat('eeee0001', { parentId: 'bbbb0001', worker: true }))
       expect(await names('eeee0001')).toEqual(['forget'])
     })
 
-    it("passes review_worker to the core, which asks the user", async () => {
+    it("passes review_subagent to the core, which asks the user", async () => {
       const { calls, tool, grant } = await on()
       const token = grant('aaaa0001')
-      expect(await tool(token, 'review_worker', { workerId: 'w1', action: 'merge' })).toEqual({ isError: false, text: 'Merged subagent "w1"' })
+      expect(await tool(token, 'review_subagent', { workerId: 'w1', action: 'merge' })).toEqual({ isError: false, text: 'Merged subagent "w1"' })
       expect(calls).toEqual([['reviewWorker', 'aaaa0001', 'w1', 'merge']])
+    })
+
+    it('still answers to the old name review_worker, the same tool, left out of the tools the chat is shown', async () => {
+      const { calls, tool, rpc, grant, mcp } = await on()
+      const token = grant('aaaa0001')
+      expect(await tool(token, 'review_worker', { workerId: 'w1', action: 'keep' })).toEqual({ isError: false, text: 'Merged subagent "w1"' })
+      expect(calls).toEqual([['reviewWorker', 'aaaa0001', 'w1', 'keep']])
+      const listed = (await rpc(token, 'tools/list')).body.result.tools
+      expect(listed.find((t: { name: string }) => t.name === 'review_worker').description).toBe(
+        'The old name of review_subagent, which works the same. Use review_subagent.',
+      )
+      expect(mcp.toolsFor('aaaa0001').map((t) => t.name)).toContain('review_subagent')
+      expect(mcp.toolsFor('aaaa0001').map((t) => t.name)).not.toContain('review_worker')
     })
 
     it('refuses to spawn once the extension is turned off mid-session', async () => {

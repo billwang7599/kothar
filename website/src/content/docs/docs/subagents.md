@@ -78,8 +78,8 @@ anything in the worktree is uncommitted or not pushed yet, and once that branch 
 worktree goes by itself. Merge never brings in anything but the subagent's own work: a branch that also holds others' changes
 offers only Keep and Discard, and nothing is merged into the space's copy while it's off its own branch.
 
-The lead can do the same with its `review_worker` tool, but Merge, Squash and Discard wait for you to approve them on a
-card. A subagent that changed nothing leaves no branch behind.
+The lead can do the same with its `review_subagent` tool (the old name, `review_worker`, still works), but Merge,
+Squash and Discard wait for you to approve them on a card. A subagent that changed nothing leaves no branch behind.
 
 The **Git** tab shows the space's checkout and then, under **Subagent worktrees**, each subagent's worktree, each as a
 card of its own. A subagent's card is titled by the name its task gave it, such as **MEMSPLIT2**, or else by its name,

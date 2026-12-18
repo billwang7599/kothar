@@ -4,6 +4,7 @@ import { cleanUsage } from '../usage.ts'
 import { type RpcError, rpcClient } from './rpc.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
+import { messageOf } from '../util.ts'
 
 // The Agent Client Protocol (agentclientprotocol.com): JSON-RPC 2.0 over an agent's stdio, one message per line. This
 // module is the protocol half any ACP engine needs: one session mapped to Kothar's events, over the JSON-RPC client in
@@ -477,7 +478,6 @@ export function startAcpSession(
 }
 
 const stringOf = (value: unknown) => (typeof value === 'string' ? value : '')
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export type AcpProbe = {
   models: string[]

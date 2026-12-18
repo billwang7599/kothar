@@ -1,5 +1,5 @@
 // What a session is told, gathered as its turn starts: the chat's context items, its role, its parent's view,
-// Settings → Workers' instructions, and what the memory extension and every other extension add (their
+// Settings → Agents › Subagents' instructions, and what the memory extension and every other extension add (their
 // instructions and their blocks among the context items). This module asks the
 // extensions and reads the files; instructions.ts only orders and formats the parts it returns.
 import { join } from 'node:path'
@@ -20,7 +20,8 @@ export type InstructionPartsDeps = {
   roleOf: (chat: Chat) => string | undefined
   // The id of the extension that owns this chat, if one does.
   roleOwnerOf?: (chat: Chat) => string | undefined
-  // Settings → Workers' instructions, for a chat that may start workers (workers.ts); undefined for one that may not.
+  // Settings → Agents › Subagents' instructions, for a chat that may start workers (workers.ts); undefined for one that
+  // may not.
   workerInstructions: (chat: Chat) => string | undefined
   // "What you can use" for a session with Kothar's tools (core-prompts.ts); undefined when there's nothing to list.
   // listing: only counting (Settings → Tools and context), so extensions start nothing to list their tools.

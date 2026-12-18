@@ -113,6 +113,7 @@ it('runs Home in the scratch folder with its instructions, and makes top-level s
     'forget',
     'list_chats',
     'read_chat',
+    'review_subagent',
     'review_worker',
     'send_message',
     'spawn_subagent',

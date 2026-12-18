@@ -36,7 +36,7 @@ export type Settings = PermissionSwitches &
     attachmentLimit?: number
     // The user's edits of extensions' prompts, by extension and prompt id (prompts.ts).
     prompts?: Record<string, Record<string, { text: string; base: string }>>
-    // Settings → Workers (workers.ts).
+    // Settings → Agents › Subagents (workers.ts).
     workers?: SavedWorkers
     // The user's edits of Kothar's own prompts (core-prompts.ts), by id.
     corePrompts?: Record<string, { text: string; base: string }>

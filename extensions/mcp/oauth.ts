@@ -29,6 +29,7 @@ import {
   type StoredOAuthTokens,
 } from '@modelcontextprotocol/client'
 import type { ServerConfig, Store } from './store.ts'
+import { isRecord, messageOf } from './util.ts'
 
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000
 // Refreshed this long before it expires, so a call doesn't start with a token about to lapse.
@@ -64,8 +65,6 @@ export type SignIn = {
   cancel: () => void
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const random = () => randomBytes(32).toString('base64url')
 
 // The secret strings in a saved sign-in: tokens and a client secret. URLs, metadata and the client id aren't secrets,

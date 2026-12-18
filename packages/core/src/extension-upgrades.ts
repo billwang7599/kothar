@@ -308,5 +308,3 @@ export function openUpgrades(deps: UpgradesDeps) {
     },
   }
 }
-
-export type Upgrades = ReturnType<typeof openUpgrades>

@@ -5,6 +5,7 @@
 // their text isn't read here; a skills folder is only counted. Nothing is written.
 import type { SetupImportCommand } from '@kothar/extension-api'
 import type { Machine, SetupInstructions, SetupServer, SetupSkills } from '../shared.ts'
+import { isRecord } from '../util.ts'
 
 export const SETUP_TIMEOUT_MS = 10_000
 // Config files past this aren't read (a ~/.claude.json with a long history can be large, but not this large).
@@ -65,7 +66,6 @@ export function parseSetupFiles(stdout: string): SetupFiles {
   return files
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const strings = (value: unknown): Record<string, string> =>
   isRecord(value) ? Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}
 const stringList = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [])

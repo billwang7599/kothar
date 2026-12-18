@@ -67,7 +67,7 @@ describe('sections of what is sent', () => {
     }
     const sections = instructionSections(parts)
     expect(sections.map((s) => s.text).join('\n\n')).toBe(buildInstructions(parts))
-    // The workers' instructions are the core's, edited in Settings → Workers.
+    // The workers' instructions are the core's, edited in Settings → Agents › Subagents.
     expect(sections.find((s) => s.text === 'WORKERS')?.settings).toBe('workers#prompt-workers-instructions')
     expect(sections.find((s) => s.text === 'TOOLBOX')?.settings).toBe('prompts#prompt-kothar-combine')
     expect(sections.map((s) => [s.source, s.label, s.extension])).toEqual([

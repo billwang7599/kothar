@@ -8,6 +8,7 @@ import { answersText, questionsFrom, QUESTIONS_SCHEMA } from './ask-user.ts'
 import { reaches } from './reach.ts'
 import type { ModelPick } from './models.ts'
 import { subagentName, type Answers, type ChatInfo, type ChatState, type ModelRole, type Question } from './shared.ts'
+import { isRecord } from './util.ts'
 
 const READ_CHAT_DEFAULT_LAST = 20
 
@@ -32,10 +33,10 @@ type Hub = {
   ask(chatId: string, questions: Question[]): Promise<Answers | undefined>
   // Whether the chat's engine has its own question tool on (Claude Code's AskUserQuestion), so ask_user isn't offered.
   asksItself(chatId: string): boolean
-  // review_worker: Keep, or Merge, Squash or Discard on the user's say (core.ts reviewWorkerFor).
+  // review_subagent: Keep, or Merge, Squash or Discard on the user's say (subagent-review.ts reviewWorkerFor).
   reviewWorker(chatId: string, workerId: string, action: 'merge' | 'squash' | 'discard' | 'keep' | 'done'): Promise<string>
-  // Whether that chat's agent may start workers (Settings → Workers, and its setup), and how many of its children may
-  // run at once (-1: no limit).
+  // Whether that chat's agent may start workers (Settings → Agents › Subagents, and its setup), and how many of its
+  // children may run at once (-1: no limit).
   workers(chatId: string): { enabled: boolean; limit: number }
   // The tools of the extensions that shape this chat's sessions (its setup can leave some out).
   // listing: only counting them (Settings → Tools and context): start nothing to list them (Extension.toolsFor).
@@ -160,7 +161,7 @@ const TOOLS: Record<string, Tool> = {
       return `Stopping chat "${chatId}"`
     },
   },
-  review_worker: {
+  review_subagent: {
     for: 'review',
     description:
       "Act on a finished subagent's changes, which wait on its own branch after its report: merge or squash them into " +
@@ -184,7 +185,7 @@ const TOOLS: Record<string, Tool> = {
       'tool takes one, to run it on that model. It gets the same ' +
       'tools as this chat (deep research, notes, MCP servers and the rest), so it can run any of them for you. Returns ' +
       'its id. In a space with git folders it works on a branch and worktree of its own by default, and its changes ' +
-      'wait in its report for review (review_worker); give checkout "shared" for a task that only reads, so it works in ' +
+      'wait in its report for review (review_subagent); give checkout "shared" for a task that only reads, so it works in ' +
       'your checkout instead.',
     // The roles are the ones extensions on for this chat declare (Plan's planning, Deep Research's searching); with
     // none, there's no role to give. The models are there only while Agents pick models is on and some engine that's
@@ -260,14 +261,12 @@ export function pickFor(picks: ModelPick[], model: string | undefined, engine: s
 
 // Old names a tool still answers to, offered beside it so instructions written for the old name (a user's edited
 // prompt or AGENTS.md) still work: alias -> the tool's name today.
-const TOOL_ALIASES: Record<string, string> = { spawn_worker: 'spawn_subagent' }
+const TOOL_ALIASES: Record<string, string> = { spawn_worker: 'spawn_subagent', review_worker: 'review_subagent' }
 
 export const CORE_TOOL_NAMES = [...Object.keys(TOOLS), ...Object.keys(TOOL_ALIASES)]
 
 // A relayed tool's result (ExtensionTool.result 'mcp'), checked: content blocks pass as they are, anything else is
 // sent as text.
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
-
 function mcpResultOf(result: unknown) {
   const value = result as { content?: unknown; isError?: unknown; structuredContent?: unknown } | null
   const blocks = value && typeof value === 'object' && Array.isArray(value.content) ? value.content : undefined
