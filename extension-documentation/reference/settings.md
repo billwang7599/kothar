@@ -418,7 +418,7 @@ throws counts as nothing needed. Say how to set it up on the extension's own pag
 
 ## Import from your setup
 
-**Import from your setup…** (Get started, the New space dialog, ⌘P) brings what the user already has in other agent
+**Import from your setup…** (setup's Where do you want to start?, the New space dialog, ⌘P) brings what the user already has in other agent
 apps into Kothar in one click. Engines report their own app's setup. An extension can take part in two ways:
 
 - `findSetup` offers what it finds in an app that isn't one of Kothar's engines, before the user picks. Return a

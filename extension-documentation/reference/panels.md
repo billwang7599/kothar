@@ -974,7 +974,7 @@ const summarize: Extension = {
       id: 'summarize',
       label: 'Summarize this chat',
       hint: 'Sends a message asking the agent to summarize the chat so far.',
-      shown: (chat) => !chat.worker, // leads and Home, not workers
+      shown: (chat) => !chat.worker, // leads and Home, not subagents
       run(chat, { host }) {
         host.send(chat.id, 'Summarize this chat so far in five bullet points.')
       },

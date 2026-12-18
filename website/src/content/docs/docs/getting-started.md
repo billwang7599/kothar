@@ -17,37 +17,44 @@ Each time Kothar opens, a few seconds of drifting dots settle into its mark, the
 you're set up, that key takes you straight into Kothar. The first time, it goes on to setup, which asks for one thing:
 **Pick your AI** (turn on an engine, or sign in to it). If Kothar finds projects or setup from your other agent apps,
 one more step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes
-into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, where **New space…** makes your
-first space whenever you want one. Memory is on from the start; there's nothing to pick. Extensions such as Git and
-Notes come from the Marketplace (**⌘⇧X**) whenever you want them. **Skip setup** leaves it for **Get started**, a two-step checklist that opens next time and stays in
-**Settings → Engines**. Agents work in a folder Kothar makes for them, `~/Library/Application Support/Kothar/work`;
-change it any time in **Settings → General**.
+into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where **New space…** makes
+your first space whenever you want one. Memory is on from the start; there's nothing to pick. **Skip setup** (or
+**Skip for now**) goes into Kothar as it is, and setup comes back the next time Kothar opens until an engine is ready.
+To open it yourself, use **Open setup** in the command palette (**⌘P**) or **Settings → Engines**. Agents work in a
+folder Kothar makes for them, `~/Library/Application Support/Kothar/work`; change it any time in **Settings →
+General**.
 
 ## 2. Turn on an engine
 
-Under **Pick your AI** (on the setup screen or in **Get started**), each engine Kothar knows is a card that
-shows where it stands. What to do depends on what the engine you use says:
+Under **Pick your AI**, each engine Kothar knows is a card that shows where it stands. What to do depends on what the
+engine you use says:
 
-- **Installed · off**: click **Turn on**. The line changes to **Ready** and the step folds to a green tick.
+- **Installed · off**: click **Turn on**. The card changes to **Ready** with a green tick.
 - **Not signed in**: click **Sign in…**, sign in, and come back.
 - **Not installed**: copy the command shown under it, run it in Terminal, then click **Check again**.
 
-One engine is enough. Skills, tools and extensions can wait: **⌘⇧X** opens them any time.
+One engine is enough. Once one is ready, **Continue** takes you on.
 
-![The Get started checklist. Under Pick your AI, Claude Code reads Installed · off with a blue Turn on button; below it is Start your first space.](../../../assets/docs/getting-started/2-get-started-light.webp)
-![The Get started checklist. Under Pick your AI, Claude Code reads Installed · off with a blue Turn on button; below it is Start your first space.](../../../assets/docs/getting-started/2-get-started-dark.webp)
+Under the cards is the **Community extensions** switch, off from the start. Community extensions, such as Git and
+Notes, are made by other people and come from the Marketplace; Kothar doesn't review them. Turn the switch on and a few
+suggestions open under it, **Git**, **Notes** and **Research**, each with its own switch. Nothing is installed until you
+switch one on. You can leave it off and decide later: it's the same switch as in **Settings → Extensions**, and the
+Marketplace (**⌘⇧X**) has the rest.
+
+![Setup's Pick your AI step. Claude Code reads Ready with a green tick; Codex, OpenCode and Antigravity CLI read Not installed with their install commands. Below, Community extensions is on, with Git, Notes and Research each on its own switch, and Continue at the bottom.](../../../assets/docs/getting-started/2-setup-light.webp)
+![Setup's Pick your AI step. Claude Code reads Ready with a green tick; Codex, OpenCode and Antigravity CLI read Not installed with their install commands. Below, Community extensions is on, with Git, Notes and Research each on its own switch, and Continue at the bottom.](../../../assets/docs/getting-started/2-setup-dark.webp)
 
 ## 3. Make a space for your project
 
-A **space** is a project with its own agent, context and history. In the checklist, click **New space…** under
-**Start your first space**. In the **New space** dialog, click **Choose…** and pick your project's folder. The name
-fills in from the folder; change it if you like. Click **Create**. Agents edit a git folder in place, as Claude Code
+A **space** is a project with its own agent, context and history. Click **New space** in the left sidebar (or press
+**⌘N**). In the **New space** dialog, click **Choose…** and pick your project's folder, or type its path under **Folder**. The name fills in
+from the folder; change it if you like. Click **Create**. Agents edit a git folder in place, as Claude Code
 does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
 ([spaces](/docs/spaces/)).
 
 Coming from Claude Code, Codex, Antigravity or Cursor? If Kothar finds their setup on this Mac, the step says what it
 found, such as **Found 3 projects, 2 MCP servers and your CLAUDE.md from your other agent apps**, and offers **Import
-from your setup…** first. The dialog has a ticked group for each kind of thing it found; a group with nothing in it
+from your setup…** first; **Import from your setup…** in the New space dialog and the command palette opens it too. The dialog has a ticked group for each kind of thing it found; a group with nothing in it
 doesn't show:
 
 - **Projects**: the folders those apps worked in lately, newest first, with the apps that worked there. Git repos are
@@ -79,19 +86,19 @@ doesn't show:
   many ≈tokens that adds when **Show token counts** is on), and the folders it named that exist join **Projects**. Its **Permissions** are only listed: pasted text
   never grants anything, and Kothar starts on **Always ask**. Lines that look like an API key, token or password are
   dropped, and the dialog says how many. If the answer has none of the headings, you can add it to `AGENTS.md` whole
-  and edit it there. Get started's **Bring what it knows…** opens the dialog at this step.
+  and edit it there.
 
 Claude Code's permission rules aren't imported: Kothar starts on **Always ask**, and you choose what agents may do in
 Settings → Permissions. Click **Import selected**. The dialog then lists what it did and anything it left out (such as
 a server you already have), and **Done** opens the last new space. Kothar only reads the other apps' files; it never
 writes to them.
 
-The checklist closes itself, and the new space opens with **Start working in** and its name in the middle. Its
+The new space opens with **Start working in** and its name in the middle. Its
 folder is named at the top of the chat: click it to see the space's folders and files, and the instruction files
 agents read from them.
 
-![The New space dialog over the Get started checklist, whose engine step now has a green tick. Folder reads ~/code/storefront and Name reads storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
-![The New space dialog over the Get started checklist, whose engine step now has a green tick. Folder reads ~/code/storefront and Name reads storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
+![The New space dialog over Home. Name reads acme-app and Folder reads ~/code/acme-app, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
+![The New space dialog over Home. Name reads acme-app and Folder reads ~/code/acme-app, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
 
 ## 4. Pick the engine and model
 

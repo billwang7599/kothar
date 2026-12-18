@@ -19,7 +19,7 @@ work, or when you ask for one. To change that, edit what agents are told (see be
 - When the subagent finishes, its report joins the lead's queue and wakes it. Nothing polls.
 - A subagent's reply at the end of its turn is its report, and then the subagent closes. Each subagent is told so, and told to
   wait for tests, builds and checks before it ends its turn.
-- Subagents get the same tools as their lead.
+- Subagents get the same tools as their lead, except starting subagents of their own: a subagent can't start another.
 
 **Settings → Agents → Subagents** sets:
 
