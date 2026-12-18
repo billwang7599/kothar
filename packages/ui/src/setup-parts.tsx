@@ -2,7 +2,7 @@
 // Settings: whether setup is done, and an engine as a card on Pick your AI. Engine status comes from the adapters' own
 // detection (EngineInfo), never from engine names.
 import type { ChatInfo, DetectedSetup, EngineAccounts, EngineInfo } from '@kothar/core/shared'
-import { Button } from './controls.tsx'
+import { Button, CARD } from './controls.tsx'
 import { EngineStatus, InstallCommand, readiness, type EngineReadiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
 
@@ -73,7 +73,7 @@ export function EngineCard({ engine, state, canSignIn, connected, primary, signI
   const ready = state === 'ready'
   return (
     <li
-      className={`flex min-w-0 flex-col gap-8 rounded-lg border bg-bg p-12 transition-colors ${ready ? 'border-green' : ''}`}
+      className={`flex min-w-0 flex-col gap-8 p-12 transition-colors ${CARD} ${ready ? 'border-green' : ''}`}
       aria-label={name}
       data-ready={ready || undefined}
       data-hairline="outline"

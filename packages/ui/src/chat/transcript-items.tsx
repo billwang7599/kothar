@@ -5,7 +5,7 @@ import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
 import { reviewedWords, type ClientMessage, type ContextItem, type MessageActionInfo, type MessageDetailInfo, type NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
-import { Button, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION, motionTransition } from '../controls.tsx'
+import { Button, CARD, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION, motionTransition } from '../controls.tsx'
 import { LinkedText, NoFileLinks } from '../file-links.tsx'
 import { splitByRefs } from '../file-refs.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
@@ -279,7 +279,7 @@ function NoteCard({
       </span>
     </>
   )
-  const box = 'flex w-full max-w-420 min-w-0 items-center gap-10 rounded-lg border bg-bg px-10 py-8 text-left shadow-raised'
+  const box = 'flex w-full max-w-420 min-w-0 items-center gap-10 rounded-lg border bg-elevated px-10 py-8 text-left shadow-raised'
   const buttons = press ? (card.buttons ?? []) : []
   if (buttons.length) {
     // A button's keys press it while focus is on the card or its buttons (ExtensionNoteCardButton.keys).
@@ -362,7 +362,7 @@ function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
   )
   const preview = item.text.split('\n').find((l) => l.trim())?.replace(/[*_`#>]/g, '').trim() || 'No reply'
   return (
-    <section aria-label={item.from === undefined ? `Report from subagent ${item.name}` : `Report: ${item.name}`} className="flex flex-col gap-4 border-l-2 pl-12">
+    <section aria-label={item.from === undefined ? `Report from subagent ${item.name}` : `Report: ${item.name}`} className={`flex flex-col gap-4 px-12 py-8 ${CARD}`}>
       <div className="flex min-w-0 items-center gap-6 text-sm text-muted">
         <button
           type="button"
@@ -504,7 +504,9 @@ function NewestMessageKey() {
   return <span ref={mark} hidden data-newest-message />
 }
 
-const STEP_LIST = 'mt-2 mb-2 ml-13 flex flex-col gap-2 border-l-2 pl-12 text-text'
+// A turn's steps, opened: one card of their rows under the count (DESIGN.md → Surfaces), so tool calls read as work done
+// rather than more of the reply's text.
+const STEP_LIST = `mt-4 mb-4 ml-13 flex flex-col gap-2 px-8 py-6 text-text ${CARD}`
 
 /** One count after "8 steps": a dot, a comma for screen readers, and the words in their colour. */
 function StepCount({ className, count, children }: { className: string; count: 'failed' | 'denied'; children: ReactNode }) {

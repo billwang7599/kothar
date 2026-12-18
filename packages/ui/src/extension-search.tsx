@@ -261,7 +261,7 @@ export function Search({ node, act }: { node: SearchNode; act: Act }) {
             role="listbox"
             aria-label={list.prefix === '#' ? 'Tags' : `Filters for ${list.prefix}`}
             {...MOTION.menu}
-            className="absolute inset-x-0 top-full z-30 mt-4 flex flex-col overflow-hidden rounded-lg border bg-panel p-4 shadow-floating"
+            className="absolute inset-x-0 top-full z-30 mt-4 flex flex-col overflow-hidden rounded-lg border material p-4 shadow-floating"
             data-suggest
           >
             {list.options.map((option, i) => (

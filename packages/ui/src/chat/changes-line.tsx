@@ -175,7 +175,7 @@ export function ChangesLine(props: Props) {
     )
   }
   const list = lone ? (
-    <div className="mt-6 rounded-lg border bg-panel p-4 shadow-raised" data-changes-list>
+    <div className="mt-6 rounded-lg border bg-elevated p-4 shadow-raised" data-changes-list>
       <FileDiff {...props} item={lone} />
     </div>
   ) : (
@@ -340,7 +340,7 @@ function ChangeList(props: Props & { close: () => void }) {
     next.focus()
   }
   return (
-    <div className="mt-6 rounded-lg border bg-panel p-4 shadow-raised" data-changes-list onKeyDown={onKeyDown}>
+    <div className="mt-6 rounded-lg border bg-elevated p-4 shadow-raised" data-changes-list onKeyDown={onKeyDown}>
       {groups.map((group, g) => (
         <div key={`${group.kind}-${g}`} className={g ? 'mt-4 border-t pt-4' : ''}>
           <div className="relative isolate flex flex-col">

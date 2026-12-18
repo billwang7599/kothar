@@ -30,6 +30,8 @@ const BASE = `
   --k-weight-bold: min(900, calc(var(--k-weight, 400) + 300));
   --k-weight-heavy: min(900, calc(var(--k-weight, 400) + 400));
   --k-accent-hover: color-mix(in srgb, var(--k-accent) 88%, black);
+  /* A lifted surface (a card), as the app's --elevated: the page follows the app's scheme (its color-scheme meta). */
+  --k-elevated: light-dark(color-mix(in srgb, var(--k-bg) 45%, white), color-mix(in srgb, var(--k-panel) 96%, var(--k-text)));
 }
 
 :where(*, ::before, ::after) {
@@ -378,7 +380,7 @@ const BASE = `
   padding: var(--k-space-3) 14px;
   border: 1px solid var(--k-border);
   border-radius: var(--k-radius-lg);
-  background: var(--k-panel);
+  background: var(--k-elevated);
   box-shadow: var(--k-shadow-raised);
 }
 

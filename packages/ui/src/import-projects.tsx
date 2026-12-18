@@ -385,7 +385,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
               onCloseAutoFocus={focus.restore}
             >
               <m.div
-                className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(600px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-panel p-16 pt-14 text-text shadow-overlay"
+                className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(600px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-elevated p-16 pt-14 text-text shadow-overlay"
                 {...MOTION.pop}
               >
                 <div className="flex flex-col gap-4">

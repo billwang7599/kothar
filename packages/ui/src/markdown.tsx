@@ -315,7 +315,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
       {command && (
         <Hint text={`Ask the agent to run this${keys ? ` (${formatBinding(keys)})` : ''}`}>
           <button
-            className={`absolute top-6 grid h-24 min-w-24 place-items-center rounded border bg-panel text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
+            className={`absolute top-6 grid h-24 min-w-24 place-items-center rounded border bg-elevated text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
             aria-label="Ask the agent to run this"
             {...{ [REPLY_ACTION]: '' }}
             onClick={() => run(command)}
@@ -336,7 +336,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
       {(overflows || wrap) && (
         <Hint text="Wrap lines">
           <button
-            className={`absolute top-6 right-34 grid size-24 place-items-center rounded border bg-panel shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : 'text-muted'} ${COPY_REVEAL}`}
+            className={`absolute top-6 right-34 grid size-24 place-items-center rounded border bg-elevated shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : 'text-muted'} ${COPY_REVEAL}`}
             aria-label="Wrap lines"
             aria-pressed={wrap}
             onClick={() => setWrap(!wrap)}
@@ -347,7 +347,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
           </button>
         </Hint>
       )}
-      {text && <CopyButton text={text} label="Copy code" className="absolute top-6 right-6 border bg-panel shadow-floating" />}
+      {text && <CopyButton text={text} label="Copy code" className="absolute top-6 right-6 border bg-elevated shadow-floating" />}
       <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined}>
         {body}
       </pre>

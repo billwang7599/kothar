@@ -17,7 +17,7 @@ type EngineAccountsProps = { accounts: EngineAccounts; connected: boolean; send:
 // Whose sign-in a new account goes through, in the maker's words: "Sign in with Claude". Others say the engine's name.
 const SIGN_IN_WITH: Record<string, string> = { 'claude-code': 'Claude', codex: 'ChatGPT' }
 
-const LIST = 'relative isolate flex flex-col rounded-lg border bg-panel p-4 shadow-raised'
+const LIST = 'relative isolate flex flex-col rounded-lg border bg-elevated p-4 shadow-raised'
 // A row's own box: rows touch, the list's one wash glides between them (DESIGN.md, one ink highlight per list).
 const ROW = `group/account relative flex min-w-0 items-center gap-8 rounded-md pr-6 ${ROW_GLIDE}`
 const PICK =

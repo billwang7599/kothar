@@ -22,7 +22,7 @@ import { useCallback, useRef, useState } from 'react'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo } from '@kothar/core/shared'
-import { Button, EASE_OUT } from './controls.tsx'
+import { Button, CARD_LIFT, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
 import { EngineCard, foundText, noteSetupExtensions, setUpDone } from './setup-parts.tsx'
 import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
@@ -623,9 +623,7 @@ function Choice({ title, detail, primary = false, disabled, onClick }: ChoicePro
       onClick={onClick}
       data-primary={primary || undefined}
       data-hairline="outline"
-      className={`group flex items-center gap-12 rounded-lg border p-16 text-left transition-[background-color,border-color] hover:border-accent disabled:opacity-60 ${
-        primary ? 'border-accent bg-panel' : 'bg-bg'
-      }`}
+      className={`group flex items-center gap-12 p-16 text-left hover:border-accent disabled:opacity-60 ${CARD_LIFT} ${primary ? 'border-accent' : ''}`}
     >
       <span className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="font-semibold" data-handoff-text>

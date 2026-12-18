@@ -2,7 +2,7 @@
 
 The look of the desktop app (`packages/ui`). It's the website's **specimen** look (`website/DESIGN.md`) carried into
 a dense working tool: ink and paper, the field blue as the accent, Archivo and IBM Plex Mono, near-square corners,
-hairlines rather than soft shadows, mono capital labels, and short ease-out motion.
+hairlines with paper-like layered shadows, a few clear surface heights, mono capital labels, and short ease-out motion.
 
 This file holds the taste, the principles, [what makes Kothar Kothar](#kothar-identity) and the tokens. How views are
 laid out and behave (popups, rows, folds, toolbars, empty states) is in [PATTERNS.md](PATTERNS.md), which ends with
@@ -71,7 +71,7 @@ the code today; **Differs** marks where the code and the decision don't match ye
 | **One blue** | The accent is the website's field blue (`#8a9dc4`) in the dark and its `--blue` (`#2563d9`) in the light. It means **"this one" or "go"**: the open tab and chat, the primary button, links, switches that are on, focus. One accent thing per view where possible, so it always points somewhere | `--accent` |
 | **Amber means "needs you"** | Approvals, questions, waiting chats, warnings, and the composer's shield when a chat may do more than a new space would. Never decoration, never the accent; the theme test keeps amber and the accent apart | `--amber`, `themes.test.tsx` |
 | **Red, green** | Red: failed, Deny, Stop. Green: done, Copied. Never used for "on" (that's the accent) | `--red`, `--green` |
-| **Hairlines, not glows** | Edges are 1 px hairlines; depth is a short, hard drop like paper on a desk; dark surfaces add a 1 px top highlight | `ELEVATION` |
+| **Hairlines and paper, not glows** | Edges are 1 px hairlines. Depth is paper on a desk: a hard 1 px contact line, then one or two soft ambient layers that grow with the height; dark surfaces add a 1 px top highlight. Never a coloured glow | `ELEVATION`; [Surfaces](#surfaces) |
 | **Near-square** | Radii 2 to 6 px. Switches and scrollbar thumbs are square too; round is kept for Send and Stop, and badges | styles.css |
 | **Focus** | Text fields, including the composer, show focus by turning their 1 px border accent (an earlier decision). Every other control gets a 2 px accent outline 2 px out. Focus never animates | composer.tsx `has-[textarea:focus]:border-accent`; fields `focus:border-accent`; styles.css `:focus-visible`. **Differs:** the "1 px accent border" decision covers fields only; buttons and rows still use the 2 px outline, which reads better on small targets. Keep both unless the maintainer says otherwise |
 | **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers and sticky headings stay solid (`--glass-base`, `bg-panel-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint; its light amber (`#825406`) is darker instead, so amber warning text keeps 4.5:1 on the light tint |
@@ -231,8 +231,8 @@ one job:
 |---|---|---|
 | 400 | `font-normal` | Body, rows, values |
 | 500 | `font-medium` | A row's name when its subtitle sits under it; buttons (`BUTTON_FACE`) |
-| 600 | `font-semibold` | Section and detail headings (`heading`), `label-k`, Markdown h3–h4 |
-| 700 | `font-bold` | Titles, Markdown h1–h2, `**bold**` in text |
+| 600 | `font-semibold` | Section and detail headings (`heading`), `label-k`, Markdown h3–h4, `**bold**` in text (700 at 13 px reads as a blot beside its words) |
+| 700 | `font-bold` | Titles, Markdown h1–h2 |
 | 800 | `font-extrabold` (`display`) | Only `display` titles: one line, under about 40 characters, in capitals |
 
 - **The heaviest weight in content is 700.** 800 is for a short `display` title in dialog and page chrome, never for
@@ -331,9 +331,10 @@ are a document's structure, so they sit **one or two steps above the body, never
 | h3 | 13 | 600 | 16 / 4 |
 | h4–h6 | 13 | 600, `text-muted` | 12 / 4 |
 | Paragraph, list, table, code block | body | 400 | 0 / 12 |
+| `**bold**` | body | 600 | |
 | List item | body | 400 | 4 between items; 20 indent |
 | Inline code | 0.88em mono | 400 | |
-| Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12 |
+| Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`) |
 
 - **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
   views and diffs (styles.css, from `--accent`, `--green`, `--amber`, `--red`, `--muted`, `--faint` and `--text`, so
@@ -473,12 +474,44 @@ The maintainer's screenshot of 2026-12-04: a research report open in the Artifac
 | [Mono](#mono) | "v2 of 3" in Archivo, and only when there's more than one |
 | [One primary action](#principles) | Open beside chat (or nothing in the dock), with Copy, Download, Rename and Delete in the ⋯ menu |
 
+## Surfaces
+
+**Decision (2026-12-17, *ours*).** The app read flat: canvas, sidebar, cards, the composer and menus were nearly one
+tone, a card on the light canvas was *darker* than the page (so its shadow said "raised" while its fill said "pressed
+in"), hairlines did all the separating, and a turn's tool steps and a subagent's report were a rule beside more text.
+Apple's layering (HIG [Materials](https://developer.apple.com/design/human-interface-guidelines/materials)) fixes this
+with a few heights, each nearer the light than the one under it. Kothar keeps four:
+
+| Height | Surface | What | Shadow |
+|---|---|---|---|
+| Desk | `--panel` | Chrome: the sidebar, side panels, Settings' nav | none; the sidebar casts a 20 px shade on the canvas's edge (`pane-edge`, `--pane-shade`) while docked |
+| Page | `--bg` | The canvas: the transcript, a popup's body | none |
+| Lifted | `--elevated` (`bg-elevated`) | Cards (`CARD` in controls.tsx): Settings groups (`GROUP`), a turn's opened steps, subagent reports, extension cards, setup's engine and choice cards, Marketplace tiles, theme tiles; the composer; dialogs | `shadow-raised` on the page, `shadow-overlay` as a dialog |
+| Floating | `material` | What opens over the work: menus, selects, the Actions list, header popovers, the find bar, slash skills | `shadow-floating` |
+
+- **`--elevated`** is worked out from each theme's tokens (styles.css `:root`), so Marketplace themes get it free: in the
+  light a near-white sheet (`--bg` 45% into white), in the dark the panel with 4% of the text (the most that keeps
+  `--faint` at 4.5:1, `themes.test.tsx`). Glass keeps its see-through panel (`:root[data-glass]`).
+- **`material`** is `--elevated` at 94% with what's under it blurred (20 px, saturate 1.5), as macOS menus are; on a
+  see-through window it goes solid like every floating layer, and blurs nothing (the OS already does).
+- **What's read sits in, what's acted on stands up.** A code block is a sunken well; cards, the composer and controls
+  are lifted. Never a lifted box inside a lifted box ([Group with space first](#group-with-space-first)).
+- **A row lit on a lifted surface** uses the ink wash, `bg-wash` (the text's colour at 7%): it shows on any surface,
+  where `--raised` can match a lifted dark one. Hover glides in menus, ⌘O, the Actions list and selects, and ghost
+  buttons, use it; the sidebar and lists on `--panel` keep `row-states.ts`.
+- **Moving between heights.** A card clicked whole (`CARD_LIFT`) rises 1 px to `shadow-floating` under the pointer
+  over `--base` and settles back while pressed; the composer lifts from `shadow-raised` to `shadow-floating` while you
+  type, its border turning accent at once. Reduce Motion: no rise, the shadow still changes.
+- **Pages** get the same lifted surface as `--k-elevated` on `k-card` (kit-css.ts).
+
 ## Shape and depth
 
 - **Radii** (styles.css): `rounded-sm` 2 px, `rounded` 3 px, `rounded-lg` 4 px, `rounded-xl` 6 px. Switches and
   scrollbar thumbs are square too.
-- **Elevation** (`ELEVATION` in themes.tsx): a hairline and a short, hard drop, like paper on a desk. Dark shadows
-  are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink at 6–34%.
+- **Elevation** (`ELEVATION` in themes.tsx): paper on a desk. Each level is a hard 1 px contact line plus one or two
+  soft ambient layers that widen with the height (`raised` 6 px, `floating` 20–40 px, `overlay` 44–88 px), all lit
+  from above. Dark shadows are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink
+  at 3–26% per layer. Which surface takes which level is in [Surfaces](#surfaces).
 - **Selectable rows** (row-states.ts), in the sidebar, extension lists (Notes, Research, Artifacts, Inbox, …) and the
   Memory tab's list, share one look. The open row is raised (`--raised`) with a 2 px accent edge on its left; a
   hovered row gets only half that wash and no accent, and hovering the open row leaves it as it is. Keyboard focus
@@ -551,7 +584,9 @@ Reduced motion turns every row above into an instant change. Everything not list
 | Hover washes | on at once, off over 150 ms (`--hover-in`, `--hover-out`) | styles.css base rules |
 
 - **Buttons** (`press` utility): on hover a main button lifts 1 px with a hard 1 px line under it, like a key; on
-  press it drops back and shrinks to 98%.
+  press it drops back and shrinks to 98%. Ghost, small and icon buttons don't lift or scale: a ghost one darkens one
+  step while held (`active:bg-hover`, at once) and fades back over `--fast`.
+- **Cards** clicked whole lift 1 px to the floating shadow on hover (`CARD_LIFT`, [Surfaces](#surfaces)).
 - **Known gaps:** see the [audit](INTERACTIONS.md#audit-and-backlog).
 - **Tooltip to tooltip:** once a tooltip shows, the next trigger's opens at once (the Provider's skip delay) and its
   box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar

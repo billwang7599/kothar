@@ -40,6 +40,16 @@
   --hover-in: 0ms;
   --hover-out: 150ms;
 
+  /* Surfaces by height (DESIGN.md → Surfaces): worked out from the theme's own tokens, so every theme gets them. The
+     canvas is --bg; chrome (the sidebar) is --panel; anything lifted off the canvas (cards, the composer, menus,
+     popovers, dialogs) is --elevated, nearer the light: a sheet of near-white paper in the light, a step up from the
+     panel in the dark. Glass keeps its see-through panel. */
+  /* Dark: 4% of the text into the panel, the most that keeps --faint at 4.5:1 on it (themes.test.tsx). */
+  --elevated: light-dark(color-mix(in srgb, var(--bg) 45%, white), color-mix(in srgb, var(--panel) 96%, var(--text)));
+  /* The sidebar's shade on the canvas beside it: the sidebar is a layer over the canvas, as on macOS, and its edge
+     casts a soft shadow inward (pane-edge below). */
+  --pane-shade: light-dark(rgb(14 16 22 / 0.09), rgb(0 0 0 / 0.5));
+
   color-scheme: light dark;
   font: var(--text-ui) / 1.45 var(--sans);
   /* Settings → Appearance → Font weight (fonts.ts) sets --weight on <html>. Body text takes it, and each heavier weight
@@ -57,13 +67,18 @@
   -webkit-font-smoothing: antialiased;
 }
 
-:root[data-glass='blur'] :is(.bg-bg, .bg-panel) {
+:root[data-glass='blur'] :is(.bg-bg, .bg-panel, .bg-elevated) {
   backdrop-filter: blur(24px) saturate(1.6);
+}
+
+/* Glass draws every surface see-through over its backdrop: a lifted one keeps the panel's tint, not a solid sheet. */
+:root[data-glass] {
+  --elevated: var(--panel);
 }
 
 /* Over a see-through window nothing blurs what's under a floating layer, so it goes solid. surface-over marks a layer
    drawn over other content without a shadow, such as a dock panel filling the chat pane. */
-:root[data-glass='vibrancy'] :is(.shadow-floating, .shadow-overlay, .surface-over) {
+:root[data-glass='vibrancy'] :is(.shadow-floating, .shadow-overlay, .surface-over, .material) {
   background-color: var(--glass-base);
 }
 
@@ -107,6 +122,10 @@
   --color-permission-border: color-mix(in srgb, var(--amber) 55%, var(--border));
   --color-permission-bg: color-mix(in srgb, var(--amber) 4%, var(--panel));
   --color-backdrop: rgb(0 0 0 / 0.45);
+  /* A lifted surface (styles.css :root, DESIGN.md → Surfaces), and the see-through ink wash that lights a row on it:
+     a wash in the text's own colour shows on any surface, where --raised can match a lifted dark one. */
+  --color-elevated: var(--elevated, var(--panel));
+  --color-wash: color-mix(in srgb, var(--text) 7%, transparent);
 
   --text-*: initial;
   --text-2xs: var(--text-2xs);
@@ -566,6 +585,12 @@
     box-shadow: none;
   }
 
+  /* Bold in text is 600, not the browser's 700: at 13 px Archivo's 700 reads as a blot beside its words. Headings keep
+     700. */
+  .markdown :is(strong, b) {
+    font-weight: var(--weight-semibold);
+  }
+
   .markdown li + li {
     margin-top: 4px;
   }
@@ -597,10 +622,13 @@
   }
 
   /* The frame sits on the wrapper, so the edge fade on the scrolling pre fades the code and not the border. */
+  /* A code block is a well pressed into the page (sunken), where cards and the composer lift off it: what you read
+     sits in, what you act on stands up (DESIGN.md → Surfaces). */
   .markdown .code-block {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sunken);
     overflow: hidden;
   }
 
@@ -749,6 +777,38 @@
 @utility bg-panel-solid {
   background-color: var(--glass-base, var(--panel));
   background-image: linear-gradient(var(--panel), var(--panel));
+}
+
+/* The floating material (DESIGN.md → Surfaces): menus, lists and popovers opened over the work are the lifted sheet,
+   a touch see-through with what's under it blurred, as macOS menus are. 94% opaque, so text on it keeps its contrast
+   whatever is behind; over a see-through window (Glass vibrancy) it goes solid like every floating layer. */
+@utility material {
+  background-color: color-mix(in srgb, var(--color-elevated) 94%, transparent);
+}
+
+/* Its blur, everywhere but the see-through window, where the OS already blurs and the layer goes solid. */
+:root:not([data-glass='vibrancy']) .material {
+  backdrop-filter: blur(20px) saturate(1.5);
+}
+
+/* The canvas's left edge, where the docked left sidebar casts its soft shade (--pane-shade): a 20 px gradient drawn
+   over the canvas's own content (its scroller paints a background, which would hide a box-shadow), under anything
+   that floats in it (z-5), and never in the pointer's way. With the sidebar hidden there's no edge to shade. */
+@utility pane-edge {
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    z-index: 5;
+    width: 20px;
+    pointer-events: none;
+    background: linear-gradient(to right, var(--pane-shade), transparent);
+    opacity: 0;
+  }
+}
+body:has(aside[data-hairline='right']) .pane-edge::after {
+  opacity: 1;
 }
 
 /* The website's mono label (.k on kothar.sh): section kickers, group headings, tags in brackets. */

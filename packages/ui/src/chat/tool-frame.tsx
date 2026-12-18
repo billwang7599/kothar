@@ -222,7 +222,7 @@ export function ToolFrameView({ chatId, frame, send, connected, running }: Props
         role={large ? 'dialog' : 'group'}
         aria-label={frame.label}
         {...(large && { 'aria-modal': true })}
-        className={large ? 'fixed inset-16 z-50 flex flex-col gap-6 rounded border bg-panel p-10 shadow-overlay' : 'flex min-w-0 flex-col gap-4'}
+        className={large ? 'fixed inset-16 z-50 flex flex-col gap-6 rounded border bg-elevated p-10 shadow-overlay' : 'flex min-w-0 flex-col gap-4'}
       >
         <div className="flex min-h-24 min-w-0 items-center gap-8">
           <span className="min-w-0 flex-1 truncate text-xs text-muted" data-tool-frame-label>

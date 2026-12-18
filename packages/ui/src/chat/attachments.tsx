@@ -167,7 +167,7 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
           />
         </button>
         {pin && (
-          <span className={`absolute top-8 right-8 flex rounded border bg-panel p-2 shadow-floating ${REVEAL}`}>
+          <span className={`absolute top-8 right-8 flex rounded border bg-elevated p-2 shadow-floating ${REVEAL}`}>
             <button
               className={FILE_ACTION}
               disabled={!connected}
@@ -215,7 +215,7 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
               </Dialog.Overlay>
               <Dialog.Content forceMount asChild aria-describedby={undefined}>
                 <m.div
-                  className="fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-panel shadow-overlay"
+                  className="fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated shadow-overlay"
                   {...MOTION.pop}
                 >
                   <header className="flex h-40 shrink-0 items-center gap-8 border-b pr-8 pl-12">

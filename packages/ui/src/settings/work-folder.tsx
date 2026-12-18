@@ -182,7 +182,7 @@ export function WorkFolderDialog({ open, workFolder, connected, send, toasts, pi
               onCloseAutoFocus={focus.restore}
             >
               <m.form
-                className={`fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pb-16 text-text shadow-overlay ${DIALOG_PAD}`}
+                className={`fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-elevated pt-14 pb-16 text-text shadow-overlay ${DIALOG_PAD}`}
                 {...MOTION.pop}
                 onSubmit={submit}
               >

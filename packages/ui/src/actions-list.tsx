@@ -161,7 +161,7 @@ export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
           sideOffset={4}
           collisionPadding={8}
           // No animation: it's there at once, and gone at once (DESIGN.md, Motion).
-          className="z-30 flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[min(320px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border bg-panel shadow-floating outline-none"
+          className="z-30 flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[min(320px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border material shadow-floating outline-none"
           onOpenAutoFocus={(e) => {
             e.preventDefault()
             focusList(e.currentTarget)
@@ -291,7 +291,7 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, pl
           // Without the field, the list is what's focused as it opens; the highlighted row shows where the keys are.
           {...(!searchable && { tabIndex: -1, 'aria-activedescendant': activeId, onKeyDown, 'data-actions-keys': '' })}
         >
-          <HoverGlide follow='[aria-selected="true"]' className="rounded-sm bg-raised" />
+          <HoverGlide follow='[aria-selected="true"]' className="rounded-sm bg-wash" />
           {shown.map((entry, i) => {
             const keysOf = usableKeys(entry.keys, keys)
             const row = (

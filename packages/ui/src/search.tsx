@@ -302,7 +302,7 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
               onCloseAutoFocus={focus.restore}
             >
               <m.div
-                className="fixed inset-x-0 top-[12vh] mx-auto flex max-h-[min(520px,76vh)] w-[min(620px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-panel text-text shadow-overlay"
+                className="fixed inset-x-0 top-[12vh] mx-auto flex max-h-[min(520px,76vh)] w-[min(620px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated text-text shadow-overlay"
                 {...MOTION.pop}
               >
                 <Dialog.Title className="sr-only">{title}</Dialog.Title>
@@ -324,7 +324,7 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
                 </div>
                 <ul id={listId} role="listbox" aria-label="Results" className="relative isolate min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6">
                   {/* The active row's highlight, which glides as arrows or the pointer move it. */}
-                  <HoverGlide follow='[aria-selected="true"]' className="bg-raised" />
+                  <HoverGlide follow='[aria-selected="true"]' className="bg-wash" />
                   {children}
                 </ul>
               </m.div>

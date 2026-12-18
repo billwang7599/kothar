@@ -403,7 +403,7 @@ export function QuoteSelection({ within, enabled, quote }: Props) {
       <m.button
         ref={button}
         type="button"
-        className="fixed z-40 flex h-28 -translate-x-1/2 items-center gap-6 rounded border bg-panel px-8 text-sm text-text shadow-floating hover:bg-raised"
+        className="fixed z-40 flex h-28 -translate-x-1/2 items-center gap-6 rounded border bg-elevated px-8 text-sm text-text shadow-floating hover:bg-hover"
         style={{ left: place.x, top: place.y }}
         data-quote-selection
         data-below={place.below || undefined}
