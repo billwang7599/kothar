@@ -318,12 +318,26 @@ describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
 // it lands on that message, centred and highlighted, however often it's asked and wherever the message is.
 describe('going to a message far back', { timeout: LONG_TEST_MS }, () => {
   const row = (entry: number) => content().querySelector<HTMLElement>(`[data-entry="${entry}"]`)
-  /** Asks for the message at entry, answers what the view loads for it, and lets a glide there finish. */
+  /**
+   * Asks for the message at entry, answers what the view loads for it, and lets a glide there finish. The highlight
+   * goes again after FLASH_MS (1.6 s) of real time, which a busy computer can spend serving the pages, so this checks
+   * that the row was lit, not that it still is.
+   */
   const goTo = async (entry: number) => {
-    act(() => revealLater({ chatId: 'c1', entry }))
-    await serve()
-    await vi.waitFor(() => expect(row(entry)?.dataset.revealed).toBe(''), { timeout: SETTLE_MS })
-    await vi.waitFor(() => expect(centred(entry)).toBe(true), { timeout: SETTLE_MS })
+    const lit = new Set<string | null>()
+    const watch = new MutationObserver((changes) => {
+      for (const { target } of changes)
+        if ((target as Element).hasAttribute('data-revealed')) lit.add((target as Element).getAttribute('data-entry'))
+    })
+    watch.observe(container, { subtree: true, attributes: true, attributeFilter: ['data-revealed'] })
+    try {
+      act(() => revealLater({ chatId: 'c1', entry }))
+      await serve()
+      await vi.waitFor(() => expect(lit).toContain(String(entry)), { timeout: SETTLE_MS })
+      await vi.waitFor(() => expect(centred(entry)).toBe(true), { timeout: SETTLE_MS })
+    } finally {
+      watch.disconnect()
+    }
   }
   // The row's middle is in the middle of the view, or as near as the list's ends let it be.
   const centred = (entry: number) => {
