@@ -277,6 +277,10 @@ follow the user's locale.
 - **When something happened:** `3:40 PM` today, `Yesterday`, `Dec 3`; with the time where it matters.
 - **When something ahead happens:** `Resets at 6:00 PM`, `tomorrow at 9:30 AM`, `on Monday at 6:00 PM`.
 - **How long:** `waiting 5m`, `in 40s`, `1h 30m`.
+- **A time that ticks** (a running step's `12s`, the Inbox's `waiting 4m`) is a `LiveTime` (`live-time.tsx`): the one
+  clock in `elapsed.ts` writes its text straight into its node (`tickText`, a ref callback), so the row, list or chat
+  around it never renders again for it. A time drawn from `useNow()` re-renders the whole component each tick; keep
+  that for words that age slowly inside a component that's cheap to draw.
 
 
 - **Names never cut.** A space, chat, artifact, note, extension or branch title wraps (`break-words`, `text-wrap:

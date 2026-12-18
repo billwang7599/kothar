@@ -17,11 +17,11 @@ import {
   INBOX_FILLS,
   NOTHING_WAITS,
   openTarget,
-  useNow,
   waitedFor,
   type InboxEntry,
 } from './inbox.ts'
 import { openPopup, usePopup } from './panel-tab.ts'
+import { LiveTime } from './live-time.tsx'
 import type { ChatView } from './state.ts'
 
 // How long an answered card stays as one folded line before it leaves.
@@ -41,6 +41,9 @@ type InboxProps = {
 type Folded = { entry: InboxEntry; words: string }
 
 const sentenceCase = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
+// "waiting 4m", ticking in place (LiveTime): the popup and its cards don't redraw as it ages.
+const waitingWords = (ms: number) => waitedFor(0, ms)
+const waitingSentence = (ms: number) => sentenceCase(waitedFor(0, ms))
 
 const cardSelector = (entry: InboxEntry) =>
   entry.kind === 'wait'
@@ -77,8 +80,7 @@ export function focusCard(entry: InboxEntry, wait = FIND_MS) {
  */
 export function InboxPopup({ chats, selectedId, connected, send, select }: InboxProps) {
   const open = usePopup() === INBOX_ID
-  const now = useNow()
-  const entries = inboxEntries(chats, now)
+  const entries = inboxEntries(chats)
   const handedOff = useRef(false)
   const [folded, setFolded] = useState<Folded[]>([])
   const before = useRef<InboxEntry[]>(entries)
@@ -150,10 +152,13 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
                             {fromInSpace(entry) ? (
                               <>
                                 <strong className="font-semibold">{fromInSpace(entry)}</strong>
-                                <span className="text-muted"> · {waitedFor(entry.since, now)}</span>
+                                <span className="text-muted">
+                                  {' · '}
+                                  <LiveTime since={entry.since} words={waitingWords} data-waited />
+                                </span>
                               </>
                             ) : (
-                              <span className="text-muted">{sentenceCase(waitedFor(entry.since, now))}</span>
+                              <LiveTime className="text-muted" since={entry.since} words={waitingSentence} data-waited />
                             )}
                           </span>
                           <Button size="small" variant="ghost" className="shrink-0" onClick={() => goTo(entry)}>
