@@ -478,15 +478,17 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
           <Chevron />
         </button>
         {/* The heading comes first: "Subagent" as a kicker, the name on one line, then "· reported". Only the name
-            shrinks, and never below 16ch, so it can't push the chat sideways or collapse into a column. The spaces
-            between the parts are for screen readers and copying; the gap draws them. */}
-        <span className="flex items-baseline gap-4" data-report-heading>
+            shrinks. The heading keeps about 34ch (room for the kicker, 16ch of name and "· reported"), so the preview
+            gives up its room first and the name never collapses into a column. Its min-width is set, not automatic: a
+            one-line name's natural minimum is all of it, which would push the card's edge out instead of cutting. The
+            spaces between the parts are for screen readers and copying; the gap draws them. */}
+        <span className="flex min-w-[min(34ch,100%)] items-baseline gap-4" data-report-heading>
           {item.from === undefined && (
             <>
               <span className="label-k shrink-0 text-faint">Subagent</span>{' '}
             </>
           )}
-          <span className="flex min-w-[min(16ch,100%)]">{name}</span>
+          <span className="flex min-w-0">{name}</span>
           {item.from === undefined && (
             <>
               {' '}

@@ -1451,8 +1451,10 @@ test('the transcript never scrolls sideways, and a long report heading is cut on
   // Gutters on both edges keep the column centred under a visible scrollbar, in line with the composer.
   expect(list.className).toContain('[scrollbar-gutter:stable_both-edges]')
   const name = container.querySelector('[data-report-name]')!
-  // The name shrinks and is cut (…) on one line, never below 16ch, so it never collapses into a column of word pieces.
-  expect(name.parentElement!.className).toContain('min-w-[min(16ch,100%)]')
+  // The name shrinks and is cut (…) on one line; the heading keeps room for 16ch of it, so it never collapses into a
+  // column of word pieces, and its set min-width lets the one-line name be cut instead of widening the card.
+  expect(container.querySelector('[data-report-heading]')!.className).toContain('min-w-[min(34ch,100%)]')
+  expect(name.parentElement!.className).toMatch(/\bmin-w-0\b/)
   expect(name.className).toMatch(/\btruncate\b/)
   expect(name.className).not.toMatch(/anywhere|break-all/)
   expect(container.querySelector('[data-report-error]')!.textContent).toBe(`Ended early: ${long}`)
@@ -1469,9 +1471,8 @@ test('a folded report gives its name the room first: the preview takes only what
   const heading = container.querySelector('[data-report-heading]')!
   const preview = container.querySelector('[data-report-preview]')!
   expect(heading.textContent).toBe(name)
-  const shown = heading.querySelector('[data-report-name]')!
-  expect(shown.parentElement!.className).toContain('min-w-[min(16ch,100%)]')
-  expect(shown.parentElement!.className).not.toMatch(/\bmin-w-0\b|anywhere|break-all/)
+  expect(heading.className).toContain('min-w-[min(34ch,100%)]')
+  expect(heading.className).not.toMatch(/\bmin-w-0\b|anywhere|break-all/)
   // Basis 0 and grow: the preview never competes with the name for its width, and it's cut off rather than wrapped.
   expect(preview.className).toMatch(/\bbasis-0\b/)
   expect(preview.className).toMatch(/\bflex-1\b/)
