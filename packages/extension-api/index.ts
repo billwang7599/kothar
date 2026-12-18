@@ -235,7 +235,8 @@ export type ChatEntry = { at: string } & (
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a worker with its own checkouts changed something there, one line per repo; it waits for review.
   // summary: the same in plain words, as the user reads it (its own work only, and where it went).
-  | { type: 'worker.report'; text: string; chatId: string; name: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[] }
+  // task: a subagent's whole task, when its name is that task cut short (its chat, the only other copy, is gone).
+  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[] }
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.
