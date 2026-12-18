@@ -33,6 +33,7 @@ import { errorWords } from './error-words.ts'
 import { SignInAgain } from '../sign-in-again.tsx'
 import { UsageCard } from './usage-card.tsx'
 import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
+import { showInMarketplace } from '../marketplace.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, sameInfo, sameStanding } from './row-facts.ts'
 
 const INTERRUPTED = 'Interrupted'
@@ -213,9 +214,23 @@ type ItemProps = {
 }
 
 /**
+ * Why an extension's card can't open now: its extension is off, or no longer installed (uninstalled since it made the
+ * card). Unknown while the core hasn't said which extensions there are, so a card never flashes as gone while it loads.
+ */
+export type CardInactive = { why: 'off' | 'missing'; name: string }
+export function cardInactive(extension: string | undefined, targets: ChangeTargets | undefined): CardInactive | undefined {
+  if (!extension || !targets || !Object.keys(targets.names).length || targets.on.includes(extension)) return undefined
+  const name = targets.names[extension]
+  return name === undefined ? { why: 'missing', name: capitalized(extension) } : { why: 'off', name }
+}
+const capitalized = (id: string) => id.charAt(0).toUpperCase() + id.slice(1)
+
+/**
  * An extension's note drawn as a card, such as an artifact an agent made, wearing the extension's icon: click to open it
  * in the extension's panel. Its icon buttons (ExtensionNoteCard.buttons), such as an artifact's Expand and Open in
- * browser, sit at its end; the click on the rest of it still opens the panel.
+ * browser, sit at its end; the click on the rest of it still opens the panel. While its extension is off or not
+ * installed (inactive), it's a calm, quiet card: no click and no buttons, its line saying why instead, and Install…
+ * when the extension is gone, which opens the Marketplace on it.
  */
 function NoteCard({
   card,
@@ -223,14 +238,21 @@ function NoteCard({
   extension,
   open,
   press,
+  inactive,
 }: {
   card: ExtensionNoteCard
   text: string
   extension?: string
   open?: () => void
   press?: (button: ExtensionNoteCardButton) => void
+  inactive?: CardInactive
 }) {
   const icon = useExtensionIcon(extension)
+  if (inactive) {
+    open = undefined
+    press = undefined
+    text = inactive.why === 'missing' ? `${inactive.name} isn’t installed` : `${inactive.name} is off`
+  }
   const body = (
     <>
       <span aria-hidden="true" className="grid size-32 shrink-0 place-items-center rounded bg-raised text-muted" data-card-icon={icon}>
@@ -291,6 +313,18 @@ function NoteCard({
             </Hint>
           ))}
         </span>
+      </div>
+    )
+  }
+  if (inactive) {
+    return (
+      <div className={box} data-note-card data-card-inactive={inactive.why}>
+        <span className="flex min-w-0 flex-1 items-center gap-10 opacity-70">{body}</span>
+        {inactive.why === 'missing' && extension && (
+          <Button variant="ghost" size="small" className="shrink-0" onClick={() => showInMarketplace('extension', extension)}>
+            Install…
+          </Button>
+        )}
       </div>
     )
   }
@@ -522,8 +556,8 @@ export function sameRow<P extends { chat: ChatView }>(before: P, after: P) {
     if (key === 'steps') return sameItems(before[key] as Item[], after[key] as Item[])
     // Only a message's attached files read the context (whether each is pinned): it arrives just after a chat opens,
     // and every other row drew again for it.
-    // Only a changes line reads where its rows open.
-    if (key === 'changeTargets') return Object.is(before[key], after[key]) || !itemsOfRow(after).some((item) => item.kind === 'changes')
+    // Only a changes line and an extension's card read which extensions are on (where its rows open, whether it can).
+    if (key === 'changeTargets') return Object.is(before[key], after[key]) || !itemsOfRow(after).some(readsTargets)
     if (key === 'contextItems') return Object.is(before[key], after[key]) || !itemsOfRow(after).some(hasAttachments)
     // A row draws only the details offered for its own messages: a chat just opened borrows the last chat's until its
     // own arrive, which differ only in which messages they're for.
@@ -537,6 +571,7 @@ export function sameRow<P extends { chat: ChatView }>(before: P, after: P) {
 }
 
 type Fold = { at: number; item: Item; step?: true } | { at: number; steps: Item[] }
+const readsTargets = (item: Item) => item.kind === 'changes' || (item.kind === 'note' && !!item.card && !!item.extension)
 const hasAttachments = (item: Item) => item.kind === 'user' && !!item.attachments?.length
 /** The details as these items' row sees them (detailsFor): each with only the entries among the items'. */
 function detailsOfRow(details: readonly MessageDetailInfo[] | undefined, items: readonly Item[]) {
@@ -772,8 +807,9 @@ function ItemBody(props: ItemProps) {
               if (connected) send({ type: 'extension.panel.action', chatId: chat.id, extension, panel: to, action: button.action })
             }
           : undefined
-      if (card) return <NoteCard card={card} text={item.text} extension={extension} open={open} press={press} />
-      if (!open) return <div className="text-sm text-muted">{item.text}</div>
+      const inactive = cardInactive(extension, props.changeTargets)
+      if (card) return <NoteCard card={card} text={item.text} extension={extension} open={open} press={press} {...(inactive && { inactive })} />
+      if (!open || inactive) return <div className="text-sm text-muted">{item.text}</div>
       return (
         <button
           className="w-fit text-left text-sm text-muted underline decoration-faint underline-offset-2 hover:text-text"
