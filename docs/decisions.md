@@ -95,3 +95,9 @@ Short records of why things are the way they are. One line each; link to a plan 
   language names, so knowing whether a file colours costs nothing). Until then a view draws its text plain in the same
   font, size and boxes, so only colours change; with a code view as the first thing on screen, it stayed plain 0 ms at
   the median (at most 20 ms) on kothar-ci, as the idle fetch usually lands first.
+- **Code blocks in chat get syntax highlighting the same way.** A fenced block in Markdown (`markdown.tsx`) uses the
+  same late parsers, no second highlighter or loader. Its runs are spans inside the block's own `<code>`, so text and
+  boxes match the plain draw. Blocks over 8,000 characters stay plain: parsing is cheap (about 0.5 ms per 1,000), but
+  each token is a span, and a reply arriving with ~3,000 of them (10,000 characters) dropped frames on kothar-ci. A
+  streaming reply's last block waits until the reply moves past it, so an open fence isn't parsed every frame. Runs
+  are kept per block (200), so a row loaded again on scroll isn't parsed again.

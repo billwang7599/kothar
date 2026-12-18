@@ -681,6 +681,13 @@
     padding: 0;
   }
 
+  /* Syntax highlighting spans add no height of their own: IBM Plex Mono's 600 face has taller ascent and descent than
+    its 400, so a semibold token (a type or definition) would push its line 1 px lower. With no line height, a span's
+    glyphs still sit on the same baseline, and each line stays the code block's own 1.5. */
+  .markdown pre code [class*='tok-'] {
+    line-height: 0;
+  }
+
   /* Math (KaTeX): a wide formula scrolls on its own rather than widening the chat column. Colours come from the text's. */
   .markdown .katex {
     font-size: 1.1em;
@@ -940,7 +947,7 @@
   cursor: pointer;
 }
 
-/* Syntax colours in a code view (highlight.ts), from the theme's own tokens. */
+/* Syntax highlighting in code views, diffs and Markdown code blocks (highlight.ts), from the theme's own tokens. */
 .tok-keyword,
 .tok-operatorKeyword,
 .tok-modifier,
