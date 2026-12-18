@@ -1,0 +1,35 @@
+// Whether the setup screen opens as the window does, and on which step. The intro plays once per launch (per window
+// session, setup-screen.tsx introPlayed), and setup opens whenever the main folder's setup isn't finished, whatever
+// this window has played: a reload in the middle of setup comes back to setup, not Home.
+import { useState } from 'react'
+import type { ChatInfo, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
+import { setUpDone } from './setup-parts.tsx'
+import { introPlayed } from './setup-screen.tsx'
+
+/** What the main folder says, from the core's first snapshot on. loaded: that snapshot has come. */
+export type SetupKnown = {
+  loaded: boolean
+  engines: EngineInfo[]
+  accounts: EngineAccounts[]
+  chats: ChatInfo[]
+  setup: FirstRunState | undefined
+}
+
+/**
+ * The setup screen's open state. A window whose intro is due opens on the intro from its first frame, and the intro
+ * decides between setup and the app (SetupScreen). A window that has played it already (a reload) opens on Pick your
+ * AI once the core has said setup isn't done; it asks only once, so closing setup keeps it closed until the next
+ * launch or reload. start is where a freshly mounted screen begins.
+ */
+export function useSetupGate(known: SetupKnown) {
+  const [introDue] = useState(() => !introPlayed())
+  const [open, setOpen] = useState(introDue)
+  // Whether this window has had the main folder's answer yet: decided at once when the intro does the deciding.
+  const [checked, setChecked] = useState(introDue)
+  // The same moment the intro decides at: the core has answered and listed its engines.
+  if (!checked && known.loaded && known.engines.length > 0) {
+    setChecked(true)
+    if (!setUpDone(known.engines, known.accounts, known.chats, known.setup)) setOpen(true)
+  }
+  return { open, setOpen, start: introDue ? ('intro' as const) : ('ai' as const) }
+}
