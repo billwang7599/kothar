@@ -49,6 +49,10 @@ it('offers the fake engine only in development and tests', () => {
   expect(ids({ KOTHAR_ENGINE: 'fake' })).toContain('fake')
 })
 
+it("gives the development fake engine Kothar's MCP server, so plans and subagents can be tried", () => {
+  expect(registeredAdapters({ KOTHAR_DEV: '1' }).find((a) => a.id === 'fake')?.kotharMcp).toBe(true)
+})
+
 it('hides pi but keeps its adapter', () => {
   expect(registeredAdapters({}).map((a) => a.id)).not.toContain('pi')
   expect(HIDDEN_ENGINES.map((a) => a.id)).toEqual(['pi'])

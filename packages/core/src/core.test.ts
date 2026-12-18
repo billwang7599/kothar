@@ -2,6 +2,7 @@ import { usesOf } from './extensions.ts'
 import { execFileSync, spawn } from 'node:child_process'
 import {
   appendFileSync,
+  cpSync,
   existsSync,
   mkdtempSync,
   mkdirSync,
@@ -26,6 +27,7 @@ import { KILL_BY_NAME_MESSAGE } from './kill-by-name.ts'
 import { ALREADY_RUNNING, LOCK_FILE } from './garage-lock.ts'
 import { CUT_OFF_BY_RESTART } from './chat-lifecycle.ts'
 import { QUEUE_FILE } from './queue-store.ts'
+import { STREAMED_FILE } from './streamed-text.ts'
 import { PROCESSES_FILE } from './process-records.ts'
 import { openModels, snapLevel, SUMMARY_MODELS } from './models.ts'
 import { openModelRoles } from './model-roles.ts'
@@ -1902,6 +1904,52 @@ describe('chat', () => {
     expect(last?.type === 'turn.completed' && last.error).toBeTruthy()
     expect(statusOf(reopened.core, chat.id)).toBe('idle')
     expect(readFileSync(log, 'utf8').trim().split('\n')).toHaveLength(3)
+  })
+
+  // A session that does only what the test makes it emit, as a slow engine part way through a reply.
+  const drivenAdapter = () => {
+    let emitNow: (event: EngineEvent) => void = () => {}
+    const adapter = stubAdapter((_machine, _options, emit) => {
+      emitNow = emit
+      return { prompt: () => emit({ type: 'turn.started' }), interrupt() {}, respond() {}, close() {} }
+    })
+    return { adapter, emit: (event: EngineEvent) => emitNow(event) }
+  }
+
+  it('keeps what a reply had streamed when Kothar was killed mid-reply, as its partial reply before the note', async () => {
+    const engine = drivenAdapter()
+    const t = setup(engine.adapter)
+    const chat = folderChat(t)
+    t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
+    engine.emit({ type: 'text.delta', text: 'Twenty words ' })
+    engine.emit({ type: 'text.delta', text: 'so far' })
+    const saved = join(t.garage, 'chats', chat.id, STREAMED_FILE)
+    await waitUntil(() => existsSync(saved) && readFileSync(saved, 'utf8') === 'Twenty words so far', { timeoutMs: 5_000 })
+
+    // Killed: nothing ends the turn. The garage as the kill left it opens in a new core.
+    const killed = tempDir()
+    cpSync(t.garage, killed, { recursive: true })
+    rmSync(join(killed, LOCK_FILE), { force: true })
+    const reopened = setup(drivenAdapter().adapter, killed)
+    const entries = entriesOf(reopened.core, chat.id)
+    expect(types(entries)).toEqual(['user.message', 'turn.started', 'text.completed', 'turn.completed'])
+    expect(entries[2]).toMatchObject({ text: 'Twenty words so far' })
+    expect(entries[3]).toMatchObject({ error: 'Kothar quit during this turn' })
+    expect(existsSync(join(killed, 'chats', chat.id, STREAMED_FILE))).toBe(false)
+  })
+
+  it('removes the saved streamed text once the reply is finished, and logs it once', async () => {
+    const engine = drivenAdapter()
+    const t = setup(engine.adapter)
+    const chat = folderChat(t)
+    t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
+    engine.emit({ type: 'text.delta', text: 'Hello' })
+    const saved = join(t.garage, 'chats', chat.id, STREAMED_FILE)
+    await waitUntil(() => existsSync(saved), { timeoutMs: 5_000 })
+    engine.emit({ type: 'text.completed', text: 'Hello there' })
+    engine.emit({ type: 'turn.completed' })
+    expect(existsSync(saved)).toBe(false)
+    expect(entriesOf(t.core, chat.id).filter((e) => e.type === 'text.completed')).toMatchObject([{ text: 'Hello there' }])
   })
 
   it('runs an allowed tool after permission', async () => {

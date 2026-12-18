@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { ChatDetail, Extension, ExtensionContext, SpaceDetail } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
 import { quitMidTurn, readChat, readJson, storedChatIds } from './chat-store.ts'
+import { takeStreamed } from './streamed-text.ts'
 import type { DeclaredChat } from './community-load.ts'
 import { checkPath } from './context.ts'
 import type { ExtensionHook } from './extensions.ts'
@@ -168,8 +169,13 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     }
     if (resave) deps.saveChat(chat)
     chats.set(info.id, chat)
+    // What the cut-off reply had streamed is kept as its partial reply, before the note (streamed-text.ts). A file left
+    // by a turn that did end (Kothar stopped between logging the end and removing it) is only removed.
+    const streamed = takeStreamed(dir)
     if (quitMidTurn(entries)) {
-      deps.append(chat, { at: now().toISOString(), type: 'turn.completed', error: 'Kothar quit during this turn' })
+      const at = now().toISOString()
+      if (streamed.trim()) deps.append(chat, { at, type: 'text.completed', text: streamed })
+      deps.append(chat, { at, type: 'turn.completed', error: 'Kothar quit during this turn' })
     }
     return chat
   }

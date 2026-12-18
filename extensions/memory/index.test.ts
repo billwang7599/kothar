@@ -8,7 +8,7 @@ import { until as waitUntil } from '@kothar/core/test-wait'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import { createMemoryExtension, FULL_FILE, FULL_SETTING, fullOf, PARENT_ZOOM_INSTRUCTIONS } from './index.ts'
+import { createMemoryExtension, FULL_FILE, FULL_SETTING, fullOf, NO_SUMMARY_ENGINE_TEXT, PARENT_ZOOM_INSTRUCTIONS } from './index.ts'
 import { cappedText, FULL_HIGH, FULL_LABEL, FULL_LOW, FULL_LOW_TEXT, FULL_STEPS, FULL_WARNINGS_TYPICAL, fullWarnings } from './panel.ts'
 import { ROLLING_FILE, ROLLING_INSTRUCTIONS } from './rolling.ts'
 import { SEARCH_INSTRUCTIONS } from './search.ts'
@@ -239,8 +239,27 @@ describe('Summary tree mode, saved by the user', () => {
     })
     await until(() => t.completions.length >= 3)
     expect(t.messages.filter((m) => m.type === 'error')).toEqual([
-      { type: 'error', message: `${MEMORY_NAME}: summaries paused: usage limit reached. They'll resume on their own.` },
+      { type: 'error', message: `${MEMORY_NAME}: summaries paused and will retry. Usage limit reached.` },
     ])
+  })
+
+  it('says what to do, with one colon and a way to Settings, when no engine that is on can write summaries', async () => {
+    const garage = tempGarage()
+    writeLog(garage, 'aaaa0001', 40)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    const t = await start({
+      garage,
+      memory: createMemoryExtension({ debounceMs: 30, retryBaseMs: 5 }),
+      complete: async () => {
+        throw new Error('No engine that is on can write summaries')
+      },
+    })
+    await until(() => t.completions.length >= 3)
+    const errors = t.messages.filter((m) => m.type === 'error')
+    expect(errors).toEqual([{ type: 'error', message: `${MEMORY_NAME}: ${NO_SUMMARY_ENGINE_TEXT}`, settings: 'kothar:settings/models#setting-models-summaries' }])
+    const message = (errors[0] as { message: string }).message
+    expect(message.match(/:/g)).toHaveLength(1)
+    expect(message).not.toMatch(/on their own|will retry/)
   })
 
   // Debug mode (debug-notice.ts): a reply that isn't JSON retries on its own, so it shows only while Debug mode is on.
@@ -262,14 +281,13 @@ describe('Summary tree mode, saved by the user', () => {
   it('retries a reply that is not JSON quietly with Debug mode off, and logs it', async () => {
     const { errors, warnings } = await badReplies(false)
     expect(errors).toEqual([])
-    expect(warnings.some((w) => String(w).includes("summaries paused: the reply wasn't JSON"))).toBe(true)
+    expect(warnings.some((w) => String(w).includes("summaries paused and will retry. The reply wasn't JSON"))).toBe(true)
   })
 
   it('shows a reply that is not JSON in Debug mode, with the whole error', async () => {
     const { errors } = await badReplies(true)
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toMatchObject({ type: 'error', message: expect.stringContaining(`${MEMORY_NAME}: summaries paused: the reply wasn't JSON ({"summaries"`) })
-    expect((errors[0] as { message: string }).message).toMatch(/They'll resume on their own\.$/)
+    expect(errors[0]).toMatchObject({ type: 'error', message: expect.stringContaining(`${MEMORY_NAME}: summaries paused and will retry. The reply wasn't JSON ({"summaries"`) })
   })
 
   it("gives a subagent its parent's view frozen at launch, with read-only zoom and date into it", async () => {
