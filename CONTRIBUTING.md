@@ -168,6 +168,8 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Accounts switch any time, even mid-reply** (`accounts.use`). Each session reads the account as it starts, so a
   running reply keeps its own and the next message uses the new one. Requiring idle left the header's account button
   dead, looking unchanged, whenever a chat on that engine was replying.
+- **Setup's state lives in settings.json, not the window's storage** (`setup.note`, `WorkFolder.setup`). Kept in the
+  browser, a window that had seen setup once skipped it for any main folder, even an empty one.
 - **Allowed SSH hosts trust one server and key, not ssh** (`ssh-hosts.ts`). Lists add up across chat, space and
   Settings. The check fails closed on anything it can't read.
 - **Every engine tool can be switched off, but core tools default on** (`engine-tools.ts`): engines' models are trained

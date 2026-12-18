@@ -21,10 +21,10 @@
 import { useCallback, useRef, useState } from 'react'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog } from 'radix-ui'
-import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo } from '@kothar/core/shared'
+import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo, FirstRunState } from '@kothar/core/shared'
 import { Button, CARD_LIFT, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
-import { EngineCard, foundText, noteSetupExtensions, setUpDone } from './setup-parts.tsx'
+import { EngineCard, foundText, setUpDone } from './setup-parts.tsx'
 import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
@@ -61,6 +61,8 @@ type Props = {
   engines: EngineInfo[]
   accounts: EngineAccounts[]
   chats: ChatInfo[]
+  /** Setup's own state from the main folder's settings.json: undefined in an empty one. */
+  setup?: FirstRunState
   connected: boolean
   send: (m: ClientMessage) => void
   /** done: the user went through to the end (remembered, so the next launch goes straight to the app); false: skipped. */
@@ -90,7 +92,7 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
   // Set up: an engine is ready, and setup was gone through to the end before (it makes no space), or there's a space
   // from before setup ended without one (setup-parts.tsx).
   const decided = step === 'intro' && introDone && props.engines.length > 0
-  const intoWorkspace = decided && setUpDone(props.engines, props.accounts, props.chats)
+  const intoWorkspace = decided && setUpDone(props.engines, props.accounts, props.chats, props.setup)
   // Decided, the intro plays its exit (Intro starts it); the next screen comes once the exit says so.
   const going = decided ? (intoWorkspace ? 'app' : 'ai') : undefined
   if (going === 'ai' && exit !== 'none') setStep('ai')
@@ -572,8 +574,13 @@ function AiStep({ engines, accounts, connected, send, openSettings, next, extens
         ))}
       </ul>
       {/* Community extensions, off until the user turns them on; only then do the suggestions open under the switch. */}
-      {extensions && <SuggestedExtensions {...extensions} connected={connected} send={send} folded handled={noteSetupExtensions} />}
-      <div className="flex flex-wrap items-center gap-8">
+      {extensions && <SuggestedExtensions {...extensions} connected={connected} send={send} folded handled={(what) => send({ type: 'setup.note', what })} />}
+      {/* The way on stays in reach: on a short window (a laptop, with the suggestions open) the row is pinned to the
+          bottom while the engines and suggestions scroll under it, fading out just above it. */}
+      <div
+        className="sticky bottom-0 z-1 flex flex-wrap items-center gap-8 bg-bg-solid py-12 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-20 before:bg-linear-to-t before:from-bg before:to-transparent"
+        data-setup-actions
+      >
         <CheckAgainButton check={check} connected={connected} quiet />
         <Button variant="ghost" size="small" onClick={() => openSettings('engines', 'add-acp-agent')}>
           Add another agent…

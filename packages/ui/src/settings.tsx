@@ -229,7 +229,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
   }, [current.id, focusNext])
   const [query, setQuery] = useState('')
   const { engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, accounts, chats = [] } = props
-  const setUp = setUpDone(engines, accounts, chats)
+  const setUp = setUpDone(engines, accounts, chats, workFolder.setup)
   const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp })
   const titleOf = (id: string) => pages.find((p) => p.id === id)?.title ?? id
   const results = searchSettings(index, query, titleOf).filter((r) => pages.some((p) => p.id === r.page))

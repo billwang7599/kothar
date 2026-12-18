@@ -11,7 +11,7 @@ import { ConfirmDialog } from './controls.tsx'
 import mainSource from './main.tsx?raw'
 import { InstalledSection } from './settings/community.tsx'
 import type { PageProps } from './settings/types.ts'
-import { extensionsSetUp, noteSetupExtensions } from './setup-parts.tsx'
+import { extensionsSetUp } from './setup-parts.tsx'
 import { SetupScreen } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -58,6 +58,7 @@ function Both({ offline = false, settings = true }: { offline?: boolean; setting
             engines={[engine]}
             accounts={[]}
             chats={[home]}
+            setup={undefined}
             connected
             send={send}
             close={() => {}}
@@ -86,6 +87,7 @@ const answer = async (ok: boolean) => {
   await act(async () => (ok ? confirming : cancel)!.click())
 }
 const flip = (button: HTMLButtonElement) => act(async () => button.click())
+const notes = () => sent.flatMap((m) => (m.type === 'setup.note' ? [m.what] : []))
 // Anything from the Marketplace: its catalog, an install. Showing setup must send none of it.
 const marketSent = () => sent.filter((m) => m.type.startsWith('market.'))
 
@@ -104,7 +106,7 @@ test('turned on (after the same confirm as Settings), the suggestions open under
   // Cancelled: nothing changes, nothing is remembered.
   await answer(false)
   expect(suggestions()).toEqual([])
-  expect(extensionsSetUp()).toBe(false)
+  expect(notes()).toEqual([])
 
   await flip(masterIn(setup()))
   await answer(true)
@@ -114,7 +116,7 @@ test('turned on (after the same confirm as Settings), the suggestions open under
   expect(marketSent()).toEqual([])
 
   await flip(masterIn(setup()))
-  expect(sent.at(-1)).toEqual({ type: 'communityExtensions.setEnabled', enabled: false })
+  expect(sent.filter((m) => m.type === 'communityExtensions.setEnabled').at(-1)).toEqual({ type: 'communityExtensions.setEnabled', enabled: false })
   expect(suggestions()).toEqual([])
 })
 
@@ -154,21 +156,26 @@ test('offline, the list says so calmly and setup can still go on', async () => {
   expect(go?.disabled).toBe(false)
 })
 
-test('turning them on or installing one in setup keeps Home from suggesting them again; turning them back off doesn’t', async () => {
+test('turning them on or installing one in setup tells the core, which keeps it in the main folder for Home', async () => {
   render({ settings: false })
-  expect(extensionsSetUp()).toBe(false)
   await flip(masterIn(setup()))
   await answer(true)
-  expect(extensionsSetUp()).toBe(true)
-  // Left off again with nothing installed: Home still suggests them.
+  expect(notes()).toEqual(['on'])
+  // Left off again: the core forgets 'on' unless one was installed (core.test.ts).
   await flip(masterIn(setup()))
-  expect(extensionsSetUp()).toBe(false)
+  expect(notes()).toEqual(['on', 'off'])
+  await flip(masterIn(setup()))
+  await answer(true)
+  await flip(setup().querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${SUGGESTED_EXTENSIONS[0]!.name}"]`)!)
+  await answer(true)
+  expect(notes()).toEqual(['on', 'off', 'on', 'installed'])
+  // Nothing of it is kept in the window's own storage.
+  expect(Object.keys(localStorage).filter((k) => k.startsWith('kothar.setup'))).toEqual([])
 
-  // An install sticks, whatever the switch does after.
-  noteSetupExtensions('installed')
-  noteSetupExtensions('off')
-  expect(extensionsSetUp()).toBe(true)
-
-  // Home's suggestions are given only while it isn't set.
-  expect(mainSource).toMatch(/market=\{marketplaceOn && !extensionsSetUp\(\) \? homeMarket : undefined\}/)
+  // Home's suggestions are given only while the main folder's setup says nothing of them.
+  expect(extensionsSetUp(undefined)).toBe(false)
+  expect(extensionsSetUp({ done: true })).toBe(false)
+  expect(extensionsSetUp({ extensions: 'on' })).toBe(true)
+  expect(extensionsSetUp({ extensions: 'installed' })).toBe(true)
+  expect(mainSource).toMatch(/market=\{marketplaceOn && !extensionsSetUp\(state\.workFolder\.setup\) \? homeMarket : undefined\}/)
 })

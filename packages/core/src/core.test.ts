@@ -2932,6 +2932,28 @@ describe('attachments', () => {
     expect(() => t.handle({ type: 'debugMode.set', on: 'yes' as unknown as boolean })).toThrow('Debug mode is on or off')
   })
 
+  it('keeps first-run setup in settings.json, so an empty main folder is never set up', () => {
+    const t = setup(textScript)
+    const saved = () => JSON.parse(readFileSync(join(t.garage, 'settings.json'), 'utf8')).setup
+    expect(t.core.workFolder().setup).toBeUndefined()
+
+    // Community extensions turned on, then off again with nothing installed: forgotten.
+    t.handle({ type: 'setup.note', what: 'on' })
+    expect(saved()).toEqual({ extensions: 'on' })
+    expect(t.messages.findLast((m) => m.type === 'workFolder.updated')).toMatchObject({ workFolder: { setup: { extensions: 'on' } } })
+    t.handle({ type: 'setup.note', what: 'off' })
+    expect(saved()).toBeUndefined()
+    expect(t.core.workFolder().setup).toBeUndefined()
+
+    // One installed stays, even turned off after; gone through to the end stays too.
+    t.handle({ type: 'setup.note', what: 'installed' })
+    t.handle({ type: 'setup.note', what: 'off' })
+    t.handle({ type: 'setup.note', what: 'done' })
+    expect(saved()).toEqual({ extensions: 'installed', done: true })
+    expect(t.core.workFolder().setup).toEqual({ done: true, extensions: 'installed' })
+    expect(() => t.handle({ type: 'setup.note', what: 'skip' as 'done' })).toThrow('Unknown setup note')
+  })
+
   it('names a picture too big for image input by path only, still running the turn', async () => {
     const t = setup(textScript)
     const huge = await t.core.receiveUpload(Readable.from([Buffer.alloc(LARGE_ATTACHMENT_BYTES + 1)]))

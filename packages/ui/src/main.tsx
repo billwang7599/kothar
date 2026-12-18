@@ -24,7 +24,7 @@ import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
-import { extensionsSetUp, finishSetup, setUpDone } from './setup-parts.tsx'
+import { extensionsSetUp, retireSetupKeys, setUpDone } from './setup-parts.tsx'
 import { introPlayed, SetupScreen } from './setup-screen.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
@@ -72,6 +72,7 @@ import { useOffline } from './online.ts'
 import './styles.css'
 
 followWindowFocus()
+retireSetupKeys()
 
 const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
@@ -433,8 +434,8 @@ function App() {
   // Gone through to the end, the next launch goes from the intro straight into the app; skipped, setup comes back.
   const closeSetupScreen = useCallback((done: boolean) => {
     setSetupScreen(false)
-    if (done) finishSetup()
-  }, [])
+    if (done) send({ type: 'setup.note', what: 'done' })
+  }, [send])
   // The chats there were, so a space that's just been made opens as if picked: its message box takes focus.
   const knownChats = useRef<Set<string> | null>(null)
   useEffect(() => {
@@ -547,7 +548,7 @@ function App() {
   // Settings found for what's typed in the palette, as Settings' own search finds them; each opens its page there.
   const findSettings = (query: string): PaletteCommand[] => {
     const { engines, extensions, corePrompts, workFolder, engineTools, accounts, chats } = state
-    const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp: setUpDone(engines, accounts, chats) })
+    const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp: setUpDone(engines, accounts, chats, workFolder.setup) })
     const titleOf = (page: string) =>
       SETTINGS_PAGES.find((p) => p.id === page)?.title ??
       (page.startsWith('extension:') ? (extensions.find((e) => `extension:${e.id}` === page)?.name ?? page) : page)
@@ -733,7 +734,7 @@ function App() {
                 terminalErrors={state.terminalErrors}
                 modelLists={state.modelLists}
                 // Not again on Home for someone who turned community extensions on, or installed one, in setup.
-                market={marketplaceOn && !extensionsSetUp() ? homeMarket : undefined}
+                market={marketplaceOn && !extensionsSetUp(state.workFolder.setup) ? homeMarket : undefined}
                 select={select}
               />
             ) : (
@@ -758,6 +759,7 @@ function App() {
             engines={state.engines}
             accounts={state.accounts}
             chats={listed}
+            setup={state.workFolder.setup}
             connected={connected}
             send={send}
             openSettings={openSettingsLink}
