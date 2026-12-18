@@ -90,18 +90,20 @@
   background-color: var(--glass-base);
 }
 
-/* A lone dialog keeps the app behind it, blurred by filter: backdrop-filter misrenders here. Nested ones stay solid. */
+/* A lone dialog keeps the app behind it, blurred by filter: backdrop-filter misrenders here. Nested ones stay solid.
+   ⌘O and ⌘P (a dialog whose own child is its listbox, PaletteShell) float over a sharp window with only their shadow,
+   as in every other theme, and stay solid like a menu (DESIGN.md → Motion). */
 @media (prefers-reduced-motion: no-preference) {
   :root[data-glass='vibrancy'] #root {
     transition: filter 0.18s ease-out;
   }
 }
 
-:root[data-glass='vibrancy'] body:has(> [role$='dialog'][data-state='open']) > #root {
+:root[data-glass='vibrancy'] body:has(> [role$='dialog'][data-state='open']):not(:has(> [role$='dialog'][data-state='open'] > [role='listbox'])) > #root {
   filter: blur(16px) opacity(0.7);
 }
 
-:root[data-glass='vibrancy'] body > [role$='dialog']:not([role$='dialog'][data-state='open'] ~ *) {
+:root[data-glass='vibrancy'] body > [role$='dialog']:not([role$='dialog'][data-state='open'] ~ *):not(:has(> [role='listbox'])) {
   background-color: var(--glass-dialog);
 }
 
