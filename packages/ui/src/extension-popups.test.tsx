@@ -299,12 +299,9 @@ test("opening a popup focuses its view's autofocus search box, never its Close b
   act(() => button('Maximise Notes').focus())
   renderPopup(notesView({ type: 'stack', children: [{ type: 'search', action: 'search', placeholder: 'Find again', autofocus: true }] }))
   expect(document.activeElement).toBe(button('Maximise Notes'))
-  // Once its exit animation is done.
-  await act(async () => {
-    openPopup(null)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-  })
-  expect(document.activeElement).toBe(opener)
+  // Once its exit animation is done, however long a busy computer takes over it.
+  act(() => openPopup(null))
+  await act(() => vi.waitFor(() => expect(document.activeElement).toBe(opener)))
   opener.remove()
 })
 

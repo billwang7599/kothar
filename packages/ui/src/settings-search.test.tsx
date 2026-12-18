@@ -62,7 +62,8 @@ const props = {
   connected: true,
 }
 
-const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60)))
+// Waits until a check passes rather than for a fixed time, since a busy test computer can take longer than one.
+const settled = (check: () => void) => act(() => vi.waitFor(check))
 
 function render(page: SettingsPage, openPage: (page: SettingsPage) => void = () => {}, sent: ClientMessage[] = []) {
   act(() =>
@@ -134,9 +135,8 @@ test('picking a result opens its page and its Advanced, shows it, and Advanced d
   expect(advanced()!.open).toBe(false)
   act(() => (result as HTMLButtonElement).click())
   expect(openPage).toHaveBeenCalledWith('general')
-  await frames()
+  await settled(() => expect(scrolled.at(-1)).toBe('setting-largest-attachment'))
   expect(advanced()!.open).toBe(true)
-  expect(scrolled.at(-1)).toBe('setting-largest-attachment')
   expect(localStorage.getItem('kothar.settings.advanced.general')).toBeNull()
 })
 
@@ -175,8 +175,7 @@ test('searching "icons" lands on Appearance’s Icons section, the real section 
   expect(result.textContent).toContain('Appearance')
   act(() => (result as HTMLButtonElement).click())
   expect(openPage).toHaveBeenCalledWith('appearance')
-  await frames()
-  expect(scrolled.at(-1)).toBe('section-icons')
+  await settled(() => expect(scrolled.at(-1)).toBe('section-icons'))
   expect(dialog().querySelector('#section-icons')).not.toBeNull()
 })
 
@@ -224,9 +223,8 @@ test('a link to a page that moved lands on its section, opening Advanced if it�
     act(() => root.render(<></>))
     render(old as SettingsPage)
     expect(activeTab(), old).toBe(titles[to.page])
-    await frames()
     if ('anchor' in to) {
-      expect(scrolled, old).toContain(to.anchor)
+      await settled(() => expect(scrolled, old).toContain(to.anchor))
       expect(document.getElementById(to.anchor)!.closest('details')?.open ?? true, old).toBe(true)
     }
   }
@@ -243,9 +241,8 @@ test('a link with an anchor (the Inspector’s Edit) shows that, not the moved p
   // kothar:settings/prompts#prompt-kothar-combine, as main.tsx passes it on.
   expect(pageOf('prompts#prompt-kothar-combine')).toEqual({ page: 'agents', anchor: 'prompt-kothar-combine' })
   render('prompts#prompt-kothar-combine')
-  await frames()
+  await settled(() => expect(scrolled).toEqual(['prompt-kothar-combine']))
   expect(activeTab()).toBe('Agents')
-  expect(scrolled).toEqual(['prompt-kothar-combine'])
   expect(advanced()!.open).toBe(true)
   // The workers' prompt (the core links it as workers#prompt-workers-instructions), and an extension's prompt, under
   // its page's Advanced.
@@ -258,7 +255,6 @@ test('a link with an anchor (the Inspector’s Edit) shows that, not the moved p
     scrolled = []
     act(() => root.render(<></>))
     render(link)
-    await frames()
-    expect(scrolled, link).toEqual([anchor])
+    await settled(() => expect(scrolled, link).toEqual([anchor]))
   }
 })

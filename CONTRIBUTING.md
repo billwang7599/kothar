@@ -240,6 +240,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   accounts files go to a file beside them, flushed, then renamed over, because a crash mid-write once left Kothar
   unable to start. A damaged chat is left out and left as it is; a damaged settings.json or accounts file stops the
   core with an error naming it, never falls back to defaults that the next save would write over it.
+- **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
+  tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
+  a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
 
 ## Pull requests
 
