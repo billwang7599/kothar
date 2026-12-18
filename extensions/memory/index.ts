@@ -142,11 +142,11 @@ const NO_SUMMARY_ENGINE = /no engine that(?: is|'s) on can write summaries/i
 // Keep "no engine that's on" in it: the core reads it as an error only the user can fix, shows it outside Debug mode
 // and links the toast to the Summaries model (debug-notice.ts).
 export const NO_SUMMARY_ENGINE_TEXT =
-  "Memory can't write summaries: no engine that's on can do it. Pick a model for summaries in Settings → Engines → Models."
+  "summaries can't be written, since no engine that's on can do it. Pick a model for summaries in Settings → Engines → Models."
 
 /**
- * What the user reads when summaries stop, with one colon and nothing that contradicts it: what to do when only they
- * can fix it, else that they'll retry, and why. The core names the extension ("Memory: …") unless it starts with it.
+ * What the user reads when summaries stop, after the core's "Memory: ", with no second colon and nothing that
+ * contradicts it: what to do when only they can fix it, else that they'll retry, and why.
  */
 export function pausedText(reason: string) {
   if (NO_SUMMARY_ENGINE.test(reason)) return NO_SUMMARY_ENGINE_TEXT

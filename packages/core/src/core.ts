@@ -762,12 +762,8 @@ function assembleCore(options: {
     debug: () => settings.debugMode === true,
     show: (message, link) => broadcast({ type: 'error', message, ...(link && { settings: link }) }),
   })
-  // Named by its extension: "Memory: …", or as it is when it already starts with the name ("Memory can't …"), so a
-  // sentence about the extension doesn't read "Memory: Memory …" or gain a second colon.
-  const extensionError = (extension: Extension, error: unknown, options?: { retrying?: boolean }) => {
-    const text = messageOf(error)
-    void notice(text.startsWith(`${extension.name} `) ? text : `${extension.name}: ${text}`, options)
-  }
+  const extensionError = (extension: Extension, error: unknown, options?: { retrying?: boolean }) =>
+    void notice(`${extension.name}: ${messageOf(error)}`, options)
 
   // Runs one of an extension's hooks; a throw or a rejection shows as an error and goes no further.
   const callExtension = (extension: Extension, run: () => unknown) => {

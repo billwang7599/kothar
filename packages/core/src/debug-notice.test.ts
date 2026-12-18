@@ -48,7 +48,7 @@ describe('debug notices', () => {
   it('links an error only the user can fix to the Settings page that fixes it', () => {
     const links: (string | undefined)[] = []
     const notice = openDebugNotices({ debug: () => false, show: (_m, settings) => void links.push(settings), log: () => {} })
-    notice("Memory can't write summaries: no engine that's on can do it. Pick a model for summaries in Settings → Engines → Models.", { retrying: true })
+    notice("Memory: summaries can't be written, since no engine that's on can do it. Pick a model for summaries in Settings → Engines → Models.", { retrying: true })
     notice('Memory: could not write learned.md')
     expect(links).toEqual(['kothar:settings/models#setting-models-summaries', undefined])
     expect(settingsFor('Engine "codex" is off. Turn it on in Settings.')).toBe('kothar:settings/engines')
