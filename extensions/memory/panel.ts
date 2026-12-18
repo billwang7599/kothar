@@ -186,6 +186,23 @@ export const KIND_LABEL: Record<MemoryMessage['kind'], string> = {
   echo: 'Tool output',
 }
 
+// The same names inside a line of text. Lines agents get tag each message's words with its kind ("user: … talk: …");
+// the popup shows them with these names instead. Display only: the text agents get keeps its tags. A tag counts at the
+// start of the line or after a space, but not after "a"/"the" and the like, so "the user: Bill" in a message stays.
+const INLINE_KIND: Record<MemoryMessage['kind'], string> = {
+  user: 'You',
+  talk: 'Agent',
+  work: 'Subagent',
+  note: 'Agent (cut off)',
+  tool: 'Tool call',
+  echo: 'Tool output',
+}
+const KIND_TAG = /(^|(?<!\b(?:a|an|the|this|that|each|every|per|one|my|your|our|their|its)) )(user|talk|work|note|tool|echo): /gi
+export const labelKinds = (text: string) =>
+  text.replace(KIND_TAG, (match, before: string, kind: string) =>
+    kind === kind.toLowerCase() ? `${before}${INLINE_KIND[kind as MemoryMessage['kind']]}: ` : match,
+  )
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 export const formatChars = (chars: number) =>
   chars < 1000 ? `${chars}` : chars < 1_000_000 ? `${(chars / 1000).toFixed(chars < 10_000 ? 1 : 0)}k` : `${(chars / 1_000_000).toFixed(1)}M`
@@ -665,7 +682,7 @@ export function createMemoryPanels(deps: PanelDeps) {
             gap: 'tight',
             children: [
               { type: 'text', small: true, tone: 'muted', text: node.state === 'pending' ? 'Not summarized yet. Until it is, agents get this cut-short stand-in:' : `Summary of these ${plural(talk(here), 'message')}` },
-              { type: 'text', text: node.text },
+              { type: 'text', text: labelKinds(node.text) },
               { type: 'text', small: true, tone: 'muted', text: `Agents open it with zoom(${here.from}, ${here.to - here.from})` },
             ],
           },
@@ -694,8 +711,8 @@ export function createMemoryPanels(deps: PanelDeps) {
           const line = group.block ? nodeOf(messages, summaries, group.block.id, group.block.n, read) : undefined
           const description = line
             ? line.state === 'pending'
-              ? `Not summarized yet. ${line.text}`
-              : line.text
+              ? `Not summarized yet. ${labelKinds(line.text)}`
+              : labelKinds(line.text)
             : group.to === count
               ? 'The newest messages, not one group yet.'
               : CUT_GROUP_TEXT
