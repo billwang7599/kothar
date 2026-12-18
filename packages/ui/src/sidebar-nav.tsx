@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
+import { Hint } from './controls.tsx'
 import { ALWAYS_SHOWN } from './icon-visibility.ts'
 import { useDrag } from './panel-drag.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
@@ -6,7 +7,8 @@ import { PanelIcon } from './panel-icons.tsx'
 import type { Side } from './panel-sides.ts'
 import { hasRowMenu, PanelTabs, RowMenu, type RowMenuActions, type SideOrder, type TabEntry } from './panel-tabs.tsx'
 import { moveRowKeys as moveKeysFor, placeAmong, useReorderRows, type ReorderItem } from './reorder.ts'
-import { formatBinding, isMac } from './shortcuts.ts'
+import { Keys } from './shortcuts-page.tsx'
+import { isMac } from './shortcuts.ts'
 
 /**
  * How each sidebar shows its way around (Settings → Appearance → Sidebar navigation): "list", labelled rows with their
@@ -85,7 +87,8 @@ export function SidebarNav({ side, entries, active = '', choose = () => {}, move
 export const moveRowKeys = (mac = isMac()) => moveKeysFor(mac)
 
 /**
- * Entries as rows: icon, name, a count, and the keys, right-aligned. A tab's row is lit while it's open; a launcher's
+ * Entries as rows: icon, name and a count, with the keys in the row's hint (on hover or keyboard focus), never as text
+ * on the row. A tab's row is lit while it's open; a launcher's
  * opens its popup. ↑/↓ move focus between rows. With `move`, a movable row can be put elsewhere among the rows of its
  * kind: dragged (it lifts and the rows it passes slide aside, reorder.ts, as every list does) or ⌥↑ / ⌥↓. A right-click
  * offers Reset order while the order isn't the one out of the box. A row's keys go with it.
@@ -127,36 +130,36 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
         const selected = !launcher && entry.id === active
         const movable = rows.some((r) => r.id === entry.id)
         const row = (
-          <button
-            key={entry.id}
-            type="button"
-            role={launcher ? undefined : 'tab'}
-            aria-selected={launcher ? undefined : selected}
-            aria-haspopup={launcher ? 'dialog' : undefined}
-            aria-label={entry.name ?? entry.label}
-            aria-keyshortcuts={movable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-            aria-description={movable ? moveRowKeys() : undefined}
-            data-nav-row={entry.id}
-            data-launcher={launcher ? entry.id : undefined}
-            data-movable={movable ? '' : undefined}
-            data-reorder-row={movable ? entry.id : undefined}
-            {...(movable && mover.row(entry.id))}
-            {...GLIDE_ROW}
-            className="flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors select-none hover:text-text aria-selected:bg-raised aria-selected:text-text data-dragging:cursor-grabbing data-dragging:text-text"
-            onClick={() => (entry.open ? entry.open() : choose(entry.id))}
-            {...(movable && { ...mover.handlers(entry.id), onKeyDown: mover.onKeyDown(entry.id) })}
-          >
-            <PanelIcon icon={entry.icon} title={entry.label} />
-            <span className="min-w-0 flex-1 truncate" data-launcher-name>
-              {entry.label}
-            </span>
-            {!!entry.badge && (
-              <span aria-hidden="true" className="shrink-0 rounded-full bg-amber/15 px-6 text-xs text-amber tabular-nums" data-badge>
-                {entry.badge > 99 ? '99+' : entry.badge}
+          <Hint key={entry.id} text={entry.keys && <Keys binding={entry.keys} />} side="right">
+            <button
+              type="button"
+              role={launcher ? undefined : 'tab'}
+              aria-selected={launcher ? undefined : selected}
+              aria-haspopup={launcher ? 'dialog' : undefined}
+              aria-label={entry.name ?? entry.label}
+              aria-keyshortcuts={movable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+              aria-description={movable ? moveRowKeys() : undefined}
+              data-nav-row={entry.id}
+              data-launcher={launcher ? entry.id : undefined}
+              data-movable={movable ? '' : undefined}
+              data-reorder-row={movable ? entry.id : undefined}
+              {...(movable && mover.row(entry.id))}
+              {...GLIDE_ROW}
+              className="flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors select-none hover:text-text aria-selected:bg-raised aria-selected:text-text data-dragging:cursor-grabbing data-dragging:text-text"
+              onClick={() => (entry.open ? entry.open() : choose(entry.id))}
+              {...(movable && { ...mover.handlers(entry.id), onKeyDown: mover.onKeyDown(entry.id) })}
+            >
+              <PanelIcon icon={entry.icon} title={entry.label} />
+              <span className="min-w-0 flex-1 truncate" data-launcher-name>
+                {entry.label}
               </span>
-            )}
-            {entry.keys && <kbd className="shrink-0 font-mono text-xs text-faint">{formatBinding(entry.keys)}</kbd>}
-          </button>
+              {!!entry.badge && (
+                <span aria-hidden="true" className="shrink-0 rounded-full bg-amber/15 px-6 text-xs text-amber tabular-nums" data-badge>
+                  {entry.badge > 99 ? '99+' : entry.badge}
+                </span>
+              )}
+            </button>
+          </Hint>
         )
         const menu: RowMenuActions = {
           ...(!!hide && !ALWAYS_SHOWN.has(entry.id) && { hide: () => hide(entry.id) }),

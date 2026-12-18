@@ -442,7 +442,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         return { engine, active: found.active, accounts: list }
       },
       useAccount(engine, accountId) {
-        deps.accounts.use(engine, accountId, true)
+        deps.accounts.use(engine, accountId)
         deps.activity.emit(undefined, () => ({ kind: 'account', by: extension, title: `Switched ${engine} to the account ${accountId}` }))
       },
       skipEngine(engine, until) {

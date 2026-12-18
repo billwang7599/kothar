@@ -61,7 +61,6 @@ function header(panelViews: State['panelViews'] = {}, connected = true) {
               line={[chat]}
               workFolder={{ defaultPath: '/w', canSandbox: true }}
               engineOff={false}
-              canSend
               send={(m) => sent.push(m)}
               openSettings={() => {}}
               sidebarOpen

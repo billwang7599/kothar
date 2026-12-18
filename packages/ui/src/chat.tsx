@@ -1214,7 +1214,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
           workFolder={workFolder}
           accounts={accounts}
           engineOff={engineOff}
-          canSend={canSend}
           send={send}
           openSettings={openSettings}
           sidebarOpen={props.sidebarOpen}

@@ -228,7 +228,6 @@ test("the header name's Hint shows the full name first, then the folder", async 
       folder="~/code/refunds"
       workFolder={{ defaultPath: '/w', canSandbox: true }}
       engineOff={false}
-      canSend
       send={() => {}}
       openSettings={() => {}}
       sidebarOpen

@@ -83,7 +83,6 @@ function renderHeader() {
       workFolder={{ defaultPath: '/w', canSandbox: true }}
       accounts={accounts}
       engineOff={false}
-      canSend
       send={() => {}}
       openSettings={() => {}}
       sidebarOpen

@@ -193,8 +193,8 @@ describe('moving rows', () => {
     expect(order('left')).toEqual(['Artifacts', 'Inbox', 'Research', 'Notes'])
     expect(document.activeElement).toBe(row('left', 'Inbox'))
     expect(said('left')).toBe('Inbox moved, 2 of 4')
-    // Its shortcut moved with it.
-    expect(row('left', 'Inbox').querySelector('kbd')).not.toBeNull()
+    // Its shortcut moved with it, in its hint.
+    expect(row('left', 'Inbox').hasAttribute('data-hint')).toBe(true)
     // Saved app-wide, with the other window preferences.
     expect(saved().left.slice(0, 2)).toEqual([id(ARTIFACTS), 'inbox'])
     // ⌥↑ at the top says so and moves nothing.
