@@ -536,6 +536,11 @@ with a few heights, each nearer the light than the one under it. Kothar keeps fo
   `--faint` at 4.5:1, `themes.test.tsx`). Glass keeps its see-through panel (`:root[data-glass]`).
 - **`material`** is `--elevated` at 94% with what's under it blurred (20 px, saturate 1.5), as macOS menus are; on a
   see-through window it goes solid like every floating layer, and blurs nothing (the OS already does).
+- **A dialog on the see-through window** (Glass over the window blur) blurs and dims the app behind it and takes a
+  light tint (`--glass-dialog`). ⌘O and ⌘P don't: they float over a sharp window with only their `shadow-overlay` and
+  stay solid like a menu, as in every other theme (styles.css, `palette-glass.test.tsx`).
+- **A toast's shadow is never cut.** Toasts grow in with `MOTION.collapse`, which clips only while it moves; once open
+  the shadow falls soft past the toast's box (`collapse-unclips.test.tsx`).
 - **What's read sits in, what's acted on stands up.** A code block is a sunken well; cards, the composer and controls
   are lifted. Never a lifted box inside a lifted box ([Group with space first](#group-with-space-first)).
 - **A row lit on a lifted surface** uses the ink wash, `bg-wash` (the text's colour at 7%): it shows on any surface,
