@@ -307,7 +307,7 @@ test('the Marketplace lists extensions with what they use and the warning, and a
   const row = detail('Counter')
   expect(row.textContent).toContain('Runs programs on your computer')
   expect(row.textContent).toContain('1.0.0')
-  expect(row.textContent).toContain('A community extension runs code on your computer')
+  expect(row.textContent).toContain('Runs with your permissions. Install only what you trust.')
   await act(async () => buttons('Install')[0]!.click())
   expect(confirmText()).toContain('Install Counter?')
   expect(confirmText()).toContain('Install and turn on')

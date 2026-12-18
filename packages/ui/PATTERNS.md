@@ -246,9 +246,11 @@ the way in stays visible and shows its keys.
 - **Search:** one field per list, at the top, placeholder "Search" plus the scope ("Search Checkout service"). Tips
   (`tag:x`, `path:`) go in its `Hint`, not the placeholder, which must never be cut off.
 - **Sort:** `SortControl` only: a "Sort by" select plus the asc/desc arrow. Popups and side panel lists share it.
-- **Filters:** one control per axis. Marketplace's search, List/Grid/Compact, "Everything ▾" and the Extensions /
-  MCP servers / Themes / Skills tabs make four; keep the category tabs and search, and move the view mode and
-  "Everything" into Actions.
+- **Filters:** one control per axis, in one row. The Marketplace's row is its category tabs (first, at the left), the
+  search, then `SortControl`. What it shows and how it draws the list are rows in its ⋯ (the shared flat Actions
+  list), each naming its own axis ("Show installed", "Grid view") with a tick on the current one; they're set once and
+  rarely changed. A list narrowed by Show says so beside the search with a small chip ("Installed ×") that shows everything
+  again; while something has an update, a quiet accent link ("2 updates") lists just those.
 - **Category tabs:** a list split by category has no "All" tab; one category is always picked (the last one, else the
   first). Search looks through every category at once: while it has text no tab is picked, each tab shows its match
   count in `text-faint`, and the results sit under each category's name (the same group heading as Installed /
@@ -258,7 +260,7 @@ the way in stays visible and shows its keys.
   right (Name A to Z, Installed and Last updated newest first). Both are kept in `localStorage`. A list the user
   narrows, rather than browses, may have "All"; the Marketplace's tabs still don't. A category whose items live on a
   page of their own (MCP servers, Skills) shows one row pointing there with **Open**, not a copy of that list.
-- **Marketplace list:** `SortControl` in the filter row, after **Show**: Name (A to Z, the default) or Installed
+- **Marketplace list:** `SortControl` at the end of the filter row: Name (A to Z, the default) or Installed
   (installed first). Kept in `localStorage`; a search's groups and the Installed / Available groups keep the same order.
 - Don't: add a list's own sort menu or a second search box.
 
