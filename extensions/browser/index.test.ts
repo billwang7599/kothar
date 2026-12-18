@@ -306,6 +306,16 @@ it("ask_user_in_browser shows the asking chat's own tab, and a message or stoppi
   expect(returned).toContain('The hand-off was stopped.')
 })
 
+it("ask_user_in_browser needs the chat's own tab, never falling back to another chat's", async () => {
+  const { pair, chat, tool, context, openTab, waits } = await started()
+  const space = chat('sales')
+  await pair()
+  // Another chat's tab is in the space, but this chat has none of its own.
+  await openTab('sales', 'https://other.example')
+  await expect(Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: 'Sign in' }, { caller: space, ...context }))).rejects.toThrow('no tab of your own')
+  expect(waits.has('sales')).toBe(false)
+})
+
 it("queues two chats' hand-offs in one space, and drops a queued one whose chat stops", async () => {
   const { pair, chat, tool, context, waits, extension, openTab } = await started()
   const space = chat('sales')
@@ -315,7 +325,7 @@ it("queues two chats' hand-offs in one space, and drops a queued one whose chat 
   await openTab('sales', 'https://example.com')
   const answers: Record<string, string> = {}
   const ask = (caller: ChatDetail) =>
-    void Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: `For ${caller.id}` }, { caller, ...context })).then((t) => (answers[caller.id] = String(t)))
+    void Promise.resolve(tool(SHOW_TOOL).run({ reason: `For ${caller.id}` }, { caller, ...context })).then((t) => (answers[caller.id] = String(t)))
   ask(space)
   await until(() => waits.has('sales'))
   ask(worker)

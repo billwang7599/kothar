@@ -187,6 +187,11 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   const inYourChrome = async (spaceId: string, chatId: string, reason: string, tool: string) => {
     if (!relay?.connected) throw new Error(whyNot())
     if (chromeWaits.has(chatId)) throw new Error('This chat is already waiting on the user in Chrome')
+    // Asking the user to act in a tab must be in this chat's own: never another chat's, which the space's fallback
+    // could pick. show_browser may show the space's tabs.
+    if (tool === HAND_OFF_TOOL && browserTools.tabOf(chatId) === undefined) {
+      throw new Error('You have no tab of your own yet: open the page with browser_open, or take its tab with browser_tabs switch, then call this again')
+    }
     if (!(await focus(spaceId, chatId))) {
       throw new Error("This space has no tabs in the user's Chrome yet; open the page first, then call this again")
     }
