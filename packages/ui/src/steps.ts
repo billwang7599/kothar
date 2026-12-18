@@ -3,7 +3,7 @@ import { forgetFolds } from './chat/folds.ts'
 
 /**
  * Whether a chat shows something unfolded: a default set in Settings, and a choice per chat set in its panel's General
- * tab. Two of these: thinking and tool calls (a finished turn's steps stay listed instead of folding into "N steps",
+ * tab. Two of these: thinking and tool calls (a finished turn's steps stay listed instead of folding into one row,
  * and each thinking and tool row starts open; folded by default), and worker reports (unfolded by default, so a
  * report isn't missed). Each report card also keeps its own choice once the user opens or closes it.
  */

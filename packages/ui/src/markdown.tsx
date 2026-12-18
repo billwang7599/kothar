@@ -11,7 +11,7 @@ import type { HighlightModule, Run } from './highlight.ts'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
-import { draftBlocks } from './markdown-blocks.ts'
+import { draftBlocks, withoutOpenMarks } from './markdown-blocks.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
 import { onTaskKey, REPLY_ACTION, shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
@@ -426,6 +426,10 @@ const parse = (text: string) => parseShown(shown(text))
 function Draft({ text, math }: { text: string; math: boolean }) {
   const whole = text.includes('$$') || text.includes('\\[')
   const blocks = draftBlocks(whole ? shown(text) : text)
+  // The block still being typed hides a mark it opened but hasn't closed, so no raw ** flashes before the bold.
+  blocks[blocks.length - 1] = withoutOpenMarks(blocks.at(-1)!)
+  // A block that was only that mark (a lone ` starting a line) leaves nothing to draw, and no break before it.
+  if (blocks.length > 1 && !blocks.at(-1)!.trim()) blocks.pop()
   // The parser puts a line break between top-level blocks; one goes between the blocks here too.
   return blocks.map((block, i) => (
     <Fragment key={i}>

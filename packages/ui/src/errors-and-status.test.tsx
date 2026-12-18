@@ -115,9 +115,10 @@ describe('a turn error in plain words', () => {
 
 describe('thinking says whether it is still arriving', () => {
   const thinking: Item = { kind: 'thinking', text: 'Checking the reset flow' }
-  test('Thinking… while it is the newest item of a running turn', () => {
+  test('Thinking… while it is the newest item of a running turn, with its newest line beside it', () => {
     item(thinking, { status: 'running' })
-    expect(container.querySelector('button')!.textContent).toBe('Thinking…')
+    expect(container.querySelector('button')!.textContent).toBe('Thinking…Checking the reset flow')
+    expect(container.querySelector('[data-thought-line]')!.textContent).toBe('Checking the reset flow')
   })
   test('Thought for 3s once it is over, timed from when it was seen arriving (it no longer vanishes as the turn ends)', () => {
     vi.useFakeTimers({ toFake: ['Date'] })

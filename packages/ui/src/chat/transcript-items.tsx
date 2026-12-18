@@ -14,7 +14,9 @@ import { usableKeys } from '../actions-list.tsx'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { ToolFrameView } from './tool-frame.tsx'
-import { rawArguments, toolLabel } from '../tool-labels.ts'
+import { kotharToolName, rawArguments, toolLabel } from '../tool-labels.ts'
+import { latestThought, stepSummary } from '../step-summary.ts'
+import { LiveTime } from '../live-time.tsx'
 import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
 import { openReportCard, reportCardKey, ReportsOpen, useReportCardChoice } from '../steps.ts'
@@ -51,6 +53,9 @@ const TOOL_STATES: Record<string, string> = {
 }
 const STATE_MARK = 'flex shrink-0 items-center gap-6 text-sm before:size-6 before:rounded-full before:bg-current'
 
+// Kothar's tool that starts a subagent, and its old name.
+const STARTS_SUBAGENT = new Set(['spawn_subagent', 'spawn_worker'])
+
 const MCP_TOOL = /^mcp__.+?__(.+)$/
 
 /** A readable name for a tool an MCP server offers (mcp__github__get_pull_request: "Get pull request"). */
@@ -58,6 +63,13 @@ export function mcpToolTitle(name: string): string | undefined {
   const bare = MCP_TOOL.exec(name)?.[1]?.replace(/[_-]+/g, ' ').trim()
   return bare ? bare[0]!.toUpperCase() + bare.slice(1) : undefined
 }
+
+/**
+ * A call Kothar let through without asking in a chat set to Allow all: every call is, so a green "Allowed
+ * automatically" on each step says nothing (and green reads as done). Denied and hand-approved calls keep their pill.
+ */
+const quietlyAllowed = (chat: ChatView, permission: NonNullable<Extract<Item, { kind: 'tool' }>['permission']>) =>
+  !!permission.auto && permission.outcome === 'allowed' && (chat.allowAll === true || chat.profile === 'allow-all')
 
 /** Whether a tool's summary names a path, which its unfolded row then shows as a link. */
 const namesPath = (summary: string) => splitByRefs(summary).some((part) => typeof part !== 'string')
@@ -81,6 +93,23 @@ function noteThinking(chatId: string, text: string, at = Date.now()) {
   else kept.push({ text, from: at, to: at })
   if (kept.length > THOUGHTS_KEPT) kept.shift()
   thoughts.set(chatId, kept)
+}
+
+/**
+ * When each running call was first seen, by chat and call, for one whose item has no time of its own (built without its
+ * log entry): its live time then counts from when this window saw it.
+ */
+const toolsSeen = new Map<string, number>()
+const TOOLS_KEPT = 200
+function toolSince(chatId: string, item: Extract<Item, { kind: 'tool' }>): number {
+  if (item.since !== undefined) return item.since
+  const key = `${chatId}\n${item.toolId}`
+  let at = toolsSeen.get(key)
+  if (at === undefined) {
+    toolsSeen.set(key, (at = Date.now()))
+    if (toolsSeen.size > TOOLS_KEPT) toolsSeen.delete(toolsSeen.keys().next().value!)
+  }
+  return at
 }
 
 /**
@@ -370,25 +399,34 @@ function NoteCard({
 
 type Report = Extract<Item, { kind: 'report' }>
 
+/** A subagent's whole task, from its chat's name, when its report's name is that task cut short (it ends in …). */
+function reportTask(item: Report, chatName?: (chatId: string) => string): string | undefined {
+  if (item.from !== undefined || !item.name.endsWith('…') || !chatName) return undefined
+  const whole = chatName(item.chatId).replace(/\s+/g, ' ').trim()
+  return whole !== item.chatId && whole !== item.name && whole.startsWith(item.name.slice(0, -1).trim()) ? whole : undefined
+}
+
 /** A worker's report: unfolded or folded by the chat's setting until the user opens or closes it. */
 // review: a worker's changes waiting on its own branch (WorkerReview), shown folded or not.
 // id: what its open or closed choice is kept under: its log entry, else its place in the items.
-type ReportProps = { item: Report; chatId: string; id?: string; open?: () => void; actions?: ReactNode; review?: ReactNode }
+// task: the subagent's whole task, when its name is that task cut short: shown in a hint on the name.
+type ReportProps = { item: Report; chatId: string; id?: string; open?: () => void; actions?: ReactNode; review?: ReactNode; task?: string }
 
-function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
+function ReportCard({ item, chatId, id, open, actions, review, task }: ReportProps) {
   const opens = useContext(ReportsOpen)
   const key = id === undefined ? undefined : reportCardKey(chatId, id)
   const chosen = useReportCardChoice(key ?? '')
   const [local, setLocal] = useState<boolean>()
   const shown = (key ? chosen : local) ?? opens
   const toggle = () => (key ? openReportCard(key, !shown) : setLocal(!shown))
-  const name = open && item.from === undefined ? (
+  const shownName = open && item.from === undefined ? (
     <button type="button" className="text-left font-medium text-text hover:underline" onClick={open}>
       {item.name}
     </button>
   ) : (
     <span className="font-medium text-text">{item.name}</span>
   )
+  const name = task ? <Hint text={task}>{shownName}</Hint> : shownName
   const preview = item.text.split('\n').find((l) => l.trim())?.replace(/[*_`#>]/g, '').trim() || 'No reply'
   return (
     <section aria-label={item.from === undefined ? `Report from subagent ${item.name}` : `Report: ${item.name}`} className={`flex flex-col gap-4 px-12 py-8 ${CARD}`}>
@@ -406,7 +444,14 @@ function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
         {/* The name comes first: it takes the room it needs and wraps between words, never narrower than 16ch, so a
             long name can't push the chat sideways or collapse into a column. One long token still breaks to fit. */}
         <span className="min-w-[min(16ch,100%)] wrap-break-word" data-report-heading>
-          {item.from === undefined ? <>Subagent {name} reported</> : name}
+          {/* "Subagent" as a kicker before the name, so a name cut short (…) never sits between two words. */}
+          {item.from === undefined ? (
+            <>
+              <span className="label-k text-faint">Subagent</span> {name} · reported
+            </>
+          ) : (
+            name
+          )}
           {item.error && <span> · {item.from === undefined ? 'ended early' : 'failed'}: {item.error}</span>}
         </span>
         {actions}
@@ -579,7 +624,7 @@ function ReplyEnd({ text, chat, connected, send, messageActions, children }: Rep
   )
 }
 
-/** One count after "8 steps": a dot, a comma for screen readers, and the words in their colour. */
+/** One count after the steps' summary: a dot, a comma for screen readers, and the words in their colour. */
 function StepCount({ className, count, children }: { className: string; count: 'failed' | 'denied'; children: ReactNode }) {
   return (
     <>
@@ -594,11 +639,18 @@ function StepCount({ className, count, children }: { className: string; count: '
   )
 }
 
-/** "8 steps · 2 failed · 1 denied", read as "8 steps, 2 failed, 1 denied"; denied in its verdict pill's colour. */
-function StepCounts({ total, failed, denied }: { total: number; failed: number; denied: number }) {
+/**
+ * "Edited 2 files, ran 1 command · 2 failed · 1 denied" (stepSummary), read with commas; denied in its verdict pill's
+ * colour. The words give way first (cut, with the whole in a hint) so the failed and denied counts stay in view.
+ */
+function StepCounts({ summary, failed, denied }: { summary: string; failed: number; denied: number }) {
   return (
     <span className="flex min-w-0 items-center gap-6">
-      <span>{total} steps</span>
+      <Hint text={summary} whenCut>
+        <span className="min-w-0 truncate" data-step-summary>
+          {summary}
+        </span>
+      </Hint>
       {failed > 0 && (
         <StepCount className="text-red" count="failed">
           {failed} failed
@@ -680,7 +732,7 @@ export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemP
     <Row
       quiet
       fold={foldKey(props.chat.id, 'steps', steps.map(itemId).find(Boolean))}
-      summary={<StepCounts total={steps.length} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
+      summary={<StepCounts summary={stepSummary(steps)} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
       closed={
         pinned.length > 0 && (
           <StepList>
@@ -779,6 +831,7 @@ function ItemBody(props: ItemProps) {
             chatId={chat.id}
             id={item.entry !== undefined ? `e${item.entry}` : props.at === undefined ? undefined : String(props.at)}
             open={openChat?.(item.chatId)}
+            {...(reportTask(item, chatName) && { task: reportTask(item, chatName) })}
             review={
               branch ? (
                 <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />
@@ -918,7 +971,22 @@ function ItemBody(props: ItemProps) {
       // A cache of when it arrived, not state: the row draws again with every chunk while it's the newest.
       if (now) noteThinking(chat.id, item.text)
       return (
-        <Row quiet summary={<span className="italic">{now ? 'Thinking…' : thoughtFor(chat.id, item.text)}</span>}>
+        <Row
+          quiet
+          summary={
+            now ? (
+              // While it arrives: Thinking… with the Working… shimmer, and its newest line beside it, cut to one line.
+              <>
+                <span className="shimmer shrink-0 italic">Thinking…</span>
+                <span className="min-w-0 flex-1 basis-0 truncate text-faint" data-thought-line>
+                  {latestThought(item.text)}
+                </span>
+              </>
+            ) : (
+              <span className="italic">{thoughtFor(chat.id, item.text)}</span>
+            )
+          }
+        >
           <div className="mt-2 mb-4 ml-13 max-h-320 overflow-y-auto border-l-2 pl-12 text-sm leading-[1.5] whitespace-pre-wrap">
             <Revealed item={item} revealOf={revealOf}>
               {(text) => text}
@@ -930,27 +998,35 @@ function ItemBody(props: ItemProps) {
     case 'tool': {
       const mcpTitle = mcpToolTitle(item.name)
       const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
+      // A running call's name carries the Working… shimmer (stepped, paused while the window is in the background).
+      const running = item.state === 'running' ? 'shimmer' : ''
       const row = (
         <Row
+          // Starting a subagent is a step like any other, not a filled bar between the reply and its report card.
+          quiet={STARTS_SUBAGENT.has(kotharToolName(item.name) ?? '')}
           fold={foldKey(chat.id, 'tool', itemId(item))}
           summary={
             <>
               {label ? (
                 <>
-                  <span className={TOOL_LABEL}>{label.label}</span>
+                  <span className={`${TOOL_LABEL} ${running}`}>{label.label}</span>
                   <span className={TOOL_DETAIL}>{label.detail}</span>
                 </>
               ) : (
                 <>
-                  <span className={TOOL_NAME}>{item.name}</span>
+                  <span className={`${TOOL_NAME} ${running}`}>{item.name}</span>
                   <span className={TOOL_INPUT}>
                     {item.summary}
                   </span>
                 </>
               )}
-              {item.permission && <Verdict permission={item.permission} />}
+              {item.permission && !quietlyAllowed(chat, item.permission) && <Verdict permission={item.permission} />}
               {item.state === 'running' ? (
-                <Dots label="running" className="text-sm text-green" />
+                // How long it's run, ticking in place (LiveTime): the row doesn't render again each second.
+                <span className="shrink-0 text-sm text-muted" data-running-time>
+                  <span className="sr-only">Running for </span>
+                  <LiveTime since={toolSince(chat.id, item)} />
+                </span>
               ) : (
                 item.state !== 'done' &&
                 !(item.state === 'error' && deniedStep(item)) && (

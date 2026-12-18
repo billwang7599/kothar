@@ -277,6 +277,10 @@ follow the user's locale.
 - **When something happened:** `3:40 PM` today, `Yesterday`, `Dec 3`; with the time where it matters.
 - **When something ahead happens:** `Resets at 6:00 PM`, `tomorrow at 9:30 AM`, `on Monday at 6:00 PM`.
 - **How long:** `waiting 5m`, `in 40s`, `1h 30m`.
+- **A time that ticks** (a running step's `12s`, the Inbox's `waiting 4m`) is a `LiveTime` (`live-time.tsx`): the one
+  clock in `elapsed.ts` writes its text straight into its node (`tickText`, a ref callback), so the row, list or chat
+  around it never renders again for it. A time drawn from `useNow()` re-renders the whole component each tick; keep
+  that for words that age slowly inside a component that's cheap to draw.
 
 
 - **Names never cut.** A space, chat, artifact, note, extension or branch title wraps (`break-words`, `text-wrap:
@@ -345,6 +349,10 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Inline code | 0.88em mono | 400 | |
 | Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`) |
 
+- **No raw marks while a reply streams.** The paragraph being typed hides a mark it opened and hasn't closed yet (a
+  trailing `**`, an inline code tick, a `*` or `_` starting emphasis at a word): the words after it show plain, and the
+  mark comes back as bold or code once its closer arrives (`withoutOpenMarks`, markdown-blocks.ts). Code and math
+  fences are left alone.
 - **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
   views and diffs (styles.css, from `--accent`, `--green`, `--amber`, `--red`, `--muted`, `--faint` and `--text`, so
   every theme, light and dark, gets them for free). The parsers load late (`code-colours.ts`): until they're in, the
@@ -680,7 +688,8 @@ Reduced motion turns every row above into an instant change. Everything not list
   glide and ghost (tooltips swap at once); hover washes switch with no fade; `press` drops its lift and scale; shimmer
   and indeterminate bars only run under `prefers-reduced-motion: no-preference`.
 - **No overscroll:** `overscroll-behavior: none` on `html` and `body`.
-- Nothing decorative loops. The only loops are status: the streaming caret, Working… shimmer and install bars. A
+- Nothing decorative loops. The only loops are status: the streaming caret, the Working… shimmer (also on a running
+  step's name and on Thinking…) and install bars. A
   loop stops when what it reports has: with the window's connection to Kothar lost, the caret holds still and dims and
   Working… gives way to the box's reconnecting words.
 - **Loops are cheap:** every endless animation uses `steps()` at about 20 frames a second, never a smooth curve, and
@@ -816,10 +825,30 @@ A transcript reads as finished when its turns are evenly spaced: the space says 
 Every finished reply ends its turn this way, one with no words too (only steps or an error), so the gap never depends on
 whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 
-- **Thinking stays.** A turn's thinking is a quiet row, "Thinking…" while it arrives and **Thought for 12s** once it's
-  over (timed from when the window saw it arrive; "Thought" for one it didn't see, or under a second). It stays in place when the turn
+- **Thinking stays.** A turn's thinking is a quiet row, "Thinking…" while it arrives (with the Working… shimmer, and its
+  newest bold heading or finished sentence beside it in `--faint`, cut to one line: `latestThought`) and **Thought for
+  12s** once it's over (timed from when the window saw it arrive; "Thought" for one it didn't see, or under a second). It stays in place when the turn
   ends, folded, and opens again like any row: dropping it moved the whole reply up by its height as the turn ended.
   Thinking isn't logged, so a reloaded chat has none.
+- **Folded steps say what happened.** A turn's folded steps read as plain words, not a count: **Edited 2 files, ran 1
+  command** (`stepSummary`, `step-summary.ts`). Calls are grouped by what they did (the engine's tool kind; Kothar's own
+  tools by what they're for: a subagent, the browser, memory) and the two most telling groups are named, edits first,
+  then commands, subagents, searches, reads, pages, the browser, memory and other tools; the rest are **N more
+  steps**. Edits and reads count files, not calls. Failed and denied calls stay out of the words, since the red counts
+  beside them say so (**Read 1 file · 1 failed**). Thinking alone is **Thought**. The words are the row's secondary
+  text: on a narrow window they're cut (the whole in a `Hint`) before the failed and denied counts lose room.
+- **Starting a subagent is a step.** A lone **Started subagent** row is a quiet step row like those in an opened
+  turn (no fill, the hover wash shows its edge), not a card: its report arrives later as the lifted card, and a filled
+  bar between the two read as a third kind of thing. Other lone calls keep their card.
+- **No pill for what Allow all let through.** A step's verdict pill (Allowed, Allowed automatically, Denied) is left off
+  a call Kothar allowed without asking in a chat set to Allow all, where every call is: the header already says Allow
+  all. Denied and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.
+- **The fold arrow sits on the letters.** A step row's `›` is centred on its text's lowercase, not its box: `Row` moves
+  the `Chevron` down 1.5 px (`--chevron-y`), and 3 px when the row is led by a mono name, since IBM Plex Mono draws
+  lower in its box than Archivo. Measured from pixels at 4×; within about half a pixel on quiet and card rows.
+- **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
+  tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time
+  says it's alive and how long it's been. Its open body, with no output yet, keeps the dots.
 - **A retry says it once.** A turn continued after the connection dropped (Reconnect) that starts its reply over with
   the same words draws them once: the repeat leaves no row and no gap, and Copy takes the words once
   (`liveFacts(chat).repeats`).
