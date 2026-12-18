@@ -51,7 +51,9 @@ import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } 
 import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
-import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
+import { folderName, folderOf, initialState, lineOf, reduce, type Action, storedFlag } from './state.ts'
+import { setAllowAllAsker } from './chat/allow-all-request.ts'
+import { chooseProfile } from './chat/permission-chip.tsx'
 import { Banner, EngineBanner, LostConnection } from './banners.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
@@ -248,9 +250,21 @@ function App() {
   )
   const send = useCore(receive)
   const dismissToast = useCallback((id: number) => dispatch({ type: 'toast.dismiss', id }), [])
+  // What a toast's "Allow all…" opens (allow-all-request.ts): the shield's confirm for that chat as it is now.
+  const allowAllRef = useRef({ chats: state.chats, workFolder: state.workFolder, send })
+  // oxlint-disable-next-line react/refs -- the latest values, read when the toast's button is pressed, never during render
+  allowAllRef.current = { chats: state.chats, workFolder: state.workFolder, send }
   useEffect(() => {
     setToastSink((toast) => dispatch({ type: 'toast', toast }))
-    return () => setToastSink()
+    setAllowAllAsker((chatId) => {
+      const { chats, workFolder, send } = allowAllRef.current
+      const chat = chats.find((c) => c.id === chatId)
+      if (chat) chooseProfile('allow-all', { chat, above: lineOf(chats, chat).slice(1), workFolder, send })
+    })
+    return () => {
+      setToastSink()
+      setAllowAllAsker()
+    }
   }, [])
   const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [])
   // The chat view lets go of the part of a long chat far from where it's scrolled (state.ts unloaded).

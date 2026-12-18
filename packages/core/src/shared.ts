@@ -251,6 +251,14 @@ export type EngineToolRow = {
 // ≈tokens: the one estimate behind every token count Kothar shows (Settings → Tools and context, a space's folders panel), so
 // they all match. Characters / 4, rounded up: no tokenizer, since each engine's model splits text its own way and this
 // only needs to be close enough to compare.
+// Why a send or a command is refused where the Machine can't sandbox (turn.ts): names the profile to pick, not a switch.
+// Short enough for two lines of a toast; the FAQ names the other way out (a profile that allows edits outside). Shared so
+// the app knows them and offers the shield's Allow all confirm beside them.
+export const SANDBOX_REFUSAL = "Kothar can't sandbox engines on this system yet. Pick Allow all from the shield to run without it."
+export const COMMAND_SANDBOX_REFUSAL = "Kothar can't sandbox commands on this system yet. Pick Allow all from the shield to run them without it."
+/** Whether an error is one of those refusals, which Allow all would let through. */
+export const refusedForSandbox = (error: string) => error === SANDBOX_REFUSAL || error === COMMAND_SANDBOX_REFUSAL
+
 export const CHARS_PER_TOKEN = 4
 export const estimateTokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN)
 // A tool as the model sees it: its name, description and JSON input schema.
