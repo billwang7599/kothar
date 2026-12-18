@@ -22,12 +22,11 @@ const LIST = 'relative isolate flex flex-col rounded-lg border bg-elevated p-4 s
 const ROW = `group/account relative flex min-w-0 items-center gap-8 rounded-md pr-6 ${ROW_GLIDE}`
 const PICK =
   'flex min-w-0 flex-1 items-center gap-10 rounded-md py-8 pl-10 text-left outline-offset-0 disabled:cursor-default'
-// The ⋯ keeps its place at rest so nothing in the row moves when the pointer comes in (as the sidebar's rows).
+// The ⋯ keeps its place at rest so nothing in the row moves when the pointer comes in, and takes clicks while hidden,
+// as the sidebar's rows (DESIGN.md, Revealed on hover).
 const ROW_ACTION =
-  'transition-opacity duration-120 ease-out motion-reduce:transition-none pointer-events-none opacity-0 ' +
-  'group-hover/account:pointer-events-auto group-hover/account:opacity-100 ' +
-  'group-has-[:focus-visible]/account:pointer-events-auto group-has-[:focus-visible]/account:opacity-100 ' +
-  'has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100'
+  'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/account:opacity-100 ' +
+  'group-has-[:focus-visible]/account:opacity-100 has-data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
 
 /** One engine's accounts; `engineName` is how the UI names the engine, its id when not given. */
 export function EngineAccountsSection({ accounts, engineName = accounts.engine, connected, send }: EngineAccountsProps & { engineName?: string }) {

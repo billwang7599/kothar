@@ -587,6 +587,14 @@ Reduced motion turns every row above into an instant change. Everything not list
   press it drops back and shrinks to 98%. Ghost, small and icon buttons don't lift or scale: a ghost one darkens one
   step while held (`active:bg-hover`, at once) and fades back over `--fast`.
 - **Cards** clicked whole lift 1 px to the floating shadow on hover (`CARD_LIFT`, [Surfaces](#surfaces)).
+- **Revealed on hover:** a control shown only when its row is hovered (a row's ⋯, the Spaces label's New group, a
+  file's Open and Pin, a reply's Copy) fades with `opacity` alone and **always takes clicks**, never
+  `pointer-events-none` until hovered. The browser doesn't always have `:hover` when a click lands (the first click
+  into the window, after a menu closes under a still pointer, a tap, some tap-to-click timings), and a click-through
+  control let that click fall to the row under it. It shows on hover, on keyboard focus (`:focus-visible`, never
+  `focus-within`), while its menu is open, and always on touch screens (`[@media(hover:none)]:opacity-100`). Its place
+  is kept at rest, and where it shares a spot with other text, it stacks above that text, which is click-through.
+  `hover-reveal.test.ts` keeps the click-through pattern out.
 - **Known gaps:** see the [audit](INTERACTIONS.md#audit-and-backlog).
 - **Tooltip to tooltip:** once a tooltip shows, the next trigger's opens at once (the Provider's skip delay) and its
   box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar
@@ -780,7 +788,8 @@ Give a control a tooltip only for one of these:
 - **No visible label:** an icon-only control gets its name, plus its shortcut if it has one. A text control whose
   only tooltip is its shortcut (New space, Settings, and the launchers and tabs in a sidebar set to **List**) keeps
   it. Sidebar rows never print their keys as text; the keys (as remapped) are the row's whole tooltip, on hover or
-  keyboard focus.
+  keyboard focus. It opens under the row's end, inside the sidebar: to the row's right it covered the chat header's
+  title beside the top rows.
 - **Sidebar navigation** is one component for both sidebars (`sidebar-nav.tsx`): **List** rows (icon and name, keys
   in hints) or the **Icons** row (names and keys in hints), as Settings → Appearance picks per side. A tab bar with one
   tab is hidden (`useTabBarShown`), so a lone tab's view fills the sidebar under its own heading.

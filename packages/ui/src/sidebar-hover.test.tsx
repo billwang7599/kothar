@@ -80,10 +80,9 @@ test('a space row with subagents keeps its ⋯ laid out, so the subagents chevro
   const fold = row.querySelector('[aria-label="Hide subagents"]')!
   const more = row.querySelector('[data-row-action]')!
   expect(more.contains(row.querySelector('[aria-label="More for Space"]'))).toBe(true)
-  // Laid out while the row isn't hovered: hidden by opacity only, and not clickable.
+  // Laid out while the row isn't hovered: hidden by opacity only, and still clickable (see the test below).
   expect(more.classList).not.toContain('hidden')
   expect(more.classList).toContain('opacity-0')
-  expect(more.classList).toContain('pointer-events-none')
   // Still shown for the keyboard and while its menu is open.
   expect(more.classList).toContain('group-has-[:focus-visible]/row:opacity-100')
   expect(more.classList).toContain('has-data-[state=open]:opacity-100')
@@ -117,4 +116,41 @@ test('a mouse click leaves no row’s ⋯ shown: only keyboard focus, hover or a
     expect(reveals.filter((c) => /focus(-within)?[/:\]]/.test(c) && !c.includes('focus-visible'))).toEqual([])
     expect(reveals).toContain('group-has-[:focus-visible]/row:opacity-100')
   }
+})
+
+// The browser doesn't always have :hover when a click lands: the first click into the window, after a menu closes under
+// a still pointer, a tap. A ⋯ or + that turned click-through until hovered let that click fall to the row underneath
+// (Bill: "sometimes I can't click"). jsdom doesn't hit-test, so this checks that nothing from the button up to the
+// sidebar is click-through at rest, and that touch screens, which never hover, always show them.
+const clickThrough = (el: Element) => {
+  const through: string[] = []
+  for (let at: Element | null = el; at && at !== container; at = at.parentElement)
+    if (at.classList.contains('pointer-events-none')) through.push(at.tagName)
+  return through
+}
+
+test('a row’s ⋯ and the Spaces label’s New group take a click without a hover first, and show on touch screens', () => {
+  render()
+  const more = container.querySelector<HTMLElement>('[aria-label="More for Space"]')!
+  const group = container.querySelector<HTMLElement>('button[aria-label="New group"]')!
+  for (const button of [more, group, container.querySelector('button[data-group-id="g1"]')!.parentElement!.querySelector('[data-row-action] button')!]) {
+    expect(clickThrough(button)).toEqual([])
+  }
+  expect(more.closest('[data-row-action]')!.classList).toContain('[@media(hover:none)]:opacity-100')
+  expect(group.classList).toContain('[@media(hover:none)]:opacity-100')
+  expect(group.classList).toContain('focus-visible:opacity-100')
+  // With no hover at all, a click on New group opens its name field rather than falling to the label.
+  act(() => group.click())
+  expect(container.querySelector('input[aria-label="New group name"]')).not.toBeNull()
+})
+
+// The fold chevron's › is CSS content, which counts toward its button's name: a group read as "› Work".
+test('fold chevrons are hidden from screen readers, so a group is named by its name alone', () => {
+  render()
+  const group = container.querySelector('button[data-group-id="g1"]')!
+  const chevrons = [...container.querySelectorAll('[data-fold-chevron]')]
+  expect(chevrons.length).toBeGreaterThanOrEqual(2)
+  for (const c of chevrons) expect(c.getAttribute('aria-hidden')).toBe('true')
+  expect(group.querySelector('[data-fold-chevron]')).not.toBeNull()
+  expect([...group.querySelectorAll('span')].filter((s) => s.className.includes("content-['›']") && !s.closest('[aria-hidden="true"]'))).toEqual([])
 })
