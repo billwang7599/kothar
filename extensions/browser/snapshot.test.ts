@@ -45,6 +45,20 @@ const page: Spec[] = [
 ]
 
 describe('render', () => {
+  it('names a link or button with no text by its title, else its picture', () => {
+    const nodes = tree([
+      ['1', undefined, 'RootWebArea', 'HN', { url: 'https://news.test/' }, 1],
+      ['2', '1', 'link', '', { focusable: true, url: 'https://news.test/vote?id=1' }, 2],
+      ['3', '1', 'link', '', { focusable: true, url: 'https://news.test/' }, 3],
+      ['4', '3', 'image', 'Home', {}, 4],
+    ])
+    nodes[1]!.description = { value: 'upvote' }
+    expect(format(render({ session: '', nodes }, { refs: new Refs() }))).toEqual([
+      '- link "upvote" [e1] /vote?id=1',
+      '- link "Home" [e2] /',
+    ])
+  })
+
   it('says a container named by its contents once, by its lines, and leaves out text that only separates', () => {
     const refs = new Refs()
     const nodes = tree([

@@ -13,6 +13,7 @@ export type AXNode = {
   ignored?: boolean
   role?: AXValue
   name?: AXValue
+  description?: AXValue
   value?: AXValue
   properties?: AXProperty[]
   childIds?: string[]
@@ -169,6 +170,16 @@ function walkFrame(frame: FrameTree, depth: number, options: RenderOptions, line
     }
     const focusable = prop(node, 'focusable') === true
     const control = CONTROLS.has(role) || (focusable && role !== 'RootWebArea' && !node.ignored && !WRAPPERS.has(role))
+    // A link or button with no text (an icon, a vote arrow) is named by its title, else its picture's alt text.
+    let namedBy: AXNode | undefined
+    if (!name && control && (role === 'link' || role === 'button')) {
+      const image = (node.childIds ?? []).map((id) => byId.get(id)).find((n) => n && ['image', 'img'].includes(str(n.role?.value)))
+      name = str(node.description?.value).trim()
+      if (!name && image && str(image.name?.value).trim()) {
+        name = str(image.name?.value).trim()
+        namedBy = image
+      }
+    }
     if (node.ignored || (WRAPPERS.has(role) && !name && !control) || role === 'RootWebArea') {
       for (const child of children()) visit(child, depth, parentName)
       return
@@ -209,7 +220,7 @@ function walkFrame(frame: FrameTree, depth: number, options: RenderOptions, line
     const at = lines.length
     lines.push({ depth, text: parts.join(' ') })
     if (LEAVES.has(role)) return
-    for (const child of children()) visit(child, depth + 1, control && name ? CONTROL_TEXT : name)
+    for (const child of children()) if (child !== namedBy) visit(child, depth + 1, control && name ? CONTROL_TEXT : name)
     // A container with one line under it says it on its own line: "listitem: link "World" [e3]".
     const under = lines.length - at - 1
     if (under === 1 && !control && !name) {
