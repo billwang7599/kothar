@@ -51,7 +51,7 @@ import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
-import { Banner, EngineBanner } from './banners.tsx'
+import { Banner, EngineBanner, LostConnection } from './banners.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
@@ -655,16 +655,10 @@ function App() {
                 send={send}
               />
             )}
-            {state.rejected ? (
+            {state.rejected && (
               <Banner tone="error" urgent>
                 The core rejected this window. Open the link the core printed; it carries the token.
               </Banner>
-            ) : (
-              !state.connected && !quitting && (
-                <Banner tone="warning" urgent>
-                  Disconnected from the core. Reconnecting…
-                </Banner>
-              )
             )}
             {state.connected && !quitting && state.restart.changes.length > 0 && (
               <Banner
@@ -677,6 +671,8 @@ function App() {
             {engine?.enabled && (!engine.installed || !signedIn) && (
               <EngineBanner engine={engine} account={activeAccount} openEngines={() => openSettings('engines')} />
             )}
+            {/* Last before the header, which it floats just under: it never moves the chat. */}
+            <LostConnection show={!state.connected && !state.rejected && !quitting} />
             <Settings
               engines={state.engines}
               accounts={state.accounts}

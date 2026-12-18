@@ -324,6 +324,9 @@ with paths and ids. Hidden by default, never unreachable.
 - A notice that stays until it's dealt with is one shared piece (`banners.tsx`), in two shapes: `Banner`, a line across
   the top of a pane (the chat column, an extension's tab), and `Callout`, the same notice boxed in with what it's about
   (a Settings page, the editor, a diff's row with `flush`). Never paste their classes into a new notice.
+- A passing state that mustn't move the work, such as the window losing Kothar, is a `Banner` with `floating`: a pill
+  8 px under the chat's header, over the transcript, never in the flow (`LostConnection`). It drops 6 px in and fades
+  (only fades with Reduce Motion), and leaves the same way. A notice that needs the user stays a line in the flow.
 - Three tones, each with one fill, edge and dot: `info` (accent, news that needs nothing), `warning` (amber, needs you,
   always `--color-warning-bg`) and `error` (red, something failed). Words stay in the text colour; the dot carries the
   tone, and the action buttons sit at the end and wrap under the words when narrow.

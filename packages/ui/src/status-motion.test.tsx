@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EngineInfo, SpaceGroup } from '@kothar/core/shared'
-import { Banner, EngineBanner } from './banners.tsx'
+import { Banner, EngineBanner, LostConnection } from './banners.tsx'
 import { collapseGroup, reloadCollapsed } from './collapsed-groups.ts'
 import { reloadFolded } from './folded.ts'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
@@ -166,9 +167,7 @@ test('a lost connection is an alert; a banner that leaves work going is a status
   act(() =>
     root.render(
       <>
-        <Banner tone="warning" urgent>
-          Disconnected from the core. Reconnecting…
-        </Banner>
+        <LostConnection show />
         <Banner tone="warning">Restart Kothar to apply community extension changes.</Banner>
       </>,
     ),
@@ -176,6 +175,37 @@ test('a lost connection is an alert; a banner that leaves work going is a status
   const [lost, restart] = host.querySelectorAll('[role]')
   expect(lost!.getAttribute('role')).toBe('alert')
   expect(restart!.getAttribute('role')).toBe('status')
+})
+
+test("losing Kothar floats a notice over the chat in the composer's words, and never pushes the chat down", () => {
+  const column = (show: boolean) => (
+    <div>
+      <LostConnection show={show} />
+      <header>Chat header</header>
+    </div>
+  )
+  act(() => root.render(column(true)))
+  const lost = host.querySelector('[role="alert"]')!
+  expect(lost.textContent).toBe('Lost connection to Kothar. Reconnecting…')
+  // In the flow it's an empty, zero-height anchor; the notice is laid out over the content from inside it.
+  const anchor = host.querySelector('[data-overlay="lost-connection"]')!
+  expect(anchor.nextElementSibling!.tagName).toBe('HEADER')
+  expect(anchor.className.split(' ')).toContain('h-0')
+  expect(anchor.firstElementChild!.className.split(' ')).toContain('absolute')
+  expect(anchor.contains(lost)).toBe(true)
+  // A pill with a floating shadow, not a line with a bottom edge across the pane.
+  expect(lost.className).toMatch(/\brounded-full\b/)
+  expect(lost.className).toMatch(/\bshadow-floating\b/)
+  expect(lost.className).not.toMatch(/\bborder-b\b/)
+  // Connected again: the anchor stays, so nothing under it moves either way.
+  act(() => root.render(column(false)))
+  expect(host.querySelector('[data-overlay="lost-connection"]')).toBe(anchor)
+
+  // The app uses it, under the other banners and right before the chat's header, and nothing says the old words.
+  const main = readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8')
+  expect(main).toContain('<LostConnection show={!state.connected')
+  expect(main).not.toContain('Disconnected from the core')
+  expect(main.indexOf('<LostConnection')).toBeGreaterThan(main.indexOf('<EngineBanner'))
 })
 
 const ENGINE: EngineInfo = { id: 'claude-code', name: 'Claude Code', enabled: true, installed: false, signedIn: false }
