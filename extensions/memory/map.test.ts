@@ -570,6 +570,15 @@ describe('the Memory popup in plain words (ME-01, ME-03, ME-04, ME-06)', () => {
     expect(strip.html).not.toContain('<span>#0</span>')
   })
 
+  it('adds a group’s numbers only when two would read the same', async () => {
+    // A burst: every message in the same minute.
+    const burst = chat(200).map((message) => ({ ...message, at: at(0) }))
+    const { map, chat: c, context } = setup(burst)
+    const labels = find(await map.render(c, context), 'list')!.items.map((item) => item.label)
+    expect(new Set(labels).size).toBe(labels.length)
+    expect(labels[1]).toBe(`${when(at(0))} · 16–31`)
+  })
+
   it('says a time span once where its halves share it', () => {
     const local = (h: number, m: number, day = 7) => new Date(2026, 11, day, h, m).toISOString()
     expect(spanWhen(local(15, 35), local(16, 10))).toBe('Dec 7, 3:35 – 4:10 PM')

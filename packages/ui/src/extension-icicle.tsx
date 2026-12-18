@@ -131,7 +131,7 @@ export function Icicle({ node, act }: { node: IcicleNode; act: Act }) {
         } ${selected ? 'z-10 outline-2 -outline-offset-2 outline-text' : inDrag ? 'outline-2 -outline-offset-2 outline-accent brightness-110' : marked.has(cell.key) ? 'outline-1 -outline-offset-1 outline-accent' : ''} transition-[filter,outline-color] duration-150`}
         style={{ left: `calc(${((from - node.from) / span) * 100}% + 1px)`, width: `calc(${((to - from) / span) * 100}% - 2px)` }}
       >
-        <span className="max-w-full shrink-0 truncate font-mono text-xs leading-none text-muted @max-[27px]:hidden">{cell.label}</span>
+        <span className="max-w-full shrink-0 truncate text-xs leading-none text-muted tabular-nums @max-[27px]:hidden">{cell.label}</span>
         {/* Too narrow to read: only its colour shows; its name is still read out, and a click opens it. */}
         {cell.text && <span className="line-clamp-3 max-w-full text-xs leading-snug text-text [overflow-wrap:anywhere] @max-[27px]:hidden">{cell.text}</span>}
       </button>
@@ -216,7 +216,7 @@ export function Icicle({ node, act }: { node: IcicleNode; act: Act }) {
                     >
                       <span className={`mt-5 size-7 shrink-0 rounded-full ${cell.tone ? DOT[cell.tone] : 'border border-border bg-raised'}`} />
                       <span className="flex min-w-0 flex-col gap-2">
-                        <span className="font-mono text-xs text-muted">{cell.label}</span>
+                        <span className="text-xs text-muted tabular-nums">{cell.label}</span>
                         {cell.text && <span className="line-clamp-3 text-sm [overflow-wrap:anywhere]">{cell.text}</span>}
                       </span>
                     </button>

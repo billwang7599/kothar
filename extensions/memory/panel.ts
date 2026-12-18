@@ -215,7 +215,7 @@ export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }, e
 @media (prefers-color-scheme:dark){:root{--full:#8a9dc4;--summary:#73b07f;--pending:#d9a24a;--lines:#85847e;--out:#2c2f38;--muted:#a9a8a2}}
 html,body{margin:0;background:transparent;overflow:hidden}
 body{padding:8px}
-body{font:11px ui-monospace,"IBM Plex Mono",monospace;color:var(--muted)}
+body{font:11px system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;color:var(--muted)}
 .bar{display:flex;height:14px;gap:2px;position:relative}
 .bar i{display:block;min-width:5px;height:100%;border-radius:2px}
 .full{background:var(--full)}.summary{background:var(--summary)}.pending{background:var(--pending)}
@@ -672,6 +672,10 @@ export function createMemoryPanels(deps: PanelDeps) {
         ]
       : []
     const listed = short ? Math.min(groups.length, state.shown) : groups.length
+    // Groups by when they were written; a burst of messages can give two the same minute, and only then do their
+    // numbers follow, so no two rows read alike.
+    const spans = short ? [] : groups.map((group) => stretchWhen(messages, group))
+    const titles = spans.map((span, i) => (spans.indexOf(span) !== spans.lastIndexOf(span) ? `${span} · ${idsText(groups[i]!).replace(/^Messages? /, '')}` : span))
     const items: ExtensionListItem[] = short
       ? groups.slice(0, listed).map((group, i) => {
           const message = messages[group.from]!
@@ -697,7 +701,7 @@ export function createMemoryPanels(deps: PanelDeps) {
               : CUT_GROUP_TEXT
           return {
             key: rangeKey(group),
-            label: stretchWhen(messages, group),
+            label: titles[i]!,
             hint: idsText(group),
             detail: counts && line ? `${plural(talk(group), 'message')} · ${tokensText(line.text.length)}` : plural(talk(group), 'message'),
             description,
