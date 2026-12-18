@@ -165,6 +165,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   could hide mistakes. Only Allow all answers it, as it already allows deleting files.
 - **Allow all is a full bypass that folds the other switches** rather than resetting them, so turning it off restores
   them. Read-only folders and read-only turns still hold.
+- **Accounts switch any time, even mid-reply** (`accounts.use`). Each session reads the account as it starts, so a
+  running reply keeps its own and the next message uses the new one. Requiring idle left the header's account button
+  dead, looking unchanged, whenever a chat on that engine was replying.
 - **Allowed SSH hosts trust one server and key, not ssh** (`ssh-hosts.ts`). Lists add up across chat, space and
   Settings. The check fails closed on anything it can't read.
 - **Every engine tool can be switched off, but core tools default on** (`engine-tools.ts`): engines' models are trained
