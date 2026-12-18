@@ -153,7 +153,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   folder's last commit, merged back into whatever branch the folder has checked out, because subagents sharing the
   user's folder clashed with each other and with the user. The merge never touches the user's own uncommitted edits:
   it refuses while any are staged or in a file the subagent changed.
-- **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-worker/<space>/<id>-<task>`, in folders on a
+- **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-subagent/<space>/<id>-<task>` (`kothar-worker/…` before 0.5.1), in folders on a
   separate branch, because shared checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
