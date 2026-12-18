@@ -1,6 +1,6 @@
 import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
-import { isNode, keyOf, parseKey, rollingMap, treeMap, treeOutline } from './map.ts'
+import { isNode, keyOf, nodeOf, parseKey, rollingMap, treeMap, treeOutline } from './map.ts'
 import { bandsOf } from './explore.ts'
 import {
   BROWSE_LABEL,
@@ -9,6 +9,7 @@ import {
   fullSplitText,
   GROUP_EVERY,
   GROUP_HISTORY,
+  labelKinds,
   MAP_ID,
   NO_SUMMARIES_TEXT,
   PART_HINT,
@@ -612,6 +613,33 @@ describe('the Memory popup in plain words (ME-01, ME-03, ME-04, ME-06)', () => {
     const same = setup(messages, [196, 197, 198, 199])
     const row = find(await same.tab.render(same.chat, same.context), 'list')!.items.find((r) => r.key === 'full')!
     expect(row.description).toBeUndefined()
+  })
+
+  it('shows a stand-in with You and Agent, while agents keep the user: and talk: tags', async () => {
+    const messages = chat(200)
+    // The first 16 messages have no summaries at any level, so their group shows the cut-short stand-in.
+    const summaries = fullTree(messages, (id, n) => id < 16 && n <= 16)
+    const { chat: c, context } = setup(messages)
+    const panels = createMemoryPanels({ mode: () => 'tree', messages: () => messages, tree: () => summaries, rolling: () => undefined })
+    const popup = panels.panels[1]!
+    const first = find(await popup.render(c, context), 'list')!.items[0]!
+    expect(first.description).toMatch(/^Not summarized yet\. You: message 0 /)
+    expect(first.description).toContain(' Agent: message ')
+    expect(first.description).not.toMatch(/\b(user|talk): /)
+    // One level in: the stretch's own line reads the same way.
+    await popup.onAction!({ name: 'zoom', value: '0-16' }, c, context)
+    const inside = json(await popup.render(c, context))
+    expect(inside).toContain('agents get this cut-short stand-in')
+    expect(inside).toMatch(/"text":"You: message 0 /)
+    expect(inside).not.toMatch(/"text":"(user|talk): /)
+    // What agents get is unchanged.
+    expect(nodeOf(messages, summaries, 0, 16)).toMatchObject({ state: 'pending', text: expect.stringMatching(/^user: message 0 .* talk: message /) })
+  })
+
+  it('renames only the tags, not the same words in a message', () => {
+    expect(labelKinds('user: wants x talk: did y work: found z note: cut')).toBe('You: wants x Agent: did y Subagent: found z Agent (cut off): cut')
+    expect(labelKinds('user: tell the user: hi, a note: here')).toBe('You: tell the user: hi, a note: here')
+    expect(labelKinds('user: see User: as written')).toBe('You: see User: as written')
   })
 
   it('opens a part’s stretch named for its row, counts what’s in view, and says a cut group’s gap in plain words', async () => {
