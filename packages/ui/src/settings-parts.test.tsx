@@ -327,3 +327,19 @@ test('a page’s intro is as wide as the page body, not cut at 60 characters', (
   expect(intro.className).toContain('max-w-[680px]')
   expect(intro.className).not.toContain('60ch')
 })
+
+test('search says a setting marked advanced is under its page’s Advanced', () => {
+  const folded = part('memory', 'Memory', {
+    settings: [
+      { key: 'full', label: 'Messages in full', type: 'number', default: 4 },
+      { key: 'atOnce', label: 'Summaries at once', type: 'number', default: 3, advanced: true },
+    ],
+    values: { full: 4, atOnce: 3 },
+  })
+  const index = settingsIndex({ engines: [], extensions: [folded], workFolder })
+  const title = (id: string) => (id === 'memory' ? 'Memory' : id)
+  const [atOnce] = searchSettings(index, 'Summaries at once', title)
+  expect(settingPath(atOnce!, title)).toBe('Memory › Advanced')
+  const [full] = searchSettings(index, 'Messages in full', title)
+  expect(settingPath(full!, title)).toBe('Memory')
+})
