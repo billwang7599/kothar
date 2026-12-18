@@ -198,9 +198,9 @@ describe('counts with tool calls', () => {
     // Zoomed into a short stretch, the list is the conversation's messages only.
     await tab!.onAction!({ name: 'pick', value: 'range:0-48' }, c, context)
     const list = JSON.stringify(await popup!.render(c, context))
-    expect(list).toContain('"#0 user"')
-    expect(list).toContain('"#5 talk"')
-    expect(list).not.toMatch(/"#\d+ (tool|echo)"/)
+    expect(list).toContain('"label":"You","detail":"' + when(messages[0]!.at) + '","hint":"Message 0"')
+    expect(list).toContain('"hint":"Message 5"')
+    expect(list).not.toMatch(/"label":"Tool (call|output)"/)
   })
 })
 
@@ -290,7 +290,8 @@ describe('the panels', () => {
     // In the full history: the chip and its strip are one group (8 apart), then the list, then the totals.
     const log = groupsOf(view)[1]!.children[1] as Stack
     expect(log.gap).toBe('relaxed')
-    expect(log.children.map((v) => v.type)).toEqual(['stack', 'list', 'stack'])
+    // Then Browse history, the way into the popup.
+    expect(log.children.map((v) => v.type)).toEqual(['stack', 'list', 'stack', 'row'])
     expect((log.children[0] as Stack).children.map((v) => v.type)).toEqual(['row', 'html'])
     // The strip is padded inside its frame, so the bar and its #0 and last labels don't touch the frame's edge.
     const strip = (log.children[0] as Stack).children[1] as { html: string; height: number }
