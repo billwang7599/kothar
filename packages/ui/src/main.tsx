@@ -1,7 +1,7 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
-import { SettingsLinkContext } from './extension-view.tsx'
+import { MarketplaceLinkContext, SettingsLinkContext } from './extension-view.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
 import { findReplied } from './chat/find.tsx'
 import { changesDiffed } from './chat/changes-line.tsx'
@@ -555,6 +555,7 @@ function App() {
 
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
+      <MarketplaceLinkContext.Provider value={openMarketplaceOn}>
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
@@ -833,6 +834,7 @@ function App() {
           <ConfirmDialog />
         </div>
       </MotionConfig>
+      </MarketplaceLinkContext.Provider>
     </SettingsLinkContext.Provider>
   )
 }

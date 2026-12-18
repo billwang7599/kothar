@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
-import { ExtensionViewer, SettingsLinkContext } from './extension-view.tsx'
+import { ExtensionViewer, MarketplaceLinkContext, SettingsLinkContext } from './extension-view.tsx'
 import { ConfirmDialog } from './controls.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -167,6 +167,33 @@ test('a kothar:settings link opens that Settings page at its anchor, and is plai
   expect(host.textContent).toBe('Edit it')
   show({ type: 'link', text: 'Site', url: 'https://example.com' })
   expect(host.querySelector('a')?.getAttribute('href')).toBe('https://example.com')
+})
+
+test("MCP's Add servers… link opens the Marketplace on MCP servers, not Settings", () => {
+  const market: string[] = []
+  const settings: unknown[][] = []
+  const view: ExtensionView = { type: 'link', text: 'Add servers…', url: 'kothar:marketplace/tool' }
+  act(() =>
+    root.render(
+      <SettingsLinkContext.Provider value={(page, anchor) => settings.push([page, anchor])}>
+        <MarketplaceLinkContext.Provider value={(kind) => market.push(kind)}>
+          <Tooltip.Provider>
+            <ExtensionViewer view={view} act={() => {}} />
+          </Tooltip.Provider>
+        </MarketplaceLinkContext.Provider>
+      </SettingsLinkContext.Provider>,
+    ),
+  )
+  const add = host.querySelector('button')!
+  expect(add.textContent).toBe('Add servers…')
+  expect(add.className).toContain('min-h-24')
+  act(() => add.click())
+  expect(market).toEqual(['tool'])
+  expect(settings).toEqual([])
+  // Without a way to open the Marketplace (in a test, say), it's plain text, like a Settings link.
+  show(view)
+  expect(host.querySelector('button')).toBeNull()
+  expect(host.textContent).toBe('Add servers…')
 })
 
 test("a list row's kothar:settings link opens Settings too, as Fix in Settings on a failing MCP server does", () => {

@@ -78,16 +78,24 @@ const RevealContext = createContext<Reveal | undefined>(undefined)
 export type OpenSettingsLink = (page: string, anchor?: string) => void
 export const SettingsLinkContext = createContext<OpenSettingsLink | undefined>(undefined)
 const SETTINGS_LINK = /^kothar:settings\/([^#]+)(?:#(.+))?$/
+// Opens the Marketplace on one of its lists, as Settings' Add servers… and Add skills… buttons do: what a link to
+// kothar:marketplace/tool (MCP servers) or kothar:marketplace/skill does. Without it, such a link is plain text.
+export type OpenMarketplaceLink = (kind: 'tool' | 'skill') => void
+export const MarketplaceLinkContext = createContext<OpenMarketplaceLink | undefined>(undefined)
+const MARKETPLACE_LINK = /^kothar:marketplace\/(tool|skill)$/
 
 // small: a list row's link, in the row's smaller text.
 function Link({ text, url, small = false }: { text: string; url: string; small?: boolean }) {
   const open = useContext(SettingsLinkContext)
+  const openMarket = useContext(MarketplaceLinkContext)
   const settings = url.match(SETTINGS_LINK)
+  const market = url.match(MARKETPLACE_LINK)
   const size = small ? ' text-xs' : ''
-  if (settings) {
-    if (!open) return <span className={`w-fit text-muted${size}`}>{text}</span>
+  const go = settings ? open && (() => open(settings[1]!, settings[2])) : market ? openMarket && (() => openMarket(market[1] as 'tool' | 'skill')) : undefined
+  if (settings || market) {
+    if (!go) return <span className={`w-fit text-muted${size}`}>{text}</span>
     return (
-      <button type="button" className={`min-h-24 w-fit text-left text-accent hover:underline${size}`} onClick={() => open(settings[1]!, settings[2])}>
+      <button type="button" className={`min-h-24 w-fit text-left text-accent hover:underline${size}`} onClick={go}>
         {text}
       </button>
     )

@@ -1334,6 +1334,8 @@ export type ExtensionView =
       // says nothing when the entry couldn't have them.
       keys?: string
     }
+  // url: a web address (opens in the browser), kothar:settings/<page>#<anchor> (a Settings page), or
+  // kothar:marketplace/tool or kothar:marketplace/skill (the Marketplace on its MCP servers or Skills list).
   | { type: 'link'; text: string; url: string }
   // reorder: the user can move the rows: each gets a grip at its start to drag it by (the other rows slide out of the
   // way), and ⌥↑ / ⌥↓ (Alt elsewhere) move the focused row. When a row lands somewhere new, the panel gets this action

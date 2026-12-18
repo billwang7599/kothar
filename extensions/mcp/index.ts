@@ -30,8 +30,8 @@ export const CHAT_OFF_FILE = 'servers-off.json'
 // What a permission request for a relayed tool is called, as the card shows it: MCP <server id>/<tool>.
 const REQUEST = /^MCP ([a-z0-9][a-z0-9_-]*)\/(.+)$/
 const SETTINGS_LINK = `kothar:settings/extension:${EXTENSION_ID}`
-// The page's Add servers… row (settingAnchor('extension', 'mcp', 'add') in the UI), shown and lit up on arrival.
-const ADD_LINK = `${SETTINGS_LINK}#setting-extension-${EXTENSION_ID}-add`
+// Add servers…: the Marketplace's MCP servers list, where Settings' button of the same name goes too.
+const ADD_LINK = 'kothar:marketplace/tool'
 
 // What went wrong with a server, in words, for the row under its name.
 const problemOf = (status: { state: string; error?: string }) => {
