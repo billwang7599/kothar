@@ -10,7 +10,7 @@ An extension's release must carry two assets:
 - `manifest.json`
 - `main.mjs`, at most 5 MB
 
-One extension per repo. The [sample extension template](https://github.com/billwang7599/kothar-sample-mod) builds and
+One extension per repo. The [sample extension template](https://github.com/billwang7599/kothar-sample-extension) builds and
 releases both for you:
 
 1. Bump `version` in `manifest.json`, such as `1.0.0` to `1.1.0`.

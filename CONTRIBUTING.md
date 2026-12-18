@@ -287,7 +287,7 @@ Git ([kothar-git](https://github.com/billwang7599/kothar-git)) and Notes
 licensed, installed from the Marketplace. Change one there, with its tests, and publish a release.
 
 Themes and other community extensions live outside this repo: start from
-[kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) or
+[kothar-sample-extension](https://github.com/billwang7599/kothar-sample-extension) or
 [kothar-themes](https://github.com/billwang7599/kothar-themes#make-your-own-theme), then
 [submit to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 

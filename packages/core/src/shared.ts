@@ -682,7 +682,7 @@ export const SUGGESTED_EXTENSIONS: readonly { id: string; name: string; repo: st
   { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', line: 'Long research that ends in a cited report.' },
 ]
 /**
- * The catalog's examples for extension authors (Hello, from kothar-sample-mod): the Marketplace lists them only in Debug
+ * The catalog's examples for extension authors (Hello, from kothar-sample-extension): the Marketplace lists them only in Debug
  * mode, so everyone else sees only extensions meant for use. One already installed still shows, as installed.
  */
 export const EXAMPLE_EXTENSIONS: ReadonlySet<string> = new Set(['hello'])

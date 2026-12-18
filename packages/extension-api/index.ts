@@ -2203,7 +2203,7 @@ export type ExtensionUpgradeResult = { changed: boolean }
 
 // A community extension ships as two assets of a GitHub release in its own repo: manifest.json, which is this, and
 // main.mjs, one ES module (bundled, imports only node: built-ins) whose default export is the Extension. See
-// https://github.com/billwang7599/kothar-sample-mod.
+// https://github.com/billwang7599/kothar-sample-extension.
 export type ExtensionManifest = {
   // The Extension's id, and its folder's name: lowercase letters, digits and dashes.
   id: string

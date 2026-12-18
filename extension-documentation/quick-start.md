@@ -1,7 +1,7 @@
 # Quick start
 
 This page takes you from nothing to your own extension running in Kothar. It starts from **Hello**, the example
-extension in the [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) repo. You'll need Node.js 22 or
+extension in the [kothar-sample-extension](https://github.com/billwang7599/kothar-sample-extension) repo. You'll need Node.js 22 or
 later, Git and Kothar.
 
 ## What Hello does
@@ -47,7 +47,7 @@ If Hello isn't in the Marketplace yet, clone the repo and use **⋯ → Install 
 
 ## 2. Start from the template
 
-On GitHub, open [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) and click **Use this template**
+On GitHub, open [kothar-sample-extension](https://github.com/billwang7599/kothar-sample-extension) and click **Use this template**
 to make a repo of your own from it. Then:
 
 ```sh
@@ -93,7 +93,7 @@ const PANEL = 'hello'
 **The counts.** `host.read` reads the chat's log, and `host.space` names its space. Those two calls are why the
 manifest lists `readChats`.
 
-Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-extension/blob/main/src/index.ts):
 
 ```ts
 function countsOf(host: ExtensionHost, chatId: string): Counts {
@@ -112,7 +112,7 @@ const spaceName = (host: ExtensionHost, chat: ChatDetail) => host.space(chat.id)
 **The greeting.** `host.note` writes a line into the chat that agents don't see. It needs nothing listed.
 `values.greeting` is the setting below.
 
-Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-extension/blob/main/src/index.ts):
 
 ```ts
 const greet = (chat: ChatDetail, { values, host }: ExtensionContext) => host.note(chat.id, String(values.greeting))
@@ -121,7 +121,7 @@ const greet = (chat: ChatDetail, { values, host }: ExtensionContext) => host.not
 **The tab's view.** `panelView` returns the tab as data; Kothar draws it. The button sends a `greet` action back to
 the panel's `onAction`.
 
-Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-extension/blob/main/src/index.ts):
 
 ```ts
 function panelView(chat: ChatDetail, { host }: ExtensionContext): ExtensionView {
@@ -142,7 +142,7 @@ function panelView(chat: ChatDetail, { host }: ExtensionContext): ExtensionView 
 Kothar's MCP server; `caller` is the chat that called it. The two turn hooks redraw the tab as turns run
 (`host.refresh` only redraws panels that are open); they're why the manifest lists `events`.
 
-Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-mod/blob/main/src/index.ts):
+Excerpt from [src/index.ts](https://github.com/billwang7599/kothar-sample-extension/blob/main/src/index.ts):
 
 ```ts
 const extension: Extension = {
