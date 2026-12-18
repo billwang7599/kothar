@@ -34,7 +34,7 @@ import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
 /** What the steps switch does: one plain sentence (the old line ended in a leftover fragment). */
-export const STEPS_HINT = `Each turn’s steps show open instead of folded into “N steps”, in every ${CHAT_NOUN.one}.`
+export const STEPS_HINT = `Each turn’s steps show open instead of folded into one line that sums them up, in every ${CHAT_NOUN.one}.`
 
 function Display() {
   const steps = useStepsDefault()

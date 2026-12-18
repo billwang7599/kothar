@@ -24,6 +24,8 @@ test('the steps line is one plain sentence, with no leftover fragment', () => {
   expect(STEPS_HINT).not.toMatch(/^Instead of/)
   expect(STEPS_HINT.split(/\.\s/)).toHaveLength(1)
   expect(STEPS_HINT.endsWith('.')).toBe(true)
+  // Folded steps say what they did now, not "N steps".
+  expect(STEPS_HINT).not.toMatch(/N steps/)
 })
 
 test('Icons never mentions a right-click', () => {
