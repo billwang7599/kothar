@@ -24,7 +24,7 @@ import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
-import { finishSetup, setUpDone } from './setup-parts.tsx'
+import { extensionsSetUp, finishSetup, setUpDone } from './setup-parts.tsx'
 import { introPlayed, SetupScreen } from './setup-screen.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
@@ -68,6 +68,7 @@ import { UpdateNotice } from './update-notice.tsx'
 import { GitModeNotice } from './git-mode-notice.tsx'
 import { MovedOutNotice } from './moved-out-notice.tsx'
 import { quietWhileClosed, sameChatsButDrafts, useQuiet } from './quiet.ts'
+import { useOffline } from './online.ts'
 import './styles.css'
 
 followWindowFocus()
@@ -369,6 +370,12 @@ function App() {
   )
   // Home's first welcome suggests a few community extensions, while the Marketplace is on.
   const homeMarket = useMemo(() => ({ communityExtensions, marketFailures }), [communityExtensions, marketFailures])
+  // Setup's Pick your AI has the same switch and suggestions; offline, the ones not installed can't be turned on.
+  const offline = useOffline(state.connectivity).offline
+  const setupExtensions = useMemo(
+    () => (marketplaceOn ? { extensions, communityExtensions, marketFailures, offline } : undefined),
+    [marketplaceOn, extensions, communityExtensions, marketFailures, offline],
+  )
   // What a restart would stop.
   const running = state.chats.filter((c) => c.status !== 'idle').length
   const newChatFromFolder = useCallback(async () => {
@@ -725,7 +732,8 @@ function App() {
                 detailViews={state.detailViews}
                 terminalErrors={state.terminalErrors}
                 modelLists={state.modelLists}
-                market={marketplaceOn ? homeMarket : undefined}
+                // Not again on Home for someone who turned community extensions on, or installed one, in setup.
+                market={marketplaceOn && !extensionsSetUp() ? homeMarket : undefined}
                 select={select}
               />
             ) : (
@@ -754,6 +762,7 @@ function App() {
             send={send}
             openSettings={openSettingsLink}
             importProjects={importProjects}
+            extensions={setupExtensions}
           />
           <Marketplace
             open={marketplace}

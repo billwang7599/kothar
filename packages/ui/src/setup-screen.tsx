@@ -3,7 +3,9 @@
 // Kothar looks for engines and the user's setup, then Pick your AI (the engine cards: install, sign in), the one thing
 // setup is for, then Where do you want to start? (Import from your setup, or Start new), only when the import scan found
 // something to bring over. Leaving the last step shown lands in the app; setup never makes a space or opens New space
-// itself. Memory and Home aren't choices here: they're part of Kothar. Extensions come later, from the Marketplace.
+// itself. Memory and Home aren't choices here: they're part of Kothar. Under the engines, Pick your AI has the
+// Community extensions switch, off by default; turned on, a few suggestions open under it, each installed only on its
+// own switch (chat/suggested-extensions.tsx, the same group as Home's first welcome). It reads nothing from the network.
 // Every step can be skipped (Skip setup, top right, on the steps only, never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
 // The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
@@ -22,7 +24,8 @@ import { Dialog } from 'radix-ui'
 import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo } from '@kothar/core/shared'
 import { Button, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
-import { EngineCard, foundText, setUpDone } from './setup-parts.tsx'
+import { EngineCard, foundText, noteSetupExtensions, setUpDone } from './setup-parts.tsx'
+import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
 
@@ -65,6 +68,8 @@ type Props = {
   openSettings: (page: string, anchor?: string) => void
   /** Opens Import from your setup, over the app. */
   importProjects?: () => void
+  /** The Community extensions switch and a few suggestions, on Pick your AI; undefined while the Marketplace is off. */
+  extensions?: Pick<SuggestedExtensionsProps, 'extensions' | 'communityExtensions' | 'marketFailures' | 'offline'>
   /** Starts on this step (tests); the intro otherwise. */
   start?: SetupStep
   /** Opens at once, with no fade in: at launch, so the app never shows under it first. */
@@ -181,7 +186,7 @@ type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { fiel
 
 function Steps(props: StepsProps) {
   const { engines, accounts, connected, send, close, field, shown: current, setStep, introDone, endIntro, going, exit, setExit } = props
-  const { handoff, setHandoff, openSettings, importProjects } = props
+  const { handoff, setHandoff, openSettings, importProjects, extensions } = props
   const endTheIntro = useCallback(() => endIntro(true), [endIntro])
   // The first step, held invisible while the dots gather on its heading and its cards' outlines: measured as it mounts.
   const held = exit === 'gathering'
@@ -307,7 +312,7 @@ function Steps(props: StepsProps) {
             {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} going={going} setExit={setExit} />}
             {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
-              <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} openSettings={openSettings} />
+              <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} openSettings={openSettings} extensions={extensions} />
             )}
             {shown === 'start' && (
               <StartStep
@@ -522,9 +527,9 @@ function Heading({ title, sub }: { title: string; sub: string }) {
   )
 }
 
-type AiStepProps = Pick<Props, 'engines' | 'accounts' | 'connected' | 'send' | 'openSettings'> & { next: () => void }
+type AiStepProps = Pick<Props, 'engines' | 'accounts' | 'connected' | 'send' | 'openSettings' | 'extensions'> & { next: () => void }
 
-function AiStep({ engines, accounts, connected, send, openSettings, next }: AiStepProps) {
+function AiStep({ engines, accounts, connected, send, openSettings, next, extensions }: AiStepProps) {
   const accountsOf = (engine: EngineInfo) => accounts.find((a) => a.engine === engine.id)
   const ready = engines.some((e) => readiness(e, accountsOf(e)) === 'ready')
   const primary = ready
@@ -566,6 +571,8 @@ function AiStep({ engines, accounts, connected, send, openSettings, next }: AiSt
           />
         ))}
       </ul>
+      {/* Community extensions, off until the user turns them on; only then do the suggestions open under the switch. */}
+      {extensions && <SuggestedExtensions {...extensions} connected={connected} send={send} folded handled={noteSetupExtensions} />}
       <div className="flex flex-wrap items-center gap-8">
         <CheckAgainButton check={check} connected={connected} quiet />
         <Button variant="ghost" size="small" onClick={() => openSettings('engines', 'add-acp-agent')}>
