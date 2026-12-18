@@ -222,7 +222,6 @@ export const shortProgress = (plan: Plan) =>
     ? `${doneCount(plan)} of ${plan.steps.length} done`
     : `${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}`
 
-const GLYPHS: Record<StepStatus, string> = { todo: '○', done: '✓', skipped: '–' }
 const WORDS: Record<StepStatus, string> = { todo: 'To do', done: 'Done', skipped: 'Skipped' }
 const TONES: Record<StepStatus, 'success' | 'muted'> = { todo: 'muted', done: 'success', skipped: 'muted' }
 
@@ -254,7 +253,10 @@ const PLAN_BADGES = (plan: Plan): { text: string; tone: 'accent' | 'warning' | '
 const goalView = (plan: Plan): ExtensionView =>
   titleOf(plan.goal) === plan.goal.trim() ? { type: 'heading', text: plan.goal.trim() } : { type: 'markdown', text: plan.goal }
 
-/** The numbered steps; once the work starts, each with its status and the next one marked. */
+/**
+ * The numbered steps; once the work starts, each with its status and the next one marked. The number is a step's one
+ * marker: its status is the word beside it, not a second glyph before the number.
+ */
 function stepsView(plan: Plan): ExtensionView {
   const started = plan.status === 'approved'
   const next = started ? plan.steps.findIndex((step) => step.status === 'todo') : -1
@@ -263,7 +265,7 @@ function stepsView(plan: Plan): ExtensionView {
     label: 'Steps',
     items: plan.steps.map((step, i) => ({
       key: `${i}`,
-      label: `${GLYPHS[step.status]} ${i + 1}. ${step.text}`,
+      label: `${i + 1}. ${step.text}`,
       wrap: true,
       ...(started && { badges: [i === next ? { text: 'Next', tone: 'accent' as const } : { text: WORDS[step.status], tone: TONES[step.status] }] }),
       ...(step.note && { detail: step.note }),
@@ -438,17 +440,24 @@ export function createPlanExtension(): Extension {
         type: 'stack',
         children: [
           { type: 'heading', text: 'Choose steps' },
-          { type: 'text', text: 'Click a step to send it back. The agent does only the approved ones.', tone: 'muted', small: true },
+          { type: 'text', text: 'Turn a step off to send it back. The agent does only the approved ones.', tone: 'muted', small: true },
           {
             type: 'list',
             label: 'Steps',
+            // Each step says what it is now (Approved or Sent back) in quiet words; its switch is the one thing that
+            // changes it, reached with Tab and flipped with Space, and its hint says what flipping it does.
             items: plan.steps.map((step, i) => ({
               key: `${i}`,
-              label: `${back.has(i) ? GLYPHS.skipped : '✓'} ${i + 1}. ${step.text}`,
+              label: `${i + 1}. ${step.text}`,
               wrap: true,
-              badges: [back.has(i) ? { text: 'Send back', tone: 'warning' as const } : { text: 'Approve', tone: 'accent' as const }],
-              action: { name: 'toggleStep', value: i },
-              hint: back.has(i) ? 'Approve this step' : 'Send this step back',
+              detail: back.has(i) ? 'Sent back' : 'Approved',
+              button: {
+                label: `Approve step ${i + 1}`,
+                action: { name: 'toggleStep', value: i },
+                switch: true,
+                pressed: !back.has(i),
+                hint: back.has(i) ? 'Turn on to approve it again' : 'Turn off to send it back',
+              },
             })),
           },
           {
@@ -492,7 +501,8 @@ export function createPlanExtension(): Extension {
                 label: 'How it will be tested',
                 value: plan.tests,
                 rows: 3,
-                ...(values.requireTests !== false && { hint: 'Required' }),
+                // Only while it's empty: under a filled field it read like an error. Emptied while typing, Save says why.
+                ...(values.requireTests !== false && !plan.tests.trim() && { hint: 'Required' }),
               },
             ],
             submit: { label: 'Save', action: 'save' },
