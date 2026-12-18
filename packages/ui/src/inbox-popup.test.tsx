@@ -174,6 +174,22 @@ test('the empty state', () => {
   expect(popup()!.textContent).toContain('Nothing needs you.')
 })
 
+test('empty, the Inbox is a small sheet with a glyph, what lands there and its keys, and grows once a card arrives', () => {
+  render([chat('a')])
+  act(() => openPopup(INBOX_ID))
+  const sheet = popup()!
+  // Sized to what it says: no resize corner or maximise, not a window-sized box around one line.
+  expect(sheet.hasAttribute('data-compact')).toBe(true)
+  expect(sheet.querySelector('[aria-label^="Resize"], [aria-label^="Maximise"]')).toBeNull()
+  const empty = sheet.querySelector('[data-empty-state]')!
+  expect(empty.querySelector('svg')).not.toBeNull()
+  expect(empty.textContent).toContain('Approvals and questions from every space land here.')
+  expect(empty.querySelector('[data-empty-key="inbox"] kbd')!.textContent).not.toBe('')
+  render([waiting('a', 'r1')])
+  expect(popup()!.hasAttribute('data-compact')).toBe(false)
+  expect(popup()!.querySelector('[aria-label^="Maximise"]')).not.toBeNull()
+})
+
 test('a long space name wraps between words above its cards instead of being cut', () => {
   render([waiting('a', 'r1')])
   act(() => openPopup(INBOX_ID))

@@ -161,9 +161,9 @@ function HoverGlide({ children }: { children: ReactNode }) {
 
 | | |
 |---|---|
-| **Behaviour** | The thumb slides across and the track fills with the accent. Only the switch toggles; clicking the row opens its options ([PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows)). A switch whose change takes a moment (installing, signing in) holds the thumb mid-way, faint, until the change lands, then finishes the slide. One that fails slides back and its row says why |
-| **Timing** | Thumb and fill `--fast`, `--ease` |
-| **How** | `Switch` in controls.tsx (Radix): `transition-transform` on the thumb, `transition-[background-color]` on the track |
+| **Behaviour** | The thumb slides across and the track fills with the accent while the knob turns `--on-accent` ([DESIGN.md → Switches](DESIGN.md#switches)); held, the knob stretches toward where it will go. Only the switch toggles; clicking the row opens its options ([PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows)). A switch whose change takes a moment (installing, signing in) holds the thumb mid-way, faint, until the change lands, then finishes the slide. One that fails slides back and its row says why |
+| **Timing** | Thumb, knob colour and fill `--base`, `--ease` |
+| **How** | `Switch` in controls.tsx (Radix): `transition-[translate,width,background-color]` on the thumb, `transition-[background-color]` on the track |
 | **Reduced motion** | Thumb jumps; fill changes at once |
 | **Avoid** | A spring with overshoot on the thumb; toggling from a click on the row's name |
 | **Today** | ✓ slide and fill. No in-between state for slow changes |

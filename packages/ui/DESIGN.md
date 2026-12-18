@@ -72,7 +72,7 @@ the code today; **Differs** marks where the code and the decision don't match ye
 | **Amber means "needs you"** | Approvals, questions, waiting chats, warnings, and the composer's shield when a chat may do more than a new space would. Never decoration, never the accent; the theme test keeps amber and the accent apart | `--amber`, `themes.test.tsx` |
 | **Red, green** | Red: failed, Deny, Stop. Green: done, Copied. Never used for "on" (that's the accent) | `--red`, `--green` |
 | **Hairlines and paper, not glows** | Edges are 1 px hairlines. Depth is paper on a desk: a hard 1 px contact line, then one or two soft ambient layers that grow with the height; dark surfaces add a 1 px top highlight. Never a coloured glow | `ELEVATION`; [Surfaces](#surfaces) |
-| **Near-square** | Radii 2 to 6 px. Switches and scrollbar thumbs are square too; round is kept for Send and Stop, and badges | styles.css |
+| **Near-square** | Radii 2 to 6 px. Scrollbar thumbs are square too; round is kept for Send and Stop, badges, switches and an empty state's chips | styles.css |
 | **Focus** | Text fields, including the composer, show focus by turning their 1 px border accent (an earlier decision). Every other control gets a 2 px accent outline 2 px out. Focus never animates | composer.tsx `has-[textarea:focus]:border-accent`; fields `focus:border-accent`; styles.css `:focus-visible`. **Differs:** the "1 px accent border" decision covers fields only; buttons and rows still use the 2 px outline, which reads better on small targets. Keep both unless the maintainer says otherwise |
 | **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers and sticky headings stay solid (`--glass-base`, `bg-panel-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint; its light amber (`#825406`) is darker instead, so amber warning text keeps 4.5:1 on the light tint |
 | **Themes from the Marketplace** | Replace the same 13 tokens, so every rule here holds for them | `THEME_TOKENS` |
@@ -167,7 +167,7 @@ Default theme (`THEMES.default` in `themes.tsx`):
 | `--accent` | `#8a9dc4` (site `--field`) | `#2563d9` (site `--blue`) | Primary buttons, focus, links, switches, the open tab and chat |
 | `--on-accent` | `#0e1016` | `#ffffff` | Text on the accent |
 | `--green` | `#73b07f` | `#3c7446` (a shade under the site's `#3f7a4a`, for 4.5:1 on the panel) | Done |
-| `--amber` | `#d9a24a` | `#8f5d00` (a shade under the site's `#9a6400`, for 4.5:1 as text on the panel) | Needs you: approvals, questions, warnings |
+| `--amber` | `#d9a24a` | `#8f5d00` (a shade under the site's `#9a6400`, for 4.5:1 as text on the panel) | Needs you: approvals, questions, warnings. On its own tint (`--color-warning-bg`: 8% into the page in the light, 12% in the dark) it stays 4.5:1, as in the Not sandboxed pill |
 | `--red` | `#e2685f` | `#b3362f` | Errors, Deny, Stop |
 
 - In the dark the accent is the website's field blue with ink text on it, as on the site's hero. In the light it is
@@ -504,10 +504,38 @@ with a few heights, each nearer the light than the one under it. Kothar keeps fo
   type, its border turning accent at once. Reduce Motion: no rise, the shadow still changes.
 - **Pages** get the same lifted surface as `--k-elevated` on `k-card` (kit-css.ts).
 
+## Switches
+
+**Decision (2026-12-17, *ours*).** In the dark, On (the soft field blue with a near-white knob) read close to
+disabled: the knob barely stood out from the light blue, and the whole switch looked like a dimmed one. The accent
+stays; the knob does the work instead, as on Material's switches and the page kit's `k-switch`.
+
+- **Off:** a shallow well (`--switch-off`, the faint grey at 50%, with an inset shade at its top, `--switch-well`) and a
+  near-white knob (`--switch-knob`) with a soft shade (`--switch-knob-shade`, stronger in the dark).
+- **On:** the track fills with the accent and the knob turns `--on-accent`, the colour text has on the accent, as on a
+  main button: in the light the same white knob on the strong blue, in the dark an ink knob on the field blue, so On
+  reads lit, not faded.
+- **Disabled:** half opacity and no knob shade, so it never passes for On.
+- **Motion:** the knob slides and its colour and the track's fade together over `--base`; while held it stretches 4 px
+  (3 px small) toward where it will go, as Apple's do. Reduce Motion: every change is at once.
+- Tokens in styles.css `:root`; the component is `Switch` in controls.tsx.
+
+## Empty states
+
+**Decision (2026-12-17, *ours*).** One line in a big empty box read as unfinished. Every empty view uses `EmptyState`
+(empty-state.tsx): a 20 px glyph from the icon set on a 44 px lifted tile (`--elevated`, `shadow-raised`, `rounded-xl`),
+the one line in `text-body` semibold, one quiet line saying what will show up, then at most the one action, starters
+or the keys worth knowing (`EmptyKey`, a lifted key cap with what it does, from the live keymap). It rises 4 px once as
+it shows (`empty-rise`; none under Reduce Motion). A popup holding only an empty state is a small sheet sized to it
+(`PopupFrame`'s `compact`: 440 px wide, high in the window like Spotlight, no resize corner or maximise), and takes its
+usual size once something arrives. Today: the Inbox, Home, a new space and the window with no space open. Round chips
+in one (starters, Home's New space…) share `CHIP` (starters.tsx): lifted, accent edge on hover, a shade darker while
+pressed. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
+
 ## Shape and depth
 
-- **Radii** (styles.css): `rounded-sm` 2 px, `rounded` 3 px, `rounded-lg` 4 px, `rounded-xl` 6 px. Switches and
-  scrollbar thumbs are square too.
+- **Radii** (styles.css): `rounded-sm` 2 px, `rounded` 3 px, `rounded-lg` 4 px, `rounded-xl` 6 px. Scrollbar thumbs
+  are square too; switches are round pills ([Switches](#switches)).
 - **Elevation** (`ELEVATION` in themes.tsx): paper on a desk. Each level is a hard 1 px contact line plus one or two
   soft ambient layers that widen with the height (`raised` 6 px, `floating` 20–40 px, `overlay` 44–88 px), all lit
   from above. Dark shadows are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink

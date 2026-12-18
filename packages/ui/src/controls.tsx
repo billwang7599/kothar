@@ -839,22 +839,35 @@ type SwitchProps = {
   size?: 'normal' | 'small'
 }
 
+// While held, the knob stretches 4 px (3 small) toward the side it will go to, as Apple's do: it grows right from the
+// off side, and left from the on side (so its far edge stays put).
 const SWITCH_SIZES = {
-  normal: { root: 'h-20 w-34', thumb: 'size-14 data-[state=checked]:translate-x-14' },
-  small: { root: 'h-16 w-28', thumb: 'size-10 data-[state=checked]:translate-x-12' },
+  normal: {
+    root: 'h-20 w-34',
+    thumb:
+      'h-14 w-14 data-[state=checked]:translate-x-14 group-enabled:group-active:w-18 group-enabled:group-active:data-[state=checked]:translate-x-10',
+  },
+  small: {
+    root: 'h-16 w-28',
+    thumb:
+      'h-10 w-10 data-[state=checked]:translate-x-12 group-enabled:group-active:w-13 group-enabled:group-active:data-[state=checked]:translate-x-9',
+  },
 }
 
 // A transparent strip 24 px tall, centred on the track, makes every size a 24 px target without changing its look.
 const SWITCH_HIT = "before:absolute before:inset-x-0 before:top-1/2 before:h-24 before:-translate-y-1/2 before:content-['']"
 
-// A round pill with a round knob, as on Apple's switches, so off never reads as a checkbox: off, the track is the
-// theme's faint grey at 50% (it shows on bg, panel and a picked row alike) and the knob a near-white disc with a soft
-// shadow; on, the track fills with the accent. The knob slides and the track's colour fades together, at once under
-// reduced motion.
+// A round pill with a round knob, as on Apple's switches, so off never reads as a checkbox. Tokens in styles.css
+// (--switch-*, DESIGN.md → Switches). Off: a sunken well of the theme's faint grey with a near-white knob. On: the
+// track fills with the accent, and the knob takes --on-accent, the colour text has on the accent, as on a main
+// button. In the light that's the same white knob on the strong blue; in the dark it's an ink knob on the soft field
+// blue, which a white knob barely stood out from (so On read close to disabled). Disabled is half opacity and loses
+// the knob's shadow, so it never looks like On. The knob slides, stretches while held, and its colour and the track's
+// fade together, at once under reduced motion.
 const SWITCH_TRACK =
-  'shrink-0 rounded-full border border-transparent bg-[color-mix(in_srgb,var(--faint)_50%,transparent)] transition-[background-color,border-color] duration-(--base) ease-(--ease) motion-reduce:transition-none data-[state=checked]:border-accent data-[state=checked]:bg-accent'
+  'group shrink-0 rounded-full border border-transparent bg-(--switch-off) shadow-[inset_0_1px_2px_var(--switch-well)] transition-[background-color,border-color] duration-(--base) ease-(--ease) motion-reduce:transition-none data-[state=checked]:border-accent data-[state=checked]:bg-accent'
 const SWITCH_KNOB =
-  'rounded-full bg-[color-mix(in_srgb,var(--text)_4%,white)] shadow-[0_1px_2px_rgb(0_0_0/0.28),0_0_0_0.5px_rgb(0_0_0/0.08)] transition-transform duration-(--base) ease-(--ease) motion-reduce:transition-none'
+  'rounded-full bg-(--switch-knob) shadow-[0_1px_2px_var(--switch-knob-shade),0_0_0_0.5px_var(--switch-knob-edge)] transition-[translate,width,background-color] duration-(--base) ease-(--ease) motion-reduce:transition-none data-[state=checked]:bg-on-accent group-disabled:shadow-none'
 
 export function Switch({ label, checked, disabled, onChange, size = 'normal' }: SwitchProps) {
   const sized = SWITCH_SIZES[size]

@@ -49,6 +49,14 @@
   /* The sidebar's shade on the canvas beside it: the sidebar is a layer over the canvas, as on macOS, and its edge
      casts a soft shadow inward (pane-edge below). */
   --pane-shade: light-dark(rgb(14 16 22 / 0.09), rgb(0 0 0 / 0.5));
+  /* Switches (Switch in controls.tsx, DESIGN.md → Switches). The track is a shallow well (--switch-well, an inset
+     shade at its top) the knob sits up out of; off it's the faint grey at 50%. On, the track is the accent and the knob
+     --on-accent. The knob's own shade is stronger in the dark, where a soft one vanished into the canvas. */
+  --switch-off: color-mix(in srgb, var(--faint) 50%, transparent);
+  --switch-well: light-dark(rgb(14 16 22 / 0.16), rgb(0 0 0 / 0.45));
+  --switch-knob: color-mix(in srgb, var(--text) 4%, white);
+  --switch-knob-shade: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.55));
+  --switch-knob-edge: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3));
 
   color-scheme: light dark;
   font: var(--text-ui) / 1.45 var(--sans);
@@ -117,7 +125,9 @@
   --color-amber: var(--amber);
   --color-red: var(--red);
   --color-accent-hover: color-mix(in srgb, var(--accent) 88%, black);
-  --color-warning-bg: color-mix(in srgb, var(--amber) 12%, var(--bg));
+  /* The needs-you tint behind amber text (the Not sandboxed pill, warning banners): 8% in the light, where 12% darkened
+     the paper enough to pull the amber text to 4.32:1; 12% in the dark (themes.test.tsx checks both reach 4.5:1). */
+  --color-warning-bg: light-dark(color-mix(in srgb, var(--amber) 8%, var(--bg)), color-mix(in srgb, var(--amber) 12%, var(--bg)));
   --color-error-bg: color-mix(in srgb, var(--red) 12%, var(--bg));
   --color-permission-border: color-mix(in srgb, var(--amber) 55%, var(--border));
   --color-permission-bg: color-mix(in srgb, var(--amber) 4%, var(--panel));
@@ -1251,6 +1261,13 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 .group:hover > .slider-thumb,
 [data-dragging] > .slider-thumb {
   scale: 1.15;
+}
+/* An empty state (EmptyState, empty-state.tsx) settles into place once as it first shows, like a card arriving: the
+   same 4 px rise. Reduce Motion: it's simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  .empty-rise {
+    animation: note-rise var(--base) var(--ease) both;
+  }
 }
 @keyframes note-rise {
   from {

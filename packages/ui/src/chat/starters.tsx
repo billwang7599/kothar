@@ -28,6 +28,13 @@ export function pickStarter(chatId: string, prompt: string) {
   wantComposerFocus(chatId)
 }
 
+/**
+ * A round chip in an empty state (a starter, Home's New space…): a lifted pill that takes the accent edge on hover and
+ * settles a shade darker while pressed (DESIGN.md → Empty states).
+ */
+export const CHIP =
+  'rounded-full border bg-elevated px-12 py-4 text-sm text-text shadow-raised transition-[background-color,border-color,box-shadow] duration-(--fast) ease-(--ease) enabled:hover:border-accent enabled:active:bg-hover enabled:active:shadow-none disabled:opacity-60'
+
 type Props = { chatId: string; starters: Starter[]; disabled?: boolean; className?: string; onPick?: (starter: Starter) => void }
 
 export function StarterChips({ chatId, starters, disabled, className = '', onPick }: Props) {
@@ -39,7 +46,7 @@ export function StarterChips({ chatId, starters, disabled, className = '', onPic
             type="button"
             disabled={disabled}
             data-starter
-            className="rounded-full border bg-bg px-12 py-4 text-sm text-text transition-[background-color,border-color] hover:border-accent disabled:opacity-60"
+            className={CHIP}
             onClick={() => (onPick ? onPick(starter) : pickStarter(chatId, starter.prompt))}
           >
             {starter.label}

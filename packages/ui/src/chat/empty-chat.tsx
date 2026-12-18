@@ -1,9 +1,10 @@
 import { Button } from '../controls.tsx'
+import { EmptyState } from '../empty-state.tsx'
 import { KeyHints } from '../key-hints.tsx'
 import { usePathsShown } from '../paths.ts'
 import { runShortcut } from '../shortcuts.ts'
 import { folderName } from '../state.ts'
-import { HOME_STARTERS, SPACE_STARTERS, StarterChips } from './starters.tsx'
+import { CHIP, HOME_STARTERS, SPACE_STARTERS, StarterChips } from './starters.tsx'
 import { SuggestedExtensions, type SuggestedExtensionsProps } from './suggested-extensions.tsx'
 
 type EmptyChatProps = {
@@ -26,19 +27,16 @@ type EmptyChatProps = {
 export function EmptyChat({ chatId, name, home, folder, canAttach, connected, addFolder, ask, suggestions }: EmptyChatProps) {
   const paths = usePathsShown()
   return (
-    <div className="m-auto flex max-w-480 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
-      {home ? (
-        <>
-          <strong className="text-body font-semibold text-text">Ask {name} anything.</strong>
-          <span>Including how Kothar works. For work in a project, make a space.</span>
-          <Button size="small" className="mt-8" disabled={!connected} onClick={() => runShortcut('newSpace')}>
-            New space…
-          </Button>
-        </>
-      ) : (
-        <>
-          <strong className="text-body font-semibold wrap-break-word text-text">Start working in {name}</strong>
-          <span>
+    <EmptyState
+      data="empty-chat"
+      // Home is the house; a space with a folder is its folder; one without is a plain chat.
+      icon={home ? 'home' : folder ? 'folder' : 'chat'}
+      title={home ? `Ask ${name} anything.` : `Start working in ${name}`}
+      line={
+        home ? (
+          'Including how Kothar works. For work in a project, make a space.'
+        ) : (
+          <>
             Agents work in{' '}
             {folder ? (
               <span className="font-mono text-sm wrap-anywhere">{paths.header ? folder : folderName(folder)}</span>
@@ -46,7 +44,17 @@ export function EmptyChat({ chatId, name, home, folder, canAttach, connected, ad
               'a scratch folder'
             )}
             .
-          </span>
+          </>
+        )
+      }
+    >
+      {home ? (
+        // Round, like the starters under it: one empty state never mixes button shapes (PATTERNS.md → Empty states).
+        <button type="button" className={`mt-8 ${CHIP}`} disabled={!connected} onClick={() => runShortcut('newSpace')}>
+          New space…
+        </button>
+      ) : (
+        <>
           {canAttach && <span>Drop files here to attach them.</span>}
           {addFolder && !folder && (
             <Button size="small" className="mt-8" disabled={!connected} onClick={addFolder}>
@@ -71,6 +79,6 @@ export function EmptyChat({ chatId, name, home, folder, canAttach, connected, ad
       {home && suggestions && <SuggestedExtensions {...suggestions} />}
       {/* The keys come once a space exists: in its empty chat, not on Home or the setup screen. */}
       {!home && <KeyHints className="mt-16" />}
-    </div>
+    </EmptyState>
   )
 }

@@ -195,6 +195,9 @@ type PopupFrameProps = {
   actions?: React.ReactNode
   // Fills the window but a narrow margin (ExtensionPanel.size 'full'): no resize corner or maximise, and Esc closes it.
   full?: boolean
+  // Holding only an empty state (the empty Inbox): a small sheet sized to its content, high in the window like
+  // Spotlight, with no resize corner or maximise. It takes its usual size again once there's something in it.
+  compact?: boolean
   children: React.ReactNode
 }
 
@@ -204,12 +207,12 @@ type PopupFrameProps = {
  * maximised popup, then closes it. Opening it puts focus in the popup itself; closing it puts focus back where it was,
  * or in the message box when that's gone.
  */
-export function PopupFrame({ id, title, chatId, content: given, focusTaken, onClose = () => openPopup(null), actions, full = false, children }: PopupFrameProps) {
+export function PopupFrame({ id, title, chatId, content: given, focusTaken, onClose = () => openPopup(null), actions, full = false, compact = false, children }: PopupFrameProps) {
   const own = useRef<HTMLDivElement>(null)
   const content = given ?? own
   const saved = usePopupSize(id)
   // A full popup is always as big as the window allows, whatever size the id was left at.
-  const size: PopupSize = full ? { max: true } : saved
+  const size: PopupSize = full ? { max: true } : compact ? {} : saved
   // Where focus was before the popup opened: read before anything in the popup can take it.
   const opener = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
@@ -253,6 +256,8 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                 className={`@container fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-elevated text-text shadow-overlay outline-none ${
                   full
                     ? 'inset-16 max-[640px]:inset-8'
+                    : compact
+                    ? 'inset-x-0 top-[18vh] mx-auto max-h-[76vh] w-[min(440px,calc(100vw-32px))]'
                     : size.max
                     ? 'inset-8'
                     : // In a narrow window it fills nearly all of it, whatever size it was left at.
@@ -269,11 +274,12 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                 data-popup={id}
                 data-maximised={size.max || undefined}
                 data-full={full || undefined}
+                data-compact={compact || undefined}
                 {...MOTION.pop}
               >
                 <header
                   className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12"
-                  onDoubleClick={(e) => !full && e.target === e.currentTarget && maximise(!size.max)}
+                  onDoubleClick={(e) => !full && !compact && e.target === e.currentTarget && maximise(!size.max)}
                 >
                   {/* Not a heading: what's inside (a Settings page, a note) has its own. It names the dialog all the same. */}
                   <Dialog.Title asChild>
@@ -282,7 +288,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                     </div>
                   </Dialog.Title>
                   {actions}
-                  {!full && (
+                  {!full && !compact && (
                   <Hint text={size.max ? 'Back to its own size (Esc)' : 'Fill the window'}>
                     <Button
                       variant="ghost"
@@ -309,7 +315,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
                   </Dialog.Close>
                 </header>
                 {children}
-                {!size.max && <PopupResizer id={id!} title={title!} box={content} saved={size} />}
+                {!size.max && !compact && <PopupResizer id={id!} title={title!} box={content} saved={size} />}
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>

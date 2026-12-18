@@ -15,6 +15,7 @@ import {
   TOKENS,
   type Theme,
 } from './themes.tsx'
+import { Switch } from './controls.tsx'
 
 // Vitest loads CSS imports as empty strings, so the stylesheet is read from disk.
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
@@ -253,6 +254,36 @@ describe('theme table', () => {
     // The Marketplace's "A community extension runs code…" warning is amber text on the light dialog's panel.
     const { light } = THEMES.default
     for (const surface of [light.bg, light.panel]) expect(contrast(light.amber, surface), `light amber on ${surface}`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('lights a switch that is on: the knob takes the colour text has on the accent, which reads in every theme', () => {
+    // In the dark the field blue with a white knob read close to disabled; --on-accent on the accent is the main
+    // button's own pair, so On reads lit wherever a button does.
+    const on = renderToStaticMarkup(<Switch label="On" checked onChange={() => {}} />)
+    expect(on).toContain('data-[state=checked]:bg-on-accent')
+    expect(on).toContain('data-[state=checked]:bg-accent')
+    expect(on).toContain('group-disabled:shadow-none')
+    for (const token of ['--switch-off', '--switch-well', '--switch-knob', '--switch-knob-shade', '--switch-knob-edge'])
+      expect(css, token).toMatch(new RegExp(`${token}: `))
+    for (const id of ['default', 'glass'] as const)
+      for (const scheme of SCHEMES) {
+        const { accent, 'on-accent': knob } = THEMES[id][scheme]
+        expect(contrast(knob, accent), `${id} ${scheme} knob on the accent`).toBeGreaterThanOrEqual(3)
+      }
+  })
+
+  it('keeps the amber Not sandboxed pill readable on its own tint', () => {
+    // --color-warning-bg in styles.css, read from the stylesheet: the amber mixed into the page, lighter in the light.
+    const [, lightBy, darkBy] = css
+      .match(
+        /--color-warning-bg: light-dark\(color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\), color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\)\);/,
+      )!
+      .map(Number)
+    for (const scheme of SCHEMES) {
+      const { amber, bg } = THEMES.default[scheme]
+      const tint = over(fade(amber, (scheme === 'light' ? lightBy! : darkBy!) / 100), bg)
+      expect(contrast(amber, tint), `${scheme} amber on ${tint}`).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it('keeps button labels readable on the built-in accents', () => {
