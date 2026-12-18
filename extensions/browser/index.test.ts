@@ -244,7 +244,7 @@ it("the browser tools get the space's endpoint on the relay, and the tab opens i
   expect(fake.focused).toEqual([])
   expect(fake.tabs.get(userTab.id)!.active).toBe(true)
   // The agent's browser_tabs reaches the same tab through the relay.
-  expect(String(await tool('browser_tabs').run({ action: 'list' }, { caller: space, ...context }))).toBe('0: https://example.com')
+  expect(String(await tool('browser_tabs').run({ action: 'list' }, { caller: space, ...context }))).toBe('t1: https://example.com')
 })
 
 it("show_browser brings the space's tabs forward in Chrome and waits for Done, which ends the wait at once", async () => {
@@ -283,9 +283,9 @@ it("ask_user_in_browser shows the asking chat's own tab, and a message or stoppi
   // Two tabs in the group; the chat's own is the second, which it switched to.
   await openTab('sales', 'https://other.example')
   await openTab('sales', 'https://github.com/login')
-  expect(String(await tool('browser_tabs').run({ action: 'list' }, { caller: space, ...context }))).toContain('1: https://github.com/login')
+  expect(String(await tool('browser_tabs').run({ action: 'list' }, { caller: space, ...context }))).toContain('t2: https://github.com/login')
   // The fake Chrome has no page to snapshot, so the switch's snapshot fails; the switch itself has happened.
-  await Promise.resolve(tool('browser_tabs').run({ action: 'switch', tab: 1 }, { caller: space, ...context })).catch(() => {})
+  await Promise.resolve(tool('browser_tabs').run({ action: 'switch', tab: 't2' }, { caller: space, ...context })).catch(() => {})
   const mine = [...fake.tabs.values()].find((t) => t.url === 'https://github.com/login')!
   for (const t of fake.tabs.values()) if (t.groupId !== -1) t.active = false
 
