@@ -59,6 +59,9 @@ type ChatHeaderProps = {
   headerPanels?: PanelTab[]
   panelViews?: State['panelViews']
   connected?: boolean
+  // The message box's shield is on screen: it says Allow all itself (amber-filled), so the header doesn't say it again.
+  // Without the box (a subagent's view, an engine that's off), the header's chip is the only place it shows.
+  shieldShown?: boolean
 }
 
 /**
@@ -125,7 +128,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
         )}
       </div>
       {allowsAll(...line, workFolder) ? (
-        <Hint text={ALLOW_ALL_HINT}>
+        !props.shieldShown && <Hint text={ALLOW_ALL_HINT}>
           <button className={WARNING_CHIP} aria-label="Allow all is on: change permissions" onClick={openPermissionMenu}>
             Allow all
           </button>

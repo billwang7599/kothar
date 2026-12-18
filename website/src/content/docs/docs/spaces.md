@@ -160,7 +160,7 @@ messages are saved and sent when Kothar starts again.
 - **Stop** (or **Esc**) asks the engine to stop. While it stops, the button blinks **Stopping…**; click it again to
   force the stop.
 - The shield chip beside the model picks the chat's permission profile: **Always ask**, **Read only**, **Allow
-  within space**, **Allow all** or one of your own. **Shift+Tab** in the message box switches between Always ask and Read only. See
+  within space**, **Allow all** or one of your own. **⌘⇧P** (**Alt+Shift+P** on Windows and Linux) switches between Always ask and Read only. See
   [From the message box](/docs/permissions/#from-the-message-box).
 
 ## Reading the chat

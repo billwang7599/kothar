@@ -18,11 +18,44 @@ import {
 } from '@kothar/core/shared'
 import { Button, showToast } from '../controls.tsx'
 import { Menu, type MenuEntry } from '../menu.tsx'
+import { bindings, formatBinding, useBindings } from '../shortcuts.ts'
 import { accessSummary, setAllowAll } from '../context-panel.tsx'
 import { usePermissionMenuAsks } from '../panel-tab.ts'
 import type { ChatView } from '../state.ts'
 
 export const CUSTOM = { name: 'Custom', about: 'This chat’s switches match no profile. Pick one to use it; until then nothing changes.' }
+
+/**
+ * The one short line under each built-in profile in the shield's menu. The full rules (profileSummary's about) go in
+ * the row's tooltip, so the menu reads as four choices, not a wall of text, and "Sandboxed." isn't said three times.
+ */
+export const PROFILE_LINES: Record<string, string> = {
+  'always-ask': 'Asks before anything',
+  'read-only': 'Reads freely, asks to change things',
+  'allow-within-space': 'Works freely inside this space',
+  'allow-all': 'No sandbox, never asks',
+  custom: 'Matches no profile',
+}
+
+/** A user profile's short line: what runs without asking, at most a few words. The sandbox is in its tooltip. */
+export function shortSwitchesLine(switches: Partial<Record<PermissionSwitch, boolean>>) {
+  if (switches.allowAll) return PROFILE_LINES['allow-all']!
+  const free = [
+    switches.autoRunCommands && 'commands',
+    (switches.autoRead || switches.autoReadInSpace) && 'reads',
+    switches.autoFetch && 'web pages',
+    switches.autoMcp && 'MCP tools',
+  ].filter(Boolean)
+  if (!free.length) return PROFILE_LINES['always-ask']!
+  return `Free: ${free.join(', ')}`
+}
+
+/** The short line under a profile's name in the menu (PROFILE_LINES, or a user profile's switches in a few words). */
+export function profileLine(id: string, custom: readonly PermissionProfile[] = []) {
+  if (PROFILE_LINES[id]) return PROFILE_LINES[id]!
+  const profile = custom.find((p) => p.id === id)
+  return profile ? shortSwitchesLine(profile.switches) : PROFILE_LINES.custom!
+}
 
 export const NEVER_ASKS =
   'Some engines never ask before running a tool: there, only the sandbox and Allow all make a difference.'
@@ -70,7 +103,7 @@ export function switchesSummary(switches: Partial<Record<PermissionSwitch, boole
   return `${runs} ${switches.editAnywhere ? 'Not sandboxed: edits outside ask.' : 'Sandboxed.'}`
 }
 
-/** What Shift+Tab in an empty message box switches to: Read only from Always ask, Always ask from anything else. Never Allow all. */
+/** What the Switch permissions key switches to: Read only from Always ask, Always ask from anything else. Never Allow all. */
 export const nextProfile = (profile: string) => (profile === 'always-ask' ? 'read-only' : 'always-ask')
 
 export type ChipProps = View & {
@@ -89,7 +122,7 @@ export function chooseProfile(id: string, { chat, above, workFolder, send }: Omi
 }
 
 /**
- * Switches the chat to nextProfile, as Shift+Tab in an empty message box does. By keyboard (byKey) a toast names the new
+ * Switches the chat to nextProfile, as the Switch permissions key (shortcuts.ts switchPermissions) does. By keyboard (byKey) a toast names the new
  * profile and the one it left, since nothing else but the chip's shield says so: Allow all is never switched off
  * silently. Its Undo puts the chat back on the profile it left (not through Allow all's confirm: it was already on).
  */
@@ -110,16 +143,14 @@ export const profileToast = (name: string, was: string, undo?: () => void) => ({
 
 /**
  * The chip's hover hint: the profile and what it does, whose it is when the chat follows its space's, what agents may
- * do in a line (accessSummary), the key that switches, and what it means for engines that never ask.
+ * do in a line (accessSummary), the key that switches (when it has one), and what it means for engines that never ask.
  */
-export const chipHint = (profile: string, custom: readonly PermissionProfile[] = [], view?: View) => {
+export const chipHint = (profile: string, custom: readonly PermissionProfile[] = [], view?: View, keys = bindings().switchPermissions ?? null) => {
   const { name, about } = profileSummary(profile, custom)
   const from = view && inheritedFrom(view)
   const now = view ? ` Now: ${accessSummary([view.chat, ...view.above], view.workFolder).parts.join(' · ')}.` : ''
-  return (
-    `Permissions in this chat: ${name}${from ? `, from ${from}` : ''}. ${about}${now} ` +
-    `Shift+Tab in an empty message box switches between Always ask and Read only. ${NEVER_ASKS}`
-  )
+  const key = keys ? `${formatBinding(keys)} switches between Always ask and Read only. ` : ''
+  return `Permissions in this chat: ${name}${from ? `, from ${from}` : ''}. ${about}${now} ${key}${NEVER_ASKS}`
 }
 
 // Switches that only let agents look (read files, fetch pages) without asking: they never change anything, so Read
@@ -159,6 +190,7 @@ export function PermissionChip(props: ChipProps) {
   const loose = profile === 'allow-all' || looserThanDefault(props)
   // A header chip asks for the menu (openPermissionMenu).
   const asks = usePermissionMenuAsks()
+  const keys = useBindings().switchPermissions
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState(asks)
   if (seen !== asks) {
@@ -170,18 +202,20 @@ export function PermissionChip(props: ChipProps) {
     return {
       label: id === 'allow-all' && profile !== id ? `${name}…` : name,
       checked: profile === id,
-      detail: about,
+      // One short line; the full rules wait in the row's tooltip.
+      detail: profileLine(id, custom),
+      hint: about,
       ...(id === 'allow-all' && { tone: 'warning' as const }),
       data: { 'data-permission-profile': id },
       run: () => chooseProfile(id, props),
     }
   }
   const items: MenuEntry[] = [
-    { type: 'heading', label: 'This chat, from its next message', keys: 'Shift+Tab' },
+    { type: 'heading', label: 'This chat, from its next message', ...(keys && { keys }) },
     ...BUILT_IN_PROFILES.map((p) => row(p.id)),
     ...(custom.length ? [{ type: 'separator' } as const, { type: 'heading', label: 'Your profiles' } as const, ...custom.map((p) => row(p.id))] : []),
     ...(profile === 'custom'
-      ? [{ label: CUSTOM.name, checked: true, detail: CUSTOM.about, disabled: true, data: { 'data-permission-profile': 'custom' }, run: () => {} }]
+      ? [{ label: CUSTOM.name, checked: true, detail: PROFILE_LINES.custom, disabled: CUSTOM.about, data: { 'data-permission-profile': 'custom' }, run: () => {} }]
       : []),
     ...(props.manage
       ? [{ type: 'separator' } as const, { label: 'Manage profiles…', data: { 'data-permission-profile': 'manage' }, run: () => props.manage?.(profile) }]

@@ -80,8 +80,13 @@ type PickerProps = {
 }
 
 /**
- * The list `/` opens above the message box: the matching skills that are on, each with its one-line description, and
- * Browse skills… last. The box keeps focus; the arrow keys move the highlighted row (aria-activedescendant).
+ * The tray `/` opens out of the message box's top edge: the matching skills that are on, each with its one-line
+ * description, and Browse skills… last. The box keeps focus; the arrow keys move the highlighted row
+ * (aria-activedescendant).
+ *
+ * It's part of the box, not a menu over the chat: the box's full width and radius, on the box's own solid lifted sheet
+ * (never the see-through material, so the transcript can't show through), its bottom tucked 12 px behind the box's top
+ * edge so the two read as one. It grows up out of that edge (styles.css `.slash-tray`); Reduce Motion only fades.
  */
 export function SlashPicker({ shown, active, pick, browse, setActive, listId }: PickerProps) {
   const list = useRef<HTMLUListElement>(null)
@@ -95,7 +100,8 @@ export function SlashPicker({ shown, active, pick, browse, setActive, listId }: 
       id={listId}
       role="listbox"
       aria-label="Skills"
-      className="absolute inset-x-0 bottom-full z-20 mb-4 max-h-[min(280px,40vh)] scroll-inset overflow-y-auto rounded-lg border material p-4 shadow-floating"
+      data-slash-tray
+      className="slash-tray surface-over absolute inset-x-0 bottom-full z-0 -mb-12 max-h-[min(292px,40vh)] scroll-inset overflow-y-auto rounded-t-xl border border-b-0 bg-elevated px-4 pt-4 pb-16"
       onMouseDown={(e) => e.preventDefault()}
     >
       {shown.length === 0 && <li className="px-8 py-6 text-sm text-muted">No skill that's on matches.</li>}
