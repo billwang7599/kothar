@@ -410,7 +410,7 @@ test("the Marketplace's switch: on by default; off, Browse… is disabled until 
   expect(openMarketplace).toHaveBeenCalled()
 })
 
-test("a built-in extension that fills a Marketplace tab has Open Skills on its page, opening that tab", () => {
+test("a built-in extension that fills a Marketplace tab has Add skills… on its page, opening that tab, which the MCP tab's link lands on", () => {
   const openMarketplace = vi.fn()
   const skillsInfo: ExtensionInfo = {
     id: 'skills',
@@ -424,7 +424,9 @@ test("a built-in extension that fills a Marketplace tab has Open Skills on its p
   }
   settings([skillsInfo], [], { openMarketplace }, 'extension:skills' as SettingsPage)
   const button = document.querySelector('[data-open-market-tab]') as HTMLButtonElement
-  expect(button.textContent).toBe('Open Skills')
+  expect(button.textContent).toBe('Add skills…')
+  expect(button.closest('#setting-extension-skills-add')).not.toBeNull()
+  expect(document.body.textContent).not.toContain('whether or not the Marketplace is on')
   act(() => button.click())
   expect(openMarketplace).toHaveBeenCalledWith('skill')
 })

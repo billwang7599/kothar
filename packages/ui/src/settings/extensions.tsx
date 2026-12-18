@@ -111,8 +111,9 @@ export const extensionPages = (extensions: ExtensionInfo[], communityExtensions:
       ),
     }))
 
-const TAB_NAMES = { tool: 'MCP servers', skill: 'Skills' } as const
-// The same, inside a sentence: MCP stays capitalised.
+// The row for a part's own MCP servers or skills: its name (MCP stays capitalised), and its button, which opens the
+// Marketplace on that list, the one place either is added.
+const ADD_LABELS = { tool: 'Add servers…', skill: 'Add skills…' } as const
 const TAB_WORDS = { tool: 'MCP servers', skill: 'skills' } as const
 
 // Learn more: the extension's docs page (Extension.docs), opened in the browser: a new tab, or the desktop app's default browser.
@@ -189,11 +190,12 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
       {uses && !section && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} {...(!community && { stock: extension.id })} />} />}
       {enabled && extension.market && openMarketplace && (
         <SettingRow
+          id={settingAnchor('extension', extension.id, 'add')}
           name={`Your ${TAB_WORDS[extension.market.kind]}`}
-          description={`See, add and remove them in the ${TAB_NAMES[extension.market.kind]} tab, whether or not the Marketplace is on.`}
+          description="Pick ready-made ones or add your own."
         >
           <Button size="small" data-open-market-tab onClick={() => openMarketplace(extension.market!.kind)}>
-            Open {TAB_NAMES[extension.market.kind]}
+            {ADD_LABELS[extension.market.kind]}
           </Button>
         </SettingRow>
       )}

@@ -33,6 +33,8 @@ export type ServerConfig = {
   apps?: boolean
   // On in every space, or only in these (space ids).
   spaces: 'all' | string[]
+  // While on in every space: the spaces it was on in one by one, which it's on in again when every space goes off.
+  picked?: string[]
   auth?: AuthKind
   // From the catalog, if picked there.
   catalogId?: string
@@ -104,6 +106,7 @@ export function checkedServer(value: unknown): ServerConfig | undefined {
       : { url: value.url as string, headers: strings(value.headers) ?? {}, secretHeaders: stringList(value.secretHeaders) ?? [] }),
     approval,
     spaces,
+    ...(spaces === 'all' && Array.isArray(value.picked) && { picked: stringList(value.picked) ?? [] }),
     ...(auth && { auth }),
     ...(typeof value.catalogId === 'string' && { catalogId: value.catalogId }),
     ...(typeof value.publisher === 'string' && { publisher: value.publisher }),
@@ -111,6 +114,16 @@ export function checkedServer(value: unknown): ServerConfig | undefined {
     ...(value.apps === false && { apps: false }),
     addedAt: typeof value.addedAt === 'string' ? value.addedAt : new Date(0).toISOString(),
   }
+}
+
+// Turning on in every space keeps the spaces picked one by one, and turning it off brings them back.
+export function everySpace(server: ServerConfig): ServerConfig {
+  if (server.spaces === 'all') return server
+  return { ...server, spaces: 'all', ...(server.spaces.length && { picked: server.spaces }) }
+}
+export function pickedSpaces(server: ServerConfig): ServerConfig {
+  const { picked, ...rest } = server
+  return server.spaces === 'all' ? { ...rest, spaces: picked ?? [] } : rest
 }
 
 export function openStore(dir: string) {

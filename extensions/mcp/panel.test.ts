@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { SEARCH_FROM, filtered, matchOf, renderTab, subtitleOf, type TabServer } from './panel.ts'
 
 const SETTINGS = 'kothar:settings/extension:mcp'
+const ADD = 'kothar:settings/extension:mcp#setting-extension-mcp-add'
 const server = (id: string, change: Partial<TabServer> = {}): TabServer => ({ id, name: id[0]!.toUpperCase() + id.slice(1), on: true, reach: 'every', tools: ['a', 'b'], ...change })
 const draw = (servers: TabServer[], state: { open?: string[]; query?: string } = {}) =>
-  renderTab(servers, { open: new Set(state.open), query: state.query ?? '', settings: SETTINGS }) as Extract<ExtensionView, { type: 'stack' }>
+  renderTab(servers, { open: new Set(state.open), query: state.query ?? '', settings: SETTINGS, add: ADD }) as Extract<ExtensionView, { type: 'stack' }>
 const lists = (view: ReturnType<typeof draw>) => view.children.filter((c) => c.type === 'list')
 const keys = (view: ReturnType<typeof draw>) => lists(view).flatMap((l) => l.items.map((i) => i.key))
 const many = (n: number) => Array.from({ length: n }, (_, i) => server(`server${i}`))
@@ -71,7 +72,7 @@ describe('searching servers', () => {
 })
 
 describe('no servers', () => {
-  it('says so, with where to add them', () => {
-    expect(draw([]).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers in Settings', url: SETTINGS }])
+  it('says so, with Add servers… to the row in Settings whose button of the same name adds them', () => {
+    expect(draw([]).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers…', url: ADD }])
   })
 })

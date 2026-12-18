@@ -431,7 +431,7 @@ describe('the MCP tab', () => {
     const t = await kotharWith([fakeServer(), fakeServer({ id: 'other', name: 'Other', spaces: ['not-this-space'] }), fakeServer({ id: 'idle', name: 'Idle', enabled: false })])
     const view = draw(t)
     expect(JSON.stringify(view)).not.toMatch(/Counts from your next message|Turn on here|Turn off here/)
-    expect(view.children!.at(-1)).toMatchObject({ type: 'link', text: 'Add servers in Settings' })
+    expect(view.children!.at(-1)).toMatchObject({ type: 'link', text: 'Add servers…' })
     const items = rows(t)
     expect(items.map((i) => i.key)).toEqual(['fake', 'other'])
     expect(items[0]).toMatchObject({ label: 'Fake', excerpt: { text: 'Starts when first used · every space' }, action: { name: 'open', value: 'fake' }, button: { label: 'Fake', pressed: true, action: { name: 'off' } } })
@@ -481,7 +481,7 @@ describe('the MCP tab', () => {
   it('shows where to add servers when there are none', async () => {
     const t = await kotharWith([])
     expect(t.mcp.panels![0]!.shown!(t.chat() as never, {} as never)).toBe(true)
-    expect(draw(t).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers in Settings', url: 'kothar:settings/extension:mcp' }])
+    expect(draw(t).children).toEqual([{ type: 'empty', text: 'No MCP servers yet' }, { type: 'link', text: 'Add servers…', url: 'kothar:settings/extension:mcp#setting-extension-mcp-add' }])
   })
 })
 
@@ -494,7 +494,7 @@ describe('Settings: one switch, On in every space, and a switch for each space i
         ? on(t, value.space!, value.server) === value.on
         : value.on
           ? t.store.server(value.server)!.spaces === 'all'
-          : (t.store.server(value.server)!.spaces as string[]).length === 0,
+          : t.store.server(value.server)!.spaces !== 'all',
     )
   }
   const space = async (t: Awaited<ReturnType<typeof kotharWith>>, name: string) => {
@@ -560,6 +560,28 @@ describe('Settings: one switch, On in every space, and a switch for each space i
     // Subagents follow their space, as before.
     expect(on(t, { id: 'sub-1', parentId: using, name: 'Sub', worker: true })).toBe(true)
     expect(on(t, { id: 'sub-2', parentId: turnedOff, name: 'Sub', worker: true })).toBe(false)
+  })
+
+  it('off again keeps the spaces picked one by one: on in every space and back leaves them as they were', async () => {
+    // The QA run: Pager on in one space, then on in every space, then off in every space; Pager stayed off in it too.
+    const t = await kotharWith([fakeServer({ spaces: [] })], { fake: { FAKE_TOKEN: 'tok-1' } })
+    const pager = await space(t, 'Pager')
+    const other = await space(t, 'Other')
+    const later = await space(t, 'Later')
+    await flip(t, 'space', { server: 'fake', space: pager, on: true })
+    expect([on(t, pager), on(t, other), on(t, later)]).toEqual([true, false, false])
+    await flip(t, 'every', { server: 'fake', on: true })
+    expect([on(t, pager), on(t, other), on(t, later)]).toEqual([true, true, true])
+    // While on in every space, a space switched off here is no longer a pick, and one switched back on is.
+    await flip(t, 'space', { server: 'fake', space: other, on: false })
+    await flip(t, 'space', { server: 'fake', space: other, on: true })
+    await flip(t, 'space', { server: 'fake', space: pager, on: false })
+    await flip(t, 'space', { server: 'fake', space: pager, on: true })
+    await flip(t, 'every', { server: 'fake', on: false })
+    expect(t.store.server('fake')).toMatchObject({ enabled: true, spaces: [other, pager] })
+    expect(t.store.server('fake')).not.toHaveProperty('picked')
+    expect([on(t, pager), on(t, other), on(t, later)]).toEqual([true, true, false])
+    expect(lists(page(t))[0]!.items[0]!.description).toBe('On in Pager and Other')
   })
 
   it('lists each space in the server’s options with its own switch, the same one as the space’s MCP tab', async () => {

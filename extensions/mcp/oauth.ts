@@ -155,7 +155,7 @@ export function openOAuth(deps: OAuthDeps) {
       invalidateCredentials: (scope) => {
         if ((scope === 'tokens' || scope === 'all') && hadTokens) {
           hadTokens = false
-          deps.record({ kind: 'other', title: `Sign-in for MCP server ${server.name} failed`, error: 'The server refused to refresh it. Sign in again in Settings → Extensions → MCP servers.' })
+          deps.record({ kind: 'other', title: `Sign-in for MCP server ${server.name} failed`, error: 'The server refused to refresh it. Sign in again in Settings → MCP servers.' })
         }
         return provider.invalidateCredentials!(scope)
       },
