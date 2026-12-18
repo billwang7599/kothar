@@ -242,6 +242,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   core with an error naming it, never falls back to defaults that the next save would write over it.
 - **Sidebar row names truncate, with the full name on hover** (`Hint whenCut`), instead of wrapping like other names:
   the sidebar's reorder slide, fold and drag all assume one-line rows. Revisit only with those animations.
+- **An animation that unclips when done names `overflow: 'hidden'` in its open state too** (`MOTION.collapse`,
+  `SidePanel`), though the start already has it: Motion paints a `transitionEnd` value only if it already tracks it, so
+  without it every toast kept a cut-off shadow (a grey band) until something redrew it.
 
 ## Pull requests
 
