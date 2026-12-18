@@ -266,12 +266,18 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
 ## Empty states
 
 ```
-        Nothing needs you.
-   Approvals and questions land here.
+                 ┌────┐
+                 │ ⌂  │            a glyph on a lifted tile
+                 └────┘
+           Nothing needs you.
+ Approvals and questions from every space land here.
+       [⇧⌘I] opens it from anywhere
 ```
 
-- One short line saying what's missing, at most one quiet line saying what fills it, and at most one button (the
-  action that fills it). Centred in the space it fills.
+- `EmptyState` (empty-state.tsx), never hand-made: a glyph from the icon set, one short line saying what's missing,
+  at most one quiet line saying what fills it, and at most one button (the action that fills it) or the keys worth
+  knowing (`EmptyKey`). Centred in the space it fills ([DESIGN.md → Empty states](DESIGN.md#empty-states)).
+- A popup holding only an empty state is sized to it (`PopupFrame compact`), not a window-sized box around one line.
 - An empty section in a list is hidden, not shown as "No files." under a heading. If the user needs to add the first
   one, show the Add control alone.
 - A side panel tab with nothing in it says so in one line. How to get something there goes in a `Hint` or the wiki

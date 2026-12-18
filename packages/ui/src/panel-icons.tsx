@@ -13,6 +13,8 @@ const CORE_PATHS: Record<string, string> = {
   // One chevron up or down: the previous and next match (Find in this chat).
   chevronUp: 'M4 10l4-4 4 4',
   chevronDown: 'M4 6l4 4 4-4',
+  // Home, the main chat: a house (the sidebar's Home row draws the same one).
+  home: 'M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3v-3.5h2V13h3V6.5',
   inbox: 'M2.5 9.5l1.4-5.1a1 1 0 0 1 1-.9h6.2a1 1 0 0 1 1 .9l1.4 5.1v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM2.5 9.5h3l1 1.5h3l1-1.5h3',
 }
 
@@ -24,8 +26,8 @@ export const drawsIcon = (icon: string | undefined): icon is IconRef | string =>
 
 type IconProps = {
   icon: IconRef | string
-  // 16 beside text and in tabs; 14 in the composer and on messages.
-  size?: 14 | 16
+  // 16 beside text and in tabs; 14 in the composer and on messages; 20 as an empty state's glyph.
+  size?: 14 | 16 | 20
   // Kothar's own icons filled in, as a message action's mark. An extension's own SVG draws as it is.
   filled?: boolean
 }
