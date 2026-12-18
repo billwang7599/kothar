@@ -1,4 +1,6 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, expect, it } from 'vitest'
@@ -7,7 +9,7 @@ import { until as waitUntil } from '@kothar/core/test-wait'
 import { createAgent, parseCode } from './chrome-extension/agent.js'
 import { fakeChrome, socketWith } from './test-chrome.ts'
 import { CdpClient, Pages } from './client.ts'
-import { extensionId, EXTENSION_DIR, NOT_CONNECTED, type Relay, startRelay } from './relay.ts'
+import { extensionId, EXTENSION_DIR, notConnected, type Relay, startRelay, WRONG_CODE } from './relay.ts'
 
 const dirs: string[] = []
 const cleanups: (() => unknown)[] = []
@@ -66,6 +68,39 @@ async function cdpClient(relay: Relay, space: string) {
   return { send, events, closed: () => closed }
 }
 
+it('tries a closed Kothar again soon, then every half minute once it has been gone a few minutes', async () => {
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  const port = (holder.address() as AddressInfo).port
+  await new Promise<void>((resolve) => holder.close(() => resolve()))
+  const fake = fakeChrome()
+  let clock = 0
+  const waits: number[] = []
+  let again: (() => void) | undefined
+  const agent = createAgent({
+    chrome: fake.chrome,
+    WebSocket: socketWith(ORIGIN),
+    now: () => clock,
+    setTimer: (run: () => void, ms: number) => {
+      waits.push(ms)
+      again = run
+      return 0
+    },
+  })
+  cleanups.push(() => agent.unpair())
+  // Nothing listens on the port: each try fails, and the next is planned.
+  await agent.pair(`KOTHAR:${port}:abcdefghijklmnopqrstuvwx`)
+  for (const at of [0, 1000, 3000, 7000, 12_000, 200_000, 230_000]) {
+    await until(() => waits.length > 0 && again !== undefined)
+    clock = at
+    const run = again!
+    again = undefined
+    run()
+  }
+  await until(() => waits.length >= 7)
+  expect(waits.slice(0, 7)).toEqual([1000, 2000, 4000, 5000, 5000, 5000, 30_000])
+})
+
 it('pairing codes carry the port and token, and only well-formed ones are taken', () => {
   expect(parseCode('KOTHAR:41751:abcdefghijklmnopqrstuvwx')).toEqual({ port: 41751, token: 'abcdefghijklmnopqrstuvwx' })
   expect(parseCode(' KOTHAR:41751:abcdefghijklmnopqrstuvwx\n')).toBeDefined()
@@ -86,17 +121,23 @@ it('refuses an extension connection without the token, with a wrong one, or from
     new Promise<number>((resolve) => {
       const ws = new WebSocket(url, origin ? { origin } : {})
       ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0))
-      ws.on('open', () => (ws.close(), resolve(101)))
+      // A wrong code is taken and closed at once, saying so: a WebSocket can't see a 401.
+      ws.on('close', (code) => resolve(code))
+      ws.on('open', () => ws.once('message', () => {}))
       ws.on('error', () => {})
     })
   const token = relay.code.split(':')[2]!
   const base = `ws://127.0.0.1:${relay.port}/extension`
-  expect(await status(base, ORIGIN)).toBe(401)
-  expect(await status(`${base}?token=wrong-token-wrong-token`, ORIGIN)).toBe(401)
+  expect(await status(base, ORIGIN)).toBe(WRONG_CODE)
+  expect(await status(`${base}?token=wrong-token-wrong-token`, ORIGIN)).toBe(WRONG_CODE)
+  expect(relay.connected).toBe(false)
   expect(await status(`${base}?token=${token}`, 'https://evil.example')).toBe(403)
   expect(await status(`${base}?token=${token}`)).toBe(403)
   expect(await status(`${base}?token=${token}`, 'chrome-extension://abcdefghijklmnopabcdefghijklmnop')).toBe(403)
-  expect(await status(`${base}?token=${token}`, ORIGIN)).toBe(101)
+  const right = new WebSocket(`${base}?token=${token}`, { origin: ORIGIN })
+  cleanups.push(() => right.close())
+  await new Promise((resolve) => right.once('open', resolve))
+  await until(() => relay.connected)
 })
 
 it('an extension paired with the right code connects; pairing again drops it until it has the new code', async () => {
@@ -106,12 +147,88 @@ it('an extension paired with the right code connects; pairing again drops it unt
   relay.repair()
   expect(relay.code).not.toBe(old)
   await until(() => !relay.connected)
+  expect(relay.state).toBe('newCode')
   await agent.pair(old)
-  // real-time: absence check: the old code must never connect
-  await new Promise((r) => setTimeout(r, 100))
+  // The extension hears its code was refused, rather than that Kothar isn't running.
+  await until(() => agent.status === 'wrongCode')
   expect(relay.connected).toBe(false)
   await agent.pair(relay.code)
   await until(() => relay.connected)
+})
+
+it('says why Chrome is not there, and what the user does about it, never the old Settings path', async () => {
+  const { relay, agent } = await setup()
+  expect(relay.state).toBe('unpaired')
+  for (const state of ['off', 'unpaired', 'newCode', 'closed', 'portBusy'] as const) {
+    const text = notConnected(state, 41751)
+    expect(text, state).toMatch(/Ask the user to/)
+    expect(text, state).not.toContain('Extensions → Browser')
+  }
+  expect(new Set(['off', 'unpaired', 'newCode', 'closed', 'portBusy'].map((s) => notConnected(s as never))).size).toBe(5)
+  expect(notConnected('unpaired')).toContain('Settings → Browser')
+  expect(notConnected('portBusy', 41751)).toContain('port 41751')
+  await agent.pair(relay.code)
+  await until(() => relay.state === 'connected')
+})
+
+it('keeps the paired port when something else holds it at start, says so, and takes it once it is free', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-relay-')))
+  dirs.push(dir)
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  const busy = (holder.address() as AddressInfo).port
+  const stateFile = join(dir, 'relay.json')
+  writeFileSync(stateFile, JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept', paired: true }))
+  let changes = 0
+  const relay = await startRelay({ stateFile, portRetryMs: 20, onChange: () => changes++ })
+  cleanups.push(() => relay.close())
+  expect(relay.state).toBe('portBusy')
+  expect(relay.code).toBe(`KOTHAR:${busy}:kept-token-kept-token-kept`)
+  expect(JSON.parse(readFileSync(stateFile, 'utf8')).port).toBe(busy)
+  await new Promise<void>((resolve) => holder.close(() => resolve()))
+  await until(() => relay.state === 'closed')
+  expect(relay.port).toBe(busy)
+  expect(changes).toBeGreaterThan(0)
+  // The extension, paired on that port all along, connects.
+  const fake = fakeChrome()
+  const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: () => 0 })
+  cleanups.push(() => agent.unpair())
+  await agent.pair(relay.code)
+  await until(() => relay.connected)
+})
+
+it('moves to a free port only when the user asks, with a new code to paste', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-relay-')))
+  dirs.push(dir)
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  cleanups.push(() => new Promise<void>((resolve) => holder.close(() => resolve())))
+  const busy = (holder.address() as AddressInfo).port
+  const stateFile = join(dir, 'relay.json')
+  writeFileSync(stateFile, JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept', paired: true }))
+  const relay = await startRelay({ stateFile, portRetryMs: 20 })
+  cleanups.push(() => relay.close())
+  expect(relay.state).toBe('portBusy')
+  await relay.movePort()
+  expect(relay.port).not.toBe(busy)
+  expect(relay.state).toBe('newCode')
+  expect(JSON.parse(readFileSync(stateFile, 'utf8')).port).toBe(relay.port)
+})
+
+it('before any pairing, a taken port is simply swapped for a free one', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-relay-')))
+  dirs.push(dir)
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  cleanups.push(() => new Promise<void>((resolve) => holder.close(() => resolve())))
+  const busy = (holder.address() as AddressInfo).port
+  const stateFile = join(dir, 'relay.json')
+  writeFileSync(stateFile, JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept' }))
+  const relay = await startRelay({ stateFile })
+  cleanups.push(() => relay.close())
+  expect(relay.state).toBe('unpaired')
+  expect(relay.port).not.toBe(busy)
+  expect(JSON.parse(readFileSync(stateFile, 'utf8')).port).toBe(relay.port)
 })
 
 it('the pairing token and port are kept for the next start', async () => {
@@ -305,6 +422,29 @@ it("hands a tab back to the user when it can't join the one group", async () => 
   expect((await relay.tabs('sales')).map((t) => t.url)).toEqual(['https://a.example'])
 })
 
+it('passes on only the events the tools use, unless a call asks for all of a tab\'s for a while', async () => {
+  const { relay, agent } = await paired()
+  const sales = await cdpClient(relay, 'sales')
+  await sales.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
+  await sales.send('Target.createTarget', { url: 'https://example.com' })
+  const session = sales.events[0]!.params.sessionId as string
+  const tabId = Number(session.replace('kothar-tab-', ''))
+  const seen = () => sales.events.map((e) => e.method).filter((m) => m !== 'Target.attachedToTarget')
+  agent.events.onDebuggerEvent({ tabId }, 'Network.dataReceived', { requestId: '1', dataLength: 9 })
+  agent.events.onDebuggerEvent({ tabId }, 'Network.responseReceivedExtraInfo', { requestId: '1', headers: {} })
+  agent.events.onDebuggerEvent({ tabId }, 'Network.requestWillBeSent', { requestId: '1', type: 'Fetch' })
+  await until(() => seen().includes('Network.requestWillBeSent'))
+  expect(seen()).toEqual(['Network.requestWillBeSent'])
+  await sales.send('Kothar.allEvents', { on: true }, session)
+  agent.events.onDebuggerEvent({ tabId }, 'Network.dataReceived', { requestId: '2', dataLength: 9 })
+  await until(() => seen().includes('Network.dataReceived'))
+  await sales.send('Kothar.allEvents', { on: false }, session)
+  agent.events.onDebuggerEvent({ tabId }, 'Network.dataReceived', { requestId: '3', dataLength: 9 })
+  agent.events.onDebuggerEvent({ tabId }, 'Page.loadEventFired', {})
+  await until(() => seen().includes('Page.loadEventFired'))
+  expect(seen()).toEqual(['Network.requestWillBeSent', 'Network.dataReceived', 'Page.loadEventFired'])
+})
+
 it("a popup from an agent's tab is its space's, in the Kothar group, and Chrome's events reach that space's clients only", async () => {
   const { relay, fake, agent } = await paired()
   const sales = await cdpClient(relay, 'sales')
@@ -391,8 +531,10 @@ it('when the extension disconnects, agents’ connections close and their next c
   await until(() => !relay.connected && cdp.closed())
   const answer = await fetch(`${relay.cdpUrl('sales')}/json/version/`)
   expect(answer.status).toBe(503)
-  expect(await answer.text()).toBe(NOT_CONNECTED)
-  await expect(relay.focus('sales')).rejects.toThrow(NOT_CONNECTED)
+  // Paired before, so Chrome is taken to be closed: it reconnects on its own.
+  expect(relay.state).toBe('closed')
+  expect(await answer.text()).toBe(notConnected('closed'))
+  await expect(relay.focus('sales')).rejects.toThrow(notConnected('closed'))
 })
 
 it("the agents' endpoint refuses a wrong token and requests from web pages", async () => {

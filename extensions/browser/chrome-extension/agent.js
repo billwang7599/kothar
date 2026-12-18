@@ -1,7 +1,7 @@
 // The Kothar Chrome extension's logic, apart from background.js so tests can run it with a fake `chrome`.
 //
 // Kothar's core (extensions/browser/relay.ts) connects agents to this over one WebSocket on 127.0.0.1, with the token
-// the user pasted from Settings → Extensions → Browser. Agents act only in tabs inside the one blue "Kothar" tab group,
+// the user pasted from Settings → Browser. Agents act only in tabs inside the one blue "Kothar" tab group,
 // and each tab there belongs to the space that opened it: every command names its space, and a tab is driven only while
 // it's in the group and that space's. A tab the user drags out of the group is detached and the agents lose it. Tabs are
 // driven with chrome.debugger, so Chrome shows its "Kothar started debugging this browser" bar while any tab is
@@ -14,8 +14,37 @@ export const GROUP_TITLE = 'Kothar'
 // While paired and Kothar isn't there, the extension tries again soon, then less often: a second, doubling to five.
 // Each try is local (127.0.0.1) and calls Chrome's storage, which keeps the service worker from being stopped as idle,
 // so Chrome connects within seconds of Kothar starting rather than at the next minute's alarm.
+// After a few minutes of that, Kothar is likely closed for a while: every half minute, so Chrome's service worker
+// can rest (the minute's alarm in background.js wakes it too).
 const RETRY_MIN_MS = 1000
 const RETRY_MAX_MS = 5000
+const RETRY_SLOW_AFTER_MS = 3 * 60_000
+const RETRY_SLOW_MS = 30_000
+// How Kothar closes a connection whose pairing code it doesn't take (relay.ts WRONG_CODE).
+const WRONG_CODE = 4001
+
+// The DevTools events Kothar's browser tools use. Each event of an attached tab is passed on as JSON twice (here, then
+// by Kothar to its client), so the rest (a busy page's dataReceived and responseReceived for every request, with full
+// headers) stay here, unless an agent's browser_cdp call asked to see them all (the events command).
+export const FORWARDED = new Set([
+  'Target.attachedToTarget',
+  'Target.detachedFromTarget',
+  'Target.targetInfoChanged',
+  'Page.frameNavigated',
+  'Page.frameRequestedNavigation',
+  'Page.frameStartedLoading',
+  'Page.frameStoppedLoading',
+  'Page.domContentEventFired',
+  'Page.loadEventFired',
+  'Page.navigatedWithinDocument',
+  'Page.javascriptDialogOpening',
+  'Page.javascriptDialogClosed',
+  'Network.requestWillBeSent',
+  'Network.loadingFinished',
+  'Network.loadingFailed',
+  'Inspector.detached',
+  'Inspector.targetCrashed',
+])
 
 // "KOTHAR:<port>:<token>", as Settings shows it.
 export function parseCode(code) {
@@ -35,17 +64,21 @@ export function errorText(error) {
   return text
 }
 
-export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
+export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Date.now }) {
   // The one Kothar group (its id, kept for the browser session: group ids change on restart) and which space each tab
   // in it belongs to (tabId → spaceId), saved with it as owners so a restarted service worker still knows; and the tabs
   // attached to the debugger.
   let group
   const members = new Map()
   const attached = new Set()
+  // Tabs whose every event goes to Kothar for now, by how many calls asked.
+  const allEvents = new Map()
   let socket
   let status = 'unpaired'
   let keepalive
   let retryMs = RETRY_MIN_MS
+  // Since when Kothar hasn't been reachable, while it isn't.
+  let failingSince
   let loaded
   // A create in progress: Chrome tells of its tab joining the group before the create knows the group's id.
   let creating = Promise.resolve()
@@ -219,8 +252,19 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
       return { focused: true }
     },
 
-    // Older Kothars named each space's group; the one group keeps its name.
-    async rename() {
+    // Kothar shipped a newer copy of this extension into its folder: Chrome loads it on a reload. After this answer,
+    // so Kothar hears it was done; the connection then drops and the new copy connects.
+    async reload() {
+      setTimer(() => chrome.runtime.reload(), 50)
+      return {}
+    },
+
+    // Every event of the tab while on (an agent's browser_cdp call that wants to see them), else only FORWARDED.
+    async events({ space, tabId, all }) {
+      await tabIn(space, tabId)
+      const count = (allEvents.get(tabId) ?? 0) + (all ? 1 : -1)
+      if (count > 0) allEvents.set(tabId, count)
+      else allEvents.delete(tabId)
       return {}
     },
   }
@@ -259,22 +303,30 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
     ws.onopen = () => {
       status = 'connected'
       retryMs = RETRY_MIN_MS
-      ws.send(JSON.stringify({ method: 'hello', params: { protocol: PROTOCOL } }))
+      failingSince = undefined
+      // Its version, so Kothar can tell when Chrome still runs an older copy than the one Kothar ships (Chrome loads an
+      // unpacked extension's new files only when it's reloaded), and that it can reload itself when asked.
+      const version = chrome.runtime?.getManifest?.().version
+      ws.send(JSON.stringify({ method: 'hello', params: { protocol: PROTOCOL, ...(version && { version }), reload: true } }))
       clearInterval(keepalive)
       // Traffic keeps the service worker alive while Kothar is connected.
       keepalive = setInterval(() => emit('ping', {}), KEEPALIVE_MS)
     }
     ws.onmessage = (event) => void onMessage(event.data)
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (socket !== ws) return
       socket = undefined
       clearInterval(keepalive)
       // The debugger stays only while Kothar is there to use it.
       for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
       attached.clear()
-      status = status === 'connected' || status === 'connecting' ? 'offline' : status
+      // Kothar refused this code (the user made a new one): it keeps trying, in case it's put back, but says so.
+      if (event?.code === WRONG_CODE) status = 'wrongCode'
+      else status = status === 'connected' || status === 'connecting' ? 'offline' : status
+      failingSince ??= now()
+      if (now() - failingSince >= RETRY_SLOW_AFTER_MS) retryMs = RETRY_SLOW_MS
       setTimer(() => void connect(), retryMs)
-      retryMs = Math.min(retryMs * 2, RETRY_MAX_MS)
+      retryMs = Math.min(retryMs * 2, Math.max(retryMs, RETRY_MAX_MS))
     }
   }
 
@@ -314,6 +366,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
     },
     onTabRemoved(tabId) {
       attached.delete(tabId)
+      allEvents.delete(tabId)
       leave(tabId)
     },
     onGroupRemoved(removed) {
@@ -326,6 +379,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
     },
     onDebuggerEvent(source, method, params) {
       if (source.tabId === undefined || !members.has(source.tabId)) return
+      if (!FORWARDED.has(method) && !allEvents.has(source.tabId)) return
       emit('event', { tabId: source.tabId, sessionId: source.sessionId, method, params })
     },
     // The user clicked Cancel on Chrome's debugging bar, or the tab went: agents lose the tab until they attach again.
@@ -338,7 +392,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
   // From the popup.
   async function pair(code) {
     const pairing = parseCode(code)
-    if (!pairing) throw new Error('That isn’t a Kothar pairing code. Copy it from Settings → Extensions → Browser.')
+    if (!pairing) throw new Error('That isn’t a Kothar pairing code. Copy it from Kothar’s Settings → Browser.')
     await chrome.storage.local.set({ pairing })
     disconnect()
     await connect()

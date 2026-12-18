@@ -176,7 +176,12 @@ export type Page = {
   inflight: Map<string, number>
   activeAt: number
   prepared?: Promise<void>
+  // A JavaScript dialog (alert, confirm, prompt, or "leave this page?") open on the tab. While one is, the page runs
+  // nothing: every call that needs it waits until the dialog closes, so the tools say so instead of calling.
+  dialog?: Dialog
 }
+
+export type Dialog = { type: string; message: string; defaultPrompt?: string }
 
 // The requests a page's content waits on: the document, its styles and scripts, and what its scripts fetch. Pictures,
 // media, fonts, beacons and streams (EventSource, WebSocket) don't hold up reading or acting on a page.
@@ -248,6 +253,19 @@ export class Pages {
         page.inflight.set(params.requestId, Date.now())
         page.activeAt = Date.now()
       }),
+      c.on('Page.javascriptDialogOpening', (params, sessionId) => {
+        const page = sessionId && this.bySession(sessionId)
+        if (!page) return
+        page.dialog = {
+          type: String(params.type ?? 'alert'),
+          message: String(params.message ?? ''),
+          ...(typeof params.defaultPrompt === 'string' && params.defaultPrompt && { defaultPrompt: params.defaultPrompt }),
+        }
+      }),
+      c.on('Page.javascriptDialogClosed', (_params, sessionId) => {
+        const page = sessionId && this.bySession(sessionId)
+        if (page) page.dialog = undefined
+      }),
       c.on('Network.loadingFinished', (params, sessionId) => this.requestEnded(params.requestId, sessionId)),
       c.on('Network.loadingFailed', (params, sessionId) => this.requestEnded(params.requestId, sessionId)),
     )
@@ -281,7 +299,8 @@ export class Pages {
       const s = page.sessionId
       await Promise.all([
         this.client.send('Page.enable', {}, s),
-        this.client.send('Network.enable', {}, s).catch(() => {}),
+        // Chrome keeps response bodies for Network.getResponseBody; in the user's own Chrome, not without bound.
+        this.client.send('Network.enable', { maxTotalBufferSize: 20_000_000, maxResourceBufferSize: 5_000_000 }, s).catch(() => {}),
         this.client.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, s).catch(() => {}),
       ])
     })().catch((error) => {
@@ -327,6 +346,8 @@ export class Pages {
 
   // The tab's address and title as it says now, read from the page itself (the relay doesn't tell of changes).
   async describe(page: Page): Promise<{ url: string; title: string }> {
+    // A dialog pauses the page: it would answer only once the dialog closes.
+    if (page.dialog) return { url: page.url, title: page.title }
     try {
       const { result } = await this.client.send<{ result: { value?: { url?: unknown; title?: unknown } } }>(
         'Runtime.evaluate',
@@ -409,6 +430,26 @@ export function nextReady(client: CdpClient, page: Page, timeoutMs = 15_000): Pr
     client.waitFor('Page.frameStoppedLoading', (p) => p.frameId === page.targetId, timeoutMs, page.sessionId),
     client.waitFor('Page.navigatedWithinDocument', (p) => p.frameId === page.targetId, timeoutMs, page.sessionId),
   ])
+}
+
+// Runs work on a tab unless a JavaScript dialog opens on it first: a call the dialog blocks (the click that opened an
+// alert, say) doesn't answer until the dialog closes, so it's left to finish then, its failure ignored. Says 'dialog'
+// when one opened (or was already open), else work's result.
+export async function unlessDialog<T>(client: CdpClient, page: Page, work: () => Promise<T>): Promise<T | 'dialog'> {
+  if (page.dialog) return 'dialog'
+  let off = () => {}
+  const opened = new Promise<'dialog'>((resolve) => {
+    off = client.on('Page.javascriptDialogOpening', (_params, sessionId) => {
+      if (sessionId === page.sessionId) resolve('dialog')
+    })
+  })
+  const running = work()
+  try {
+    return await Promise.race([running, opened])
+  } finally {
+    off()
+    running.catch(() => {})
+  }
 }
 
 // The promise of a tab's next load: its load event, or its main frame stopping loading, whichever comes first.

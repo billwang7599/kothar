@@ -2,7 +2,7 @@
 // 127.0.0.1 only, with two kinds of connection:
 //
 // - The extension's, at ws://127.0.0.1:<port>/extension?token=<token>. The token is the one in the pairing code the
-//   user pasted into the extension (Settings → Extensions → Browser shows it), and the Origin must be the extension's
+//   user pasted into the extension (Settings → Browser shows it), and the Origin must be the extension's
 //   own chrome-extension:// address, so no web page can connect even if it learned the code. One at a time: a newer
 //   one replaces the old.
 // - Kothar's own CDP client's (client.ts), one per space, at http://127.0.0.1:<port>/<cdpToken>/<space>. Its
@@ -23,7 +23,8 @@ import { WebSocket, WebSocketServer } from 'ws'
 export const EXTENSION_DIR = fileURLToPath(new URL('./chrome-extension', import.meta.url))
 
 // The folder Chrome loads it from (Load unpacked), in Browser's own folder (host.storage.dir): the same place the
-// Marketplace's Browser wrote it, so a Chrome that loaded it from there keeps it, and it lives through app updates.
+// Browser wrote it when it was a Marketplace extension, so a Chrome that loaded it from there keeps it, and it lives
+// through app updates.
 export const chromeExtensionDir = (storageDir: string) => join(storageDir, 'chrome-extension')
 
 /** Writes this release's Chrome extension into dir, leaving files that already match alone, and returns dir. */
@@ -44,8 +45,11 @@ export function writeChromeExtension(dir: string, from = EXTENSION_DIR): string 
   }
   return dir
 }
-// A port of its own, so the pairing code stays the same across Kothar's restarts; another is picked if it's taken.
+// A port of its own, so the pairing code stays the same across Kothar's restarts. Once Chrome has paired on a port,
+// Kothar keeps it: if something else holds it at start, Kothar tries it again every few seconds (PORT_RETRY_MS) rather
+// than moving, since the paired extension only knows that one. Before any pairing, another is picked if it's taken.
 export const DEFAULT_PORT = 41751
+const PORT_RETRY_MS = 3000
 const CALL_MS = 15_000
 
 // The extension's id comes from the key in its manifest, so it's the same wherever it's loaded unpacked from.
@@ -78,9 +82,38 @@ export const REFUSED = new Set([
   'Target.disposeBrowserContext',
 ])
 
-export const NOT_CONNECTED =
-  "Kothar's Chrome extension isn't connected, so there's no browser. Ask the user to open Chrome and check the " +
-  'Kothar extension says Connected (Settings → Extensions → Browser has the steps).'
+// Why Chrome isn't there, as agents and the user hear it: each case says what the user does about it.
+//  - off: Browser is turned off.
+//  - unpaired: Chrome was never connected.
+//  - newCode: it was, but the user made a new pairing code since, so the extension in Chrome holds the old one.
+//  - closed: it's paired, and Chrome isn't running (or the Kothar extension in it is off); it reconnects on its own.
+//  - portBusy: another app, or another copy of Kothar, holds the port Chrome connects to.
+export type RelayState = 'connected' | 'unpaired' | 'newCode' | 'closed' | 'portBusy'
+export function notConnected(state: RelayState | 'off', port = DEFAULT_PORT): string {
+  switch (state) {
+    case 'off':
+      return "Browser is off. Ask the user to turn it on and connect Chrome in Kothar's Settings → Browser."
+    case 'unpaired':
+      return "Chrome isn't connected to Kothar yet. Ask the user to connect it once in Kothar's Settings → Browser."
+    case 'newCode':
+      return (
+        'Kothar has a new pairing code, so Chrome is disconnected until it gets it. Ask the user to paste the code from ' +
+        "Kothar's Settings → Browser into the Kothar extension in Chrome."
+      )
+    case 'portBusy':
+      return (
+        `Another app, or another copy of Kothar, is using port ${port}, which Chrome connects to Kothar on. Ask the user ` +
+        "to quit it; Chrome then reconnects on its own (Kothar's Settings → Browser says when)."
+      )
+    default:
+      return "Chrome isn't open, or the Kothar extension in it is turned off. Ask the user to open Chrome: it reconnects on its own."
+  }
+}
+// The extension's connection was refused for its token: the user made a new code. Closed with this, not a 401, so the
+// extension can tell it from Kothar not running (a WebSocket never sees an HTTP status).
+export const WRONG_CODE = 4001
+// A call only the relay answers, on a tab's session: { on } turns passing on all its events on or off.
+export const ALL_EVENTS = 'Kothar.allEvents'
 
 export type RelayTab = { url: string; title: string; active: boolean }
 
@@ -89,14 +122,25 @@ export type Relay = {
   readonly connected: boolean
   // The connected Chrome extension's protocol (agent.js PROTOCOL), from its hello; 0 while it hasn't said.
   readonly protocol: number
+  // Its manifest version, from its hello (none from a copy older than 1.2), and whether it can reload itself.
+  readonly version: string | undefined
+  readonly canReload: boolean
+  // Asks the connected extension to reload itself, so Chrome loads the files Kothar wrote to its folder.
+  reload(): Promise<void>
   // Whether an extension has ever connected with this pairing (kept across restarts): it reconnects on its own.
   readonly paired: boolean
+  // Whether Chrome has ever connected, with this code or an older one (kept across restarts).
+  readonly everPaired: boolean
+  // Why there's no connection, or connected.
+  readonly state: RelayState
   // Resolves true once an extension is connected, or false after ms.
   connection(ms: number): Promise<boolean>
   // What the user pastes into the extension: KOTHAR:<port>:<token>.
   readonly code: string
   // A new token: the paired extension is dropped until it's given the new code.
   repair(): void
+  // Moves to a free port now, for when the paired one stays busy: Chrome needs the new code.
+  movePort(): Promise<void>
   cdpUrl(spaceId: string): string
   // Brings the space's group in front, with this tab (a target id) showing if it's given and still the space's;
   // false when there's no group yet.
@@ -114,6 +158,8 @@ export type RelayOptions = {
   nameOf?: (spaceId: string) => string | undefined
   onChange?: () => void
   callMs?: number
+  // How often a busy paired port is tried again (tests: shorter).
+  portRetryMs?: number
 }
 
 type TabState = { tabId: number; sessionId: string; targetInfo: Record<string, unknown>; children: Set<string> }
@@ -121,7 +167,7 @@ type Client = { ws: WebSocket; space: string; autoAttach: boolean }
 type SpaceState = { tabs: Map<number, TabState>; attaching: Map<number, Promise<TabState>>; clients: Set<Client> }
 type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
 
-const readState = (file: string): { port?: number; token?: string; paired?: boolean } => {
+const readState = (file: string): { port?: number; token?: string; paired?: boolean; everPaired?: boolean } => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'))
   } catch {
@@ -144,7 +190,23 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const spaces = new Map<string, SpaceState>()
   let extension: WebSocket | undefined
   let protocol = 0
+  let version: string | undefined
+  let canReload = false
   let paired = saved.paired === true
+  // Whether Chrome has ever connected (kept across restarts), even with a code since replaced.
+  let everPaired = saved.everPaired === true || paired
+  // Whether something else holds the port Chrome is paired on, so Kothar isn't listening yet.
+  let portBusy = false
+  const state = (): RelayState =>
+    extension && extension.readyState === WebSocket.OPEN
+      ? 'connected'
+      : portBusy
+        ? 'portBusy'
+        : paired
+          ? 'closed'
+          : everPaired
+            ? 'newCode'
+            : 'unpaired'
   // Callers waiting for the extension to connect.
   const waiting = new Set<() => void>()
   let nextId = 0
@@ -166,7 +228,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   // A call to the extension, answered or timed out.
   const call = <T = any>(method: string, params: Record<string, unknown>): Promise<T> => {
     const ws = extension
-    if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error(NOT_CONNECTED))
+    if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error(notConnected(state(), port)))
     const id = ++nextId
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -240,6 +302,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     switch (message.method) {
       case 'hello':
         protocol = typeof params.protocol === 'number' ? params.protocol : 0
+        version = typeof params.version === 'string' ? params.version : undefined
+        canReload = params.reload === true
         options.onChange?.()
         return
       case 'event': {
@@ -276,9 +340,11 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     if (extension !== ws) return
     extension = undefined
     protocol = 0
+    version = undefined
+    canReload = false
     for (const [id, call] of pending) {
       clearTimeout(call.timer)
-      call.reject(new Error(NOT_CONNECTED))
+      call.reject(new Error(notConnected(state(), port)))
       pending.delete(id)
     }
     for (const space of spaces.values()) {
@@ -340,6 +406,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     for (const tab of space.tabs.values()) {
       if (tab.sessionId === sessionId) {
         if (method === 'Target.getTargetInfo') return { targetInfo: tab.targetInfo }
+        // Kothar's own: every event of the tab while on, not only those the tools use (agent.js FORWARDED).
+        if (method === ALL_EVENTS) return await call('events', { space: spaceId, tabId: tab.tabId, all: params?.on === true })
         return await call('send', { space: spaceId, tabId: tab.tabId, method, params })
       }
       if (tab.children.has(sessionId)) {
@@ -387,7 +455,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     }
     // A web page could make this request; Kothar's own client sends no Origin.
     if (request.headers.origin) return void response.writeHead(403).end()
-    if (!extension) return void response.writeHead(503, { 'content-type': 'text/plain' }).end(NOT_CONNECTED)
+    if (!extension) return void response.writeHead(503, { 'content-type': 'text/plain' }).end(notConnected(state(), port))
     const body =
       path === 'json/version'
         ? {
@@ -408,7 +476,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     }
     if (segments.length === 1 && segments[0] === 'extension') {
       if (request.headers.origin !== origin) return refuse(403)
-      if (!same(url.searchParams.get('token') ?? '', token)) return refuse(401)
+      if (!same(url.searchParams.get('token') ?? '', token)) {
+        return wss.handleUpgrade(request, socket, head, (ws) => ws.close(WRONG_CODE, 'Wrong pairing code'))
+      }
       return wss.handleUpgrade(request, socket, head, (ws) => {
         const old = extension
         if (old) {
@@ -419,8 +489,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         ws.on('message', (data) => onExtensionMessage(String(data)))
         ws.on('close', () => extensionGone(ws))
         ws.on('error', () => {})
-        if (!paired) {
-          paired = true
+        if (!paired || !everPaired) {
+          paired = everPaired = true
           save()
         }
         for (const wake of [...waiting]) wake()
@@ -436,25 +506,69 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
 
   const listen = (at: number) =>
     new Promise<number>((resolve, reject) => {
-      const failed = (error: Error) => reject(error)
-      server.once('error', failed)
-      server.listen(at, '127.0.0.1', () => {
+      // Both go once either happens: a port tried again every few seconds mustn't pile up listeners.
+      const failed = (error: Error) => {
+        server.off('listening', listening)
+        reject(error)
+      }
+      const listening = () => {
         server.off('error', failed)
         const address = server.address()
         resolve(typeof address === 'object' && address ? address.port : at)
-      })
+      }
+      server.once('error', failed)
+      server.once('listening', listening)
+      server.listen(at, '127.0.0.1')
     })
   const wanted = options.port ?? saved.port ?? DEFAULT_PORT
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let closed = false
+  // The paired port, tried again until it's free.
+  const tryAgain = () => {
+    retry = setTimeout(() => {
+      if (closed || !portBusy) return
+      listen(wanted).then(
+        (at) => {
+          if (closed) return void server.close()
+          port = at
+          portBusy = false
+          options.onChange?.()
+        },
+        () => tryAgain(),
+      )
+    }, options.portRetryMs ?? PORT_RETRY_MS)
+    retry.unref?.()
+  }
   try {
     port = await listen(wanted)
   } catch {
-    port = await listen(0)
+    if (everPaired && wanted !== 0) {
+      port = wanted
+      portBusy = true
+      tryAgain()
+    } else port = await listen(0)
   }
   const save = () => {
     mkdirSync(dirname(options.stateFile), { recursive: true })
-    writeFileSync(options.stateFile, `${JSON.stringify({ port, token, ...(paired && { paired }) })}\n`, { mode: 0o600 })
+    writeFileSync(options.stateFile, `${JSON.stringify({ port, token, ...(paired && { paired }), ...(everPaired && { everPaired }) })}\n`, { mode: 0o600 })
   }
   if (saved.port !== port || saved.token !== token) save()
+  // Listening on a port of Kothar's choosing now, for this pairing.
+  const movePort = async () => {
+    if (!portBusy) return
+    portBusy = false
+    clearTimeout(retry)
+    try {
+      port = await listen(0)
+    } catch (error) {
+      portBusy = true
+      tryAgain()
+      throw error
+    }
+    paired = false
+    save()
+    options.onChange?.()
+  }
 
   return {
     get port() {
@@ -466,8 +580,24 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     get protocol() {
       return protocol
     },
+    get version() {
+      return version
+    },
+    get canReload() {
+      return canReload
+    },
+    async reload() {
+      // Any space will do: the command is the extension's own, not a tab's.
+      await call('reload', { space: 'kothar' })
+    },
     get paired() {
       return paired
+    },
+    get everPaired() {
+      return everPaired
+    },
+    get state() {
+      return state()
     },
     connection: (ms) =>
       new Promise<boolean>((resolve) => {
@@ -492,10 +622,11 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       const old = extension
       if (old) {
         extensionGone(old)
-        old.close(4001, 'Paired again')
+        old.close(WRONG_CODE, 'Paired again')
       }
       options.onChange?.()
     },
+    movePort,
     cdpUrl: (spaceId) => `http://127.0.0.1:${port}/${cdpToken}/${encodeURIComponent(spaceId)}`,
     async focus(spaceId, targetId) {
       const tab = targetId === undefined ? undefined : [...(spaces.get(spaceId)?.tabs.values() ?? [])].find((t) => t.targetInfo.targetId === targetId)
@@ -508,8 +639,12 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     },
     close: () =>
       new Promise<void>((resolve) => {
+        closed = true
+        clearTimeout(retry)
         for (const client of wss.clients) client.terminate()
         server.closeAllConnections()
+        // Not listening (the port stayed busy): nothing to close.
+        if (!server.listening) return resolve()
         server.close(() => resolve())
       }),
   }
