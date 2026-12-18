@@ -392,7 +392,7 @@ export type FolderMode = 'pick' | 'type'
 // The ⋯ in the Marketplace's header. In the desktop app the system picker comes first and typing is the fallback, as in
 // a space's folders panel; a browser tab can only type.
 function MoreActions({ connected, pickFolder, open }: { connected: boolean; pickFolder?: Props['pickFolder']; open: (mode: FolderMode) => void }) {
-  const offline = connected ? undefined : 'Disconnected from the core'
+  const offline = connected ? undefined : 'Lost connection to Kothar'
   return (
     <MoreMenu
       label="More Marketplace actions"

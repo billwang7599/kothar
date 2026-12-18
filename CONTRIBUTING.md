@@ -230,6 +230,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   clicks Update. Nothing checks by itself unless the user turns on Check for updates automatically (off by default).
   The notice shows at most once per version, and never again after Not now. Every release must be signed
   with the same Developer ID and carry the zip and `latest-mac.yml`; Squirrel.Mac refuses anything else.
+- **Losing Kothar floats, it doesn't push.** "Lost connection to Kothar. Reconnecting…" is a pill over the transcript
+  (`LostConnection`), not a banner in the flow: a dropped connection can come and go many times, and each one used to
+  shift the whole chat 32 px.
 
 ## Pull requests
 

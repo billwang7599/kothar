@@ -204,7 +204,7 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
   const status = !trimmed
     ? undefined
     : !connected
-      ? 'Disconnected from the core, so only names are searched'
+      ? 'Lost connection to Kothar, so only names are searched'
       : searching
         ? 'Searching messages…'
         : count === 0

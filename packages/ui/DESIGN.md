@@ -515,7 +515,7 @@ with a few heights, each nearer the light than the one under it. Kothar keeps fo
 | Desk | `--panel` | Chrome: the sidebar, side panels, Settings' nav | none; the sidebar casts a 20 px shade on the canvas's edge (`pane-edge`, `--pane-shade`) while docked |
 | Page | `--bg` | The canvas: the transcript, a popup's body | none |
 | Lifted | `--elevated` (`bg-elevated`) | Cards (`CARD` in controls.tsx): Settings groups (`GROUP`), a turn's opened steps, subagent reports, extension cards, setup's engine and choice cards, Marketplace tiles, theme tiles; the composer; dialogs | `shadow-raised` on the page, `shadow-overlay` as a dialog |
-| Floating | `material` | What opens over the work: menus, selects, the Actions list, header popovers, the find bar, slash skills | `shadow-floating` |
+| Floating | `material` | What opens over the work: menus, selects, the Actions list, header popovers, the find bar, slash skills; the lost-connection pill, in its tone's opaque fill | `shadow-floating` |
 
 - **`--elevated`** is worked out from each theme's tokens (styles.css `:root`), so Marketplace themes get it free: in the
   light a near-white sheet (`--bg` 45% into white), in the dark the panel with 4% of the text (the most that keeps
@@ -638,6 +638,7 @@ Reduced motion turns every row above into an instant change. Everything not list
 | Menus and tooltips | 80 ms fade, no rise (they open dozens of times a day) | `MOTION.menu` |
 | A card arriving under a reply (Memory's saves) | `--base` 220 ms rise of 4 px, once | styles.css `note-rise` |
 | The changes line arriving under a reply | The same 4 px rise, once; its fold opens with `SPRING.base` | styles.css `.changes-line` |
+| The lost-connection pill (`LostConnection`, banners.tsx) | Floats over the transcript: drops 6 px in and fades with the default spring, and leaves the same way; Reduce Motion only fades. Never pushes the chat down | Motion `m.div` |
 | A notice stepping to its next state (Sign in → Waiting… → Signed in) | The same 4 px rise, each time its tone or busy changes | styles.css `[data-notice]` |
 | A picture opening full size | Zooms out of its thumbnail to fill the window (scaled to fit, at most 4× its own size) with the default spring, and back into it on close; reduced motion only fades | `ImageLightbox`, chat-image.tsx |
 | Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |

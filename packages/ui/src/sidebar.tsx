@@ -282,7 +282,7 @@ export function ChatNav({
   groups = [],
   launchers,
 }: SidebarProps) {
-  const offline = connected ? undefined : 'Disconnected from the core'
+  const offline = connected ? undefined : 'Lost connection to Kothar'
   const settled = useSettled(chats.length > 0)
   const tree = chatTree(chats, groups)
   // Extension chats (Home) sort first; they sit above the spaces, apart from them.

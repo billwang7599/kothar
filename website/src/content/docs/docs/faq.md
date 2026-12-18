@@ -119,9 +119,10 @@ Turn on the **Marketplace** switch in **Settings → Extensions**.
 Until then, **Browse…** stays greyed out. Your skills and MCP servers don't need it: **⌘⇧X** opens them as **Skills
 and tools**, and **Open Skills** and **Open Tools** in **⌘P** work either way.
 
-### "Disconnected from the core. Reconnecting…"
+### "Lost connection to Kothar. Reconnecting…"
 
-The window lost the core that runs your chats. It reconnects on its own when the core is back. If you run from source,
+The window lost the part of Kothar that runs your chats. It reconnects on its own when that's back, and you can keep
+typing meanwhile: your message sends once it's back. If you run from source,
 check that `npm run dev` is still running.
 
 ### Something in the background keeps failing, but nothing says so
