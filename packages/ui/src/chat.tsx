@@ -654,10 +654,15 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (held?.held && held.landed && (wentUp || top > lastTop.current + 0.5)) held.held = false
     // Likewise a message a reveal brought into view: a move that isn't Kothar's lets go of it.
     if (shown.current && Math.abs(top - lastTop.current) > 0.5) letGoOfShown()
+    // The view is where Kothar last put it: a browser reports a scroll on the next frame, before that frame's layout,
+    // so output that went in since (a plan card, a subagent's report) can sit far below it already. That's not the user
+    // leaving the bottom; the layout about to be reported follows it down.
+    const ours = Math.abs(top - lastTop.current) <= 0.5
     lastTop.current = top
     if (atBottom) jumping.current = false
     if (held?.held && !held.landed && held.to !== undefined && Math.abs(top - held.to) <= 1) held.landed = true
-    if (!jumping.current && !held?.held && !gliding.current && !shown.current) following.current = atBottom && !wentUp
+    if (!jumping.current && !held?.held && !gliding.current && !shown.current)
+      following.current = atBottom ? !wentUp : following.current && ours
     measure()
     keepWindowSoon(false)
   }
