@@ -349,6 +349,10 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Inline code | 0.88em mono | 400 | |
 | Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`) |
 
+- **No raw marks while a reply streams.** The paragraph being typed hides a mark it opened and hasn't closed yet (a
+  trailing `**`, an inline code tick, a `*` or `_` starting emphasis at a word): the words after it show plain, and the
+  mark comes back as bold or code once its closer arrives (`withoutOpenMarks`, markdown-blocks.ts). Code and math
+  fences are left alone.
 - **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
   views and diffs (styles.css, from `--accent`, `--green`, `--amber`, `--red`, `--muted`, `--faint` and `--text`, so
   every theme, light and dark, gets them for free). The parsers load late (`code-colours.ts`): until they're in, the

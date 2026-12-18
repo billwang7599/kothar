@@ -4,7 +4,7 @@ import { domAnimation, LazyMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { describe, expect, test } from 'vitest'
 import { Markdown } from './markdown.tsx'
-import { draftBlocks } from './markdown-blocks.ts'
+import { draftBlocks, withoutOpenMarks } from './markdown-blocks.ts'
 
 const html = (text: string, draft?: boolean) =>
   renderToStaticMarkup(
@@ -117,13 +117,20 @@ const REPLIES: Record<string, string> = {
   'indented code after a blank line': ['Text:', '', '    code one', '', '    code two', '', 'Text again.'].join('\n'),
 }
 
+// The text as a streaming reply shows it: the mark its last block opened and hasn't closed yet hidden (withoutOpenMarks).
+const asStreamed = (text: string) => {
+  const blocks = draftBlocks(text)
+  blocks[blocks.length - 1] = withoutOpenMarks(blocks.at(-1)!)
+  return blocks.join('')
+}
+
 describe('a streaming reply draws exactly as the whole text parsed at once', () => {
   for (const [name, reply] of Object.entries(REPLIES)) {
     test(name, () => {
       // Every few characters, as it arrives, and the finished text.
       for (let at = 1; at <= reply.length; at += 3) {
         const text = reply.slice(0, at)
-        expect(html(text, true), JSON.stringify(text)).toBe(html(text))
+        expect(html(text, true), JSON.stringify(text)).toBe(html(asStreamed(text)))
       }
       expect(html(reply, true)).toBe(html(reply))
     })
@@ -137,4 +144,32 @@ test('blocks joined are the text, and a reply is cut where blank lines end block
   // A list's next item, an indented line and anything after a definition never start a block.
   expect(draftBlocks('- a\n\n- b\n\n  more\n\nend')).toEqual(['- a\n\n- b\n\n  more\n\n', 'end'])
   expect(draftBlocks(REPLIES['reference links and footnotes reach across blank lines']!)).toHaveLength(1)
+})
+
+describe('a mark still open while a reply streams', () => {
+  test('a trailing ** hides until its closer arrives, so no raw asterisks flash before the bold', () => {
+    expect(withoutOpenMarks('This is **impor')).toBe('This is impor')
+    expect(withoutOpenMarks('This is **important**')).toBe('This is **important**')
+    expect(withoutOpenMarks('**Done** and **next st')).toBe('**Done** and next st')
+    expect(withoutOpenMarks('Run `npm te')).toBe('Run npm te')
+    expect(withoutOpenMarks('Run `npm test` then `lin')).toBe('Run `npm test` then lin')
+    expect(withoutOpenMarks('A `**` in code stays')).toBe('A `**` in code stays')
+    expect(withoutOpenMarks('It was *quite')).toBe('It was quite')
+    expect(withoutOpenMarks('It was *quite* fine')).toBe('It was *quite* fine')
+    expect(withoutOpenMarks('snake_case_name stays')).toBe('snake_case_name stays')
+    expect(withoutOpenMarks('* a list item')).toBe('* a list item')
+    expect(withoutOpenMarks('2 * 3 = 6')).toBe('2 * 3 = 6')
+  })
+
+  test('only the last paragraph is read, and code or math fences are left alone', () => {
+    expect(withoutOpenMarks('First **para\n\nSecond **op')).toBe('First **para\n\nSecond op')
+    expect(withoutOpenMarks('```ts\nconst a = **b\n')).toBe('```ts\nconst a = **b\n')
+    expect(withoutOpenMarks('    indented **code')).toBe('    indented **code')
+  })
+
+  test('a streaming reply draws no raw ** before the bold, then the bold once it closes', () => {
+    expect(html('Every row is **slow', true)).not.toContain('**')
+    expect(html('Every row is **slow', true)).toContain('Every row is slow')
+    expect(html('Every row is **slow**', true)).toContain('<strong>slow</strong>')
+  })
 })
