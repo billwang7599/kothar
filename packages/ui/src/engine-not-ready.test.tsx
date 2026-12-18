@@ -155,7 +155,7 @@ test('engineBlockOf: only an engine that is on and not installed or not signed i
 const MENU = { value: undefined, choices: [], levels: [], thinking: undefined, runnable: true } as unknown as ReturnType<typeof modelMenu>
 const CHAT = { id: 'c1', name: 'Website', folders: [], files: [], engine: 'claude-code', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'idle', items: [], draft: '', queue: [] } as unknown as ChatView
 
-function composer(block = engineBlockOf([CLAUDE], [SIGNED_OUT], 'claude-code')) {
+function composer(block: ReturnType<typeof engineBlockOf>) {
   const submit = vi.fn(() => true)
   render(
     <EngineBlockContext.Provider value={() => block}>
@@ -192,7 +192,7 @@ const typeText = (text: string) =>
 test('no engine ready: the message box says so, Send waits, and Enter says why instead of sending', () => {
   const toasts: ToastRequest[] = []
   setToastSink((t) => toasts.push(t))
-  const { submit } = composer()
+  const { submit } = composer(engineBlockOf([CLAUDE], [SIGNED_OUT], 'claude-code'))
   const words = blockedWords({ name: 'Claude Code', state: 'signedOut' })
   expect(box().placeholder).toBe('Sign in to Claude Code to send')
   // Still typeable, so nothing typed is lost; it just doesn't look ready.
