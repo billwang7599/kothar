@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, 
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
-import { highlightLines } from './highlight.ts'
+import { useHighlightLines } from './code-colours.ts'
 import { HtmlFrame } from './html-frame.tsx'
 import { Icicle } from './extension-icicle.tsx'
 import { Breadcrumb } from './extension-breadcrumb.tsx'
@@ -362,7 +362,7 @@ function Code({ text, language, maxLines = MAX_CODE_LINES, follow, lineNumbers, 
       : 0
   const shown = lines.slice(first, first + maxLines)
   const cut = follow ? first : lines.length - first - shown.length
-  const coloured = language === 'diff' ? undefined : highlightLines(trimmed, language)
+  const coloured = useHighlightLines(trimmed, language === 'diff' ? undefined : language)
   const gutter = String(first + shown.length).length
   const pre = useRef<HTMLPreElement>(null)
   // A followed log stays at its end as it grows, until the user scrolls up to read.
