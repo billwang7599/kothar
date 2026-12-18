@@ -83,7 +83,12 @@ const COVERED = `function (x, y) {
   if (!hit || hit === this || this.contains(hit) || hit.contains(this)) return null
   const label = hit.closest('label')
   if (label && label.control === this) return null
-  const el = hit.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]') || hit
+  // Named by what's on top as a whole (the banner, not the button in it): the nearest dialog, or fixed or sticky layer.
+  let el = hit.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]')
+  for (let at = hit; !el && at && at !== document.body; at = at.parentElement) {
+    if (/^(fixed|sticky)$/.test(getComputedStyle(at).position)) el = at
+  }
+  el = el || hit
   const id = el.id ? '#' + el.id : ''
   const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 2).join('.') : ''
   const text = (el.getAttribute('aria-label') || el.innerText || '').replace(/\\s+/g, ' ').trim()
