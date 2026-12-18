@@ -94,9 +94,26 @@ test('on a file chip, the size under the buttons never takes their clicks, and h
   const size = actions.previousElementSibling!
   expect(size.textContent).toBe('5 KB')
   expect(size.classList).toContain('pointer-events-none')
-  expect(actions.classList).toContain('pointer-events-none')
-  expect(actions.classList).toContain('group-hover/file:pointer-events-auto')
-  expect(actions.classList).toContain('group-has-[:focus-visible]/file:pointer-events-auto')
+  // The buttons stack above the size, so a click on their spot reaches them whichever is fading.
+  expect(actions.classList).toContain('relative')
+  expect(actions.classList).toContain('z-1')
+})
+
+// The browser doesn't always have :hover when a click lands (the first click into the window, after the preview closes
+// under a still pointer, a tap), and buttons that were click-through until hovered let that click fall to the chip.
+test('a file chip’s Open and Pin take a click without a hover first, and show on touch screens', () => {
+  render(video)
+  const open = button(`Open ${video.name}`)
+  const pin = button(`Pin ${video.name}`)
+  const actions = open.parentElement!
+  for (const b of [open, pin]) {
+    for (let at: Element | null = b; at && at !== host; at = at.parentElement) expect(at.classList).not.toContain('pointer-events-none')
+  }
+  expect(actions.classList).toContain('opacity-0')
+  expect(actions.classList).toContain('[@media(hover:none)]:opacity-100')
+  expect(actions.previousElementSibling!.classList).toContain('[@media(hover:none)]:opacity-0')
+  act(() => pin.click())
+  expect(sent).toEqual([{ type: 'context.add', chatId: 'space', section: 'files', path: video.path }])
 })
 
 // A click focuses Open or Pin (and the preview hands focus back to Open on close), so focus-within kept the buttons up
@@ -150,8 +167,9 @@ test('clicking an image opens it full size; its only hover action adds it to the
   const add = button(`Add to context: ${image.name}`)
   expect(add.textContent).toBe('Add to context')
   const overlay = add.closest('span.absolute')!
-  expect(overlay.classList).toContain('pointer-events-none')
-  expect(overlay.classList).toContain('group-hover/file:pointer-events-auto')
+  // Hidden at rest but clickable, as every hover-revealed control is.
+  expect(overlay.classList).toContain('opacity-0')
+  expect(overlay.classList).not.toContain('pointer-events-none')
   act(() => add.click())
   expect(sent).toEqual([{ type: 'context.add', chatId: 'space', section: 'files', path: image.path }])
   expect(document.querySelector('[role="dialog"]')).toBeNull()

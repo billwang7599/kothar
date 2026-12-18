@@ -159,6 +159,9 @@ test("a List row never prints its keys: they're its whole hint, on hover or keyb
     act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
     act(() => inbox.focus())
     expect(tip()).toBe(formatBinding('Mod+Shift+J'))
+    // Under the row's end, inside the sidebar: to its right, it covered the chat header's title beside the top rows.
+    const bubble = document.querySelector('[role="tooltip"]')!.closest('[data-side]')!
+    expect([bubble.getAttribute('data-side'), bubble.getAttribute('data-align')]).toEqual(['bottom', 'end'])
     act(() => inbox.blur())
     // So does hovering.
     await act(async () => {

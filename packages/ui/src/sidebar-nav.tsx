@@ -130,7 +130,8 @@ export function NavRows({ side, entries, active, choose, move, hide, order }: Re
         const selected = !launcher && entry.id === active
         const movable = rows.some((r) => r.id === entry.id)
         const row = (
-          <Hint key={entry.id} text={entry.keys && <Keys binding={entry.keys} />} side="right">
+          // Under the row's end, inside the sidebar: to its right, the top rows' keys covered the chat's title.
+          <Hint key={entry.id} text={entry.keys && <Keys binding={entry.keys} />} side="bottom" align="end">
             <button
               type="button"
               role={launcher ? undefined : 'tab'}
