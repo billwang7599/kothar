@@ -354,7 +354,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **Timing** | Colour `--base`; the one pulse 600 ms; running blink stepped |
 | **Reduced motion** | Colour only |
 | **Avoid** | Endless pulsing for waiting (it becomes wallpaper); dots on idle rows |
-| **Today** | Running and stopping blink (stepped ✓); colour changes are instant; no pulse for waiting |
+| **Today** | Running and stopping blink (stepped ✓); an idle row draws no dot, only its empty 7 px slot, so the name never moves, and an idle unread one the plain `--text` dot a folded group uses ✓; colour changes are instant; no pulse for waiting |
 
 #### [24] Working…
 

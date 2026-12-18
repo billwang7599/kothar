@@ -16,14 +16,17 @@ import { ContextMenu, MoreMenu, PickerList, type MenuItem } from './menu.tsx'
 import { NameField, renameKeys } from './name-field.tsx'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
-// Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion.
+// Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion. Idle draws nothing
+// (status by exception, DESIGN.md): its 7 px slot stays empty, so a name never moves when its chat starts or stops.
 const DOTS: Record<ChatStatus, string> = {
-  idle: 'bg-faint',
+  idle: '',
   running: 'bg-green motion-safe:animate-blink',
   waiting: 'border-2 border-amber',
   // Amber means only "waiting on you": a chat on its way to idle blinks grey.
   stopping: 'bg-muted motion-safe:animate-blink',
 }
+/** A row's dot: its status's, or for an idle row the plain unread dot (as a folded group's), or none. */
+const dotOf = (status: ChatStatus, unread: boolean) => (status === 'idle' && unread ? 'bg-text' : DOTS[status])
 /** A row's status in words, for its name and description; an idle row says nothing unless it's unread. */
 export function statusWords(status: ChatStatus, unread = false) {
   if (status === 'idle') return unread ? 'unread' : ''
@@ -172,7 +175,7 @@ function ChatRow(props: RowProps) {
       {rename?.active ? (
         // The name turns into its field where it stood, the dot kept, so nothing else in the row moves.
         <span className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-2 ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`} data-renaming={chat.id}>
-          <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} />
+          <span aria-hidden className={`size-7 shrink-0 rounded-full ${dotOf(status, unread)}`} />
           <NameField
             label={`Rename ${chat.name}`}
             initial={chat.name}
@@ -202,7 +205,7 @@ function ChatRow(props: RowProps) {
             ? renameKeys<HTMLButtonElement>(rename.start, reorder?.drags ? reorder.mover.onKeyDown(reorder.space) : undefined, true)
             : reorder?.drags && { onKeyDown: reorder.mover.onKeyDown(reorder.space) })}
         >
-          <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} data-status={status} />
+          <span aria-hidden className={`size-7 shrink-0 rounded-full ${dotOf(status, unread)}`} data-status={status} />
           {chat.extension === 'home' && <HouseIcon />}
           {/* The name takes the rest of the row and keeps a few letters. */}
           <span
