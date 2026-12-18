@@ -209,6 +209,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   ~813 (7 tools). A page's snapshot was 36–69% of Playwright's size (an article 69%, a form 36%, a 50-row list 56%, a
   sign-in iframe 38%), the less prose the bigger the saving; and Playwright's actions linked the snapshot as a file the
   agent then read again. The benchmark went with Playwright; these numbers are what's left of it.
+- **A long poll still costs about a second per open** (`LONG_REQUEST_MS`). Before headers, a long poll and a slow API
+  call look the same, so counting requests out sooner would read some pages before their data comes. Speed lost, not
+  content.
+- **A pop-up window an agent's tab opens (a sign-in) stays its space's outside the tab group** (`popups` in agent.js):
+  Chrome can't group a pop-up window's tab, and leaving it lost the agent the sign-in.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
 - **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in setup's Pick your AI and in Settings → Extensions.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
