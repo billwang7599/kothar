@@ -32,7 +32,7 @@ describe('searchChats', () => {
       ['a', 'user', 0],
     ])
     const [first] = hits
-    expect(first!.snippet).toBe('The login form now validates')
+    expect(first!.snippet).toBe('The login form · now validates')
     expect(first!.snippet.slice(first!.match.start, first!.match.start + first!.match.length)).toBe('login')
   })
 
