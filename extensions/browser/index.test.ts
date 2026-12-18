@@ -244,7 +244,7 @@ it("the browser tools get the space's endpoint on the relay, and the tab opens i
   expect(fake.focused).toEqual([])
   expect(fake.tabs.get(userTab.id)!.active).toBe(true)
   // The agent's browser_tabs reaches the same tab through the relay.
-  expect(String(await tool('browser_tabs').run({ action: 'list' }, { caller: space, ...context }))).toBe('0: https://example.com')
+  expect(String(await tool('browser_tabs').run({ action: 'list' }, { caller: space, ...context }))).toBe('t1: https://example.com')
 })
 
 it("show_browser brings the space's tabs forward in Chrome and waits for Done, which ends the wait at once", async () => {
@@ -283,9 +283,9 @@ it("ask_user_in_browser shows the asking chat's own tab, and a message or stoppi
   // Two tabs in the group; the chat's own is the second, which it switched to.
   await openTab('sales', 'https://other.example')
   await openTab('sales', 'https://github.com/login')
-  expect(String(await tool('browser_tabs').run({ action: 'list' }, { caller: space, ...context }))).toContain('1: https://github.com/login')
+  expect(String(await tool('browser_tabs').run({ action: 'list' }, { caller: space, ...context }))).toContain('t2: https://github.com/login')
   // The fake Chrome has no page to snapshot, so the switch's snapshot fails; the switch itself has happened.
-  await Promise.resolve(tool('browser_tabs').run({ action: 'switch', tab: 1 }, { caller: space, ...context })).catch(() => {})
+  await Promise.resolve(tool('browser_tabs').run({ action: 'switch', tab: 't2' }, { caller: space, ...context })).catch(() => {})
   const mine = [...fake.tabs.values()].find((t) => t.url === 'https://github.com/login')!
   for (const t of fake.tabs.values()) if (t.groupId !== -1) t.active = false
 
@@ -406,7 +406,7 @@ it('asks an older copy that can reload itself to do so, once, and only then asks
 // The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome
 // keeps running an unpacked extension's old files until it's reloaded, and Kothar tells by the version, so a change to
 // the files needs a new version: bump manifest.json's and put the new pair here.
-const SHIPPED: Record<string, string> = { '1.2.0': '80190cc737091cfa' }
+const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953' }
 it('the Chrome extension gets a new version whenever its files change, so Chrome is told to load them', () => {
   const names = readdirSync(EXTENSION_DIR).filter((name) => !name.endsWith('.d.ts')).sort()
   const hash = createHash('sha256')
@@ -415,6 +415,19 @@ it('the Chrome extension gets a new version whenever its files change, so Chrome
     hash.update(`${name}\n${name === 'manifest.json' ? text.replace(/"version": "[^"]*"/, '') : text}\n`)
   }
   expect({ [SHIPPED_VERSION]: hash.digest('hex').slice(0, 16) }).toEqual({ [SHIPPED_VERSION]: SHIPPED[SHIPPED_VERSION] })
+})
+
+it("the Chrome extension's popup wears the app's Default theme, light and dark", () => {
+  // The popup can't load the app's styles, so it carries the tokens itself: they must match THEMES.default.
+  const themes = readFileSync(join(EXTENSION_DIR, '../../../packages/ui/src/themes.tsx'), 'utf8')
+  const block = themes.slice(themes.indexOf('default: {'), themes.indexOf('glass: {'))
+  const tokens = (text: string) => Object.fromEntries([...text.matchAll(/'?([a-z-]+)'?: '(#[0-9a-f]{6})'/g)].map((m) => [m[1], m[2]]))
+  const app = { dark: tokens(block.slice(block.indexOf('dark: {'), block.indexOf('light: {'))), light: tokens(block.slice(block.indexOf('light: {'))) }
+  expect(Object.keys(app.light)).toHaveLength(13)
+  const popup = readFileSync(join(EXTENSION_DIR, 'popup.html'), 'utf8')
+  const vars = (text: string) => Object.fromEntries([...text.matchAll(/--([a-z-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]))
+  const dark = popup.indexOf('prefers-color-scheme: dark')
+  expect({ light: vars(popup.slice(0, dark)), dark: vars(popup.slice(dark)) }).toEqual(app)
 })
 
 it('says when the paired port is busy, with Use another port as the way out', async () => {

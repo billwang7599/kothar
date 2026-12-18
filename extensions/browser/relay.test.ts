@@ -474,6 +474,44 @@ it("a popup from an agent's tab is its space's, in the Kothar group, and Chrome'
   expect(theirs.groupId).toBe(-1)
 })
 
+it("a sign-in pop-up window from an agent's tab stays its space's outside the group, until it closes", async () => {
+  const { relay, fake, agent } = await paired()
+  const sales = await cdpClient(relay, 'sales')
+  await sales.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
+  await sales.send('Target.createTarget', { url: 'https://example.com' })
+  const opener = Number(sales.events[0]!.params.sessionId.replace('kothar-tab-', ''))
+
+  // The page opens "Sign in with Google" in a pop-up window, whose tab Chrome won't group.
+  fake.windows.push({ id: 9, type: 'popup', incognito: false })
+  const popup = fake.addTab({ url: 'https://accounts.example/signin', openerTabId: opener, windowId: 9, active: true })
+  agent.events.onTabCreated(popup)
+  // The agent gets it all the same: attached, and acted on like any of its tabs.
+  await until(() => sales.events.filter((e) => e.method === 'Target.attachedToTarget').length === 2)
+  expect(popup.groupId).toBe(-1)
+  const session = `kothar-tab-${popup.id}`
+  expect(sales.events.at(-1)!.params.sessionId).toBe(session)
+  await sales.send('Runtime.evaluate', { expression: 'location.href' }, session)
+  expect(fake.sent.at(-1)).toMatchObject({ tabId: popup.id, method: 'Runtime.evaluate' })
+  // And a hand-off's tab list says where the sign-in went.
+  expect(await relay.tabs('sales')).toEqual([
+    { url: 'https://example.com', title: '', active: false },
+    { url: 'https://accounts.example/signin', title: '', active: true, popup: true },
+  ])
+  // The sign-in is done and the window closes: the agent loses it.
+  fake.tabs.delete(popup.id)
+  agent.events.onTabRemoved(popup.id)
+  await until(() => sales.events.some((e) => e.method === 'Target.detachedFromTarget'))
+  expect(await relay.tabs('sales')).toHaveLength(1)
+
+  // A pop-up from the user's own tab is still left alone.
+  const mine = fake.addTab({ url: 'https://mine.example' })
+  const theirs = fake.addTab({ url: 'https://other.example/signin', openerTabId: mine.id, windowId: 9 })
+  agent.events.onTabCreated(theirs)
+  // real-time: absence check: the user's own pop-up is never taken
+  await new Promise((r) => setTimeout(r, 30))
+  expect(await relay.tabs('sales')).toHaveLength(1)
+})
+
 it("Kothar's own CDP client drives a space's tabs through the relay as it does its own Chrome", async () => {
   const { relay, fake } = await paired()
   const client = await CdpClient.connect(relay.cdpUrl('sales'))

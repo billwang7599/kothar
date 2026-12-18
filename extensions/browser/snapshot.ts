@@ -30,23 +30,41 @@ export type FrameTree = { session: string; nodes: AXNode[]; children?: Map<numbe
 export type RefTarget = { session: string; backendNodeId: number }
 
 // Refs for one tab: the same element keeps its ref across snapshots, so an agent's earlier refs still work after the
-// page changes around them. New elements get the next number.
+// page changes around them. New elements get the next number, and a number is never given twice. A page that never
+// loads a new document (a single-page app) would keep a ref for every element it ever showed, so each read forgets the
+// refs that weren't in it or the read before: an agent's refs from its last snapshot still work, older ones for
+// elements long gone don't.
 export class Refs {
   private next = 1
+  private read = 0
   private byKey = new Map<string, string>()
-  private byRef = new Map<string, RefTarget>()
+  private byRef = new Map<string, RefTarget & { seen: number }>()
   of(target: RefTarget): string {
     const key = `${target.session}:${target.backendNodeId}`
     let ref = this.byKey.get(key)
     if (!ref) {
       ref = `e${this.next++}`
       this.byKey.set(key, ref)
-      this.byRef.set(ref, target)
     }
+    this.byRef.set(ref, { session: target.session, backendNodeId: target.backendNodeId, seen: this.read })
     return ref
   }
   get(ref: string): RefTarget | undefined {
-    return this.byRef.get(ref.replace(/^\[|\]$/g, ''))
+    const found = this.byRef.get(ref.replace(/^\[|\]$/g, ''))
+    return found && { session: found.session, backendNodeId: found.backendNodeId }
+  }
+  // How many refs are kept.
+  get size() {
+    return this.byRef.size
+  }
+  // One whole read of the page is done: forget the refs neither it nor the read before gave out.
+  sweep() {
+    for (const [ref, { session, backendNodeId, seen }] of this.byRef) {
+      if (seen >= this.read - 1) continue
+      this.byRef.delete(ref)
+      this.byKey.delete(`${session}:${backendNodeId}`)
+    }
+    this.read++
   }
   // A new document: every element is new, and old refs must not reach the elements that happen to reuse their ids.
   clear() {
@@ -114,6 +132,7 @@ export type RenderOptions = { refs: Refs }
 export function render(frame: FrameTree, options: RenderOptions): Line[] {
   const lines: Line[] = []
   walkFrame(frame, 0, options, lines)
+  options.refs.sweep()
   return lines
 }
 

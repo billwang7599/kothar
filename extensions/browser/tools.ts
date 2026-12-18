@@ -37,7 +37,9 @@ const FULL_PAGE_MAX = 8_000
 // (paged), kept until the tab goes to a new page or an agent acts on it, so later parts are cut from the same read
 // rather than a new one: quick on a long page, and nothing shifts between parts on a page that keeps changing.
 type Tab = { refs: Refs; last?: string[]; paged?: { lines: string[]; head: string } }
-type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab> }
+// ids: each tab's short id (t3) by its target id, for browser_tabs. A tab keeps its id while it's open and no id is
+// given twice, so another chat opening or closing a tab never makes an agent's id point somewhere else.
+type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number }
 
 // Addresses on this computer or the local network: dev servers, mostly, which speak plain http.
 const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|[\w-]+(?:\.[\w-]+)*\.(?:local|localhost))(:\d+)?(?:[/?#]|$)/i
@@ -126,7 +128,7 @@ export function createBrowserTools(options: ToolsOptions) {
         }
       })
       await pages.start()
-      return { endpoint, client, pages, tabs }
+      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1 }
     })()
     connections.set(spaceId, made)
     made.catch(() => connections.delete(spaceId))
@@ -137,6 +139,13 @@ export function createBrowserTools(options: ToolsOptions) {
     let tab = connection.tabs.get(page.targetId)
     if (!tab) connection.tabs.set(page.targetId, (tab = { refs: new Refs() }))
     return tab
+  }
+
+  // A tab's short id, given the first time it's needed.
+  const idOf = (connection: Connection, targetId: string) => {
+    let id = connection.ids.get(targetId)
+    if (!id) connection.ids.set(targetId, (id = `t${connection.nextId++}`))
+    return id
   }
 
   // The chat's tab: the one it last used, else a blank or the first one there is; with none, a new one.
@@ -536,10 +545,10 @@ export function createBrowserTools(options: ToolsOptions) {
     ),
     tool(
       'browser_tabs',
-      "The space's tabs: list them, switch yours to one, or close one (by its number in the list). Another chat's tab is refused unless force: true, which takes it from that chat.",
+      "The space's tabs: list them, switch yours to one, or close one (by its id from the list, e.g. t3; ids don't change while a tab is open). Another chat's tab is refused unless force: true, which takes it from that chat.",
       {
         action: { type: 'string', enum: ['list', 'switch', 'close'] },
-        tab: { type: 'integer', minimum: 0 },
+        tab: { type: 'string', description: 'A tab id from the list, e.g. t3' },
         force: { type: 'boolean', description: "Switch to or close a tab another chat is using; that chat gets another tab" },
       },
       ['action'],
@@ -551,8 +560,10 @@ export function createBrowserTools(options: ToolsOptions) {
         const list = connection.pages.list()
         const action = String(input.action ?? 'list')
         if (action !== 'list') {
-          const page = list[Number(input.tab)]
-          if (!page) throw new Error(`No tab ${input.tab}: list the tabs first`)
+          // t3, or 3 for it.
+          const wanted = `t${String(input.tab ?? '').trim().replace(/^t/i, '')}`
+          const page = list.find((p) => idOf(connection, p.targetId) === wanted)
+          if (!page) throw new Error(`No tab ${input.tab}: list the tabs for their ids`)
           const holders = [...current].filter(([chat, id]) => id === page.targetId && chat !== caller.id).map(([chat]) => chat)
           if (holders.length && input.force !== true) {
             throw new Error(`Tab ${input.tab} is another chat's tab: use your own, open a new one, or pass force: true to take it from that chat`)
@@ -568,16 +579,22 @@ export function createBrowserTools(options: ToolsOptions) {
           if (action === 'close') {
             await connection.pages.close(page.targetId)
             connection.tabs.delete(page.targetId)
+            connection.ids.delete(page.targetId)
             for (const [chat, id] of current) if (id === page.targetId) current.delete(chat)
           }
         }
         const mine = current.get(caller.id)
         const taken = new Set(current.values())
+        const shown = connection.pages.list()
+        // Tabs closed some other way (by the user, or the page) lose their ids.
+        const live = new Set(shown.map((p) => p.targetId))
+        for (const targetId of connection.ids.keys()) if (!live.has(targetId)) connection.ids.delete(targetId)
         const rows = await Promise.all(
-          connection.pages.list().map(async (page, i) => {
+          shown.map(async (page) => {
+            const id = idOf(connection, page.targetId)
             const { url, title } = await connection.pages.describe(page)
             const whose = page.targetId === mine ? '(yours) ' : taken.has(page.targetId) ? "(another chat's) " : ''
-            return `${i}: ${whose}${title ? `${title} — ` : ''}${url}`
+            return `${id}: ${whose}${title ? `${title} — ` : ''}${url}`
           }),
         )
         return rows.join('\n') || '(no tabs)'

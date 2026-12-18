@@ -361,14 +361,32 @@ describe('browser tools', () => {
     expect(t.sent('Page.navigate').map((c) => c.sessionId)).toEqual(['S1', 'S2'])
     const list = String(await t.call('browser_tabs', { action: 'list' }))
     expect(list.split('\n')).toHaveLength(2)
-    expect(list).toMatch(/^0: \(yours\) /)
-    expect(list.split('\n')[1]).toMatch(/^1: \(another chat's\) /)
+    expect(list).toMatch(/^t1: \(yours\) /)
+    expect(list.split('\n')[1]).toMatch(/^t2: \(another chat's\) /)
     await t.call('browser_open', { url: 'https://third.test/', newTab: true })
-    await t.call('browser_tabs', { action: 'switch', tab: 0 })
+    expect(String(await t.call('browser_tabs', { action: 'list' })).split('\n')[2]).toMatch(/^t3: \(yours\) /)
+    await t.call('browser_tabs', { action: 'switch', tab: 't1' })
     expect(t.sent('Target.activateTarget')[0]!.params).toEqual({ targetId: 'T1' })
-    await t.call('browser_tabs', { action: 'close', tab: 2 })
+    await t.call('browser_tabs', { action: 'close', tab: 't3' })
     expect(t.sent('Target.closeTarget')[0]!.params).toEqual({ targetId: 'T3' })
-    await expect(t.call('browser_tabs', { action: 'switch', tab: 7 })).rejects.toThrow('No tab 7')
+    await expect(t.call('browser_tabs', { action: 'switch', tab: 't7' })).rejects.toThrow('No tab t7')
+  })
+
+  it("names tabs by ids that stay put when another chat's tab closes ahead of them", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' }, 'worker')
+    await t.call('browser_open', { url: 'https://other.test/' })
+    await t.call('browser_open', { url: 'https://third.test/', newTab: true })
+    const before = String(await t.call('browser_tabs', { action: 'list' })).split('\n')
+    expect(before.map((l) => l.split(':')[0])).toEqual(['t1', 't2', 't3'])
+    // The other chat closes its tab, the first in the list: everything after it moves up, but keeps its id.
+    await t.call('browser_tabs', { action: 'close', tab: 't1' }, 'worker')
+    const after = String(await t.call('browser_tabs', { action: 'list' })).split('\n')
+    expect(after.map((l) => l.split(':')[0])).toEqual(['t2', 't3'])
+    // So the id this chat read earlier still closes the tab it meant, not its neighbour; a bare number means the same.
+    await t.call('browser_tabs', { action: 'close', tab: '3' })
+    expect(t.sent('Target.closeTarget').at(-1)!.params).toEqual({ targetId: 'T3' })
+    await expect(t.call('browser_tabs', { action: 'switch', tab: 't1' })).rejects.toThrow('No tab t1')
   })
 
   it('runs two chats side by side in one space, each on its own tab, and keeps them off each other’s', async () => {
@@ -380,7 +398,7 @@ describe('browser tools', () => {
     expect(t.sent('Target.setAutoAttach').filter((c) => !c.sessionId)).toHaveLength(1)
     const mine = t.sent('Page.navigate').find((c) => c.params.url === 'https://shop.test/')!.sessionId
     const theirs = mine === 'S1' ? 'S2' : 'S1'
-    const theirsAt = theirs === 'S1' ? 0 : 1
+    const theirsAt = theirs === 'S1' ? 't1' : 't2'
     // The same ref clicks in each chat's own tab.
     await Promise.all([t.call('browser_act', { ref: 'e4', action: 'click' }), t.call('browser_act', { ref: 'e4', action: 'click' }, 'worker')])
     const clicks = t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mousePressed').map((c) => c.sessionId)
@@ -402,7 +420,7 @@ describe('browser tools', () => {
 
     // A forced close frees the tab for the chat that had it too: its next call gets a tab of its own.
     const workerTab = t.sent('Page.navigate').at(-1)!.sessionId
-    const workerAt = String(await t.call('browser_tabs', { action: 'list' }, 'worker')).split('\n').findIndex((l) => l.includes('(yours)'))
+    const workerAt = String(await t.call('browser_tabs', { action: 'list' }, 'worker')).split('\n').find((l) => l.includes('(yours)'))!.split(':')[0]
     await expect(t.call('browser_tabs', { action: 'close', tab: workerAt })).rejects.toThrow("another chat's tab")
     await t.call('browser_tabs', { action: 'close', tab: workerAt, force: true })
     expect(t.sent('Target.closeTarget')).toHaveLength(1)
