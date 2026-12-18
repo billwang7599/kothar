@@ -2,7 +2,7 @@
 // one chat runs at once, extensions' workers too), and the models they use; then, under Advanced, what a chat takes from the chats
 // above it by default, and Kothar's own prompts with what chats that may start workers are told.
 import { type ClientMessage, type ContextItem, type ExtensionInfo, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
-import { ABOUT_YOU, AboutYouEditor } from '../context-panel.tsx'
+import { AboutYouEditor } from '../context-panel.tsx'
 import { Button, Hint, Switch } from '../controls.tsx'
 import { ExtensionSettingRow, promptAnchor, PromptRow } from './extensions.tsx'
 import { ModelListsSection } from './models.tsx'
@@ -32,7 +32,8 @@ const START_MORE = 'Off: agents can’t start subagents and aren’t told about 
 export const LIMIT_HINT = 'More at once uses more disk space and more of your usage limits. New installs start at 2.'
 const LIMIT_MORE = 'Each subagent may get its own worktree of the repo on disk, and runs its own session on your login.'
 
-export const ABOUT_YOU_HINT = `${ABOUT_YOU}: what every agent in every chat is told first.`
+/** The section's kicker already names it, so the line says only what it is. */
+export const ABOUT_YOU_HINT = 'What every agent in every chat is told first.'
 const ABOUT_YOU_MORE = 'Kept in the global AGENTS.md, and edited only here.'
 
 export const PICK_MODELS_HINT = 'Agents can choose the model for each subagent they start.'
