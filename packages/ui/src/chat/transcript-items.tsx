@@ -481,7 +481,11 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
             shrinks, and never below 16ch, so it can't push the chat sideways or collapse into a column. The spaces
             between the parts are for screen readers and copying; the gap draws them. */}
         <span className="flex items-baseline gap-4" data-report-heading>
-          {item.from === undefined && <span className="label-k shrink-0 text-faint">Subagent</span>}{' '}
+          {item.from === undefined && (
+            <>
+              <span className="label-k shrink-0 text-faint">Subagent</span>{' '}
+            </>
+          )}
           <span className="flex min-w-[min(16ch,100%)]">{name}</span>
           {item.from === undefined && (
             <>

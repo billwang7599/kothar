@@ -1416,7 +1416,7 @@ test("an older report with no task kept finds it in the subagent's chat name, el
 })
 
 // SA-03: once a subagent reports, its chat closes, and its name just stopped being a link with nothing saying why.
-test("a report's ⋯ opens the subagent's chat while it's there, and says why not once it closed", () => {
+test("a report's ⋯ opens the subagent's chat while it's there, and says why not once it closed", async () => {
   const selected: string[] = []
   const report = (chatId: string, name: string, entry: number) => ({ kind: 'report', chatId, name, text: 'Done', entry }) as const
   render({ items: [USER, report('s1', 'Docs', 1), report('s2', 'Lint', 2)] }, () => {}, {
@@ -1435,7 +1435,7 @@ test("a report's ⋯ opens the subagent's chat while it's there, and says why no
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   const closed = option('Lint')
   expect(closed.getAttribute('aria-disabled')).toBe('true')
-  expect(document.body.textContent).toContain(SUBAGENT_CLOSED)
+  expect(await hintOf(closed)).toBe(SUBAGENT_CLOSED)
 })
 
 // jsdom has no layout, so these check the classes that keep the transcript from scrolling sideways at a narrow width.
