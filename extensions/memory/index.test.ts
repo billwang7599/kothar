@@ -257,7 +257,7 @@ describe('Summary tree mode, saved by the user', () => {
     await until(() => t.completions.length >= 3)
     const errors = t.messages.filter((m) => m.type === 'error')
     expect(errors).toEqual([{ type: 'error', message: NO_SUMMARY_ENGINE_TEXT, settings: 'kothar:settings/models#setting-models-summaries' }])
-    const [{ message }] = errors as { message: string }[]
+    const message = (errors[0] as { message: string }).message
     expect(message.match(/:/g)).toHaveLength(1)
     expect(message).not.toMatch(/on their own|will retry/)
   })
