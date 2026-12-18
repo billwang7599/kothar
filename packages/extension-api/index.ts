@@ -1521,10 +1521,9 @@ export type ExtensionView =
     }
   // Where a view is, as a folder path: "All › Research", top first. The last item is where the view is now (read as the
   // current page by screen readers); the others are links that send their action, such as going back up to All. up:
-  // the action for one level up, sent by a ← button before the path and, in a popup, by Backspace, Esc or ⌘↑ while the
-  // keyboard isn't in a text field (⌘↑ then doesn't switch space, and Esc doesn't close the popup). Leave it out at the
-  // top, where Esc closes the popup. label names the path for
-  // screen readers ("Notes folders").
+  // the action for one level up, sent by a ← button before the path and, in a popup, by Backspace or ⌘↑ while the
+  // keyboard isn't in a text field (⌘↑ then doesn't switch space). Esc always closes the popup, at any level. Leave it
+  // out at the top. label names the path for screen readers ("Notes folders").
   | { type: 'breadcrumb'; label: string; items: { label: string; action?: ExtensionAction; hint?: string }[]; up?: ExtensionAction }
   // A search box. As the user types it sends the action named action with value: the text (after a short pause), so the
   // panel can draw what matches. key: a new key starts over at value; otherwise what's typed stays as the panel draws

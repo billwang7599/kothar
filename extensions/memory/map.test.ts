@@ -2,7 +2,26 @@ import type { ChatDetail, ExtensionContext, ExtensionView, MemoryMessage } from 
 import { describe, expect, it } from 'vitest'
 import { isNode, keyOf, parseKey, rollingMap, treeMap, treeOutline } from './map.ts'
 import { bandsOf } from './explore.ts'
-import { createMemoryPanels, GROUP_EVERY, PART_HINT, GROUP_HISTORY, MAP_ID, NO_SUMMARIES_TEXT, RECENT_LABEL, STATS_HINT, WAITING_TEXT, stripHtml, TAB_ID, totalsOf } from './panel.ts'
+import {
+  BROWSE_LABEL,
+  createMemoryPanels,
+  CUT_GROUP_TEXT,
+  fullSplitText,
+  GROUP_EVERY,
+  GROUP_HISTORY,
+  MAP_ID,
+  NO_SUMMARIES_TEXT,
+  PART_HINT,
+  PART_LABEL,
+  RECENT_LABEL,
+  spanWhen,
+  STATS_HINT,
+  stripHtml,
+  TAB_ID,
+  totalsOf,
+  WAITING_TEXT,
+  when,
+} from './panel.ts'
 import { rollingView, type Rolling } from './rolling.ts'
 import { memoryView, openSummaries, type Summary } from './tree.ts'
 
@@ -354,22 +373,22 @@ describe('the panels', () => {
     expect(find(top, 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat'])
     expect(find(top, 'breadcrumb')!.up).toBeUndefined()
     const groups = find(top, 'list')!
-    expect(groups.items[0]).toMatchObject({ label: '#0–15', detail: '16 messages', description: 'S0+16', action: { name: 'zoom', value: '0-16' } })
+    expect(groups.items[0]).toMatchObject({ label: spanWhen(at(0), at(15)), hint: 'Messages 0–15', detail: '16 messages', description: 'S0+16', action: { name: 'zoom', value: '0-16' } })
     expect(groups.items.at(-1)!.description).toBe('The newest messages, not one group yet.')
 
     // Into a group: its own summary, then its messages, since 16 is short enough to list.
     await map.onAction!({ name: 'zoom', value: '16-32' }, c, context)
     const group = await map.render(c, context)
-    expect(find(group, 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', '#16–31'])
+    expect(find(group, 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', spanWhen(at(16), at(31))])
     expect(json(group)).toContain('Summary of these 16 messages')
     expect(json(group)).toContain('Agents open it with zoom(16, 16)')
     expect((find(group, 'icicle') as Icicle).rows[0]!.label).toBe('Messages')
-    expect(find(group, 'list')!.items[0]).toMatchObject({ label: '#16 user', action: { name: 'open', value: 16 } })
+    expect(find(group, 'list')!.items[0]).toMatchObject({ label: 'You', detail: when(at(16)), hint: 'Message 16', action: { name: 'open', value: 16 } })
 
     // A message, whole, with its neighbours a step away; out again lands on it.
     await map.onAction!({ name: 'open', value: 20 }, c, context)
     const message = await map.render(c, context)
-    expect(find(message, 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', '#16–31', '#20'])
+    expect(find(message, 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', spanWhen(at(16), at(31)), when(at(20))])
     expect(json(message)).toContain('Agents open it with zoom(20)')
     expect(json(message)).toContain('message 20 ')
     await map.onAction!({ name: 'up' }, c, context)
@@ -378,7 +397,7 @@ describe('the panels', () => {
     const back = await map.render(c, context)
     expect(find(back, 'breadcrumb')!.items).toHaveLength(1)
     expect((find(back, 'icicle') as Icicle).selected).toBe('16-32')
-    expect(find(back, 'list')!.items.find((item) => item.selected)?.label).toBe('#16–31')
+    expect(find(back, 'list')!.items.find((item) => item.selected)?.label).toBe(spanWhen(at(16), at(31)))
   })
 
   it('zooms into a dragged stretch, and goes back to any level from the breadcrumb', async () => {
@@ -388,13 +407,13 @@ describe('the panels', () => {
     await map.onAction!({ name: 'zoom', value: '512-576' }, c, context)
     const deep = await map.render(c, context)
     const crumbs = find(deep, 'breadcrumb')!
-    expect(crumbs.items.map((item) => item.label)).toEqual(['Whole chat', '#384–1151', '#512–575'])
+    expect(crumbs.items.map((item) => item.label)).toEqual(['Whole chat', spanWhen(at(384), at(1151)), spanWhen(at(512), at(575))])
     expect(crumbs.items[1]!.action).toEqual({ name: 'crumb', value: 1 })
     // A stretch outside the one shown is ignored.
     await map.onAction!({ name: 'zoom', value: '0-64' }, c, context)
     expect(find(await map.render(c, context), 'breadcrumb')!.items).toHaveLength(3)
     await map.onAction!({ name: 'crumb', value: 1 }, c, context)
-    expect(find(await map.render(c, context), 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', '#384–1151'])
+    expect(find(await map.render(c, context), 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', spanWhen(at(384), at(1151))])
     await map.onAction!({ name: 'crumb', value: 0 }, c, context)
     expect(find(await map.render(c, context), 'breadcrumb')!.items).toHaveLength(1)
   })
@@ -471,16 +490,17 @@ describe('the panels', () => {
     await map.onAction!({ name: 'pick', value: 'summary' }, c, context)
     const view = (await map.render(c, context)) as Extract<ExtensionView, { type: 'split' }>
     expect(json(view.main)).toContain('THE SUMMARY')
-    expect(json(view.main)).toContain('Summary of messages #0–39')
+    expect(json(view.main)).toContain('Summary of the first 40 messages')
     expect(json(view.side)).toContain('"Full"')
   })
 
   it('forgets what was opened when told', async () => {
     const { map, chat: c, context, panels } = setup('tree', chat(200))
     await map.onAction!({ name: 'zoom', value: '0-16' }, c, context)
-    expect(json(await map.render(c, context))).toContain('Messages #0–15')
+    const zoomed = `Messages ${spanWhen(at(0), at(15))}`
+    expect(json(await map.render(c, context))).toContain(zoomed)
     panels.forget(c.id)
-    expect(json(await map.render(c, context))).not.toContain('Messages #0–15')
+    expect(json(await map.render(c, context))).not.toContain(zoomed)
   })
 
   it('sums the parts by kind and draws them in the strip', () => {
@@ -503,5 +523,96 @@ describe('the panels', () => {
     expect(new Set(bands.map(([kind]) => kind)).size).toBe(bands.length)
     expect(bands.reduce((sum, [, count]) => sum + count, 0)).toBe(600)
     expect(bands.map(([kind]) => kind)).toEqual(bandsOf(map).map((band) => band.kind.replace(' ', '-')))
+  })
+})
+
+describe('the Memory popup in plain words (ME-01, ME-03, ME-04, ME-06)', () => {
+  const json = (view: unknown) => JSON.stringify(view)
+  const find = <T extends ExtensionView['type']>(view: unknown, type: T): Extract<ExtensionView, { type: T }> | undefined => {
+    if (!view || typeof view !== 'object') return undefined
+    if ((view as { type?: string }).type === type) return view as Extract<ExtensionView, { type: T }>
+    for (const value of Object.values(view)) {
+      const found = Array.isArray(value) ? value.map((v) => find(v, type)).find(Boolean) : find(value, type)
+      if (found) return found
+    }
+    return undefined
+  }
+  const setup = (messages: MemoryMessage[], nextIds?: number[]) => {
+    const summaries = fullTree(messages, (id, n) => n === 1 && id < 2)
+    const panels = createMemoryPanels({
+      mode: () => 'tree',
+      messages: () => messages,
+      tree: () => summaries,
+      rolling: () => undefined,
+      ...(nextIds && {
+        full: () => ({ value: 4, from: 'default' as const, fallback: 4 }),
+        nextFull: () => ({ ids: new Set(nextIds) }),
+      }),
+    })
+    const [tab, map] = panels.panels
+    const context = { host: { estimateTokens: () => undefined } } as unknown as ExtensionContext
+    return { tab: tab!, map: map!, chat: { id: 'c1' } as ChatDetail, context }
+  }
+
+  it('titles stretches, cells and the axis by when they were written, never by message numbers', async () => {
+    const { map, chat: c, context } = setup(chat(200))
+    const top = await map.render(c, context)
+    const bar = find(top, 'icicle')!
+    for (const cell of bar.rows[0]!.cells) expect(cell.label).not.toMatch(/#/)
+    expect(bar.rows[0]!.cells[1]!.hint).toBe('Messages 16–31')
+    expect(bar.ends!.join(' ')).not.toMatch(/#/)
+    for (const item of find(top, 'list')!.items) expect(item.label).not.toMatch(/#\d/)
+    // The tab's strip too: its ends are the first and last message's times.
+    const { tab } = setup(chat(200))
+    const strip = find(await tab.render(c, context), 'html')!
+    expect(strip.html).toContain(`<span>${when(at(0))}</span>`)
+    expect(strip.html).not.toContain('<span>#0</span>')
+  })
+
+  it('says a time span once where its halves share it', () => {
+    const local = (h: number, m: number, day = 7) => new Date(2026, 11, day, h, m).toISOString()
+    expect(spanWhen(local(15, 35), local(16, 10))).toBe('Dec 7, 3:35 – 4:10 PM')
+    expect(spanWhen(local(11, 50), local(12, 10))).toBe('Dec 7, 11:50 AM – 12:10 PM')
+    expect(spanWhen(local(15, 35), local(15, 35))).toBe('Dec 7, 3:35 PM')
+    expect(spanWhen(local(15, 35), local(13, 2, 9))).toBe('Dec 7, 3:35 PM – Dec 9, 1:02 PM')
+  })
+
+  it('has a button into the popup, not only legend-like rows', async () => {
+    const { tab, chat: c, context } = setup(chat(200))
+    const view = await tab.render(c, context)
+    const buttons: Extract<ExtensionView, { type: 'button' }>[] = []
+    const walk = (v: unknown) => {
+      if (!v || typeof v !== 'object') return
+      if ((v as { type?: string }).type === 'button') buttons.push(v as Extract<ExtensionView, { type: 'button' }>)
+      for (const value of Object.values(v)) (Array.isArray(value) ? value : [value]).forEach(walk)
+    }
+    walk(view)
+    expect(buttons.find((b) => b.label === BROWSE_LABEL)).toMatchObject({ popup: MAP_ID, action: { name: 'pick', value: 'range:' } })
+  })
+
+  it('says why Word for word counts more than Messages in full', async () => {
+    const messages = chat(200)
+    const { tab, chat: c, context } = setup(messages, [194, 195, 196, 197, 198, 199])
+    const rows = find(await tab.render(c, context), 'list')!.items
+    const full = rows.find((row) => row.key === 'full')!
+    expect(full.label).toBe(`${PART_LABEL.full} · 6`)
+    expect(full.description).toBe(fullSplitText(4, 2))
+    expect(fullSplitText(4, 2)).toBe('4 from Messages in full, plus the 2 newest')
+    // Nothing to explain when they match.
+    const same = setup(messages, [196, 197, 198, 199])
+    const row = find(await same.tab.render(same.chat, same.context), 'list')!.items.find((r) => r.key === 'full')!
+    expect(row.description).toBeUndefined()
+  })
+
+  it('opens a part’s stretch named for its row, counts what’s in view, and says a cut group’s gap in plain words', async () => {
+    const messages = chat(200)
+    const { map, chat: c, context } = setup(messages)
+    await map.onAction!({ name: 'pick', value: 'range:0-141:lines' }, c, context)
+    const view = await map.render(c, context)
+    expect(find(view, 'breadcrumb')!.items.map((item) => item.label)).toEqual(['Whole chat', PART_LABEL.lines])
+    expect(json(view)).toContain('"141 of 200 messages"')
+    const last = find(view, 'list')!.items.at(-1)!
+    expect(last.description).toBe(CUT_GROUP_TEXT)
+    expect(json(view)).not.toContain('reaches past this stretch')
   })
 })

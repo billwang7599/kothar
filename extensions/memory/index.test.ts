@@ -743,7 +743,7 @@ describe('Messages in full', () => {
     expect(fullIn(t.send('aaaa0001', 'one').prompt)).toBe(10)
     t.sessions.at(-1)!.end('ok')
     let shown = await row(t, 'aaaa0001')
-    expect(shown.map((v) => v.text)).toContain('Default')
+    expect(shown.map((v) => v.text)).toContain('From Settings')
     expect(shown[0]).toMatchObject({ type: 'slider', value: 10, min: 2, max: 100, steps: FULL_STEPS, action: 'full-set' })
 
     await act(t, 'aaaa0001', { name: 'full-set', value: 15 })

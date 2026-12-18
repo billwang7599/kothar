@@ -150,3 +150,15 @@ test('dragging across cells of a row sends the range action with the stretch the
   expect(acts.at(-1)).toEqual({ name: 'zoom', value: '16-32' })
   expect(acts).toHaveLength(2)
 })
+
+test('row labels sit in a column as wide as the widest, never wrapped into a narrow one (ME-02)', () => {
+  show()
+  const labels = [...host.querySelectorAll<HTMLElement>('[data-icicle-chart] [data-icicle-row-label]')]
+  expect(labels.map((l) => l.textContent)).toEqual(['Blocks of 8', 'Blocks of 4', 'Empty', 'Messages'])
+  for (const label of labels) {
+    expect(label.className).toContain('whitespace-nowrap')
+    expect(label.className).not.toMatch(/\bw-\d+\b/)
+  }
+  // The chart is two columns: labels sized to their content, bars taking the rest.
+  expect(host.querySelector('[data-icicle-chart]')!.className).toContain('grid-cols-[max-content_minmax(0,1fr)]')
+})

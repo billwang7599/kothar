@@ -175,20 +175,24 @@ export function Icicle({ node, act }: { node: IcicleNode; act: Act }) {
         ref={chart}
         role="group"
         aria-label={node.label}
-        className={`flex min-w-0 flex-col gap-2 @max-[419px]:hidden ${node.range ? 'select-none' : ''}`}
+        className={`grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-8 gap-y-2 @max-[419px]:hidden ${node.range ? 'select-none' : ''}`}
         onKeyDown={moveBetween}
         onPointerUp={drag ? endDrag : undefined}
         onPointerLeave={drag ? () => setDrag(undefined) : undefined}
         data-icicle-chart
       >
+        {/* Two columns: the rows' labels, as wide as the widest and never wrapped ("Groups of 16" once broke into a
+            50 px column), then the bars. Each row is `contents`, so its label and bar sit in the shared columns. */}
         {node.rows.map((row, i) => (
-          <div key={i} className="flex min-w-0 items-stretch gap-8" data-icicle-row>
-            <span className="w-56 shrink-0 self-center text-right text-xs leading-tight text-faint">{row.label}</span>
-            <div className="relative h-68 min-w-0 flex-1">{row.cells.map((cell) => cellButton(cell, i))}</div>
+          <div key={i} className="contents" data-icicle-row>
+            <span className="self-center text-right text-xs leading-tight whitespace-nowrap text-faint" data-icicle-row-label>
+              {row.label}
+            </span>
+            <div className="relative h-68 min-w-0">{row.cells.map((cell) => cellButton(cell, i))}</div>
           </div>
         ))}
         {node.ends && (
-          <div className="flex justify-between pl-64 font-mono text-xs text-faint" data-icicle-ends>
+          <div className="col-start-2 flex justify-between gap-8 text-xs text-faint" data-icicle-ends>
             <span>{node.ends[0]}</span>
             <span>{node.ends[1]}</span>
           </div>

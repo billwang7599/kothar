@@ -259,6 +259,8 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A subagent's report keeps its whole task** (`WorkerReport.task`, only when its name cuts the task short), because
   its chat, the only other copy, goes once it reports. The heading shows it on one line, cut at the card's edge; the
   lead's agent still reads only the short name. Its ⋯ has Open subagent chat, disabled with why once the chat is gone.
+- **Esc closes a popup at any depth; it never goes up a level** (`goesUp` in `extension-breadcrumb.tsx`). Backspace,
+  ⌘↑ and the ← button go up. Esc going up in Memory's history meant several presses to leave, unlike every other popup.
 
 ## Pull requests
 
