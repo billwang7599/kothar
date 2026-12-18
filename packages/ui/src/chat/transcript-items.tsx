@@ -64,6 +64,13 @@ export function mcpToolTitle(name: string): string | undefined {
   return bare ? bare[0]!.toUpperCase() + bare.slice(1) : undefined
 }
 
+/**
+ * A call Kothar let through without asking in a chat set to Allow all: every call is, so a green "Allowed
+ * automatically" on each step says nothing (and green reads as done). Denied and hand-approved calls keep their pill.
+ */
+const quietlyAllowed = (chat: ChatView, permission: NonNullable<Extract<Item, { kind: 'tool' }>['permission']>) =>
+  !!permission.auto && permission.outcome === 'allowed' && (chat.allowAll === true || chat.profile === 'allow-all')
+
 /** Whether a tool's summary names a path, which its unfolded row then shows as a link. */
 const namesPath = (summary: string) => splitByRefs(summary).some((part) => typeof part !== 'string')
 
@@ -996,7 +1003,7 @@ function ItemBody(props: ItemProps) {
                   </span>
                 </>
               )}
-              {item.permission && <Verdict permission={item.permission} />}
+              {item.permission && !quietlyAllowed(chat, item.permission) && <Verdict permission={item.permission} />}
               {item.state === 'running' ? (
                 // How long it's run, ticking in place (LiveTime): the row doesn't render again each second.
                 <span className="shrink-0 text-sm text-muted" data-running-time>

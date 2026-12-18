@@ -62,8 +62,9 @@ const STEPS: Item[] = [
 const REPLY: Item = { kind: 'text', text: 'Fixed the rounding in totals.ts.' }
 const TURN: Item[] = [USER, ...STEPS, REPLY]
 
-function render(items: Item[], status: ChatView['status'] = 'idle') {
+function render(items: Item[], status: ChatView['status'] = 'idle', more: Partial<ChatView> = {}) {
   const view: ChatView = {
+    ...more,
     id: 'c1',
     name: 'billing-api',
     folders: [],
@@ -301,4 +302,17 @@ test('a lone Started subagent is a plain step row, not a filled bar; other lone 
   render([USER, { kind: 'text', text: 'Listing first.' }, tool('t2', 'Bash', 'ls'), { kind: 'text', text: 'Done.' }])
   const bash = rows().find((r) => r.textContent!.includes('Bash'))!
   expect(bash.parentElement!.hasAttribute('data-quiet')).toBe(false)
+})
+
+test('in an Allow all chat a call let through without asking shows no pill; denied and hand-approved ones keep theirs', () => {
+  const asked = (toolId: string, outcome: 'allowed' | 'denied', auto: boolean) =>
+    tool(toolId, 'Bash', `cmd ${toolId}`, outcome === 'denied' ? 'error' : 'done', {
+      permission: { requestId: `r-${toolId}`, name: 'Bash', toolKind: 'shell', summary: `cmd ${toolId}`, input: {}, outcome, ...(auto && { auto: true as const }) },
+    })
+  const items = [USER, { kind: 'text', text: 'Running them.' } as Item, asked('a', 'allowed', true), { kind: 'text', text: 'Then.' } as Item, asked('b', 'allowed', false), { kind: 'text', text: 'And.' } as Item, asked('c', 'denied', true), REPLY]
+  const verdicts = () => [...container.querySelectorAll('[data-verdict]')].map((v) => v.textContent)
+  render(items, 'idle', { profile: 'allow-all', allowAll: true })
+  expect(verdicts()).toEqual(['Allowed', 'Denied'])
+  render(items, 'idle')
+  expect(verdicts()).toEqual(['Allowed automatically', 'Allowed', 'Denied'])
 })

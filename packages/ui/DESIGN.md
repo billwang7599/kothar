@@ -840,6 +840,9 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 - **Starting a subagent is a step.** A lone **Started subagent** row is a quiet step row like those in an opened
   turn (no fill, the hover wash shows its edge), not a card: its report arrives later as the lifted card, and a filled
   bar between the two read as a third kind of thing. Other lone calls keep their card.
+- **No pill for what Allow all let through.** A step's verdict pill (Allowed, Allowed automatically, Denied) is left off
+  a call Kothar allowed without asking in a chat set to Allow all, where every call is: the header already says Allow
+  all. Denied and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.
 - **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
   tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time
   says it's alive and how long it's been. Its open body, with no output yet, keeps the dots.
