@@ -528,9 +528,13 @@ export function openTurns(deps: TurnDeps) {
     const reply = chat.entries.slice(asked + 1).findLast((e) => e.type === 'text.completed')
     const text = reply?.type === 'text.completed' ? reply.text : ''
     const { changes: lines, summary } = changes ?? {}
+    const { name, cut } = subagentName(chat.info.name)
+    // Its whole task, when its name is that task cut short: the message it was started with.
+    const first = chat.entries.find((e) => e.type === 'user.message')
+    const task = cut && first?.type === 'user.message' ? first.text.replace(/\s+/g, ' ').trim() : undefined
     return {
       text,
-      report: { chatId: chat.info.id, name: subagentName(chat.info.name).name, ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
+      report: { chatId: chat.info.id, name, ...(task && task !== name && { task }), ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
     }
   }
 

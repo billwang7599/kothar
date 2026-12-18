@@ -1266,7 +1266,9 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 // changesText), so the lead knows there's work to review.
 // summary: the same in plain words for the user (changeSummary), one line per repo, shown under the report once its
 // review card is gone (its copy removed, its work sent for review).
-export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[]; summary?: string[] }
+// task: a subagent's whole task when its name is that task cut short (subagentName), for its report's heading: the
+// subagent's chat, the only other place it's kept, goes once it reports. For the user only; agents never see it.
+export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[] }
 
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back.

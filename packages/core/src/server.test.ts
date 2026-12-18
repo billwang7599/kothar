@@ -804,6 +804,31 @@ it('starts a subagent on the model its agent names, over its role, while Agents 
   expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')).workers?.pickModels).toBeUndefined()
 })
 
+// Its chat goes once it reports, and with it the only copy of the task its name cut short: the report keeps it, for
+// the report's heading. The lead's agent still reads only the short name.
+it("keeps a subagent's whole task with its report when its name cuts the task short", async () => {
+  const { core, sessionOf, json, send } = await startHeld()
+  workersOn(core, -1)
+  const parent = send('main', 'Plan it')
+  const token = parent.options.kotharMcp!.token
+  const task = 'Write the release notes for version 0.6.0 from the merged pull requests, grouped as New, Fixed and Changed'
+  const { chatId } = await json(token, 'spawn_subagent', { task })
+  const short = core.chats().find((c) => c.id === chatId)!.name
+  expect(short.endsWith('…')).toBe(true)
+  sessionOf(chatId).end('Drafted')
+  expect(chatIn(core, 'main').queue).toMatchObject([{ text: 'Drafted', report: { chatId, name: short, task } }])
+  parent.end('Waiting')
+  const logged = chatIn(core, 'main').entries.find((e) => e.type === 'worker.report')
+  expect(logged).toMatchObject({ name: short, task })
+  expect(sessionOf('main').prompt).toContain(`Report from subagent "${short}" (${chatId})`)
+  expect(sessionOf('main').prompt).not.toContain(task)
+
+  // A task short enough to be its own name isn't kept twice.
+  const whole = (await json(sessionOf('main').options.kotharMcp!.token, 'spawn_subagent', { task: 'Look again' })).chatId
+  sessionOf(whole).end('Done')
+  expect(chatIn(core, 'main').queue.at(-1)?.report).toEqual({ chatId: whole, name: 'Look again' })
+})
+
 it("wakes the parent with a subagent's final reply, queued while the parent is busy, then removes the subagent", async () => {
   const { core, garage, sessionOf, sessionsOf, json, tool, send } = await startHeld()
   workersOn(core, -1)

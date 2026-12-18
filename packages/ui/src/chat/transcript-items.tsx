@@ -399,17 +399,42 @@ function NoteCard({
 
 type Report = Extract<Item, { kind: 'report' }>
 
-/** A subagent's whole task, from its chat's name, when its report's name is that task cut short (it ends in …). */
-function reportTask(item: Report, chatName?: (chatId: string) => string): string | undefined {
-  if (item.from !== undefined || !item.name.endsWith('…') || !chatName) return undefined
-  const whole = chatName(item.chatId).replace(/\s+/g, ' ').trim()
-  return whole !== item.chatId && whole !== item.name && whole.startsWith(item.name.slice(0, -1).trim()) ? whole : undefined
+/**
+ * A subagent report's ⋯ item to its chat. Subagents close once they report, so it's there only until then; after
+ * that it says why there's nowhere to go, rather than the name just stopping being a link.
+ */
+export const SUBAGENT_CLOSED = 'Subagents close once they report. This report is what stays.'
+function openSubagentItem(open: (() => void) | undefined): MessageMenuItem {
+  return { label: 'Open subagent chat', run: () => open?.(), ...(!open && { disabledReason: SUBAGENT_CLOSED }) }
+}
+
+/**
+ * A subagent's whole task, for its report's heading when its name is that task cut short (it ends in …): the one the
+ * core kept with the report, else (reports from before it kept one) its chat's name while it still has the whole task,
+ * else the task its Started subagent row in the loaded part of the chat started it with.
+ */
+export function reportTask(item: Report, items: readonly Item[] = [], chatName?: (chatId: string) => string): string | undefined {
+  if (item.from !== undefined) return undefined
+  if (item.task) return item.task
+  if (!item.name.endsWith('…')) return undefined
+  const cut = item.name.slice(0, -1).trim()
+  const whole = (text: unknown) => {
+    const one = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : ''
+    return one && one !== item.name && one.startsWith(cut) ? one : undefined
+  }
+  const named = chatName && whole(chatName(item.chatId))
+  if (named) return named
+  const started = items.find(
+    (i): i is Extract<Item, { kind: 'tool' }> => i.kind === 'tool' && STARTS_SUBAGENT.has(kotharToolName(i.name) ?? '') && i.output.includes(item.chatId),
+  )
+  return whole((started?.input as { task?: unknown } | undefined)?.task)
 }
 
 /** A worker's report: unfolded or folded by the chat's setting until the user opens or closes it. */
 // review: a worker's changes waiting on its own branch (WorkerReview), shown folded or not.
 // id: what its open or closed choice is kept under: its log entry, else its place in the items.
-// task: the subagent's whole task, when its name is that task cut short: shown in a hint on the name.
+// task: the subagent's whole task, when its name is that task cut short: the heading shows it, cut only at the card's
+// edge, with all of it in a hint then.
 type ReportProps = { item: Report; chatId: string; id?: string; open?: () => void; actions?: ReactNode; review?: ReactNode; task?: string }
 
 function ReportCard({ item, chatId, id, open, actions, review, task }: ReportProps) {
@@ -419,14 +444,25 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
   const [local, setLocal] = useState<boolean>()
   const shown = (key ? chosen : local) ?? opens
   const toggle = () => (key ? openReportCard(key, !shown) : setLocal(!shown))
-  const shownName = open && item.from === undefined ? (
-    <button type="button" className="text-left font-medium text-text hover:underline" onClick={open}>
-      {item.name}
-    </button>
-  ) : (
-    <span className="font-medium text-text">{item.name}</span>
+  const title = task ?? item.name
+  // One line that takes the room it needs and is cut (…) only at the card's edge, all of it in a hint then. Never
+  // narrower than 16ch: what follows (the preview first) gives up its room before the name does.
+  const nameClass = 'block min-w-0 truncate text-left font-medium text-text'
+  const shownName =
+    open && item.from === undefined ? (
+      <button type="button" className={`${nameClass} hover:underline`} data-report-name onClick={open}>
+        {title}
+      </button>
+    ) : (
+      <span className={nameClass} data-report-name>
+        {title}
+      </span>
+    )
+  const name = (
+    <Hint text={title} whenCut>
+      {shownName}
+    </Hint>
   )
-  const name = task ? <Hint text={task}>{shownName}</Hint> : shownName
   const preview = item.text.split('\n').find((l) => l.trim())?.replace(/[*_`#>]/g, '').trim() || 'No reply'
   return (
     <section aria-label={item.from === undefined ? `Report from subagent ${item.name}` : `Report: ${item.name}`} className={`flex flex-col gap-4 px-12 py-8 ${CARD}`}>
@@ -441,18 +477,18 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
         >
           <Chevron />
         </button>
-        {/* The name comes first: it takes the room it needs and wraps between words, never narrower than 16ch, so a
-            long name can't push the chat sideways or collapse into a column. One long token still breaks to fit. */}
-        <span className="min-w-[min(16ch,100%)] wrap-break-word" data-report-heading>
-          {/* "Subagent" as a kicker before the name, so a name cut short (…) never sits between two words. */}
-          {item.from === undefined ? (
+        {/* The heading comes first: "Subagent" as a kicker, the name on one line, then "· reported". Only the name
+            shrinks, and never below 16ch, so it can't push the chat sideways or collapse into a column. The spaces
+            between the parts are for screen readers and copying; the gap draws them. */}
+        <span className="flex items-baseline gap-4" data-report-heading>
+          {item.from === undefined && <span className="label-k shrink-0 text-faint">Subagent</span>}{' '}
+          <span className="flex min-w-[min(16ch,100%)]">{name}</span>
+          {item.from === undefined && (
             <>
-              <span className="label-k text-faint">Subagent</span> {name} · reported
+              {' '}
+              <span className="shrink-0 whitespace-nowrap">· reported</span>
             </>
-          ) : (
-            name
           )}
-          {item.error && <span> · {item.from === undefined ? 'ended early' : 'failed'}: {item.error}</span>}
         </span>
         {actions}
         {/* The preview gets only what's left (basis 0), so it's cut off or gone before the name gives up any room. */}
@@ -462,6 +498,12 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
           </button>
         )}
       </div>
+      {/* Why it ended early on its own line, whole: it's what the user needs to read, so it never shares the heading's cut. */}
+      {item.error && (
+        <div className="text-sm text-muted" data-report-error>
+          {item.from === undefined ? 'Ended early' : 'Failed'}: {item.error}
+        </div>
+      )}
       {review}
       <AnimatePresence initial={false}>
         {shown && (
@@ -831,7 +873,7 @@ function ItemBody(props: ItemProps) {
             chatId={chat.id}
             id={item.entry !== undefined ? `e${item.entry}` : props.at === undefined ? undefined : String(props.at)}
             open={openChat?.(item.chatId)}
-            {...(reportTask(item, chatName) && { task: reportTask(item, chatName) })}
+            {...(reportTask(item, chat.items, chatName) && { task: reportTask(item, chat.items, chatName) })}
             review={
               branch ? (
                 <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />
@@ -855,7 +897,7 @@ function ItemBody(props: ItemProps) {
               <>
                 {actions('work', item.entry, undefined, 'marked')}
                 {actions('work', item.entry)}
-                {menu('work', item.entry, 'More for this report')}
+                {menu('work', item.entry, 'More for this report', undefined, item.from === undefined ? () => [openSubagentItem(openChat?.(item.chatId))] : undefined)}
               </>
             }
           />
