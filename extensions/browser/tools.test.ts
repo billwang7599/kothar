@@ -3,7 +3,7 @@ import type { ExtensionHost, ExtensionPermissionRequest, ExtensionTool } from '@
 import { checkCdp } from './safety.ts'
 import type { AXNode } from './snapshot.ts'
 import { fakeBrowser, type Peer } from './test-cdp.ts'
-import { CDP_RESULT_CHARS, createBrowserTools, trimmed } from './tools.ts'
+import { addressOf, CDP_RESULT_CHARS, createBrowserTools, trimmed } from './tools.ts'
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
@@ -139,6 +139,30 @@ describe('browser tools', () => {
     await expect(t.call('browser_open', { url: ' ' })).rejects.toThrow('Give a URL')
     await expect(t.call('browser_open', { url: 'forward' })).rejects.toThrow('no page to go forward')
     await expect(t.call('browser_open', { url: 'x' }, 'nowhere')).rejects.toThrow('This chat has no browser')
+  })
+
+  it('opens local addresses (dev servers) over http, and the rest over https unless a scheme is given', async () => {
+    const cases: [string, string][] = [
+      ['localhost:3000', 'http://localhost:3000'],
+      ['localhost', 'http://localhost'],
+      ['127.0.0.1:8080/x?y=1', 'http://127.0.0.1:8080/x?y=1'],
+      ['[::1]:5173/', 'http://[::1]:5173/'],
+      ['0.0.0.0:4000', 'http://0.0.0.0:4000'],
+      ['printer.local', 'http://printer.local'],
+      ['app.localhost:3000/', 'http://app.localhost:3000/'],
+      ['example.com', 'https://example.com'],
+      ['localhost.example.com', 'https://localhost.example.com'],
+      ['example.com:8443/a', 'https://example.com:8443/a'],
+      ['http://example.com', 'http://example.com'],
+      ['https://localhost:3000', 'https://localhost:3000'],
+      ['about:blank', 'about:blank'],
+      ['data:text/html,hi', 'data:text/html,hi'],
+      ['file:///tmp/a.html', 'file:///tmp/a.html'],
+    ]
+    for (const [given, wanted] of cases) expect(addressOf(given), given).toBe(wanted)
+    const t = await setup()
+    await t.call('browser_open', { url: 'localhost:3000' })
+    expect(t.sent('Page.navigate')[0]!.params).toEqual({ url: 'http://localhost:3000' })
   })
 
   it("reads a page once it's ready, not when a request it holds open (a long poll) ends", async () => {

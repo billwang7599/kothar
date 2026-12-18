@@ -33,6 +33,17 @@ const EVENTS_MAX = 50
 type Tab = { refs: Refs; last?: string[] }
 type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab> }
 
+// Addresses on this computer or the local network: dev servers, mostly, which speak plain http.
+const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|[\w-]+(?:\.[\w-]+)*\.(?:local|localhost))(:\d+)?(?:[/?#]|$)/i
+// Schemes a URL may be given with that have no //: everything else needs it, so localhost:3000 isn't read as one.
+const NO_SLASH_SCHEMES = /^(about|data|blob|javascript|mailto|chrome|view-source):/i
+
+/** The address browser_open goes to: as given with a scheme, http:// for a local host, else https://. */
+export function addressOf(url: string) {
+  if (/^[a-z][\w+.-]*:\/\//i.test(url) || NO_SLASH_SCHEMES.test(url)) return url
+  return `${LOCAL_HOST.test(url) ? 'http' : 'https'}://${url}`
+}
+
 export function trimmed(text: string, max = CDP_RESULT_CHARS) {
   return text.length > max ? `${text.slice(0, max)}… (${(text.length - max).toLocaleString()} more characters cut)` : text
 }
@@ -315,7 +326,7 @@ export function createBrowserTools(options: ToolsOptions) {
           if (!entry) throw new Error(`There is no page to go ${url} to`)
           await client.send('Page.navigateToHistoryEntry', { entryId: entry.id }, page.sessionId)
         } else {
-          const address = /^[a-z][\w+.-]*:/i.test(url) ? url : `https://${url}`
+          const address = addressOf(url)
           const { errorText: failed, loaderId } = await client.send<{ errorText?: string; loaderId?: string }>('Page.navigate', { url: address }, page.sessionId)
           if (failed) throw new Error(`${address} didn't open: ${failed}`)
           // No new document (only its #hash changed): it's ready now.
