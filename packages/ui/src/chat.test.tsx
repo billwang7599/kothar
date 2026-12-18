@@ -8,7 +8,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
-import { RECONNECTING_PLACEHOLDER } from './chat/composer.tsx'
+import { RECONNECTING_PLACEHOLDER, WAITS_ON_YOU_WORDS } from './chat/composer.tsx'
 import { JUMP_LANE_PX, setToastSink, type ToastRequest } from './controls.tsx'
 import { inboxEntries } from './inbox.ts'
 import { PERMISSIONS } from './context-panel.tsx'
@@ -2424,7 +2424,7 @@ describe('the message box when the connection to Kothar drops or a turn waits fo
     // Another extension's wait still asks the user, and still reaches the Inbox.
     const other = { ...chat, waits: [{ ...RECONNECT_WAIT, extension: 'review', text: 'Review the change' }] }
     render(other)
-    expect(box().placeholder).toBe('Waiting for you… Enter sends it after this turn')
+    expect(box().placeholder).toBe(WAITS_ON_YOU_WORDS.placeholder)
     expect(inboxEntries([viewOf(other)])).toHaveLength(1)
   })
 

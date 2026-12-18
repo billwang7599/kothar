@@ -47,7 +47,8 @@ import {
 import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { useCardsInView } from './chat/cards-in-view.ts'
 import { ArchivedNote, EngineNote, OfflineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
-import { useOffline } from './online.ts'
+import { isOnline, useOffline } from './online.ts'
+import { outbox, useHeld } from './chat/outbox.ts'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
 import { ANCHORS, settingAnchor } from './settings/search.ts'
@@ -374,6 +375,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
   // Offline as this window knows it (navigator.onLine) or the core does (its calls failed on the network).
   const offline = useOffline(props.connectivity ?? ONLINE)
+  // Messages this window held while the computer was offline (chat/outbox.ts), shown as queued; the socket sends them
+  // once it's open and the computer is back online (connection.ts).
+  const heldSends = useHeld(chat.id)
   const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
@@ -1008,7 +1012,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const attachments = pending.flatMap((p) => uploadOf(p) ?? [])
     const steering = steer && steers
     // draft: a refused message comes back (chat.refused), so nothing typed is lost.
-    send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }), draft: true })
+    const message = { type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }), draft: true } as const
+    // The computer says it's offline: the window holds the message and shows it queued, rather than handing it to a
+    // socket that may not deliver it until the network's back (chat/outbox.ts). It goes once this window is back.
+    const holding = !isOnline()
+    if (holding) outbox.hold(message, attachments.map((a) => a.name))
+    else send(message)
     // Sending goes back to the latest output: a window far back is let go of, and whatever had the view lets go of
     // it: the ↓ button's glide, a message a bookmark, search or quote brought into view (held or still on its way), and
     // a jump far back still waiting for its page, which would otherwise pull the view back up when it lands.
@@ -1023,7 +1032,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       unpin()
       following.current = true
       toBottom()
-    } else if (chat.status === 'idle') {
+    } else if (chat.status === 'idle' && !holding) {
       const users = listRef.current?.querySelectorAll('[data-part="tail"][data-item-kind="user"]').length ?? 0
       // The message comes back as the log's next entry: found by that, not by how many messages are drawn, which a
       // page of older ones loading in (or let go of) before it arrives changes.
@@ -1427,8 +1436,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
           )}
           {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
               while Reconnect's own bar above the box says the turn waits for the connection: one line, not two. */}
-          {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} />}
-          <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} />
+          {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
+          <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
           {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
           {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
           {viewOnly && !archived && (

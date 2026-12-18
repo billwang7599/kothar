@@ -3,6 +3,7 @@ import { BAD_TOKEN_CLOSE_CODE, type ClientMessage, type SystemFont } from '@koth
 import type { Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
 import { isOnline, subscribeOnline } from './online.ts'
+import { outbox } from './chat/outbox.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
@@ -193,9 +194,13 @@ export function useCore(dispatch: (action: Action) => void) {
     let stopped = false
     const token = readToken(location.hash, sessionStorage)
     // The computer's online state goes to the core as the socket opens and on each change (core connectivity.ts).
+    // Online and open, the messages this window held while offline go too, after the report (chat/outbox.ts).
     const reportOnline = () => {
       const socket = socketRef.current
-      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'connectivity.report', online: isOnline() } satisfies ClientMessage))
+      if (socket?.readyState !== WebSocket.OPEN) return
+      const online = isOnline()
+      socket.send(JSON.stringify({ type: 'connectivity.report', online } satisfies ClientMessage))
+      if (online) outbox.flush((message) => socket.send(JSON.stringify(message)))
     }
     const stopOnline = subscribeOnline(reportOnline)
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)

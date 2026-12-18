@@ -251,6 +251,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   because Tab coming in starts outside it.
 - **The ↓ button's lane fades the transcript, it doesn't push it** (`data-jump-lane`, styles.css): a mask over the
   bottom `JUMP_LANE_PX`, not padding or an in-flow lane, which would move the view each time the button came and went.
+- **A message sent while the computer is offline waits in the window, not the socket** (`chat/outbox.ts`). An open
+  socket doesn't mean it delivers: the message could sit unseen in it until the network was back. Held, it shows as a
+  queued row with ×, and the socket sends it (connection.ts) once open and online. Don't send it straight to the socket.
+- **An extension waiting on the user shows Send, not Stop** (`composer.tsx` `yourTurn`). Nothing is working while a
+  plan waits for approval, so a red Stop and "…after this turn" read wrong. Esc still stops, and the hint says so.
 
 ## Pull requests
 
