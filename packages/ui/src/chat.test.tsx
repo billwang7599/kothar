@@ -501,18 +501,18 @@ const hintOf = async (element: Element) => {
 }
 
 const rowButtons = () => [...list().querySelectorAll<HTMLButtonElement>('button[aria-expanded]')]
-const foldButton = () => rowButtons().find((b) => /^\d+ steps$/.test(b.textContent ?? ''))
+const foldButton = () => rowButtons().find((b) => b.querySelector('[data-step-summary]'))
 const before = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
 test('a turn folds its steps, while running too, into one row above the reply, which opens and closes in place', async () => {
   const steps: Item[] = [tool('done', 'a.txt'), { kind: 'thinking', text: 'Installing them.' }, tool('done', '', { toolId: 't2' })]
   const items: Item[] = [USER, ...steps, { kind: 'text', text: 'All set' }]
   render({ status: 'running', items })
-  expect(foldButton()?.textContent).toBe('3 steps')
+  expect(foldButton()?.textContent).toBe('Ran 2 commands')
 
   render({ status: 'idle', items })
   const fold = foldButton()!
-  expect(fold.textContent).toBe('3 steps')
+  expect(fold.textContent).toBe('Ran 2 commands')
   expect(container.textContent).not.toContain('Installing them.')
   expect(rowButtons()).toEqual([fold])
   const reply = [...container.querySelectorAll('p')].find((p) => p.textContent === 'All set')!
@@ -530,7 +530,7 @@ test('a turn folds its steps, while running too, into one row above the reply, w
 test('a turn that ended without a reply keeps its last line below the fold, and one step never folds', () => {
   const looked: Item[] = [tool('done'), tool('done', 'b.txt', { toolId: 't3' }), tool('stopped', '', { toolId: 't2' })]
   render({ items: [USER, ...looked, { kind: 'error', text: 'Interrupted' }] })
-  expect(foldButton()?.textContent).toBe('3 steps')
+  expect(foldButton()?.textContent).toBe('Ran 3 commands')
   expect(container.textContent).toContain('Interrupted')
   render({ items: [USER, tool('done'), { kind: 'text', text: 'Done' }] })
   expect(foldButton()).toBeUndefined()
@@ -546,7 +546,7 @@ test('thinking and tool calls show unfolded by default from Settings, the one pl
   const open = () => rowButtons().map((b) => b.getAttribute('aria-expanded'))
   render({ items }, () => {}, { contextOpen: true })
   // "Hm." is text, so it stays a reply outside the fold.
-  expect(foldButton()?.textContent).toBe('2 steps')
+  expect(foldButton()?.textContent).toBe('Ran 1 command')
   expect(container.textContent).toContain('Hm.')
 
   act(() => showStepsByDefault(true))
@@ -561,7 +561,7 @@ test('thinking and tool calls show unfolded by default from Settings, the one pl
   render({ id: 'c2', items }, () => {}, { contextOpen: true })
   expect(foldButton()).toBeUndefined()
   act(() => showStepsByDefault(false))
-  expect(foldButton()?.textContent).toBe('2 steps')
+  expect(foldButton()?.textContent).toBe('Ran 1 command')
   localStorage.clear()
   reloadSteps()
 })
@@ -931,7 +931,7 @@ test('an answered question shrinks to a row of its answers, which folds with the
   act(() => row.click())
   expect(container.textContent).toContain(SECTIONS)
   render({ status: 'idle', items })
-  expect(foldButton()?.textContent).toBe('2 steps')
+  expect(foldButton()?.textContent).toBe('Ran 1 command, 1 more step')
   render({ status: 'running', items: [USER, question({ outcome: 'skipped' })] })
   expect(rowButtons()[0]!.querySelector('[data-verdict]')?.textContent).toBe('Skipped')
 })
@@ -1286,9 +1286,9 @@ test("a subagent shows thinking and tool calls as Settings says, like every chat
   const steps: Item[] = [tool('done', 'a.txt'), tool('done', 'b.txt', { toolId: 't3' }), tool('done', '', { toolId: 't2' })]
   const sub = worker({ status: 'idle', items: [USER, ...steps, { kind: 'text', text: 'All set' }] })
   render(sub, () => {}, { chats: [SPACE] })
-  expect(foldButton()?.textContent).toBe('3 steps')
+  expect(foldButton()?.textContent).toBe('Ran 3 commands')
   act(() => showStepsIn('p1', true))
-  expect(foldButton()?.textContent).toBe('3 steps')
+  expect(foldButton()?.textContent).toBe('Ran 3 commands')
   act(() => showStepsByDefault(true))
   expect(foldButton()).toBeUndefined()
   localStorage.clear()
@@ -1633,7 +1633,7 @@ test("an extension's card stays in view when the turn folds, and opens its panel
   expect(shown.textContent).toContain('Sales chart')
   expect(shown.textContent).toContain('Chart')
   expect(shown.textContent).toContain('v2')
-  expect(container.textContent).toContain('2 steps')
+  expect(container.textContent).toContain('Used 2 tools')
   act(() => shown.click())
   expect(sent).toContainEqual({
     type: 'extension.panel.action',

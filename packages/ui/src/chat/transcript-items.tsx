@@ -15,6 +15,7 @@ import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { ToolFrameView } from './tool-frame.tsx'
 import { rawArguments, toolLabel } from '../tool-labels.ts'
+import { stepSummary } from '../step-summary.ts'
 import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
 import { openReportCard, reportCardKey, ReportsOpen, useReportCardChoice } from '../steps.ts'
@@ -579,7 +580,7 @@ function ReplyEnd({ text, chat, connected, send, messageActions, children }: Rep
   )
 }
 
-/** One count after "8 steps": a dot, a comma for screen readers, and the words in their colour. */
+/** One count after the steps' summary: a dot, a comma for screen readers, and the words in their colour. */
 function StepCount({ className, count, children }: { className: string; count: 'failed' | 'denied'; children: ReactNode }) {
   return (
     <>
@@ -594,11 +595,18 @@ function StepCount({ className, count, children }: { className: string; count: '
   )
 }
 
-/** "8 steps · 2 failed · 1 denied", read as "8 steps, 2 failed, 1 denied"; denied in its verdict pill's colour. */
-function StepCounts({ total, failed, denied }: { total: number; failed: number; denied: number }) {
+/**
+ * "Edited 2 files, ran 1 command · 2 failed · 1 denied" (stepSummary), read with commas; denied in its verdict pill's
+ * colour. The words give way first (cut, with the whole in a hint) so the failed and denied counts stay in view.
+ */
+function StepCounts({ summary, failed, denied }: { summary: string; failed: number; denied: number }) {
   return (
     <span className="flex min-w-0 items-center gap-6">
-      <span>{total} steps</span>
+      <Hint text={summary} whenCut>
+        <span className="min-w-0 truncate" data-step-summary>
+          {summary}
+        </span>
+      </Hint>
       {failed > 0 && (
         <StepCount className="text-red" count="failed">
           {failed} failed
@@ -680,7 +688,7 @@ export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemP
     <Row
       quiet
       fold={foldKey(props.chat.id, 'steps', steps.map(itemId).find(Boolean))}
-      summary={<StepCounts total={steps.length} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
+      summary={<StepCounts summary={stepSummary(steps)} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
       closed={
         pinned.length > 0 && (
           <StepList>

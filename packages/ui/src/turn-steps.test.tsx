@@ -115,8 +115,8 @@ const visibleText = (el: Element) => {
 
 test('a folded turn counts its steps and its failures, in red and in words', () => {
   render(TURN)
-  expect(visibleText(fold()!)).toBe('7 steps·2 failed')
-  expect(fold()!.textContent).toBe('7 steps·, 2 failed')
+  expect(visibleText(fold()!)).toBe('Edited 1 file, ran 1 command, 3 more steps·2 failed')
+  expect(fold()!.textContent).toBe('Edited 1 file, ran 1 command, 3 more steps·, 2 failed')
   // The chevron is hidden from screen readers too, so look for the dot among what's hidden.
   expect([...fold()!.querySelectorAll('[aria-hidden="true"]')].map((e) => e.textContent)).toContain('·')
   const count = fold()!.querySelector('[data-failed-count]')!
@@ -124,9 +124,9 @@ test('a folded turn counts its steps and its failures, in red and in words', () 
   expect(count.className).toContain('text-red')
 })
 
-test('a clean turn says only how many steps it took', () => {
+test('a clean turn says what it did, with no counts beside', () => {
   render([USER, tool('t1', 'Read', 'a.ts'), tool('t2', 'Edit', 'a.ts'), REPLY])
-  expect(fold()!.textContent).toBe('2 steps')
+  expect(fold()!.textContent).toBe('Edited 1 file, read 1 file')
   expect(container.querySelector('[data-failed-steps]')).toBeNull()
 })
 
@@ -178,7 +178,7 @@ const denied = (toolId: string, path: string, auto = false): Item =>
 
 test('a denied step reads as Denied, with no Failed beside it, and the fold counts it as denied', () => {
   render([USER, tool('t1', 'Edit', '4 files in src/'), denied('t2', '~/code/deploy/.env', true), REPLY])
-  expect(visibleText(fold()!)).toBe('2 steps·1 denied')
+  expect(visibleText(fold()!)).toBe('Edited 1 file·1 denied')
   expect(fold()!.querySelector('[data-failed-count]')).toBeNull()
   const count = fold()!.querySelector('[data-denied-count]')!
   expect(count.textContent).toBe('1 denied')
@@ -190,15 +190,15 @@ test('a denied step reads as Denied, with no Failed beside it, and the fold coun
 
 test('a failed step alone still counts as failed, with no denied count', () => {
   render([USER, tool('t1', 'Read', 'a.ts'), tool('t2', 'Bash', 'npm test', 'error'), REPLY])
-  expect(visibleText(fold()!)).toBe('2 steps·1 failed')
+  expect(visibleText(fold()!)).toBe('Read 1 file·1 failed')
   expect(fold()!.querySelector('[data-denied-count]')).toBeNull()
   expect(failedShown()).toEqual([expect.stringContaining('Failed')])
 })
 
 test('a turn with both counts each, failed first, and keeps both in view while folded', () => {
   render([USER, tool('t1', 'Bash', 'npm test', 'error'), denied('t2', '../secrets.env'), tool('t3', 'Read', 'a.ts'), REPLY])
-  expect(visibleText(fold()!)).toBe('3 steps·1 failed·1 denied')
-  expect(fold()!.textContent).toBe('3 steps·, 1 failed·, 1 denied')
+  expect(visibleText(fold()!)).toBe('Read 1 file·1 failed·1 denied')
+  expect(fold()!.textContent).toBe('Read 1 file·, 1 failed·, 1 denied')
   expect(failedShown()).toEqual([expect.stringContaining('npm test'), expect.stringContaining('secrets.env')])
 })
 
@@ -246,7 +246,7 @@ test('a live turn stays unfolded from its approval through the question to the a
 
   render([...before, asked('allowed'), question('answered'), { kind: 'text', text: 'Brief it is.' }], 'idle')
   // "Looking first." is a reply, so only the read, the approved command and the answered question fold.
-  expect(fold()!.textContent).toBe('3 steps')
+  expect(fold()!.textContent).toBe('Ran 1 command, read 1 file, 1 more step')
   expect(texts()[0]).toBe('Looking first.')
 })
 
@@ -266,7 +266,7 @@ test('text written before a tool call stays a reply, with each run of steps arou
   ]
   render(turn)
   expect(texts()).toEqual([expect.stringContaining('Which export do you want?'), 'Found it.', 'Fixed the rounding in totals.ts.'])
-  expect(folds().map((f) => visibleText(f))).toEqual(['2 steps·1 failed'])
+  expect(folds().map((f) => visibleText(f))).toEqual(['Read 1 file·1 failed'])
   // The lone edit between two replies keeps its card instead of folding into "1 step".
   const edit = rows().find((r) => r.textContent!.includes('a.ts') && r.closest('[data-item-kind="tool"]'))!
   expect(edit.closest('[data-quiet]')).toBeNull()
@@ -283,7 +283,7 @@ test('text written before a tool call stays a reply, with each run of steps arou
 
 test('a live turn that never asked anything still folds as it goes', () => {
   render([USER, tool('t1', 'Read', 'a.ts'), tool('t2', 'Edit', 'a.ts', 'running')], 'running')
-  expect(fold()!.textContent).toBe('2 steps')
+  expect(fold()!.textContent).toBe('Edited 1 file, read 1 file')
 })
 
 test('MCP tool names read as words', () => {

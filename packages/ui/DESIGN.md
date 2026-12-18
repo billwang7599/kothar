@@ -820,6 +820,13 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   over (timed from when the window saw it arrive; "Thought" for one it didn't see, or under a second). It stays in place when the turn
   ends, folded, and opens again like any row: dropping it moved the whole reply up by its height as the turn ended.
   Thinking isn't logged, so a reloaded chat has none.
+- **Folded steps say what happened.** A turn's folded steps read as plain words, not a count: **Edited 2 files, ran 1
+  command** (`stepSummary`, `step-summary.ts`). Calls are grouped by what they did (the engine's tool kind; Kothar's own
+  tools by what they're for: a subagent, the browser, memory) and the two most telling groups are named, edits first,
+  then commands, subagents, searches, reads, pages, the browser, memory and other tools; the rest are **N more
+  steps**. Edits and reads count files, not calls. Failed and denied calls stay out of the words, since the red counts
+  beside them say so (**Read 1 file · 1 failed**). Thinking alone is **Thought**. The words are the row's secondary
+  text: on a narrow window they're cut (the whole in a `Hint`) before the failed and denied counts lose room.
 - **A retry says it once.** A turn continued after the connection dropped (Reconnect) that starts its reply over with
   the same words draws them once: the repeat leaves no row and no gap, and Copy takes the words once
   (`liveFacts(chat).repeats`).
