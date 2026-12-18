@@ -306,12 +306,9 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     name: 'Browser',
     summary: 'Agents use your Chrome, with your logins',
     docs: 'https://kothar.sh/docs/extensions/browser/',
-    description:
-      'Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: one blue Kothar tab ' +
-      'group in the window you last used, its tabs opened in the background so nothing takes focus. When a page needs ' +
-      'you (a sign-in, CAPTCHA, payment) or the agent wants to show you something, its tab comes to the front, you do ' +
-      'it there, and the agent carries on when you click Done. Off until you turn it on and connect Chrome once; then ' +
-      'it works in every space.',
+    // One calm line on Settings → Browser; how it works (one Kothar tab group, the user doing sign-ins) is in its ⓘ
+    // tooltip there (BROWSER_MORE in settings/parts.tsx) and on its docs page.
+    description: 'Agents browse in your own Chrome, with your logins, in one Kothar tab group.',
     // Part of Kothar, but it reaches into the user's own Chrome, so it waits for them to turn it on.
     enabledByDefault: false,
     prompts: [

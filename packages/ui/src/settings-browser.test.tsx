@@ -7,6 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, WorkFolder } from '@kothar/core/shared'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
+import { BROWSER_MORE } from './settings/parts.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -109,6 +110,18 @@ test('Browser has its own page in the nav, with its switch, its options once on,
   render('browser', [browser(true, { needs: 'Connect Chrome to use it' }), git])
   expect(document.getElementById('setting-extension-browser-background')).not.toBeNull()
   expect(document.getElementById('section-browser')!.textContent).toContain('Connect Chrome to use it')
+})
+
+test('Browser’s page keeps its description to one line, with how it works behind an ⓘ that repeats none of it', () => {
+  render('browser')
+  const row = document.getElementById('setting-extension-page-browser')!
+  const more = row.querySelector('[data-row-more]') as HTMLElement
+  expect(more).not.toBeNull()
+  // The ⓘ sits with the description, not after Part of Kothar · Learn more.
+  expect(more.closest('[data-testid="extension-kind"]')).toBeNull()
+  expect(BROWSER_MORE).toMatch(/sign-in/)
+  expect(BROWSER_MORE).not.toMatch(/your own Chrome|with your logins|tab group|connect Chrome|every space/i)
+  expect(BROWSER_MORE.length).toBeLessThan(220)
 })
 
 test('old links to Browser’s extension page, its settings and its row on Extensions open its page', async () => {

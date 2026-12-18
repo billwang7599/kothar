@@ -10,7 +10,7 @@ Settings → Extensions, which lists only what's installed from the Marketplace.
 
 | Folder | Extension | What it does | On by default |
 |---|---|---|---|
-| `browser` | Browser | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension (`browser/chrome-extension/`, written to `<garage>/extensions/browser/chrome-extension/` for Chrome's Load unpacked). Off until you turn it on and connect Chrome once; then it works in every space | No |
+| `browser` | Browser | Agents browse in your own Chrome, with your logins, in one Kothar tab group, through the Kothar Chrome extension (`browser/chrome-extension/`, written to `<garage>/extensions/browser/chrome-extension/` for Chrome's Load unpacked). Off until you turn it on and connect Chrome once; then it works in every space | No |
 | `home` | Home | The main chat beside your spaces: the user's assistant, who sees every space and makes new ones, and Kothar's help, reading `guide.md` (shipped beside it) when asked how Kothar works | Always on |
 | `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Always on |
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what it learned (Learned) in every session | Yes |

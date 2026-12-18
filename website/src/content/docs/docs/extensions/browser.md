@@ -3,9 +3,9 @@ title: Browser
 description: Agents browse in your own Chrome, with your logins, and hand a tab to you when a page needs you.
 ---
 
-**Browser** is part of Kothar. Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension.
-It's off until you turn it on in **Settings → Browser** and connect Chrome once. Then it works in every
-space, with nothing to set up per space.
+**Browser** is part of Kothar. Agents browse in your own Chrome, with your logins, in one **Kothar** tab group,
+through the Kothar Chrome extension. It's off until you turn it on in **Settings → Browser** and connect Chrome once.
+Then it works in every space, with nothing to set up per space.
 
 ## How it works
 

@@ -11,13 +11,22 @@ import type { PageProps } from './types.ts'
 export const partOf = (extensions: ExtensionInfo[], page: OwnPage) =>
   extensions.find((extension) => placeOf(extension)?.page === page)
 
+/**
+ * The longer explanation behind a page's ⓘ, next to its one-line description. Browser's line says what it is; this
+ * says how it behaves, without repeating it or its Your Chrome section (connect Chrome once, then every space).
+ */
+export const BROWSER_MORE =
+  'Tabs open in the background. When a page needs you, such as a sign-in or payment, its tab comes forward: you do ' +
+  'it yourself and click Done.'
+const MORE: Partial<Record<OwnPage, string>> = { browser: BROWSER_MORE }
+
 /** A page of its own, such as Settings → Browser: the part's whole page, as a community extension's sub-page has. */
 export function PartPage({ page, extensions, connected, send, openMarketplace }: PageProps & { page: OwnPage }) {
   const part = partOf(extensions, page)
   return (
     <section id={OWN_PAGE_ANCHORS[page]} aria-label={part?.name ?? page} className="flex scroll-mt-12 flex-col rounded transition-colors">
       {part ? (
-        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" />
+        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" more={MORE[page]} />
       ) : (
         <p className="text-sm text-muted">{connected ? 'This part of Kothar isn’t loaded.' : 'Connecting to Kothar…'}</p>
       )}
