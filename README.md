@@ -19,7 +19,7 @@ Run Claude Code, Codex, OpenCode and Antigravity in one place, with memory and e
   · <a href="https://kothar.sh/docs/">Docs</a>
 </p>
 
-<p align="center"><img src="website/src/assets/screenshots/overview.webp" alt="Kothar with a space open: Claude Code's reply streaming beside its tool calls" width="900"></p>
+<p align="center"><img src="website/src/assets/screenshots/overview.webp" alt="Kothar with a space open: Claude Code's reply with its four steps unfolded, syntax highlighting in a code block, and the Changes line under it" width="900"></p>
 
 Kothar is a work in progress, so expect rough edges. Found a bug or want something?
 [Open an issue](https://github.com/billwang7599/kothar/issues/new/choose).
@@ -41,7 +41,7 @@ memory and extensions.
 
 1. [Download Kothar](https://github.com/billwang7599/kothar/releases/latest) for a Mac with Apple silicon.
 2. Have at least one agent installed and signed in: Claude Code, Codex, OpenCode or Antigravity.
-3. Open Kothar, pick a folder, and start a chat.
+3. Open Kothar and pick your AI. Then make a space for a project folder, or just ask Home.
 
 To run it from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md#running-from-source).
 
@@ -73,8 +73,9 @@ data stays where it was.
 [Writing an extension](https://kothar.sh/docs/writing-an-extension/), then submit it to the
 [Marketplace](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 
-**Built in:** a few parts come with Kothar and are always on: Home (your assistant and Kothar's help), Memory, Plan,
-Skills, MCP servers, Processes, Reconnect (with Sign in again) and the usage meter. **Browser** comes with Kothar too:
+**Built in:** a few parts come with Kothar. Home (your assistant and Kothar's help), Plan, Skills, MCP servers,
+Processes, Reconnect (with Sign in again) and the usage meter are always on. Memory is on from the start, and you can
+turn it off. **Browser** comes with Kothar too:
 agents browse in your own Chrome, with your logins. It's off until you turn it on and connect Chrome once, in
 Settings → Browser; then it works in every space. None of the built-in parts is in Settings → Extensions, which lists
 only what you installed from the Marketplace.
