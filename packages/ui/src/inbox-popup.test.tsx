@@ -190,7 +190,7 @@ test('empty, the Inbox is a small sheet with a glyph, what lands there and its k
   expect(popup()!.querySelector('[aria-label^="Maximise"]')).not.toBeNull()
 })
 
-test('a long space name wraps between words above its cards instead of being cut', () => {
+test('a long space name wraps between words above its rows instead of being cut', () => {
   render([waiting('a', 'r1')])
   act(() => openPopup(INBOX_ID))
   const heading = popup()!.querySelector('section h3')!
@@ -209,43 +209,86 @@ test('a space’s name heads its group as the user wrote it: sans semibold, not 
   expect(heading.className).toContain('text-text')
 })
 
-test('Open sits right after its card’s waiting line, near the name, not pushed to the far edge', () => {
-  render([chat('here'), waiting('there', 'r2', 'Website')])
+test('each card is one short row: who or what, one line cut at a word, and its time; the card itself waits for Enter', () => {
+  const long = chat('b', {
+    name: 'Billing',
+    status: 'waiting',
+    items: [{ kind: 'permission', ...ask('r2'), summary: 'npm run test -- --watch=false --reporter=verbose', command: 'npm run test -- --watch=false --reporter=verbose' }],
+  })
+  render([waiting('a', 'r1', 'Website'), long])
   act(() => openPopup(INBOX_ID))
-  const open = buttonIn(popup()!.querySelector('[data-inbox-entry]')!, 'Open')!
-  const line = open.previousElementSibling!
-  expect(line.textContent).toMatch(/waiting/i)
-  // Nothing on the line grows to fill it, so Open follows the words.
-  for (const el of [line, ...line.querySelectorAll('*')]) expect(el.className).not.toMatch(/\bflex-1\b|\bgrow\b/)
-  expect(open.className).not.toMatch(/\bml-auto\b/)
+  const rows = [...popup()!.querySelectorAll<HTMLButtonElement>('[data-inbox-row]')]
+  expect(rows).toHaveLength(2)
+  // Who or what, then the line without the space's name (its group's heading says it), then the time.
+  expect(rows.map((r) => r.querySelector('[data-inbox-head]')!.textContent)).toEqual(['Approval', 'Approval'])
+  expect(rows[0]!.querySelector('[data-inbox-line]')!.textContent).toBe('Run ls -la')
+  expect(rows[0]!.querySelector('[data-waited]')!.textContent).toBe('now')
+  // One line, cut between words by the browser's own line clamp, never mid-word (truncate cuts inside a word).
+  const line = rows[1]!.querySelector('[data-inbox-line]')!
+  expect(line.className).toContain('line-clamp-1')
+  expect(line.className).not.toMatch(/\btruncate\b/)
+  // Closed: no card and no Approve until a row opens.
+  expect(rows.every((r) => r.getAttribute('aria-expanded') === 'false')).toBe(true)
+  expect(buttonIn(popup()!, 'Approve')).toBeUndefined()
+  act(() => rows[1]!.click())
+  expect(rows[1]!.getAttribute('aria-expanded')).toBe('true')
+  const panel = popup()!.querySelector(`#${CSS.escape(rows[1]!.getAttribute('aria-controls')!)}`)!
+  expect(buttonIn(panel, 'Approve')).toBeDefined()
+  expect(buttonIn(panel, 'Open chat')).toBeDefined()
+  // One open at a time.
+  act(() => rows[0]!.click())
+  expect(rows.map((r) => r.getAttribute('aria-expanded'))).toEqual(['true', 'false'])
 })
 
-test('Open switches to the card’s space and puts focus on its card there', async () => {
+test('a lone card shows open; closing it leaves just its row', () => {
+  render([waiting('a', 'r1')])
+  act(() => openPopup(INBOX_ID))
+  const row = popup()!.querySelector<HTMLButtonElement>('[data-inbox-row]')!
+  expect(row.getAttribute('aria-expanded')).toBe('true')
+  expect(buttonIn(popup()!, 'Approve')).toBeDefined()
+  act(() => row.click())
+  expect(row.getAttribute('aria-expanded')).toBe('false')
+})
+
+test('keyboard first: the first row takes focus, ↑↓ move between rows across spaces, Enter opens one', async () => {
+  render([waiting('a', 'r1', 'Website'), waiting('b', 'r2', 'Billing'), planWaiting('c', 'Payments')])
+  act(() => openPopup(INBOX_ID))
+  const rows = () => [...popup()!.querySelectorAll<HTMLButtonElement>('[data-inbox-row]')]
+  await vi.waitFor(() => expect(document.activeElement).toBe(rows()[0]))
+  const press = (key: string) =>
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))
+  press('ArrowDown')
+  expect(document.activeElement).toBe(rows()[1])
+  press('ArrowDown')
+  expect(document.activeElement).toBe(rows()[2])
+  press('ArrowDown')
+  expect(document.activeElement).toBe(rows()[2])
+  press('ArrowUp')
+  press('Home')
+  expect(document.activeElement).toBe(rows()[0])
+  press('End')
+  expect(document.activeElement).toBe(rows()[2])
+  // Enter on a button clicks it: the row opens to its card.
+  const plan = rows().find((r) => r.querySelector('[data-inbox-head]')!.textContent === 'Plan ready')!
+  act(() => plan.click())
+  expect(plan.getAttribute('aria-expanded')).toBe('true')
+  const panel = popup()!.querySelector(`#${CSS.escape(plan.getAttribute('aria-controls')!)}`)!
+  expect(buttonIn(panel, 'Approve')).toBeDefined()
+})
+
+test('Open chat switches to the card’s space and puts focus on its card there', async () => {
   render([chat('here'), waiting('there', 'r2', 'Website')])
   act(() => openPopup(INBOX_ID))
   const entry = popup()!.querySelector('[data-inbox-entry]')!
   expect(entry.textContent).toContain('Website')
+  // The agent's last words show above the opened card.
   expect(entry.textContent).toContain('Listing first.')
-  act(() => buttonIn(entry, 'Open')!.click())
+  act(() => buttonIn(entry, 'Open chat')!.click())
   await settle()
   await settle()
   expect(popup()).toBeNull()
   expect(inChat().dataset.open).toBe('there')
   await vi.waitFor(() => expect(document.activeElement).toBe(buttonIn(inChat(), 'Approve')))
-})
-
-test('Tab moves from one card to the next', () => {
-  render([waiting('a', 'r1'), waiting('b', 'r2')])
-  act(() => openPopup(INBOX_ID))
-  const entries = [...popup()!.querySelectorAll('[data-inbox-entry]')]
-  expect(entries).toHaveLength(2)
-  const reachable = [...popup()!.querySelectorAll<HTMLElement>('button, summary, [tabindex="0"]')].filter(
-    (el) => !(el as HTMLButtonElement).disabled,
-  )
-  const lastOfFirst = [...entries[0]!.querySelectorAll<HTMLElement>('button')].at(-1)!
-  const next = reachable[reachable.indexOf(lastOfFirst) + 1]!
-  expect(entries[1]!.contains(next)).toBe(true)
-  expect(next.textContent).toBe('Open')
 })
 
 test('the shortcut opens and closes the Inbox, and focus comes back on close', async () => {

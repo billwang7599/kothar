@@ -105,9 +105,10 @@ test('the Inbox’s “waiting” time ages without the popup rendering again', 
     ),
   )
   const waited = () => document.querySelector('[data-inbox-entry] [data-waited]')?.textContent
-  expect(waited()).toBe('Waiting 3m')
+  // The row's short time column (inbox-popup.tsx waitedShort).
+  expect(waited()).toBe('3m')
   const before = counted.inbox
   advance(2 * 60_000)
-  expect(waited()).toBe('Waiting 5m')
+  expect(waited()).toBe('5m')
   expect(counted.inbox).toBe(before)
 })

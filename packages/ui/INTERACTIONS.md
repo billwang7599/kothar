@@ -192,6 +192,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **Reduced motion** | Opens and closes at once |
 | **Avoid** | Animating a fold the user didn't touch (restoring a remembered fold state is instant); folds of hundreds of rows animating height (over 600 px, it opens at once) |
 | **Today** | ✓ height and fade (a 220 ms tween). Chevron turns over 120 ms, off the token scale |
+| **An Inbox row opening** | Enter or a click opens the row to its card with the same fold (`MOTION.collapse`), the row's chevron turning; opening another row closes this one, both moving at once. A lone card is open from the start, not animated in. Reduce Motion: at once |
 | **Peeking out of a fold** | A space opened while its sidebar group is folded (from ⌘O, the group's popup, a shortcut, a link or a notice) shows its one row under the folded header while it's the open chat (a subagent with its space above it). Opening another chat folds it away again. It's the same row with the same open-row marker and no extra badge, since the closed chevron already says the rest is folded. The saved fold never changes. The row opens and closes like any fold row (`MOTION.collapse`); with Reduce Motion it appears and goes at once. Unfolding the group keeps it as the same row, now movable. While it peeks it isn't dragged, since its group draws none of the rows it would move among. It stays in the tab order, and the previous and next space keys (⌘↑ / ⌘↓) step from it (`stepSpace` keeps the open space) |
 
 #### [09] Panels and sidebars sliding
