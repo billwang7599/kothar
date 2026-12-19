@@ -9,7 +9,8 @@ A **space** is a named chat with its own folders, files and `AGENTS.md`. Give ea
 own space.
 
 - **New space** in the sidebar (⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
-  one, or leave it empty. A space with no folder shows **Add a folder…** until you add one. **File → New space from
+  one, or leave it empty. A space with no folder works in a scratch folder until you add one with the folder button
+  at the top of the chat, which says **Add a folder**. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder. From a terminal,
   [`kothar space .`](/docs/cli/#kothar-space) opens the folder you're in as a space, making it the first time.
 - **Import from your setup…** makes several spaces at once, one per folder, and brings over your other agent apps'
@@ -259,9 +260,9 @@ switch.
 - Ask it how Kothar works: **How do I use Kothar?** and **What are spaces?** wait in an empty Home as starter
   questions, sent when you click one. Home answers from a guide that ships with each version of Kothar, so it matches
   the app you have.
-- An empty Home also suggests a few **community extensions** (Git, Notes, Research), each with a switch.
-  Turning one on asks once, then installs it from the Marketplace; it starts when Kothar restarts. The rest are in the
-  Marketplace (⌘⇧X). Nothing is downloaded until you turn one on.
+- When you're new, an empty Home also names a few **community extensions** to try (Git, Notes, Research). Click one
+  to see it in the Marketplace, where **Install** asks once, then installs and turns it on; it starts when Kothar
+  restarts. The rest are in the Marketplace (⌘⇧X). Nothing is downloaded until you install one.
 - Ask it general questions and personal tasks.
 - It sees every space: ask "what's happening everywhere?", or have it send a message to a space.
 - It can make new spaces for you.

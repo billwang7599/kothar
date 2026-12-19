@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-// The key hints a new user sees in an empty chat: read from the live keymap, so remapped keys show
-// as remapped and unbound ones go; each hint does what its keys do.
+// Key hints: read from the live keymap, so remapped keys show as remapped and unbound ones go; each hint does what its
+// keys do. A space's empty chat shows only the first, the palette, which reaches the rest.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { EmptyChat } from './chat/empty-chat.tsx'
+import { KeyHints } from './key-hints.tsx'
 import { formatBinding, registerShortcut, reloadShortcuts, setBinding, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -31,14 +32,15 @@ function Keys({ handlers }: { handlers: ShortcutHandlers }) {
   return null
 }
 
-function render(handlers: ShortcutHandlers = {}, home = false) {
+// The full row (KeyHints), or a chat's empty state (where: 'space' or 'home').
+function render(handlers: ShortcutHandlers = {}, where: 'row' | 'space' | 'home' = 'row') {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider>
             <Keys handlers={handlers} />
-            <EmptyChat chatId="c1" name="Site" home={home} canAttach connected />
+            {where === 'row' ? <KeyHints /> : <EmptyChat chatId="c1" name="Site" home={where === 'home'} connected />}
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
@@ -50,7 +52,7 @@ const hints = () =>
   [...host.querySelectorAll('[data-key-hint]')].map((li) => `${li.querySelector('kbd')!.textContent} ${li.querySelector('span')!.textContent}`)
 const hint = (id: string) => host.querySelector<HTMLButtonElement>(`[data-key-hint="${id}"] button`)!
 
-test('an empty space shows the palette first, then search, new space and the full list, with their real keys; Home shows none', () => {
+test('the row shows the palette first, then search, new space and the full list, with their real keys', () => {
   render()
   const expected = [
     `${formatBinding('Mod+P')} Commands`,
@@ -59,10 +61,12 @@ test('an empty space shows the palette first, then search, new space and the ful
     `${formatBinding('Mod+/')} All shortcuts`,
   ]
   expect(hints()).toEqual(expected)
-  // Once, in a space's empty chat: Home (where a new user starts, before any space) keeps to its one sentence.
-  render({}, true)
+  // A space's empty chat is calm: only the palette's key, the one that reaches every other. Home shows none.
+  render({}, 'space')
+  expect(hints()).toEqual([expected[0]])
+  render({}, 'home')
   expect(hints()).toEqual([])
-  render()
+  render({}, 'space')
   // The palette's hint says it reaches hidden panels, in a tooltip rather than inline.
   expect(hint('commandPalette').hasAttribute('data-hint')).toBe(true)
 })

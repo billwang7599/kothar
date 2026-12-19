@@ -19,7 +19,9 @@ you're set up, that key takes you straight into Kothar. The first time, it goes 
 one more step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes
 into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where **New space…** makes
 your first space whenever you want one. Memory is on from the start; there's nothing to pick. **Skip for now** (or
-**Esc**) goes into Kothar as it is, and setup comes back the next time Kothar opens until an engine is ready.
+**Esc**) goes into Kothar as it is, and setup comes back the next time Kothar opens until you've made a space or
+finished setup once. After that Kothar always opens straight into your spaces: if your engine is signed out or not
+installed, a banner over the chat signs you in or shows the install command.
 To open it yourself, use **Open setup** in the command palette (**⌘P**) or **Settings → Engines**. Agents work in a
 folder Kothar makes for them, `~/Library/Application Support/Kothar/work`; change it any time in **Settings →
 General**.
@@ -150,8 +152,8 @@ stays. Click that row to see each step. Type your next message whenever you like
 - [Engines](/docs/engines/): accounts, API keys and adding an ACP agent.
 - [Extensions](/docs/extensions/): what ships with Kothar and what to turn on.
 
-A space's empty chat shows a row of four keys worth knowing. On Windows and Linux, read Ctrl
-for ⌘:
+A space's empty chat shows **⌘P**, the command palette, which reaches everything else. These are the keys worth
+knowing; on Windows and Linux, read Ctrl for ⌘:
 
 | Keys | What they do |
 |---|---|

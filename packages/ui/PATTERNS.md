@@ -312,7 +312,26 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
   one, show the Add control alone.
 - A side panel tab with nothing in it says so in one line. How to get something there goes in a `Hint` or the wiki
   (Plan's "Pick Plan first in the message box's Mode menu…" is three lines).
-- Don't: mix button shapes in one empty state (Home's square "New space…" beside rounded suggestion pills).
+- Don't: mix button shapes in one empty state (a square button beside rounded suggestion pills).
+
+### Empty chats
+
+```
+                     Ask Home anything.
+     ( How do I use Kothar? ) ( What are spaces? ) ( Plan my week )
+
+        Community extensions to try: Git · Notes · Research
+ ┌──────────────────────────────────────────────────────────┐
+ │ Message                                                  │
+ └──────────────────────────────────────────────────────────┘
+```
+
+- **The message box is the action.** An empty chat has no glyph tile and says only what the box can't: Home one
+  greeting line and a few quiet questions; a space one quiet line on where agents work and the palette's key.
+- **Never repeat what's a step away.** New space is in the sidebar; Add a folder is the header's folder button, which a
+  folderless space's line points at. Don't add a second button for either.
+- **Suggestions stay quieter than the box:** hairline pills (`CHIP`) or faint text links, never lifted cards or
+  switches on a first screen.
 
 ## Counts and badges
 
@@ -421,10 +440,13 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
   its height on the intro, so nothing shifts when Skip setup appears.
 - **The way on** sits bottom right: a ghost **Skip for now** until the step has done something, then a primary
   **Continue**. It always works, offline or not.
-- **Skip setup** (top right) shows on Pick your AI only until an AI is ready; then Continue is the way on.
+- **One way past:** no Skip setup in the corner; Skip for now turns into Continue once an AI is ready.
 - **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
 - **A reload mid-setup comes back to setup.** The intro doesn't replay, but if the main folder's setup isn't done the
   window opens on Pick your AI, never on Home (`setup-gate.ts`).
+- **Setup is for new users.** Someone who's been here before (a space of their own, or setup gone through) opens into
+  the workspace even when their engine is signed out or not installed: the engine banner over the chat signs in or
+  shows the install command (`opensWorkspace`). Only with every engine off does setup open again.
 - **Leaving for the app** plays the intro's hand-off: the step's heading, words and card outlines turn into dots that
   draw the app's lines, then the app fades in ([the startup intro](DESIGN.md)). Mark new step text `data-handoff-text`
   and new cards `data-hairline="outline"` so they take part.
