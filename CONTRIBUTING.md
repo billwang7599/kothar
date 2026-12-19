@@ -251,6 +251,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   (`LONG_REQUEST_MS` 500, was 1,000). A document still streaming in is read 3 s after it arrived (`READY_CAP_MS`), not
   at the 30 s timeout. Chosen on 18 December 2026 for pages with long polls and streams; the cost is that an API call
   slower than half a second can land after the snapshot. The 200 ms quiet window stays, so normal pages aren't slower.
+- **Once a page's load event has fired, 60 ms of quiet will do, not 200** (`LOADED_QUIET_MS`, `client.ts`). By then
+  all it loads at the start has come, and a script that fetches on load starts at once. Opening a plain page went from
+  about 209 ms to 68 ms on the bench (`extensions/browser/bench/speed.ts`), a click that fetches from 278 to 217 ms. After
+  an action the full 120 ms still runs from the click, for what it sets off a moment later. Undo only with a page the
+  shorter quiet reads too early.
 - **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome
   hands over the console so far, the page's timing list gives the earlier requests (no method or body), and the extra
   events are passed on for that tab only (`Kothar.watchEvents`). Don't record every tab from the start: busy pages send
