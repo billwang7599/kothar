@@ -6,6 +6,8 @@
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { cpus } from 'node:os'
+import { setTimeout as wait } from 'node:timers/promises'
 import { gzipSync } from 'node:zlib'
 import { REPO, startKothar, type Running } from './core.ts'
 import { LONG } from './seed.ts'
@@ -30,6 +32,31 @@ const VIEWPORT = { width: 1440, height: 900 }
 const require = createRequire(process.env.PLAYWRIGHT_FROM ? join(process.env.PLAYWRIGHT_FROM, '/') : new URL('../', import.meta.url))
 const { chromium } = require('playwright')
 const PROBE = readFileSync(new URL('./probe.js', import.meta.url), 'utf8')
+
+// The baseline's timings are only comparable on a quiet machine: on kothar-ci other jobs (tests, builds, screenshots)
+// can take most of its cores, and under that every timed metric reads 30–200% worse. So before each scenario the suite
+// waits until the rest of the machine is quiet (at least QUIET_IDLE of all cores idle over 2 s), and gives up after
+// PERF_QUIET_WAIT minutes (default 20) with an error that says so, rather than reporting noise as a regression.
+const QUIET_IDLE = Number(process.env.PERF_QUIET_IDLE ?? '0.85')
+const QUIET_WAIT_MS = Number(process.env.PERF_QUIET_WAIT ?? '20') * 60_000
+const cpuTimes = () => cpus().reduce((t, c) => ({ idle: t.idle + c.times.idle, total: t.total + Object.values(c.times).reduce((a, b) => a + b, 0) }), { idle: 0, total: 0 })
+async function idleShare(ms = 2000) {
+  const a = cpuTimes()
+  await wait(ms)
+  const b = cpuTimes()
+  return (b.idle - a.idle) / Math.max(1, b.total - a.total)
+}
+export async function waitForQuiet() {
+  const start = Date.now()
+  let told = false
+  for (;;) {
+    const idle = await idleShare()
+    if (idle >= QUIET_IDLE) return
+    if (Date.now() - start > QUIET_WAIT_MS) throw new Error(`machine too busy to measure: only ${Math.round(idle * 100)}% idle after ${QUIET_WAIT_MS / 60_000} min (needs ${Math.round(QUIET_IDLE * 100)}%). Timings now wouldn't compare with the baseline; try again when other jobs finish.`)
+    if (!told) console.error(`waiting for a quiet machine: ${Math.round(idle * 100)}% idle, needs ${Math.round(QUIET_IDLE * 100)}%…`)
+    told = true
+  }
+}
 
 const median = (xs: number[]) => {
   if (!xs.length) return 0
@@ -402,6 +429,7 @@ export async function runSuite(runs = RUNS, only = ONLY) {
   for (let run = 0; run < runs; run++) {
     const metrics: Metrics = {}
     for (const name of timed) {
+      await waitForQuiet()
       const t = Date.now()
       // A fresh main folder, core and browser for every scenario: the streaming one adds replies to the long chat, and
       // one scenario's heap, caches and renderer mustn't carry into the next.
