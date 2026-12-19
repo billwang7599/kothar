@@ -22,6 +22,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { browserLock } from './ci-lock.mjs'
 
 const args = process.argv.slice(2)
 const option = (name) => {
@@ -485,6 +486,8 @@ async function walk(browserName, browser, _workspace, setup) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+// Shared browser lock on kothar-ci: waits while a timed perf run has the machine (scripts/ci-lock.mjs).
+await browserLock()
 const workspace = await start('workspace', { setUp: true })
 const setup = await start('setup', { setUp: false })
 const failures = []

@@ -17,6 +17,7 @@ import { mkdir, mkdtemp, rm, stat, copyFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { browserLock } from '../../scripts/ci-lock.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const args = process.argv.slice(2)
@@ -45,6 +46,8 @@ await mkdir(out, { recursive: true })
 const png = join(out, 'preview.png')
 const mp4 = join(out, 'preview.mp4')
 const gif = join(out, 'preview.gif')
+// Shared browser lock on kothar-ci: waits while a timed perf run has the machine (scripts/ci-lock.mjs).
+await browserLock()
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 })
