@@ -125,6 +125,26 @@ test('a prose row puts its button under the text in a narrow list; a one-line ro
   expect(rule!.lastElementChild!.textContent).toBe('#12')
 })
 
+test('a prose row with a switch keeps the switch at its end in a narrow list, not on a line of its own', () => {
+  const view: ExtensionView = {
+    type: 'list',
+    label: 'Steps',
+    items: [
+      {
+        key: '0',
+        label: '1. Lazy-load the comparison table below the fold',
+        wrap: true,
+        button: { label: 'Approve step 1', action: { name: 'toggleStep', value: 0 }, switch: true, pressed: true },
+      },
+    ],
+  }
+  act(() => root.render(<Tooltip.Provider><ExtensionViewer view={view} act={() => {}} /></Tooltip.Provider>))
+  const li = host.querySelector('li')!
+  expect(li.className).not.toContain('flex-col')
+  expect(li.lastElementChild!.hasAttribute('data-row-actions')).toBe(true)
+  expect(li.querySelector('[data-row-actions] [role="switch"]')).not.toBeNull()
+})
+
 test('a one-line row cuts its label after its last whole word and keeps its detail whole beside it, at any width', () => {
   const view: ExtensionView = {
     type: 'list',

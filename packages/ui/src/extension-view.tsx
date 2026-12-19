@@ -849,9 +849,10 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
         const renameable = canRename(item)
         const li = (
           // A prose row in a narrow list puts its actions under the text instead of beside it, so the text keeps the width.
+          // A switch stays at the row's end: it's narrow, and a switch on a line of its own reads as a row of its own.
           <li
             key={item.key}
-            className={`flex min-w-0 items-start gap-8 ${grouped ? GROUPED_ROW : ''} ${renameable ? 'group/listrow' : ''} ${item.wrap && actions ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''} ${reorder.dragging === item.key ? 'rounded bg-raised shadow-raised' : ''}`}
+            className={`flex min-w-0 items-start gap-8 ${grouped ? GROUPED_ROW : ''} ${renameable ? 'group/listrow' : ''} ${item.wrap && actions && !item.button?.switch ? '@max-[360px]:flex-col @max-[360px]:items-stretch @max-[360px]:gap-0' : ''} ${reorder.dragging === item.key ? 'rounded bg-raised shadow-raised' : ''}`}
             style={node.reorder ? reorder.style(item.key, place) : undefined}
             onKeyDown={node.reorder ? reorder.onKeyDown(item.key) : undefined}
             data-dragging={reorder.dragging === item.key || undefined}

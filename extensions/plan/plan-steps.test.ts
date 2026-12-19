@@ -56,7 +56,7 @@ describe('approving a plan one step at a time', () => {
     await t.panel(id)
     await t.panelAction(id, { name: 'toggleStep', value: 1 })
     const view = await t.panel(id)
-    expect(rowsOf(view).map((r) => r.detail)).toEqual(['Approved', 'Sent back', 'Approved'])
+    expect(rowsOf(view).map((r) => r.detail)).toEqual([undefined, 'Sent back', undefined])
     expect(rowsOf(view).map((r) => r.button?.pressed)).toEqual([true, false, true])
     expect(formOf(view)?.submit.label).toBe('Approve 2 of 3')
     const before = t.sessions.length
@@ -81,15 +81,15 @@ describe('approving a plan one step at a time', () => {
     expect(t.sessions.at(-1)!.options.instructions).toContain('(skipped) — Sent back: Keep the existing toggle component')
   })
 
-  it('each step says what it is now, not what a click does: a state word, and a switch that is the one way to change it', async () => {
+  it('each step says what it is now, not what a click does: its switch, plus "Sent back" on a step sent back', async () => {
     const { t, id } = await waitingPlan()
     t.answer(id, 'choose')
     await t.panel(id)
     await t.panelAction(id, { name: 'toggleStep', value: 2 })
     const view = await t.panel(id)
     const rows = rowsOf(view)
-    // The state reads as words, never as a badge that looks like a button ("Approve").
-    expect(rows.map((r) => r.detail)).toEqual(['Approved', 'Approved', 'Sent back'])
+    // An on switch says approved; only a step sent back gets a word too, never a badge that looks like a button.
+    expect(rows.map((r) => r.detail)).toEqual([undefined, undefined, 'Sent back'])
     expect(rows.flatMap((r) => r.badges ?? [])).toEqual([])
     // The row itself doesn't act; its switch does (Tab reaches it, Space flips it), named for screen readers, with a
     // hint saying what flipping it does.
@@ -99,7 +99,7 @@ describe('approving a plan one step at a time', () => {
     expect(textOf(view)).toContain('Turn a step off to send it back.')
     // Flipped back on, it's approved again.
     await t.panelAction(id, { name: 'toggleStep', value: 2 })
-    expect(rowsOf(await t.panel(id)).map((r) => r.detail)).toEqual(['Approved', 'Approved', 'Approved'])
+    expect(rowsOf(await t.panel(id)).map((r) => r.detail)).toEqual([undefined, undefined, undefined])
   })
 
   it('refuses to send every step back, and keeps the plan waiting', async () => {
