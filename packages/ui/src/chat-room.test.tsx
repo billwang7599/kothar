@@ -248,7 +248,8 @@ const STOPPED: Item = { kind: 'error', text: 'Interrupted', errorKind: 'interrup
 test('Esc stopping the reply lets the room go, and the view eases down to end at the transcript', async () => {
   await sendWhileIdle()
   act(() => list().dispatchEvent(new Event('scroll')))
-  await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
+  // The Interrupted row lands while the chat still says it's stopping.
+  await render({ status: 'stopping', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
   await layoutChanged()
   expect(roomPx()).toBe(0)
   expect(room().style.transition).toContain('height')
