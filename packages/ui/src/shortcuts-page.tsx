@@ -106,7 +106,7 @@ export function ShortcutsPage() {
             <div
               key={action.id}
               id={settingAnchor('shortcut', action.id)}
-              className="flex scroll-mt-12 flex-col gap-6 rounded-sm py-10 transition-[background-color,box-shadow] not-first:border-t"
+              className="flex scroll-mt-12 flex-col gap-6 rounded-sm py-12 transition-[background-color,box-shadow] not-first:border-t"
               data-action={action.id}
             >
               <div className="flex items-center gap-12">
@@ -187,7 +187,7 @@ export function ShortcutsPage() {
           <p className="pt-16 pb-8 text-sm text-muted">{where} These keys can't be changed.</p>
           <div className={GROUP}>
             {keys.map(({ label, keys }) => (
-              <div key={label} className="flex items-center gap-12 py-10 not-first:border-t">
+              <div key={label} className="flex items-center gap-12 py-12 not-first:border-t">
                 <span className="min-w-0 flex-1">{label}</span>
                 <span className="flex h-26 min-w-90 items-center justify-center px-8">
                   <Keys binding={keys} />

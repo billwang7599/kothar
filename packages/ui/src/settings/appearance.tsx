@@ -223,7 +223,7 @@ function ChatWidthRow() {
     <SettingRow id={settingAnchor('chat-width')} name="Chat width" hint="How wide the messages and the message box are, in every chat" wide>
       <button
         type="button"
-        className={`rounded-sm px-4 text-sm text-muted transition-[opacity,visibility] hover:text-text ${px === COLUMN_PX.default ? 'invisible opacity-0' : 'opacity-100'}`}
+        className={`rounded-sm px-4 text-sm text-muted transition-[opacity,visibility] hover:text-text @max-[600px]/settings:order-last ${px === COLUMN_PX.default ? 'invisible opacity-0' : 'opacity-100'}`}
         onClick={reset}
         data-column-reset
       >

@@ -65,7 +65,7 @@ export function ModelListsSection({ engines, lists, extensions, connected, send,
             // The Chat list always keeps one model, so what a chat runs is always on show.
             const removable = role !== 'chat' || list.length > 1
             return (
-              <li key={modelKey(row)} className="flex h-28 items-center gap-6 rounded pr-2 pl-8 hover:bg-raised">
+              <li key={modelKey(row)} className="-mx-8 flex h-28 items-center gap-6 rounded px-8 hover:bg-raised">
                 <span className="w-16 text-sm text-faint">{i + 1}</span>
                 <span className={`min-w-0 flex-1 truncate ${choice ? '' : 'text-muted'}`}>
                   {model} <span className="text-faint">· {on}</span>
@@ -126,7 +126,7 @@ export function ModelListsSection({ engines, lists, extensions, connected, send,
                 items.length > 0 ? (
                   <ol aria-label={`${name} models`}>{items}</ol>
                 ) : (
-                  role !== 'chat' && <p className="pl-8 text-sm text-muted">Same as Chat</p>
+                  role !== 'chat' && <p className="text-sm text-muted">Same as Chat</p>
                 )
               }
             >
@@ -185,7 +185,7 @@ export function SummaryModelRow({ engines, memory = {}, connected, send }: Summa
       description="Writes memory summaries"
       below={
         pick.unavailable && (
-          <p role="status" className="pl-8 text-sm text-amber">
+          <p role="status" className="text-sm text-amber">
             {savedName} can&apos;t run now, so {cheapest ? `summaries use ${cheapest}` : 'no summaries are written until an engine that can is on'}.
           </p>
         )

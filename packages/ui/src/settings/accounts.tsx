@@ -21,7 +21,7 @@ const LIST = 'relative isolate flex flex-col rounded-lg border bg-elevated p-4 s
 // A row's own box: rows touch, the list's one wash glides between them (DESIGN.md, one ink highlight per list).
 const ROW = `group/account relative flex min-w-0 items-center gap-8 rounded-md pr-6 ${ROW_GLIDE}`
 const PICK =
-  'flex min-w-0 flex-1 items-center gap-10 rounded-md py-8 pl-10 text-left outline-offset-0 disabled:cursor-default'
+  'flex min-w-0 flex-1 items-center gap-8 rounded-md py-8 pl-8 text-left outline-offset-0 disabled:cursor-default'
 // The ⋯ keeps its place at rest so nothing in the row moves when the pointer comes in, and takes clicks while hidden,
 // as the sidebar's rows (DESIGN.md, Revealed on hover).
 const ROW_ACTION =
@@ -60,7 +60,7 @@ export function EngineAccountsSection({ accounts, engineName = accounts.engine, 
   }
 
   return (
-    <section id={`accounts-${id}`} className="flex flex-col not-first:pt-24" aria-label={`${engineName} accounts`}>
+    <section id={`accounts-${id}`} className="flex flex-col [section+&]:pt-20" aria-label={`${engineName} accounts`}>
       <h3 className="pb-8 font-semibold">{engineName}</h3>
       <div className={LIST} role="group" aria-label={`${engineName} accounts`} onKeyDown={moveFocus} data-account-list>
         <HoverGlide />
@@ -79,7 +79,7 @@ export function EngineAccountsSection({ accounts, engineName = accounts.engine, 
             )}
           </AccountRow>
         ))}
-        <div className="mx-6 my-4 h-px bg-border" aria-hidden />
+        <div className="mx-8 my-4 h-px bg-border" aria-hidden />
         <AddAccount accounts={accounts} engineName={engineName} connected={connected} send={send} />
       </div>
     </section>
@@ -148,7 +148,7 @@ function AccountRow({ account, inUse, detail, connected, use, remove, children }
   )
 }
 
-const ADD_ROW = 'flex min-h-36 min-w-0 items-center gap-10 rounded-md py-6 pl-10 pr-6'
+const ADD_ROW = 'flex min-h-36 min-w-0 items-center gap-8 rounded-md py-6 pl-8 pr-6'
 
 /**
  * The last row: "Add account…", which offers a sign-in and an API key (or goes straight to the only one there is), then

@@ -297,7 +297,7 @@ function EngineToolsSection({ engine, all, filter, connected, send }: SectionPro
         defaultOpen={false}
         forceOpen={active}
         summary={
-          <summary className="flex min-h-40 cursor-pointer list-none items-center gap-8 px-14 py-6 [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-40 cursor-pointer list-none items-center gap-8 px-12 py-6 [&::-webkit-details-marker]:hidden">
             <FoldChevron level="engine" />
             <h3 className="shrink-0 font-semibold">{engine.name}</h3>
             <span className="flex min-w-0 flex-1">
@@ -318,7 +318,7 @@ function EngineToolsSection({ engine, all, filter, connected, send }: SectionPro
           </summary>
         }
       >
-        <div className="flex flex-col border-t px-14 pb-6">
+        <div className="flex flex-col border-t px-12 pb-6">
           <div className="flex flex-wrap items-center gap-6 py-8">
             <BulkButtons
               name={engine.name}

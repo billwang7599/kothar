@@ -549,7 +549,7 @@ fadeObserver()
 export const CARD = 'rounded-lg border bg-elevated shadow-raised'
 export const CARD_LIFT = `${CARD} transition-[background-color,border-color,box-shadow,translate] duration-(--base) hover:-translate-y-px hover:shadow-floating active:translate-y-0 active:shadow-raised active:duration-(--fast) motion-reduce:hover:translate-y-0`
 
-export const GROUP = `flex flex-col px-14 ${CARD}`
+export const GROUP = `flex flex-col px-12 ${CARD}`
 
 // A section label's look, as the sidebar's (Pinned, groups) and Settings' nav draw it; NAV_LABEL adds their spacing.
 export const SECTION_LABEL = 'flex items-center gap-6 label-k text-faint'
