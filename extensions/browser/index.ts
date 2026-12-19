@@ -505,7 +505,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     if (!started) {
       return stack([
         heading,
-        { type: 'text', text: 'Turn Browser on, then turn on one switch in Chrome and click Allow. You do it once; after that it works in every space.', small: true, tone: 'muted' },
+        { type: 'text', text: 'Click Connect Chrome, then turn on one switch in Chrome and click Allow. You do it once; after that it works in every space.', small: true, tone: 'muted' },
       ])
     }
     if (route === 'direct') return directView()
@@ -670,8 +670,13 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       await startTheRelay()
     },
 
-    async onStop() {
+    async onStop(context) {
       started = false
+      // Turned off by the user (not Kothar quitting): their next Connect Chrome opens Chrome's switch again.
+      const h = context?.host ?? host
+      try {
+        if (h && typeof h.extensionEnabled === 'function' && !h.extensionEnabled('browser')) rmSync(join(h.storage.dir, OPENED_FILE), { force: true })
+      } catch {}
       host?.refresh?.()
       await browserTools.stop()
       for (const end of chromeWaits.values()) end('stopped')

@@ -260,6 +260,11 @@ it("Kothar starting with Browser on but Chrome never connected doesn't open Chro
   expect(again.view()).toContain('Connect Chrome')
   await again.extension.settingsView!.onAction!({ name: 'connect' }, { values: again.values, host: again.host })
   expect(opened).toHaveLength(2)
+  // The user turns Browser off: their next Connect Chrome (which turns it on) opens the switch by itself again.
+  const off = { ...again.host, extensionEnabled: () => false } as unknown as ExtensionHost
+  await again.extension.onStop!({ values: again.values, host: off })
+  await browserOn(chrome.install.dir, chrome.install, opened, storage)
+  expect(opened).toHaveLength(3)
 })
 
 it('an agent that needs Chrome after it restarted connects again, telling the user to click Allow', async () => {
