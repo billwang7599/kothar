@@ -26,7 +26,7 @@
 //
 // No effect hooks: everything happens in the event handlers, and the one hand-over from a held drop to its settle is
 // state set during render. Pointer events and CSS only (no Motion drag or layout features).
-import { Component, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { Component, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useReducedMotionConfig } from 'motion/react'
 import { REORDER_TRAVEL, SPRING, springCss } from './motion-tokens.ts'
@@ -259,6 +259,27 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   // one drop's settle from the next.
   const live = useRef<{ drag: Drag | null; n: number }>({ drag: null, n: 0 })
   const unlisten = useRef<(() => void) | null>(null)
+  // The drop's timers (gliding into a folded group, and giving up on an order that never came back): kept so they
+  // can be cleared when the list goes away, and never fire into a list that's gone (or a test that's finished).
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  const later = (run: () => void, ms: number) => {
+    const t = setTimeout(() => {
+      timers.current.delete(t)
+      run()
+    }, ms)
+    timers.current.add(t)
+  }
+  // The only way to hear the list unmount: no event or render runs then, and the rows' elements come and go on their
+  // own, so no one ref callback stands for the list. Cleanup only: it clears the timers and a mid-drag Escape listener.
+  useEffect(() => {
+    const pending = timers.current
+    return () => {
+      for (const t of pending) clearTimeout(t)
+      pending.clear()
+      unlisten.current?.()
+      unlisten.current = null
+    }
+  }, [])
   const key = keyOf(items)
 
   const setDrag = (next: Drag | null) => {
@@ -428,7 +449,7 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
         const of = items.filter((i) => groupOf(i) === to.group).length + (to.group === groupOf(item!) ? 0 : 1)
         announce(movedWords(item!.label, to.index + 1, of))
         // Nothing came back (offline, or the move was refused): the row goes back where it was.
-        setTimeout(() => setHeld((h) => (h?.token === token ? { ...h, back: true } : h)), HOLD_MS)
+        later(() => setHeld((h) => (h?.token === token ? { ...h, back: true } : h)), HOLD_MS)
       }
       const tuck = to.group !== groupOf(item!) && !reduce && options.folded?.(to.group) ? tuckBy(drag, to.group) : undefined
       if (tuck === undefined) {
@@ -442,7 +463,7 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
       // Into a folded group: it glides into the header first, and the move goes out once it's there.
       setDrag(null)
       setHeld({ drag, key, token, tuck })
-      setTimeout(() => {
+      later(() => {
         setHeld((h) => (h?.token === token ? { ...h, sent: true } : h))
         send()
       }, TUCK_MS)
