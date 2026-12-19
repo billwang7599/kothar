@@ -102,12 +102,12 @@ describe("a wait's button with confirm", () => {
     show(<Waits chat={chat} waits={[{ chat, wait }]} connected send={(m: ClientMessage) => sent.push(m)} />)
   const barButton = (name: string) => button(container.querySelector('[aria-label="Waiting for you"]')!, name)
 
-  test('asks first, starting on Cancel, and answers the wait only on OK', async () => {
+  test('asks first, starting on the way back out, and answers the wait only on OK', async () => {
     const sent: ClientMessage[] = []
     bar(sent)
     act(() => barButton('Cancel').click())
     expect(dialog()!.textContent).toContain('Cancel this plan?')
-    expect(document.activeElement?.textContent).toBe('Cancel')
+    expect(document.activeElement?.textContent).toBe('Go back')
     expect(sent).toEqual([])
     act(() => button(dialog()!, 'Cancel plan').click())
     await settle()
@@ -115,11 +115,18 @@ describe("a wait's button with confirm", () => {
     expect(container.querySelector('[aria-label="Waiting for you"]')).toBeNull()
   })
 
-  test("the confirm's Cancel leaves the bar as it was, closing button included", async () => {
+  test("when the answer is Cancel plan, the way out says Go back, so no two buttons both say Cancel", () => {
+    bar([])
+    act(() => barButton('Cancel').click())
+    const labels = [...dialog()!.querySelectorAll('button')].map((b) => b.textContent)
+    expect(labels).toEqual(['Go back', 'Cancel plan'])
+  })
+
+  test("the confirm's Go back leaves the bar as it was, closing button included", async () => {
     const sent: ClientMessage[] = []
     bar(sent)
     act(() => barButton('Cancel').click())
-    act(() => button(dialog()!, 'Cancel').click())
+    act(() => button(dialog()!, 'Go back').click())
     await settle()
     expect(dialog()).toBeNull()
     expect(sent).toEqual([])

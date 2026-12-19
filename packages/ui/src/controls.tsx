@@ -592,6 +592,11 @@ const BUTTON_VARIANTS = {
 }
 /** The label that's always a ghost button unless a variant is given: backing out never outweighs the answer. */
 export const CANCEL = 'Cancel'
+/**
+ * A confirm's way back out. Cancel, unless the answer itself cancels something ("Cancel plan"): two buttons both saying
+ * Cancel leave the user guessing which one cancels, so the way out says Go back.
+ */
+export const backOutLabel = (ok: string | undefined) => (ok && /\bcancel/i.test(ok) ? 'Go back' : CANCEL)
 // Full-size buttons keep a key-like press (the press utility), in the same sentence-case text as every other button, so
 // a core button and an extension's read the same side by side.
 const BUTTON_FACE = 'press font-medium'
@@ -1251,7 +1256,7 @@ export function ConfirmDialog() {
                 <div className="flex justify-end gap-8">
                   <AlertDialog.Cancel asChild>
                     <Button ref={cancelRef} variant="ghost">
-                      {CANCEL}
+                      {backOutLabel(ok)}
                     </Button>
                   </AlertDialog.Cancel>
                   <AlertDialog.Action asChild onClick={() => settleConfirm(true)}>
