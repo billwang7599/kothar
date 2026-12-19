@@ -1,7 +1,9 @@
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { ChatDetail, Extension, ExtensionHost, ExtensionSetting, ExtensionTool, ExtensionView } from '@kothar/extension-api'
-import { chromeExtensionDir, EXTENSION_DIR, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
+import { chromeExtensionDir, EXTENSION_DIR, extensionId, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
+import { type NativeHost, type NativeHostOptions, registerNativeHost, unregisterNativeHost } from './native.ts'
 import { type Direct, type DirectOptions, directWhyNot, INSPECT_URL, MIN_CHROME, startDirect } from './direct.ts'
 import { createBrowserTools } from './tools.ts'
 
@@ -10,7 +12,8 @@ import { createBrowserTools } from './tools.ts'
 // - Straight to Chrome (direct.ts), the default: Chrome's own Remote debugging switch, with no extension. The tabs
 //   open in a "Kothar" window of their own.
 // - Through the Kothar Chrome extension (relay.ts): every space's tabs are in one blue "Kothar" tab group in the window
-//   the user last used, opened in the background. Users who paired it before keep it.
+//   the user last used, opened in the background. Users who paired it before keep it. It pairs by itself: Kothar
+//   registers a native messaging host with Chrome (native.ts) that hands it the pairing code.
 // Each tab is its space's, and each chat has a tab of its own there. Agents drive their tabs with Kothar's own browser
 // tools (tools.ts), over CDP through a local endpoint per space that both ways offer.
 // When a page needs the user (a sign-in, CAPTCHA, payment), ask_user_in_browser brings the chat's tab to the front in
@@ -93,6 +96,9 @@ export type BrowserExtensionOptions = {
   reconnectMs?: number
   // How long a call waits for the user to Allow Kothar in Chrome (ALLOW_WAIT_MS).
   allowMs?: number
+  // Tests point the native messaging host at a fake home. Tests that don't register none, so they never touch the
+  // real browsers' folders.
+  native?: Pick<NativeHostOptions, 'home' | 'platform'>
 }
 
 // Straight to Chrome, a browser call after Chrome started waits this long for the user to click Allow there.
@@ -120,15 +126,33 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
 
   const spaceIdOf = (chatId: string) => host?.space(chatId)?.id
 
-  // The relay to the Kothar Chrome extension, from start to stop.
+  // Where the native messaging host is registered: the real home, except in a test that didn't give one.
+  const nativeAt = (): Pick<NativeHostOptions, 'home' | 'platform'> | undefined => {
+    const home = options.native?.home ?? (process.env.VITEST ? undefined : homedir())
+    return home === undefined ? undefined : { home, ...(options.native?.platform && { platform: options.native.platform }) }
+  }
+  const dropNativeHost = (storageDir: string) => {
+    native = undefined
+    const at = nativeAt()
+    if (at) unregisterNativeHost({ storageDir, ...at })
+  }
+
+  // The relay to the Kothar Chrome extension, from start to stop, and the native host that hands it the pairing code.
   let relay: Relay | undefined
   let relayStarting: Promise<Relay | undefined> | undefined
+  let native: NativeHost | undefined
+  // Whether the extension pairs by itself (a browser has the host), so the user has no code to paste.
+  const pairsItself = () => !!native?.registered
   const startTheRelay = async () => {
     if (!host) return
+    const at = nativeAt()
+    if (at && !native) native = registerNativeHost({ storageDir: host.storage.dir, extensionId: extensionId(), ...at })
     relayStarting ??= startRelay({
       stateFile: join(host.storage.dir, 'chrome-extension.json'),
       nameOf: (spaceId) => host?.space(spaceId)?.name,
       onChange: () => {
+        // A new code (New code, another port): the host hands Chrome that one now.
+        if (relay) native?.setCode(relay.code)
         reloadIfOld()
         host?.refresh?.()
       },
@@ -136,6 +160,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     })
       .then((made) => {
         relay = made
+        native?.setCode(made.code)
         host?.refresh?.()
         return made
       })
@@ -223,6 +248,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     await browserTools.stop()
     if (route === 'direct') {
       await stopTheRelay()
+      dropNativeHost(host.storage.dir)
       await startTheDirect()
     } else {
       await stopTheDirect()
@@ -391,24 +417,43 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
 
   // Connecting Chrome, step by step: the folder Chrome loads the Kothar extension from (in Kothar's folder, which
   // Chrome's folder picker hides: ⌘⇧G takes a pasted path, and Show in Finder opens it), and the pairing code.
+  // When the extension pairs by itself, there's no step 3: it connects as soon as Chrome loads it, and the code stays
+  // folded away under Pair by hand, for a Chrome that doesn't.
   const steps = (code: string): ExtensionView[] => [
     { type: 'text', text: '1. In Chrome, open chrome://extensions and turn on Developer mode.', small: true },
     { type: 'text', text: '2. Click Load unpacked and pick this folder. Chrome’s picker hides it: press ⌘⇧G there and paste the path.', small: true },
     { type: 'text', text: chromeExtensionDir(host!.storage.dir), mono: true, small: true, tone: 'muted', copy: true, reveal: true },
-    { type: 'text', text: '3. Click the Kothar extension’s icon in Chrome and paste this code:', small: true },
-    { type: 'text', text: code, mono: true, small: true, tone: 'muted', copy: true },
+    ...(pairsItself()
+      ? [{ type: 'text', text: 'It pairs with Kothar by itself: there’s no code to paste.', small: true, tone: 'muted' } as ExtensionView]
+      : [
+          { type: 'text', text: '3. Click the Kothar extension’s icon in Chrome and paste this code:', small: true } as ExtensionView,
+          { type: 'text', text: code, mono: true, small: true, tone: 'muted', copy: true } as ExtensionView,
+        ]),
   ]
-  const newCode: ExtensionView = {
+  const byHand = (code: string): ExtensionView => ({
+    type: 'section',
+    title: 'Pair by hand',
+    open: false,
+    children: [
+      { type: 'text', text: 'If Chrome doesn’t connect in a few seconds, click the Kothar extension’s icon there and paste this code:', small: true, tone: 'muted' },
+      { type: 'text', text: code, mono: true, small: true, tone: 'muted', copy: true },
+    ],
+  })
+  const newCode = (): ExtensionView => ({
     type: 'row',
     children: [
       {
         type: 'button',
         label: 'New code',
         action: { name: 'repair' },
-        confirm: { text: 'Make a new pairing code?', body: 'Chrome disconnects until you paste the new code into the Kothar extension.', ok: 'New code' },
+        confirm: {
+          text: 'Make a new pairing code?',
+          body: pairsItself() ? 'Chrome reconnects with the new code by itself.' : 'Chrome disconnects until you paste the new code into the Kothar extension.',
+          ok: 'New code',
+        },
       },
     ],
-  }
+  })
 
   const stack = (children: ExtensionView[]): ExtensionView => ({ type: 'stack', gap: 'tight', children })
   const heading: ExtensionView = { type: 'heading', text: 'Your Chrome' }
@@ -526,22 +571,46 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
           ...(userMustReload()
             ? [{ type: 'notice', tone: 'warning', text: 'The Kothar extension in Chrome is an older copy: open chrome://extensions and click Kothar’s reload button.' } as ExtensionView]
             : []),
-          { type: 'section', title: 'Pair again', open: false, children: [{ type: 'text', text: 'Only for a new Chrome profile or computer: paste this code into its Kothar extension.', small: true, tone: 'muted' }, { type: 'text', text: relay.code, mono: true, small: true, tone: 'muted', copy: true }, newCode] },
+          {
+            type: 'section',
+            title: 'Pair again',
+            open: false,
+            children: [
+              {
+                type: 'text',
+                text: pairsItself()
+                  ? 'Only for a Chrome that doesn’t connect by itself, such as on another computer: paste this code into its Kothar extension.'
+                  : 'Only for a new Chrome profile or computer: paste this code into its Kothar extension.',
+                small: true,
+                tone: 'muted',
+              },
+              { type: 'text', text: relay.code, mono: true, small: true, tone: 'muted', copy: true },
+              newCode(),
+            ],
+          },
           otherRoute(),
         ])
       case 'closed':
         return stack([
           heading,
           { type: 'notice', tone: 'info', busy: true, text: 'Waiting for Chrome. Open it and it connects on its own.', hint: 'Or its Kothar extension is off.' },
-          { type: 'section', title: 'Set up again', open: false, children: [...steps(relay.code), newCode] },
+          { type: 'section', title: 'Set up again', open: false, children: [...steps(relay.code), newCode()] },
           otherRoute(),
         ])
       case 'newCode':
+        // Pairing by itself, Chrome fetches the new code on its next try: a short wait, the code folded away.
+        if (pairsItself()) {
+          return stack([
+            heading,
+            { type: 'notice', tone: 'info', busy: true, text: 'Chrome is picking up the new pairing code…', hint: 'Or Chrome is closed: it connects when you open it.' },
+            byHand(relay.code),
+          ])
+        }
         return stack([
           heading,
           { type: 'notice', tone: 'warning', text: 'Chrome needs the new pairing code: click the Kothar extension’s icon in Chrome and paste it.' },
           { type: 'text', text: relay.code, mono: true, small: true, tone: 'muted', copy: true },
-          { type: 'section', title: 'Set up again', open: false, children: [...steps(relay.code), newCode] },
+          { type: 'section', title: 'Set up again', open: false, children: [...steps(relay.code), newCode()] },
         ])
       case 'portBusy':
         return stack([
@@ -557,7 +626,11 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
                 type: 'button',
                 label: 'Use another port',
                 action: { name: 'movePort' },
-                confirm: { text: 'Use another port?', body: 'Chrome then needs the new pairing code, pasted into the Kothar extension.', ok: 'Use another port' },
+                confirm: {
+                  text: 'Use another port?',
+                  body: pairsItself() ? 'Chrome reconnects on the new port by itself.' : 'Chrome then needs the new pairing code, pasted into the Kothar extension.',
+                  ok: 'Use another port',
+                },
               },
             ],
           },
@@ -567,6 +640,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
           heading,
           ...steps(relay.code),
           { type: 'notice', tone: 'info', busy: true, text: 'Waiting for Chrome…' },
+          ...(pairsItself() ? [byHand(relay.code)] : []),
           otherRoute(),
         ])
     }
@@ -624,7 +698,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       }
       const state = relay?.state
       if (state === 'unpaired') return NEEDS_CHROME
-      if (state === 'newCode') return 'Paste the new code in Chrome'
+      if (state === 'newCode') return pairsItself() ? undefined : 'Paste the new code in Chrome'
       if (state === 'portBusy') return 'Chrome can’t connect: its port is busy'
       return undefined
     },
@@ -675,7 +749,11 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       // Turned off by the user (not Kothar quitting): their next Connect Chrome opens Chrome's switch again.
       const h = context?.host ?? host
       try {
-        if (h && typeof h.extensionEnabled === 'function' && !h.extensionEnabled('browser')) rmSync(join(h.storage.dir, OPENED_FILE), { force: true })
+        if (h && typeof h.extensionEnabled === 'function' && !h.extensionEnabled('browser')) {
+          rmSync(join(h.storage.dir, OPENED_FILE), { force: true })
+          // Nothing pairs with a Browser that's off: its host leaves Chrome's folders.
+          dropNativeHost(h.storage.dir)
+        }
       } catch {}
       host?.refresh?.()
       await browserTools.stop()
