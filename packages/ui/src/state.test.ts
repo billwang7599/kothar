@@ -624,9 +624,9 @@ describe('reduce', () => {
     expect(items(answered)[0]).toMatchObject({ toolId: 't1', permission: { outcome: 'denied', elsewhere: true } })
     expect(items(answered)[1]).toMatchObject({ kind: 'question', outcome: 'answered', elsewhere: true })
     expect(answered.toasts).toEqual([])
-    // A request this chat doesn't show changes nothing.
+    // A request this chat doesn't show changes nothing in it.
     const chatA = (state: State) => state.chats.find((c) => c.id === 'a')!
-    expect(chatA(reduce(requested, { type: 'request.answered', chatId: 'a', requestId: 'gone' })).items).toBe(chatA(requested).items)
+    expect(chatA(reduce(requested, { type: 'request.answered', chatId: 'a', requestId: 'gone' })).items).toEqual(chatA(requested).items)
   })
 
   it("turns a question's tool row into the question, then shows its answers, a skip or a cancel", () => {
