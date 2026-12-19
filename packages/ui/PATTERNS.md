@@ -299,8 +299,9 @@ the way in stays visible and shows its keys.
 - **Search groups** (⌘O): a query's message matches sit under their chat's name, a small `text-xs` 600 `--muted`
   heading (`role="presentation"`, wrapping, never cut) that the arrows pass over; the rows under it show only the
   match's line and its time, the chat's name in `sr-only` text for screen readers. A chat whose name matches comes
-  first, as its own row with no matches or as the heading of them; then the chats with the most matches, then the
-  newest. ↑↓ walk every row in the order shown.
+  first, always as its own row that opens the chat, with its matches under it and no heading repeating its name: the
+  user typed a space's name to go there, and Enter must open it whether or not its messages' matches have come yet.
+  Then the chats with the most matches, then the newest. ↑↓ walk every row in the order shown.
 - Don't: add a list's own sort menu or a second search box.
 
 ### MCP servers: ready-made, your own, community
