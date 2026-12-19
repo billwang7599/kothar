@@ -21,7 +21,6 @@ import {
   type WorkFolder,
 } from '@kothar/core/shared'
 import { RightSidebar } from './right-sidebar.tsx'
-import { openFoldersPanel } from './chat/space-folders.tsx'
 import { choosePanelTab, extensionTabId, openDock, openPopup, useDock } from './panel-tab.ts'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
 import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.ts'
@@ -1199,17 +1198,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
     focusCard(card)
   }
 
-  const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0
-  // The desktop app's folder picker, else the space's folders panel, where a path can be typed.
-  const addFolder = async () => {
-    if (window.kothar) {
-      const picked = await window.kothar.pickFolder('Add a folder')
-      if (picked && connected) send({ type: 'context.add', chatId: chat.id, section: 'folders', path: picked })
-      return
-    }
-    openFoldersPanel()
-  }
-
   return (
     <div className="flex min-h-0 flex-1" style={{ '--column': `${props.columnPx}px` } as CSSProperties}>
       {/* pane-edge: the sidebar's soft shade on the canvas's left edge (DESIGN.md → Surfaces). */}
@@ -1301,9 +1289,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                     name={chat.name}
                     home={chat.extension === 'home'}
                     folder={folder}
-                    canAttach={canAttach}
                     connected={connected}
-                    addFolder={canAddFolder ? () => void addFolder() : undefined}
                     ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}
                     suggestions={
                       props.market && {

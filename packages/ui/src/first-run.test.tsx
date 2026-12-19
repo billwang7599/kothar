@@ -104,25 +104,24 @@ test('main.tsx sends every New space entry to the one dialog', () => {
   expect(main.match(/setNameRequest\(\{ kind: 'new' \}\)/g)).toHaveLength(1)
 })
 
-test("the sidebar's New space and Home's New space… both open the New space dialog", () => {
+test("the sidebar's New space opens the New space dialog, and Home's empty chat doesn't repeat it", () => {
   const Harness = () => {
     const [request, setRequest] = useState<NameRequest | null>(null)
     useShortcuts({ newSpace: () => setRequest({ kind: 'new' }) })
     return (
       <>
         <ChatNav chats={[]} selectedId="" connected send={() => {}} select={() => {}} askName={setRequest} />
-        <EmptyChat chatId="c1" name="Home" home canAttach={false} connected />
+        <EmptyChat chatId="c1" name="Home" home connected />
         <NameDialog request={request} connected send={() => {}} close={() => setRequest(null)} />
       </>
     )
   }
   render(<Harness />)
-  for (const open of [() => button('+New space')!, () => button('New space…')!]) {
-    act(() => open().click())
-    expect(dialog()!.textContent).toContain('New space')
-    expect(fieldOf('Folder')).toBeTruthy()
-    act(() => button('Cancel', dialog()!)!.click())
-  }
+  expect(button('New space…')).toBeUndefined()
+  act(() => button('+New space')!.click())
+  expect(dialog()!.textContent).toContain('New space')
+  expect(fieldOf('Folder')).toBeTruthy()
+  act(() => button('Cancel', dialog()!)!.click())
 })
 
 function nameDialog(request: NameRequest, more: { chats?: ChatInfo[]; toasts?: ToastItem[]; pickFolder?: () => Promise<string | null> } = {}) {
@@ -208,41 +207,26 @@ test('a taken name shows a note under the field, and the space is still made', (
   expect(nameTaken([home], 'home')).toBe(false)
 })
 
-test('"Add a folder…" shows only in an empty space with no folder', () => {
-  const addFolder = vi.fn()
-  render(<EmptyChat chatId="c1" name="storefront" home={false} canAttach={false} connected addFolder={addFolder} />)
-  act(() => button('Add a folder…')!.click())
-  expect(addFolder).toHaveBeenCalled()
-  render(<EmptyChat chatId="c1" name="storefront" home={false} folder="/code/storefront" canAttach={false} connected addFolder={addFolder} />)
-  expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat chatId="c1" name="storefront" home={false} canAttach={false} connected />)
-  expect(button('Add a folder…')).toBeUndefined()
-  render(<EmptyChat chatId="c1" name="Home" home canAttach={false} connected addFolder={addFolder} />)
-  expect(button('Add a folder…')).toBeUndefined()
+test('an empty space has no Add a folder… of its own: the header\'s folder button is the one way', () => {
+  render(<EmptyChat chatId="c1" name="storefront" home={false} connected />)
+  expect(buttons().some((b) => b.textContent?.includes('Add a folder'))).toBe(false)
+  expect(document.body.textContent).toContain('folder button above')
+  render(<EmptyChat chatId="c1" name="storefront" home={false} folder="/code/storefront" connected />)
+  expect(buttons().some((b) => b.textContent?.includes('Add a folder'))).toBe(false)
+  // chat.tsx no longer wires one in.
+  expect(chatSource).not.toContain('addFolder')
+  expect(chatSource).not.toContain('canAddFolder')
 })
 
-test('chat.tsx offers "Add a folder…" only to a top-level space with no folder that is not archived', () => {
-  const chat = chatSource
-  expect(chat).toContain('const canAddFolder = !chat.parentId && !chat.extension && !archived && !folder && chat.folders.length === 0')
-  expect(chat).toContain('addFolder={canAddFolder ? () => void addFolder() : undefined}')
-})
-
-test('an empty chat offers three starters; one puts its prompt in that chat’s box, unsent', async () => {
-  const { draftOf } = await import('./drafts.ts')
-  render(<EmptyChat chatId="c9" name="storefront" home={false} folder="/code/storefront" canAttach={false} connected />)
-  const chips = buttons().filter((b) => b.hasAttribute('data-starter'))
-  expect(chips.map((b) => b.textContent)).toEqual(['Tour this folder', 'Suggest fixes', 'Write tests'])
-  act(() => chips[0]!.click())
-  expect(draftOf('c9')).toContain('quick tour of this folder')
-  // A space with no folder has nothing to tour, so no starters.
-  render(<EmptyChat chatId="c9" name="storefront" home={false} canAttach={false} connected />)
+test('a space\'s empty chat offers no starters: just its line and the message box', () => {
+  render(<EmptyChat chatId="c9" name="storefront" home={false} folder="/code/storefront" connected />)
   expect(buttons().filter((b) => b.hasAttribute('data-starter'))).toHaveLength(0)
 })
 
 test("Home's first open offers How do I use Kothar? as a quiet starter: asked on a click, never on its own", async () => {
   const { draftOf } = await import('./drafts.ts')
   const ask = vi.fn()
-  render(<EmptyChat chatId="main" name="Home" home canAttach={false} connected ask={ask} />)
+  render(<EmptyChat chatId="main" name="Home" home connected ask={ask} />)
   const chips = buttons().filter((b) => b.hasAttribute('data-starter'))
   expect(chips.map((b) => b.textContent)).toEqual(['How do I use Kothar?', 'What are spaces?', 'Plan my week'])
   // Nothing is sent just by showing them.
@@ -251,7 +235,7 @@ test("Home's first open offers How do I use Kothar? as a quiet starter: asked on
   expect(ask).toHaveBeenCalledWith('How do I use Kothar?')
   expect(draftOf('main') ?? '').toBe('')
   // Offline, they can't be clicked.
-  render(<EmptyChat chatId="main" name="Home" home canAttach={false} connected={false} ask={ask} />)
+  render(<EmptyChat chatId="main" name="Home" home connected={false} ask={ask} />)
   expect(buttons().filter((b) => b.hasAttribute('data-starter')).every((b) => b.disabled)).toBe(true)
 })
 
