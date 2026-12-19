@@ -272,6 +272,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   like the app's updates: a notice in the extension's tab with Update and Not now (which mutes that version), and an
   Update in its Settings until done. Kothar sends nothing the user didn't ask for, and an upgrade may call a model.
   Done versions are plain files: the extension's folder, and `chats/<space id>/<id>/` per space.
+- **Extensions will talk to the core by newline-delimited JSON-RPC over a local socket, not gRPC, one process per
+  extension started on demand** ([docs/extension-protocol.md](docs/extension-protocol.md), `@kothar/extension-api/protocol`):
+  no codegen or build step for authors in any language, and no shared host whose crash takes every extension down.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google

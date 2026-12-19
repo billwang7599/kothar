@@ -1,8 +1,12 @@
 # @kothar/extension-api
 
 The public types for writing a Kothar extension: `Extension`, `ExtensionHost`, the settings, panels and tools an
-extension declares, and the common event stream every engine's adapter speaks (`EngineEvent`). Types only, with no
-runtime code, and MIT licensed ([LICENSE](LICENSE)) so your extension can use any licence.
+extension declares, and the common event stream every engine's adapter speaks (`EngineEvent`). `index.ts` is types
+only, with no runtime code, and MIT licensed ([LICENSE](LICENSE)) so your extension can use any licence.
+
+[`protocol.ts`](protocol.ts) (`@kothar/extension-api/protocol`) is the wire protocol for extensions that will run in a
+process of their own: message types, the host and hook tables and a small validator, with no imports. Nothing uses it
+yet; see [docs/extension-protocol.md](../../docs/extension-protocol.md).
 
 Every built-in extension in [`extensions/`](../../extensions/README.md) is written against this file alone, and so is
 every community extension.
