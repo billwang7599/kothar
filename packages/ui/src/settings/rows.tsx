@@ -9,17 +9,22 @@ export const HINT_MAX = 100
 
 /** The rest of an explanation, on hover or focus of a small ⓘ after the one-line hint. */
 export function More({ text }: { text: ReactNode }) {
+  // The word joiner keeps the ⓘ on the line of the hint's last word: it never wraps onto a line of its own. Its box is
+  // one line of the text tall and sits at the line's top, so a row with an ⓘ is exactly as tall as one without.
   return (
-    <Hint text={text}>
-      <button
-        type="button"
-        aria-label="More about this"
-        className="ml-4 inline-flex size-16 translate-y-[3px] cursor-help items-center justify-center rounded-full align-baseline text-faint hover:text-text focus-visible:outline-offset-1"
-        data-row-more
-      >
-        <Info aria-hidden size={13} strokeWidth={1.75} />
-      </button>
-    </Hint>
+    <>
+      {'\u2060'}
+      <Hint text={text}>
+        <button
+          type="button"
+          aria-label="More about this"
+          className="ml-4 inline-flex h-[1lh] w-16 cursor-help items-center justify-center rounded-full align-top text-faint hover:text-text focus-visible:outline-offset-1"
+          data-row-more
+        >
+          <Info aria-hidden size={13} strokeWidth={1.75} />
+        </button>
+      </Hint>
+    </>
   )
 }
 
@@ -45,11 +50,17 @@ type RowProps = {
 /** The container Settings' page body is, so a row can lay out by the page's width, not the window's. */
 export const SETTINGS_BODY = '@container/settings'
 
+/**
+ * A Settings row's padding above and below (DESIGN.md → Whitespace, Settings): 12, the same as a card's sides (GROUP),
+ * so a row's text sits as far from its card's edge as from the rows around it. Every row in a Settings card uses it.
+ */
+export const SETTING_ROW_Y = 'py-12'
+
 // Only a row's switch turns its setting on or off: a click on its name or description does nothing, so reading or
 // selecting a row's text never changes it.
 export function SettingRow({ id, name, hint, more, description, children, below, wide }: RowProps) {
   return (
-    <div id={id} className="flex scroll-mt-12 flex-wrap items-center gap-x-16 gap-y-6 rounded-sm py-10 transition-[background-color,box-shadow] not-first:border-t">
+    <div id={id} className={`flex scroll-mt-12 flex-wrap items-center gap-x-16 gap-y-6 rounded-sm ${SETTING_ROW_Y} transition-[background-color,box-shadow] not-first:border-t`}>
       <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2 wrap-break-word" data-row-name>
         {name}
         {/* With no hint, the ⓘ ends the description's line instead of sitting alone on a line of its own. */}
@@ -111,7 +122,7 @@ export function NavRow({ id, openId, name, meta, summary, status, open, children
     <div
       id={id}
       data-nav-row
-      className={`relative isolate flex scroll-mt-12 flex-wrap items-center gap-x-12 gap-y-6 rounded-sm py-10 transition-[background-color,box-shadow] not-first:border-t before:pointer-events-none before:absolute before:inset-y-2 before:-inset-x-8 before:-z-10 before:rounded-md before:transition-colors before:content-[''] ${open ? 'cursor-pointer hover:before:bg-hover' : ''}`}
+      className={`relative isolate flex scroll-mt-12 flex-wrap items-center gap-x-12 gap-y-6 rounded-sm ${SETTING_ROW_Y} transition-[background-color,box-shadow] not-first:border-t before:pointer-events-none before:absolute before:inset-y-2 before:-inset-x-8 before:-z-10 before:rounded-md before:transition-colors before:content-[''] ${open ? 'cursor-pointer hover:before:bg-hover' : ''}`}
       onClick={(e) => {
         if (!open) return
         if (e.target instanceof Element && e.target.closest(INTERACTIVE)) return
@@ -173,14 +184,15 @@ type SectionProps = {
 /** A titled part of a page; its rows sit in one card. */
 export function Section({ id, title, hint, more, action, plain, children }: SectionProps) {
   return (
-    <section id={id} aria-label={!plain && typeof title === 'string' ? title : undefined} className="flex scroll-mt-12 flex-col rounded pt-24 transition-colors first:pt-0">
-      <div className="flex min-h-26 flex-wrap items-center gap-8 pb-8">
+    <section id={id} aria-label={!plain && typeof title === 'string' ? title : undefined} className="flex scroll-mt-12 flex-col rounded pt-20 transition-colors first:pt-0">
+      {/* As tall as a button (h-control), so a heading with an action and one without sit the same height above. */}
+      <div className={`flex min-h-28 flex-wrap items-center gap-8 ${hint || more ? 'pb-4' : 'pb-8'}`}>
         {/* A mono kicker, like the website's section labels. */}
         <h3 className="min-w-0 flex-1 label-k text-muted">{title}</h3>
         {action}
       </div>
       {(hint || more) && (
-        <p className="-mt-2 pb-10 text-sm text-muted">
+        <p className="pb-8 text-sm text-muted">
           {hint && <span data-section-hint>{hint}</span>}
           {more && <More text={more} />}
         </p>
@@ -200,7 +212,7 @@ export function Advanced({ page, note, children }: { page: string; note?: ReactN
   const [open, setOpen] = useState(() => localStorage.getItem(advancedKey(page)) === 'true')
   return (
     <details
-      className="group mt-24 border-t pt-12"
+      className="group mt-20 border-t pt-12"
       data-advanced={page}
       open={open}
       onToggle={(e) => {
@@ -216,7 +228,7 @@ export function Advanced({ page, note, children }: { page: string; note?: ReactN
         Advanced
         {note && <span className="text-faint">{note}</span>}
       </summary>
-      <div className="flex flex-col pt-16">{children}</div>
+      <div className="flex flex-col pt-12">{children}</div>
     </details>
   )
 }
