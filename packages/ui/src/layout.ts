@@ -3,7 +3,6 @@ import { useSyncExternalStore } from 'react'
 
 export const MIN_WINDOW_PX = { width: 375, height: 600 }
 export const PANEL_PX = { sidebar: 232, context: 320 }
-const PANE_PADDING_PX = 24
 /**
  * The chat column's width, picked on Settings → Appearance → Chat width's slider: 480–960 px in steps of 20. It's a
  * most, never a fixed width (CSS caps it at the pane), so a narrow window still fills what it has. The default is 80ch

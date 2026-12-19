@@ -132,7 +132,7 @@ test('at either end the thumb stays on the track, inset by its radius, so it nev
   expect(host.querySelector<HTMLElement>('[data-slider] .bg-accent')!.style.width).toBe(thumb().style.left)
   const number = host.querySelector('[data-slider] > span')!
   expect(number.textContent).toBe('100')
-  expect(number.className).toMatch(/w-\[3ch\]/)
+  expect(number.style.width).toBe('3ch')
   expect(number.className).toMatch(/tabular-nums/)
   act(() => root.unmount())
   root = createRoot(host)
