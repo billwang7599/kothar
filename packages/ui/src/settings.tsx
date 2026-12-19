@@ -11,7 +11,7 @@ import { ShortcutsPage } from './shortcuts-page.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
 import { EnginesPage } from './settings/engines.tsx'
 import { extensionPages } from './settings/extensions.tsx'
-import { updateWaiting } from './settings/community.tsx'
+import { CommunitySection, updateWaiting } from './settings/community.tsx'
 import { ExtensionMark } from './extension-mark.tsx'
 import { ANCHORS, hasRowsOf, OWN_PAGE_ANCHORS, OWN_PAGES, type OwnPage, PARTS_PAGE, placeOf, revealSetting, settingAnchor, searchSettings, settingPath, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
@@ -25,7 +25,7 @@ import { PAGE_PAD } from './settings/pad.ts'
 import { PAGE_ICONS, SETTINGS_GROUPS } from './settings/page-list.ts'
 import { SETTINGS_BODY } from './settings/rows.tsx'
 
-/** General's Extensions section, where links to the old Extensions page land. */
+/** Community extensions' switch on the Marketplace page, where links to the old Extensions page land. */
 const COMMUNITY_SECTION = 'section-community-hub'
 
 const PAGES = [
@@ -111,6 +111,13 @@ const PAGES = [
     part: true,
     body: (props: PageProps) => <PartPage page="browser" {...props} />,
   },
+  {
+    // First under Installed: the Marketplace's switch and Browse… at the very top, then Community extensions.
+    id: 'marketplace',
+    title: 'Marketplace',
+    intro: 'Where you find extensions, themes, skills and MCP servers. Each extension you install gets a row of its own below.',
+    body: (props: PageProps) => <CommunitySection {...props} />,
+  },
 ] as const satisfies readonly Page[]
 
 /** Each page in Settings' list, by id and title, for the command palette (⌘P). */
@@ -124,9 +131,9 @@ export const SETTINGS_PAGES: readonly { id: string; title: string }[] = PAGES.ma
 export const MOVED_PAGES = {
   work: { page: 'general' },
   // The Extensions page went: each installed extension has a page of its own under Installed (an old link to its row
-  // lands there, withoutPage), and the switches that guard them all are General's Extensions section.
-  extensions: { page: 'general', anchor: COMMUNITY_SECTION },
-  'community-extensions': { page: 'general', anchor: COMMUNITY_SECTION },
+  // lands there, withoutPage), and the switches that guard them all are on Marketplace, first under Installed.
+  extensions: { page: 'marketplace', anchor: COMMUNITY_SECTION },
+  'community-extensions': { page: 'marketplace', anchor: COMMUNITY_SECTION },
   accounts: { page: 'engines', anchor: 'section-accounts' },
   models: { page: 'engines', anchor: 'section-models' },
   workers: { page: 'agents', anchor: 'section-workers' },
@@ -157,8 +164,8 @@ export const pageOf = (link: string): { page: string; anchor?: string } => {
   if (row) return { page: row[1], anchor: OWN_PAGE_ANCHORS[row[1]] }
   // A link to another extension's old row on Extensions: withoutPage, which knows the extensions, finds its page.
   if (page === 'extensions' && anchor?.startsWith(settingAnchor('extension', ''))) return { page, anchor }
-  // Anything else on the old Extensions page (the Marketplace's switch, Community extensions) is on General now.
-  if ((page === 'extensions' || page === 'community-extensions') && anchor) return { page: 'general', anchor }
+  // Anything else on the old Extensions page (the Marketplace's switch, Community extensions) is on Marketplace now.
+  if ((page === 'extensions' || page === 'community-extensions') && anchor) return { page: 'marketplace', anchor }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }
   return anchor ? { page: moved.page, anchor } : moved
 }
@@ -166,11 +173,11 @@ export const pageOf = (link: string): { page: string; anchor?: string } => {
 /**
  * A link to the page of any other part of Kothar, or to its old row on Extensions, goes to where it is now (placeOf): its
  * section of Agents, or Agents › Prompts for one with only prompts there (Home). A link to an installed extension's old
- * row opens its page; to a row that's gone, General's Extensions section.
+ * row opens its page; to a row that's gone, the Marketplace page.
  */
 const withoutPage = (moved: { page: string; anchor?: string }, extensions: ExtensionInfo[]) => {
   const old = moved.page === 'extensions' ? extensions.find((e) => moved.anchor === settingAnchor('extension', e.id)) : undefined
-  if (moved.page === 'extensions' && (!old || old.community)) return old ? { page: `extension:${old.id}` } : { page: 'general', anchor: COMMUNITY_SECTION }
+  if (moved.page === 'extensions' && (!old || old.community)) return old ? { page: `extension:${old.id}` } : { page: 'marketplace', anchor: COMMUNITY_SECTION }
   const row = old
   const id = moved.page.startsWith('extension:') ? moved.page.slice('extension:'.length) : undefined
   const extension = row ?? (id === undefined ? undefined : extensions.find((e) => e.id === id))
@@ -223,9 +230,6 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
   const current = pages.find((p) => p.id === moved.page) ?? fixed[0]!
   const navId = current.id
   const groups = groupPages(nav)
-  // Installed shows even with nothing installed: one muted row that opens the Marketplace on extensions.
-  const installedTitle = SETTINGS_GROUPS.at(-1)!.title
-  if (!groups.some((g) => g.title === installedTitle)) groups.push({ title: installedTitle, pages: [] })
   const narrow = useSyncExternalStore(watchNarrow, isNarrow)
   // A link to a place on a page, or to a page that's now a section of another: show it.
   useEffect(() => {
@@ -260,8 +264,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                   className="flex min-h-0 min-w-0 flex-1 bg-bg max-[600px]:flex-col"
                   orientation="vertical"
                   value={navId}
-                  // Get extensions… is a row arrows land on, but it opens the Marketplace on its own click, never a page.
-                  onValueChange={(id) => id !== GET_EXTENSIONS && openPage(id as SettingsPage)}
+                  onValueChange={(id) => openPage(id as SettingsPage)}
                   // / jumps to search from anywhere in Settings but a text field, as in Raycast and T3 Code.
                   onKeyDown={(e) => {
                     if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
@@ -299,13 +302,6 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                             {group.pages.map((p) => (
                               <NavTab key={p.id} page={p} communityOn={communityOn} />
                             ))}
-                            {group.title === installedTitle && !group.pages.length && (
-                              <NavTab
-                                page={{ id: GET_EXTENSIONS, title: 'Get extensions…', body: () => null }}
-                                communityOn={communityOn}
-                                onClick={() => props.openMarketplace?.('extension')}
-                              />
-                            )}
                           </div>
                         ))}
                       </Tabs.List>
@@ -334,8 +330,6 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
   )
 }
 
-/** The one row under Installed while nothing is: it opens the Marketplace on extensions, never a page. */
-const GET_EXTENSIONS = 'get-extensions'
 
 // Muted while it can't run (off, or community extensions are off), and its icon follows; a waiting update adds a dot.
 const ROW = 'flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left transition-colors data-[state=active]:bg-raised data-pointer:outline-none'
@@ -343,9 +337,9 @@ const LIVE_ROW = 'text-muted hover:text-text data-[state=active]:text-text'
 const QUIET_ROW = 'text-faint hover:text-muted data-[state=active]:text-muted'
 
 /** One row of Settings' list: a page's quiet icon and title; an installed extension's mark, name and update dot. */
-function NavTab({ page, communityOn, onClick }: { page: Page; communityOn: boolean; onClick?: () => void }) {
+function NavTab({ page, communityOn }: { page: Page; communityOn: boolean }) {
   const extension = page.extension
-  const quiet = page.id === GET_EXTENSIONS || (!!extension && !(extension.enabled && communityOn))
+  const quiet = !!extension && !(extension.enabled && communityOn)
   return (
     <Tabs.Trigger value={page.id} asChild>
       <button
@@ -356,7 +350,6 @@ function NavTab({ page, communityOn, onClick }: { page: Page; communityOn: boole
         onPointerDown={(e) => {
           e.currentTarget.dataset.pointer = ''
         }}
-        onClick={onClick}
         onKeyDown={(e) => delete e.currentTarget.dataset.pointer}
         onBlur={(e) => delete e.currentTarget.dataset.pointer}
       >

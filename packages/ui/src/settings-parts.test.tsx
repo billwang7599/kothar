@@ -123,6 +123,7 @@ test('Plan, Memory, Skills, MCP servers and Browser each have a page in the nav;
     'Skills',
     'MCP servers',
     'Browser',
+    'Marketplace',
     'Counter',
   ])
   for (const name of ['Processes', 'Extensions']) expect(tabs()).not.toContain(name)

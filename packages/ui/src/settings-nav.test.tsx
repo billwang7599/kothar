@@ -119,7 +119,7 @@ test('the nav has the eight pages, then each installed extension by name under I
   expect(tabs()).toEqual(tabsWide)
   for (const name of ['Extensions', 'Usage limits', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
   const installed = dialog().querySelector('[role="group"][aria-labelledby="settings-group-installed"]')!
-  expect([...installed.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Git', 'Pins', 'Viewer'])
+  expect([...installed.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Marketplace', 'Git', 'Pins', 'Viewer'])
 })
 
 test('clicking an installed row opens that extension’s page, off ones and ones with nothing to set too, with no ‹ back', async () => {
@@ -142,16 +142,16 @@ test('arrow keys move from the pages onto the installed rows and between them', 
   from.focus()
   act(() => void from.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
   await frames()
-  expect(document.activeElement?.textContent).toBe('Git')
+  expect(document.activeElement?.textContent).toBe('Marketplace')
   act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
   await frames()
-  expect(document.activeElement?.textContent).toBe('Pins')
+  expect(document.activeElement?.textContent).toBe('Git')
 })
 
-test('old links to Extensions land on General’s Extensions section, and to an extension’s row on its page', async () => {
+test('old links to Extensions land on the Marketplace page, and to an extension’s row on its page', async () => {
   render('extensions')
   await frames()
-  expect(activeTab()).toBe('General')
+  expect(activeTab()).toBe('Marketplace')
   expect(scrolled).toContain('section-community-hub')
   act(() => root.render(<></>))
   render('extensions#setting-extension-git')
@@ -160,7 +160,7 @@ test('old links to Extensions land on General’s Extensions section, and to an 
   act(() => root.render(<></>))
   render('extensions#section-marketplace')
   await frames()
-  expect(activeTab()).toBe('General')
+  expect(activeTab()).toBe('Marketplace')
   expect(scrolled).toContain('section-marketplace')
 })
 
@@ -169,7 +169,7 @@ test('links to an extension’s setting, and every moved page, land on their pag
   await frames()
   expect(heading()).toBe('Git')
   expect(scrolled).toContain('setting-extension-git-checkCommands')
-  const titles: Record<string, string> = { general: 'General', engines: 'Engines', agents: 'Agents' }
+  const titles: Record<string, string> = { general: 'General', engines: 'Engines', agents: 'Agents', marketplace: 'Marketplace' }
   for (const [old, to] of Object.entries(MOVED_PAGES)) {
     scrolled = []
     act(() => root.render(<></>))
@@ -178,7 +178,7 @@ test('links to an extension’s setting, and every moved page, land on their pag
     expect(activeTab(), old).toBe(titles[to.page])
     if ('anchor' in to) expect(scrolled, old).toContain(to.anchor)
   }
-  expect(pageOf('community-extensions#section-marketplace')).toEqual({ page: 'general', anchor: 'section-marketplace' })
+  expect(pageOf('community-extensions#section-marketplace')).toEqual({ page: 'marketplace', anchor: 'section-marketplace' })
 })
 
 test('below 600 px a Page select replaces the nav list and switches pages', async () => {
@@ -198,7 +198,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Git', 'Pins', 'Viewer']
+const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Marketplace', 'Git', 'Pins', 'Viewer']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')

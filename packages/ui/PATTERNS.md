@@ -157,9 +157,9 @@ From Settings
   on hover and when open), never hidden. An update waiting for the user (offered or failed, and not Not now) adds a
   6 px accent dot at the row's end, with a "Update available" tooltip and the same words as its label. Its page is
   the extension's page: switch, settings, Updates, tools and **Uninstall…**; there's no list page and no ‹ back.
-  Nothing installed: one muted **Get extensions…** row that arrows land on like any tab, and which opens the
-  Marketplace on Extensions instead of a page. The switches that guard them all (Community extensions, Marketplace,
-  Browse…) are General's **Extensions** section. Themes are picked in Appearance and uninstalled in the Marketplace.
+  **Marketplace** is always the first row under Installed (so the group is never empty): its page puts the
+  Marketplace's switch and Browse… at the very top, then Community extensions, then any moved-out or restart notice.
+  Wherever the Marketplace's switch and Browse… appear, they lead the page. Themes are picked in Appearance and uninstalled in the Marketplace.
 - **A quiet 16 px icon per page** from the one icon set (`PAGE_ICONS`), in the row's muted text colour, never the
   accent. The title beside it keeps its capitals ("Tools and context").
 - **`/` searches:** from anywhere in Settings but a text field, `/` focuses Search settings; the field shows `/` as

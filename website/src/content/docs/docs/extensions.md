@@ -15,8 +15,8 @@ Settings lists each extension you installed from the Marketplace or a folder und
 list, by name, as Obsidian lists community plugins. Each row shows the extension's icon (or the first letter of its
 name), and it's muted while the extension is off. A dot on a row means an update is waiting. Click a row to open the
 extension's page: its switch, its settings, its prompts and tool descriptions (also editable), **Updates**, and
-**Uninstall**. With nothing installed, Installed shows **Get extensions…**, which opens the Marketplace. The switch for
-community extensions and the Marketplace's switch are in **Settings → General → Extensions**. Themes you installed are
+**Uninstall**. **Marketplace** is the first row under Installed: its page has the Marketplace's switch and **Browse…**
+at the top, then the switch for community extensions. Themes you installed are
 picked in **Settings → Appearance**. Each extension's page also lists **Tools it adds**: every
 tool it gives agents, with its first line and, with **Show token counts** on (**Settings → Appearance**), roughly how
 many tokens it adds to each message (≈, about 4 characters a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
@@ -110,7 +110,7 @@ change this text in **Settings → Agents → Advanced → Prompts**.
 Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
-   search, or click **Browse…** in **Settings → General → Extensions**.
+   search, or click **Browse…** in **Settings → Marketplace**.
 2. Pick a kind at the top: **Extensions**, **MCP servers**, **Themes** or **Skills**. Typing in the search looks
    through all of them. Pick an extension and click **Install**.
 3. A short confirm shows its name, kind, publisher and, in one line, what it uses. Click **Install** (or press
@@ -162,7 +162,7 @@ You can also ask an agent to make one ("make a skill for writing release notes")
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
 
-The Marketplace has a switch of its own, in **Settings → General → Extensions**. It's on
+The Marketplace has a switch of its own, in **Settings → Marketplace**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
 stays. The same window then opens as **Skills and tools**, with the built-in ones and your own: **⌘⇧X**, the app
 menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Skills** all open it, and each is named Skills and tools while the switch is off. You can

@@ -151,9 +151,9 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header' },
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the folders panel', text: 'file paths folders files' },
   { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Token counts', label: 'Show token counts', text: 'tokens estimate context cost size' },
-  // General → Extensions: what guards every installed extension (each has a page of its own under Installed).
-  { page: 'general', anchor: 'section-community-hub', section: 'Extensions', label: 'Community extensions', text: 'community hub extensions turn on run other people code installed' },
-  { page: 'general', anchor: 'section-marketplace', section: 'Extensions', label: 'Marketplace', text: 'turn on off enable marketplace browse themes skills mcp servers install an extension plugins store download from folder catalog network' },
+  // Marketplace, first under Installed: what guards every installed extension (each has a page of its own below it).
+  { page: 'marketplace', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run other people code installed' },
+  { page: 'marketplace', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes skills mcp servers install an extension plugins store download from folder catalog network' },
 ]
 
 const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section = 'Prompts'): SettingEntry => ({

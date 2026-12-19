@@ -385,11 +385,11 @@ function settingsAt(page: 'appearance' | 'community-extensions', openMarketplace
   )
 }
 
-test('Settings has no Marketplace page; Appearance and Community extensions open it with Browse', () => {
+test('Settings’ Marketplace page (first under Installed) and Appearance open the Marketplace with Browse', () => {
   let opened = 0
   settingsAt('appearance', () => opened++)
   const tabs = [...document.querySelectorAll('[role="dialog"] [role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs).not.toContain('Marketplace')
+  expect(tabs.at(-1)).toBe('Marketplace')
   act(() => button(document.querySelector('[role="dialog"]'), 'Browse…')!.click())
   settingsAt('community-extensions', () => opened++)
   act(() => button(document.querySelector('[role="dialog"]'), 'Browse…')!.click())
