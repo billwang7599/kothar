@@ -245,18 +245,27 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, pl
     : entries
   // While searching it's one flat list ranked by match; the divider is only for the whole list.
   const divider = query.trim() ? -1 : firstDanger
-  const at = Math.min(active, shown.length - 1)
-  const move = (to: number) => setActive((to + shown.length) % shown.length)
+  // The highlight never rests on a disabled entry (a report's Open subagent chat once that chat is gone): it starts on
+  // the first one that works, and keys and the pointer pass over the rest. None that works: no highlight.
+  const usable = (from: number, step: 1 | -1) => {
+    for (let k = 0; k < shown.length; k++) {
+      const i = (((from + step * k) % shown.length) + shown.length) % shown.length
+      if (!shown[i]!.disabled) return i
+    }
+    return -1
+  }
+  const at = shown.length ? usable(Math.min(active, shown.length - 1), 1) : -1
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      if (shown.length) move(at + (e.key === 'ArrowDown' ? 1 : -1))
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      if (at >= 0) setActive(usable(at + step, step))
     } else if (e.key === 'Home' && !query) {
       e.preventDefault()
-      setActive(0)
+      setActive(Math.max(0, usable(0, 1)))
     } else if (e.key === 'End' && !query) {
       e.preventDefault()
-      setActive(shown.length - 1)
+      setActive(Math.max(0, usable(shown.length - 1, -1)))
     } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault()
       const entry = shown[at]
@@ -265,7 +274,7 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, pl
   }
   // The active row stays in view as keys move it; the list's HoverGlide draws its highlight.
   const measure = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' })
-  const activeId = shown.length ? `${listId}-${at}` : undefined
+  const activeId = at >= 0 ? `${listId}-${at}` : undefined
   return (
     <>
       {searchable && (
@@ -311,7 +320,7 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, pl
                 className={`relative flex min-h-26 cursor-default items-center gap-12 rounded-sm px-8 py-4 text-sm ${
                   entry.disabled ? 'text-faint' : entry.danger ? 'text-red' : ''
                 } ${i === divider ? 'mt-8 before:absolute before:inset-x-0 before:-top-4 before:border-t before:border-border' : ''}`}
-                onPointerMove={() => i !== at && setActive(i)}
+                onPointerMove={() => i !== at && !entry.disabled && setActive(i)}
                 onClick={() => !entry.disabled && run(entry)}
               >
                 {/* The name wraps between words and is never cut; the keys column gives way first. */}
