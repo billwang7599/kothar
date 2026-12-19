@@ -6,6 +6,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import type { Chat } from './chat.ts'
 import { withAttachments, type Report } from './memory.ts'
 import { saveQueue } from './queue-store.ts'
+import { plainFsError } from './fs-errors.ts'
 import { IMAGE_TYPES, LARGE_ATTACHMENT_BYTES, type Adapter, type Attachment, type QueuedMessage } from './shared.ts'
 import type { TurnDeps, Typed } from './turn.ts'
 import { messageOf } from './util.ts'
@@ -88,7 +89,11 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     try {
       saveQueue(chat.dir, queue)
     } catch (error) {
-      broadcast({ type: 'error', message: `"${chat.info.name}": its queue couldn't be saved (${messageOf(error)})` })
+      // Told once, as a log that can't be written is (core.ts append): the queue still runs from memory.
+      if (chat.saveTold) return
+      chat.saveTold = true
+      const why = plainFsError(error, chat.dir) ?? messageOf(error)
+      broadcast({ type: 'error', message: `Couldn't save "${chat.info.name}": ${why} Its queued messages still run while Kothar is open.` })
     }
   }
 
