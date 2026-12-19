@@ -63,6 +63,7 @@ import { glide, glideFrom, GLIDE_VIEWS } from './chat/glide.ts'
 import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
+import { WorkingRow } from './chat/working-row.tsx'
 import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
@@ -993,9 +994,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const steers = chat.steers === true
   const canQueue = connected && busy && !archived
   const showEngineNote = engineOff && !archived && chat.status === 'idle' && !viewOnly
-  const last = chat.items.at(-1)
-  // Not while the window has lost Kothar: nothing it shows is working then, so the dots (and the reply's caret) stop.
-  const awaitingOutput = connected && chat.status === 'running' && !chat.draft && !(last?.kind === 'tool' && last.state === 'running')
   // What a waiting chat waits on when it isn't an approval or a question: the connection (Reconnect holds the turn
   // until it's back), or another wait the user can answer above the box.
   const waitsOn = waitsOnOf(chat)
@@ -1316,16 +1314,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
                 {shownTailEls}
                 </FeedSize.Provider>
                 </LiveChat.Provider>
-                {chat.draft && (
-                  <m.div initial={enter} animate={MOTION.rise.animate}>
-                    <StreamingText name={draftKey} text={chat.draft} from={draftFrom} smooth={!reduceMotion} />
-                  </m.div>
-                )}
-                {awaitingOutput && (
-                  <m.div className="text-body leading-[1.6] text-muted" initial={MOTION.fade.initial} animate={MOTION.fade.animate}>
-                    <Dots label="Working" />
-                  </m.div>
-                )}
+                {/* No entering motion: the reply types itself in, and a rise moved its first line under the reader. */}
+                {chat.draft && <StreamingText name={draftKey} text={chat.draft} from={draftFrom} smooth={!reduceMotion} />}
+                {/* At the foot for the whole turn, so nothing comes and goes there as text and steps take turns. */}
+                {(chat.status === 'running' || chat.status === 'stopping') && <WorkingRow chat={chat} connected={connected} />}
               </ReportsOpen.Provider>
             </StepsOpen.Provider>
             </FileLinks.Provider>
