@@ -45,6 +45,8 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 - About 19 core tests need to run outside a sandbox (they apply the macOS sandbox, run `ps` or write `/tmp`). Inside
   one, such as when a Kothar agent runs them, `needs()` in `packages/core/src/test-env.ts` skips them with a reason; on
   CI they fail instead of skipping.
+- **Performance only gets better** ([Performance](#performance)). A change that touches the UI or the core's chat path
+  runs `npm run perf:check` on kothar-ci before it's pushed; CI checks only the bundle bytes.
 - UI tests run in jsdom, as `*.test.tsx` beside the components.
 - **Tests never sleep for a fixed time.** Wait for the thing itself (an awaited event, a child's "ready" line,
   `until()` from `@kothar/core/test-wait`, `vi.waitFor()` in the UI) or use fake timers. `npm run check:test-waits`
@@ -53,6 +55,35 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 - **Avoid `useEffect` and `useLayoutEffect` in the UI.** Derive values during render, do work in event handlers, use
   keys and ref callbacks, and `useSyncExternalStore` for subscriptions ([packages/ui/DESIGN.md](packages/ui/DESIGN.md#effects)).
   Lint rejects new ones; the older ones are grandfathered and counted by `effects-baseline.test.ts`.
+
+## Performance
+
+`bench/perf/` measures the window in headless Chromium with the CPU slowed 4×, against a throwaway main folder (a
+2,000-message chat with code, diffs and shell steps, plus smaller spaces) and the fake engine. It never calls a real
+engine or model. Every metric is lower-is-better, and `bench/perf/baseline.json` holds the best each has been.
+
+| Scenario | What it measures |
+|---|---|
+| `scroll` | Erratic scrolling in the long chat (flicks, momentum, pauses mid-scroll, reversals, older pages loading): frame times, dropped and long frames, long tasks, layouts and style recalcs, frames with loading dots while paused, frames with no message in view, and drift (px the message under the eye moves in the 5 s after scrolling stops away from the bottom) |
+| `stream` | A fake reply streaming (`stream.*`), and scrolling up through it as it streams (`scrollWhileStreaming.*`, with drift) |
+| `typing` | Keypress to paint in the message box of the long chat |
+| `startup` / `intro` | Time to a usable workspace for a set-up user, intro skipped; the intro's frames on its own |
+| `open` | Key to paint for ⌘O, ⌘K, Settings, and moving to the next space and back |
+| `idle` | Main-thread work per second with nothing happening (CPU not slowed), heap after GC, elements on the page |
+| `bundle` | The window's launch JS and CSS, raw and gzipped (no browser) |
+
+```sh
+npm ci && (cd bench && npm ci)   # bench/ installs Playwright 1.65.2; kothar-ci has its Chromium
+npm run perf:check               # builds the UI, runs 5 rounds (~6 min), compares medians, exits 1 on a regression
+npm run perf:update              # the same, then lowers every number that improved; never raises one
+cd bench && node perf/check.ts --only scroll,open   # some scenarios only
+```
+
+Run it on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Each metric
+may be over its baseline by a margin sized from the spread of repeated runs there (`MARGINS` in `bench/perf/check.ts`,
+each with its reason). When a change improves a number, run `perf:update` and commit the new baseline with the change.
+If a change truly has to cost something, raise that one number by hand in `baseline.json`, in its own commit, and say
+why in the PR.
 
 ## Repo map
 
@@ -349,6 +380,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **⌘K is one key for Actions: the popup's or dock's where focus is, else the open chat's** (`chat/chat-actions.tsx`).
   The chat's list is its sidebar row's entries (`space-menu.ts`) plus its own, so the two never disagree. Don't give
   the chat a second key, or the sidebar row its own copy of the entries.
+
+- **Performance is a ratchet** (`bench/perf/`, [Performance](#performance)): every metric must match or beat
+  `baseline.json`, and `perf:update` only lowers it, so speed lost in one change can't be hidden by the next. Only
+  bundle bytes run in CI: the timed scenarios' baseline is kothar-ci's, and a shared runner's timings don't compare.
 
 ## Pull requests
 
