@@ -1,4 +1,7 @@
 @import 'tailwindcss' source('.');
+/* Class names that only tests mention aren't the window's: no CSS for them. */
+@source not './**/*.test.ts';
+@source not './**/*.test.tsx';
 /* The website's fonts (website/DESIGN.md), self-hosted from npm: Archivo for everything, IBM Plex Mono for code and
    labels. Both SIL OFL 1.1; nothing loads from the web. */
 @import '@fontsource-variable/archivo/wdth.css';
@@ -9,8 +12,7 @@
    only once it shows. */
 @import '@fontsource-variable/inter/wght.css';
 @import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
-/* KaTeX's own styles and fonts, bundled (nothing loads from the web), in the base layer so the math rules below win. */
-@import 'katex/dist/katex.min.css' layer(base);
+/* KaTeX's styles load with KaTeX itself (katex.css), not at launch. */
 
 :root {
   /* Settings → Appearance → Font size (fonts.ts) sets --text-scale on <html>; every text size multiplies it. */
