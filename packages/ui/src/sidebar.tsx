@@ -3,7 +3,7 @@ import { AnimatePresence, m, useIsPresent, useReducedMotionConfig } from 'motion
 import { Dialog, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
-import { Button, CHAT_NOUN, Chevron, confirm, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, familyOf, folderName, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
@@ -14,8 +14,8 @@ import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
 import { ReorderSlide, useReorderRows, type ReorderItem } from './reorder.ts'
 import { ContextMenu, MoreMenu, PickerList, type MenuItem } from './menu.tsx'
 import { NameField, renameKeys } from './name-field.tsx'
+import { moveSpace, moveTargets as spaceMoveTargets, spaceMenu } from './space-menu.ts'
 
-const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion. Idle draws nothing
 // (status by exception, DESIGN.md): its 7 px slot stays empty, so a name never moves when its chat starts or stops.
 const DOTS: Record<ChatStatus, string> = {
@@ -343,14 +343,7 @@ export function ChatNav({
   }, [chats, groups])
   // group: into that group, or null for none; left out, the space stays in its own. With no index, an unpinned space
   // goes back where it was before it was pinned (the core keeps the spot).
-  const move = (chat: ChatView, pinned: boolean, index?: number, group?: string | null) =>
-    send({
-      type: 'chat.move',
-      chatId: chat.id,
-      pinned,
-      ...(index !== undefined && { index }),
-      ...(group !== undefined && { group }),
-    })
+  const move = (chat: ChatView, pinned: boolean, index?: number, group?: string | null) => moveSpace(send, chat, pinned, index, group)
   // Spaces and groups move through the shared reorder (reorder.ts), like every list: dragged or ⌥↑ / ⌥↓ (a
   // space's Move to… only changes its group). A space moves within Pinned, a group or the ungrouped ones, and can be dragged into any
   // of the others (the labels and group rows between them slide too); a group moves among the groups, its spaces with it.
@@ -384,61 +377,19 @@ export function ChatNav({
     return { mover, space: space.id, drags: row.depth === 0 }
   }
 
-  const chatMenu = (chat: ChatView): MenuItem[] => {
-    const family = familyOf(chats, chat.id)
-    const busy = offline ?? (family.some((c) => c.status !== 'idle') ? CHAT_BUSY : undefined)
-    const remove = async () => {
-      const workers = family.length - 1
-      const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'subagent' : 'subagents'},` : 'Its messages and memory'
-      const body = [
-        `${whose} are deleted from Kothar. This can't be undone.`,
-        ...(chat.workDir ? [`Its work folder goes too (${chat.workDir}); its git branches stay.`] : []),
-        'Your folders and files stay on disk.',
-      ].join('\n')
-      const ok = await confirm({ text: `Delete “${chat.name}”?`, body, ok: 'Delete', danger: true })
-      if (ok) send({ type: 'chat.delete', chatId: chat.id })
-    }
-    const archive = () => {
-      send({ type: 'chat.archive', chatId: chat.id, archived: !chat.archived })
-      if (chat.archived) return
-      showToast({
-        message: `Archived “${chat.name}”`,
-        action: { label: 'Undo', run: () => send({ type: 'chat.archive', chatId: chat.id, archived: false }) },
-      })
-    }
-    // Pinned spaces sit in Pinned whatever their group, so they're grouped once unpinned. Where a space can go is one
-    // entry, Move to…, which opens its list under the row (moveTargets); the order within a place is dragged or ⌥↑ / ⌥↓.
-    const placing: MenuItem[] = chat.archived
-      ? []
-      : [
-          chat.pinned
-            ? { label: 'Unpin', disabled: offline, run: () => move(chat, false) }
-            : { label: 'Pin', disabled: offline, run: () => move(chat, true, spacesIn('pinned').length) },
-          ...(chat.pinned ? [] : [{ label: 'Move to…', disabled: offline, run: () => setMovingSpace(chat.id), focuses: true }]),
-        ]
-    return [
-      { label: 'Rename', disabled: offline, run: () => setRenamingSpace(chat.id), focuses: true },
-      ...placing,
-      { label: chat.archived ? 'Unarchive' : 'Archive', disabled: busy, run: archive },
-      { label: 'Delete…', danger: true, disabled: busy, run: () => void remove() },
-    ]
-  }
-  // Move to…'s list: the other groups in their order, No group while it's in one, then New group… (named in place).
-  const moveTargets = (chat: ChatView): MenuItem[] => {
-    const group = groupOf(chat, groups)
-    return [
-      ...groups
-        .filter((g) => g.id !== group?.id)
-        .map((g) => ({
-          label: g.name,
-          disabled: offline,
-          run: () => move(chat, false, Number.MAX_SAFE_INTEGER, g.id),
-          data: { 'data-group-target': g.id },
-        })),
-      ...(group ? [{ label: 'No group', disabled: offline, run: () => move(chat, false, 0, null) }] : []),
-      { label: 'New group…', disabled: offline, run: () => setNaming({ kind: 'new', chatId: chat.id }), focuses: true },
-    ]
-  }
+  // The space's entries (space-menu.ts), the same ones ⌘K lists in its chat: renamed here in its row, and Move to…'s
+  // list opening under the row (moveTargets).
+  const chatMenu = (chat: ChatView): MenuItem[] =>
+    spaceMenu(chat, {
+      chats,
+      send,
+      offline,
+      pinAt: spacesIn('pinned').length,
+      rename: () => setRenamingSpace(chat.id),
+      moveTo: () => setMovingSpace(chat.id),
+    })
+  const moveTargets = (chat: ChatView): MenuItem[] =>
+    spaceMoveTargets(chat, { groups, send, offline, newGroup: () => setNaming({ kind: 'new', chatId: chat.id }) })
   const spaceRename = (chat: ChatView): Rename => ({
     active: renamingSpace === chat.id,
     start: () => setRenamingSpace(chat.id),
