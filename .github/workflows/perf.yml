@@ -19,7 +19,8 @@ jobs:
   perf-timing:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: kothar-perf
-    # 5 rounds take ~6 min; the quiet-machine wait can add up to 20.
+    # 5 rounds take ~6 min; the quiet-machine wait can add up to 20. The suite holds kothar-ci's browser lock alone
+    # (scripts/ci-lock.mjs) while it runs; can't get it in 20 min: "not measured" (exit 75), like a busy machine.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +47,7 @@ jobs:
           set -e
           if [ -f "$RUNNER_TEMP/perf.md" ]; then cat "$RUNNER_TEMP/perf.md" >> "$GITHUB_STEP_SUMMARY"; fi
           if [ "$code" = 75 ]; then
-            echo "::warning title=Perf not measured::kothar-ci stayed too busy to measure for 20 minutes. Not a slowdown; re-run this job when the machine is quiet."
+            echo "::warning title=Perf not measured::kothar-ci stayed too busy (or its browser lock stayed held) for 20 minutes. Not a slowdown; re-run this job when the machine is quiet."
             exit 0
           fi
           if [ "$code" = 1 ]; then echo "::error title=Slower than the baseline::See the job summary for which numbers got worse."; fi
