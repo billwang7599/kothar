@@ -92,7 +92,7 @@ all of them.
 | `usage.updated` | `windows` (`UsageWindow[]`: `kind`, `usedFraction?`, `status?`, `resetsAt?`, `label?`) | Where the account's usage limits stand, as the engine reported them (Claude Code and Codex). |
 | `steer.landed` | `id` | A message you sent mid-turn entered the running turn. |
 | `steer.returned` | `id` | A message you sent mid-turn was handed back unsent. |
-| `tools.listed` | `names` | The engine's built-in tools for this session, by its own names, as it starts (Claude Code only). |
+| `tools.listed` | `names` | The engine's own tools for this session, by its own names, as it starts (Claude Code only). |
 | `turn.usage` | `usage` | What the turn's model calls used, as a [`Usage`](#usage), just before `turn.completed`; once per model. Engines that report nothing never send it. Not in the log. |
 | `turn.completed` | `error?`, `errorKind?` | A turn ended. `errorKind` says why it failed (see [`onTurnCompleted`](events.md)). |
 | `session.ended` | `error?`, `errorKind?` | The engine session ended. |
@@ -122,7 +122,7 @@ Which engines report what:
 
 ## Tool capabilities
 
-`ToolCapability` names what an engine's built-in tool is for, the same across engines: `shell`, `edit`, `read`,
+`ToolCapability` names what an engine's own tool is for, the same across engines: `shell`, `edit`, `read`,
 `search`, `web`, `questions`, `tool-search`, `subagents`, `background-shell`, `skills`, `todos`, `plan-mode`,
 `scheduling`, `worktrees`, `messaging`, `notifications` and `publishing`. An extension lists the ones it stands in for
 in [`replaces`](../working-together.md#replacing-engines-own-tools).

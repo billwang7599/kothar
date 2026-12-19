@@ -21,7 +21,7 @@ names the missing entry.
 | `note`, `changed`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use`, `estimateTokens`, `time` | nothing |
 
 A community extension can't make any other host call, including one added in a later Kothar, until Kothar lists it here.
-Built-in extensions aren't held to `uses`.
+Core extensions aren't held to `uses`.
 
 ## Reading chats
 
@@ -640,7 +640,7 @@ export default {
 } satisfies Partial<Extension>
 ```
 
-The built-in Browser extension's `ask_user_in_browser` works this way.
+Kothar's Browser's `ask_user_in_browser` works this way.
 
 ### Holding a chat after its turn
 
@@ -659,7 +659,7 @@ The hold ends one of two ways:
 - [`continue` or `retry`](#sending-messages). They carry the turn on, and the turn they start ends it as usual, so a
   subagent reports once.
 
-Hear about Stop from `onStatusChanged`: the chat leaves `waiting`. The built-in Reconnect extension works this way.
+Hear about Stop from `onStatusChanged`: the chat leaves `waiting`. Kothar's Reconnect works this way.
 
 Two more fields of the wait fit a hold:
 

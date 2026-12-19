@@ -2,8 +2,8 @@
 
 Kothar has two kinds of extensions:
 
-- **Built-in extensions** ship with Kothar as parts of it. They aren't listed under **Installed** in Settings: Memory,
-  Skills, MCP servers and Browser each have a Settings page of their own, and the rest (Plan, Reconnect) are sections
+- **Core features** ship with Kothar as parts of it. They aren't listed under **Installed** in Settings: Plan,
+  Memory, Skills, MCP servers and Browser each have a page of their own under **Features**, and Reconnect is a section
   of **Settings → Agents**. Their prompts are under **Settings → Agents → Advanced → Prompts**, or on their own page.
 - **Community extensions** are written by other people. You install them from the Marketplace or from a folder, and
   manage each on its own page in Settings: they're listed by name under **Installed**, at the bottom of Settings'
@@ -11,9 +11,9 @@ Kothar has two kinds of extensions:
   waits. **Marketplace** comes first under Installed: its page has the Marketplace's switch and **Browse…** at the
   top, then the **Community extensions** switch that guards them all.
 
-## Built-in extensions
+## Core features
 
-Memory and Browser have a switch at the top of their page; the others are always on. A built-in extension switches on
+Memory and Browser have a switch at the top of their page; the others are always on. A core feature switches on
 or off without a restart. Chats pick up the change at their next message.
 
 Every community extension gets a page of its own under **Installed** in Settings, as in Obsidian: click its row. Each
@@ -21,20 +21,20 @@ page starts with what the extension is (a community extension's
 version and author, or for a part of Kothar just its **Learn more** link), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
 with an **Install** button when it isn't.
 
-The built-in extensions today (Git, Notes, Bookmarks, Artifacts, Research, Inspector, Podcast, Second opinion and
-Account switching used to be here too; they're community extensions now, installed from the Marketplace, and some are
-still described below):
+Kothar's core features today (Git, Notes, Bookmarks, Artifacts, Research, Inspector, Podcast, Second opinion and
+Account switching used to come with Kothar too; they're community extensions now, installed from the Marketplace, and
+some are still described below):
 
 | Extension | On by default | What it does |
 |---|---|---|
 | Home | Always on | The main chat beside your spaces: your assistant, who sees every space and makes new ones, and Kothar's help. Asked how Kothar works, it reads a guide that ships with each version. An empty Home offers **How do I use Kothar?** and **What are spaces?** as starter questions, sent when clicked. |
 | Memory | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Learned** list (Memory tab) holds rules the agent notes, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
-| Browser | No | Agents browse in your own Chrome, with your logins. Turn it on and connect Chrome once, then it works in every space. Its switch and settings are on Settings → Browser. See [Browser: your own Chrome](#browser-your-own-chrome). |
+| Browser | No | Agents browse in your own Chrome, with your logins, with no Chrome extension needed. Connect Chrome once in Settings → Browser, then it works in every space. See [Browser: your own Chrome](#browser-your-own-chrome). |
 | Subagents | Yes | Leads can hand a task to a subagent chat, which reports back when it ends. |
 | Processes | Always on | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. They stop when Kothar quits; after a restart the tab lists them with **Run again**, and nothing starts on its own. |
-| Plan | Always on | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work. The Plan tab keeps it short: one row with the plan's title (the first line of its goal), its status and a count such as **2 of 5 done**, plus **Approve** while it waits. Click the row to open the whole plan in a popup: the full goal, every step ticked off as the agent goes, files, risks, tests, and Edit, Choose steps and the ⋯ menu (Cancel, Clear). **Choose steps** (on the bar or in the Plan tab) approves only some steps: click a step to send it back, add a note, and the agent does the approved ones, marks the rest skipped with your note, and says how it would change them. Its page in Settings hides the chip, and can stop requiring a tests step. |
-| Reconnect | Always on | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. |
-| Skills | Always on | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. You see, write, edit, turn on or off and import them in the Marketplace's **Skills** tab: from a folder, a .zip or .skill file or a GitHub link. You can also **link** a folder, such as Claude Code's `~/.claude/skills`: its skills are used where they are, read again for each message, so changes made there reach agents with no import, on every engine. Kothar keeps no copy and never changes its files; **Make a Kothar copy** copies one to edit. A name in more than one place goes to your Kothar skill first, then linked folders in the order you linked them; the others show as **Shadowed**. Skills from GitHub start off, so you can read them first. The tab also lists any that agents can't use as **Invalid**, with why, to fix or delete. Its page in Settings only counts them, shows their folder and any linked folders, and has **Open Skills**. Type `/` at the start of a message to pick a skill that's on: the list filters as you type, ↑ and ↓ move, Enter or Tab picks it, and Esc closes it. On send, the skill's `SKILL.md` goes to the agent with your message, the same on every engine. `/` followed by anything else, such as `/usr/bin`, is sent as you typed it. |
+| Plan | Always on | **Plan first** in the message box's mode menu, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests), shown in full in the chat with **Approve**, **Edit**, **Choose steps** and **Cancel** under it; the bar above the message box says **Plan ready**, with **Show plan**. Approve turns Plan first off and starts the work. The Plan tab keeps it short: one row with the plan's title (the first line of its goal), its status and a count such as **2 of 5 done**, plus **Approve** while it waits. Click the row to open the whole plan in a popup: the full goal, every step ticked off as the agent goes, files, risks, tests, and Edit, Choose steps and the ⋯ menu (Cancel, Clear). **Choose steps** (under the plan or in the Plan tab) approves only some steps: turn a step's switch off to send it back, add a note, and the agent does the approved ones, marks the rest skipped with your note, and says how it would change them. Its page in Settings (Settings → Plan) hides Plan first, and can stop requiring a tests step. |
+| Reconnect | Always on | When a turn ends because the connection dropped or the engine's service was down, wait for it to come back and continue the turn. When a turn hits a usage limit and nothing takes it to another account, pause the chat and continue a minute after the limit resets. |
+| Skills | Always on | Saved instructions for kinds of task, in the Agent Skills format (a folder with a SKILL.md), the same on every engine. Agents see a one-line list of the skills that are on and read one when a task fits. You see, write, edit, turn on or off and import them in the Marketplace's **Skills** tab: from a folder, a .zip or .skill file or a GitHub link. You can also **link** a folder, such as Claude Code's `~/.claude/skills`: its skills are used where they are, read again for each message, so changes made there reach agents with no import, on every engine. Kothar keeps no copy and never changes its files; **Make a Kothar copy** copies one to edit. A name in more than one place goes to your Kothar skill first, then linked folders in the order you linked them; the others show as **Shadowed**. Skills from GitHub start off, so you can read them first. The tab also lists any that agents can't use as **Invalid**, with why, to fix or delete. Its page in Settings only counts them, shows their folder and any linked folders, and has **Add skills…**. Type `/` at the start of a message to pick a skill that's on: the list filters as you type, ↑ and ↓ move, Enter or Tab picks it, and Esc closes it. On send, the skill's `SKILL.md` goes to the agent with your message, the same on every engine. `/` followed by anything else, such as `/usr/bin`, is sent as you typed it. |
 | MCP servers | Always on | Connect MCP servers (GitHub, Linear, Notion, a filesystem server, …) to your chats, on every engine. Kothar connects to them itself and offers their tools as its own, so keys never reach an engine and every call is asked for and recorded. Pick from a catalog or add your own in the Marketplace's **MCP servers** tab; its page in Settings lists your servers; switch one off for a chat in its MCP tab. See [MCP servers](#mcp-servers). |
 
 ### Where Memory keeps its summaries, and cleaning up
@@ -168,7 +168,7 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   every **tool** Kothar offers with its description, and **how the turn ran** (engine, model, account, sandbox, read only
   and which extension set it). Each shows a rough token count (about 4 characters a token), with a total and **Copy
   all**.
-- **What it can't show:** the engine adds its own system prompt and built-in tools on top (Claude Code's, Codex's, and so
+- **What it can't show:** the engine adds its own system prompt and its own tools on top (Claude Code's, Codex's, and so
   on), plus tool results and reminders as the turn goes. The last section, **Added by <engine>, not visible to
   Kothar**, says so. So does a section for each MCP server an extension starts (such as Browser's), whose tools the
   engine asks the server for itself.
@@ -176,9 +176,9 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   page, under **Prompts**. Change it there; **Reset to default** brings back the extension's own. A prompt you edited
   shows **Edited**, and **Updated default** if the extension changed its default since. Tool descriptions are editable
   the same way. Kothar core's own text is shown but can't be edited, since it carries the safety rules (such as where
-  agents may write). An extension's text it doesn't name as a prompt shows **(not editable)**. Every built-in
-  extension names all of its hidden text as prompts, including what it sends models outside your turn (Memory's
-  summarizer, Research's planner, subagents and writer), so its page lists all of it.
+  agents may write). An extension's text it doesn't name as a prompt shows **(not editable)**. Every core
+  feature names all of its hidden text as prompts, including what it sends models outside your turn (such as Memory's
+  summarizer), so its page lists all of it.
 - **Where it's kept:** in each chat's folder, so it goes when the chat is deleted. Each chat keeps its latest 30 turns
   (**Turns to keep** on Inspector's page in Settings, under Installed), and text that repeats from turn to turn, such as the instructions, is stored
   once.
@@ -312,7 +312,7 @@ with their status, and opens each one's card.
   server, input, result and time, and each sign-in started, finished, failed, refreshed or signed out (never a token).
 - **Many tools cost tokens.** Every tool's description is sent with every message. Past 60 tools across your servers,
   the page warns you; switch off what a space doesn't need.
-- **A remote catalog.** **Catalog address** adds a list in the same JSON format as the built-in one, read from an https
+- **A remote catalog.** **Catalog address** adds a list in the same JSON format as Kothar's own, read from an https
   address.
 
 ### Browser: your own Chrome
@@ -321,29 +321,27 @@ Part of Kothar, off until you turn it on in Settings → Browser and connect Chr
 every space, with nothing to set up per space. If you installed it from the Marketplace while it was a community
 extension, Kothar's own takes over with everything it kept, and Chrome keeps the extension you loaded.
 
-Agents browse in the Chrome you use every day, with your logins, Google included, through the Kothar Chrome
-extension. Kothar runs no browser of its own and copies no profile. Setting it up once:
+Agents browse in the Chrome you use every day, with your logins, Google included. Kothar runs no browser of its own
+and copies no profile, and by default needs no Chrome extension (Chrome 144 or later):
 
-1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and pick the folder Settings → Browser shows
-   (`<main folder>/extensions/browser/chrome-extension/`, which Browser writes out when it's on).
-3. Click the Kothar extension's icon and paste the pairing code from the same settings page. It turns **Connected**.
+1. Click **Connect Chrome** in Settings → Browser. Kothar opens `chrome://inspect/#remote-debugging`.
+2. Turn on **Allow remote debugging** there, then click **Allow** when Chrome asks. The page turns **Connected**.
 
-Until it's connected, an agent's browser calls fail at once and say so, and the agent asks you instead.
+Kothar holds one connection, so Chrome asks **Allow?** once each time it starts, and shows its own bar while Kothar is
+connected. Kothar connects only when you click Connect Chrome or an agent needs Chrome, never in the background. Until
+it's connected, an agent's browser calls fail at once and say so, and the agent asks you instead.
 
-Agents' tabs are in one blue **Kothar** tab group in the Chrome window you last used (never an incognito one), however
-many spaces browse. Each tab there belongs to the space that opened it. Tabs open in the background: no window opens,
-nothing takes focus, and the tab you're on stays in front. With no Chrome window open, one opens without taking focus.
-Each chat gets a tab of its own. Agents open, read, click, type and close only their own space's tabs in the group. The
-extension refuses any other tab, and Kothar refuses calls that read every cookie, change permissions or close Chrome.
-Drag a tab out of the group to take it back: agents lose it at once. A tab you drag into the group stays yours. Popups
-from an agent's tab are its space's too. If you used Kothar before the one group, reload the Kothar extension in
-`chrome://extensions` (Settings → Browser says so): its old group per space merges into the one group. While agents work, Chrome shows its own "Kothar started
-debugging this browser" bar. Clicking its Cancel detaches them until they next browse.
+Agents' tabs open in a **Kothar** window of their own. Each tab belongs to the space that opened it: agents open,
+read, click, type and close only their own space's tabs, and Kothar refuses calls that read every cookie, change
+permissions or close Chrome. Drag a tab to another window to take it back. Popups from an agent's tab, such as a
+sign-in, are its space's too.
 
-The extension talks only to Kothar on `127.0.0.1`. It has to present the pairing code, and its connection must come
-from the extension itself, so web pages can't connect. **New code** on the settings page makes a new code and
-disconnects the extension until you paste the new one.
+**The Kothar Chrome extension** is the other way in (**Use the Kothar extension instead** in Settings → Browser). It
+puts agents' tabs in one blue **Kothar** tab group in the window you used last, and Chrome stops asking **Allow?**.
+Turn on **Developer mode** in `chrome://extensions`, click **Load unpacked** and pick the folder Settings → Browser
+shows. The extension pairs with Kothar by itself; on Windows, or if it doesn't connect, open **Pair by hand** and paste
+the code into the extension. It talks only to Kothar on `127.0.0.1` and must present the pairing code, so web pages
+can't connect. A Chrome that paired the extension before keeps using it.
 
 **When you're needed.** An agent calls `ask_user_in_browser` (sign in, CAPTCHA, payment) or `show_browser` (look at
 this). Its own tab comes to the front in your Chrome, and the chat shows **Show tab** and **Done** (with a notification
@@ -392,7 +390,7 @@ The **Marketplace** opens in its own window. To open it:
 It opens on the category you picked last (the first time, **Extensions**). **Open Skills** and **Open MCP servers** in
 **⌘P** open it on those tabs.
 
-With the Marketplace's switch off, Skills and MCP servers still open, in a window called **Skills and MCP servers**: the built-in
+With the Marketplace's switch off, Skills and MCP servers still open, in a window called **Skills and MCP servers**: Kothar's
 skills and servers and your own, with **Add skill** and **Add server**. The Marketplace's own listings, extensions and
 themes wait until you turn it on.
 

@@ -14,7 +14,7 @@ messages.
 - **Want to build one?** Follow the [Quick start](quick-start.md), then read [Extension anatomy](anatomy.md).
 - **Building on another extension?** See [Working with other extensions](working-together.md) and
   [Depending on other extensions](reference/dependencies.md).
-- **Want to see real ones?** [Examples](examples.md) walks through four built-in extensions, from a one-hook
+- **Want to see real ones?** [Examples](examples.md) walks through four core extensions, from a one-hook
   extension to a relay.
 - **Looking something up?** The [API reference](reference/extension.md) covers every field, hook and host call.
 - **Ready to share it?** See [Publishing](publishing.md).

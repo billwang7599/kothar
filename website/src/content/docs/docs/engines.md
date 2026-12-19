@@ -55,7 +55,7 @@ Kothar's instructions go at the end of agy's system prompt.
   asking** is on, as in **Allow within space**.
 - **What still loads:** a project's own `AGENTS.md` or `GEMINI.md`, its `.agents/` rules, MCP servers, hooks, plugins
   and skills. agy has no switch to turn those off. Kothar's sandbox applies to them either way.
-- **Engine tools:** agy can't turn off its built-in tools one by one, so **Settings → Tools and context** doesn't list
+- **Engine tools:** agy can't turn off its own tools one by one, so **Settings → Tools and context** doesn't list
   them.
 - **Usage limits:** a used-up quota shows as a usage limit, the same as on the other engines.
 
@@ -118,12 +118,12 @@ list to another engine when its own is used up.
 
 ## Engine tools
 
-**Settings → Tools and context** lists each engine's built-in tools under **Engine tools**, with a switch for each.
+**Settings → Tools and context** lists each engine's own tools under **Engine tools**, with a switch for each.
 They aren't counted in its token total: the engine describes them to its model itself, so Kothar never sees that text. Tools in the **Replaced by
 Kothar** group, which Kothar has its own version of (subagents, background shells, skills, plan modes), and tools in
 **Outside Kothar**, which act out of its sight (schedules, notifications, publishing), start off. Commands, edits, reads and searches stay on.
 
-The **Engine tools** master switch, and one per engine, turn every built-in tool off, so the agent has only Kothar's
+The **Engine tools** master switch, and one per engine, turn every engine tool off, so the agent has only Kothar's
 tools. Your per-tool choices come back when you turn it on again.
 
 ## Add an ACP agent

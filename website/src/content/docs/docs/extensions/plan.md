@@ -20,7 +20,7 @@ Planning turns run on the **Planning** list in **Settings → Engines → Models
 
 ## Settings
 
-**Settings → Agents → Plan**:
+**Settings → Plan**, under **Features**:
 
 - **Show Plan first mode:** in the message box's mode menu. Agents can still read and update a plan without it.
 - **Require tests step:** turns away plans that don't say how the change will be tested. On by default.
