@@ -431,6 +431,10 @@ with paths and ids. Hidden by default, never unreachable.
 - Toasts sit above popups too, and their button works there: a toast raised from a popup (a theme's Undo over the
   Marketplace) shows over it, and pressing it doesn't close the popup (`onToast` in `PopupFrame`). Don't put toasts back
   inside the app's isolated layer, where every popup covers them.
+- Over a popup, toasts are still heard and reached by keyboard: their live region is never hidden from screen readers,
+  Tab past the popup's last control goes on to the toasts (Shift+Tab before its first, to their last) and Tab off them
+  comes back into the popup, and Esc in a toast goes back to where the user was without closing the popup
+  (`tabToToasts` on the popup, `escapeClaimed`).
 - A toast about one chat may offer the way out for that chat as its one action, named like the control it stands in
   for with an ellipsis ("Allow all…" on the sandbox refusal). It opens that control's own confirm for the chat it came
   from and never makes the change itself. A toast with no chat behind it gets no such button.

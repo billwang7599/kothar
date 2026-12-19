@@ -1135,6 +1135,74 @@ function useAboveComposer(active: boolean) {
  */
 export const onToast = (e: Event) => e.target instanceof Element && !!e.target.closest('[data-toasts]')
 
+const inToasts = (node: EventTarget | null) => node instanceof Element && !!node.closest('[data-toasts]')
+const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const tabbablesIn = (root: ParentNode | null | undefined) =>
+  root ? [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => !el.closest('[inert], [hidden], [aria-hidden="true"]')) : []
+const toastStack = () => document.querySelector<HTMLElement>('[data-toasts]')
+/** The open popup on top, whose focus trap the toasts sit outside of. */
+const topPopup = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')].at(-1)
+const isTab = (e: ReactKeyboardEvent) => e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey
+
+/**
+ * For a popup's onKeyDown: Tab past its last control goes on to the toasts, and Shift+Tab before its first to the
+ * toasts' last, so a toast raised over a popup (a theme's Undo over the Marketplace) is reached like anything else.
+ * The popup's focus trap would otherwise wrap round to its own first control.
+ */
+export function tabToToasts(e: ReactKeyboardEvent<HTMLElement>) {
+  if (!isTab(e) || e.defaultPrevented) return
+  const toasts = tabbablesIn(toastStack())
+  if (!toasts.length) return
+  const own = tabbablesIn(e.currentTarget)
+  const edge = e.shiftKey ? own[0] : own.at(-1)
+  if (own.length && document.activeElement !== edge && document.activeElement !== e.currentTarget) return
+  e.preventDefault()
+  ;(e.shiftKey ? toasts.at(-1) : toasts[0])?.focus()
+}
+
+// Where focus was before it went into the toasts, so Esc there takes the user back.
+let beforeToasts: HTMLElement | null = null
+
+/**
+ * An open popup traps focus (Radix's FocusScope, listening on the document), so it would pull focus straight back out
+ * of a toast. Focus moving into the toasts stops at the page's root element, after the toasts' own handlers (on the
+ * body, React's portal root) and before the popup's. Installed once, by the toasts' ref.
+ */
+function keepToastFocus(el: HTMLElement | null) {
+  if (!el) return
+  const root = document.documentElement
+  const into = (e: FocusEvent) => {
+    if (e.type === 'focusin' ? inToasts(e.target) : inToasts(e.relatedTarget)) e.stopPropagation()
+    if (e.type === 'focusout' && inToasts(e.relatedTarget) && !inToasts(e.target) && e.target instanceof HTMLElement) beforeToasts = e.target
+  }
+  root.addEventListener('focusin', into)
+  root.addEventListener('focusout', into)
+  return () => {
+    root.removeEventListener('focusin', into)
+    root.removeEventListener('focusout', into)
+  }
+}
+
+/** Tab off the toasts' ends goes back into the popup under them; Esc goes back to where the user was. */
+function toastKeys(e: ReactKeyboardEvent<HTMLElement>) {
+  if (e.key === 'Escape') {
+    const back = beforeToasts?.isConnected && !beforeToasts.closest('[inert]') ? beforeToasts : tabbablesIn(topPopup())[0]
+    if (!back) return
+    e.preventDefault()
+    back.focus()
+    return
+  }
+  const popup = topPopup()
+  if (!isTab(e) || !popup) return
+  const toasts = tabbablesIn(e.currentTarget)
+  if (document.activeElement !== (e.shiftKey ? toasts[0] : toasts.at(-1))) return
+  const own = tabbablesIn(popup)
+  const next = e.shiftKey ? own.at(-1) : own[0]
+  if (!next) return
+  e.preventDefault()
+  next.focus()
+}
+
 /**
  * The toasts, stacked at the window's right above the composer, in a live region so each is announced. Drawn on the
  * page's top level, beside the popups, so one raised over an open popup (a theme's Undo over the Marketplace) shows
@@ -1146,6 +1214,8 @@ export function Toasts({ toasts, dismiss }: { toasts: ToastItem[]; dismiss: (id:
   return createPortal(
     <div
       data-toasts
+      ref={keepToastFocus}
+      onKeyDown={toastKeys}
       className="pointer-events-auto fixed z-30 flex w-[min(360px,calc(100vw-32px))] flex-col"
       style={place}
       role="status"
@@ -1312,6 +1382,11 @@ export function useEscCancels<T extends HTMLElement = HTMLElement>(
 /** For a dialog's onEscapeKeyDown: true (and the event's default prevented) when a form took this Esc. */
 export function escapeClaimed(event: KeyboardEvent) {
   const target = (event.target as Node | null) ?? document.activeElement
+  // Esc in a toast over the dialog goes back to where the user was (toastKeys), not closing the dialog.
+  if (inToasts(target)) {
+    event.preventDefault()
+    return true
+  }
   const claim = [...escClaims].find((c) => target && c.node()?.contains(target))
   if (!claim) return false
   event.preventDefault()
