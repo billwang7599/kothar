@@ -428,6 +428,9 @@ with paths and ids. Hidden by default, never unreachable.
   undefined"); that goes to the log, behind a "Details" link.
 - Toasts stack at the right, above everything below the chat's transcript (`data-toasts-above`: waits, queue, the
   box) and the ↓ button's lane over it (`JUMP_LANE_PX`), so they never cover a button you might want.
+- Toasts sit above popups too, and their button works there: a toast raised from a popup (a theme's Undo over the
+  Marketplace) shows over it, and pressing it doesn't close the popup (`onToast` in `PopupFrame`). Don't put toasts back
+  inside the app's isolated layer, where every popup covers them.
 - A toast about one chat may offer the way out for that chat as its one action, named like the control it stands in
   for with an ellipsis ("Allow all…" on the sandbox refusal). It opens that control's own confirm for the chat it came
   from and never makes the change itself. A toast with no chat behind it gets no such button.
