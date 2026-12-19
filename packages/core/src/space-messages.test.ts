@@ -1,6 +1,7 @@
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import type { Extension, ExtensionHost } from '@kothar/extension-api'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -22,7 +23,7 @@ afterEach(async () => {
 // call Kothar's tools with the session's token, as a real engine would.
 type Held = { chatId: string; options: SessionOptions; prompt?: string; ended?: true; reply: (text: string) => void }
 
-async function start(settings: object = {}) {
+async function start(settings: object = {}, extensions: Extension[] = []) {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-space-reach-')))
   cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, ...settings }))
@@ -60,7 +61,7 @@ async function start(settings: object = {}) {
       }
     },
   }
-  const core = openCore({ garage, adapters: [adapter], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [] })
+  const core = openCore({ garage, adapters: [adapter], defaultEngine: 'fake', machine: sandboxingMachine, extensions })
   cleanups.push(() => core.close(true))
   const http = createServer()
   await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
@@ -262,6 +263,130 @@ describe('spaces that see each other', () => {
   })
 })
 
+// Stands in for work an agent starts and doesn't wait on, such as a process that tells the chat when it exits: its
+// watch tool keeps the host, and the test sends or reports to the chat later, as the work ends.
+function backgroundWork() {
+  const kept: { host?: ExtensionHost } = {}
+  const extension: Extension = {
+    id: 'background',
+    name: 'Background',
+    description: '',
+    enabledByDefault: true,
+    tools: [
+      {
+        name: 'watch',
+        description: 'Start background work that tells this chat when it ends',
+        inputSchema: { type: 'object', properties: {} },
+        run(_input, { host }) {
+          kept.host = host
+          return 'watching'
+        },
+      },
+    ],
+  }
+  return { extension, host: () => kept.host! }
+}
+
+describe('a chain between spaces keeps its count through other wakes', () => {
+  it(`a chain that goes through subagents' reports still stops after ${MAX_SPACE_HOPS} hops`, async () => {
+    const t = await start()
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    await t.userSends(a, 'Ask Payments')
+    // Each round: the space a message woke starts a subagent and answers; the subagent's report wakes it again, and it
+    // messages the other space from that turn.
+    let from = a
+    let to = b
+    let firstTurns = t.turns(b)
+    expect(JSON.parse((await t.tool(a, 'send_message', { chatId: b, text: 'Question 1' })).text).delivered).toBe('sent')
+    await t.replies(a, 'Asked.')
+    for (let hop = 1; ; hop++) {
+      await t.woken(to, firstTurns)
+      expect(t.reports(to).at(-1)!.space).toEqual({ hops: hop })
+      const { chatId: worker } = JSON.parse((await t.tool(to, 'spawn_subagent', { task: `Look into ${hop}`, checkout: 'shared' })).text)
+      await t.woken(worker, 0)
+      // Its answer goes back and wakes the asker, which has nothing more to say.
+      const askerTurns = t.turns(from)
+      await t.replies(to, `Looking into ${hop}`)
+      await t.woken(from, askerTurns)
+      expect(t.reports(from).at(-1)!.space).toEqual({ hops: hop, reply: true })
+      await t.replies(from, 'Thanks.')
+      await waitUntil(() => t.chat(from).status === 'idle')
+      // The subagent's report wakes the space: that turn goes on with the chain's count, not a fresh one.
+      const turns = t.turns(to)
+      await t.replies(worker, `Found ${hop}`)
+      await t.woken(to, turns)
+      expect(t.reports(to).at(-1)).toMatchObject({ chatId: worker, text: `Found ${hop}` })
+      const sent = await t.tool(to, 'send_message', { chatId: from, text: `Question ${hop + 1}` })
+      if (hop === MAX_SPACE_HOPS) {
+        expect(sent.isError).toBe(true)
+        expect(sent.text).toContain(`already gone ${MAX_SPACE_HOPS} hops`)
+        break
+      }
+      expect(JSON.parse(sent.text).delivered).toBe('sent')
+      firstTurns = t.turns(from)
+      await t.replies(to, 'Asked.')
+      ;[from, to] = [to, from]
+    }
+    expect(t.reports(a).filter((e) => e.space && !e.space.reply)).toHaveLength(1)
+    expect(t.reports(b).filter((e) => e.space && !e.space.reply)).toHaveLength(2)
+  })
+
+  it("an extension's message or report starts no fresh chain: the turn it wakes carries on the count before it", async () => {
+    const work = backgroundWork()
+    const t = await start({}, [work.extension])
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    await t.userSends(a, 'Ask Payments')
+    let paymentsTurns = t.turns(b)
+    expect(JSON.parse((await t.tool(a, 'send_message', { chatId: b, text: 'Question 1' })).text).delivered).toBe('sent')
+    await t.replies(a, 'Asked.')
+    await t.woken(b, paymentsTurns)
+    expect(await t.tool(b, 'watch')).toEqual({ isError: false, text: 'watching' })
+    let storefrontTurns = t.turns(a)
+    await t.replies(b, 'Started it.')
+    await t.woken(a, storefrontTurns)
+    await t.replies(a, 'Thanks.')
+    await waitUntil(() => t.chat(a).status === 'idle' && t.chat(b).status === 'idle')
+
+    // The work ends with a message, as a process that exits does: it's logged as the extension's, not the user's.
+    paymentsTurns = t.turns(b)
+    work.host().send(b, 'The build finished.')
+    await t.woken(b, paymentsTurns)
+    expect(t.chat(b).entries.findLast((e) => e.type === 'user.message')).toMatchObject({ text: 'The build finished.', from: 'background' })
+    storefrontTurns = t.turns(a)
+    expect(JSON.parse((await t.tool(b, 'send_message', { chatId: a, text: 'Question 2' })).text).delivered).toBe('sent')
+    await t.replies(b, 'Asked.')
+    await t.woken(a, storefrontTurns)
+    expect(t.reports(a).at(-1)!.space).toEqual({ hops: 2 })
+    paymentsTurns = t.turns(b)
+    await t.replies(a, 'Answer 2')
+    await t.woken(b, paymentsTurns)
+    await t.replies(b, 'Thanks.')
+    await waitUntil(() => t.chat(b).status === 'idle')
+
+    // Then with a report: its turn carries on from the reply before it.
+    paymentsTurns = t.turns(b)
+    work.host().report(b, { name: 'Build', text: 'It passed.' })
+    await t.woken(b, paymentsTurns)
+    storefrontTurns = t.turns(a)
+    expect(JSON.parse((await t.tool(b, 'send_message', { chatId: a, text: 'Question 3' })).text).delivered).toBe('sent')
+    await t.replies(b, 'Asked.')
+    await t.woken(a, storefrontTurns)
+    expect(t.reports(a).at(-1)!.space).toEqual({ hops: 3 })
+    paymentsTurns = t.turns(b)
+    await t.replies(a, 'Answer 3')
+    await t.woken(b, paymentsTurns)
+    await t.replies(b, 'Thanks.')
+    await waitUntil(() => t.chat(b).status === 'idle')
+
+    paymentsTurns = t.turns(b)
+    work.host().send(b, 'Another build finished.')
+    await t.woken(b, paymentsTurns)
+    expect((await t.tool(b, 'send_message', { chatId: a, text: 'Question 4' })).isError).toBe(true)
+  })
+})
+
 describe('hops and owed replies', () => {
   const at = '2026-12-18T00:00:00.000Z'
   const later = '2026-12-18T00:01:00.000Z'
@@ -278,5 +403,29 @@ describe('hops and owed replies', () => {
     expect(turnHops(entries)).toBe(2)
     expect(repliesOwed(entries)).toEqual({ to: [{ chatId: 'z', hops: 2 }], text: 'final' })
     expect(turnHops([{ at, type: 'user.message', text: 'hi' }])).toBe(0)
+  })
+
+  it("a turn no one typed carries on the count of the turn before it, back to one the user or a space started", () => {
+    const t = (n: number) => `2026-12-18T00:0${n}:00.000Z`
+    const asked: ChatEntry[] = [
+      { at: t(0), type: 'user.message', text: 'start' },
+      { at: t(1), type: 'worker.report', chatId: 'x', name: 'X', text: 'q', space: { hops: 2 } },
+      { at: t(1), type: 'text.completed', text: 'started a subagent' },
+    ]
+    const report: ChatEntry = { at: t(2), type: 'worker.report', chatId: 'w', name: 'Worker', text: 'found it' }
+    const extensionReport: ChatEntry = { at: t(3), type: 'worker.report', chatId: 'p', name: 'Build', text: 'done', from: 'p' }
+    const extensionMessage: ChatEntry = { at: t(4), type: 'user.message', text: 'exited', from: 'processes' }
+    // A subagent's report, then an extension's report, then an extension's message: each carries on 2.
+    expect(turnHops([...asked, report])).toBe(2)
+    expect(turnHops([...asked, report, { at: t(2), type: 'text.completed', text: 'ok' }, extensionReport])).toBe(2)
+    expect(turnHops([...asked, report, extensionReport, extensionMessage])).toBe(2)
+    // Steered in or not, the user's own words start afresh.
+    expect(turnHops([...asked, { at: t(2), type: 'user.message', text: 'stop' }, report])).toBe(0)
+    expect(turnHops([...asked, { at: t(2), type: 'user.message', text: 'more', midTurn: true }, report])).toBe(2)
+    // A report sent with the user's words starts afresh too; with a space's message, it takes the most of both.
+    expect(turnHops([...asked, { ...report, at: t(5) }, { at: t(5), type: 'user.message', text: 'and?' }])).toBe(0)
+    expect(turnHops([...asked, { ...report, at: t(5) }, { at: t(5), type: 'worker.report', chatId: 'y', name: 'Y', text: 'a', space: { hops: 1, reply: true } }])).toBe(2)
+    // A chat no one typed in: back to its first turn.
+    expect(turnHops([report])).toBe(0)
   })
 })

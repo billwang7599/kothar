@@ -2,7 +2,9 @@
 // send_message; it lands in the other space as a worker.report entry with `space`, drawn as "From <space>", never as the
 // user's words, and wakes it as a subagent's report wakes its lead. When the turn it started ends, that turn's final
 // reply goes back to the sender the same way, with `space.reply`. Each message counts a hop; a chain stops at
-// MAX_SPACE_HOPS, so two spaces can't keep waking each other.
+// MAX_SPACE_HOPS, so two spaces can't keep waking each other. Only the user's own words start a chain afresh: a turn
+// a subagent's or extension's report, or an extension's message, starts carries on the chain of the turn before it, so
+// a chain can't start over by going through a subagent or a background process.
 import { MAX_SPACE_HOPS, type ChatEntry } from './shared.ts'
 
 export { MAX_SPACE_HOPS }
@@ -12,21 +14,35 @@ type Report = Extract<ChatEntry, { type: 'worker.report' }>
 // What started a turn: its message and the reports logged with it (one `at`), as retry reads them.
 const isInput = (e: ChatEntry) => (e.type === 'user.message' && !e.midTurn) || (e.type === 'worker.report' && !e.quiet)
 
-/** The latest turn's input entries, and where they end in the log. */
-function latestInputs(entries: readonly ChatEntry[]): { inputs: ChatEntry[]; end: number } {
-  const end = entries.findLastIndex(isInput)
-  if (end < 0) return { inputs: [], end }
+/** The input entries of the latest turn that started before before, where they start and where they end in the log. */
+function latestInputs(entries: readonly ChatEntry[], before = entries.length): { inputs: ChatEntry[]; start: number; end: number } {
+  const end = entries.findLastIndex((e, i) => i < before && isInput(e))
+  if (end < 0) return { inputs: [], start: end, end }
   const at = entries[end]!.at
   let start = end
   while (start > 0 && isInput(entries[start - 1]!) && entries[start - 1]!.at === at) start--
-  return { inputs: entries.slice(start, end + 1), end }
+  return { inputs: entries.slice(start, end + 1), start, end }
 }
 
 const spaceReports = (inputs: ChatEntry[]) => inputs.filter((e): e is Report & { space: NonNullable<Report['space']> } => e.type === 'worker.report' && e.space !== undefined)
 
-/** How many hops led to the chat's latest turn: the most its space messages and replies carry, 0 for none. */
+// The user typed it: not a report, a message between spaces, or a message an extension sent (ExtensionHost.send).
+const typed = (e: ChatEntry) => e.type === 'user.message' && e.from === undefined
+
+/**
+ * How many hops led to the chat's latest turn: the most its space messages and replies carry, 0 for none. A turn the
+ * user's words started counts only those; one a subagent's or extension's report or an extension's message started
+ * carries on the count of the turn before it, back to the last the user or a message between spaces started.
+ */
 export function turnHops(entries: readonly ChatEntry[]): number {
-  return Math.max(0, ...spaceReports(latestInputs(entries).inputs).map((e) => e.space.hops))
+  let hops = 0
+  for (let before = entries.length; ; ) {
+    const { inputs, start } = latestInputs(entries, before)
+    const spaces = spaceReports(inputs)
+    hops = Math.max(hops, ...spaces.map((e) => e.space.hops))
+    if (!inputs.length || inputs.some(typed) || spaces.length === inputs.length) return hops
+    before = start
+  }
 }
 
 /**

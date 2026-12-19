@@ -318,11 +318,11 @@ export function openMessageEdits(deps: MessageEditsDeps) {
       const start = groupStart(chat.entries, entry)
       const before = chat.entries.slice(start, entry).flatMap((e): Omit<QueuedMessage, 'id'>[] => {
         if (e.type === 'worker.report' && e.quiet !== true) {
-          const { chatId, name, error, from } = e
-          return [{ text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }) } }]
+          const { chatId, name, error, from, space } = e
+          return [{ text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) } }]
         }
         if (e.type !== 'user.message') return []
-        return [{ text: e.text, ...(e.attachments && { attachments: e.attachments }) }]
+        return [{ text: e.text, ...(e.attachments && { attachments: e.attachments }), ...(e.from !== undefined && { from: e.from }) }]
       })
       const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
       remove(chat, entriesFrom(chat.entries, start), kept)
