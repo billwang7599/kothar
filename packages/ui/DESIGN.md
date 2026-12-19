@@ -1075,7 +1075,9 @@ all of them look and time the same and switch as the pointer moves from one cont
 
 A tooltip is **short and late**. It says a few words (about 8 at most: a name, a shortcut, a reason), never a
 paragraph, and never repeats what's already on screen. The first one waits 600 ms (`HINT_DELAY_MS`), so moving the
-pointer across the screen shows nothing; once one shows, its neighbours open at once and glide. A card or row that
+pointer across the screen shows nothing; once one shows, its neighbours open at once and glide. Focus opens one only
+when the user moved it there (Tab, the arrows): focus a view moves by itself, such as a sidebar putting it on its
+first tab as it opens, shows no tooltip. A card or row that
 opens something gets no tooltip: what it is and what it does are on it, and the details are where it opens.
 
 Give a control a tooltip only for one of these:
