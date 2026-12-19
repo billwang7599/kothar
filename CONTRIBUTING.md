@@ -45,8 +45,8 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 - About 19 core tests need to run outside a sandbox (they apply the macOS sandbox, run `ps` or write `/tmp`). Inside
   one, such as when a Kothar agent runs them, `needs()` in `packages/core/src/test-env.ts` skips them with a reason; on
   CI they fail instead of skipping.
-- **Performance only gets better** ([Performance](#performance)). A change that touches the UI or the core's chat path
-  runs `npm run perf:check` on kothar-ci before it's pushed; CI checks only the bundle bytes.
+- **Performance only gets better** ([Performance](#performance)). Every PR gets a **Perf** check that runs the whole
+  suite on kothar-ci and fails on any slowdown; run `npm run perf:check` there first to find out sooner.
 - UI tests run in jsdom, as `*.test.tsx` beside the components.
 - **Tests never sleep for a fixed time.** Wait for the thing itself (an awaited event, a child's "ready" line,
   `until()` from `@kothar/core/test-wait`, `vi.waitFor()` in the UI) or use fake timers. `npm run check:test-waits`
@@ -87,6 +87,12 @@ may be over its baseline by a margin sized from the spread of repeated runs ther
 each with its reason). When a change improves a number, run `perf:update` and commit the new baseline with the change.
 If a change truly has to cost something, raise that one number by hand in `baseline.json`, in its own commit, and say
 why in the PR.
+
+**On every PR.** The **Perf / perf-timing** check runs the suite (5 rounds) on kothar-ci through a self-hosted runner
+labelled `kothar-perf`, one PR at a time; others queue. Its summary has a table of every number against its baseline
+and limit. It fails on a slowdown; it passes without measuring when only docs changed; and when the machine stays too
+busy for 20 minutes it passes with a "Perf not measured" warning, since that isn't a slowdown: re-run the job later.
+It runs only for branches in this repo, never for forks. If kothar-ci is down the check waits in the queue.
 
 ## Repo map
 
@@ -410,8 +416,13 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   popup stops the extension asking until a code is pasted.
 
 - **Performance is a ratchet** (`bench/perf/`, [Performance](#performance)): every metric must match or beat
-  `baseline.json`, and `perf:update` only lowers it (by more than its noise margin, so a lucky run doesn't set the bar), so speed lost in one change can't be hidden by the next. Only
-  bundle bytes run in CI: the timed scenarios' baseline is kothar-ci's, and a shared runner's timings don't compare.
+  `baseline.json`, and `perf:update` only lowers it (by more than its noise margin, so a lucky run doesn't set the bar), so speed lost in one change can't be hidden by the next. Bundle
+  bytes run on GitHub's runners; the timed scenarios' baseline is kothar-ci's, and a shared runner's timings don't compare.
+- **The timed perf check runs on a self-hosted runner on kothar-ci** (`.github/workflows/perf.yml`): user `gha-perf`
+  (no sudo, can't read other homes), label `kothar-perf` only, one runner so one perf job at a time (no workflow-wide
+  concurrency group: it would cancel queued PRs' required check). It never runs fork code: the job skips PRs from
+  forks, and the repo requires approval before any outside contributor's workflow runs, so a fork can't aim its own
+  workflow at the runner. "Machine too busy" (exit 75) passes with a warning instead of failing.
 
 ## Pull requests
 

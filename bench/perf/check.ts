@@ -5,6 +5,10 @@
 //   node bench/perf/check.ts --from r.json       compare a results file from run.ts --out instead of running
 //   node bench/perf/check.ts --update            run (or --from), then lower every number that improved past its margin
 //   node bench/perf/check.ts --only bundle       one part only (bundle needs no browser; CI runs it on every PR)
+//   node bench/perf/check.ts --summary s.md      also write the comparison as a Markdown table (the PR check's summary)
+//
+// Exit codes: 0 nothing worse, 1 a metric is worse than its baseline, 75 the machine stayed too busy to measure (not a
+// result: the PR check reports it as "not measured" rather than as a slowdown).
 //
 // --update never raises a number: a metric that got worse keeps its baseline (and still fails the check). A new metric
 // is added at what it measured. To raise one on purpose (a feature that has to cost something), edit baseline.json by
@@ -94,17 +98,44 @@ function table(rows: ReturnType<typeof compare>['rows']) {
   return ['  metric                                  baseline       now', ...lines].join('\n')
 }
 
+export const BUSY_EXIT = 75
+
+const num = (n: number | undefined) => (n === undefined ? '—' : String(Math.round(n * 10) / 10))
+
+/** The comparison as Markdown for a PR check's summary: what failed first, then every metric against its baseline. */
+export function markdown(rows: ReturnType<typeof compare>['rows'], failed: ReturnType<typeof compare>['rows']) {
+  const mark = { worse: '❌ worse', missing: '❌ not measured', better: '⬇️ better', same: '✓', new: '➕ new' } as const
+  const head = failed.length
+    ? `### ❌ Slower than the baseline: ${failed.length} metric${failed.length === 1 ? '' : 's'}\n\n${failed.map((r) => `- \`${r.name}\`: ${num(r.now)} > limit ${num(r.limit ?? r.base)} (baseline ${num(r.base)}; ${marginOf(r.name).why})`).join('\n')}\n\nIf this cost is on purpose, raise that number in \`bench/perf/baseline.json\` in its own commit and say why in the PR.`
+    : `### ✓ No metric worse than the baseline (${rows.filter((r) => r.status === 'better').length} better)`
+  const lines = rows.map((r) => `| \`${r.name}\` | ${num(r.base)} | ${num(r.now)} | ${num(r.limit)} | ${mark[r.status]} |`)
+  return `${head}\n\nLower is better. A metric fails when it's over its limit (baseline plus its noise margin).\n\n| Metric | Baseline | Now | Limit | |\n|---|--:|--:|--:|---|\n${lines.join('\n')}\n`
+}
+
+export const busyMarkdown = (message: string) =>
+  `### ⚪ Not measured: the test machine stayed busy\n\n${message}\n\nThis isn't a slowdown and doesn't block the PR. Re-run this job once kothar-ci is quiet to get the numbers.\n`
+
 async function main() {
   const baseline: Baseline = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : { recorded: {}, metrics: {} }
   const from = option('from')
+  const summary = option('summary')
   // --only bundle,scroll: just those scenarios, compared against just their part of the baseline.
   const only = (option('only') ?? '').split(',').filter(Boolean)
-  const results = from ? JSON.parse(readFileSync(from, 'utf8')) : await (await import('./run.ts')).runSuite(Number(option('runs') ?? 3), only)
+  let results
+  try {
+    results = from ? JSON.parse(readFileSync(from, 'utf8')) : await (await import('./run.ts')).runSuite(Number(option('runs') ?? 3), only)
+  } catch (e) {
+    if ((e as { code?: string })?.code !== 'PERF_MACHINE_BUSY') throw e
+    console.log(`Not measured: ${(e as Error).message}`)
+    if (summary) writeFileSync(summary, busyMarkdown((e as Error).message))
+    process.exit(BUSY_EXIT)
+  }
   const measured: Record<string, number> = results.metrics
   if (!Object.keys(measured).length) throw new Error('the suite measured nothing')
   const scope = only.length ? Object.fromEntries(Object.entries(baseline.metrics).filter(([name]) => only.some((o) => name.startsWith(`${o}.`) || (o === 'stream' && name.startsWith('scrollWhileStreaming.'))))) : baseline.metrics
   const { rows, failed } = compare(scope, measured)
   console.log(table(rows))
+  if (summary) writeFileSync(summary, markdown(rows, failed))
   if (flag('update')) {
     const metrics = ratchet(baseline.metrics, measured)
     const commit = (() => {

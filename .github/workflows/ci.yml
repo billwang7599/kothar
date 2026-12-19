@@ -41,8 +41,7 @@ jobs:
         working-directory: bench
   # The perf ratchet's deterministic part: the window's launch JS and CSS, in bytes, against bench/perf/baseline.json.
   # The timed scenarios (scroll, streaming, typing, startup, popups, idle) aren't run here: their baseline is recorded
-  # on kothar-ci, and a shared GitHub runner's timings don't compare with it. They're a required local check instead
-  # (CONTRIBUTING.md → Performance).
+  # on kothar-ci, and a shared GitHub runner's timings don't compare with it. perf.yml runs them there.
   perf-bundle:
     runs-on: ubuntu-latest
     steps:
