@@ -249,6 +249,19 @@ it('turning Browser on is Connect Chrome: its page asks for the one switch, then
   expect(extension.needs!({ values, host })).toBeUndefined()
 })
 
+it("Kothar starting with Browser on but Chrome never connected doesn't open Chrome again: Connect Chrome does", async () => {
+  const { chrome, opened } = await setup()
+  const storage = tempDir()
+  const first = await browserOn(chrome.install.dir, chrome.install, opened, storage)
+  expect(opened).toHaveLength(1)
+  await first.extension.onStop!({ values: first.values, host: first.host })
+  const again = await browserOn(chrome.install.dir, chrome.install, opened, storage)
+  expect(opened).toHaveLength(1)
+  expect(again.view()).toContain('Connect Chrome')
+  await again.extension.settingsView!.onAction!({ name: 'connect' }, { values: again.values, host: again.host })
+  expect(opened).toHaveLength(2)
+})
+
 it('an agent that needs Chrome after it restarted connects again, telling the user to click Allow', async () => {
   const { chrome, opened } = await setup()
   const storage = tempDir()
