@@ -15,6 +15,7 @@ import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { browserLock } from './ci-lock.mjs'
 
 const [distArg, portArg = '4994'] = process.argv.slice(2)
 if (!distArg) {
@@ -185,6 +186,8 @@ const nearBottom = async (page) => {
 }
 
 const failures = []
+// Shared browser lock on kothar-ci: waits while a timed perf run has the machine (scripts/ci-lock.mjs).
+await browserLock()
 const browser = await chromium.launch()
 try {
   for (const { name, title } of cases.filter((c) => c.name.includes(process.env.ONLY ?? ''))) {
