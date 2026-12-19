@@ -332,7 +332,8 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
 }
 
 
-// Muted while it can't run (off, or community extensions are off), and its icon follows; a waiting update adds a dot.
+// Muted while it can't run (off, or community extensions are off), and its icon follows; a waiting update adds a dot, and
+// one that's on but failed to start a red one.
 const ROW = 'flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left transition-colors data-[state=active]:bg-raised data-pointer:outline-none'
 const LIVE_ROW = 'text-muted hover:text-text data-[state=active]:text-text'
 const QUIET_ROW = 'text-faint hover:text-muted data-[state=active]:text-muted'
@@ -360,6 +361,12 @@ function NavTab({ page, communityOn }: { page: Page; communityOn: boolean }) {
         <Hint text={page.title} whenCut side="right">
           <span className="min-w-0 flex-1 truncate">{page.title}</span>
         </Hint>
+        {/* On, but it failed to start: a red dot, as anything failed has, and the page says why. */}
+        {extension && !quiet && extension.loadError !== undefined && (
+          <Hint text="Couldn't start">
+            <span role="img" aria-label="Couldn't start" data-failed-dot className="mr-2 size-6 shrink-0 rounded-full bg-red" />
+          </Hint>
+        )}
         {extension && updateWaiting(extension) && (
           <Hint text="Update available">
             <span role="img" aria-label="Update available" data-update-dot className="mr-2 size-6 shrink-0 rounded-full bg-accent" />
