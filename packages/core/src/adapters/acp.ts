@@ -1,5 +1,6 @@
 import type { McpServer } from '@kothar/extension-api'
-import type { EngineEvent, EngineProcess, ImageInput, Session, ThinkingLevel, ToolKind, Usage } from '../shared.ts'
+import type { EditDiff, EngineEvent, EngineProcess, ImageInput, Session, ThinkingLevel, ToolKind, Usage } from '../shared.ts'
+import { changed, diffOfTexts } from './edit-diff.ts'
 import { cleanUsage } from '../usage.ts'
 import { type RpcError, rpcClient } from './rpc.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
@@ -54,9 +55,12 @@ export type AcpToolCall = {
   locations: string[]
   // The tool's own name, from agents that send one beside ACP's fields (Antigravity's `name`).
   name?: string
+  // What it changes: the latest diff blocks in its content, else what the agent's hook read from its input.
+  diffs?: EditDiff[]
 }
 
-export type AcpTool = { name: string; kind: ToolKind; summary: string; path?: string; command?: string }
+// diffs: what an edit call changes, from the agent's own input, when ACP's content doesn't say (diffsOfContent).
+export type AcpTool = { name: string; kind: ToolKind; summary: string; path?: string; command?: string; diffs?: EditDiff[] }
 
 export type AcpHooks = {
   // How Kothar names and classes a call, from what ACP said of it.
@@ -154,6 +158,17 @@ const textOf = (content: any): string =>
     .map((block: any) => block.text)
     .join('\n')
 
+// What a call's ACP content says it changed: its diff blocks, each a file's whole text before (none for a new file) and
+// after.
+export function diffsOfContent(content: unknown): EditDiff[] {
+  const diffs = (Array.isArray(content) ? content : []).map((block: any): EditDiff | undefined => {
+    if (block?.type !== 'diff' || typeof block.path !== 'string' || typeof block.newText !== 'string') return undefined
+    const before = typeof block.oldText === 'string' ? block.oldText : undefined
+    return diffOfTexts(block.path, before, block.newText, { numbered: true, ...(before === undefined && { change: 'add' as const }) })
+  })
+  return changed(diffs) ?? []
+}
+
 const LINES_KEPT = 20
 
 /**
@@ -239,9 +254,10 @@ export function startAcpSession(
     if (started.has(call.id)) return
     started.add(call.id)
     flushReply()
-    const { name, kind, summary, path } = hooks.tool(call)
+    const { name, kind, summary, path, diffs: fromInput } = hooks.tool(call)
     const input = call.rawInput ?? fallbackInput ?? {}
-    emit({ type: 'tool.started', toolId: call.id, name, kind, summary, input, ...(path !== undefined && { path }) })
+    if (!call.diffs?.length && fromInput?.length) call.diffs = fromInput
+    emit({ type: 'tool.started', toolId: call.id, name, kind, summary, input, ...(path !== undefined && { path }), ...(call.diffs?.length && { diffs: call.diffs }) })
   }
 
   const track = (update: any): AcpToolCall => {
@@ -252,6 +268,8 @@ export function startAcpSession(
     if (typeof update.kind === 'string') call.kind = update.kind
     if (typeof update.name === 'string') call.name = update.name
     if (update.rawInput !== undefined) call.rawInput = update.rawInput
+    const diffs = diffsOfContent(update.content)
+    if (diffs.length) call.diffs = diffs
     if (Array.isArray(update.locations)) {
       const paths = update.locations.map((l: any) => l?.path).filter((p: unknown) => typeof p === 'string')
       if (paths.length) call.locations = paths
@@ -298,7 +316,15 @@ export function startAcpSession(
         started.delete(call.id)
         const output = textOf(update.content) || textOf(update.rawOutput?.content) || stringOf(update.rawOutput?.output)
         const images = withImages(update.content)
-        emit({ type: 'tool.completed', toolId: call.id, output, isError: update.status === 'failed', ...(images.images ? images : withImages(update.rawOutput?.content)) })
+        const diffs = update.status === 'failed' ? undefined : call.diffs
+        emit({
+          type: 'tool.completed',
+          toolId: call.id,
+          output,
+          isError: update.status === 'failed',
+          ...(images.images ? images : withImages(update.rawOutput?.content)),
+          ...(diffs?.length && { diffs }),
+        })
       }
     }
   }
@@ -320,6 +346,8 @@ export function startAcpSession(
       locations: (asking.locations ?? []).map((l: any) => l?.path).filter((p: unknown) => typeof p === 'string'),
     }
     if (!request.locations.length) request.locations = call.locations
+    const proposed = diffsOfContent(asking.content)
+    if (proposed.length) call.diffs = proposed
     if (!started.has(id)) {
       if (call.rawInput === undefined) call.rawInput = request.rawInput
       if (!call.locations.length) call.locations = request.locations

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { type AccountStatus, type Adapter, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow } from '../shared.ts'
+import { type AccountStatus, type Adapter, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow, type EditDiff } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
@@ -8,6 +8,7 @@ import { commandsFrom, jsonOf, readCommands, readSetupFiles, serversFromMap } fr
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
+import { changed, diffOfHunks, diffOfTexts, joinDiffs } from './edit-diff.ts'
 import { claudeUsageResult } from './claude-usage.ts'
 
 // Claude Code's own wording (2.1): "Unable to connect to API", but not its TLS and certificate errors, which waiting
@@ -295,6 +296,39 @@ const questionsOf = (input: any): Question[] =>
     multiSelect: q.multiSelect === true,
   }))
 
+const str = (value: unknown) => (typeof value === 'string' ? value : undefined)
+
+// What an Edit, MultiEdit or Write call will change, from its input: old and new strings (only a part of the file, so
+// no line numbers), or a Write's whole new text. Claude Code's result numbers them (diffsOfResult).
+export function diffsOfInput(name: string, input: any): EditDiff[] | undefined {
+  const path = str(input?.file_path)
+  if (path === undefined) return undefined
+  if (name === 'Edit' && str(input.new_string) !== undefined) return changed([diffOfTexts(path, str(input.old_string), input.new_string)])
+  if (name === 'MultiEdit' && Array.isArray(input.edits)) {
+    const edits = input.edits.filter((e: any) => str(e?.new_string) !== undefined)
+    return edits.length ? changed([joinDiffs(path, edits.map((e: any) => diffOfTexts(path, str(e.old_string), e.new_string)))]) : undefined
+  }
+  if (name === 'Write' && str(input.content) !== undefined) return changed([diffOfTexts(path, undefined, input.content, { numbered: true })])
+  return undefined
+}
+
+// What an edit changed, from Claude Code's result for it (tool_use_result): the hunks it numbered (structuredPatch), or
+// a new file's text.
+export function diffsOfResult(result: any): EditDiff[] | undefined {
+  const path = str(result?.filePath)
+  if (path === undefined) return undefined
+  if (result.type === 'create' && str(result.content) !== undefined) return changed([diffOfTexts(path, undefined, result.content, { numbered: true, change: 'add' })])
+  if (!Array.isArray(result.structuredPatch) || !result.structuredPatch.length) return undefined
+  const hunks = result.structuredPatch
+    .filter((h: any) => Array.isArray(h?.lines))
+    .map((h: any) => ({
+      ...(typeof h.oldStart === 'number' && { oldStart: h.oldStart }),
+      ...(typeof h.newStart === 'number' && { newStart: h.newStart }),
+      lines: h.lines.filter((l: unknown): l is string => typeof l === 'string' && /^[ +-]/.test(l)),
+    }))
+  return changed([diffOfHunks(path, hunks)])
+}
+
 function summarize(kind: ToolKind, input: any): string {
   const picked = SUMMARY_FIELDS[kind]?.map((key) => input?.[key]).find((value) => typeof value === 'string')
   return (picked ?? JSON.stringify(input) ?? '').replace(/\s+/g, ' ').trim()
@@ -558,6 +592,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
                 const summary = summarize(kind, block.input)
                 const named = block.input?.file_path ?? block.input?.notebook_path
                 const path = kind === 'edit' || kind === 'read' ? named : undefined
+                // By name, not kind: MultiEdit (older Claude Code) isn't classed as an edit here.
+                const diffs = diffsOfInput(block.name, block.input)
                 emit({
                   type: 'tool.started',
                   toolId: block.id,
@@ -566,6 +602,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
                   summary,
                   input: block.input,
                   ...(typeof path === 'string' && { path }),
+                  ...(diffs && { diffs }),
                 })
               }
             }
@@ -576,13 +613,16 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
           case 'user':
             if (msg.isReplay === true) return land(msg.uuid)
             if (!Array.isArray(msg.message?.content)) return
+            const results = msg.message.content.filter((block: any) => block.type === 'tool_result')
             for (const block of msg.message.content) {
               if (block.type !== 'tool_result') continue
+              // The message's result details belong to its one tool result; with more than one, whose is unclear.
+              const diffs = results.length === 1 && block.is_error !== true ? diffsOfResult(msg.tool_use_result) : undefined
               const output =
                 typeof block.content === 'string'
                   ? block.content
                   : (block.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n')
-              emit({ type: 'tool.completed', toolId: block.tool_use_id, output, isError: block.is_error === true, ...withImages(block.content) })
+              emit({ type: 'tool.completed', toolId: block.tool_use_id, output, isError: block.is_error === true, ...withImages(block.content), ...(diffs && { diffs }) })
             }
             return
           case 'control_request': {

@@ -84,8 +84,8 @@ all of them.
 | `text.delta` | `text` | A piece of the reply, as it streams. |
 | `text.completed` | `text` | A finished block of reply text. |
 | `thinking.delta` | `text` | A piece of the agent's thinking. |
-| `tool.started` | `toolId`, `name`, `kind`, `summary`, `input`, `path?` | The agent called a tool. |
-| `tool.completed` | `toolId`, `output`, `isError`, `stopped?` | A tool call finished. `stopped`: it was cut short and the engine never reported its result. |
+| `tool.started` | `toolId`, `name`, `kind`, `summary`, `input`, `path?`, `diffs?` | The agent called a tool. `diffs` (`EditDiff[]`: `path`, `change?`, `hunks`, `added`, `removed`, `omitted?`): what an edit call changes, when its input says. |
+| `tool.completed` | `toolId`, `output`, `isError`, `stopped?`, `diffs?` | A tool call finished. `stopped`: it was cut short and the engine never reported its result. `diffs`: what an edit call changed, when the result says more than its start (line numbers); they replace the start's. |
 | `permission.requested` | `requestId`, `toolId?`, `name`, `kind`, `summary`, `path?`, `command?`, `input` | The agent asks to do something. |
 | `question.asked` | `requestId`, `toolId?`, `questions` | The agent asks you questions with options to pick. |
 | `limit.reached` | `message`, `resetsAt?` | The account ran into a usage or rate limit. |

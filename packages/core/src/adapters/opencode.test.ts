@@ -271,6 +271,16 @@ describe('OpenCode adapter', () => {
     expect(types(events).indexOf('tool.started')).toBeLessThan(types(events).indexOf('permission.requested'))
   })
 
+  it("gives a write's step its diff from OpenCode's input, kept when it's done", async () => {
+    const { fake, events, session, rest } = await readySession('edit-allow')
+    session.prompt('hello')
+    fake.stdout(rest.join('\n') + '\n')
+    await tick()
+    const diff = { path: '/tmp/project/hello.txt', added: 1, removed: 0, hunks: [{ newStart: 1, lines: ['+hi'] }] }
+    expect(events.find((e) => e.type === 'tool.started')).toMatchObject({ diffs: [diff] })
+    expect(events.find((e) => e.type === 'tool.completed')).toMatchObject({ diffs: [diff] })
+  })
+
   it('rejects a denied call; OpenCode ends the turn', async () => {
     const { fake, events, session, rest } = await readySession('bash-reject')
     session.prompt('hello')
