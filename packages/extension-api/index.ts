@@ -1181,7 +1181,7 @@ export type ExtensionListItem = {
   // The detail and excerpt give way first.
   label: string
   // For rows that are prose, such as a plan's steps: in a narrow list (under about 360 px) the row's button and link go
-  // under the label instead of beside it.
+  // under the label instead of beside it. A switch (button.switch) stays beside it, at the row's end, at any width.
   wrap?: boolean
   // One line, for a short list of places such as bookmarks: the label is cut with … after the last word that fits
   // instead of wrapping (the whole label shows on hover, only when it's cut), and the detail stays whole beside it at

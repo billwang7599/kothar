@@ -115,6 +115,28 @@ describe('Plan', () => {
     expect(t.chatOf(id).status).toBe('waiting')
   })
 
+  it('a waiting plan’s files, risks and tests are flat folds in its card, not boxes inside the box', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit(PLAN))
+    await t.waiting(id)
+    const folds: { type: string; title?: string }[] = []
+    const walk = (v: unknown): void => {
+      if (Array.isArray(v)) return v.forEach(walk)
+      if (!v || typeof v !== 'object') return
+      const node = v as { type?: string; title?: string }
+      if (node.type === 'card' || node.type === 'section') folds.push({ type: node.type, title: node.title })
+      Object.values(v).forEach(walk)
+    }
+    walk(await t.card(id))
+    expect(folds).toEqual([
+      { type: 'section', title: 'Files (2)' },
+      { type: 'section', title: 'Risks (1)' },
+      { type: 'section', title: 'Tests' },
+    ])
+  })
+
   it('an approved plan’s card keeps its status and progress, without the choices', async () => {
     const t = await start()
     const id = t.create('Space')
