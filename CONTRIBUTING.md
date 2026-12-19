@@ -207,6 +207,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   The hold outlives a restart, so a paused subagent isn't reported cut off to its lead. An extension that takes the
   chat past the limit (Account switching's retry or continue) ends the hold. It lives in Reconnect, not Account
   switching, because that one is a community extension and a user without it still needs the wake.
+- **The main folder's lock names its process's start time, not only its pid** (`garage-lock.ts`). A lock written
+  before the computer last started, or whose pid now runs a process that started at another time, is stale: after a
+  crash and a restart the old pid often belongs to something else, and Kothar refused to open for good.
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
   run after startup. Leftover processes from an earlier core are stopped only when pid start time and command match
   (`process-records.ts`), so a reused pid is never killed.
