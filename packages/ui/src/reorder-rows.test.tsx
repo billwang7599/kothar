@@ -209,6 +209,16 @@ test('a drop whose order hasn’t come back leaves no timer behind once the list
   expect(vi.getTimerCount()).toBe(0)
 })
 
+test('a list that goes mid-drag stops listening for Escape', () => {
+  render()
+  const removed = vi.spyOn(window, 'removeEventListener')
+  dragOnto(row('a'), row('c'), 'after')
+  expect(row('a').hasAttribute('data-dragging')).toBe(true)
+  act(() => root.unmount())
+  root = createRoot(host)
+  expect(removed.mock.calls.some(([type, _fn, capture]) => type === 'keydown' && capture === true)).toBe(true)
+})
+
 test('reduced motion: no lift and no slide transition, but the row still follows the pointer', () => {
   render({}, true)
   dragOnto(row('a'), row('b'), 'after')
