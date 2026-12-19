@@ -26,7 +26,7 @@
 //
 // No effect hooks: everything happens in the event handlers, and the one hand-over from a held drop to its settle is
 // state set during render. Pointer events and CSS only (no Motion drag or layout features).
-import { Component, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { Component, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useReducedMotionConfig } from 'motion/react'
 import { REORDER_TRAVEL, SPRING, springCss } from './motion-tokens.ts'
@@ -259,27 +259,14 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   // one drop's settle from the next.
   const live = useRef<{ drag: Drag | null; n: number }>({ drag: null, n: 0 })
   const unlisten = useRef<(() => void) | null>(null)
-  // The drop's timers (gliding into a folded group, and giving up on an order that never came back): kept so they
-  // can be cleared when the list goes away, and never fire into a list that's gone (or a test that's finished).
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
-  const later = (run: () => void, ms: number) => {
-    const t = setTimeout(() => {
-      timers.current.delete(t)
-      run()
-    }, ms)
-    timers.current.add(t)
-  }
-  // The only way to hear the list unmount: no event or render runs then, and the rows' elements come and go on their
-  // own, so no one ref callback stands for the list. Cleanup only: it clears the timers and a mid-drag Escape listener.
-  useEffect(() => {
-    const pending = timers.current
-    return () => {
-      for (const t of pending) clearTimeout(t)
-      pending.clear()
-      unlisten.current?.()
-      unlisten.current = null
-    }
-  }, [])
+  // The drop's timers (gliding into a folded group, and giving up on an order that never came back) live as long as
+  // the list: they're cleared when it goes, so none fires into a list that's gone (or a test that has finished).
+  const [timers] = useState(() => new ListTimers(() => {
+    unlisten.current?.()
+    unlisten.current = null
+  }))
+  useSyncExternalStore(timers.subscribe, timers.snapshot, timers.snapshot)
+  const later = timers.later
   const key = keyOf(items)
 
   const setDrag = (next: Drag | null) => {
@@ -537,6 +524,33 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   const over = aiming ? target(aiming.stops, aiming.from, aiming.to) : null
 
   return { dragging: shown?.id, settling: settle?.id, landed, over, said, row, style, fixed, handlers, onKeyDown, canStep, step }
+}
+
+/**
+ * The timers one list's drops start, cleared when the list goes. A list subscribes to it (useSyncExternalStore) for
+ * as long as it's mounted: React unsubscribes when it unmounts, which no event, render or single ref callback hears
+ * (rows come and go on their own), and an effect is what DESIGN.md's Effects asks us not to reach for.
+ */
+class ListTimers {
+  private pending = new Set<ReturnType<typeof setTimeout>>()
+  private onGone: () => void
+  constructor(onGone: () => void) {
+    this.onGone = onGone
+  }
+  later = (run: () => void, ms: number) => {
+    const t = setTimeout(() => {
+      this.pending.delete(t)
+      run()
+    }, ms)
+    this.pending.add(t)
+  }
+  subscribe = () => () => {
+    for (const t of this.pending) clearTimeout(t)
+    this.pending.clear()
+    this.onGone()
+  }
+  // Nothing to read: the subscription is only how the list's lifetime is heard.
+  snapshot = () => 0
 }
 
 /** How far a dragged row glides to reach a folded group's header, once the rows below it have closed its room. */
