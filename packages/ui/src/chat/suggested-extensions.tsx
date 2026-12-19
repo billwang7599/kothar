@@ -12,7 +12,7 @@ import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@k
 import { confirm, ErrorText, GROUP, Hint, MOTION, SPRING, Switch, type ConfirmRequest } from '../controls.tsx'
 import { extensionStatus, showInMarketplace, turnOnExtension } from '../marketplace.tsx'
 import { setCommunityExtensions } from '../settings/community.tsx'
-import { More } from '../settings/rows.tsx'
+import { WithMore } from '../settings/rows.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { marketKey } from '../state.ts'
 
@@ -112,8 +112,7 @@ export function SuggestedExtensions(props: SuggestedExtensionsProps) {
         <div className="flex items-center gap-12 py-10" data-suggested-master>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <span className="font-semibold text-text">
-              {SUGGESTED_TEXT.heading}
-              <More text={SUGGESTED_TEXT.more} />
+              <WithMore text={SUGGESTED_TEXT.heading} more={SUGGESTED_TEXT.more} />
             </span>
             <span className="text-sm text-muted">{communityExtensions ? 'On. Each runs while its own switch is on.' : 'Off. None of them run.'}</span>
           </div>

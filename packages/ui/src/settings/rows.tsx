@@ -28,6 +28,28 @@ export function More({ text }: { text: ReactNode }) {
   )
 }
 
+/**
+ * Text that ends in an ⓘ: the last word and the ⓘ sit in one no-wrap span, so on a narrow page the ⓘ moves to the
+ * next line with that word and never stands on a line of its own (DESIGN.md → Hints). The word joiner in More alone
+ * isn't enough: Chrome still breaks before the ⓘ's button. Text that isn't a plain string can't be split, so it keeps
+ * just the joiner.
+ */
+export function WithMore({ text, more }: { text: ReactNode; more?: ReactNode }) {
+  if (!more) return <>{text}</>
+  if (typeof text !== 'string') return <>{text}<More text={more} /></>
+  const trimmed = text.trimEnd()
+  const last = trimmed.search(/\S+$/)
+  return (
+    <>
+      {trimmed.slice(0, Math.max(last, 0))}
+      <span className="whitespace-nowrap" data-more-join>
+        {trimmed.slice(Math.max(last, 0))}
+        <More text={more} />
+      </span>
+    </>
+  )
+}
+
 type RowProps = {
   /** The anchor search and kothar:settings links jump to. */
   id?: string
@@ -66,14 +88,18 @@ export function SettingRow({ id, name, hint, more, description, children, below,
         {/* With no hint, the ⓘ ends the description's line instead of sitting alone on a line of its own. */}
         {description && (
           <div className="text-sm text-muted" data-row-description>
-            {description}
-            {!hint && more && <More text={more} />}
+            <WithMore text={description} more={hint ? undefined : more} />
           </div>
         )}
         {(hint || (more && !description)) && (
           <div className="text-sm text-muted">
-            {hint && <span data-row-hint>{hint}</span>}
-            {more && <More text={more} />}
+            {hint ? (
+              <span data-row-hint>
+                <WithMore text={hint} more={more} />
+              </span>
+            ) : (
+              more && <More text={more} />
+            )}
           </div>
         )}
       </div>
@@ -193,8 +219,13 @@ export function Section({ id, title, hint, more, action, plain, children }: Sect
       </div>
       {(hint || more) && (
         <p className="pb-8 text-sm text-muted">
-          {hint && <span data-section-hint>{hint}</span>}
-          {more && <More text={more} />}
+          {hint ? (
+            <span data-section-hint>
+              <WithMore text={hint} more={more} />
+            </span>
+          ) : (
+            more && <More text={more} />
+          )}
         </p>
       )}
       {plain ? children : <div className={GROUP}>{children}</div>}

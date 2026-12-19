@@ -1105,6 +1105,11 @@ whole name), never over the card. What a hint used to explain at length goes on 
 Learned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
 subagent's work, the import screen's group lines.
 
+**The ⓘ travels with the last word.** Text that ends in an ⓘ (`More`) renders through `WithMore` (settings/rows.tsx):
+the last word and the ⓘ share one `whitespace-nowrap` span, so on a narrow page the ⓘ wraps with that word and never
+sits alone on a line. A word joiner alone doesn't hold in Chrome. The ⓘ's box is one line tall and top-aligned, so a
+row with one is exactly as tall as a row without. Never place a bare `<More>` after text by hand.
+
 ## Effects
 
 Avoid `useEffect` and `useLayoutEffect`. An effect runs after the render it follows, so state it sets costs a second
