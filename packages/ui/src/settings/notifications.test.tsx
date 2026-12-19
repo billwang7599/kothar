@@ -33,7 +33,8 @@ test('blocked by the browser: a muted line under the switch with Allow…, no bu
   const controls = row.querySelector('[data-row-controls]')!
   expect(controls.querySelectorAll('button:not([role="switch"])')).toHaveLength(0)
   const line = row.querySelector('[data-notify-blocked]')!
-  expect(line.className).toContain('text-muted')
+  // The row's description: a muted line under the name, so the switch stays centred beside both.
+  expect(line.closest('[data-row-description]')!.className).toContain('text-muted')
   expect(line.textContent).toBe('Your browser blocks them. Allow…')
   act(() => line.querySelector('button')!.click())
   expect(requestPermission).toHaveBeenCalled()
