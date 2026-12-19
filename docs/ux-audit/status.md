@@ -20,14 +20,18 @@ Its IDs (A-01 … H-16) are this audit's own. [core.md](core.md) is a different,
 
 | Status | Count |
 |---|---|
-| fixed | 127 |
+| fixed | 151 |
 | no longer applies | 9 |
-| moved out (fix lives in a community extension's repo) | 24 |
 | still open | 0 |
 
 No Blocker or Major is still open in this repo. "Fixed by" names the PR that fixed it then. "No longer applies"
-means the surface it was about was removed or redesigned. "Moved out" names the extension repo
-(github.com/billwang7599/…) the finding now belongs to; it was fixed in the PR shown before the move, and isn’t re-checked or fixed here.
+means the surface it was about was removed or redesigned.
+
+24 findings are about what's now a community extension (Artifacts, Research, Notes, Git, Inspector, Account
+switching, each in its own repo under github.com/billwang7599/). They were re-checked on 19 Dec against each repo's
+code at the top of its open PRs: 20 were already fixed, and 4 were fixed then (F-09, F-22, F-23, G-15)
+in kothar-deep-research#2, kothar-git#4, kothar-artifacts#3 and, for the form field F-09 needs, #1267 here. "Fixed by"
+names an extension PR as repo#number.
 
 Not checked: the desktop app, real engines, Safari, Firefox, touch and VoiceOver.
 
@@ -125,29 +129,29 @@ Not checked: the desktop app, real engines, Safari, Firefox, touch and VoiceOver
 | E-16 | Minor | fixed | #540 | Segmented filters and switches are under 24 px | Moved from P10 to R12; the Get started half went with that dialog |
 | E-17 | Minor | fixed | #529 | Home's empty state doesn't explain Home or point to spaces |  |
 | E-18 | Polish | fixed | #534 | Two spaces with the same name are allowed with no hint |  |
-| F-01 | Major | moved out | #514 | Artifacts has two entries with the same name and icon that do different things | kothar-artifacts |
-| F-02 | Major | moved out | #528 | Research has two entries with the same name, different icons, and a third and fourth surface for the report | kothar-deep-research |
-| F-03 | Major | moved out | #514, #551, #553 | Popups remember state between opens in ways the user can't see | Artifacts, Research and Notes are community extensions now (kothar-artifacts, kothar-deep-research, kothar-notes) |
+| F-01 | Major | fixed | #514 | Artifacts has two entries with the same name and icon that do different things | kothar-artifacts: one launcher (the library popup); the dock panel is no sidebar tab |
+| F-02 | Major | fixed | #528 | Research has two entries with the same name, different icons, and a third and fourth surface for the report | kothar-deep-research: one launcher with the composer chip's icon; the report dock is no tab of its own |
+| F-03 | Major | fixed | #514, #551, #553 | Popups remember state between opens in ways the user can't see | Artifacts and Research open on this space's list from their launcher; Notes clears its search on open |
 | F-04 | Major | fixed | #521, #553 | Notes popup: the keyboard can't leave the editor, and Esc throws away a half-done rename | Core editor and popup half fixed; the Notes half lives in kothar-notes |
-| F-05 | Major | moved out | #549 | Failed and stopped research are dead ends | kothar-deep-research |
+| F-05 | Major | fixed | #549 | Failed and stopped research are dead ends | kothar-deep-research: Run again on failed and stopped runs, and a Settings link when the error names one |
 | F-06 | Major | fixed | #553 | Skills hides invalid skills silently |  |
 | F-07 | Major | fixed | #509 | "Primary" buttons used as tabs, toggles and filters, so views have two or three primaries | Renderer gained segmented controls; the views named moved out (kothar-artifacts, kothar-deep-research, kothar-notes) |
 | F-08 | Major | fixed | #560 | Memory, Skills and Home are invisible where the work happens | Skill rows by name and Home’s prompt in Agents › Prompts stand; the Context tab’s Memory line went with that tab (#956) |
-| F-09 | Minor | moved out | #549 | New research form: where it runs is only in a tooltip, the question isn't focused, three ways in with different defaults | Autofocus on the question box was never built (needs a form-field option); Research is kothar-deep-research now |
-| F-10 | Minor | moved out | #549 | List rows: mono metadata crowds out titles, and truncated titles have no full text | kothar-artifacts, kothar-deep-research |
-| F-11 | Minor | moved out | #514 | A security switch sits in a navigation list | kothar-artifacts |
-| F-12 | Minor | moved out | #549 | Artifact page error: the stack trace is the main content | kothar-artifacts |
-| F-13 | Minor | moved out | #549 | Version arrows and Back are glyph buttons with weak names and small targets | kothar-artifacts |
-| F-14 | Minor | moved out | #509 | At 450 px, split views stack the whole list above the open item | Split views live in kothar-notes and kothar-artifacts now |
-| F-15 | Minor | moved out | #553 | Deleted-note Undo never goes away | kothar-notes |
+| F-09 | Minor | fixed | #549, #1267, kothar-deep-research#2 | New research form: where it runs is only in a tooltip, the question isn't focused, three ways in with different defaults | Fixed 19 Dec: the question box takes the cursor (form field autofocus, #1267). Where it runs is said inline and depth is one segmented control, as before |
+| F-10 | Minor | fixed | #549 | List rows: mono metadata crowds out titles, and truncated titles have no full text | The shared list row: full title on hover, title wraps by word, detail shrinks first; neither extension uses mono metadata |
+| F-11 | Minor | fixed | #514 | A security switch sits in a navigation list | kothar-artifacts: the web switch is in the space's settings, and below the list it sits apart with its consequence in a line under it |
+| F-12 | Minor | fixed | #549 | Artifact page error: the stack trace is the main content | kothar-artifacts: one plain line, the stack folded under Details, Fix as the one primary |
+| F-13 | Minor | fixed | #549 | Version arrows and Back are glyph buttons with weak names and small targets | Glyph buttons get their hint as aria-label and a 24 px minimum (renderer); Back is a worded button |
+| F-14 | Minor | fixed | #509 | At 450 px, split views stack the whole list above the open item | The renderer's split shows the list or the open item under about 560 px; Notes and Artifacts set open |
+| F-15 | Minor | fixed | #553 | Deleted-note Undo never goes away | kothar-notes: the Undo line clears on the next action and when the popup opens, and names notes still linking |
 | F-16 | Minor | fixed | #532 | Transcript cards don't carry their extension's icon |  |
 | F-17 | Minor | fixed | #553 | Skills page: source buttons with no label, disabled with no reason |  |
-| F-18 | Minor | moved out | #553 | Notes tag chips grow without limit above the list | kothar-notes |
-| F-19 | Minor | moved out | #514, #528 | Home shows Artifacts and Research entries it can't use | kothar-artifacts, kothar-deep-research |
-| F-20 | Minor | moved out | #553 | Rename and Delete labels and buttons differ between extensions | kothar-artifacts, kothar-notes |
-| F-21 | Polish | moved out | #553 | Imported notes are named by file slug | kothar-notes |
-| F-22 | Polish | moved out | #549 | The research report shows a redundant "Report" badge, and the dock lacks the popup's heading | kothar-deep-research |
-| F-23 | Polish | moved out | #514, #528 | Stale design comments describe the old layout | kothar-artifacts, kothar-deep-research; launchers.ts is gone |
+| F-18 | Minor | fixed | #553 | Notes tag chips grow without limit above the list | kothar-notes: no tag chips; #tag filters in the search with suggestions |
+| F-19 | Minor | fixed | #514, #528 | Home shows Artifacts and Research entries it can't use | Home has no Artifacts dock and its library opens on all spaces; Research in Home opens on all spaces |
+| F-20 | Minor | fixed | #553 | Rename and Delete labels and buttons differ between extensions | Rename in place everywhere; Notes deletes with Undo, Artifacts confirms |
+| F-21 | Polish | fixed | #553 | Imported notes are named by file slug | kothar-notes: an imported note without a front-matter name is named by its first heading |
+| F-22 | Polish | fixed | #549, kothar-deep-research#2 | The research report shows a redundant "Report" badge, and the dock lacks the popup's heading | The report shows a badge only when partial and the question as its heading; fixed 19 Dec: the run's card drops its Report badge too |
+| F-23 | Polish | fixed | #514, #528, kothar-deep-research#2, kothar-artifacts#3 | Stale design comments describe the old layout | Fixed 19 Dec: both files' opening comments describe today's layout (launchers.ts is gone) |
 | G-01 | Major | fixed | #506 | Commenting on a diff works only with a mouse, and nothing shows it's possible |  |
 | G-02 | Major | fixed | #506 | Diffs longer than 800 lines are cut, with no way to read the rest | Core diff view pages in long diffs; the Changes tab itself is kothar-git now |
 | G-03 | Major | fixed | #509 | The renderer gives a row's detail up to 45% of the width, so the label is what gets cut |  |
@@ -157,16 +161,16 @@ Not checked: the desktop app, real engines, Safari, Firefox, touch and VoiceOver
 | G-07 | Major | fixed | #546 | MCP settings show results and errors at the top of a long page, out of sight | Messages show beside the action they’re about (extensions/mcp/settings-view.ts) |
 | G-08 | Major | fixed | #559 | The Process output popup doesn't say whether the process is running, done or failed |  |
 | G-09 | Major | fixed | #546 | Browser says "Ready" while Chrome isn't connected | Browser is a core Settings section now; Connected only while connected |
-| G-10 | Major | moved out | #546 | Activity and "What was sent" show UTC times and raw ISO strings | kothar-inspector |
-| G-11 | Major | moved out | #548 | Account rotation is a blank text box that silently ignores names it doesn't know | kothar-account-rotation |
+| G-10 | Major | fixed | #546 | Activity and "What was sent" show UTC times and raw ISO strings | kothar-inspector: times through host.time, local and short, the full date and zone in a hint |
+| G-11 | Major | fixed | #548 | Account rotation is a blank text box that silently ignores names it doesn't know | kothar-account-rotation: a page of saved accounts per engine, each with On/Off and order, the active one marked, signed-out ones flagged |
 | G-12 | Major | fixed | #506 | Raw git output takes the place of plain words in the diff | Core diff view words; the git half is kothar-git now |
 | G-13 | Major | fixed | #509 | Popups show a bare "Loading…" in a full-size empty frame |  |
-| G-14 | Minor | moved out | #506 | Changes hides what's staged and shows renames as a delete plus a new file | kothar-git |
-| G-15 | Minor | moved out | #506 | Changes repeats "Pop out", and badges say "Not pushed" where nothing could be | kothar-git |
+| G-14 | Minor | fixed | #506 | Changes hides what's staged and shows renames as a delete plus a new file | kothar-git: diffs use --find-renames, and files show staged or partly staged |
+| G-15 | Minor | fixed | #506, kothar-git#4 | Changes repeats "Pop out", and badges say "Not pushed" where nothing could be | One pop-out per checkout card; a checkout says not pushed only with a remote. Fixed 19 Dec: branches in a repo without origin no longer say Not pushed |
 | G-16 | Minor | fixed | #509 | Each process is its own one-item list |  |
 | G-17 | Minor | fixed | #559 | Process notes outlive the processes, and a restart drops them without saying so |  |
 | G-18 | Minor | fixed | #552 | Clear ended deletes logs at once, with no undo | Moved from P2b to TIDY2 |
-| G-19 | Minor | moved out | #509 | Toggle groups are faked with primary and ghost buttons | kothar-inspector |
+| G-19 | Minor | fixed | #509 | Toggle groups are faked with primary and ghost buttons | kothar-inspector: Activity's filters are segmented controls |
 | G-20 | Minor | fixed | #546 | The MCP tab shows a failing server as a red dot with no way to fix it |  |
 | G-21 | Minor | fixed | #546 | MCP's approval and space choices are only in the ⋯ menu |  |
 | G-22 | Minor | fixed | #509 | Empty states can't carry their one action |  |
@@ -175,8 +179,8 @@ Not checked: the desktop app, real engines, Safari, Firefox, touch and VoiceOver
 | G-25 | Minor | fixed | #542 | Pin marks float apart from their message, and each appears twice to screen readers |  |
 | G-26 | Minor | fixed | #546 | The Reconnect wait bar doesn't say when it will check again |  |
 | G-27 | Minor | fixed | #525 | Deleting a diff comment has no undo | Moved from P2b to R21 |
-| G-28 | Minor | moved out | #546, #555 | "Remove merged checkouts" is on by default, with its consequences only on hover | kothar-git |
-| G-29 | Polish | moved out | #546 | Activity's heading doesn't match the other panels | kothar-inspector |
+| G-28 | Minor | fixed | #546, #555 | "Remove merged checkouts" is on by default, with its consequences only on hover | kothar-git: Settings shows the description inline under the switch: what goes, and what never does |
+| G-29 | Polish | fixed | #546 | Activity's heading doesn't match the other panels | kothar-inspector: Activity has no heading of its own; times are faint badges |
 | G-30 | Polish | fixed | #546 | MCP copy and fields: long button label, a URL in a textarea |  |
 | G-31 | Polish | fixed | #559 | Process rows' trailing items don't line up |  |
 | H-01 | Major | fixed | #510 | The docs send people to Settings pages and a tab that no longer exist | docs |
