@@ -70,6 +70,7 @@ import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, typ
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
 import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.tsx'
 import { streamingNow } from './connection.ts'
+import { usePassed } from './elapsed.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
@@ -111,22 +112,30 @@ function useFailedTurn(
   // One object while nothing it offers changes, so the transcript's rows (memoized) aren't redrawn for it.
   // By value: the turn is found again on every new entry, though it's the same turn.
   const resetsAt = turn?.resetsAt
+  // Until a known reset, Try again only meets the limit again, unless the engine's account changed since it failed.
+  const at = limited && resetsAt ? Date.parse(resetsAt) : NaN
+  const passed = usePassed(Number.isFinite(at) ? at : undefined)
+  const [failedOn, setFailedOn] = useState<[number?, string?]>([])
+  // The account it failed on: the active one when it first showed, or once accounts arrive.
+  if (failedOn[0] !== end || (!failedOn[1] && own?.active)) setFailedOn([end, own?.active])
+  const early = !passed && failedOn[1] === own?.active
   return useMemo(() => {
     if (end === undefined) return undefined
     const retry = () => {
       setSentFor(end)
       send({ type: 'chat.retry', chatId: chat.id, entry: end })
     }
+    const offer = canRetry && sentFor !== end && !signedOut && !signedIn
     return {
       entry: end,
       ...(resetsAt && { resetsAt }),
       ...(signedIn && { signedIn: true as const }),
-      ...(canRetry && sentFor !== end && !signedOut && !signedIn && { retry }),
-      ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
-      ...(limitResets && limited && { useReset: () => void openLimitReset(limitResets) }),
+      ...(offer && !early && { retry }),
+      ...(offer && several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
+      ...(offer && limitResets && limited && { useReset: () => void openLimitReset(limitResets) }),
       ...(own && signedOut && { signIn: { accounts: own, account: signedOut, connected, send } }),
     }
-  }, [end, resetsAt, canRetry, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
+  }, [end, resetsAt, canRetry, early, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -527,7 +536,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // Your latest message, held near the top while its reply grows under it: users counts the messages before it
   // (node is found once it shows), or in a chat with a log, after is the log entry it comes back as; to is its scroll
   // spot, landed is set once the scroll there ends, and held stays true until you scroll.
-  const pin = useRef<{ users: number; after?: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean } | null>(null)
+  // cap: the most room left once the reply was stopped with the view away from it (keepRoom).
+  const pin = useRef<{ users: number; after?: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean; cap?: number } | null>(null)
   const roomRef = useRef<HTMLDivElement>(null)
   // The transcript's newest waiting card once it has been brought into view (or left for a user reading above).
   const shownCard = useRef<HTMLElement | null>(null)
@@ -615,6 +625,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const list = listRef.current
     if (list) setJumpShown(gapBelow(list) > JUMP_BELOW_PX || cardBelow(list).px > 1)
   }
+  const lastItem = chat.items.at(-1)
+  const stopped = chat.status === 'idle' && lastItem?.kind === 'error' && errorReason(lastItem.text, lastItem.errorKind) === 'interrupted'
   /** Lets go of the held message: with nothing held there's no room under the transcript. */
   const unpin = () => {
     pin.current = null
@@ -645,7 +657,19 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const top = topIn(list, node)
     const last = contentRef.current?.lastElementChild
     const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
-    room.style.height = `${roomBelow(list.clientHeight, end + parseFloat(getComputedStyle(list).paddingBottom) - top)}px`
+    const below = end + parseFloat(getComputedStyle(list).paddingBottom) - top
+    if (stopped && held.held) {
+      // Stopped (Esc, Stop) while Kothar has the view: no reply comes to fill the room, so it goes, and the view eases
+      // down with it to end at the transcript (DESIGN.md → Motion).
+      room.style.transition = prefersReducedMotion() ? '' : 'height var(--base) var(--ease)'
+      unpin()
+      following.current = true
+      return
+    }
+    // Once the user took the view, only the room in it stays: what's under it goes, and nothing they see moves.
+    if (stopped) held.cap ??= Math.max(0, list.scrollTop + list.clientHeight - top - below)
+    room.style.transition = ''
+    room.style.height = `${Math.min(roomBelow(list.clientHeight, below), held.cap ?? 1e9)}px`
     held.to = top - PIN_TOP_PX
     // Not once the user has taken the view, even before the message showed.
     if (fresh && held.held) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })

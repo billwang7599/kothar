@@ -132,11 +132,13 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     known
       ? `Paused for usage limit · resumes ${host.time.reset(at, now())}`
       : `Paused for usage limit · reset time unknown, tries again ${host.time.reset(at, now())}`
+  // With the engine's reset time, resuming sooner only meets the limit again, so the line offers just Cancel; a message
+  // still goes now (after switching account, say). Without it, Resume now is a guess worth having.
   const showLimit = (chatId: string, wait: Pending & { limit: LimitWait }) =>
     wait.host.wait(chatId, {
       text: limitText(wait.host, wait.limit),
       buttons: [
-        { id: 'now', label: 'Resume now', hint: 'If the limit hasn’t reset yet, it pauses again' },
+        ...(wait.limit.known ? [] : [{ id: 'now', label: 'Resume now', hint: 'If the limit hasn’t reset yet, it pauses again' }]),
         { id: 'cancel', label: 'Cancel', hint: 'Won’t resume; the turn ends as it is' },
       ],
       goesOn: true,
