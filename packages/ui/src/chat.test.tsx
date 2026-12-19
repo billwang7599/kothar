@@ -2363,15 +2363,15 @@ describe('Try again', () => {
       expect(container.textContent).toMatch(/usage limit is reached\. It resets at /)
       expect(button('Try again')).toBeUndefined()
       expect(button('Switch account')).toBeDefined()
-      // The reset passes while the chat is open: Try again comes back by itself, and the words say it has reset.
+      // The reset passes while the chat is open: Try again comes back by itself, and the words no longer name a time.
       act(() => void vi.advanceTimersByTime(5_000))
       expect(button('Try again')).toBeDefined()
-      expect(container.textContent).toContain('usage limit was reached. It has reset since.')
+      expect(container.textContent).toContain('usage limit was reached. Try again once it has reset.')
       // Another failed turn, before its reset: Switch account brings Try again back, as the next account may work.
       const next = '2026-11-28T11:00:00.000Z'
       const again = failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt: next })
       const entries = [...chat.entries!, ...again.entries!]
-      render({ entries, items: [...chat.items!, ...again.items!.map((i) => ({ ...i, entry: (i.entry ?? 0) + chat.entries!.length }))] }, () => {}, { accounts, openSettings: () => {} })
+      render({ entries, items: [...chat.items!, ...again.items!.map((i) => ('entry' in i ? { ...i, entry: (i.entry ?? 0) + chat.entries!.length } : i))] }, () => {}, { accounts, openSettings: () => {} })
       expect(button('Try again')).toBeUndefined()
       act(() => button('Switch account')!.click())
       expect(button('Try again')).toBeDefined()
