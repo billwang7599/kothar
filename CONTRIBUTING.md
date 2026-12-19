@@ -164,6 +164,8 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
 
+- **A plan written back to still waits.** Writing back ends Plan's wait so the message goes to the agent, but if that turn
+  ends with the plan still proposed, the wait comes back: the card, the Inbox and the sidebar must agree it waits.
 - **Extensions combine through the agent, not code.** Shared building blocks (chats, subagents, memory, permissions) go
   in the core. Otherwise give each extension clear tools and let the agent combine them. Use code dependencies
   (`optionalDependencies`, `requires`, `provides`/`host.use`, `host.callTool` with a fallback) only when one extension
