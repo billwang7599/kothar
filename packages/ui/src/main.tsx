@@ -453,16 +453,22 @@ function App() {
     setSetupScreen(true)
   }, [setSetupScreen])
   // Gone through to the end, the next launch goes from the intro straight into the app; skipped, setup comes back.
+  // Leaving it (the intro handing off, or setup done or skipped), the open chat's message box takes the cursor, so the
+  // first thing typed lands there rather than nowhere.
   const closeSetupScreen = useCallback((done: boolean) => {
     setSetupScreen(false)
     if (done) send({ type: 'setup.note', what: 'done' })
+    if (seenRef.current.selectedId) wantComposerFocus(seenRef.current.selectedId)
   }, [send, setSetupScreen])
-  // The chats there were, so a space that's just been made opens as if picked: its message box takes focus.
+  // The chats there were, so a space that's just been made opens as if picked: its message box takes focus. The first
+  // list (a window opening straight into the workspace, such as a reload) asks for the open chat's box too; behind the
+  // intro or setup the ask lapses, and closing them asks again (closeSetupScreen).
   const knownChats = useRef<Set<string> | null>(null)
   useEffect(() => {
     if (!state.loaded) return
     const known = knownChats.current
     knownChats.current = new Set(listed.map((c) => c.id))
+    if (!known && state.selectedId) wantComposerFocus(state.selectedId)
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
   }, [state.loaded, listed, state.selectedId, select])

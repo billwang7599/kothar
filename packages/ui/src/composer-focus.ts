@@ -87,3 +87,21 @@ export function takeComposerFocus(chatId: string, box: () => HTMLTextAreaElement
     if (frame) cancelAnimationFrame(frame)
   }
 }
+
+/**
+ * A closing popup whose opener is gone (the command palette that opened Settings, search swapped for the palette) or
+ * was nothing (the page itself): the open chat's message box takes focus, as if the user had come back to the chat,
+ * rather than focus falling to the page, where typing and Tab start nowhere. Not while another dialog is open (the one
+ * this popup opened), on a touch screen, or into a disabled box. Returns whether it took focus.
+ */
+export function focusOpenComposer(): boolean {
+  if (isTouch() || blocker() === 'open') return false
+  const node = document.querySelector<HTMLTextAreaElement>('[data-composer] textarea')
+  if (!node || node.disabled) return false
+  node.focus({ preventScroll: true })
+  return document.activeElement === node
+}
+
+/** Whether focus can go back to what opened a popup: it's still on the page and isn't the page itself. */
+export const canReturnTo = (el: HTMLElement | null | undefined): el is HTMLElement =>
+  !!el && el.isConnected && el !== document.body
