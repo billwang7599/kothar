@@ -365,7 +365,7 @@ test('marks a theme installed from a folder as Local, and never offers to update
 })
 
 test('says the marketplace is unreachable or rate-limited, offers Retry, and still lists installed themes', () => {
-  const error = "GitHub's limit of 60 requests an hour is used up; it resets at 3:00 PM. Set KOTHAR_GITHUB_TOKEN to a GitHub token to lift it."
+  const error = "GitHub only allows so many Marketplace look-ups an hour, and they're used up. Try again after 3:00 PM (in about 20 minutes)."
   const market: Market = { catalog: { error }, themes: [nord], installed: [installedNord()], marketFailures: {} }
   // Opened after a failure, it asks again at once; the answer is the same failure.
   const sent = show(market)
