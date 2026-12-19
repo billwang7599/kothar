@@ -103,7 +103,7 @@ export function openMarketplace(options: {
       const reason = error instanceof Error && error.name === 'TimeoutError' ? 'it took too long' : messageOf(error)
       throw new Error(`Couldn't reach ${what}: ${reason}`)
     }
-    if (from.startsWith(GITHUB_API) && rateLimited(response)) throw new Error(rateLimitMessage(response))
+    if (from.startsWith(GITHUB_API) && rateLimited(response)) throw new Error(rateLimitMessage(response, now()))
     if (!response.ok) throw new HttpError(response.status, `${what} answered ${response.status}`)
     const length = Number(response.headers.get('content-length'))
     if (length > max) throw new Error(`${what} is over ${max} bytes`)
@@ -485,13 +485,16 @@ class HttpError extends Error {
 const rateLimited = (response: Response) =>
   (response.status === 403 || response.status === 429) && response.headers.get('x-ratelimit-remaining') === '0'
 
-function rateLimitMessage(response: Response) {
-  const reset = Number(response.headers.get('x-ratelimit-reset'))
-  const at = reset > 0 ? new Date(reset * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined
-  return (
-    `GitHub's limit of 60 requests an hour is used up${at ? `; it resets at ${at}` : ''}. ` +
-    'Set KOTHAR_GITHUB_TOKEN to a GitHub token to lift it.'
-  )
+/**
+ * GitHub's hourly limit, in plain words: what happened and when to try again, from the reset time GitHub sends (in
+ * seconds). With none, or one already past, an hour is the most it can take.
+ */
+export function rateLimitMessage(response: Pick<Response, 'headers'>, now: number) {
+  const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000
+  const minutes = reset > now ? Math.max(1, Math.ceil((reset - now) / 60_000)) : undefined
+  const at = minutes !== undefined ? new Date(reset).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined
+  const when = at ? `after ${at} (in ${minutes === 1 ? 'about a minute' : `about ${minutes} minutes`})` : 'in an hour'
+  return `GitHub only allows so many Marketplace look-ups an hour, and they're used up. Try again ${when}.`
 }
 
 export const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
