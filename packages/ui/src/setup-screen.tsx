@@ -24,7 +24,7 @@ import { Dialog } from 'radix-ui'
 import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo, FirstRunState } from '@kothar/core/shared'
 import { Button, CARD_LIFT, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
-import { EngineCard, foundText, setUpDone } from './setup-parts.tsx'
+import { EngineCard, foundText, opensWorkspace } from './setup-parts.tsx'
 import { settingAnchor } from './settings/search.ts'
 import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
@@ -90,10 +90,11 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
   // The intro lasts until a key goes on from it and the core has said which engines there are. Then it's setup if
   // setup isn't done yet, or else straight into the workspace: the intro leaves as it would for setup (its dots let
   // go) while the screen fades out over the app. Once it has gone on to setup, setup it stays.
-  // Set up: an engine is ready, and setup was gone through to the end before (it makes no space), or there's a space
-  // from before setup ended without one (setup-parts.tsx).
+  // Into the workspace: setup was gone through to the end before (it makes no space), or there's a space from before
+  // setup ended without one, and an engine is on, ready or not: a signed-out one signs in from the banner over the
+  // chat, not here (setup-parts.tsx opensWorkspace).
   const decided = step === 'intro' && introDone && props.engines.length > 0
-  const intoWorkspace = decided && setUpDone(props.engines, props.accounts, props.chats, props.setup)
+  const intoWorkspace = decided && opensWorkspace(props.engines, props.chats, props.setup)
   // Decided, the intro plays its exit (Intro starts it); the next screen comes once the exit says so.
   const going = decided ? (intoWorkspace ? 'app' : 'ai') : undefined
   if (going === 'ai' && exit !== 'none') setStep('ai')

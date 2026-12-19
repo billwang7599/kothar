@@ -168,8 +168,29 @@ test('intro: a key once the engines are known but setup is done goes straight in
   expect(button('Skip setup')).toBeUndefined()
 })
 
-test('intro: with no agent ready, the key goes to setup even if a space exists', async () => {
-  const { close } = show({ engines: [missingEngine], chats: [home, space] })
+test('intro: a returning user whose engine is signed out or not installed goes into the workspace, where its banner fixes it', async () => {
+  for (const engines of [[engine({ signedIn: false })], [missingEngine]]) {
+    const { close } = show({ engines, chats: [home, space] })
+    press(' ')
+    press(' ')
+    await settle()
+    expect(close).toHaveBeenCalledWith(true)
+    act(() => root.unmount())
+    root = createRoot(container)
+  }
+})
+
+test('intro: with every engine off, the key goes to setup even if a space exists', async () => {
+  const { close } = show({ engines: [engine({ enabled: false })], chats: [home, space] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(close).not.toHaveBeenCalled()
+})
+
+test('intro: a new user whose engine is signed out still gets setup', async () => {
+  const { close } = show({ engines: [engine({ signedIn: false })], chats: [home] })
   press(' ')
   press(' ')
   await settle()
@@ -326,8 +347,8 @@ test('exit under reduced motion: no particles, a plain crossfade straight to the
 })
 
 test('Settings opened from setup and closed again: back on the same step, with no intro and no fade in', async () => {
-  // A space exists but no agent is ready, so the intro goes on to Pick your AI.
-  const { draw, openSettings, close } = show({ engines: [missingEngine], chats: [home, space], canImport: true })
+  // A new user (no space yet) with no agent ready, so the intro goes on to Pick your AI.
+  const { draw, openSettings, close } = show({ engines: [missingEngine], chats: [home], canImport: true })
   answer(['kothar'], emptySetup)
   press(' ')
   press(' ')
@@ -452,7 +473,7 @@ test('a restart once set up: the intro, then a key straight into the workspace',
   expect(close).toHaveBeenCalledWith(true)
 })
 
-test('a restart after going through setup, with no space made: straight into the workspace while an engine is ready', async () => {
+test('a restart after going through setup, with no space made: straight into the workspace while an engine is on', async () => {
   const { close } = show({ chats: [], setup: { done: true } })
   press(' ')
   press(' ')
@@ -460,8 +481,16 @@ test('a restart after going through setup, with no space made: straight into the
   expect(close).toHaveBeenCalledWith(true)
   act(() => root.unmount())
   root = createRoot(container)
-  // With no engine ready, setup again.
-  const again = show({ chats: [], engines: [missingEngine] })
+  // Signed out, still the workspace: the banner signs it in there.
+  const signedOut = show({ chats: [], setup: { done: true }, engines: [engine({ signedIn: false })] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(signedOut.close).toHaveBeenCalledWith(true)
+  act(() => root.unmount())
+  root = createRoot(container)
+  // With every engine off, and nothing gone through, setup again.
+  const again = show({ chats: [], engines: [engine({ enabled: false })] })
   press(' ')
   press(' ')
   await settle()
