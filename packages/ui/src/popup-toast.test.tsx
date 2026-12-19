@@ -72,3 +72,58 @@ test("a toast's button works over an open popup and doesn't close it", () => {
   expect(region.parentElement).toBe(document.body)
   expect(container.contains(region)).toBe(false)
 })
+
+// Over a popup a toast is still heard and reached by keyboard: Tab past the popup's last control goes on to it, its
+// focus stays put (the popup's trap doesn't pull it back), Tab off it comes back in, and Esc goes back without closing.
+test('a toast over a popup is announced and reached by Tab, and Esc in it goes back without closing the popup', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let closed = 0
+  const toasts: ToastItem[] = [{ id: 1, message: 'Nord is in use', kind: 'info', action: { label: 'Undo', run: () => {} } }]
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation}>
+        <MotionConfig reducedMotion="always">
+          <Tooltip.Provider>
+            <PopupFrame id="marketplace" title="Marketplace" onClose={() => closed++}>
+              <button type="button">First</button>
+              <button type="button">Last</button>
+            </PopupFrame>
+            <Toasts toasts={toasts} dismiss={() => {}} />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+  act(() => vi.runOnlyPendingTimers())
+  const region = document.querySelector<HTMLElement>('[aria-label="Notifications"]')!
+  // Heard: neither the region nor anything around it is hidden from screen readers or made inert by the popup.
+  for (let el: HTMLElement | null = region; el; el = el.parentElement) {
+    expect(el.getAttribute('aria-hidden')).not.toBe('true')
+    expect(el.hasAttribute('inert')).toBe(false)
+  }
+  expect(region.getAttribute('aria-live')).toBe('polite')
+  const button = (root: ParentNode, name: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === name || b.getAttribute('aria-label') === name)!
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
+  // The popup's own first and last stops: its header's Maximise, and its resize handle after the content.
+  const stops = [...dialog.querySelectorAll<HTMLElement>('button, [tabindex]:not([tabindex="-1"])')]
+  const [first, last] = [stops[0], stops.at(-1)!]
+  const tab = (shift = false) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: shift, bubbles: true, cancelable: true })))
+  act(() => last.focus())
+  tab()
+  expect(document.activeElement).toBe(button(region, 'Undo'))
+  // The popup's focus trap leaves it there.
+  act(() => vi.runOnlyPendingTimers())
+  expect(document.activeElement).toBe(button(region, 'Undo'))
+  act(() => button(region, 'Dismiss').focus())
+  expect(document.activeElement).toBe(button(region, 'Dismiss'))
+  // Tab off the toasts' last control comes back to the popup's first; Shift+Tab before it goes to the toasts' last.
+  tab()
+  expect(document.activeElement).toBe(first)
+  tab(true)
+  expect(document.activeElement).toBe(button(region, 'Dismiss'))
+  // Esc there goes back to where the user came from (the popup's first stop), and the popup stays open.
+  act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+  act(() => vi.runOnlyPendingTimers())
+  expect(document.activeElement).toBe(first)
+  expect(closed).toBe(0)
+})
