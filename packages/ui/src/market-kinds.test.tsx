@@ -200,7 +200,8 @@ test('the Skills tab has Add skill at the top, which opens the pane its extensio
   const sent = show({ extensions: [withAdd([{ id: 'tidy', name: 'tidy', installed: true }, { id: 'pdf', name: 'PDF', author: 'Anthropic' }])] })
   expect(addButton()).toBeNull()
   pickKind('Skills')
-  expect(addButton()!.textContent).toBe('+ Add skill')
+  // An action, not a card among the skills: a dashed + tile with its hint under the label.
+  expect(addButton()!.textContent).toBe('+Add skillWrite or import one')
   expect(options()).toEqual(['tidy', 'PDF'])
   act(() => addButton()!.click())
   expect(addButton()!.getAttribute('aria-pressed')).toBe('true')

@@ -109,10 +109,11 @@ Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
    search, or click **Browse…** in **Settings → Extensions**.
-2. Pick a kind at the top: **Extensions**, **Tools** (MCP servers), **Themes** or **Skills**, or **All** to search
-   them together. Pick an extension and click **Install**.
-3. Click **Turn on…**. One confirm shows where it's from and everything it says it uses, and turns on
-   **Community extensions** too if they're off.
+2. Pick a kind at the top: **Extensions**, **MCP servers**, **Themes** or **Skills**. Typing in the search looks
+   through all of them. Pick an extension and click **Install**.
+3. A short confirm shows its name, kind, publisher and, in one line, what it uses. Click **Install** (or press
+   Enter); **Cancel** (or Esc) installs nothing. An extension turns on with it, and turns on **Community extensions**
+   too if they're off. Themes, MCP servers and skills ask the same way.
 4. Click **Restart**. Extensions load when Kothar starts.
 
 **Tools** and **Skills** come from the MCP servers and Skills extensions. Adding a tool there works as it does in that
@@ -175,7 +176,7 @@ Want to build one? See [Writing an extension](/docs/writing-an-extension/).
 
 ## Your own MCP servers
 
-To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools**. **Settings →
+To add a server that isn't in the catalog, use **Add your own server**, at the top of **MCP servers** in the Marketplace. **Settings →
 MCP servers** lists the servers you have, with their status, and **Open Tools** takes you there. Paste
 any of these and click **Check**:
 
@@ -235,8 +236,8 @@ says **on in this space**), and it can't change the space's servers.
 
 ### Import from apps you already use
 
-If Claude Desktop, Claude Code or Cursor already has MCP servers set up, **Add your own server** says so in one line,
-such as "4 to import from Claude Desktop, Cursor", and its pane opens on the import list. It shows
+If Claude Desktop, Claude Code or Cursor already has MCP servers set up, a line under **Add your own server** says so,
+such as "4 servers to import from Claude Desktop and Cursor · Import". **Import** opens the import list. It shows
 each server, with what it runs and where it came from. All are ticked except ones you've already added
 (marked **Already added**). Click **Import**. Imported servers go through the same checks as pasted ones, so they get
 **Sign in** or **Needs Node.js** too.

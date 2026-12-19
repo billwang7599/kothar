@@ -50,14 +50,28 @@ const labels = (view: ExtensionView): string[] => {
 it('lists the catalog as Tools, adds one with the same card as Settings, and uninstalls it', async () => {
   const { store, section, context } = tools()
   const items = section.items([], context)
-  expect(items[0]).toMatchObject({ id: 'add-own', name: 'Add your own server' })
-  expect(items[1]).toEqual({ id: 'notes', name: 'Notes', description: 'Reads notes', author: 'Someone', badge: { text: 'Community', tone: 'warning' } })
-  expect(items.some((item) => item.id === 'github' && item.badge?.text === 'Official')).toBe(true)
+  // Add your own server is the tab's add action, not a row: it isn't a server.
+  expect(section.add).toMatchObject({ label: 'Add your own server', item: 'add-own' })
+  expect(items.some((item) => item.id === 'add-own')).toBe(false)
+  // Only what's unusual is labelled: a community server says so, quietly; an official one says nothing. Each not yet
+  // added names the action that adds it, and in one line what it uses, for the Marketplace's install confirmation.
+  expect(items[0]).toEqual({
+    id: 'notes',
+    name: 'Notes',
+    description: 'Reads notes',
+    author: 'Someone',
+    badge: { text: 'Community', tone: 'muted' },
+    install: { action: 'add', uses: 'Gives agents its tools in your chats; runs npx on this computer' },
+  })
+  const github = items.find((item) => item.id === 'github')!
+  expect(github.badge).toBeUndefined()
+  expect(github.install?.action).toBe('add')
 
   expect(labels(await section.render('notes', context))).toContain('Add Notes')
   await section.onAction!({ name: 'add', value: {} }, 'notes', context)
   expect(store.servers()).toMatchObject([{ id: 'notes', catalogId: 'notes', enabled: false, command: 'npx' }])
-  expect(section.items([], context)[1]).toMatchObject({ id: 'notes', installed: true })
+  expect(section.items([], context)[0]).toMatchObject({ id: 'notes', installed: true })
+  expect(section.items([], context)[0]!.install).toBeUndefined()
   // Once added, its pane is the server's own card: its On in every space switch, Test connection, its menu.
   expect(labels(await section.render('notes', context))).toEqual(expect.arrayContaining(['Notes', 'Notes on in every space', 'Test connection']))
 
@@ -83,7 +97,6 @@ it("offers the Marketplace catalog's own tool entries, and lists servers added b
   ]
   store.put({ id: 'mine', name: 'Mine', enabled: true, transport: 'stdio', command: 'my-server', approval: 'ask', spaces: 'all', addedAt: '2026-11-01T00:00:00.000Z' })
   expect(section.items(listed, context).map((item) => [item.id, item.author, item.installed ?? false])).toEqual([
-    ['add-own', 'You', false],
     ['notes', 'Someone', false],
     ['tracker', 'Tracker Inc', false],
     ['server:mine', 'You', true],

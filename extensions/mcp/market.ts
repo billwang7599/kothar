@@ -8,17 +8,34 @@ import type { ServerConfig } from './store.ts'
 
 // A server the user added by hand, or from an entry the catalog no longer lists, is its own row.
 const OWN = 'server:'
-// The first row: the paste box for a server of the user's own.
+// The tab's add pane (ExtensionMarketSection.add): the paste box for a server of the user's own. An action above the
+// list, not a row: it isn't a server.
 export const ADD_OWN = 'add-own'
 // The import list's own pane, kept for links to it. The Tools tab no longer lists it as a row: while other apps have
-// servers that are new and the offer isn't dismissed, Add your own server says how many in one line (its badge) and
-// opens with the import list open, so the first thing ⌘⇧X shows is never the import.
+// servers that are new and the offer isn't dismissed, a line above the list says how many (offer), and its Import opens
+// Add your own server with the import list open, so the first thing ⌘⇧X shows is never the import.
 export const IMPORT = 'import'
-const ADD_OWN_ITEM: ExtensionMarketItem = {
-  id: ADD_OWN,
-  name: 'Add your own server',
-  description: 'Paste an address, a config snippet from a README, or a command such as npx -y some-mcp-server.',
-  author: 'You',
+export const ADD_OWN_LABEL = 'Add your own server'
+export const ADD_OWN_HINT = 'Paste an address, a config snippet from a README, or a command such as npx -y some-mcp-server.'
+
+/** The import offer above the list: how many servers, from which apps, in a sentence. */
+export function importOffer(fresh: Parameters<typeof appsOf>[0]) {
+  const apps = appsOf(fresh).split(', ')
+  const from = apps.length > 1 ? `${apps.slice(0, -1).join(', ')} and ${apps.at(-1)}` : apps[0]
+  return `${fresh.length} ${fresh.length === 1 ? 'server' : 'servers'} to import from ${from}`
+}
+
+/** What a server can use once added, in one line, for the Marketplace's install confirmation. */
+export function serverUses(entry: Pick<CatalogEntry, 'transport' | 'url' | 'command' | 'folders'>) {
+  const tools = 'Gives agents its tools in your chats'
+  if (entry.transport !== 'stdio') {
+    let host = entry.url ?? ''
+    try {
+      host = new URL(host).host
+    } catch {}
+    return `${tools}, reached at ${host}`
+  }
+  return `${tools}; runs ${entry.command} on this computer${entry.folders ? ', in the folders you pick' : ''}`
 }
 
 /** A Marketplace catalog tool entry as an MCP catalog entry: its server, named and described by the listing. */
@@ -64,14 +81,14 @@ export function marketItems(catalog: CatalogEntry[], servers: ServerConfig[]): E
     name: entry.name,
     description: entry.description,
     author: entry.publisher,
+    // Official is what most rows are, so it goes unsaid; a row says only what's unusual about it.
     ...(servers.some((server) => server.catalogId === entry.id)
       ? { installed: true }
       : {
-          badge: entry.sharedBy
-            ? { text: INCLUDED, tone: 'muted' as const }
-            : entry.official
-              ? { text: 'Official', tone: 'muted' as const }
-              : { text: 'Community', tone: 'warning' as const },
+          ...(entry.sharedBy
+            ? { badge: { text: INCLUDED, tone: 'muted' as const } }
+            : !entry.official && { badge: { text: 'Community', tone: 'muted' as const } }),
+          install: { action: 'add', uses: serverUses(entry) },
         }),
   }))
   const ids = new Set(catalog.map((entry) => entry.id))
@@ -104,14 +121,14 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
   }
   return {
     kind: 'tool',
+    add: { label: ADD_OWN_LABEL, item: ADD_OWN, hint: ADD_OWN_HINT },
     items(given, context) {
       listed = given
-      const page = ready(context)
-      const fresh = offered(page)
-      const own: ExtensionMarketItem = fresh.length
-        ? { ...ADD_OWN_ITEM, badge: { text: `${fresh.length} to import from ${appsOf(fresh)}`, tone: 'accent' } }
-        : ADD_OWN_ITEM
-      return [own, ...marketItems(page.catalog(), page.store.servers())]
+      return marketItems(ready(context).catalog(), ready(context).store.servers())
+    },
+    offer(context) {
+      const fresh = offered(ready(context))
+      return fresh.length ? { text: importOffer(fresh), action: 'Import' } : undefined
     },
     render(item, context) {
       const page = ready(context)

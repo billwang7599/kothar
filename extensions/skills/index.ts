@@ -840,7 +840,13 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         const have = new Set(mine.map((item) => item.id))
         const offered = listed
           .filter((listing) => !have.has(listing.id))
-          .map((listing): ExtensionMarketItem => ({ id: listing.id, name: listing.name, description: listing.description, author: listing.author }))
+          .map((listing): ExtensionMarketItem => ({
+            id: listing.id,
+            name: listing.name,
+            description: listing.description,
+            author: listing.author,
+            install: { action: 'install', uses: 'Instructions and files your agents can read when a task calls for them' },
+          }))
         return [...mine, ...offered]
       },
       async render(item, { host }) {

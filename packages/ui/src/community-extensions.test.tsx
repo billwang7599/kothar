@@ -309,10 +309,13 @@ test('the Marketplace lists extensions with what they use and the warning, and a
   expect(row.textContent).toContain('1.0.0')
   expect(row.textContent).toContain('Runs with your permissions. Install only what you trust.')
   await act(async () => buttons('Install')[0]!.click())
+  // The one install confirmation every item gets: name, type, publisher and what it uses in one line; an extension
+  // adds how it runs, as Install turns it on too.
   expect(confirmText()).toContain('Install Counter?')
-  expect(confirmText()).toContain('Install and turn on')
+  expect(confirmText()).toContain('Extension · by Someone')
+  expect(confirmText()).toMatch(/Uses: .*Adds panels/)
+  expect(confirmText()).toContain('Runs with your permissions')
   expect(confirmText()).not.toContain('stays off')
-  expect(confirmText()).toContain('• Adds panels')
   await answer(true)
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true })
 })
