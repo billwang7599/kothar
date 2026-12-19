@@ -114,8 +114,7 @@ function useFailedTurn(
   // By value: the turn is found again on every new entry, though it's the same turn.
   const resetsAt = turn?.resetsAt
   // Until a known reset, Try again only meets the limit again, unless Switch account or Use a reset was clicked for it.
-  const at = limited && resetsAt ? Date.parse(resetsAt) : NaN
-  const passed = usePassed(Number.isFinite(at) ? at : undefined)
+  const passed = usePassed(limited && resetsAt ? Date.parse(resetsAt) : NaN)
   const [freed, setFreed] = useState<number>()
   const early = !passed && freed !== end
   return useMemo(() => {

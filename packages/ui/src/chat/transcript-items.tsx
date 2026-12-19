@@ -146,18 +146,18 @@ export type FailedTurnActions = {
  * Try again (Send again after a Stop), and Switch account and Use a reset beside it for a usage limit. For an expired
  * login, Sign in again instead.
  */
-function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedTurnActions }) {
+function RetryButtons({ stopped, actions, className = '' }: { stopped: boolean; actions: FailedTurnActions; className?: string }) {
   const { retry, switchAccount, useReset, signIn } = actions
   if (signIn) {
     return (
-      <div className="flex flex-wrap items-center gap-6" data-sign-in-again>
+      <div className={`flex flex-wrap items-center gap-6 ${className}`} data-sign-in-again>
         <SignInAgain {...signIn} />
       </div>
     )
   }
   if (!retry && !switchAccount && !useReset) return null
   return (
-    <div className="flex flex-wrap items-center gap-6" data-retry>
+    <div className={`flex flex-wrap items-center gap-6 ${className}`} data-retry>
       {retry && (
         <Button size="small" onClick={retry}>
           {stopped ? 'Send again' : 'Try again'}
@@ -211,11 +211,7 @@ function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error'
   return (
     <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
       <ErrorText>{sentence}</ErrorText>
-      {(failed?.retry || failed?.signIn || failed?.switchAccount || failed?.useReset) && (
-        <div className="ml-15">
-          <RetryButtons stopped={false} actions={failed} />
-        </div>
-      )}
+      {failed && <RetryButtons stopped={false} actions={failed} className="ml-15" />}
       {details && (
         <details className="group ml-15 min-w-0">
           <summary className="flex min-h-24 w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">

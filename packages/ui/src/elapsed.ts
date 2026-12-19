@@ -65,8 +65,8 @@ export function useNow() {
 }
 
 /** Listens to the clock until `at` (ms) has passed, then lets it go, so a time already past costs nothing. */
-const until = (at?: number) => (listener: () => void) => {
-  if (at === undefined || Date.now() >= at) return () => {}
+const until = (at: number) => (listener: () => void) => {
+  if (!(Date.now() < at)) return () => {}
   let off = subscribe(() => {
     if (now >= at) off()
     listener()
@@ -74,9 +74,9 @@ const until = (at?: number) => (listener: () => void) => {
   return () => off()
 }
 
-/** Whether the time `at` (ms) has passed: redraws once, as it passes. */
-export function usePassed(at?: number) {
-  return useSyncExternalStore(useMemo(() => until(at), [at]), () => at === undefined || nowSnapshot() >= at)
+/** Whether the time `at` (ms) has passed, NaN counting as passed: redraws once, as it passes. */
+export function usePassed(at: number) {
+  return useSyncExternalStore(useMemo(() => until(at), [at]), () => !(nowSnapshot() < at))
 }
 
 /**
