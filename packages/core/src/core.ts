@@ -559,6 +559,14 @@ function assembleCore(options: {
       couldntSave(chat, error)
     }
   }
+  const saveBehind = (chat: Chat) => {
+    try {
+      writeLog(chat)
+      if (chat.infoUnsaved) saveChat(chat)
+    } catch {
+      // Its folder is gone.
+    }
+  }
   const append = (chat: Chat, entry: ChatEntry) => {
     chat.entries.push(entry)
     writeLog(chat, entry)
@@ -1758,6 +1766,8 @@ function assembleCore(options: {
       } finally {
         keepAwake.close()
       }
+      // One last try at what couldn't be saved; whatever still can't be is lost with this run, as the user was told.
+      for (const chat of chats.values()) saveBehind(chat)
       await machine.stopAll()
     },
   }

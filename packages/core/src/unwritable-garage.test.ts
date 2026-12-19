@@ -94,3 +94,40 @@ describe('a log that stops being writable mid-turn', () => {
 })
 
 const errorsOf = (messages: CoreMessage[]) => messages.flatMap((m) => (m.type === 'error' ? [m.message] : []))
+const answer = (core: Core, chatId: string) => {
+  const request = chatOf(core, chatId)!.entries.findLast((e) => e.type === 'permission.requested')
+  if (request?.type !== 'permission.requested') throw new Error('no request')
+  core.handle({ type: 'permission.respond', chatId, requestId: request.requestId, allow: true }, () => {})
+}
+
+describe("quitting while a chat can't be saved", () => {
+  it('never hangs on a turn stopped while its log is read-only', async () => {
+    const garage = tempDir()
+    const log = saveChat(garage, 'aaaa0001')
+    const { core } = start(garage, waitScript)
+    core.handle({ type: 'chat.send', chatId: 'aaaa0001', text: 'go' }, () => {})
+    await until(() => chatOf(core, 'aaaa0001')?.status === 'waiting')
+
+    chmodSync(log, 0o444)
+    cores.splice(cores.indexOf(core), 1)
+    await core.close()
+    expect(chatOf(core, 'aaaa0001')?.status).toBe('idle')
+  })
+
+  it('writes what it held back once more as it quits', async () => {
+    const garage = tempDir()
+    const log = saveChat(garage, 'aaaa0001')
+    const { core } = start(garage, waitScript)
+    core.handle({ type: 'chat.send', chatId: 'aaaa0001', text: 'go' }, () => {})
+    await until(() => chatOf(core, 'aaaa0001')?.status === 'waiting')
+    chmodSync(log, 0o444)
+    answer(core, 'aaaa0001')
+    await until(() => chatOf(core, 'aaaa0001')?.status === 'idle')
+    expect(logTypes(log)).not.toContain('turn.completed')
+
+    chmodSync(log, 0o644)
+    cores.splice(cores.indexOf(core), 1)
+    await core.close()
+    expect(logTypes(log).slice(-2)).toEqual(['text.completed', 'turn.completed'])
+  })
+})
