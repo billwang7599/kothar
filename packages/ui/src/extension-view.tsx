@@ -28,6 +28,7 @@ import { ContextMenu, MoreMenu } from './menu.tsx'
 import { HeadingRenameContext, NameField, renameKeys } from './name-field.tsx'
 import { Slider, SliderWarning, useSliderValue } from './slider.tsx'
 import { WithMore } from './settings/rows.tsx'
+import { reducedMotion } from './reduced-motion.ts'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -558,8 +559,7 @@ function useGoTo(goTo: string | undefined) {
     () => (element: HTMLElement | null) => {
       if (!element || goTo === undefined || done.current === goTo) return
       done.current = goTo
-      const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-      element.scrollIntoView?.({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+      element.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
     },
     [goTo],
   )
