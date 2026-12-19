@@ -1,9 +1,10 @@
 // Whether the setup screen opens as the window does, and on which step. The intro plays once per launch (per window
-// session, setup-screen.tsx introPlayed), and setup opens whenever the main folder's setup isn't finished, whatever
-// this window has played: a reload in the middle of setup comes back to setup, not Home.
+// session, setup-screen.tsx introPlayed), and setup opens whenever the main folder isn't set up for the workspace
+// (opensWorkspace), whatever this window has played: a reload in the middle of setup comes back to setup, not Home. A
+// returning user whose engine is signed out opens into the workspace, where the engine's banner signs it in.
 import { useState } from 'react'
 import type { ChatInfo, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
-import { setUpDone } from './setup-parts.tsx'
+import { opensWorkspace } from './setup-parts.tsx'
 import { introPlayed } from './setup-screen.tsx'
 
 /** What the main folder says, from the core's first snapshot on. loaded: that snapshot has come. */
@@ -29,7 +30,7 @@ export function useSetupGate(known: SetupKnown) {
   // The same moment the intro decides at: the core has answered and listed its engines.
   if (!checked && known.loaded && known.engines.length > 0) {
     setChecked(true)
-    if (!setUpDone(known.engines, known.accounts, known.chats, known.setup)) setOpen(true)
+    if (!opensWorkspace(known.engines, known.chats, known.setup)) setOpen(true)
   }
   return { open, setOpen, start: introDue ? ('intro' as const) : ('ai' as const) }
 }

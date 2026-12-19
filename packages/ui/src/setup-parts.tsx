@@ -37,7 +37,19 @@ export const engineReady = (engines: EngineInfo[], accounts: EngineAccounts[]) =
 
 /** Set up: an engine is ready, and there's a space of the user's own or setup was gone through to the end before. */
 export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], chats: ChatInfo[], setup: FirstRunState | undefined) =>
-  engineReady(engines, accounts) && (hasSpace(chats) || setupFinished(setup))
+  engineReady(engines, accounts) && returning(chats, setup)
+
+/** Been here before: there's a space of the user's own, or setup was gone through to the end. */
+export const returning = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[], setup: FirstRunState | undefined) =>
+  hasSpace(chats) || setupFinished(setup)
+
+/**
+ * The window opens into the workspace, not setup: someone who's been here before, with an engine turned on, even one
+ * that's signed out or not installed. The banner over the chat signs it in or shows its install command (TopBanners),
+ * so their spaces aren't hidden behind setup. A new user, or one with every engine off, still gets setup.
+ */
+export const opensWorkspace = (engines: EngineInfo[], chats: ChatInfo[], setup: FirstRunState | undefined) =>
+  returning(chats, setup) && engines.some((e) => e.enabled)
 
 export type EngineCardProps = {
   engine: EngineInfo

@@ -3,7 +3,7 @@
 import { beforeEach, expect, test } from 'vitest'
 import type { ChatInfo, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { readiness } from './engine-state.tsx'
-import { engineReady, foundText, retireSetupKeys, setupFinished, setUpDone } from './setup-parts.tsx'
+import { engineReady, foundText, opensWorkspace, retireSetupKeys, setupFinished, setUpDone } from './setup-parts.tsx'
 
 beforeEach(() => localStorage.clear())
 
@@ -46,6 +46,17 @@ test('an empty main folder is never set up, whatever this window kept before; th
   expect(setUpDone([ready], [], [home], undefined)).toBe(false)
   retireSetupKeys()
   expect(Object.keys(localStorage)).toEqual([])
+})
+
+test('a returning user opens into the workspace with an engine on, ready or not; a new user, or every engine off, gets setup', () => {
+  const signedOut = engine('delta', { installed: true, enabled: true })
+  const missing = engine('delta', { enabled: true })
+  expect(opensWorkspace([signedOut], [home, space], undefined)).toBe(true)
+  expect(opensWorkspace([missing], [home], { done: true })).toBe(true)
+  expect(opensWorkspace([signedOut], [home], undefined)).toBe(false)
+  expect(opensWorkspace([off], [home, space], undefined)).toBe(false)
+  // Setup itself still isn't done: Settings keeps offering it until an engine is ready.
+  expect(setUpDone([signedOut], [], [home, space], undefined)).toBe(false)
 })
 
 test('what setup says it found', () => {
