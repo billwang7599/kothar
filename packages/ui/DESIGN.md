@@ -179,6 +179,10 @@ Default theme (`THEMES.default` in `themes.tsx`):
 - In the dark the accent is the website's field blue with ink text on it, as on the site's hero. In the light it is
   the site's `--blue`, as in the Wiki, because the field is too light to read as text on paper.
 - Glass keeps its backdrops and tints and takes the same accent.
+- In hand-written CSS, inline styles and arbitrary classes (`shadow-[…var(…)]`), use these runtime names (`--accent`,
+  `--text`, `--elevated`). The `--color-*` names exist only while Tailwind builds (`@theme inline reference`), so
+  `var(--color-accent)` is empty in the app: a menu's material once had no background at all, hidden in Chromium by
+  its blur and see-through in WebKit and Firefox. `no-build-colour-vars.test.ts` keeps them out.
 - `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted, faint and amber 4.5:1 in light, labels 3:1 on
   the accent) and that the accent stays far from amber. Run it after any change.
 

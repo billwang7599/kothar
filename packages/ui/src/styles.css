@@ -754,7 +754,7 @@
 
   .markdown .code-fold:hover {
     color: var(--text);
-    background: var(--color-wash);
+    background: color-mix(in srgb, var(--text) 7%, transparent);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -895,7 +895,7 @@
    a touch see-through with what's under it blurred, as macOS menus are. 94% opaque, so text on it keeps its contrast
    whatever is behind; over a see-through window (Glass vibrancy) it goes solid like every floating layer. */
 @utility material {
-  background-color: color-mix(in srgb, var(--color-elevated) 94%, transparent);
+  background-color: color-mix(in srgb, var(--elevated, var(--panel)) 94%, transparent);
 }
 
 /* Its blur, everywhere but the see-through window, where the OS already blurs and the layer goes solid. */
