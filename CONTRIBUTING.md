@@ -166,6 +166,9 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
 
+- **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the
+  limit again. It comes back at the reset, after the engine's account changes, or once Use a reset opened the page.
+  Reconnect's Resume now stays, since it's how a used reset or a switched account carries the paused turn on.
 - **A plan written back to still waits.** Writing back ends Plan's wait so the message goes to the agent, but if that turn
   ends with the plan still proposed, the wait comes back: the card, the Inbox and the sidebar must agree it waits.
 - **Extensions combine through the agent, not code.** Shared building blocks (chats, subagents, memory, permissions) go
