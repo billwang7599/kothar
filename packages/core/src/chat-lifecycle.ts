@@ -2,7 +2,7 @@
 // the sidebar, and deleted with every chat below it. The core holds the chats map and passes in what these need; the
 // files themselves are read and written by chat-store.ts.
 import { randomBytes } from 'node:crypto'
-import { rmSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChatDetail, Extension, ExtensionContext, SpaceDetail } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
@@ -15,6 +15,7 @@ import type { ExtensionHook } from './extensions.ts'
 import { PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { messagesOf, viewText, type MemoryView } from './memory.ts'
 import type { openModels } from './models.ts'
+import { HELD_FILE, readHeld, saveHeld } from './held-store.ts'
 import { readQueue } from './queue-store.ts'
 import {
   bySpaceOrder,
@@ -186,6 +187,21 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       if (streamed.trim()) deps.append(chat, { at, type: 'text.completed', text: streamed })
       deps.append(chat, { at, type: 'turn.completed', error: 'Kothar quit during this turn' })
     }
+    // A hold an extension asked to keep (ExtensionWait.keep, held-store.ts) comes back as it was: waiting, its bar
+    // shown, a subagent not reporting, until the extension ends it (or isn't on, and core.ts lets go).
+    const held = entries.length && !quitMidTurn(entries) ? readHeld(dir) : undefined
+    if (held) {
+      chat.held = { ...(held.error !== undefined && { error: held.error }) }
+      for (const [extension, wait] of Object.entries(held.waits)) chat.waits.set(extension, wait)
+      chat.status = 'waiting'
+    } else if (existsSync(join(dir, HELD_FILE))) {
+      // Left by a turn that was cut off, or that no longer reads as a hold: it mustn't hold a later turn.
+      try {
+        saveHeld(dir, undefined)
+      } catch (error) {
+        console.error(`Kothar couldn't remove ${join(dir, HELD_FILE)}:`, error)
+      }
+    }
     return chat
   }
 
@@ -263,6 +279,9 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       rmSync(chat.dir, { recursive: true, force: true })
     }
     if (!parent || chat.info.quiet) return gone()
+    // Held by an extension through the restart (a pause until a usage limit resets): it isn't cut off, and reports once
+    // its extension lets go, as it would have without the restart.
+    if (chat.held) return
     const id = chat.info.id
     const lastAt = chat.entries.at(-1)!.at
     // Still queued for its lead, which hasn't read it yet: kept as it is, so the lead can carry it on.

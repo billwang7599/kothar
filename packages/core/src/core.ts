@@ -79,6 +79,7 @@ import { openTurnFiles } from './turn-files.ts'
 import { appendEntries, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
+import { HELD_FILE } from './held-store.ts'
 import { messageOf } from './util.ts'
 import { plainFsError } from './fs-errors.ts'
 import { errorKindOf } from './adapters/error-kind.ts'
@@ -99,7 +100,7 @@ export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_
 export const STOP_GRACE_MS = 60_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
-const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
+const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, HELD_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
 
 
 export type Core = ReturnType<typeof openCore>
@@ -688,6 +689,17 @@ function assembleCore(options: {
     callExtension(extension, () => extension.onStart!(contextOf(extension)))
   }
   const startExtensions = () => extensions.forEach(startExtension)
+  // A hold kept through a restart (ExtensionWait.keep) whose extension isn't on now, or isn't here, ends as endWait
+  // would: a subagent reports with its turn's error, queued messages run. One that's on picks its hold up in onStart.
+  const letGoOfAwayHolds = () => {
+    for (const chat of chats.values()) {
+      if (!chat.held) continue
+      for (const extensionId of [...chat.waits.keys()]) {
+        const extension = extensions.find((e) => e.id === extensionId)
+        if (!extension || !isOn(extension)) setWait(chat, extensionId, undefined)
+      }
+    }
+  }
   const stopExtension = (extension: Extension) => {
     if (!startedExtensions.delete(extension.id)) return
     callExtension(extension, () => extension.onStop?.(contextOf(extension)))
@@ -1672,6 +1684,7 @@ function assembleCore(options: {
       await detectEngines()
       enginesDetected = true
       startExtensions()
+      letGoOfAwayHolds()
     },
     setEngineEnabled,
     instructions: globalInstructions,

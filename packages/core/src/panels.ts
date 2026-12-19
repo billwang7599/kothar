@@ -375,6 +375,8 @@ export function openPanels(deps: PanelDeps) {
         ...(inbox && { inbox }),
         ...(typeof confirm?.text === 'string' && { confirm }),
       })),
+      ...(wait.goesOn === true && { goesOn: true }),
+      ...(wait.keep === true && { keep: true }),
     }
   }
   const runCommand = (chat: Chat, extensionId: unknown, commandId: unknown) => {
