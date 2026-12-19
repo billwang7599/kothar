@@ -868,10 +868,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
             ...(listing.licence || listing.checked
               ? [{ type: 'text' as const, tone: 'faint' as const, small: true, text: provenance(listing) }]
               : []),
-            { type: 'text', tone: 'muted', small: true, text: 'Its SKILL.md goes to agents as written. Read it before installing; once installed it starts on.' },
-            'error' in preview
-              ? { type: 'text', tone: 'error', text: `Couldn't read its SKILL.md: ${preview.error}` }
-              : { type: 'card', title: 'SKILL.md', open: true, children: [{ type: 'markdown', text: preview.text }] },
+            // Install comes before the SKILL.md, as an extension's or a theme's does, so it's never a long scroll
+            // away; the file still shows open under it, to read before pressing it.
             {
               type: 'row',
               children: [
@@ -879,6 +877,10 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               ],
             },
             ...outcome(),
+            { type: 'text', tone: 'muted', small: true, text: 'Its SKILL.md, below, goes to agents as written. Read it before installing; once installed it starts on.' },
+            'error' in preview
+              ? { type: 'text', tone: 'error', text: `Couldn't read its SKILL.md: ${preview.error}` }
+              : { type: 'card', title: 'SKILL.md', open: true, children: [{ type: 'markdown', text: preview.text }] },
           ],
         }
       },
