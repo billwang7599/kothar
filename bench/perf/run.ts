@@ -52,7 +52,10 @@ export async function waitForQuiet() {
   for (;;) {
     const idle = await idleShare()
     if (idle >= QUIET_IDLE) return
-    if (Date.now() - start > QUIET_WAIT_MS) throw new Error(`machine too busy to measure: only ${Math.round(idle * 100)}% idle after ${QUIET_WAIT_MS / 60_000} min (needs ${Math.round(QUIET_IDLE * 100)}%). Timings now wouldn't compare with the baseline; try again when other jobs finish.`)
+    if (Date.now() - start > QUIET_WAIT_MS) {
+      // check.ts reports this as "not measured" (exit 75), never as a slowdown.
+      throw Object.assign(new Error(`machine too busy to measure: only ${Math.round(idle * 100)}% idle after ${QUIET_WAIT_MS / 60_000} min (needs ${Math.round(QUIET_IDLE * 100)}%). Timings now wouldn't compare with the baseline; try again when other jobs finish.`), { code: 'PERF_MACHINE_BUSY' })
+    }
     if (!told) console.error(`waiting for a quiet machine: ${Math.round(idle * 100)}% idle, needs ${Math.round(QUIET_IDLE * 100)}%…`)
     told = true
   }

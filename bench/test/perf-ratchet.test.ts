@@ -2,7 +2,23 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { allowed, compare, MARGINS, ratchet } from '../perf/check.ts'
+import { allowed, busyMarkdown, compare, MARGINS, markdown, ratchet } from '../perf/check.ts'
+
+test('the PR summary lists what got slower first, then every metric against its baseline', () => {
+  const { rows, failed } = compare({ 'scroll.frameP95': 33.3, 'idle.heapMB': 40 }, { 'scroll.frameP95': 80, 'idle.heapMB': 30 })
+  const md = markdown(rows, failed)
+  assert.match(md, /Slower than the baseline: 1 metric\n/)
+  assert.match(md, /- `scroll.frameP95`: 80 > limit 50.3 \(baseline 33.3/)
+  assert.match(md, /\| `idle.heapMB` \| 40 \| 30 \| 42 \| ⬇️ better \|/)
+  assert.match(md, /\| `scroll.frameP95` \| 33.3 \| 80 \| 50.3 \| ❌ worse \|/)
+  assert.match(markdown(...Object.values(compare({ 'idle.heapMB': 40 }, { 'idle.heapMB': 40 })) as [any, any]), /No metric worse than the baseline/)
+})
+
+test('a busy machine is reported as not measured, not as a slowdown', () => {
+  const md = busyMarkdown('machine too busy to measure')
+  assert.match(md, /Not measured/)
+  assert.doesNotMatch(md, /Slower/)
+})
 
 test('a metric over its margin fails; within it passes', () => {
   const limit = allowed('scroll.frameP95', 33.3)
