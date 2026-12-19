@@ -139,6 +139,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A few UI defaults know extensions by id** (a gap in the extension API): Home's chat gets the house icon in the
   sidebar and Home's starter questions when it's empty (`chat.extension === 'home'`), and Inspector's Activity icon
   starts hidden (`icon-visibility.ts`). No extension field can say them yet.
+- **A chat that can't be saved keeps going.** A full disk, lost permission or read-only drive never throws out of a
+  turn: what couldn't be written waits in memory (`Chat.unwritten`, `infoUnsaved`, core.ts `append`), the user is told
+  once in plain words, and the next save that works writes it first. Only a chat whose folder is gone stops
+  (`lostChat`).
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
   With **Agents pick models** on (`workers.pickModels`, off by default), `spawn_subagent` also takes `model` (and
