@@ -31,5 +31,5 @@ Fixed (fix/core-save-blocker):
 - C-02 (fixed with C-01): `updateChat` → `saveChatFile` failing on a full disk threw out of `endTurn` after idle,
   which skipped the subagent's report and the queued messages. Both now run; a queue that can't be saved runs from
   memory and is told in plain words, once.
-- C-03 (open): a `queue.json` that can't be removed after its messages ran (read-only folder) sends them again at the
-  next start, if the folder is still read-only to the removal but readable.
+- C-03 (open): when a chat's folder is read-only, the queue file can't be removed after its messages run. If it's
+  still there at the next start, those messages are sent again.
