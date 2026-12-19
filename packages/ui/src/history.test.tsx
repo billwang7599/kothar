@@ -303,6 +303,9 @@ describe('the chat view', () => {
       { type: 'chat.history', chatId: 'c1', before: from },
     ])
     expect(container.querySelector('[aria-label="Loading earlier messages"]')).not.toBeNull()
+    // Its dots stay out of sight for the first half second (styles.css .loading-later): a page is nearly always in by
+    // then, so a pause at the loaded edge shows nothing.
+    expect(container.querySelector('[data-loading-older]')!.classList).toContain('loading-later')
     // Asked once per page, however much the user scrolls.
     scrollTo(OLDER_PX - 50)
     expect(sent.filter((m) => m.type === 'chat.history')).toHaveLength(1)
