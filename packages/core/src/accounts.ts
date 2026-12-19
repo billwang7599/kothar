@@ -128,7 +128,7 @@ export function openAccounts(options: {
   const choiceOf = (engine: Engine, kind: Account['kind'], provider?: string, method?: string) => {
     if (!engine.adapter.accounts.providers) return undefined
     const offered = engine.state.providers
-    if (!offered) throw new Error(`${engine.state.engine}'s providers are still loading`)
+    if (!offered) throw new Error(`${engine.adapter.name ?? engine.state.engine}'s providers are still loading`)
     const found = offered.find((p) => p.id === provider)
     if (!found) throw new Error('Pick a provider')
     const ways = found.methods.filter((m) => m.kind === kind)
@@ -248,7 +248,7 @@ export function openAccounts(options: {
 
   const addApiKey = (engine: Engine, rawKey: string, provider?: string, method?: string) => {
     const choice = choiceOf(engine, 'apiKey', provider, method)
-    if (!engine.state.apiKeys && !choice) throw new Error(`${engine.state.engine} doesn't take API keys`)
+    if (!engine.state.apiKeys && !choice) throw new Error(`${engine.adapter.name ?? engine.state.engine} doesn't take API keys`)
     const key = rawKey.trim()
     if (!key) throw new Error('Paste the API key')
     if (/\s/.test(key)) throw new Error('An API key has no spaces or line breaks')

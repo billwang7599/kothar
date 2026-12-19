@@ -67,6 +67,7 @@ function render() {
               select={() => {}}
               askName={() => {}}
               groups={[{ id: 'g1', name: `${LONG} group` }]}
+              engines={[{ id: 'fake', name: 'Fake' }, { id: 'claude-code', name: 'Claude Code' }]}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -112,14 +113,16 @@ test('rows show no engine tag, even across engines; only the description names i
   render()
   for (const id of ['s', 'w1', 'w2', 'p']) expect(row(id).querySelector('[data-engine], [data-engine-mark]')).toBeNull()
   expect(row('p').textContent).toBe('pi space')
-  expect(row('w2').getAttribute('aria-description')).toContain('claude-code')
+  expect(row('w2').getAttribute('aria-description')).toContain('Claude Code')
 })
 
-test('every row names its engine in its description, and subagents end with "(subagent)"', () => {
+test('every row names its engine as the user knows it, not its id, and subagents end with "(subagent)"', () => {
   render()
-  expect(row('w1').getAttribute('aria-description')).toMatch(/ · fake \(subagent\)$/)
-  expect(row('w2').getAttribute('aria-description')).toMatch(/ · claude-code \(subagent\)$/)
-  expect(row('s').getAttribute('aria-description')).toMatch(/ · fake$/)
+  expect(row('w1').getAttribute('aria-description')).toMatch(/ · Fake \(subagent\)$/)
+  expect(row('w2').getAttribute('aria-description')).toMatch(/ · Claude Code \(subagent\)$/)
+  expect(row('s').getAttribute('aria-description')).toMatch(/ · Fake$/)
+  // An engine Kothar doesn't list (gone, or not detected yet) falls back to its id.
+  expect(row('p').getAttribute('aria-description')).toMatch(/ · pi$/)
 })
 
 test('deep workers stop indenting after three levels', () => {

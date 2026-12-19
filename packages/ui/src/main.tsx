@@ -625,6 +625,7 @@ function App() {
                       askName: setNameRequest,
                       newSpaceKeys: keys.newSpace,
                       groups: state.groups,
+                      engines: state.engines,
                     }}
                     settingsKeys={keys.settings}
                     openSettings={openSettings}

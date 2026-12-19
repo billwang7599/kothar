@@ -199,6 +199,8 @@ function assembleCore(options: {
   // Kept in place: the ACP agents the user adds join and leave it (acp-agents.ts), and every module holds this list.
   const adapters = [...options.adapters]
   const adapterFor = (engine: string) => adapters.find((adapter) => adapter.id === engine)
+  // How messages the user reads name an engine: "Claude Code", not its id "claude-code".
+  const engineLabel = (engine: string) => adapterFor(engine)?.name ?? engine
   const checkEngine = (engine: string) => {
     if (!adapterFor(engine)) {
       throw new Error(`Unknown engine "${engine}". Pick one of: ${adapters.map((a) => a.id).join(', ')}`)
@@ -362,7 +364,7 @@ function assembleCore(options: {
   const models = openModels({ settings, save: saveSettings, engines: engineInfos, defaultEngine, broadcast, roles: modelRoles, now: () => now().getTime() })
   const offersModel = (engine: string, model?: string) => detected.get(engine)?.models?.some((m) => m.id === model) === true
   const checkEnabled = (engine: string) => {
-    if (!isEnabled(engine)) throw new Error(`Engine "${engine}" is off. Turn it on in Settings.`)
+    if (!isEnabled(engine)) throw new Error(`${engineLabel(engine)} is off. Turn it on in Settings.`)
   }
   // Sidebar groups of spaces (groups.json).
   const spaceGroups = openGroups({ garage, broadcast })
@@ -1074,6 +1076,7 @@ function assembleCore(options: {
     globalInstructions: () => globalInstructions().text,
     accounts,
     skipEngine,
+    engineName: engineLabel,
     run: () => runFor(),
     complete: completeFor,
     whenOnline: () => connectivity.whenOnline(),
@@ -1468,7 +1471,7 @@ function assembleCore(options: {
       sent = sentTurnOf(summaryOf(chat.info), now().toISOString(), randomUUID(), input, {
         extension: (id) => extensions.find((extension) => extension.id === id),
         promptsOf: prompts.infoOf,
-        engineName: (engine) => adapterFor(engine)?.name ?? engine,
+        engineName: engineLabel,
         memoryOf: () => memoryExtension()?.id,
         toolsOf: (chatId) => mcp.toolsFor(chatId),
       })
@@ -1522,7 +1525,7 @@ function assembleCore(options: {
     }
     const { tools: engineOn, noTools } = engineTools.sessionFor(engine, providedFor())
     return toolCostOf({
-      chat: { id: chat.info.id, name: chat.info.name, engine, engineName: adapterFor(engine)?.name ?? engine },
+      chat: { id: chat.info.id, name: chat.info.name, engine, engineName: engineLabel(engine) },
       instructions: previewSections(chat),
       tools: takesMcp(engine) ? mcp.toolsFor(chat.info.id, { listing: true, aliases: true }) : [],
       pending,
