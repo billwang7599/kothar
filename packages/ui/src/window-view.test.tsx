@@ -309,6 +309,32 @@ describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
     expect(endOf(chat())).toBe(log.length)
   })
 
+  test('scrolling back and forth by uneven steps: what you look at never moves, and no loading row stays once pages are in', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    // Erratic, but the same every run: legs up and down of 1 to 40 steps, each step a third of a screen to two screens.
+    // Going down lets go of what's far above, and of the middle of the latest part, whose front becomes the window: its
+    // rows are drawn again as the window's, while a page asked for above them is on its way.
+    let seed = 1
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+    const legs = Array.from({ length: 14 }, (_, i) => (i % 2 ? 1 : -1) * Math.ceil(next() * 40))
+    for (const leg of legs) {
+      for (let step = 0; step < Math.abs(leg); step++) {
+        const target = Math.max(0, list().scrollTop + Math.sign(leg) * (0.3 + next() * 2) * VIEW_PX)
+        act(() => {
+          list().scrollTop = target
+          list().dispatchEvent(new Event('scroll'))
+        })
+        const shown = inView()
+        await serve()
+        expect(inView()).toBe(shown)
+        // Everything asked for has been answered: a loading row still there waits for a page nobody asked for.
+        expect(content().querySelector('[data-loading-older]')).toBeNull()
+      }
+    }
+  })
+
   test('KEEP_VIEWS is less than DROP_VIEWS, so a turn is never let go of and loaded again at once', () => {
     expect(KEEP_VIEWS).toBeLessThan(DROP_VIEWS)
   })

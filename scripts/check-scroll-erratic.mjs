@@ -90,22 +90,24 @@ const { createFakeAdapter } = await import(pathToFileURL(join(root, 'packages/co
 const { startCore } = await import(pathToFileURL(join(root, 'packages/core/src/main.ts')).href)
 const kothar = await startCore({ env, uiDir: dist, adapters: [createFakeAdapter(script, 40)], startProfile: 'allow-all' })
 
-const LIST = 'main .overflow-y-auto'
+const LIST = 'main [data-transcript-scroller]'
 
 /** Watches every frame from inside the page: whether the dots or an empty screen show, and while the user is still. */
 const watcher = () => {
-  const l = document.querySelector('main .overflow-y-auto')
+  const l = document.querySelector('main [data-transcript-scroller]')
   const w = (window.__watch = { input: performance.now(), bad: [], frames: 0 })
-  for (const type of ['wheel', 'keydown', 'pointerdown']) l.addEventListener(type, () => (w.input = performance.now()), { capture: true })
+  for (const type of ['wheel', 'keydown', 'pointerdown']) l.addEventListener(type, (e) => ((w.input = performance.now()), (w.last = e.key ?? type)), { capture: true })
   const tick = () => {
     w.frames++
     const box = l.getBoundingClientRect()
     const still = performance.now() - w.input
-    const anyDots = l.querySelector('[data-loading-older]')?.getBoundingClientRect()
+    // The dots as the user sees them: in view and not still faded out (a short wait shows nothing, styles.css).
+    const seen = (el) => el && Number(getComputedStyle(el).opacity) > 0.05 && el.getBoundingClientRect()
+    const anyDots = seen(l.querySelector('[data-loading-older]'))
     if (anyDots && anyDots.bottom > box.top && anyDots.top < box.bottom) w.dotsMoving = (w.dotsMoving ?? 0) + 1
     // A pause: the user hasn't touched anything for a while and a wheel's momentum has ended.
     if (still > 250) {
-      const dots = l.querySelector('[data-loading-older]')?.getBoundingClientRect()
+      const dots = seen(l.querySelector('[data-loading-older]'))
       const dotsShow = dots && dots.bottom > box.top && dots.top < box.bottom
       const rows = [...l.querySelectorAll('[data-item-kind]')].filter((el) => {
         const r = el.getBoundingClientRect()
@@ -116,7 +118,7 @@ const watcher = () => {
         const r = el.getBoundingClientRect()
         return px + Math.max(0, Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top))
       }, 0)
-      if (dotsShow || covered < box.height / 3) w.bad.push({ t: Math.round(still), top: Math.round(l.scrollTop), dots: !!dotsShow, covered: Math.round(covered) })
+      if (dotsShow || covered < box.height / 3) w.bad.push({ last: w.last, t: Math.round(still), top: Math.round(l.scrollTop), dots: !!dotsShow, covered: Math.round(covered) })
     }
     requestAnimationFrame(tick)
   }
@@ -188,6 +190,25 @@ try {
   for (const { name, title } of cases.filter((c) => c.name.includes(process.env.ONLY ?? ''))) {
     const page = await browser.newPage({ viewport: { width: 1100, height: 800 } })
     if (CPU > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU })
+    // PROBE=1: how long each page of older messages takes to come back, and how big it is.
+    const pages = []
+    if (process.env.PROBE)
+      page.on('websocket', (ws) => {
+        const asked = new Map()
+        ws.on('framesent', ({ payload }) => {
+          if (typeof payload !== 'string' || !payload.includes('"chat.history"')) return
+          const m = JSON.parse(payload)
+          asked.set(m.after !== undefined ? `a${m.after}` : `b${m.before}`, performance.now())
+        })
+        ws.on('framereceived', ({ payload }) => {
+          if (typeof payload !== 'string' || !payload.startsWith('{"type":"chat.history"')) return
+          const m = JSON.parse(payload)
+          const key = m.after !== undefined ? `a${m.after}` : `b${m.before}`
+          const sent = asked.get(key)
+          asked.delete(key)
+          pages.push({ ms: sent ? Math.round(performance.now() - sent) : -1, entries: m.entries.length, kb: Math.round(payload.length / 1024) })
+        })
+      })
     await page.addInitScript(() => sessionStorage.setItem('kothar.intro.played', 'true'))
     await page.goto(`http://127.0.0.1:${port}/#token=su`)
     await page.getByText(title, { exact: true }).first().click()
@@ -240,10 +261,15 @@ try {
         new Promise((done) => {
           const samples = []
           const start = performance.now()
+          // What the user reads: a row in view, where it sits on screen. Text moving under a still scrollTop is drift too.
+          const box = l.getBoundingClientRect()
+          const row = [...l.querySelectorAll('[data-item-kind]')].find((el) => el.getBoundingClientRect().top >= box.top)
+          const onScreen = []
           const tick = () => {
             samples.push(l.scrollTop)
+            if (row?.isConnected) onScreen.push(row.getBoundingClientRect().top - box.top)
             if (performance.now() - start < ms) requestAnimationFrame(tick)
-            else done({ samples, gap: l.scrollHeight - l.scrollTop - l.clientHeight })
+            else done({ samples, onScreen, kept: !!row?.isConnected, gap: l.scrollHeight - l.scrollTop - l.clientHeight })
           }
           requestAnimationFrame(tick)
         }),
@@ -253,16 +279,21 @@ try {
     const s = idle.samples
     const moved = s.slice(1).reduce((px, top, i) => px + Math.abs(top - s[i]), 0)
     const range = Math.max(...s) - Math.min(...s)
+    const o = idle.onScreen
+    const rowRange = o.length ? Math.max(...o) - Math.min(...o) : 0
     const dots = bad.filter((b) => b.dots).length
     const blank = bad.filter((b) => !b.dots).length
     console.log(
       `${name.padEnd(22)} idle ${IDLE_MS / 1000}s: scrollTop ${Math.round(s[0])} → ${Math.round(s.at(-1))}, range ${Math.round(range)}px, moved ${Math.round(moved)}px` +
-        ` (${Math.round(idle.gap)}px above the bottom); paused frames with dots ${dots}, blank ${blank} of ${frames}; dots in view while moving ${dotsMoving}`,
+        ` (${Math.round(idle.gap)}px above the bottom), a row on screen moved ${Math.round(rowRange)}px${idle.kept ? '' : ' (row let go of)'}; paused frames with dots ${dots}, blank ${blank} of ${frames}; dots in view while moving ${dotsMoving}`,
     )
     const sets = await page.evaluate(() => window.__sets)
     if (sets.length) console.log(`  Kothar moved the view ${sets.length} times while idle: ${JSON.stringify(sets.slice(0, 4))}`)
     if (bad.length) console.log(`  first bad frames: ${JSON.stringify(bad.slice(0, 5))}`)
+    if (pages.length) console.log(`  pages: ${pages.length}, ms ${pages.map((p) => p.ms).join(' ')}; entries ${pages.map((p) => p.entries).join(' ')}; kB ${pages.map((p) => p.kb).join(' ')}`)
     if (idle.gap > 100 && range > 1) failures.push(`${name}: the view drifted ${Math.round(range)}px while the user was still`)
+    if (idle.gap > 100 && rowRange > 1) failures.push(`${name}: what the user reads moved ${Math.round(rowRange)}px on screen while they were still`)
+    if (idle.gap > 100 && !idle.kept) failures.push(`${name}: the row the user was reading was let go of while they were still`)
     if (dots) failures.push(`${name}: loading dots showed on ${dots} paused frames`)
     if (blank) failures.push(`${name}: a blank screen showed on ${blank} paused frames`)
     await page.close()

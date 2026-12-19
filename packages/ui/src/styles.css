@@ -1485,6 +1485,19 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   }
 }
 
+/* "Loading earlier messages" (chat.tsx): a page of older messages is usually in within 20-100 ms, so its dots wait
+   500 ms out of sight and then fade in over 150 ms. A pause at the loaded edge, or a page that lands while the user
+   reads, never flashes them; only a wait long enough to notice shows them. The row keeps its room meanwhile, so the
+   view doesn't move when they appear. Reduce Motion: they appear at 500 ms, unfaded. */
+.loading-later {
+  animation: tray-fade 0s 500ms both;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loading-later {
+    animation: tray-fade 150ms var(--ease) 500ms both;
+  }
+}
+
 @keyframes note-rise {
   from {
     opacity: 0;
