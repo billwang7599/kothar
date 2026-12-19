@@ -35,6 +35,16 @@ type Modifier = (typeof MODIFIERS)[number]
 export const isMac = () =>
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
+/**
+ * A browser tab, not the desktop app: a real browser keeps some keys for itself and the page never sees them, whatever
+ * it does (⌘N / Ctrl+N opens a window in every browser; Firefox also keeps ⌘⇧P / Ctrl+Shift+P for a private window,
+ * browser-sets.inc's reserved keys). Actions on those keys get a default the page can take. Tests (jsdom) and the desktop
+ * app (window.kothar, before any page script) keep the usual ones.
+ */
+const inBrowser = () =>
+  typeof window !== 'undefined' && !window.kothar && /\b(?:Firefox|Chrome|Safari)\//.test(navigator.userAgent ?? '')
+const inFirefox = () => inBrowser() && /\bFirefox\//.test(navigator.userAgent)
+
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
 const JUMPS: ShortcutAction[] = Array.from({ length: 9 }, (_, i) => ({
@@ -55,7 +65,8 @@ const actions: ShortcutAction[] = [
   // system's own Window menu claims ⌃Tab first.
   { id: 'lastChat', label: 'Last chat', defaultKeys: 'Ctrl+Tab', menu: true },
   ...JUMPS,
-  { id: 'newSpace', label: 'New space', defaultKeys: 'Mod+N', menu: true },
+  // ⌥⇧N / Alt+Shift+N in a browser tab, where ⌘N / Ctrl+N always opens a browser window (inBrowser).
+  { id: 'newSpace', label: 'New space', defaultKeys: inBrowser() ? 'Alt+Shift+N' : 'Mod+N', menu: true },
   { id: 'newSpaceFromFolder', label: 'New space from folder', defaultKeys: 'Mod+Shift+O', desktopOnly: true, menu: true },
   { id: 'settings', label: 'Settings', defaultKeys: 'Mod+,', menu: true },
   { id: 'shortcuts', label: 'Keyboard shortcuts', defaultKeys: 'Mod+/', menu: true },
@@ -75,8 +86,8 @@ const actions: ShortcutAction[] = [
   { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },
   // Switches the open chat between Always ask and Read only (permission-chip.tsx cycleProfile). Never Shift+Tab, which
   // moves focus back as in every field, nor ⌥⇧Tab, Safari's and Chrome's move-to-links. P for permissions; off macOS,
-  // Ctrl+Shift+P opens Firefox's private window, so it's Alt there, as replyActions does.
-  { id: 'switchPermissions', label: 'Switch between Always ask and Read only', defaultKeys: isMac() ? 'Mod+Shift+P' : 'Alt+Shift+P' },
+  // Ctrl+Shift+P opens Firefox's private window, so it's Alt there, as replyActions does; so does ⌘⇧P in Firefox on a Mac.
+  { id: 'switchPermissions', label: 'Switch between Always ask and Read only', defaultKeys: isMac() && !inFirefox() ? 'Mod+Shift+P' : 'Alt+Shift+P' },
   // Save is what ⌘S means elsewhere; here it saves the draft aside. On an empty message box it takes the newest back.
   { id: 'stashDraft', label: 'Stash the draft, or bring it back', defaultKeys: 'Mod+S' },
   // Every app's Find. ⌘⇧F is an artifact's Expand (extensions/artifacts), so the two never meet.
