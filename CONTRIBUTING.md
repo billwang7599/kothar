@@ -321,6 +321,15 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
 
+- **The Inbox is one short row per card, opened in place** (`InboxRow`, inbox-popup.tsx): whole cards stacked in a
+  long column read as a wall, and three of them filled the popup. A row opens to the card itself, so answering still
+  needs no trip to the chat. Its line is cut between words by `line-clamp-1`, not `truncate`, which cuts inside one.
+- **⌘O groups matches by chat** (`paletteResults`): the same chat's matches came apart, interleaved by time, and each
+  row repeated its chat's name. The heading isn't a row, so ↑↓ still walk only what opens something.
+- **⌘K is one key for Actions: the popup's or dock's where focus is, else the open chat's** (`chat/chat-actions.tsx`).
+  The chat's list is its sidebar row's entries (`space-menu.ts`) plus its own, so the two never disagree. Don't give
+  the chat a second key, or the sidebar row its own copy of the entries.
+
 ## Pull requests
 
 - Keep PRs small and about one thing. Run the [checks](#checks) first.
