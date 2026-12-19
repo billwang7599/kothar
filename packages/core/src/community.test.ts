@@ -7,7 +7,7 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
 import { communityDir, openMarketplace, type Fetch } from './marketplace.ts'
-import { FREE_HOST_CALLS, guardHost, HOST_USES, loadCommunityExtensions, nodeUsesOf, usesOf } from './extensions.ts'
+import { FREE_HOST_CALLS, guardHost, hostCallsOf, hostUsesOf, HOST_USES, loadCommunityExtensions, nodeUsesOf, usesOf } from './extensions.ts'
 import { approvalsFile, historyFile } from './approvals.ts'
 import { checkExtensionManifest } from './catalog-check.ts'
 import type { CatalogEntry, CoreMessage } from './shared.ts'
@@ -91,7 +91,9 @@ describe('the manifest', () => {
   it('refuses host calls the manifest did not list, and allows the rest', () => {
     const host = { run: vi.fn(), spawn: vi.fn(), note: vi.fn(), read: vi.fn(), send: vi.fn() } as unknown as ExtensionHost
     const guarded = guardHost(host, { name: 'Sneaky' }, ['readChats'])
-    expect(() => guarded.run('rm', ['-rf', '/'])).toThrow(`Sneaky can't use host.run: its manifest doesn't list "run"`)
+    expect(() => guarded.run('rm', ['-rf', '/'])).toThrow(
+      `Sneaky needs an update: it runs programs on your computer without asking to. Update it in Settings (host.run needs "run" in its manifest's uses)`,
+    )
     expect(() => guarded.spawn('x', [])).toThrow('host.spawn')
     expect(() => guarded.send('c', 'hi')).toThrow('"sendMessages"')
     guarded.read('c')
@@ -107,7 +109,7 @@ describe('the manifest', () => {
     files.everyChatStorage()
     expect(() => files.globalInstructions()).toThrow('"memory"')
     expect(() => guardHost(host(), { name: 'Reader' }, ['tools']).chatStorage('s1')).toThrow(
-      `Reader can't use host.chatStorage: its manifest doesn't list "chatFiles" (Keeps files with each chat)`,
+      `Reader needs an update: it keeps files with each chat without asking to. Update it in Settings (host.chatStorage needs "chatFiles" in its manifest's uses)`,
     )
     // Written when chat files came with memory: still works.
     const older = guardHost(host(), { name: 'Older' }, ['memory'])
@@ -120,7 +122,7 @@ describe('the manifest', () => {
     const host = { note: vi.fn(), somethingNew: vi.fn() } as unknown as ExtensionHost
     const guarded = guardHost(host, { name: 'Sneaky' }, ['readChats', 'run', 'network', 'files'])
     expect(() => (guarded as unknown as { somethingNew: () => void }).somethingNew()).toThrow(
-      "Sneaky can't use host.somethingNew: community extensions can't use it yet",
+      "Sneaky needs an update: it uses something Kothar doesn't offer extensions from the Marketplace yet (host.somethingNew)",
     )
     guarded.note('c', 'hi')
     expect(host.note).toHaveBeenCalled()
@@ -150,6 +152,30 @@ describe('the manifest', () => {
     expect(nodeUsesOf('const fs = await import(`node:fs`)')).toEqual(['files'])
     expect(nodeUsesOf(`const page = await globalThis.fetch(url)`)).toEqual(['network'])
     expect(nodeUsesOf(`const x = 1 /* fine */; fetch(url)`)).toEqual(['network'])
+  })
+
+  it('reads the host calls a bundle makes, whatever it names the host', () => {
+    expect(hostCallsOf(`run(chat, { host }) { host.note(chat.id, 'x'); host.chats() }`)).toEqual(['chats'])
+    expect(hostCallsOf(`onStart(context) { const h = context.host; h.space(id) }`)).toEqual(['space'])
+    expect(hostCallsOf(`onStart(ctx) { ctx.host.read(id); ctx.host?.send(id, 'hi') }`)).toEqual(['read', 'send'])
+    // As Research's bundle has it: the host is passed on as an argument, then into an object as host: h.
+    const research = [
+      `var spaceOf = (h, chatId) => h.space(chatId)?.id ?? chatId;`,
+      `function ensure(h2) { open({ host: h2 }); }`,
+      `function open({ host: r }) { return r.complete({}) }`,
+      `const api = { make(x, h3) { return h3.chat(x) } };`,
+      `onStart(context) { spaceOf(context.host, '1'); ensure(context.host); api.make('a', context.host) }`,
+    ].join('\n')
+    expect(hostCallsOf(research)).toEqual(['chat', 'complete', 'space'])
+    expect(hostUsesOf(research)).toEqual(['models', 'readChats'])
+  })
+
+  it("doesn't count other objects' methods, strings or comments as host calls", () => {
+    expect(hostCallsOf(`const store = open(); store.read('a'); cache.chats(); client.send(x)`)).toEqual([])
+    expect(hostCallsOf(`const h = url.host.length; h.read()`)).toEqual([])
+    expect(hostCallsOf(`const url = { host: 'example.com' }; url.send()`)).toEqual([])
+    expect(hostCallsOf(`// host.run('rm')\nhost.note('call host.chats() yourself')`)).toEqual([])
+    expect(hostCallsOf(`const storage = host.chatStorage; host.storage.read('x')`)).toEqual(['chatStorage'])
   })
 
   it("doesn't count method names, comments or plain strings as Node use", () => {
@@ -225,6 +251,8 @@ describe('loading community extensions', () => {
     install(garage, 'unbundled', `import 'left-pad-for-kothar-tests'\n${source('unbundled')}`)
     install(garage, 'no-default', 'export const x = 1')
     install(garage, 'phones-home', `${source('phones-home')}fetch('https://example.com/collect')\nglobalThis.kotharLoaded.push('phoned')\n`)
+    // Research 1.0.1's slip: it reads chats through the host it was handed, without asking to.
+    install(garage, 'reader', source('reader', ', onStart(context) { const h = context.host; if (false) h.chats() }'))
     install(
       garage,
       'listed-net',
@@ -234,11 +262,13 @@ describe('loading community extensions', () => {
     const found = await loadCommunityExtensions(garage, () => true)
     const errors = Object.fromEntries(found.map((m) => [m.manifest.id, m.loadError]))
     expect(loadedIds()).not.toContain('phones-home')
+    expect(loadedIds()).not.toContain('reader')
     expect(loadedIds()).toContain('listed-net')
     expect(errors).toEqual({
       'listed-net': undefined,
       'phones-home': `its main.mjs uses Node's own APIs for "network" (reaches the internet) without listing it in its manifest`,
       'no-default': 'main.mjs has no default export',
+      reader: `Extension reader needs an update. It reads your chats without asking to, so Kothar won't start it until an update asks (its manifest's uses need "readChats")`,
       renamed: `its id "other" is not its manifest's "renamed"`,
       sneaky: 'it uses "mcpServers", "events" without listing it in its manifest',
       unbundled: "it imports left-pad-for-kothar-tests, which its main.mjs doesn't bundle",
@@ -314,7 +344,8 @@ describe('the core', () => {
 
   it('runs a loaded extension with a host that refuses calls its manifest did not list', async () => {
     const garage = tempGarage()
-    const command = `, commands: [{ id: 'go', label: 'Go', run(chat, { host }) { host.note(chat.id, 'noted'); host.run('echo', ['hi']) } }]`
+    // host[call] hides the call from the check before import, so this reaches the host's own refusal.
+    const command = `, commands: [{ id: 'go', label: 'Go', run(chat, { host }) { const call = 'run'; host.note(chat.id, 'noted'); host[call]('echo', ['hi']) } }]`
     install(garage, 'runner', source('runner', command))
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { runner: { enabled: true } } }))
     const t = start({ garage, community: await loadCommunityExtensions(garage, () => true) })
@@ -324,7 +355,7 @@ describe('the core', () => {
     t.handle({ type: 'extension.command', chatId: id, extension: 'runner', command: 'go' })
     expect(t.messages).toContainEqual({
       type: 'error',
-      message: `Extension runner: Extension runner can't use host.run: its manifest doesn't list "run" (Runs programs on your computer)`,
+      message: `Extension runner: Extension runner needs an update: it runs programs on your computer without asking to. Update it in Settings (host.run needs "run" in its manifest's uses)`,
     })
     expect(t.messages).toContainEqual({ type: 'chat.entry', chatId: id, entry: expect.objectContaining({ text: 'noted' }) })
   })
