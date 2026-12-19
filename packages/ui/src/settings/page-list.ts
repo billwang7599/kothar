@@ -21,14 +21,14 @@ export const SETTINGS_PAGE_LIST: readonly { id: string; title: string }[] = [
 ]
 
 /**
- * Settings' list in groups, each under a small heading (NAV_LABEL): the app itself, how agents run, the parts built into
- * Kothar, and what the user installed. Every page is in one group; a page not named here (an extension's page) goes in
- * the last.
+ * Settings' list in groups, each under a small heading (NAV_LABEL): the app itself, how agents run, the features that
+ * come with Kothar, and what the user installed. Every page is in one group; a page not named here (an extension's page)
+ * goes in the last. The third is 'Features', not 'Built in': a heading names what's there, not where it came from.
  */
 export const SETTINGS_GROUPS: readonly { title: string; pages: readonly string[] }[] = [
   { title: 'App', pages: ['general', 'appearance', 'shortcuts'] },
   { title: 'Agents', pages: ['engines', 'usage', 'agents', 'permissions', 'tools'] },
-  { title: 'Built in', pages: ['plan', 'memory', 'skills', 'mcp-servers', 'browser'] },
+  { title: 'Features', pages: ['plan', 'memory', 'skills', 'mcp-servers', 'browser'] },
   { title: 'Installed', pages: ['extensions'] },
 ]
 
