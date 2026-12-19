@@ -143,8 +143,9 @@ Its manifest would list `events`, `accounts` and `sendMessages`.
 Browser gives agents a few browser tools of its own, which speak the Chrome DevTools Protocol to the user's own Chrome
 through a Chrome extension of Kothar's, in one Kothar tab group. Parts worth copying:
 
-- **Tools of its own instead of an MCP server.** `tools` lists `browser_open`, `browser_snapshot`, `browser_act`,
-  `browser_type`, `browser_tabs`, `browser_screenshot` and `browser_cdp`, about 800 tokens in all. They connect through
+- **Tools of its own instead of an MCP server.** `tools` lists `browser_open`, `browser_snapshot`, `browser_find`,
+  `browser_act`, `browser_type`, `browser_tabs`, `browser_screenshot`, `browser_console`, `browser_network` and
+  `browser_cdp`, about 1,200 tokens in all. They connect through
   a small local relay (`relay.ts`) that `onStart` and `onStop` start and stop, and that the Chrome extension pairs with.
   `browser_screenshot` sets `result: 'mcp'` to return a picture.
 - **Fail fast, and say why.** While the Chrome extension isn't connected, every tool call throws at once with a message
