@@ -204,6 +204,66 @@ describe('Pages', () => {
     }
   })
 
+  it("once the page's load event has fired, a shorter quiet will do; before it, and on a new document, the usual one", async () => {
+    vi.useFakeTimers()
+    try {
+      // The client calls back on the page's load event, as Chrome's would.
+      const listeners = new Map<string, (params: unknown, sessionId?: string) => void>()
+      const client = { closed: false, on: (event: string, fn: (p: unknown, s?: string) => void) => (listeners.set(event, fn), () => listeners.delete(event)), onClose: () => () => {} } as unknown as CdpClient
+      const tab: Page = { targetId: 'T1', sessionId: 'S1', url: '', title: '', children: new Map(), inflight: new Map(), activeAt: Date.now() }
+      let how: string | undefined
+      void settle(client, tab, { timeoutMs: 30_000, quietMs: 200, loadedQuietMs: 60 }).then((h) => (how = h))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(how).toBeUndefined()
+      // Loaded now, long past the shorter quiet: done at once.
+      tab.loaded = true
+      listeners.get('Page.loadEventFired')?.({}, 'S1')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(how).toBe('settled')
+      // Loaded from the start: 60 ms, not 200.
+      let fast: string | undefined
+      const loaded: Page = { ...tab, loaded: true, activeAt: Date.now() }
+      void settle(client, loaded, { timeoutMs: 30_000, quietMs: 200, loadedQuietMs: 60 }).then((h) => (fast = h))
+      await vi.advanceTimersByTimeAsync(59)
+      expect(fast).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(2)
+      expect(fast).toBe('settled')
+      // After an action (since), still a full quietMs for what it sets off a moment later; a request it set off that
+      // ended is then followed by only the shorter quiet.
+      let action: string | undefined
+      const acted = { ...loaded, activeAt: 0 }
+      void settle(client, acted, { since: Date.now(), timeoutMs: 30_000, quietMs: 120, loadedQuietMs: 60 }).then((h) => (action = h))
+      await vi.advanceTimersByTimeAsync(119)
+      expect(action).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(2)
+      expect(action).toBe('settled')
+      let fetched: string | undefined
+      const started = Date.now()
+      const fetching: Page = { ...loaded, inflight: new Map([['save', started]]), activeAt: started }
+      void settle(client, fetching, { since: started, timeoutMs: 30_000, quietMs: 120, loadedQuietMs: 60 }).then((h) => (fetched = h))
+      await vi.advanceTimersByTimeAsync(100)
+      fetching.inflight.delete('save')
+      fetching.activeAt = Date.now()
+      listeners.get('Page.loadEventFired')?.({}, 'S1')
+      await vi.advanceTimersByTimeAsync(59)
+      expect(fetched).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(2)
+      expect(fetched).toBe('settled')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a page is loaded once its load event fires, and not once a new document comes', async () => {
+    const { pages, peer } = await browser()
+    const tab = pages.get('T1')!
+    expect(tab.loaded).toBeFalsy()
+    peer.emit('Page.loadEventFired', { timestamp: 1 }, 'S1')
+    await until(() => tab.loaded === true)
+    peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: 'https://a.test/next' } }, 'S1')
+    await until(() => tab.loaded === false)
+  })
+
   it('reads a document still streaming in (no DOMContentLoaded) capMs after it arrived, with no more waiting', async () => {
     const { client, pages, peer } = await browser()
     const tab = pages.get('T1')!

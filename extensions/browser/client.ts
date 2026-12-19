@@ -178,6 +178,9 @@ export type Page = {
   // network is quiet; and when one last started or ended.
   inflight: Map<string, number>
   activeAt: number
+  // Whether its document's load event has fired: everything it loads at the start (pictures too) has come, so a
+  // shorter quiet will do (settle's loadedQuietMs).
+  loaded?: boolean
   prepared?: Promise<void>
   // A JavaScript dialog (alert, confirm, prompt, or "leave this page?") open on the tab. While one is, the page runs
   // nothing: every call that needs it waits until the dialog closes, so the tools say so instead of calling.
@@ -195,6 +198,10 @@ export const LONG_REQUEST_MS = 500
 // The most a page that has arrived waits to count as ready: a document that streams in and never finishes (so never
 // fires DOMContentLoaded) is read this long after it arrived, as it is then, not when the load times out.
 export const READY_CAP_MS = 3000
+// The quiet that will do after a page's load event (settle's loadedQuietMs), against the usual 200 ms before it. A
+// script that fetches on load starts its request within a few milliseconds; this leaves room for one that waits a
+// frame or two first.
+export const LOADED_QUIET_MS = 60
 // What nextReady gives when READY_CAP_MS ran out before the page said it was ready.
 export const STREAMING = 'streaming'
 
@@ -254,6 +261,11 @@ export class Pages {
         // A new document: the old one's requests (a long poll, say) are gone with it, whether or not Chrome says so.
         page.inflight.clear()
         page.activeAt = Date.now()
+        page.loaded = false
+      }),
+      c.on('Page.loadEventFired', (_params, sessionId) => {
+        const page = sessionId && this.bySession(sessionId)
+        if (page) page.loaded = true
       }),
       c.on('Network.requestWillBeSent', (params, sessionId) => {
         const page = sessionId && this.bySession(sessionId)
@@ -379,8 +391,10 @@ export class Pages {
 // (none of the requests it waits on going, none started or ended, and none since `since`), all within timeoutMs.
 // Requests going longer than LONG_REQUEST_MS don't count. capMs: the most to wait for quiet once ready; a page that
 // keeps fetching (analytics, polling) is read as it is then ('busy'). Says how it ended rather than throwing: a page
-// that never settles is still worth a look. Wakes on the page's network events and on a timer for the moment the
-// answer can next change, never on a fixed beat.
+// that never settles is still worth a look. loadedQuietMs: the quiet that will do once the page's load event has fired
+// (LOADED_QUIET_MS): by then all it loads at the start has come, and what its scripts fetch next starts at once, so a
+// long quiet only adds wait. Wakes on the page's network and load events and on a timer for the moment the answer can
+// next change, never on a fixed beat.
 export async function settle(
   client: CdpClient,
   page: Page,
@@ -390,7 +404,8 @@ export async function settle(
     quietMs = 200,
     capMs,
     since = 0,
-  }: { load?: Promise<unknown>; timeoutMs?: number; quietMs?: number; capMs?: number; since?: number } = {},
+    loadedQuietMs,
+  }: { load?: Promise<unknown>; timeoutMs?: number; quietMs?: number; capMs?: number; since?: number; loadedQuietMs?: number } = {},
 ): Promise<'settled' | 'busy' | 'timeout'> {
   const start = Date.now()
   if (load) {
@@ -416,7 +431,10 @@ export async function settle(
       const now = Date.now()
       // The moment each request in flight stops counting, and the moment the network has been quiet long enough.
       const going = [...page.inflight.values()].map((at) => at + LONG_REQUEST_MS).filter((until) => until > now)
-      const quietAt = Math.max(page.activeAt, since) + quietMs
+      const quiet = page.loaded && loadedQuietMs !== undefined ? Math.min(quietMs, loadedQuietMs) : quietMs
+      // Quiet a full quietMs after since (for what an action sets off a moment later), and the quiet that will do after
+      // the last request (shorter once loaded).
+      const quietAt = Math.max(page.activeAt + quiet, since + quietMs)
       if (!going.length && now >= quietAt) return done('settled')
       if (now >= end) return done(outOfTime)
       clearTimeout(timer)
@@ -425,7 +443,7 @@ export async function settle(
     const mine = (_params: unknown, sessionId: string | undefined) => {
       if (sessionId === page.sessionId) queueMicrotask(check)
     }
-    for (const event of ['Network.requestWillBeSent', 'Network.loadingFinished', 'Network.loadingFailed']) offs.push(client.on(event, mine))
+    for (const event of ['Network.requestWillBeSent', 'Network.loadingFinished', 'Network.loadingFailed', 'Page.loadEventFired']) offs.push(client.on(event, mine))
     offs.push(client.onClose(() => done('timeout')))
     check()
   })
