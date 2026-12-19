@@ -45,7 +45,7 @@ const detail = (id: string, more: Partial<ChatDetail> = {}): ChatDetail =>
 // The Browser extension started on a host as the core gives one, its relay on a spare port, and a fake Chrome with the
 // Kothar extension in it, not yet paired.
 async function started(storage = tempDir('kothar-browser-')) {
-  const { extension, cdpUrl } = createBrowserExtension({ relay: { port: 0, origin: ORIGIN } })
+  const { extension, cdpUrl } = createBrowserExtension({ route: 'extension', relay: { port: 0, origin: ORIGIN } })
   const chats: ChatDetail[] = []
   const waits = new Map<string, ExtensionWait>()
   const notified: { chatId?: string; title: string; body?: string }[] = []
@@ -167,7 +167,7 @@ it('is part of Kothar, off until the user turns it on, and its page says to turn
   expect(extension.enabledByDefault).toBe(false)
   expect(extension.alwaysOn).toBeUndefined()
   const view = JSON.stringify(extension.settingsView!.render({ values: defaults, host: {} } as never))
-  expect(view).toContain('Click Connect Chrome, then three short steps in Chrome')
+  expect(view).toContain('Click Connect Chrome, then turn on one switch in Chrome and click Allow')
   expect(view).not.toContain('Starting')
 })
 
@@ -437,7 +437,7 @@ it('says when the paired port is busy, with Use another port as the way out', as
   cleanups.push(() => new Promise<void>((resolve) => holder.close(() => resolve())))
   const busy = (holder.address() as AddressInfo).port
   writeFileSync(join(storage, 'chrome-extension.json'), JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept', paired: true }))
-  const { extension } = createBrowserExtension({ relay: { origin: ORIGIN, portRetryMs: 60_000 } })
+  const { extension } = createBrowserExtension({ route: 'extension', relay: { origin: ORIGIN, portRetryMs: 60_000 } })
   const host = { space: () => undefined, storage: { dir: storage } } as unknown as ExtensionHost
   const context = { values: { ...defaults }, host }
   await extension.onStart!(context)
@@ -453,7 +453,7 @@ it('says when the paired port is busy, with Use another port as the way out', as
 
 it('waits once for a closed Chrome, then fails at once for a while saying Chrome is closed', async () => {
   const storage = tempDir('kothar-browser-')
-  const { extension } = createBrowserExtension({ relay: { port: 0, origin: ORIGIN }, reconnectMs: 1500 })
+  const { extension } = createBrowserExtension({ route: 'extension', relay: { port: 0, origin: ORIGIN }, reconnectMs: 1500 })
   const host = { space: () => ({ id: 'sales', name: 'Sales' }), storage: { dir: storage } } as unknown as ExtensionHost
   const fake = fakeChrome()
   const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: () => 0 })

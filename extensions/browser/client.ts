@@ -12,6 +12,9 @@ export type ClientOptions = {
   // How long the connection may take, and each call.
   connectMs?: number
   callMs?: number
+  // The WebSocket to connect with: the platform's by default. Connecting straight to the user's Chrome (direct.ts)
+  // uses ws's, which sends no Origin header: Chrome refuses a DevTools connection from an Origin it wasn't told of.
+  socket?: new (url: string) => WebSocket
 }
 
 // The browser's WebSocket address, from the DevTools endpoint's /json/version.
@@ -56,7 +59,7 @@ export class CdpClient {
   static async connect(endpoint: string, options: ClientOptions = {}): Promise<CdpClient> {
     const connectMs = options.connectMs ?? 10_000
     const url = endpoint.startsWith('ws') ? endpoint : await socketUrl(endpoint, connectMs)
-    const socket = new WebSocket(url)
+    const socket = new (options.socket ?? WebSocket)(url)
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => (socket.close(), reject(new Error('The browser did not accept a DevTools connection'))), connectMs)
       socket.addEventListener('open', () => (clearTimeout(timer), resolve()), { once: true })
