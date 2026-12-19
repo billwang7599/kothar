@@ -1,6 +1,6 @@
 // What every Settings page is built from: a row (label left, control right), a titled section, the collapsed Advanced
 // part each page keeps its rarely needed settings in, and plain text with its links made clickable.
-import { useState, type ReactNode } from 'react'
+import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
 import { Chevron, GROUP, Hint } from '../controls.tsx'
 
@@ -8,12 +8,13 @@ import { Chevron, GROUP, Hint } from '../controls.tsx'
 export const HINT_MAX = 100
 
 /** The rest of an explanation, on hover or focus of a small ⓘ after the one-line hint. */
-export function More({ text }: { text: ReactNode }) {
-  // The word joiner keeps the ⓘ on the line of the hint's last word: it never wraps onto a line of its own. Its box is
-  // one line of the text tall and sits at the line's top, so a row with an ⓘ is exactly as tall as one without.
+export function More({ text, joined }: { text: ReactNode; joined?: boolean }) {
+  // The word joiner keeps the ⓘ on the line of the text before it where it can (WithMore's no-wrap span does it for sure,
+  // and needs no joiner, `joined`). Its box is one line of the text tall and sits at the line's top, so a row with an ⓘ
+  // is exactly as tall as one without.
   return (
     <>
-      {'\u2060'}
+      {!joined && '\u2060'}
       <Hint text={text}>
         <button
           type="button"
@@ -31,23 +32,39 @@ export function More({ text }: { text: ReactNode }) {
 /**
  * Text that ends in an ⓘ: the last word and the ⓘ sit in one no-wrap span, so on a narrow page the ⓘ moves to the
  * next line with that word and never stands on a line of its own (DESIGN.md → Hints). The word joiner in More alone
- * isn't enough: Chrome still breaks before the ⓘ's button. Text that isn't a plain string can't be split, so it keeps
- * just the joiner.
+ * isn't enough: Chrome still breaks before the ⓘ's button. Text that ends in an element of its own (not a string, even
+ * inside a fragment) can't be split, so it keeps just the joiner.
  */
 export function WithMore({ text, more }: { text: ReactNode; more?: ReactNode }) {
   if (!more) return <>{text}</>
-  if (typeof text !== 'string') return <>{text}<More text={more} /></>
-  const trimmed = text.trimEnd()
-  const last = trimmed.search(/\S+$/)
-  return (
-    <>
-      {trimmed.slice(0, Math.max(last, 0))}
-      <span className="whitespace-nowrap" data-more-join>
-        {trimmed.slice(Math.max(last, 0))}
-        <More text={more} />
-      </span>
-    </>
-  )
+  const joined = joinLast(text, <More text={more} joined />)
+  return joined === undefined ? <>{text}<More text={more} /></> : <>{joined}</>
+}
+
+// The text with its last word and `tail` in one no-wrap span, looking through arrays and fragments for the last string;
+// undefined when the text ends in anything else (an element of its own).
+function joinLast(text: ReactNode, tail: ReactNode): ReactNode | undefined {
+  if (typeof text === 'string') {
+    const trimmed = text.trimEnd()
+    const last = Math.max(trimmed.search(/\S+$/), 0)
+    return (
+      <>
+        {trimmed.slice(0, last)}
+        <span className="whitespace-nowrap" data-more-join>
+          {trimmed.slice(last)}
+          {tail}
+        </span>
+      </>
+    )
+  }
+  if (Array.isArray(text)) {
+    const kept = text.filter((child) => child !== null && child !== undefined && child !== false && child !== '')
+    if (!kept.length) return undefined
+    const end = joinLast(kept[kept.length - 1] as ReactNode, tail)
+    return end === undefined ? undefined : <>{Children.toArray(kept.slice(0, -1))}{end}</>
+  }
+  if (isValidElement<{ children?: ReactNode }>(text) && text.type === Fragment) return joinLast(text.props.children, tail)
+  return undefined
 }
 
 type RowProps = {

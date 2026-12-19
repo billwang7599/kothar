@@ -83,7 +83,8 @@ const rows = () => [...container.querySelectorAll('li')].map((li) => li.textCont
 test('asks the core for the count, and lists the tools an extension adds with each ≈tokens and the total', () => {
   const sent = render('notes')
   expect(sent).toEqual([{ type: 'toolCost.get' }])
-  expect(container.querySelector('h3')!.textContent).toBe('Tools it adds≈300 tokens')
+  expect(container.querySelector('h3')!.textContent).toBe('Tools it adds')
+  expect(container.querySelector('h3')!.parentElement!.textContent).toBe('Tools it adds≈300 tokens')
   expect(rows()).toEqual(['write_noteWrites a note≈180', 'read_noteReads one≈120'])
 })
 
