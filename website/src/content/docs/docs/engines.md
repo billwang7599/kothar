@@ -70,7 +70,7 @@ like picking a Wi-Fi network.
 - **Click an account to use it.** A check marks the one in use. Arrow keys move between rows and Enter picks.
 - **Add account…**, at the bottom, offers **Sign in with Claude** (or the engine's own sign-in) and **Use an API key**.
   There's nothing to name first. On OpenCode, pick the provider and how to sign in. Antigravity CLI takes API keys only.
-- **Remove** is in the row's **⋯** menu, which shows when you point at a row, or when you right-click it. Kothar asks
+- **Remove** is in the row's **⋯** menu, which shows when you point at a row. Kothar asks
   first. Your terminal login can't be removed here.
 
 Saved accounts stay in Kothar's main folder. Accounts saved with a name by an earlier version keep working; only the
@@ -104,7 +104,7 @@ happened, such as *Claude Code hit its usage limit, moved to Codex · gpt-6 unti
 place of the red usage-limit error and stays in view when the turn's steps fold. If nothing else can run, the limit
 shows as usual, as a red error with when it resets.
 
-Its **Options…** have one switch, **Then move to the next model in the list** (on), and list each engine's saved
+Its page in Settings, under **Installed**, has one switch, **Then move to the next model in the list** (on), and list each engine's saved
 accounts: switch one off to leave it out, and move them up or down to set the order they're tried in. The order of
 engines is your model list; there's nothing else to set.
 
