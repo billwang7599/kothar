@@ -110,9 +110,7 @@ type CoreOptions = Parameters<typeof assembleCore>[0]
 // The core holds its garage from before it reads anything until it closes (garage-lock.ts), so a second core on the
 // same garage fails here and changes nothing.
 export function openCore(options: CoreOptions) {
-  mkdirSync(options.garage, { recursive: true })
-  const garage = realpathSync(options.garage)
-  const release = lockGarage(garage)
+  const { garage, release } = holdGarage(options.garage)
   let core: ReturnType<typeof assembleCore>
   try {
     // What a core that crashed left running stops before anything loads (process-records.ts); this core's own
@@ -135,6 +133,21 @@ export function openCore(options: CoreOptions) {
     }
   }
   return core
+}
+
+// Makes the garage and takes its lock. A main folder Kothar can't write to (a read-only drive, permissions taken away,
+// a full disk) fails here in one plain sentence, for the window Kothar shows when it can't start, not Node's "EACCES:
+// permission denied, open …".
+function holdGarage(path: string) {
+  try {
+    mkdirSync(path, { recursive: true })
+    const garage = realpathSync(path)
+    return { garage, release: lockGarage(garage) }
+  } catch (error) {
+    const plain = plainFsError(error, path)
+    if (!plain) throw error
+    throw new Error(`${plain} Kothar keeps its main folder at ${path}, so it can't start until it can write there.`, { cause: error })
+  }
 }
 
 // Builds the core over a garage this process already holds (openCore locks it first): opens each module, wires them
