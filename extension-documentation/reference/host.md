@@ -90,7 +90,7 @@ export { lastQuestion, workFolder }
 
 | Call | What it does |
 |---|---|
-| `send(chatId, text)` | Sends a message as if you typed it. If a turn is running, it waits in the queue behind it. |
+| `send(chatId, text)` | Sends a message as if you typed it. If a turn is running, it waits in the queue behind it. It's logged with `from` set to your extension's id. |
 | `report(chatId, { name, text, error? })` | Hands the chat's agent the result of background work it started, as a subagent's final reply reaches its lead: shown in the transcript as a folded report under `name`, queued behind a running turn (or sent at once when the chat is idle), and waking the agent to tell the user. `text` is what the agent reads; `error` says why the work failed or ended early. Research uses it for runs the agent didn't wait for. Throws when the chat is gone or archived. |
 | `createChat({ name?, folders?, files?, engine?, parentId?, role?, quiet?, task? })` | Makes a new chat and returns `{ id }`. Without `parentId` it's a space and needs a `name`; `folders` and `files` are absolute paths that go into its context. With `parentId` it's a subagent: see [Start a subagent](#start-a-subagent). |
 | `retry(chatId)` | Sends the chat's last message again, ahead of anything queued. |
