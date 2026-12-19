@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { allowed, busyMarkdown, compare, MARGINS, markdown, ratchet } from '../perf/check.ts'
+import { allowed, busyMarkdown, compare, confirm, MARGINS, markdown, ratchet, scenarioOf } from '../perf/check.ts'
 
 test('the PR summary lists what got slower first, then every metric against its baseline', () => {
   const { rows, failed } = compare({ 'scroll.frameP95': 33.3, 'idle.heapMB': 40 }, { 'scroll.frameP95': 80, 'idle.heapMB': 30 })
@@ -51,4 +51,23 @@ test('every metric in baseline.json has a margin rule of its own, not the defaul
   const { metrics } = JSON.parse(readFileSync(new URL('../perf/baseline.json', import.meta.url), 'utf8'))
   const unmatched = Object.keys(metrics).filter((name) => !MARGINS.some((m) => m.test.test(name)))
   assert.deepEqual(unmatched, [])
+})
+
+test('a slowdown has to show twice: over once is noise, over both times fails', () => {
+  const base = { 'scroll.droppedFrames': 23, 'stream.droppedFrames': 85, 'startup.interactiveMs': 356 }
+  const first = compare(base, { 'scroll.droppedFrames': 33, 'stream.droppedFrames': 157, 'startup.interactiveMs': 951 })
+  const second = compare(base, { 'scroll.droppedFrames': 24, 'stream.droppedFrames': 90, 'startup.interactiveMs': 940 })
+  const { rows, failed } = confirm(first, second, ['scroll', 'stream', 'startup'])
+  assert.deepEqual(failed.map((r) => r.name), ['startup.interactiveMs'])
+  assert.equal(rows.find((r) => r.name === 'scroll.droppedFrames')?.status, 'noise')
+  assert.equal(rows.find((r) => r.name === 'scroll.droppedFrames')?.now, 24)
+  assert.match(markdown(rows, failed), /⚠️ over once, not twice/)
+})
+
+test('metrics of scenarios that were not measured again keep their first result', () => {
+  const base = { 'bundle.initialJsKB': 100, 'idle.heapMB': 40 }
+  const first = compare(base, { 'bundle.initialJsKB': 101, 'idle.heapMB': 30 })
+  const { failed } = confirm(first, compare(base, {}), [])
+  assert.deepEqual(failed.map((r) => r.name), ['bundle.initialJsKB'])
+  assert.equal(scenarioOf('scrollWhileStreaming.driftPx'), 'stream')
 })

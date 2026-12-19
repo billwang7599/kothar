@@ -92,24 +92,47 @@ export function ratchet(baseline: Record<string, number>, measured: Record<strin
   return next
 }
 
-function table(rows: ReturnType<typeof compare>['rows']) {
+function table(rows: Row[]) {
   const fmt = (n: number | undefined) => (n === undefined ? '—' : String(n))
-  const lines = rows.map((r) => `${r.status === 'worse' || r.status === 'missing' ? '✗' : r.status === 'better' ? '↓' : r.status === 'new' ? '+' : ' '} ${r.name.padEnd(38)} ${fmt(r.base).padStart(9)} → ${fmt(r.now).padStart(9)}   (limit ${fmt(r.limit === undefined ? undefined : Math.round(r.limit * 10) / 10)})`)
+  const lines = rows.map((r) => `${r.status === 'worse' || r.status === 'missing' ? '✗' : r.status === 'better' ? '↓' : r.status === 'new' ? '+' : r.status === 'noise' ? '~' : ' '} ${r.name.padEnd(38)} ${fmt(r.base).padStart(9)} → ${fmt(r.now).padStart(9)}   (limit ${fmt(r.limit === undefined ? undefined : Math.round(r.limit * 10) / 10)})`)
   return ['  metric                                  baseline       now', ...lines].join('\n')
 }
 
 export const BUSY_EXIT = 75
 
+/** The scenario that measures a metric, so a failing one can be measured again on its own. */
+export const scenarioOf = (name: string) => (name.startsWith('scrollWhileStreaming.') ? 'stream' : name.split('.')[0])
+
+/**
+ * A slowdown has to show twice. Another job can start on kothar-ci during a scenario (the quiet wait runs only before
+ * it), and that reads as 30–200% worse. So the scenarios behind failing timed metrics are measured again, and only a
+ * metric over its limit both times fails; one over only once is shown as noise. Bytes are exact and aren't re-run.
+ */
+export function confirm(first: ReturnType<typeof compare>, second: ReturnType<typeof compare>, rechecked: string[]) {
+  const failedFirst = new Set(first.failed.map((r) => r.name))
+  const again = new Map(second.rows.map((r) => [r.name, r]))
+  const rows = first.rows.map((r) => {
+    if (!rechecked.includes(scenarioOf(r.name))) return r
+    const s = again.get(r.name) ?? { ...r, now: undefined, status: 'missing' as const }
+    const bad = (x: { status: string }) => x.status === 'worse' || x.status === 'missing'
+    if (bad(s) && failedFirst.has(r.name)) return s
+    if (bad(s) || failedFirst.has(r.name)) return { ...s, status: 'noise' as const, first: r.now }
+    return s
+  })
+  return { rows, failed: rows.filter((r) => r.status === 'worse' || r.status === 'missing') }
+}
+
 const num = (n: number | undefined) => (n === undefined ? '—' : String(Math.round(n * 10) / 10))
 
 /** The comparison as Markdown for a PR check's summary: what failed first, then every metric against its baseline. */
-export function markdown(rows: ReturnType<typeof compare>['rows'], failed: ReturnType<typeof compare>['rows']) {
-  const mark = { worse: '❌ worse', missing: '❌ not measured', better: '⬇️ better', same: '✓', new: '➕ new' } as const
+type Row = ReturnType<typeof compare>['rows'][number] | ReturnType<typeof confirm>['rows'][number]
+export function markdown(rows: Row[], failed: Row[]) {
+  const mark = { worse: '❌ worse', missing: '❌ not measured', better: '⬇️ better', same: '✓', new: '➕ new', noise: '⚠️ over once, not twice (noise)' } as const
   const head = failed.length
     ? `### ❌ Slower than the baseline: ${failed.length} metric${failed.length === 1 ? '' : 's'}\n\n${failed.map((r) => `- \`${r.name}\`: ${num(r.now)} > limit ${num(r.limit ?? r.base)} (baseline ${num(r.base)}; ${marginOf(r.name).why})`).join('\n')}\n\nIf this cost is on purpose, raise that number in \`bench/perf/baseline.json\` in its own commit and say why in the PR.`
     : `### ✓ No metric worse than the baseline (${rows.filter((r) => r.status === 'better').length} better)`
   const lines = rows.map((r) => `| \`${r.name}\` | ${num(r.base)} | ${num(r.now)} | ${num(r.limit)} | ${mark[r.status]} |`)
-  return `${head}\n\nLower is better. A metric fails when it's over its limit (baseline plus its noise margin).\n\n| Metric | Baseline | Now | Limit | |\n|---|--:|--:|--:|---|\n${lines.join('\n')}\n`
+  return `${head}\n\nLower is better. A metric fails when it's over its limit (baseline plus its noise margin) twice: a scenario that fails is measured again, and \`Now\` is that second run.\n\n| Metric | Baseline | Now | Limit | |\n|---|--:|--:|--:|---|\n${lines.join('\n')}\n`
 }
 
 export const busyMarkdown = (message: string) =>
@@ -121,19 +144,29 @@ async function main() {
   const summary = option('summary')
   // --only bundle,scroll: just those scenarios, compared against just their part of the baseline.
   const only = (option('only') ?? '').split(',').filter(Boolean)
-  let results
-  try {
-    results = from ? JSON.parse(readFileSync(from, 'utf8')) : await (await import('./run.ts')).runSuite(Number(option('runs') ?? 3), only)
-  } catch (e) {
-    if ((e as { code?: string })?.code !== 'PERF_MACHINE_BUSY') throw e
-    console.log(`Not measured: ${(e as Error).message}`)
-    if (summary) writeFileSync(summary, busyMarkdown((e as Error).message))
-    process.exit(BUSY_EXIT)
+  const runs = Number(option('runs') ?? 3)
+  const measure = async (scenarios: string[]) => {
+    try {
+      return await (await import('./run.ts')).runSuite(runs, scenarios)
+    } catch (e) {
+      if ((e as { code?: string })?.code !== 'PERF_MACHINE_BUSY') throw e
+      console.log(`Not measured: ${(e as Error).message}`)
+      if (summary) writeFileSync(summary, busyMarkdown((e as Error).message))
+      process.exit(BUSY_EXIT)
+    }
   }
+  const results = from ? JSON.parse(readFileSync(from, 'utf8')) : await measure(only)
   const measured: Record<string, number> = results.metrics
   if (!Object.keys(measured).length) throw new Error('the suite measured nothing')
   const scope = only.length ? Object.fromEntries(Object.entries(baseline.metrics).filter(([name]) => only.some((o) => name.startsWith(`${o}.`) || (o === 'stream' && name.startsWith('scrollWhileStreaming.'))))) : baseline.metrics
-  const { rows, failed } = compare(scope, measured)
+  const first = compare(scope, measured)
+  let { rows, failed }: { rows: Row[]; failed: Row[] } = first
+  const recheck = [...new Set(first.failed.map((r) => scenarioOf(r.name)))].filter((s) => s !== 'bundle')
+  if (!from && recheck.length) {
+    console.log(table(first.rows))
+    console.log(`\nOver the limit in ${recheck.join(', ')}; measuring ${recheck.length === 1 ? 'it' : 'them'} again to rule out a busy machine…\n`)
+    ;({ rows, failed } = confirm(first, compare(scope, { ...measured, ...(await measure(recheck)).metrics }), recheck))
+  }
   console.log(table(rows))
   if (summary) writeFileSync(summary, markdown(rows, failed))
   if (flag('update')) {
