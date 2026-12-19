@@ -5,8 +5,10 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node'
 import { fromJsonSchema, McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import { answersText, questionsFrom, QUESTIONS_SCHEMA } from './ask-user.ts'
-import { reaches } from './reach.ts'
+import { isSpace, reaches, reachesAsSpace } from './reach.ts'
+import { searchChats } from './search.ts'
 import type { ModelPick } from './models.ts'
+import { MAX_SPACE_HOPS } from './space-messages.ts'
 import { subagentName, type Answers, type ChatInfo, type ChatState, type ModelRole, type Question } from './shared.ts'
 import { isRecord } from './util.ts'
 
@@ -23,6 +25,11 @@ type Hub = {
   // The model roles extensions on for this chat declare (Extension.modelRoles): what its spawn_subagent may name.
   roles(chatId: string): ExtensionModelRole[]
   send(chatId: string, text: string): void
+  // Settings → Permissions → Spaces can see each other: a space reaches every other space (reach.ts). Absent: off.
+  spacesSeeEachOther?(): boolean
+  // A message from one space to another (space-messages.ts): it lands as "From <space>", and the turn it starts
+  // replies on its own. Throws, in words for the agent, once the chain is at its hop limit.
+  message?(fromId: string, toId: string, text: string): 'sent' | 'queued'
   // A message for a chat that may be mid-turn, as its composer sends one: steered in, queued or sent.
   deliver(chatId: string, text: string): 'sent' | 'steered' | 'queued'
   // What the chat's Stop button does.
@@ -45,7 +52,13 @@ type Hub = {
   frameMade?(chatId: string, call: { tool: ExtensionTool; values: ExtensionValues; host: ExtensionHost; extension: string }, input: Record<string, unknown>, result: unknown): Promise<void>
 }
 
-const reachesFrom = (hub: Hub, caller: ChatState, chat: ChatState) => reaches(caller, chat, hub.seesAll(caller.id))
+const spacesOn = (hub: Hub) => hub.spacesSeeEachOther?.() === true
+const reachesFrom = (hub: Hub, caller: ChatState, chat: ChatState) => reaches(caller, chat, hub.seesAll(caller.id), spacesOn(hub))
+// Reached only because both are spaces: messaged, never stopped, and its reply comes back on its own.
+const reachedAsSpace = (hub: Hub, caller: ChatState, chat: ChatState) =>
+  reachesAsSpace(caller, chat, spacesOn(hub)) && !reaches(caller, chat, hub.seesAll(caller.id))
+// What the reach tools add about other spaces while Spaces can see each other is on for this caller.
+const aboutSpaces = (hub: Hub, caller: ChatState) => spacesOn(hub) && isSpace(caller)
 
 export const summaryOf = ({ id, name, engine, parentId, worker }: ChatInfo): ChatSummary => ({
   id,
@@ -62,6 +75,9 @@ export const workerName = (task: string) => subagentName(task).name
 function messages(chat: ChatState, tools = false) {
   return chat.entries.flatMap((entry) => {
     if (entry.type === 'user.message') return [`User: ${entry.text}`]
+    if (entry.type === 'worker.report' && entry.space) {
+      return [`${entry.space.reply ? 'Reply from space' : 'Message from space'} "${entry.name}": ${entry.text || '(No reply)'}`]
+    }
     if (entry.type === 'worker.report') return [`${entry.from === undefined ? 'Subagent' : 'Extension report'} "${entry.name}" reported: ${entry.text || '(No reply)'}`]
     if (entry.type === 'text.completed') return [`Assistant: ${entry.text}`]
     if (entry.type === 'tool.started') return tools ? [`Tool ${entry.name}: ${entry.summary}`] : []
@@ -76,8 +92,10 @@ type Tool = {
   // all: every chat, its own chat being what it acts on.
   // review: as workers, but not for an extension's own chat (Home), whose workers never get checkouts of their own.
   // asks: every chat whose engine has no question tool of its own on.
-  for: 'reach' | 'workers' | 'review' | 'all' | 'asks'
-  description: string
+  // spaces: a space or Home, while Spaces can see each other is on.
+  for: 'reach' | 'workers' | 'review' | 'all' | 'asks' | 'spaces'
+  // Or made for each chat, as its session lists the tools: the reach tools say more while spaces see each other.
+  description: string | ((hub: Hub, caller: ChatState) => string)
   // Or made for each chat, as its session lists the tools, from what's on for it.
   input: z.ZodObject | ((hub: Hub, caller: ChatState) => z.ZodObject)
   run(context: Context, input: any): unknown
@@ -116,7 +134,12 @@ const TOOLS: Record<string, Tool> = {
   },
   list_chats: {
     for: 'reach',
-    description: 'List the chats this one can reach, with their status.',
+    description: (hub, caller) =>
+      aboutSpaces(hub, caller)
+        ? 'List the chats this one can reach, with their status: the other spaces (top-level chats the user made, ' +
+          'each with its own folders) and your own subagents. Read a space with read_chat, find words in spaces with ' +
+          'search_chats, and ask one something with send_message.'
+        : 'List the chats this one can reach, with their status.',
     input: z.object({}),
     run({ hub, caller }: Context) {
       return hub
@@ -127,9 +150,9 @@ const TOOLS: Record<string, Tool> = {
   },
   read_chat: {
     for: 'reach',
-    description:
-      `Read a chat this one can reach: its last messages (${READ_CHAT_DEFAULT_LAST} by default). Messages only; ` +
-      'tools: true adds its tool calls, one line each, counted in last.',
+    description: (hub, caller) =>
+      `Read a chat this one can reach${aboutSpaces(hub, caller) ? ', such as another space' : ''}: its last messages ` +
+      `(${READ_CHAT_DEFAULT_LAST} by default). Messages only; tools: true adds its tool calls, one line each, counted in last.`,
     input: z.object({ chatId: z.string(), last: z.number().int().positive().optional(), tools: z.boolean().optional() }),
     run({ reachable }: Context, { chatId, last = READ_CHAT_DEFAULT_LAST, tools }: { chatId: string; last?: number; tools?: boolean }) {
       return messages(reachable(chatId), tools === true).slice(-last).join('\n\n')
@@ -137,13 +160,19 @@ const TOOLS: Record<string, Tool> = {
   },
   send_message: {
     for: 'reach',
-    description:
+    description: (hub, caller) =>
       'Send a message to a chat this one can reach. An idle chat starts a turn with it. A running chat takes it in ' +
       'at its next step when its engine can steer, as Enter does in its composer; otherwise, or while it waits for ' +
-      'an approval or is stopping, it is queued and sent when the turn ends. Returns how it was delivered.',
+      'an approval or is stopping, it is queued and sent when the turn ends. Returns how it was delivered.' +
+      (aboutSpaces(hub, caller)
+        ? ' To another space it goes as a message from this space, never as the user, and waits for its current turn ' +
+          "to end. That space's final reply comes back to you as a message on its own when its turn ends, so don't " +
+          `poll it or wait for it. A chain of messages between spaces stops after ${MAX_SPACE_HOPS} hops.`
+        : ''),
     input: z.object({ chatId: z.string(), text: z.string().min(1) }),
-    run({ hub, reachable }: Context, { chatId, text }: { chatId: string; text: string }) {
-      reachable(chatId)
+    run({ hub, caller, reachable }: Context, { chatId, text }: { chatId: string; text: string }) {
+      const chat = reachable(chatId)
+      if (reachedAsSpace(hub, caller, chat) && hub.message) return { delivered: hub.message(caller.id, chatId, text), replyComesBack: true }
       return { delivered: hub.deliver(chatId, text) }
     },
   },
@@ -153,12 +182,33 @@ const TOOLS: Record<string, Tool> = {
       "Stop a chat this one can reach, such as one of your subagents, as its Stop button does. A stopped subagent's " +
       'report still comes back to you.',
     input: z.object({ chatId: z.string() }),
-    run({ hub, reachable }: Context, { chatId }: { chatId: string }) {
-      const { status } = reachable(chatId)
+    run({ hub, caller, reachable }: Context, { chatId }: { chatId: string }) {
+      const chat = reachable(chatId)
+      if (reachedAsSpace(hub, caller, chat)) {
+        throw new Error(`"${chat.name}" is another space: a space can't stop another space. Ask it with send_message instead.`)
+      }
+      const { status } = chat
       if (status === 'idle') return `Chat "${chatId}" is already idle`
       if (status === 'stopping') return `Chat "${chatId}" is already stopping`
       hub.stop(chatId)
       return `Stopping chat "${chatId}"`
+    },
+  },
+  search_chats: {
+    for: 'spaces',
+    description:
+      'Find words in the chats this one can reach: other spaces and your own subagents. Case-insensitive; the ' +
+      'messages, replies and reports that hold the words, newest first, each with its chat, when it was said and a ' +
+      'snippet. Give chatId to look in one chat only. Read more around a hit with read_chat.',
+    input: z.object({
+      query: z.string().min(1),
+      chatId: z.string().optional(),
+      limit: z.number().int().positive().max(50).optional(),
+    }),
+    run({ hub, caller, reachable }: Context, { query, chatId, limit = 10 }: { query: string; chatId?: string; limit?: number }) {
+      const chats = chatId !== undefined ? [reachable(chatId)] : hub.chats().filter((chat) => reachesFrom(hub, caller, chat))
+      const names = new Map(chats.map((chat) => [chat.id, chat.name]))
+      return searchChats(chats, query, limit).map(({ chatId, at, kind, snippet }) => ({ chatId, chat: names.get(chatId), at, kind, snippet }))
     },
   },
   review_subagent: {
@@ -290,12 +340,14 @@ export function openKotharMcp(hub: Hub) {
     if (tool.for === 'asks') return !hub.asksItself(caller.id)
     if (tool.for === 'workers') return spawns
     if (tool.for === 'review') return spawns && !caller.extension
-    return spawns || hub.seesAll(caller.id)
+    if (tool.for === 'spaces') return spacesOn(hub) && (isSpace(caller) || hub.seesAll(caller.id))
+    return spawns || hub.seesAll(caller.id) || (spacesOn(hub) && isSpace(caller))
   }
   const extensionToolsFor = (caller: ChatState, listing = false) =>
     (listing ? hub.extensionTools(caller.id, true) : hub.extensionTools(caller.id)).filter(({ tool }) => tool.offered(summaryOf(caller)))
 
   const inputOf = (tool: Tool, caller: ChatState) => (typeof tool.input === 'function' ? tool.input(hub, caller) : tool.input)
+  const describe = (tool: Tool, caller: ChatState) => (typeof tool.description === 'function' ? tool.description(hub, caller) : tool.description)
 
   const serverFor = (callerId: string) => {
     const server = new McpServer({ name: 'kothar', version: '0.0.0' })
@@ -327,7 +379,7 @@ export function openKotharMcp(hub: Hub) {
         }),
       )
     for (const [name, tool] of Object.entries(TOOLS)) {
-      if (offers(caller, tool)) register(name, tool, tool.description)
+      if (offers(caller, tool)) register(name, tool, describe(tool, caller))
     }
     for (const [alias, name] of Object.entries(TOOL_ALIASES)) {
       const tool = TOOLS[name]
@@ -384,7 +436,7 @@ export function openKotharMcp(hub: Hub) {
       return [
         ...Object.entries(TOOLS)
           .filter(([, tool]) => offers(chat, tool))
-          .map(([name, tool]) => ({ name, description: tool.description, schema: z.toJSONSchema(inputOf(tool, chat)) })),
+          .map(([name, tool]) => ({ name, description: describe(tool, chat), schema: z.toJSONSchema(inputOf(tool, chat)) })),
         ...aliases,
         ...extensionToolsFor(chat, options.listing === true).map(({ tool, extension }) => ({
           name: tool.name,

@@ -276,6 +276,19 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
   only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
   longer than the 40 characters kept before a match is skipped, so the match stays in view.
+- **Spaces see each other, on by default** (`reach.ts`, `space-messages.ts`, Settings → Permissions, saved only when off
+  as `spacesSeeEachOther: false`): a space's lead lists, reads, searches (`search_chats`) and messages the other
+  spaces, never their subagents, never Home, and never stops one. A space is a top-level chat no extension owns
+  (`isSpace`), the one place reach looks at `extension`, since Home's own rule (`seesAll`) already covers it. Off, the
+  rule and every tool list and description are exactly as before.
+- **A message between spaces rides a `worker.report` with `space`**, not a user message: it's drawn as "From <space>",
+  never as the user's words, and it wakes the space as a subagent's report wakes its lead. It never steers in; it waits
+  for the running turn, so the turn it starts is one turn, whose final reply goes back to the sender as "Reply from
+  <space>" (`turnEnded`, from `finishWith`), shown in both chats.
+- **A chain of space-to-space messages stops at 3** (`MAX_SPACE_HOPS` in `shared.ts`). Each message counts one hop more
+  than the turn it's sent from; a reply carries the hops of the message it answers and never counts on its own, so it
+  always gets back. At the cap, send_message fails with words that tell the agent to stop and tell the user. Raising it
+  lets two spaces wake each other longer on the user's usage.
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.

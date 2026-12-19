@@ -51,6 +51,22 @@ own space.
   in its own folder in Kothar's main folder. Renaming a space moves nothing, two spaces can share a name, and
   deleting a space deletes all of it. Only what you share across spaces, such as notes and skills, is kept apart.
 
+## Spaces that talk to each other
+
+A space's agent can look at your other spaces and ask them things, so one project can check how another did
+something without you copying it across.
+
+- It can list your other spaces, read what was said in them and search them. It never sees their subagents.
+- It can send another space a message. That message shows in the other space as its own block, **From** and the
+  sending space's name, never as something you wrote. If that space is idle, it starts working on it; if it's busy,
+  the message waits for its current reply to end.
+- When that reply ends, it goes back to the space that asked, shown there as **Reply from** and the space's name, and
+  wakes it the way a subagent's report wakes its lead. So both spaces show who asked what, and what came back.
+- A space can never stop another space. Messages back and forth stop after 3 in a row, so two spaces can't keep
+  waking each other; the agent is told, and tells you instead.
+- **Settings → Permissions → Spaces can see each other** turns this off. Off, each space reaches only its own
+  subagents. Home always sees every space.
+
 ## Search and commands
 
 - **⌘O** (**Ctrl+O** on Windows and Linux) searches Home and every space by name and by what was said in them.

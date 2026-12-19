@@ -404,6 +404,18 @@ type Report = Extract<Item, { kind: 'report' }>
  * that it says why there's nowhere to go, rather than the name just stopping being a link.
  */
 export const SUBAGENT_CLOSED = 'Subagents close once they report. This report is what stays.'
+export const SPACE_GONE = 'That space was deleted.'
+
+/**
+ * A message between spaces (space-messages.ts in the core): "From" when another space's agent sent it here, "Reply
+ * from" when it answers one this chat sent. Never drawn as the user's words.
+ */
+export const spaceKicker = (item: Report) => (item.space ? (item.space.reply ? 'Reply from' : 'From') : undefined)
+
+/** A space message's ⋯ item to that space, there while the space is. */
+export function openSpaceItem(open: (() => void) | undefined): MessageMenuItem {
+  return { label: 'Open space', run: () => open?.(), ...(!open && { disabledReason: SPACE_GONE }) }
+}
 export function openSubagentItem(open: (() => void) | undefined): MessageMenuItem {
   return { label: 'Open subagent chat', run: () => open?.(), ...(!open && { disabledReason: SUBAGENT_CLOSED }) }
 }
@@ -414,7 +426,7 @@ export function openSubagentItem(open: (() => void) | undefined): MessageMenuIte
  * else the task its Started subagent row in the loaded part of the chat started it with.
  */
 export function reportTask(item: Report, items: readonly Item[] = [], chatName?: (chatId: string) => string): string | undefined {
-  if (item.from !== undefined) return undefined
+  if (item.from !== undefined || item.space) return undefined
   if (item.task) return item.task
   if (!item.name.endsWith('…')) return undefined
   const cut = item.name.slice(0, -1).trim()
@@ -464,8 +476,15 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
     </Hint>
   )
   const preview = item.text.split('\n').find((l) => l.trim())?.replace(/[*_`#>]/g, '').trim() || 'No reply'
+  const fromSpace = spaceKicker(item)
+  const subagent = item.from === undefined && !fromSpace
+  const label = fromSpace
+    ? `${item.space?.reply ? 'Reply from' : 'Message from'} space ${item.name}`
+    : subagent
+      ? `Report from subagent ${item.name}`
+      : `Report: ${item.name}`
   return (
-    <section aria-label={item.from === undefined ? `Report from subagent ${item.name}` : `Report: ${item.name}`} className={`flex flex-col gap-4 px-12 py-8 ${CARD}`}>
+    <section aria-label={label} data-space-message={fromSpace ? (item.space?.reply ? 'reply' : 'message') : undefined} className={`flex flex-col gap-4 px-12 py-8 ${CARD}`}>
       <div className="flex min-w-0 items-center gap-6 text-sm text-muted">
         <button
           type="button"
@@ -483,13 +502,13 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
             one-line name's natural minimum is all of it, which would push the card's edge out instead of cutting. The
             spaces between the parts are for screen readers and copying; the gap draws them. */}
         <span className="flex min-w-[min(34ch,100%)] items-baseline gap-4" data-report-heading>
-          {item.from === undefined && (
+          {(subagent || fromSpace) && (
             <>
-              <span className="label-k shrink-0 text-faint">Subagent</span>{' '}
+              <span className="label-k shrink-0 text-faint">{fromSpace ?? 'Subagent'}</span>{' '}
             </>
           )}
           <span className="flex min-w-0">{name}</span>
-          {item.from === undefined && (
+          {subagent && (
             <>
               {' '}
               <span className="shrink-0 whitespace-nowrap">· reported</span>
@@ -903,7 +922,17 @@ function ItemBody(props: ItemProps) {
               <>
                 {actions('work', item.entry, undefined, 'marked')}
                 {actions('work', item.entry)}
-                {menu('work', item.entry, 'More for this report', undefined, item.from === undefined ? () => [openSubagentItem(openChat?.(item.chatId))] : undefined)}
+                {menu(
+                  'work',
+                  item.entry,
+                  item.space ? 'More for this message' : 'More for this report',
+                  undefined,
+                  item.space
+                    ? () => [openSpaceItem(openChat?.(item.chatId))]
+                    : item.from === undefined
+                      ? () => [openSubagentItem(openChat?.(item.chatId))]
+                      : undefined,
+                )}
               </>
             }
           />

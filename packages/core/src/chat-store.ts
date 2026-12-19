@@ -60,6 +60,9 @@ export type Settings = PermissionSwitches &
     // Settings → General → Advanced → Debug mode: true to show background errors that retry on their own
     // (debug-notice.ts); absent for off (the default), when they're only logged.
     debugMode?: boolean
+    // Settings → Permissions → Spaces can see each other: false while off; absent for on (the default). On, a space's
+    // agent can list, read, search and message the other spaces (reach.ts, space-messages.ts).
+    spacesSeeEachOther?: boolean
     // First-run setup (setup.note): done once gone through to the end (it makes no space); extensions, what the user
     // did with community extensions there ('on', or 'installed', which stays), so Home's first welcome doesn't suggest
     // them again. Kept here, not in the window's storage, so an empty main folder is never set up.

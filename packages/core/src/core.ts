@@ -57,6 +57,7 @@ import { openContext } from './context.ts'
 import type { Chat } from './chat.ts'
 import { pageOf } from './history.ts'
 import { reaches } from './reach.ts'
+import { openSpaceMessages } from './space-messages.ts'
 import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
 import { watchedCall } from './machine.ts'
@@ -372,6 +373,7 @@ function assembleCore(options: {
     setAttachmentLimit,
     setShowTokens,
     setDebugMode,
+    setSpacesSeeEachOther,
     noteSetup,
   } = openAppSettings({
     garage,
@@ -820,11 +822,21 @@ function assembleCore(options: {
   })
 
   const seesAll = (chatId: string) => extensionChats.some((chat) => chat.id === chatId && chat.seesAll)
+  const spacesSeeEachOther = () => settings.spacesSeeEachOther !== false
   // Whether caller may reach chat, by the rule the core's own reach tools use; both must be chats the user can see.
   const reachable = (callerId: string, chat: Chat) => {
     const caller = chats.get(callerId)
-    return !!caller && shown(caller) && shown(chat) && reaches(caller.info, chat.info, seesAll(callerId))
+    return !!caller && shown(caller) && shown(chat) && reaches(caller.info, chat.info, seesAll(callerId), spacesSeeEachOther())
   }
+  // Messages between spaces and the replies that come back (space-messages.ts).
+  const spaceMessages = openSpaceMessages<Chat>({
+    on: spacesSeeEachOther,
+    chat: (chatId) => {
+      const chat = chats.get(chatId)
+      return chat && shown(chat) ? chat : undefined
+    },
+    enqueue: (chat, message) => enqueue(chat, message),
+  })
 
   const { instructionPartsOf } = openInstructionParts({
     contextItems: (chat) => contextItems(chat),
@@ -915,6 +927,7 @@ function assembleCore(options: {
     attachmentLimit: () => attachmentLimitOf(settings),
     checkoutOf: (space, folder, workDir, sandboxed, chat) => checkoutOf(space, folder, workDir, sandboxed, chat),
     workerChanges: (chat) => workerChanges(chat),
+    spaceTurnEnded: (chat, error) => spaceMessages.turnEnded(chat, error),
     // Every chat in a space keeps the pictures its replies link in the space's own folder; Home in chats/main.
     keepPictures: (chat, text) =>
       keepPictures(text, { locate: (path) => fileLinks.locate(chat, path), into: join(chainOf(chat)[0]!.dir, PICTURES_DIR), home }),
@@ -1307,6 +1320,8 @@ function assembleCore(options: {
     frameMade: (chatId, call, input, result) => toolFrames.made(chatId, call, input, result),
     chats: () => shownChats().map(state),
     seesAll,
+    spacesSeeEachOther,
+    message: (fromId, toId, text) => spaceMessages.message(chatFor(fromId), chatFor(toId), text),
     createChild,
     send: (chatId, text) => send(chatFor(chatId), text),
     deliver: (chatId, text) => {
@@ -1597,6 +1612,7 @@ function assembleCore(options: {
     setAttachmentLimit,
     setShowTokens,
     setDebugMode,
+    setSpacesSeeEachOther,
     noteSetup,
   })
 
