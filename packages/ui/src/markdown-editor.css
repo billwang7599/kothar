@@ -1,0 +1,209 @@
+/* The Markdown editor's styles. Not in styles.css: the window's launch CSS shouldn't carry an editor most sessions
+   never open. markdown-editor-view.tsx imports this file, so it loads with the editor's code (late.ts), before the
+   editor first draws. Unlayered, as it was in styles.css, so it wins over CodeMirror's own theme. */
+
+/* The live preview: Markdown drawn as it reads, marks shown only where the cursor is. */
+.markdown-editor .cm-editor {
+  height: 100%;
+  font-size: var(--text-body);
+  color: var(--text);
+  background: transparent;
+}
+.markdown-editor .cm-editor.cm-focused {
+  outline: none;
+}
+.markdown-editor .cm-scroller {
+  font-family: inherit;
+  line-height: 1.6;
+}
+.markdown-editor .cm-content {
+  padding: 12px 4px 40vh;
+  caret-color: var(--accent);
+}
+/* An editor's width and size (the editor node's width and size): a readable column, centred, and the text's size. */
+.markdown-editor[data-width='narrow'] .cm-content,
+.markdown-editor[data-width='medium'] .cm-content {
+  box-sizing: border-box;
+  width: 100%;
+  margin-inline: auto;
+}
+.markdown-editor[data-width='narrow'] .cm-content {
+  max-width: 560px;
+}
+.markdown-editor[data-width='medium'] .cm-content {
+  max-width: 720px;
+}
+.markdown-editor[data-size='small'] .cm-editor {
+  font-size: calc(14px * var(--text-scale));
+}
+.markdown-editor[data-size='normal'] .cm-editor {
+  font-size: calc(15px * var(--text-scale));
+}
+.markdown-editor[data-size='large'] .cm-editor {
+  font-size: calc(17px * var(--text-scale));
+}
+.markdown-editor .cm-placeholder {
+  color: var(--faint);
+}
+/* The same heading sizes and weights as rendered Markdown (.markdown), so a note reads the same while it's edited. */
+.markdown-editor .cm-md-h {
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+}
+.markdown-editor .cm-md-h1 {
+  font-size: var(--text-title);
+  font-weight: var(--weight-bold);
+  padding-top: 8px;
+}
+.markdown-editor .cm-md-h2 {
+  font-size: var(--text-lead);
+  font-weight: var(--weight-bold);
+  padding-top: 4px;
+}
+.markdown-editor .cm-md-h3 {
+  font-size: var(--text-ui);
+}
+/* With a size of its own, headings grow with the text, so a heading never reads smaller than the lines under it. */
+.markdown-editor[data-size] .cm-md-h1 {
+  font-size: 1.3em;
+}
+.markdown-editor[data-size] .cm-md-h2 {
+  font-size: 1.15em;
+}
+.markdown-editor[data-size] .cm-md-h3 {
+  font-size: 1.05em;
+}
+.markdown-editor .cm-md-strong {
+  font-weight: var(--weight-semibold);
+}
+.markdown-editor .cm-md-em {
+  font-style: italic;
+}
+.markdown-editor .cm-md-strike {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.markdown-editor .cm-md-code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  background: var(--raised);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+.markdown-editor .cm-md-codeblock {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  background: var(--raised);
+}
+.markdown-editor .cm-md-quote {
+  border-left: 3px solid var(--border);
+  padding-left: 12px;
+  color: var(--muted);
+}
+.markdown-editor .cm-md-mark,
+.markdown-editor .cm-md-listmark {
+  color: var(--faint);
+}
+.markdown-editor .cm-md-bullet {
+  color: var(--muted);
+}
+.markdown-editor .cm-md-hr {
+  display: inline-block;
+  width: 100%;
+  vertical-align: middle;
+  border-top: 1px solid var(--border);
+}
+.markdown-editor .cm-md-link,
+.markdown-editor .cm-md-wikilink {
+  color: var(--accent);
+}
+.markdown-editor .cm-md-wikilink {
+  cursor: pointer;
+}
+.markdown-editor .cm-md-tag {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-radius: 999px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+.markdown-editor .cm-md-link[data-url] {
+  cursor: pointer;
+}
+.markdown-editor .cm-md-task {
+  width: 14px;
+  height: 14px;
+  margin: 0 6px 0 0;
+  vertical-align: -2px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.markdown-editor .cm-md-done {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.markdown-editor .cm-md-image {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  margin: 6px 0;
+  border-radius: 6px;
+}
+.markdown-editor .cm-md-table {
+  padding: 6px 0;
+  overflow-x: auto;
+  cursor: text;
+}
+.markdown-editor .cm-md-table table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+.markdown-editor .cm-md-table th,
+.markdown-editor .cm-md-table td {
+  border: 1px solid var(--border);
+  padding: 3px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.markdown-editor .cm-md-table th {
+  font-weight: var(--weight-semibold);
+  background: var(--raised);
+}
+/* Math (KaTeX), as in chat: a wide formula scrolls on its own, colours come from the text's. */
+.markdown-editor .cm-md-math {
+  cursor: text;
+}
+.markdown-editor .cm-md-math .katex {
+  font-size: 1.1em;
+}
+.markdown-editor .cm-md-math-block {
+  padding: 4px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.markdown-editor .cm-md-math-block .katex-display {
+  margin: 0;
+}
+.markdown-editor .cm-md-math-block .katex-display > .katex {
+  white-space: nowrap;
+}
+.markdown-editor .cm-md-math .katex-error {
+  font: var(--weight, 400) 0.89em var(--mono);
+}
+.markdown-editor .cm-md-math-source {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+.markdown-editor .cm-tok-keyword {
+  color: var(--accent);
+}
+.markdown-editor .cm-tok-string {
+  color: var(--green);
+}
+.markdown-editor .cm-tok-number {
+  color: var(--amber);
+}
+.markdown-editor .cm-tok-comment {
+  color: var(--faint);
+  font-style: italic;
+}
