@@ -508,8 +508,10 @@ the pane's edge. Density is for when the user wants to see many items at once an
   right like the left; a switch at a row's end never touches the edge or gets cut by the pane's clip.
 - **The chat header narrows by its own width** (a container, `@container/header`), not the window's: with both
   sidebars open the column is narrow in a wide window. The cost goes first, then the folders button, then the reset
-  time beside the usage ring (`chat/header-gives-way.ts`); the name keeps 16 characters, and nothing is pushed past
-  the column's edge over the right sidebar.
+  time beside the usage ring (`chat/header-gives-way.ts`). The name comes before all of them: as wide as its text, up
+  to the row less the folder icon, with the folders button's words giving way to it at any width; past that it wraps
+  between words onto a second line (never mid-word) and is cut with "…" only after two. Nothing is pushed past the
+  column's edge over the right sidebar.
 - **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
   (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
 - **Sidebars fold away before the chat gets cramped.** A sidebar docks only while the chat keeps 440 px beside it
