@@ -66,8 +66,8 @@ export type Page = {
   title: string
   intro?: string
   body: (props: PageProps) => ReactNode
-  /** Reached by clicking its row on the Extensions page, not the nav. */
-  sub?: boolean
+  /** An installed community extension's page: its row under Installed shows its icon, and is muted while it's off. */
+  extension?: ExtensionInfo
   /** A part of Kothar's page of its own (OWN_PAGES), shown only while this Kothar has the part. */
   part?: boolean
 }

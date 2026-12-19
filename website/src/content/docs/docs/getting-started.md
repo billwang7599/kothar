@@ -41,7 +41,7 @@ One engine is enough. Once one is ready, **Continue** takes you on.
 Under the cards is the **Community extensions** switch, off from the start. Community extensions, such as Git and
 Notes, are made by other people and come from the Marketplace; Kothar doesn't review them. Turn the switch on and a few
 suggestions open under it, **Git**, **Notes** and **Research**, each with its own switch. Nothing is installed until you
-switch one on. You can leave it off and decide later: it's the same switch as in **Settings → Extensions**, and the
+switch one on. You can leave it off and decide later: it's the same switch as in **Settings → Marketplace**, and the
 Marketplace (**⌘⇧X**) has the rest.
 
 ![Setup's Pick your AI step. Claude Code reads Ready with a green tick; Codex, OpenCode and Antigravity CLI read Not installed with their install commands. Below, Community extensions is on, with Git, Notes and Research each on its own switch, and Continue at the bottom.](../../../assets/docs/getting-started/2-setup-light.webp)

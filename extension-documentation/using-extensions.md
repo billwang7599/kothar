@@ -2,21 +2,22 @@
 
 Kothar has two kinds of extensions:
 
-- **Built-in extensions** ship with Kothar as parts of it. They aren't listed in **Settings → Extensions**: Memory,
+- **Built-in extensions** ship with Kothar as parts of it. They aren't listed under **Installed** in Settings: Memory,
   Skills, MCP servers and Browser each have a Settings page of their own, and the rest (Plan, Reconnect) are sections
   of **Settings → Agents**. Their prompts are under **Settings → Agents → Advanced → Prompts**, or on their own page.
 - **Community extensions** are written by other people. You install them from the Marketplace or from a folder, and
-  manage them in **Settings → Extensions**, which lists only what you installed. Its **Category** menu narrows the list
-  to one of the Marketplace's categories (such as Themes), and **Sort by** orders it by name, when it was installed or
-  when it was last updated, with the arrow beside it flipping the order.
+  manage each on its own page in Settings: they're listed by name under **Installed**, at the bottom of Settings'
+  list, as Obsidian lists community plugins. A row is muted while its extension is off, and has a dot while an update
+  waits. **Marketplace** comes first under Installed: its page has the Marketplace's switch and **Browse…** at the
+  top, then the **Community extensions** switch that guards them all.
 
 ## Built-in extensions
 
 Memory and Browser have a switch at the top of their page; the others are always on. A built-in extension switches on
 or off without a restart. Chats pick up the change at their next message.
 
-A community extension with settings, a setup step or prompts gets a page of its own under **Extensions** in Settings,
-as in Obsidian: click its row; **Extensions** at the top goes back. Each page starts with what the extension is (a community extension's
+Every community extension gets a page of its own under **Installed** in Settings, as in Obsidian: click its row. Each
+page starts with what the extension is (a community extension's
 version and author, or for a part of Kothar just its **Learn more** link), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
 with an **Install** button when it isn't.
 
@@ -145,7 +146,7 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   is deleted. Home keeps none.
 - **Agents** make one only when you ask for it ("make an artifact", "make me a page I can open"), and change one only
   when you ask them to. Otherwise they answer in the chat, and code for a coding task goes in files. **Make artifacts** on
-  Artifacts' page in Settings → Extensions switches this to **When useful**, where agents make one whenever you'd want something
+  Artifacts' page in Settings (under Installed) switches this to **When useful**, where agents make one whenever you'd want something
   to look at, run or keep. Extensions that save into Artifacts for you, such as Research's reports, aren't affected.
   Agents use `create_artifact`, `update_artifact`, `list_artifacts` and `read_artifact`, which see only their own
   space's; a subagent shares its space's artifacts.
@@ -179,7 +180,7 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   extension names all of its hidden text as prompts, including what it sends models outside your turn (Memory's
   summarizer, Research's planner, subagents and writer), so its page lists all of it.
 - **Where it's kept:** in each chat's folder, so it goes when the chat is deleted. Each chat keeps its latest 30 turns
-  (**Turns to keep** on Inspector's page in Settings → Extensions), and text that repeats from turn to turn, such as the instructions, is stored
+  (**Turns to keep** on Inspector's page in Settings, under Installed), and text that repeats from turn to turn, such as the instructions, is stored
   once.
 - **Activity:** the **Activity** tab lists what Kothar and its extensions did on their own, outside the agent's tool
   calls, newest first, each labelled with who did it and when:
@@ -217,7 +218,7 @@ Research answers a question from many web sources and writes a report with numbe
   agent to research something in depth; agents have a `deep_research` tool.
 - **The plan:** first it drafts 3 to 8 sub-questions and the kinds of sources to check, and waits: **Start**, **Edit**
   (change the sub-questions in its card in the chat) or **Cancel**. Nothing is searched until you start. Turn off **Ask
-  before starting research** on Research's page in **Settings → Extensions** to skip this.
+  before starting research** on Research's page in Settings (under **Installed**) to skip this.
 - **The research:** each sub-question goes to a subagent, listed under the space while it runs, on your **Searching**
   models (Settings → Engines → Models, a list Research adds) unless you pick another list. Planning models are used only
   while Plan is on, since that list is Plan's. Subagents use web search and fetch first, and a browser only
@@ -374,8 +375,8 @@ certificate errors, asks you with a card showing the command. Uploading a file a
 Community extensions have a master switch, and it starts **off**. While it's off, no community extension runs, whatever
 its own switch says.
 
-1. Open **Settings → Extensions**.
-2. Turn on the **Community extensions** switch at the top.
+1. Open **Settings → Marketplace**.
+2. Turn on the **Community extensions** switch.
 3. Kothar shows what that means. Read it, then confirm.
 
 You can still browse and install extensions while the switch is off. They just won't run.
@@ -386,7 +387,7 @@ The **Marketplace** opens in its own window. To open it:
 
 - Press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux). Change it in **Settings → Shortcuts**.
 - Or type "marketplace", "extensions" or "themes" in **⌘O** search and press Enter.
-- Or click **Browse…** in **Settings → Extensions**, beside the Marketplace switch, or in **Settings → Appearance**.
+- Or click **Browse…** at the top of **Settings → Marketplace**, or in **Settings → Appearance**.
 
 It opens on the category you picked last (the first time, **Extensions**). **Open Skills** and **Open MCP servers** in
 **⌘P** open it on those tabs.
@@ -421,8 +422,8 @@ computer" or "Reads your chats". If you confirm, it downloads the extension from
 
 ### Turn an extension on
 
-1. In the Marketplace, pick the extension and click **Turn on…**. Or, in **Settings → Extensions**,
-   flip its own switch.
+1. In the Marketplace, pick the extension and click **Turn on…**. Or, in Settings, click its row under **Installed**
+   and flip its switch.
 2. Kothar shows where the extension comes from and what it says it uses. If **Community extensions** is off, the same
    confirm says so and turns it on too. Confirm.
 3. The Marketplace says **Starts when Kothar restarts**, beside a **Restart** button, and Settings shows **Restart Kothar
@@ -473,7 +474,7 @@ your extension, build it again and press **Reinstall** to copy it again, then re
 
 ### Uninstall
 
-Click **Uninstall** on the extension's row in **Settings → Extensions**, or on its entry in the Marketplace. Kothar
+Click **Uninstall…** on the extension's page in Settings (its row under **Installed**), or on its entry in the Marketplace. Kothar
 deletes the extension's code. Files the extension saved for itself stay in Kothar's main folder, in `extensions/<id>/`.
 
 ## The risks

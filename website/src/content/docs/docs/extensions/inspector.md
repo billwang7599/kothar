@@ -23,7 +23,7 @@ permission answers and the rule behind each, subagents, retries and more.
 
 ## Settings
 
-Inspector's page in **Settings → Extensions**, once it's installed:
+Inspector's page in **Settings**, under **Installed**, once it's installed:
 
 - **Turns to keep:** how many of each chat's latest turns to keep, for both. 30 by default. They're kept in the chat's
   folder, so they go with the chat.

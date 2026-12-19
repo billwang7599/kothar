@@ -45,7 +45,7 @@ Click a branch card to review it the same way.
 
 ## Settings
 
-Git's page in **Settings → Extensions**, once it's installed:
+Git's page in **Settings**, under **Installed**, once it's installed:
 
 - **Remove merged checkouts:** deletes a space's checkout and its local branch once it's merged, never one with
   uncommitted changes or one a running chat uses. On by default.

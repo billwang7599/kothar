@@ -16,7 +16,7 @@ Whatever hit its limit is skipped until it resets.
 
 ## Settings
 
-Account switching's page in **Settings → Extensions**, once it's installed:
+Account switching's page in **Settings**, under **Installed**, once it's installed:
 
 - **Switch automatically:** at a usage limit, carry on on another account, as above. Off by default; off, a turn that
   hits a limit stops. If you had it on when this came with Kothar, it stays on once you install it again.

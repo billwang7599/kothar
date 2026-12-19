@@ -418,7 +418,7 @@ function App() {
   const [marketKind, setMarketKind] = useState<MarketKindFilter>()
   const openMarketplace = useCallback(
     async (kind?: 'tool' | 'skill') => {
-      if (!marketplaceOn && !kind) return openSettings('community-extensions#section-marketplace')
+      if (!marketplaceOn && !kind) return openSettings('marketplace#section-marketplace')
       const ask = settingsOpen && unsavedChanges()
       if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
       setMarketKind(kind)
@@ -807,7 +807,7 @@ function App() {
             catalogOn={marketplaceOn}
             showSwitch={() => {
               closeMarketplace()
-              openSettings('community-extensions#section-marketplace')
+              openSettings('marketplace#section-marketplace')
             }}
           />
           {selected && (

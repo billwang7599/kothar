@@ -116,7 +116,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **A chat's Actions** | ⌘K in the open chat: the same list, hanging 8 px under the chat's name in the header, with the space's row entries and the chat's own; Rename in place in the header | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **Inbox rows** | One short row per card (who or what, a line cut between words, the wait), opening in place to the card | [PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
-| **Parts of Kothar in Settings** | A core piece (Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Plan, Reconnect…) are sections of Agents. Settings → Extensions lists only what's installed from the Marketplace, with one Category select and one Sort by | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
+| **Parts of Kothar in Settings** | A core piece (Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Plan, Reconnect…) are sections of Agents. Each installed community extension is a row of its own under Installed in Settings' list (icon or letter tile, name, an update dot), opening its page, under a first Marketplace row (its switch and Browse… at the top of its page) | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
 | **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
 | **Offline** | One muted line above the message box, with a slashed-cloud icon: "You're offline. Messages send when you're back." A message sent offline waits in the queue, whose last line says the same instead, and goes on its own once the computer is back online. While the computer says it's offline the window holds the message itself (`chat/outbox.ts`, kept across a reload) rather than trust its socket, so it shows as a queued row at once, × takes it back, and it goes once the window is back online and connected to Kothar. On network errors alone (the computer says online) the line is "Can't reach the internet right now", with the why in a `Hint`, and messages still send | Muted, never amber (nothing needs the user) or red (nothing failed); one line in one place. Kothar never pings anything to find out: the computer's online state and the errors of calls already made. `OfflineNote` in above-composer.tsx, `useOffline` in online.ts |
@@ -870,7 +870,7 @@ once for all of them, so the notice never grows a row of buttons; and one ghost 
 them can still be installed alone from the Marketplace. Kothar never installs
 it on its own. The notice then steps as a wait does: **Installing…** (busy dots), a failure in plain words with
 **Try again**, then **Restart**. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
-banner, and a `Callout` in Settings → Extensions. While Settings is open the banner steps aside (it stays mounted, so an
+banner, and a `Callout` in Settings → Marketplace. While Settings is open the banner steps aside (it stays mounted, so an
 install it sent is still followed), so the notice is never shown twice; it's back when Settings closes.
 
 ## Suggesting community extensions
@@ -899,7 +899,7 @@ one confirm) installs it, as the Marketplace's Install does, and setup never ins
 switch on. It's a section of Pick your AI, not a step of its own, so setup stays one screen long. Turning community
 extensions on there, or installing a suggestion, is remembered (`kothar.setup.extensions` in `setup-parts.tsx`), and
 Home's first welcome then leaves its suggestions out; turned back off with nothing installed, it's forgotten, and Home
-still suggests them. Settings → Extensions keeps its switch: it's the one setting.
+still suggests them. Settings → Marketplace keeps its switch: it's the one setting.
 
 ## A reply's Copy and ⋯
 

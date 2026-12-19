@@ -83,9 +83,10 @@ const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 // real-time: revealSetting looks for its anchor over animation frames, which jsdom runs on its own clock.
 const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60)))
 
-test('Extensions never lists Browser, on or off, nor any other part of Kothar', () => {
+test('Installed never lists Browser, on or off, nor any other part of Kothar', () => {
   for (const on of [false, true]) {
     render('extensions', [browser(on), git])
+    expect(dialog().querySelector('[data-installed-row]')).toBeNull()
     expect(document.getElementById('setting-extension-browser')).toBeNull()
     expect(document.getElementById('setting-extension-git')).toBeNull()
     expect(dialog().querySelector('[aria-label="Browser"][role="switch"]')).toBeNull()
@@ -139,7 +140,7 @@ test('old links to Browser’s extension page, its settings and its row on Exten
   expect(scrolled).toEqual(['section-browser'])
 })
 
-test('search finds Browser on its own page, by Chrome too, never as an extension on Extensions', () => {
+test('search finds Browser on its own page, by Chrome too, never as an installed extension', () => {
   const index = settingsIndex({ engines: [], extensions: [browser(true), git] })
   const first = searchSettings(index, 'chrome')[0]
   expect(first).toMatchObject({ page: 'browser', anchor: 'section-browser', label: 'Browser' })
@@ -147,5 +148,5 @@ test('search finds Browser on its own page, by Chrome too, never as an extension
   expect(index.find((e) => e.anchor === 'setting-extension-browser-background')?.page).toBe('browser')
   // A community extension that happens to share the id is an ordinary extension.
   const copy = settingsIndex({ engines: [], extensions: [browser(true, { community: { version: '1.0.0' } as ExtensionInfo['community'] })], communityExtensions: true })
-  expect(copy.find((e) => e.anchor === 'setting-extension-browser')?.page).toBe('extensions')
+  expect(copy.find((e) => e.anchor === 'setting-extension-page-browser')?.page).toBe('extension:browser')
 })
