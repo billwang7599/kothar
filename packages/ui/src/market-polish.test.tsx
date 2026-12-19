@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The 0.6 Marketplace polish: the list is in an order the user picks (A to Z by default), grid cards show an icon or
-// their category's glyph rather than a letter, and a release whose notes are only GitHub's Full Changelog link shows
+// The 0.6 Marketplace polish: the list is in an order the user picks (A to Z by default), grid cards show an icon or a
+// calm letter tile, and a release whose notes are only GitHub's Full Changelog link shows
 // none.
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -85,16 +85,17 @@ test('lists entries A to Z by default, and the shared Sort by flips it and is ke
   expect(names()).toEqual(['Research', 'Git', 'Artifacts'])
 })
 
-test("grid cards show the extension's own icon or a category glyph, never a letter", () => {
+test("grid cards show the extension's own icon, or else a calm first-letter tile, never a fetched picture", () => {
   localStorage.setItem('kothar.marketplaceView', 'grid')
   rememberExtensionIcons([{ extension: 'git', icon: 'diff' }])
   show()
   const card = (name: string) => document.querySelector(`[role="option"][aria-label="${name}"] [data-market-icon]`)!
   expect(card('Git').getAttribute('data-market-icon')).toBe('own')
-  expect(card('Research').getAttribute('data-market-icon')).toBe('extension')
-  for (const name of ['Artifacts', 'Git', 'Research']) {
-    expect(card(name).querySelector('svg'), name).not.toBeNull()
-    expect(card(name).textContent, name).toBe('')
+  expect(card('Git').querySelector('svg')).not.toBeNull()
+  for (const [name, letter] of [['Artifacts', 'A'], ['Research', 'R']]) {
+    expect(card(name!).getAttribute('data-market-icon'), name).toBe('letter')
+    expect(card(name!).textContent, name).toBe(letter)
+    expect(card(name!).querySelector('img'), name).toBeNull()
   }
 })
 
@@ -107,4 +108,9 @@ test("hides release notes that are only GitHub's Full Changelog link, and keeps 
   const pane = document.querySelector('article[aria-label="Git"]')!
   expect(pane.textContent).not.toContain('Release notes')
   expect(pane.textContent).not.toContain('Full Changelog')
+  // The link itself stays, as a short "Full changelog ↗" beside View on GitHub, never its raw address.
+  const link = pane.querySelector('[data-market-changelog]')!
+  expect(link.textContent).toBe('Full changelog ↗')
+  expect(link.getAttribute('href')).toBe('https://github.com/someone/git/compare/v1.0.0...v1.0.1')
+  expect(pane.textContent).not.toContain('https://')
 })

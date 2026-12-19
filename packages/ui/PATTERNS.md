@@ -300,6 +300,11 @@ the way in stays visible and shows its keys.
 The MCP servers category holds three kinds of server ([Sharing an MCP server](../../extension-documentation/servers.md)):
 the ones that come with Kothar, the user's own (Add your own server), and community ones from the Marketplace.
 
+- **Add your own server** is the tab's Add action, above the list, not a row ("by You" read as a server). New servers
+  in other apps are offered in one line under it ("3 servers to import from Claude Desktop and Claude Code · Import"),
+  not as a badge on a row.
+- **Only the unusual is labelled.** Most servers are official, so none says so; a community one says **Community** in
+  the muted badge.
 - **One row per server.** A community server that runs the same server as a ready-made one (the same address, or the
   same command and package at any version) isn't listed; the ready-made row carries the muted badge **Included** in
   its place, and its pane says who shared it in one muted line. It's the one badge here that isn't state alone: it tells
