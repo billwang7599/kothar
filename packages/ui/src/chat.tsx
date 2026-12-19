@@ -71,6 +71,7 @@ import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts
 import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.tsx'
 import { streamingNow } from './connection.ts'
 import { usePassed } from './elapsed.ts'
+import { reducedMotion } from './reduced-motion.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
@@ -112,13 +113,11 @@ function useFailedTurn(
   // One object while nothing it offers changes, so the transcript's rows (memoized) aren't redrawn for it.
   // By value: the turn is found again on every new entry, though it's the same turn.
   const resetsAt = turn?.resetsAt
-  // Until a known reset, Try again only meets the limit again: unless the engine's account changed since it failed
-  // (the active one when it first showed, or once accounts arrive), or Use a reset was clicked for it.
+  // Until a known reset, Try again only meets the limit again, unless Switch account or Use a reset was clicked for it.
   const at = limited && resetsAt ? Date.parse(resetsAt) : NaN
   const passed = usePassed(Number.isFinite(at) ? at : undefined)
-  const [failedOn, setFailedOn] = useState<[number?, string?, boolean?]>([])
-  if (failedOn[0] !== end || (!failedOn[1] && own?.active)) setFailedOn([end, own?.active])
-  const early = !passed && !failedOn[2] && failedOn[1] === own?.active
+  const [freed, setFreed] = useState<number>()
+  const early = !passed && freed !== end
   return useMemo(() => {
     if (end === undefined) return undefined
     const retry = () => {
@@ -131,11 +130,11 @@ function useFailedTurn(
       ...(resetsAt && { resetsAt }),
       ...(signedIn && { signedIn: true as const }),
       ...(offer && !early && { retry }),
-      ...(offer && several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
-      ...(offer && limitResets && limited && { useReset: () => void openLimitReset(limitResets).then((went) => went && setFailedOn([end, failedOn[1], true])) }),
+      ...(offer && several && limited && { switchAccount: () => (setFreed(end), openSettings(`engines#accounts-${chat.engine}`)) }),
+      ...(offer && limitResets && limited && { useReset: () => void openLimitReset(limitResets).then((went) => went && setFreed(end)) }),
       ...(own && signedOut && { signIn: { accounts: own, account: signedOut, connected, send } }),
     }
-  }, [end, resetsAt, canRetry, early, failedOn, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
+  }, [end, resetsAt, canRetry, early, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -144,7 +143,6 @@ export const PIN_TOP_PX = 24
 /** The empty space a sent message needs under it to sit at the top while what's below it is short; 0 once it fills. */
 export const roomBelow = (viewPx: number, belowPx: number) => Math.max(0, Math.round(viewPx - PIN_TOP_PX - belowPx))
 
-const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Where el sits in list's scrolled content, by layout alone, so an entering item's slide doesn't count. */
 function topIn(list: HTMLElement, el: HTMLElement) {
@@ -660,7 +658,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (stopped && held.held) {
       // Stopped (Esc, Stop) while Kothar has the view: no reply comes to fill the room, so it goes, and the view eases
       // down with it to end at the transcript (DESIGN.md → Motion).
-      room.style.transition = prefersReducedMotion() ? '' : 'height var(--base) var(--ease)'
+      room.style.transition = reducedMotion() ? '' : 'height var(--base) var(--ease)'
       unpin()
       following.current = true
       return
@@ -670,7 +668,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     room.style.height = `${roomBelow(list.clientHeight, below)}px`
     held.to = top - PIN_TOP_PX
     // Not once the user has taken the view, even before the message showed.
-    if (fresh && held.held) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    if (fresh && held.held) list.scrollTo({ top: held.to, behavior: reducedMotion() ? 'auto' : 'smooth' })
     // Reading the layout above can clamp the scroll while the room is still short; put it back.
     else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) {
       list.scrollTop = held.to
