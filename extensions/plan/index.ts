@@ -273,11 +273,14 @@ function stepsView(plan: Plan): ExtensionView {
   }
 }
 
-/** Files, risks and tests, each a card that folds; open says how they start. */
+/**
+ * Files, risks and tests, each a flat section that folds (a line above it, no box: the plan is already in a card in the
+ * chat, and a box in it was a box in a box); open says how they start.
+ */
 const detailsView = (plan: Plan, open?: boolean): ExtensionView[] => [
-  ...(plan.files.length ? [{ type: 'card' as const, title: `Files (${plan.files.length})`, ...(open !== undefined && { open }), children: plan.files.map((f): ExtensionView => ({ type: 'text', text: f, mono: true, small: true })) }] : []),
-  ...(plan.risks.length ? [{ type: 'card' as const, title: `Risks (${plan.risks.length})`, ...(open !== undefined && { open }), children: [{ type: 'markdown' as const, text: plan.risks.map((r) => `- ${r}`).join('\n') }] }] : []),
-  ...(plan.tests ? [{ type: 'card' as const, title: 'Tests', ...(open !== undefined && { open }), children: [{ type: 'markdown' as const, text: plan.tests }] }] : []),
+  ...(plan.files.length ? [{ type: 'section' as const, title: `Files (${plan.files.length})`, ...(open !== undefined && { open }), children: plan.files.map((f): ExtensionView => ({ type: 'text', text: f, mono: true, small: true })) }] : []),
+  ...(plan.risks.length ? [{ type: 'section' as const, title: `Risks (${plan.risks.length})`, ...(open !== undefined && { open }), children: [{ type: 'markdown' as const, text: plan.risks.map((r) => `- ${r}`).join('\n') }] }] : []),
+  ...(plan.tests ? [{ type: 'section' as const, title: 'Tests', ...(open !== undefined && { open }), children: [{ type: 'markdown' as const, text: plan.tests }] }] : []),
 ]
 
 // A worker works on its lead's plan; everyone else on their own.
@@ -444,13 +447,14 @@ export function createPlanExtension(): Extension {
           {
             type: 'list',
             label: 'Steps',
-            // Each step says what it is now (Approved or Sent back) in quiet words; its switch is the one thing that
-            // changes it, reached with Tab and flipped with Space, and its hint says what flipping it does.
+            // Each step's switch says whether it's approved and is the one thing that changes it, reached with Tab and
+            // flipped with Space; its hint says what flipping it does. Only a step sent back gets a word too, as the
+            // exception: an "Approved" beside every on switch only repeated it (and crowded a narrow row).
             items: plan.steps.map((step, i) => ({
               key: `${i}`,
               label: `${i + 1}. ${step.text}`,
               wrap: true,
-              detail: back.has(i) ? 'Sent back' : 'Approved',
+              ...(back.has(i) && { detail: 'Sent back' }),
               button: {
                 label: `Approve step ${i + 1}`,
                 action: { name: 'toggleStep', value: i },

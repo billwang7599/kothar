@@ -10,7 +10,7 @@ description: Plan first, then build, on every engine.
 1. Pick **Plan first** in the message box's mode menu and send your request.
 2. The agent can only read while it works out a plan. The plan shows in full in the chat.
 3. Under it: **Approve**, **Edit**, **Choose steps** (approve only some, and send the rest back with a note) or
-   **Cancel**. While it waits, the bar above the message box says **Plan ready**, and **Show plan** scrolls back to it.
+   **Cancel**. In **Choose steps**, each step has a switch: turn one off to send it back, and it says **Sent back**. While it waits, the bar above the message box says **Plan ready**, and **Show plan** scrolls back to it.
    The Inbox card has **Approve** too.
 
 Once approved, the **Plan** tab ticks off the steps as the work goes on. Its row opens the plan in a popup, where

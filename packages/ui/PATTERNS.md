@@ -89,6 +89,9 @@ One short line about it
 - The full description and the wiki link live at the top of that page.
 - Extensions draw this with `ExtensionListItem.button.switch` (proposed by MCPTOGGLE); the core draws it with
   `SettingRow` + `Switch` (settings/rows.tsx). Today clicking a `SettingRow`'s name flips its switch; that goes.
+- In a narrow list the switch stays at the row's end and the name wraps beside it, never a switch on a line of its
+  own. The switch is the state: don't add an "On"/"Approved" word beside every row; a word marks only the exception
+  (such as "Sent back" on a plan step turned off).
 - Don't: put an "Options…" button, a gear and a › on the same row, or flip a switch from a click on its name.
 
 ### Parts of Kothar in Settings (core pieces)

@@ -88,7 +88,11 @@ const LABELS: Record<string, Labeler> = {
   list_artifacts: () => labeled('Listed artifacts'),
   read_artifact: (a) => labeled('Read artifact', text(a.artifact)),
   // Plan
-  submit_plan: (a) => labeled('Submitted plan', text(a.goal)),
+  // The goal is the plan card's first line, just under this row, so the row gives the step count instead.
+  submit_plan: (a) => {
+    const steps = Array.isArray(a.steps) ? a.steps.length : 0
+    return labeled(steps ? `Submitted plan · ${steps} step${steps === 1 ? '' : 's'}` : 'Submitted plan')
+  },
   update_plan_step: (a) => labeled('Updated plan step', [text(a.step), text(a.status)].filter(Boolean).join(': ') || undefined),
   read_plan: () => labeled('Read plan'),
   // Skills
