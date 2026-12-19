@@ -3,7 +3,7 @@
 // model only; no real model is called.
 import type { ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
-import { openLearnedQueue, PIN_MAX_ATTEMPTS } from './learned.ts'
+import { GAVE_UP, openLearnedQueue } from './learned.ts'
 
 const at = '2026-12-16T00:00:00.000Z'
 
@@ -40,6 +40,25 @@ describe('Learned background pass failures', () => {
     // The queue reports the first failure once, as retrying; the last try's give-up is reported on its own, not retrying.
     expect(reports.length).toBeGreaterThanOrEqual(2)
     expect(reports[0]).toEqual([expect.stringContaining("the reply wasn't JSON"), true])
-    expect(reports.at(-1)).toEqual([expect.stringContaining(`gave up after ${PIN_MAX_ATTEMPTS} tries`), false])
+    expect(reports.at(-1)).toEqual([GAVE_UP, false])
+  })
+
+  it('words the give-up for the user: no try count, no model reply', async () => {
+    const messages: MemoryMessage[] = [{ id: 0, at, kind: 'user', text: 'Always use tabs' }]
+    const storage = memoryStorage()
+    const reports: string[] = []
+    const queue = openLearnedQueue({
+      chat: () => ({ messages, storage, notices: true }),
+      complete: async () => '{"rules": "not a list"}',
+      changed() {},
+      onFailure: (message, retrying) => void (retrying || reports.push(message)),
+      debounceMs: 0,
+      retryBaseMs: 0,
+    })
+    queue.touch('c1')
+    await queue.whenIdle()
+    expect(reports).toHaveLength(1)
+    expect(reports[0]).toMatch(/skipped/)
+    expect(reports[0]).not.toMatch(/tries|reply|JSON|list/i)
   })
 })
