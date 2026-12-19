@@ -11,6 +11,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { next, SPACE, startKothar, type Running } from './kothar.ts'
+import { browserLock } from '../../scripts/ci-lock.mjs'
 
 const require = createRequire(import.meta.url)
 const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
@@ -413,6 +414,8 @@ async function keyboard(page: Page) {
   console.log('  keyboard paths')
 }
 
+// Shared browser lock on kothar-ci: waits while a timed perf run has the machine (scripts/ci-lock.mjs).
+await browserLock()
 const browser = await chromium.launch()
 try {
   for (const scheme of ['light', 'dark'] as const) {
