@@ -3,7 +3,7 @@
 //
 //   node bench/perf/check.ts                     run the suite, compare, exit 1 on any regression
 //   node bench/perf/check.ts --from r.json       compare a results file from run.ts --out instead of running
-//   node bench/perf/check.ts --update            run (or --from), then lower every baseline number that improved
+//   node bench/perf/check.ts --update            run (or --from), then lower every number that improved past its margin
 //   node bench/perf/check.ts --only bundle       one part only (bundle needs no browser; CI runs it on every PR)
 //
 // --update never raises a number: a metric that got worse keeps its baseline (and still fails the check). A new metric
@@ -73,10 +73,17 @@ export function compare(baseline: Record<string, number>, measured: Record<strin
   return { rows, failed: rows.filter((r) => r.status === 'worse' || r.status === 'missing') }
 }
 
-/** The baseline after an update: each number the lower of before and now; new metrics added; none ever raised. */
+/**
+ * The baseline after an update: a number is lowered to what was measured only when it improved by more than its
+ * margin, so a lucky quiet run doesn't set a bar the next ordinary run fails; smaller gains add up until they pass it.
+ * New metrics are added; none is ever raised.
+ */
 export function ratchet(baseline: Record<string, number>, measured: Record<string, number>) {
   const next: Record<string, number> = { ...baseline }
-  for (const [name, now] of Object.entries(measured)) next[name] = name in baseline ? Math.min(baseline[name], now) : now
+  for (const [name, now] of Object.entries(measured)) {
+    if (!(name in baseline)) next[name] = now
+    else if (now < baseline[name] - (allowed(name, baseline[name]) - baseline[name])) next[name] = now
+  }
   for (const name of Object.keys(next)) if (next[name] > (baseline[name] ?? Infinity)) throw new Error(`refusing to raise ${name}`)
   return next
 }
@@ -109,7 +116,7 @@ async function main() {
     })()
     const recorded = { ...baseline.recorded, updated: new Date().toISOString().slice(0, 10), commit: process.env.PERF_COMMIT ?? commit, machine: hostname(), throttle: results.throttle, runs: results.runs?.length }
     writeFileSync(BASELINE, JSON.stringify({ recorded, metrics }, null, 2) + '\n')
-    const lowered = rows.filter((r) => r.status === 'better').length
+    const lowered = Object.keys(metrics).filter((name) => name in baseline.metrics && metrics[name] < baseline.metrics[name]).length
     const added = rows.filter((r) => r.status === 'new').length
     console.log(`\nbaseline.json: ${lowered} lowered, ${added} added, nothing raised.`)
   }
