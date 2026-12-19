@@ -43,6 +43,7 @@ import type {
   SearchHit,
   ThemeFile,
   ToolKind,
+  EditDiff,
   ToolFrameRef,
   WorkFolder,
   ChatWait,
@@ -97,6 +98,8 @@ export type Item =
       images?: string[]
       // The page an extension showed under the call, such as an MCP App.
       frame?: ToolFrameRef
+      // What an edit call changed, as its engine reported it: the start's, replaced by the result's when it has some.
+      diffs?: EditDiff[]
       permission?: Permission
     }
   | ({ kind: 'permission' } & Permission)
@@ -356,6 +359,7 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           ...(entry.path && { path: entry.path }),
           ...(!Number.isNaN(Date.parse(entry.at)) && { since: Date.parse(entry.at) }),
           ...(entry.input !== undefined && { input: entry.input }),
+          ...(entry.diffs?.length && { diffs: entry.diffs }),
           state: 'running',
           output: '',
         },
@@ -371,6 +375,7 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
                 images: entry.images.flatMap((image) => (image.path ? [image.path] : [])),
               }),
               ...(entry.frame && { frame: entry.frame }),
+              ...(entry.diffs?.length && { diffs: entry.diffs }),
             }
           : i,
       )
