@@ -81,11 +81,23 @@ type Props = {
   instant?: boolean
 }
 
-export function SetupScreen({ open, close, instant, start = 'intro', ...props }: Props) {
+export function SetupScreen({ open, close: closeScreen, instant, start = 'intro', ...props }: Props) {
   // Where setup is lives here, above the part that mounts only while the screen is open. Settings opened from it (to
   // sign in, or add an agent) closes the screen for a while; coming back, it's on the same step, and the intro, which
   // plays once per launch, doesn't play again.
-  const [step, setStep] = useState<SetupStep>(start)
+  const [step, setStepShown] = useState<SetupStep>(start)
+  // Each step the user reaches is remembered for the window, so a reload partway through comes back to it.
+  const setStep = useCallback((next: SetupStep) => {
+    saveSetupStep(next)
+    setStepShown(next)
+  }, [])
+  const close = useCallback(
+    (done: boolean) => {
+      saveSetupStep(undefined)
+      closeScreen(done)
+    },
+    [closeScreen],
+  )
   const [introDone, setIntroDone] = useState(start !== 'intro')
   const [exit, setExit] = useState<IntroExit>('none')
   const [handoff, setHandoff] = useState<Handoff>('none')
@@ -100,7 +112,7 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
   const heading = step === 'intro' && props.engines.length > 0 ? (opensWorkspace(props.engines, props.chats, props.setup) ? 'app' : 'ai') : undefined
   // Decided, the intro plays its exit (Intro starts it); the next screen comes once the exit says so.
   const going = introDone ? heading : undefined
-  if (going === 'ai' && exit !== 'none') setStep('ai')
+  if (going === 'ai' && exit !== 'none') setStepShown('ai')
   const shown: SetupStep | 'leave' = going && exit !== 'none' ? (going === 'app' ? 'leave' : 'ai') : step
   // The particles live only in the intro and its exit: once it's over, the canvas is gone and nothing draws or idles.
   const particles = shown === 'intro' || exit === 'gathering' || exit === 'revealed' || handingOff(handoff)
@@ -299,7 +311,7 @@ function Steps(props: StepsProps) {
             {handoff === 'playing' && <span ref={handOff} hidden />}
             {/* The step dots belong to the step: over its heading, in its column, coming and going with it, so they
                 never sit apart in a corner or jump as the next step's column settles. */}
-            {shown === 'ai' && <span ref={scan} hidden />}
+            {(shown === 'ai' || shown === 'start') && <span ref={scan} hidden />}
             {(shown === 'ai' || shown === 'start') && <StepDots steps={steps} step={shown} />}
             {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} heading={heading} going={going} setExit={setExit} />}
             {shown === 'leave' && <span ref={leave} hidden />}
@@ -358,6 +370,15 @@ function StepDots({ steps, step }: { steps: SetupStep[]; step: SetupStep }) {
 const PLAYED_KEY = 'kothar.intro.played'
 export const introPlayed = () => sessionStorage.getItem(PLAYED_KEY) === 'true'
 const markIntroPlayed = () => sessionStorage.setItem(PLAYED_KEY, 'true')
+// The step setup was on, remembered for the window's session like the intro, so a reload partway through setup comes
+// back to that step (setup-gate.ts), not the one before it. Cleared once setup closes, done or skipped.
+const STEP_KEY = 'kothar.setup.step'
+export const savedSetupStep = (): SetupStep | undefined => {
+  const saved = sessionStorage.getItem(STEP_KEY)
+  return saved === 'ai' || saved === 'start' ? saved : undefined
+}
+const saveSetupStep = (step: SetupStep | undefined) =>
+  step && step !== 'intro' ? sessionStorage.setItem(STEP_KEY, step) : sessionStorage.removeItem(STEP_KEY)
 
 export const WELCOME = {
   title: 'Welcome to Kothar',
