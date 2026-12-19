@@ -353,6 +353,53 @@ export function nodeUsesOf(source: string): ExtensionUse[] {
   ])
 }
 
+// The host calls a community extension's main.mjs makes, read from its text before it's imported, like nodeUsesOf. A
+// bundle rarely calls the host by that name alone: it keeps it as const h = context.host, passes it on as { host: h }
+// or as an argument (spaceOf(context.host, id)), so those names count too, followed through function parameters until
+// nothing new turns up. Only calls Kothar gives a use count. Like nodeUsesOf it's a check for an honest author who
+// forgot a use, not a sandbox; guardHost still refuses whatever it misses.
+const NAME = String.raw`[A-Za-z_$][\w$]*`
+const escape = (name: string) => name.replace(/\$/g, '\\$')
+const paramsOf = (list: string) => list.split(',').map((param) => param.trim().replace(/^\.\.\./, '').split(/[\s=:]/)[0]!)
+
+export function hostCallsOf(source: string): (keyof ExtensionHost)[] {
+  const { bare } = codeOf(source)
+  const hosts = new Set(['host'])
+  for (let grown = true; grown; ) {
+    const size = hosts.size
+    const names = [...hosts].map(escape).join('|')
+    // An expression that is a host: a known name, or anything's .host, with nothing after it.
+    const isHost = String.raw`(?:(?<![\w$.])(?:${names})|[\w$.?]*\.host)(?![\w$])(?!\s*(?:\??\.|\(|\[))`
+    for (const m of bare.matchAll(new RegExp(String.raw`\b(?:const|let|var)\s+(${NAME})\s*=\s*${isHost}`, 'g'))) hosts.add(m[1]!)
+    for (const m of bare.matchAll(new RegExp(String.raw`\bhost\s*:\s*(${NAME})(?![\w$])(?!\s*(?:\??\.|\(|\[))`, 'g'))) hosts.add(m[1]!)
+    // Passed as an argument (to a function or a method): the parameter it lands in, wherever a function or method of that
+    // name is defined. The arguments before it must be plain (no brackets), so the comma count is its place.
+    for (const m of bare.matchAll(new RegExp(String.raw`(?<![\w$])(${NAME})\(((?:[^(){}\[\],]*,)*)\s*${isHost}\s*[,)]`, 'g'))) {
+      const [, fn, before = ''] = m
+      const at = before.split(',').length - 1
+      const f = escape(fn!)
+      const definitions = new RegExp(
+        String.raw`(?:\b(?:const|let|var)\s+${f}\s*=\s*(?:async\s*)?(?:function\s*)?|\bfunction\s*\*?\s*${f}\s*|(?<![\w$.])${f}\s*:\s*(?:async\s*)?(?:function\s*)?|(?<![\w$.])${f}\s*(?=\([^()]*\)\s*\{))\(([^()]*)\)`,
+        'g',
+      )
+      for (const d of bare.matchAll(definitions)) {
+        const param = paramsOf(d[1]!)[at]
+        if (param && new RegExp(`^${NAME}$`).test(param)) hosts.add(param)
+      }
+    }
+    grown = hosts.size > size
+  }
+  const names = [...hosts].map(escape).join('|')
+  const calls = new Set<keyof ExtensionHost>()
+  for (const m of bare.matchAll(new RegExp(String.raw`(?:(?<![\w$.])(?:${names})|\.host)\s*\??\.\s*(${NAME})`, 'g'))) {
+    if (Object.hasOwn(HOST_USES, m[1]!)) calls.add(m[1] as keyof ExtensionHost)
+  }
+  return [...calls].sort()
+}
+
+/** The uses the host calls in an extension's main.mjs need. */
+export const hostUsesOf = (source: string): ExtensionUse[] => sortUses(hostCallsOf(source).map((call) => HOST_USES[call]!))
+
 // The Extension fields an extension sets, as uses. Empty lists count as unset.
 export function usesOf(extension: Extension): ExtensionUse[] {
   const set = (value: unknown) => value !== undefined && !(Array.isArray(value) && value.length === 0)
@@ -361,10 +408,25 @@ export function usesOf(extension: Extension): ExtensionUse[] {
 
 // A host that refuses calls the extension's manifest didn't list, and any call Kothar hasn't given a use: a host call
 // added later is closed to community extensions until it's listed in HOST_USES or FREE_HOST_CALLS.
+// Whether uses lets an extension do use. Chat files used to come with memory, so an extension written then, which lists
+// memory, still gets them.
+export const listedIn = (uses: readonly ExtensionUse[]) => (use: ExtensionUse) =>
+  uses.includes(use) || (use === 'chatFiles' && uses.includes('memory'))
+
+// What an extension does that it didn't ask for, in plain words ("reads your chats and makes model calls on your
+// accounts"), for a message that names the extension and says it needs an update.
+const doesUnasked = (uses: readonly ExtensionUse[]) => {
+  const said = uses.map((use) => EXTENSION_USES[use].toLowerCase())
+  return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0]
+}
+
+// A host that refuses calls the extension's manifest didn't list, and any call Kothar hasn't given a use: a host call
+// added later is closed to community extensions until it's listed in HOST_USES or FREE_HOST_CALLS. The refusal says, in
+// plain words first, that the extension needs an update, since that's what the user (or the agent telling them) can act
+// on; the part in brackets is for its author.
 export function guardHost(host: ExtensionHost, extension: { name: string }, uses: readonly ExtensionUse[]): ExtensionHost {
   const guarded = {} as Record<string, unknown>
-  // Chat files used to come with memory, so an extension written then, which lists memory, still gets them.
-  const listed = (use: ExtensionUse) => uses.includes(use) || (use === 'chatFiles' && uses.includes('memory'))
+  const listed = listedIn(uses)
   for (const call of Object.keys(host) as (keyof ExtensionHost)[]) {
     const use = HOST_USES[call]
     if (use ? listed(use) : FREE_HOST_CALLS.includes(call)) {
@@ -374,8 +436,8 @@ export function guardHost(host: ExtensionHost, extension: { name: string }, uses
     const refuse = () => {
       throw new Error(
         use
-          ? `${extension.name} can't use host.${call}: its manifest doesn't list "${use}" (${EXTENSION_USES[use]})`
-          : `${extension.name} can't use host.${call}: community extensions can't use it yet`,
+          ? `${extension.name} needs an update: it ${doesUnasked([use])} without asking to. Update it in Settings (host.${call} needs "${use}" in its manifest's uses)`
+          : `${extension.name} needs an update: it uses something Kothar doesn't offer extensions from the Marketplace yet (host.${call})`,
       )
     }
     // A value (host.home) refuses when it's read; a call when it's made.
@@ -419,10 +481,19 @@ export async function loadCommunityExtensions(
     }
     try {
       // Checked before import, so an extension that would break its list runs none of its code.
-      const unlistedNode = nodeUsesOf(readFileSync(join(dir, EXTENSION_MAIN), 'utf8')).filter((use) => !manifest.uses.includes(use))
+      const source = readFileSync(join(dir, EXTENSION_MAIN), 'utf8')
+      const unlistedNode = nodeUsesOf(source).filter((use) => !manifest.uses.includes(use))
       if (unlistedNode.length) {
         const list = unlistedNode.map((use) => `"${use}" (${EXTENSION_USES[use].toLowerCase()})`).join(', ')
         throw new Error(`its main.mjs uses Node's own APIs for ${list} without listing it in its manifest`)
+      }
+      // Its host calls too, so one that would be refused mid-chat says so here, in Settings, before it runs.
+      const unlistedHost = hostUsesOf(source).filter((use) => !listedIn(manifest.uses)(use))
+      if (unlistedHost.length) {
+        const list = unlistedHost.map((use) => `"${use}"`).join(', ')
+        throw new Error(
+          `${manifest.name} needs an update. It ${doesUnasked(unlistedHost)} without asking to, so Kothar won't start it until an update asks (its manifest's uses need ${list})`,
+        )
       }
       // Node keeps every module it imported, so a core restarted in the same process (npm run dev) would get the old
       // main.mjs back; the file's time asks for the one on disk now.
