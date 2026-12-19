@@ -65,10 +65,12 @@ test('messages are grouped by chat, best chats first: a name match, then the mos
     at('api', '2026-02-28T00:00:00Z', 2),
   ]
   const results = paletteResults(CHATS, '', 'web', hits)
-  // Website's name matches, so it leads (its messages under its name, no separate name row); then API server with three
-  // matches, then Home with two. Each chat's messages stay newest first, and only a group's first row heads it.
+  // Website's name matches, so it leads: its own row (which opens the chat), then its messages under it, needing no
+  // heading; then API server with three matches, then Home with two. Each chat's messages stay newest first, and only a
+  // group's first row heads it.
   expect(results.map((r) => [r.chat.id, r.hit?.nth ?? null, !!r.heads])).toEqual([
-    ['web', 0, true],
+    ['web', null, false],
+    ['web', 0, false],
     ['api', 0, true],
     ['api', 1, false],
     ['api', 2, false],
@@ -201,6 +203,27 @@ test('each chat’s matches sit under its name, a heading the arrows pass over, 
   expect(selectedOption()).toBe(2)
   key('Enter')
   expect(selected).toEqual(['main'])
+})
+
+test('a space whose name matches stays its own row as its messages’ matches come in, so Enter opens the space', () => {
+  const sent: ClientMessage[] = []
+  const selected: string[] = []
+  render({}, sent, selected, [])
+  type('website')
+  // Before the core answers: the name's row, picked.
+  expect(options().map((o) => o.textContent)).toEqual([expect.stringContaining('Website')])
+  act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS))
+  // The answer adds Website's own messages: the row the user was about to press Enter on is still first, and still the
+  // space, not one of its old messages.
+  const hits = [{ ...hit('web', 0), snippet: 'the website deploy is done', match: { start: 4, length: 7 } }]
+  render({ search: { id: 1, query: 'website', hits } }, sent, selected, [])
+  expect(options().map((o) => o.getAttribute('data-palette-hit'))).toEqual([null, 'web'])
+  // The space's own row names it, so no heading repeats the name over its messages.
+  expect(document.querySelectorAll('[data-palette-group]')).toHaveLength(0)
+  key('Enter')
+  expect(selected).toEqual(['web'])
+  // Opened as the space, at its newest, not scrolled back to a message.
+  expect(takeReveal('web')).toBeNull()
 })
 
 test('says when nothing matches', () => {

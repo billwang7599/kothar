@@ -73,7 +73,7 @@ type Command = { id: string; label: string; detail: string; keys?: string; run: 
 /**
  * What the palette lists: with no query, recent chats (the open one last, so Enter goes back to the one before);
  * otherwise the matches grouped by chat, best first. A chat whose name matches comes first (a name starting with the
- * query before one holding it), as its own row when none of its messages match, else as the heading of its messages;
+ * query before one holding it), always as its own row, which opens the chat, with its matching messages under it;
  * then the other chats with matching messages, the most matches first, then the newest. Within a chat its messages
  * keep the core's order, newest first. The list stays flat, so ↑↓ walk every row in the order shown. Home and spaces
  * only, never workers.
@@ -103,12 +103,14 @@ export function paletteResults(
   const rest = [...groups.keys()]
     .filter((id) => !names.some((c) => c.id === id))
     .sort((a, b) => groups.get(b)!.length - groups.get(a)!.length || newest(b).localeCompare(newest(a)))
-  const rowsOf = (chat: ChatView): Result[] => {
-    const own = groups.get(chat.id)
-    if (!own) return [{ key: chat.id, chat }]
-    return own.map((hit, i) => ({ key: `${hit.chatId}/${hit.at}/${hit.nth}`, chat, hit, ...(i === 0 && { heads: true as const }) }))
+  // A chat whose name matches keeps its own row, the first of its group, so Enter on it opens the chat whether or not
+  // its messages' matches have come yet; they follow under it, which already names them.
+  const rowsOf = (chat: ChatView, named: boolean): Result[] => {
+    const own = groups.get(chat.id) ?? []
+    const hitRows = own.map((hit, i) => ({ key: `${hit.chatId}/${hit.at}/${hit.nth}`, chat, hit, ...(i === 0 && !named && { heads: true as const }) }))
+    return named ? [{ key: chat.id, chat }, ...hitRows] : hitRows
   }
-  return [...names, ...rest.map((id) => byId.get(id)!)].flatMap(rowsOf)
+  return [...names.flatMap((c) => rowsOf(c, true)), ...rest.flatMap((id) => rowsOf(byId.get(id)!, false))]
 }
 
 type PaletteProps = {

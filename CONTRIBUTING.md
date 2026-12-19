@@ -411,7 +411,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   long column read as a wall, and three of them filled the popup. A row opens to the card itself, so answering still
   needs no trip to the chat. Its line is cut between words by `line-clamp-1`, not `truncate`, which cuts inside one.
 - **⌘O groups matches by chat** (`paletteResults`): the same chat's matches came apart, interleaved by time, and each
-  row repeated its chat's name. The heading isn't a row, so ↑↓ still walk only what opens something.
+  row repeated its chat's name. The heading isn't a row, so ↑↓ still walk only what opens something. A chat whose name
+  matches keeps its own row over its matches, never turns into their heading: the row under the user's Enter turned
+  into an old message when the core's answer came in, so typing a space's name opened it scrolled back to that message.
+- **A popup that closes with its opener gone hands focus to the message box** (`focusOpenComposer`, composer-focus.ts),
+  and so does the window opening into the workspace (main.tsx `closeSetupScreen`, the first chat list). Settings opened
+  from ⌘P, or ⌘P over ⌘O, used to leave focus on the page, where typing went nowhere.
 - **⌘K is one key for Actions: the popup's or dock's where focus is, else the open chat's** (`chat/chat-actions.tsx`).
   The chat's list is its sidebar row's entries (`space-menu.ts`) plus its own, so the two never disagree. Don't give
   the chat a second key, or the sidebar row its own copy of the entries.
