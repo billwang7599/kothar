@@ -16,7 +16,7 @@ after it cover each group in detail.
 
 | Field | What it adds | Page |
 |---|---|---|
-| `docs` | A page that explains the extension, such as its wiki page or README, as an `https://` address. Its Settings page shows **Docs ↗** beside its kind (an extension with no page shows it under its row on the Extensions tab), opened in the browser. Anything but an http(s) address is ignored | — |
+| `docs` | A page that explains the extension, such as its wiki page or README, as an `https://` address. Its Settings page shows **Learn more ↗**, opened in the browser. Anything but an http(s) address is ignored | — |
 | `alwaysOn` | Core extensions only: part of Kothar, with no switch. Its page or section in Settings (Plan, Memory, Skills, MCP servers and Browser have pages of their own, the rest are sections of Agents; one with nothing to set, Home, has only its prompts there) has no switch; a saved "off" is ignored and dropped once its settings have migrated. Home, Skills, Plan, MCP servers, Processes and Reconnect set it. A community extension's is ignored, as only community extensions can be switched | — |
 | `settings` | Settings on the extension's own page in Settings | [Settings and setup](settings.md) |
 | `icons` | Icons of its own, as SVG, for any of its icon fields | [Panels and commands](panels.md#icons) |
