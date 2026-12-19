@@ -167,7 +167,7 @@ it('is part of Kothar, off until the user turns it on, and its page says to turn
   expect(extension.enabledByDefault).toBe(false)
   expect(extension.alwaysOn).toBeUndefined()
   const view = JSON.stringify(extension.settingsView!.render({ values: defaults, host: {} } as never))
-  expect(view).toContain('Click Connect Chrome, then turn on one switch in Chrome and click Allow')
+  expect(view).toContain('Turn Browser on, then turn on one switch in Chrome and click Allow')
   expect(view).not.toContain('Starting')
 })
 

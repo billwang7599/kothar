@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { ChatDetail, Extension, ExtensionHost, ExtensionSetting, ExtensionTool, ExtensionView } from '@kothar/extension-api'
 import { chromeExtensionDir, EXTENSION_DIR, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
 import { type Direct, type DirectOptions, directWhyNot, INSPECT_URL, MIN_CHROME, startDirect } from './direct.ts'
@@ -77,6 +77,8 @@ export const OLD_PROFILE_FOLDERS = ['chrome-profiles', 'edge-profiles', 'brave-p
 // keeps it.
 export type Route = 'direct' | 'extension'
 const ROUTE_FILE = 'route.json'
+// Kept once turning Browser on has opened Chrome's switch by itself, so it happens on the first turn-on only.
+const OPENED_FILE = 'opened-chrome-switch'
 
 export type BrowserExtensionOptions = {
   // Tests start the relay on a spare port, with the fake extension's Origin.
@@ -503,7 +505,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     if (!started) {
       return stack([
         heading,
-        { type: 'text', text: 'Click Connect Chrome, then turn on one switch in Chrome and click Allow. You do it once; after that it works in every space.', small: true, tone: 'muted' },
+        { type: 'text', text: 'Turn Browser on, then turn on one switch in Chrome and click Allow. You do it once; after that it works in every space.', small: true, tone: 'muted' },
       ])
     }
     if (route === 'direct') return directView()
@@ -653,8 +655,14 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       route = options.route ?? savedRoute(host.storage.dir)
       if (route === 'direct') {
         await startTheDirect()
-        // Turning Browser on is Connect Chrome: the first time, straight on to Chrome's switch.
-        if (direct && !direct.everConnected) direct.begin()
+        // Turning Browser on is Connect Chrome: the first time only, straight on to Chrome's switch. Kothar starting
+        // with Browser on but Chrome never connected doesn't open Chrome again: the page's Connect Chrome does.
+        const opened = join(host.storage.dir, OPENED_FILE)
+        if (direct && !direct.everConnected && !existsSync(opened)) {
+          mkdirSync(host.storage.dir, { recursive: true })
+          writeFileSync(opened, '')
+          direct.begin()
+        }
         return
       }
       // The folder Chrome loads the Kothar extension from, up to date with this release.
