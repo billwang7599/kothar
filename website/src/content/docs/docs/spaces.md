@@ -53,7 +53,13 @@ own space.
 
 ## Search and commands
 
-- **⌘O** (**Ctrl+O** on Windows and Linux) searches Home and every space by name and by what was said in them.
+- **⌘O** (**Ctrl+O** on Windows and Linux) searches Home and every space by name and by what was said in them. The
+  messages it finds are grouped by chat, each group under the chat's name: a chat whose name matches comes first, then
+  the chats with the most matches. **↑** and **↓** go through every match in order, and **Enter** opens the chat at it.
+- **⌘K** (**Ctrl+K**) opens the actions for the chat you're in, under its name at the top: **Rename** (the name turns
+  into a field where it is), **Find in this chat**, **Show folders and files**, **Pin**, **Move to…**, **Archive**,
+  what its extensions add, **Stop** while it works, and **Delete…**. They're the same as in its sidebar row's **⋯**.
+  Type to filter, then **Enter** runs one. In a popup or a panel with an **Actions** button, ⌘K opens that one instead.
 - **⌘F** (**Ctrl+F**) finds words in the chat you're reading, its whole history included, even the parts that haven't
   loaded yet. Every match is marked and the current one is filled in; the bar counts them (**3 of 12**). **Enter** goes
   to the next match and **Shift+Enter** to the one before, then **Esc** closes the bar and puts you back in the message
@@ -114,11 +120,13 @@ permission requests, questions, and bars an extension shows while it waits for y
   how many cards wait, and so does its name for screen readers. It's there with or without a chat open, and it can't be hidden.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
-- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › subagent**), how long
-  it has waited and the agent's last line, then shows the same buttons as in the chat. An answer in either place
-  answers both. A plan's card also has **Approve**, beside **Show plan**, so you can approve it without opening the
-  chat; to edit it, choose steps or cancel it, use **Show plan**.
-- **Open** goes to the card in its chat.
+- Cards are grouped by space, the one waiting longest first. Each is one short row: what it is (**Approval**,
+  **Question**, a plan's **Plan ready**) or which subagent it's from, one line of what it's about, and how long it has
+  waited. **↑** and **↓** move between the rows and **Enter** opens one to its card: the agent's last line and the same
+  buttons as in the chat. An answer in either place answers both. A lone card shows open. A plan's card also has
+  **Approve**, beside **Show plan**, so you can approve it without opening the chat; to edit it, choose steps or
+  cancel it, use **Show plan**.
+- **Open chat**, under an open card, goes to the card in its chat.
 - When several chats need you at once, the one notification they share opens the Inbox.
 - Finished and unread chats stay in the sidebar, not the Inbox.
 
