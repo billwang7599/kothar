@@ -1,6 +1,7 @@
 # Out-of-process extensions: a local RPC, on-demand, no restart
 
-**Status: plan for approval. Nothing here is built yet.** This turns Bill's idea — the core as a local server that
+**Status: approved. Step 1 (the protocol spec and schema) is [extension-protocol.md](../extension-protocol.md); nothing
+else is built yet.** This turns Bill's idea — the core as a local server that
 extensions call, a permission handshake on enable, and no app restart on install/update/toggle — into a decided,
 phased plan. It builds on [core-architecture.md](core-architecture.md) (why we don't rewrite the core in Rust, and the
 high-level case for out-of-process extensions) and does not repeat it.
