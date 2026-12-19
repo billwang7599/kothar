@@ -40,6 +40,7 @@ describe('the activity stream', () => {
     expect(() => checkedActivity({ kind: 'x' as ActivityEvent['kind'], title: 't' })).toThrow('Unknown activity kind')
   })
 
+  // The Activity panel names the engine as the user knows it, not by its id.
   it('lists an account switch an extension makes', () => {
     const emitted: { chatId?: string; title: string; by?: string }[] = []
     const used: string[] = []
@@ -58,6 +59,7 @@ describe('the activity stream', () => {
             },
           }
         if (key === 'garage') return '/tmp/nowhere'
+        if (key === 'engineName') return (id: string) => (id === 'claude-code' ? 'Claude Code' : id)
         if (key === 'usesOf') return () => undefined
         if (key === 'run') return () => unused
         return unused
@@ -66,6 +68,6 @@ describe('the activity stream', () => {
     const host = openExtensionHosts(deps).hostFor(doer)
     host.useAccount('claude-code', 'second')
     expect(used).toEqual(['claude-code:second'])
-    expect(emitted).toEqual([{ title: 'Switched claude-code to the account second', by: 'doer' }])
+    expect(emitted).toEqual([{ title: 'Switched Claude Code to the account second', by: 'doer' }])
   })
 })

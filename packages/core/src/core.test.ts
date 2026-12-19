@@ -2554,11 +2554,12 @@ describe('settings', () => {
     const t = open(tempDir(), [fake.adapter], 'fake', TEST_STOP_GRACE_MS, [])
     expect(t.core.engines()).toEqual([{ id: 'fake', name: 'Fake', enabled: false, installed: false, signedIn: false, completes: true }])
     expect(JSON.parse(readFileSync(settingsFile(t), 'utf8')).engines).toEqual({})
-    expect(() => t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })).toThrow(/"fake" is off.*Settings/)
+    // Named as the user knows it ("Fake"), never by its id ("fake").
+    expect(() => t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })).toThrow('Fake is off. Turn it on in Settings.')
     expect(fake.calls).toHaveLength(0)
     expect(entriesOf(t.core, 'main')).toEqual([])
     expect(createChat(t).engine).toBe('fake')
-    expect(() => t.handle({ type: 'chat.create', name: 'Named', engine: 'fake' })).toThrow(/"fake" is off/)
+    expect(() => t.handle({ type: 'chat.create', name: 'Named', engine: 'fake' })).toThrow('Fake is off. Turn it on in Settings.')
   })
 
   it('turns an engine on, saves it in settings.json and tells every client', async () => {
@@ -2614,12 +2615,12 @@ describe('settings', () => {
 
   it('lets a chat pick a model only on an engine that is on', async () => {
     const alpha = createFakeAdapter([], 0)
-    const t = open(tempDir(), [{ ...alpha, id: 'alpha' }, { ...alpha, id: 'beta' }], 'alpha', TEST_STOP_GRACE_MS, [
+    const t = open(tempDir(), [{ ...alpha, id: 'alpha' }, { ...alpha, id: 'beta', name: 'Beta Code' }], 'alpha', TEST_STOP_GRACE_MS, [
       'alpha',
     ])
     await t.core.refreshEngines()
     const pick = { type: 'chat.setModel', chatId: 'main', engine: 'beta', model: otherModel } as const
-    expect(() => t.handle(pick)).toThrow(/"beta" is off/)
+    expect(() => t.handle(pick)).toThrow('Beta Code is off. Turn it on in Settings.')
     t.handle({ type: 'engine.setEnabled', engine: 'beta', enabled: true })
     t.handle(pick)
     expect(chatOf(t.core, 'main')).toMatchObject({ engine: 'beta', model: otherModel })

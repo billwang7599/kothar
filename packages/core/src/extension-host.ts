@@ -233,6 +233,8 @@ export type HostDeps<C extends HostChat> = {
   accounts: Pick<Accounts, 'list' | 'use'>
   /** Passes over an engine in model choice until a time, in ms (host.skipEngine). */
   skipEngine: (engine: string, until: number) => void
+  /** How the Activity panel names an engine ("Claude Code"); its id when left out. */
+  engineName?: (engine: string) => string
   run: () => ExtensionRun
   /** A model call for an extension (host.complete); from: the extension, for the Activity record. */
   complete: (request: CompletionRequest, from: Extension) => Promise<string>
@@ -443,7 +445,8 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       },
       useAccount(engine, accountId) {
         deps.accounts.use(engine, accountId)
-        deps.activity.emit(undefined, () => ({ kind: 'account', by: extension, title: `Switched ${engine} to the account ${accountId}` }))
+        const name = deps.engineName?.(engine) ?? engine
+        deps.activity.emit(undefined, () => ({ kind: 'account', by: extension, title: `Switched ${name} to the account ${accountId}` }))
       },
       skipEngine(engine, until) {
         const at = Date.parse(String(until))
@@ -451,10 +454,11 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         if (!Number.isFinite(at)) throw new Error(`skipEngine needs an ISO time, not "${String(until)}"`)
         deps.skipEngine(engine, at)
         const over = at <= deps.now().getTime()
+        const name = deps.engineName?.(engine) ?? engine
         deps.activity.emit(undefined, () => ({
           kind: 'account',
           by: extension,
-          title: over ? `Stopped skipping ${engine}` : `Skipped ${engine} in model choice until ${new Date(at).toISOString()}`,
+          title: over ? `Stopped skipping ${name}` : `Skipped ${name} in model choice until ${new Date(at).toISOString()}`,
         }))
       },
       retry(chatId) {
