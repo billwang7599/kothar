@@ -258,23 +258,17 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   // The drag as last set, for the Escape listener (a window listener sees no render's state), and a count that tells
   // one drop's settle from the next.
   const live = useRef<{ drag: Drag | null; n: number }>({ drag: null, n: 0 })
-  const unlisten = useRef<(() => void) | null>(null)
-  // The drop's timers (gliding into a folded group, and giving up on an order that never came back) live as long as
-  // the list: they're cleared when it goes, so none fires into a list that's gone (or a test that has finished).
-  const [timers] = useState(() => new ListTimers(() => {
-    unlisten.current?.()
-    unlisten.current = null
-  }))
-  useSyncExternalStore(timers.subscribe, timers.snapshot, timers.snapshot)
-  const later = timers.later
+  // The drop's timers (gliding into a folded group, and giving up on an order that never came back) and the Escape
+  // listener live as long as the list: they're cleared when it goes, so none fires into a list that's gone (or a test
+  // that has finished).
+  const [lifetime] = useState(() => new ListLifetime())
+  useSyncExternalStore(lifetime.subscribe, lifetime.snapshot, lifetime.snapshot)
+  const later = lifetime.later
   const key = keyOf(items)
 
   const setDrag = (next: Drag | null) => {
     live.current.drag = next
-    if (!next) {
-      unlisten.current?.()
-      unlisten.current = null
-    }
+    if (!next) lifetime.unlisten()
     setDragState(next)
   }
   const settleFrom = (id: string, from: number, n: number) => setSettle(reduce || Math.abs(from) < 0.5 ? null : { id, from, n })
@@ -384,7 +378,7 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
       startSettle(was.id, was.dy)
     }
     window.addEventListener('keydown', onKey, true)
-    unlisten.current = () => window.removeEventListener('keydown', onKey, true)
+    lifetime.listen(() => window.removeEventListener('keydown', onKey, true))
     const scroller = scrollerOf(e.currentTarget)
     const startY = press.current!.startY
     const dy = e.clientY - startY
@@ -527,15 +521,20 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
 }
 
 /**
- * The timers one list's drops start, cleared when the list goes. A list subscribes to it (useSyncExternalStore) for
- * as long as it's mounted: React unsubscribes when it unmounts, which no event, render or single ref callback hears
- * (rows come and go on their own), and an effect is what DESIGN.md's Effects asks us not to reach for.
+ * The timers one list's drops start and its mid-drag Escape listener, cleared when the list goes. A list subscribes
+ * to it (useSyncExternalStore) for as long as it's mounted: React unsubscribes when it unmounts, which no event,
+ * render or single ref callback hears (rows come and go on their own), and DESIGN.md's Effects rules out an effect.
  */
-class ListTimers {
+class ListLifetime {
   private pending = new Set<ReturnType<typeof setTimeout>>()
-  private onGone: () => void
-  constructor(onGone: () => void) {
-    this.onGone = onGone
+  private stopListening: (() => void) | null = null
+  /** Keeps how to remove the window listener a drag added, until the drag ends or the list goes. */
+  listen = (stop: () => void) => {
+    this.stopListening = stop
+  }
+  unlisten = () => {
+    this.stopListening?.()
+    this.stopListening = null
   }
   later = (run: () => void, ms: number) => {
     const t = setTimeout(() => {
@@ -547,7 +546,7 @@ class ListTimers {
   subscribe = () => () => {
     for (const t of this.pending) clearTimeout(t)
     this.pending.clear()
-    this.onGone()
+    this.unlisten()
   }
   // Nothing to read: the subscription is only how the list's lifetime is heard.
   snapshot = () => 0
