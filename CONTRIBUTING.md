@@ -209,9 +209,14 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   ~813 (7 tools). A page's snapshot was 36–69% of Playwright's size (an article 69%, a form 36%, a 50-row list 56%, a
   sign-in iframe 38%), the less prose the bigger the saving; and Playwright's actions linked the snapshot as a file the
   agent then read again. The benchmark went with Playwright; these numbers are what's left of it.
-- **A long poll still costs about a second per open** (`LONG_REQUEST_MS`). Before headers, a long poll and a slow API
-  call look the same, so counting requests out sooner would read some pages before their data comes. Speed lost, not
-  content.
+- **A page is ready at DOMContentLoaded plus a quiet network, and a request open half a second stops counting**
+  (`LONG_REQUEST_MS` 500, was 1,000). A document still streaming in is read 3 s after it arrived (`READY_CAP_MS`), not
+  at the 30 s timeout. Chosen on 18 December 2026 for pages with long polls and streams; the cost is that an API call
+  slower than half a second can land after the snapshot. The 200 ms quiet window stays, so normal pages aren't slower.
+- **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome
+  hands over the console so far, the page's timing list gives the earlier requests (no method or body), and the extra
+  events are passed on for that tab only (`Kothar.watchEvents`). Don't record every tab from the start: busy pages send
+  a lot, and nobody asked.
 - **A pop-up window an agent's tab opens (a sign-in) stays its space's outside the tab group** (`popups` in agent.js):
   Chrome can't group a pop-up window's tab, and leaving it lost the agent the sign-in.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
