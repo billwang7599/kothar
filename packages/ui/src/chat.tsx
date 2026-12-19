@@ -655,9 +655,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const last = contentRef.current?.lastElementChild
     const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
     const below = end + parseFloat(getComputedStyle(list).paddingBottom) - top
-    if (stopped && held.held) {
-      // Stopped (Esc, Stop) while Kothar has the view: no reply comes to fill the room, so it goes, and the view eases
-      // down with it to end at the transcript (DESIGN.md → Motion).
+    // Stopped (Esc, Stop) while the view is where Kothar put it (held, or let go of by a move that came back there): no
+    // reply comes to fill the room, so it goes, and the view eases down with it to end at the transcript (DESIGN.md →
+    // Motion). A user reading above keeps the room, so nothing they see moves.
+    if (stopped && (held.held || (held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1))) {
       room.style.transition = reducedMotion() ? '' : 'height var(--base) var(--ease)'
       unpin()
       following.current = true
