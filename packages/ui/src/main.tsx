@@ -417,9 +417,8 @@ function App() {
   // The category the Marketplace opens on: Skills from the / picker's Browse skills…, else the one picked last.
   const [marketKind, setMarketKind] = useState<MarketKindFilter>()
   const openMarketplace = useCallback(
-    async (kind?: 'tool' | 'skill' | 'extension') => {
-      // Off, the window holds only Skills and MCP servers; anything else shows the Marketplace's switch instead.
-      if (!marketplaceOn && kind !== 'tool' && kind !== 'skill') return openSettings('general#section-marketplace')
+    async (kind?: 'tool' | 'skill') => {
+      if (!marketplaceOn && !kind) return openSettings('marketplace#section-marketplace')
       const ask = settingsOpen && unsavedChanges()
       if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
       setMarketKind(kind)
@@ -436,7 +435,7 @@ function App() {
   useProvideSlashSkills(useMemo(() => ({ skills: slashSkillsOf(extensions), browse: browseSkills }), [extensions, browseSkills]))
   // From Settings: on an extension's tab (its page's Open Skills), else All.
   const openMarketplaceOn = useCallback(
-    (kind?: unknown) => void openMarketplace(kind === 'tool' || kind === 'skill' || kind === 'extension' ? kind : undefined),
+    (kind?: unknown) => void openMarketplace(kind === 'tool' || kind === 'skill' ? kind : undefined),
     [openMarketplace],
   )
   const closeMarketplace = useCallback(() => {
@@ -808,7 +807,7 @@ function App() {
             catalogOn={marketplaceOn}
             showSwitch={() => {
               closeMarketplace()
-              openSettings('general#section-marketplace')
+              openSettings('marketplace#section-marketplace')
             }}
           />
           {selected && (

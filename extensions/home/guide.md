@@ -71,7 +71,7 @@ Extensions add panels, commands, tools and rules to Kothar, and each one works w
   have Settings pages of their own, and Plan and Reconnect are in Settings → Agents.
 - Settings lists each extension you installed from the Marketplace under Installed, by name, each with a page of its
   own (its switch, settings, updates and Uninstall). The switches for community extensions and the Marketplace are in
-  Settings → General → Extensions.
+  Settings → Marketplace.
 - Everything else comes from the **Marketplace** (⌘⇧X): Git, Notes, Browser, Artifacts, Research, Bookmarks,
   Inspector, Podcast, Second opinion, account switching, and community extensions and themes. Install one, then
   **Turn on…**; some start after Kothar restarts.

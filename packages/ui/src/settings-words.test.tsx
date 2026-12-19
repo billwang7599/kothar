@@ -160,12 +160,12 @@ test('a missing engine shows its install command and Check again, which detects 
   expect(buttonIn(engineRow('pi'), 'Check again')).toBeUndefined()
 })
 
-test('the old Community extensions page lands on General’s Extensions section, and search finds it by either name', async () => {
+test('the old Community extensions page lands on the Marketplace page, and search finds it by either name', async () => {
   settings('community-extensions')
   await act(async () => await new Promise((done) => setTimeout(done, 60)))
-  expect([...dialog().querySelectorAll('h2')].map((h) => h.textContent)).toContain('General')
+  expect([...dialog().querySelectorAll('h2')].map((h) => h.textContent)).toContain('Marketplace')
   const selected = [...dialog().querySelectorAll('[role="tab"][aria-selected="true"]')].map((t) => t.textContent)
-  expect(selected).toEqual(['General'])
+  expect(selected).toEqual(['Marketplace'])
   expect(document.getElementById('section-community-hub')).not.toBeNull()
   const index = settingsIndex({ engines: [], extensions: [] })
   const title = (id: string) => id

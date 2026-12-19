@@ -8,8 +8,8 @@ Kothar has two kinds of extensions:
 - **Community extensions** are written by other people. You install them from the Marketplace or from a folder, and
   manage each on its own page in Settings: they're listed by name under **Installed**, at the bottom of Settings'
   list, as Obsidian lists community plugins. A row is muted while its extension is off, and has a dot while an update
-  waits. With nothing installed, Installed shows **Get extensions…**, which opens the Marketplace. The switches that
-  guard them all are in **Settings → General → Extensions**.
+  waits. **Marketplace** comes first under Installed: its page has the Marketplace's switch and **Browse…** at the
+  top, then the **Community extensions** switch that guards them all.
 
 ## Built-in extensions
 
@@ -375,7 +375,7 @@ certificate errors, asks you with a card showing the command. Uploading a file a
 Community extensions have a master switch, and it starts **off**. While it's off, no community extension runs, whatever
 its own switch says.
 
-1. Open **Settings → General → Extensions**.
+1. Open **Settings → Marketplace**.
 2. Turn on the **Community extensions** switch.
 3. Kothar shows what that means. Read it, then confirm.
 
@@ -387,8 +387,7 @@ The **Marketplace** opens in its own window. To open it:
 
 - Press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux). Change it in **Settings → Shortcuts**.
 - Or type "marketplace", "extensions" or "themes" in **⌘O** search and press Enter.
-- Or click **Browse…** in **Settings → General → Extensions**, under the Marketplace switch, or in **Settings → Appearance**.
-- Or, with nothing installed, click **Get extensions…** under **Installed** in Settings.
+- Or click **Browse…** at the top of **Settings → Marketplace**, or in **Settings → Appearance**.
 
 It opens on the category you picked last (the first time, **Extensions**). **Open Skills** and **Open MCP servers** in
 **⌘P** open it on those tabs.

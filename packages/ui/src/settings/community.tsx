@@ -1,12 +1,12 @@
-// What guards community extensions (Settings → General → Extensions): the master switch, the Marketplace's switch and
-// Browse…; and what Settings' Installed rows need: the installed extensions by name, which have an update waiting, and
+// Settings → Marketplace, first under Installed: the Marketplace's switch and Browse…, then the master switch for
+// community extensions; and what Settings' Installed rows need: the installed extensions by name, which have an update waiting, and
 // Uninstall.
 import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
 import { Button, confirm, GROUP, Switch } from '../controls.tsx'
 import { EXTENSION_WARNING, uninstallQuestion } from '../marketplace.tsx'
 import { MovedOutNotice } from '../moved-out-notice.tsx'
 import { RestartNotice } from '../restart.tsx'
-import { Section, SettingRow } from './rows.tsx'
+import { SettingRow } from './rows.tsx'
 import { NO_RESTART, type PageProps } from './types.ts'
 
 const COMMUNITY_RISKS =
@@ -72,27 +72,16 @@ export const updateWaiting = (extension: ExtensionInfo) => {
 }
 
 /**
- * Settings → General → Extensions: the switches that guard everything installed (Community extensions, whether other
- * people's code runs at all; Marketplace, whether Kothar contacts the catalog) and Browse…. Each installed extension has
- * its own page under Installed in Settings' list; an extension that moved out of Kothar is offered here too.
+ * Settings → Marketplace, the first row under Installed: the Marketplace's switch and Browse… at the very top, then the
+ * switch that guards every installed extension (Community extensions: whether other people's code runs at all), then
+ * what waits (an extension that moved out of Kothar, a restart). Each installed extension has its own row below it.
  */
 export function CommunitySection(props: PageProps) {
   const { connected, send, communityExtensions = false, restart = NO_RESTART, running = 0, market, workFolder, extensions } = props
   return (
-    <Section id="section-community-hub" title="Extensions">
-      <MovedOutNotice
-        shape="callout"
-        workFolder={workFolder}
-        extensions={extensions}
-        marketFailures={market?.marketFailures ?? {}}
-        communityExtensions={communityExtensions}
-        restart={restart}
-        running={running}
-        connected={connected}
-        send={send}
-      />
-      <RestartNotice restart={restart} running={running} connected={connected} send={send} />
-      <div className={`${GROUP} mb-12`}>
+    <>
+      <MarketplaceRow {...props} />
+      <div id="section-community-hub" className={`${GROUP} mt-24 scroll-mt-12`}>
         <SettingRow
           name="Community extensions"
           hint={COMMUNITY_HINT}
@@ -103,8 +92,21 @@ export function CommunitySection(props: PageProps) {
           <Switch label="Community extensions" checked={communityExtensions} disabled={!connected} onChange={(on) => void setCommunityExtensions(on, send)} />
         </SettingRow>
       </div>
-      <MarketplaceRow {...props} />
-    </Section>
+      <div className="mt-12 flex flex-col gap-12 empty:hidden">
+        <MovedOutNotice
+          shape="callout"
+          workFolder={workFolder}
+          extensions={extensions}
+          marketFailures={market?.marketFailures ?? {}}
+          communityExtensions={communityExtensions}
+          restart={restart}
+          running={running}
+          connected={connected}
+          send={send}
+        />
+        <RestartNotice restart={restart} running={running} connected={connected} send={send} />
+      </div>
+    </>
   )
 }
 

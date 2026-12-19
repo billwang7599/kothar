@@ -69,9 +69,9 @@ function render(node: ReactNode) {
   )
 }
 
-type Extra = { communityExtensions?: boolean; marketplace?: boolean; openMarketplace?: (kind?: 'tool' | 'skill' | 'extension') => void; restart?: RestartState; running?: number }
+type Extra = { communityExtensions?: boolean; marketplace?: boolean; openMarketplace?: (kind?: 'tool' | 'skill') => void; restart?: RestartState; running?: number }
 
-function settings(extensions: ExtensionInfo[], sent: ClientMessage[] = [], extra: Extra = { communityExtensions: true }, page: SettingsPage = 'community-extensions') {
+function settings(extensions: ExtensionInfo[], sent: ClientMessage[] = [], extra: Extra = { communityExtensions: true }, page: SettingsPage = 'marketplace') {
   render(
     <SettingsDialog
       open
@@ -154,16 +154,6 @@ test('no part of Kothar is listed on Extensions, with or without a switch; Home�
   })
   act(() => role.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
   expect(sent).toContainEqual({ type: 'extension.prompt.set', extensionId: 'home', promptId: 'role', text: 'Be brief.' })
-})
-
-test('with no community extensions installed, Installed holds one Get extensions… row that opens the Marketplace on extensions', () => {
-  const openMarketplace = vi.fn()
-  settings([builtIn], [], { communityExtensions: true, openMarketplace })
-  const get = [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Get extensions…') as HTMLButtonElement
-  expect(get.closest('[role="group"]')!.textContent).toContain('Installed')
-  expect(get.className).toContain('text-faint')
-  act(() => get.click())
-  expect(openMarketplace).toHaveBeenCalledWith('extension')
 })
 
 test('turning an extension on asks first, naming its repo and what it uses, and says it starts on a restart', async () => {
@@ -457,7 +447,7 @@ test("a built-in extension that fills a Marketplace tab has Add skills… on its
   expect(openMarketplace).toHaveBeenCalledWith('skill')
 })
 
-test('General’s Extensions section has no amber warning; the risk is under ⓘ', () => {
+test('the Marketplace page has no amber warning; the risk is under ⓘ', () => {
   settings([], [], { communityExtensions: false, openMarketplace: () => {} }, 'extensions')
   const page = document.getElementById('section-community-hub')!
   expect(page.querySelector('.text-amber')).toBeNull()

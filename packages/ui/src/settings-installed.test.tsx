@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Settings' Installed group: each community extension the user installed is a row of its own, by name, as Obsidian
-// lists each community plugin; its page has its switch, Updates and Uninstall. Nothing installed: Get extensions….
+// lists each community plugin; its page has its switch, Updates and Uninstall. Marketplace (its switch and Browse…) comes first.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -50,7 +50,7 @@ const zed = extension('zed', 'Zebra crossing with a very long name that never fi
   upgrade: { status: 'available', version: 2, title: 'Sort notes into folders' },
 })
 
-function render(extensions: ExtensionInfo[], { page = 'general', communityExtensions = true, sent = [], openMarketplace }: { page?: SettingsPage; communityExtensions?: boolean; sent?: ClientMessage[]; openMarketplace?: (kind?: 'tool' | 'skill' | 'extension') => void } = {}) {
+function render(extensions: ExtensionInfo[], { page = 'general', communityExtensions = true, sent = [], openMarketplace }: { page?: SettingsPage; communityExtensions?: boolean; sent?: ClientMessage[]; openMarketplace?: (kind?: 'tool' | 'skill') => void } = {}) {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
@@ -99,7 +99,7 @@ test('updateWaiting: an update offered or failed, unless the user said Not now',
 
 test('Installed lists each community extension as a row of its own, by name, never a part of Kothar or one Extensions row', () => {
   render([zed, memory, notes, git])
-  expect(rows().map((r) => r.textContent)).toEqual(['Git', 'notes', zed.name])
+  expect(rows().map((r) => r.textContent)).toEqual(['Marketplace', 'Git', 'notes', zed.name])
   expect(rows().map((r) => r.textContent)).not.toContain('Extensions')
   expect(dialog().querySelector('[role="tab"][data-installed-row="memory"]')).toBeNull()
 })
@@ -126,8 +126,11 @@ test('an extension that is off, or every one while community extensions are off,
   expect(row('git').className).toContain('text-faint')
   expect(row('notes').className).not.toContain('text-faint')
   render([notes, git], { communityExtensions: false })
-  expect(rows()).toHaveLength(2)
-  for (const r of rows()) expect(r.className).toContain('text-faint')
+  const extensionRows = [...dialog().querySelectorAll('[data-installed-row]')]
+  expect(extensionRows).toHaveLength(2)
+  for (const r of extensionRows) expect(r.className).toContain('text-faint')
+  // The Marketplace row itself is never muted.
+  expect(rows()[0]!.className).not.toContain('text-faint')
 })
 
 test('clicking a row opens that extension’s page: its switch, its Updates and Uninstall', async () => {
@@ -146,20 +149,28 @@ test('clicking a row opens that extension’s page: its switch, its Updates and 
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'extension', id: 'zed' })
 })
 
-test('with nothing installed, Installed shows one muted Get extensions… that opens the Marketplace on extensions', () => {
-  const openMarketplace = vi.fn()
-  render([memory], { openMarketplace })
-  expect(rows().map((r) => r.textContent)).toEqual(['Get extensions…'])
-  expect(rows()[0]!.className).toContain('text-faint')
-  act(() => rows()[0]!.click())
-  expect(openMarketplace).toHaveBeenCalledWith('extension')
-  // It's never a page: General stays open.
-  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('General')
+test('Marketplace is the first row under Installed, even with nothing installed, and opens its page', () => {
+  render([memory])
+  expect(rows().map((r) => r.textContent)).toEqual(['Marketplace'])
+  render([zed, notes, git])
+  expect(rows().map((r) => r.textContent)).toEqual(['Marketplace', 'Git', 'notes', zed.name])
+  expect(rows()[0]!.hasAttribute('data-installed-row')).toBe(false)
 })
 
-test('General has the switches that guard extensions, with the Marketplace’s Browse…', () => {
-  render([notes])
-  const section = document.getElementById('section-community-hub')!
-  expect(section.querySelector('[role="switch"][aria-label="Community extensions"]')).not.toBeNull()
-  expect(section.querySelector('[role="switch"][aria-label="Marketplace"]')).not.toBeNull()
+test('the Marketplace page has its switch and Browse… at the very top, then Community extensions', () => {
+  const openMarketplace = vi.fn()
+  render([notes], { page: 'marketplace', openMarketplace })
+  const body = dialog().querySelector('[role="tabpanel"] h2')!.parentElement!
+  const switches = [...body.querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label'))
+  expect(switches).toEqual(['Marketplace', 'Community extensions'])
+  const first = body.querySelector('h2 ~ div > *')!
+  expect(first.id).toBe('section-marketplace')
+  expect(first.querySelector('[role="switch"][aria-label="Marketplace"]')).not.toBeNull()
+  const browse = [...first.querySelectorAll('button')].find((b) => b.textContent === 'Browse…')!
+  act(() => browse.click())
+  expect(openMarketplace).toHaveBeenCalled()
+  // Not on General any more.
+  render([notes], { page: 'general' })
+  expect(document.getElementById('section-marketplace')).toBeNull()
+  expect(document.getElementById('section-community-hub')).toBeNull()
 })

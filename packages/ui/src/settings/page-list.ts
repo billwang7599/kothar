@@ -17,6 +17,7 @@ export const SETTINGS_PAGE_LIST: readonly { id: string; title: string }[] = [
   { id: 'skills', title: 'Skills' },
   { id: 'mcp-servers', title: 'MCP servers' },
   { id: 'browser', title: 'Browser' },
+  { id: 'marketplace', title: 'Marketplace' },
 ]
 
 /**
@@ -28,8 +29,9 @@ export const SETTINGS_GROUPS: readonly { title: string; pages: readonly string[]
   { title: 'App', pages: ['general', 'appearance', 'shortcuts'] },
   { title: 'Agents', pages: ['engines', 'usage', 'agents', 'permissions', 'tools'] },
   { title: 'Features', pages: ['plan', 'memory', 'skills', 'mcp-servers', 'browser'] },
-  // Each installed community extension's page, by name (settings/extensions.tsx); Get extensions… while there's none.
-  { title: 'Installed', pages: [] },
+  // The Marketplace first (its switch and Browse…), then each installed community extension's page, by name
+  // (settings/extensions.tsx).
+  { title: 'Installed', pages: ['marketplace'] },
 ]
 
 /** Each page's quiet 16 px icon in the nav, from Kothar's one icon set (Icon in panel-icons.tsx). */
@@ -47,4 +49,5 @@ export const PAGE_ICONS: Record<string, string> = {
   skills: 'book',
   'mcp-servers': 'plug',
   browser: 'globe',
+  marketplace: 'puzzle',
 }

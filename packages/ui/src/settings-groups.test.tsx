@@ -85,7 +85,7 @@ test('the list shows each group under a small heading, each page with a quiet ic
     ['General', 'Appearance', 'Shortcuts'],
     ['Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context'],
     ['Plan', 'Memory', 'Skills', 'MCP servers', 'Browser'],
-    ['Get extensions…'],
+    ['Marketplace'],
   ])
   // The heading is a label-k kicker, never a tab arrows land on.
   expect(document.getElementById('settings-group-features')!.className).toContain('label-k')
