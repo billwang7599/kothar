@@ -73,7 +73,7 @@ test('a card another window answered first says so quietly beside the answer, wi
       </Tooltip.Provider>,
     ),
   )
-  const notes = host.querySelectorAll('[data-answered-elsewhere]')
+  const notes = host.querySelectorAll('.answered-elsewhere')
   expect(notes).toHaveLength(1)
   expect(notes[0]!.textContent).toBe('in another window')
   expect(notes[0]!.getAttribute('role')).toBe('status')

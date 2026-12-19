@@ -1134,15 +1134,13 @@ function reduceAll(state: State, action: Action): State {
 }
 
 // Marks the card with this request as answered in another window, wherever it sits: a permission or question of its
-// own, or a tool call's permission. Items keep their identity otherwise, so nothing else re-renders.
-const answeredElsewhere = (items: Item[], requestId: string): Item[] => {
-  const marked = items.map((item): Item => {
+// own, or a tool call's permission. Other items keep their identity, so their rows don't re-render.
+const answeredElsewhere = (items: Item[], requestId: string): Item[] =>
+  items.map((item): Item => {
     if ((item.kind === 'permission' || item.kind === 'question') && item.requestId === requestId) return { ...item, elsewhere: true }
     if (item.kind === 'tool' && item.permission?.requestId === requestId) return { ...item, permission: { ...item.permission, elsewhere: true } }
     return item
   })
-  return marked.some((item, i) => item !== items[i]) ? marked : items
-}
 
 export const panelKey = (chatId: string, extension: string, panel: string) => `${chatId}/${extension}/${panel}`
 

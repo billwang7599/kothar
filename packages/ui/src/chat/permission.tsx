@@ -32,32 +32,28 @@ const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, 
 export function Verdict({ permission: { outcome, auto, toolKind, elsewhere } }: { permission: Permission }) {
   if (outcome === 'pending') return null
   const hint = auto && outcome !== 'cancelled' ? AUTO_VERDICT_HINTS[outcome][toolKind] : undefined
-  const pill = (
-    <Hint text={hint}>
-      <span data-verdict className={`${PILL} ${VERDICT_COLORS[outcome]} ${hint ? 'cursor-help' : ''}`}>
-        {VERDICTS[outcome]}
-        {/* In a narrow row the command matters more than the pill's second word (the row is the `step` container). */}
-        {auto && outcome === 'allowed' && <span className="@max-[480px]/step:hidden"> automatically</span>}
-      </span>
-    </Hint>
-  )
-  if (!elsewhere) return pill
   return (
     <>
-      {pill}
-      <AnsweredElsewhere words="in another window" />
+      <Hint text={hint}>
+        <span data-verdict className={`${PILL} ${VERDICT_COLORS[outcome]} ${hint ? 'cursor-help' : ''}`}>
+          {VERDICTS[outcome]}
+          {/* In a narrow row the command matters more than the pill's second word (the row is the `step` container). */}
+          {auto && outcome === 'allowed' && <span className="@max-[480px]/step:hidden"> automatically</span>}
+        </span>
+      </Hint>
+      {elsewhere && <AnsweredElsewhere />}
     </>
   )
 }
 
 /**
  * Why a card this window clicked shows someone else's answer: another window answered it first. A quiet line that
- * eases in beside the verdict (answered-elsewhere in styles.css), never an error.
+ * eases in beside the verdict (answered-elsewhere in styles.css), never an error. A question's says "Answered in".
  */
-export function AnsweredElsewhere({ words }: { words: string }) {
+export function AnsweredElsewhere({ answered }: { answered?: boolean }) {
   return (
-    <span data-answered-elsewhere role="status" className="answered-elsewhere shrink-0 text-xs text-muted">
-      {words}
+    <span role="status" className="answered-elsewhere shrink-0 text-xs text-muted">
+      {answered ? 'Answered in' : 'in'} another window
     </span>
   )
 }
