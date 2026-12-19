@@ -233,7 +233,8 @@ export type SpaceMessage = { hops: number; reply?: true }
 // One entry of a chat's log, as stored in log.jsonl. Streamed deltas aren't logged; the completed text is.
 export type ChatEntry = { at: string } & (
   // midTurn: sent while a turn ran, and taken in by it at this point (steering).
-  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true }
+  // from: sent by an extension (ExtensionHost.send), by that extension's id, not typed by the user.
+  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string }
   // quiet: a quiet child's report, logged for the user (NewChatSpec.showReport); it didn't start a turn.
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a worker with its own checkouts changed something there, one line per repo; it waits for review.
@@ -521,7 +522,7 @@ export type ExtensionHost = {
   // started over it waits with its first message queued and starts when a slot frees. With quiet, its reply comes to
   // the extension instead (NewChatSpec.quiet).
   createChat(spec: NewChatSpec): { id: string }
-  // Sends a message as if the user typed it, queued behind a running turn.
+  // Sends a message as if the user typed it, queued behind a running turn. It's logged with from, the extension's id.
   send(chatId: string, text: string): void
   // Hands the chat's agent the result of background work it started, as a worker's final reply reaches its lead: shown in
   // the transcript as a report under name, queued for the agent (after a running turn, or at once when the chat is idle)

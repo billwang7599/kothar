@@ -50,7 +50,7 @@ A **space** is a chat with no `parentId` and no `extension`.
 
 | `type` | Fields | What it is |
 |---|---|---|
-| `user.message` | `text`, `attachments?`, `midTurn?` | A message you sent. `midTurn` is set when it was sent while a turn ran and taken in by that turn. |
+| `user.message` | `text`, `attachments?`, `midTurn?`, `from?` | A message you sent. `midTurn` is set when it was sent while a turn ran and taken in by that turn. `from` is set, to the extension's id, when an extension sent it with `host.send` instead. |
 | `worker.report` | `text`, `chatId`, `name`, `error?`, `changes?`, `summary?`, `space?` | A subagent's final reply, delivered to its lead. `changes` says what it changed in its own worktree, for the lead; `summary` says the same in plain words. With `space` (`{ hops, reply? }`) it's a message from another space instead (`chatId` and `name` are that space's): its agent sent it, or, with `reply`, it's that space's answer to a message this chat sent. `hops` counts the space-to-space messages that led to it. |
 | `permission.resolved` | `requestId`, `allow`, `auto?` | A permission request was answered. `auto` is set when Kothar or an extension answered it. |
 | `permission.requested` | the engine event's fields, plus `sshHost?` and `buttons?` | As the engine sent it. `sshHost` (`{ host, key? }`) is set by Kothar when the command reaches one SSH server that its card can offer to always allow. `buttons` (`{ allow, deny, danger? }`) is set on Kothar's own cards that ask in their own words: `forget`'s Forget and Cancel, and a subagent review's Merge, Squash or Discard and Cancel. `danger` marks a yes that can't be undone (Forget, Discard), drawn red; without it the yes is the card's primary button. |
