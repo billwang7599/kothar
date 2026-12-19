@@ -405,7 +405,7 @@ describe('pi adapter', () => {
   it('names the exit code when stderr is empty', () => {
     const { fake, events } = startSession()
     fake.exit(1)
-    expect(events).toEqual([{ type: 'session.ended', error: 'pi exited with code 1', errorKind: 'other' }])
+    expect(events).toEqual([{ type: 'session.ended', error: 'pi stopped unexpectedly (exit code 1).', errorKind: 'other' }])
   })
 
   it('closes stdin and kills the process', () => {

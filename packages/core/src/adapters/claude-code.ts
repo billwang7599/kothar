@@ -10,6 +10,7 @@ import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
 import { changed, diffOfHunks, diffOfTexts, joinDiffs } from './edit-diff.ts'
 import { claudeUsageResult } from './claude-usage.ts'
+import { engineStopped } from './exit-words.ts'
 
 // Claude Code's own wording (2.1): "Unable to connect to API", but not its TLS and certificate errors, which waiting
 // won't fix; the service shedding load in words that would otherwise read as a usage limit; and a login that can't be
@@ -678,7 +679,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       proc.onExit((code, stderrTail) => {
         lines.flush()
         if (code === 0 || closed) return emit({ type: 'session.ended' })
-        emit({ type: 'session.ended', ...withKind(stderrTail.trim() || `Claude Code exited with code ${code}`, CLAUDE_ERRORS) })
+        emit({ type: 'session.ended', ...withKind(stderrTail.trim() || engineStopped('Claude Code', code), CLAUDE_ERRORS) })
       })
 
       return {
