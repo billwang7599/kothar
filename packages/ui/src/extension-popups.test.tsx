@@ -295,7 +295,8 @@ test("opening a popup focuses its view's autofocus search box, never its Close b
   expect(document.activeElement).toBe(dialog())
   renderPopup(notesView({ type: 'stack', children: [{ type: 'button', label: 'New', action: { name: 'new' } }, { type: 'search', action: 'search', placeholder: 'Find', autofocus: true }] }))
   expect(document.activeElement).toBe(dialog()!.querySelector('input[type="search"]'))
-  // Drawn again, it doesn't take focus back from where the user moved it.
+  // Drawn again, it doesn't take focus back from where the user moved it (by Tab).
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })))
   act(() => button('Maximise Notes').focus())
   renderPopup(notesView({ type: 'stack', children: [{ type: 'search', action: 'search', placeholder: 'Find again', autofocus: true }] }))
   expect(document.activeElement).toBe(button('Maximise Notes'))
