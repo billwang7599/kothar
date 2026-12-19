@@ -18,7 +18,7 @@ const option = (name: string, fallback: string) => {
   const i = args.indexOf(`--${name}`)
   return i >= 0 ? args[i + 1] : fallback
 }
-const RUNS = Number(option('runs', '3'))
+const RUNS = Number(option('runs', '5'))
 const OUT = option('out', '')
 const ONLY = option('only', '').split(',').filter(Boolean)
 // Every timed scenario runs with the CPU slowed 4×: a fast machine hides slow frames, and a slowed one magnifies
@@ -74,6 +74,7 @@ async function recorded(page: Page, cdp: any, fn: () => Promise<void>) {
     styleMs: round(d('RecalcStyleDuration') * 1000, 0),
     scriptMs: round(d('ScriptDuration') * 1000, 0),
     busyMsPerS: round((d('TaskDuration') * 1000) / (wall / 1000)),
+    wallMs: wall,
     dotsFrames: seen.dotsFrames,
     pausedDotsFrames: seen.pausedDotsFrames,
     blankFrames: seen.blankFrames,
@@ -248,7 +249,9 @@ async function introScenario(browser: any, kothar: Running): Promise<Metrics> {
     const m = await recorded(s.page, s.cdp, async () => {
       await s.page.evaluate(() => (window as any).__perf.until(() => !!document.querySelector('[data-composer] textarea') && !!document.querySelector('[data-feed-article]')))
     })
-    return { frameP50: m.frameP50, frameP95: m.frameP95, droppedFrames: m.droppedFrames, longTasks: m.longTasks, longTaskMs: m.longTaskMs }
+    const frames = await s.page.evaluate(() => (window as any).__perf.frames.length)
+    if (frames < 20) throw new Error(`intro: only ${frames} frames recorded; did it play?`)
+    return { frameP50: m.frameP50, frameP95: m.frameP95, droppedFrames: m.droppedFrames, longTasks: m.longTasks, longTaskMs: m.longTaskMs, toWorkspaceMs: m.wallMs }
   } finally {
     await s.close()
   }
@@ -342,7 +345,8 @@ async function idleScenario(browser: any, kothar: Running): Promise<Metrics> {
       idleLayouts: after.LayoutCount - before.LayoutCount,
       idleStyleRecalcs: after.RecalcStyleCount - before.RecalcStyleCount,
       heapMB: round(heap.JSHeapUsedSize / 1048576),
-      domNodes: heap.Nodes,
+      // Elements in the page now (the renderer's own node count includes ones waiting to be collected).
+      domNodes: await page.evaluate(() => document.getElementsByTagName('*').length),
     }
   } finally {
     await close()
@@ -383,8 +387,10 @@ const scenarios: Record<string, (browser: any, kothar: Running) => Promise<Recor
 
 function flatten(name: string, m: Record<string, Metrics> | Metrics, into: Metrics) {
   for (const [k, v] of Object.entries(m)) {
+    // A scripted scenario's wall time is mostly the script's own pacing, not the app's; only the intro reports it.
+    if (k === 'wallMs') continue
     if (typeof v === 'number') into[`${name}.${k}`] = v
-    else for (const [k2, v2] of Object.entries(v as Metrics)) into[`${k}.${k2}`] = v2
+    else for (const [k2, v2] of Object.entries(v as Metrics)) if (k2 !== 'wallMs') into[`${k}.${k2}`] = v2
   }
 }
 
@@ -393,22 +399,25 @@ export async function runSuite(runs = RUNS, only = ONLY) {
   const timed = Object.keys(scenarios).filter((name) => !only.length || only.includes(name))
   // The bundle alone needs no browser: it's a deterministic measure CI can check on any machine.
   if (!timed.length) return { metrics: Object.fromEntries(Object.entries(bundle()).map(([k, v]) => [`bundle.${k}`, v])), runs: [], browser: 'none', throttle: 0 }
-  const kothar = await startKothar()
-  const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] })
-  try {
-    for (let run = 0; run < runs; run++) {
-      const metrics: Metrics = {}
-      for (const [name, fn] of Object.entries(scenarios)) {
-        if (only.length && !only.includes(name)) continue
-        const t = Date.now()
-        flatten(name, await fn(browser, kothar), metrics)
-        console.error(`run ${run + 1}/${runs} ${name} ${((Date.now() - t) / 1000).toFixed(0)}s`)
+  for (let run = 0; run < runs; run++) {
+    const metrics: Metrics = {}
+    for (const name of timed) {
+      const t = Date.now()
+      // A fresh main folder, core and browser for every scenario: the streaming one adds replies to the long chat, and
+      // one scenario's heap, caches and renderer mustn't carry into the next.
+      // Smooth scrolling off: a wheel event moves the view at once, so "scrolling stopped" is the last event, and
+      // drift measured from there is the app's own movement, not the tail of the browser's scroll animation.
+      const kothar = await startKothar()
+      const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-smooth-scrolling', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] })
+      try {
+        flatten(name, await scenarios[name](browser, kothar), metrics)
+      } finally {
+        await browser.close()
+        await kothar.close()
       }
-      perRun.push(metrics)
+      console.error(`run ${run + 1}/${runs} ${name} ${((Date.now() - t) / 1000).toFixed(0)}s`)
     }
-  } finally {
-    await browser.close()
-    await kothar.close()
+    perRun.push(metrics)
   }
   const keys = Object.keys(perRun[0])
   const result: Metrics = {}
