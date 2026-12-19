@@ -253,7 +253,10 @@ placeholders and meta. A subtitle is one size smaller **or** one colour quieter,
 
 - Reading text (messages, documents, notes) is **60–75 characters per line** at most
   ([Bringhurst](https://en.wikipedia.org/wiki/The_Elements_of_Typographic_Style), 45–75 for body text): `max-w-[68ch]`
-  in a wide pane, left-aligned with the pane's padding. The chat's column (`--column`, a user setting) is the exception.
+  in a wide pane, left-aligned with the pane's padding. The chat's column (`--column`, Settings → Appearance → Chat
+  width) is set in pixels and defaults to **560 px**, 80ch of a reply's 13 px Archivo (`COLUMN_PX`, layout.ts), centred
+  in the pane; Archivo is narrow, so that's about 100 letters of prose. At 760 a line ran to about 130. It never
+  grows past the pane, so a 700 px window gets the pane's width less its padding.
 - A Settings hint or row subtitle stays one line (about 90 characters, [PATTERNS.md](PATTERNS.md#settings-rows)).
 
 ### Mono
@@ -282,6 +285,8 @@ follow the user's locale.
   clock in `elapsed.ts` writes its text straight into its node (`tickText`, a ref callback), so the row, list or chat
   around it never renders again for it. A time drawn from `useNow()` re-renders the whole component each tick; keep
   that for words that age slowly inside a component that's cheap to draw.
+- **A running turn's time reads as a clock** past a minute (`1:05`, `1:02:05`, `workingTime`), not `1m 5s`: it ticks
+  in place beside "Working…", and a clock's figures change one at a time.
 
 
 - **Names never cut.** A space, chat, artifact, note, extension or branch title wraps (`break-words`, `text-wrap:
@@ -358,12 +363,18 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Table head | the table's 13 | 600, sans, as written (no capitals, no mono) | on `--panel` |
 | List item | body | 400 | 4 between items; 20 indent |
 | Inline code | 0.88em mono | 400 | |
-| Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`) |
+| Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`). One line: 6 / 12, one row |
 
 - **No raw marks while a reply streams.** The paragraph being typed hides a mark it opened and hasn't closed yet (a
   trailing `**`, an inline code tick, a `*` or `_` starting emphasis at a word): the words after it show plain, and the
   mark comes back as bold or code once its closer arrives (`withoutOpenMarks`, markdown-blocks.ts). Code and math
   fences are left alone.
+- **Nothing changes shape as a reply streams.** A line still being typed that's only a block's mark (`#`, `-`, `1.`,
+  `>`, a fence's ticks) waits for its first word: drawn, it was a paragraph that turned into a heading or a list, and a
+  lone `-` under a paragraph made that paragraph a heading for a moment. A code fence waits until it's known to hold one
+  line or more (it closes, or its second line begins), so it takes its one-row or labelled shape once, and its closing
+  ticks never draw as a line of code (`withoutUndecided`). The caret is drawn out of the line's flow, so the word being
+  typed never wraps with it and comes back.
 - **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
   views and diffs (styles.css, from `--accent`, `--green`, `--amber`, `--red`, `--muted`, `--faint` and `--text`, so
   every theme, light and dark, gets them for free). The parsers load late (`code-colours.ts`): until they're in, the
@@ -381,6 +392,10 @@ are a document's structure, so they sit **one or two steps above the body, never
 - **Language label.** A block in a language Kothar knows names it as written in the fence (`ts`, `sh`), in a 28 px line
   of its own at the block's top: `text-xs` mono, `--faint`, not selectable. The corner buttons (Run, Wrap lines, Copy
   code) sit in that line, so they never cover the code's first line. An unknown or missing language gets no label.
+- **One line is one row.** A block of a single line (a command, a path) is a compact row, 6 px above and below, about
+  30 px tall in all: its language sits at the row's end in the same quiet style, giving way to the corner buttons on
+  hover or focus, and the code keeps clear of it. A 28 px label line over one line of code made a one-liner three
+  lines tall. Longer blocks keep the label line.
 - **Long blocks fold.** Past 30 lines (`FOLD_LINES`) a block shows its first 30, fading into the well's colour over its
   last 40 px, above a full-width **Show all N lines** (`text-sm`, `--muted`, the ink wash on hover). It opens and closes
   as one height change (`max-height` in the pre's own `lh`, `--base`, `--ease`; instant with Reduce Motion), and **Show
@@ -898,6 +913,13 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 - **The fold arrow sits on the letters.** A step row's `›` is centred on its text's lowercase, not its box: `Row` moves
   the `Chevron` down 1.5 px (`--chevron-y`), and 3 px when the row is led by a mono name, since IBM Plex Mono draws
   lower in its box than Archivo. Measured from pixels at 4×; within about half a pixel on quiet and card rows.
+- **A running turn says how long, at its foot.** Under everything the turn has drawn, one quiet `text-sm` row:
+  **Working… 12s** (the composer's sweep on the word, the time `--faint` and tabular), `1:05` past a minute and
+  `1:02:05` past an hour (`workingTime`, as a clock reads, like T3 Code's), counted from the message that started the
+  turn; **Stopping…** while it stops. It stays from start to end, so nothing at the reply's foot comes and goes as text
+  and steps take turns (the working dots did, and the reply jumped). It's 16 px tall: with the feed's 10 px gap it's the
+  26 px a finished reply keeps at its end, so the turn ending moves nothing. Cut off from Kothar it keeps its room
+  empty. The time is a `LiveTime`, so it never draws the transcript again.
 - **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
   tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time
   says it's alive and how long it's been. Its open body, with no output yet, keeps the dots.

@@ -263,12 +263,12 @@ function HoverGlide({ children }: { children: ReactNode }) {
 
 | | |
 |---|---|
-| **Behaviour** | Replies type out smoothly at a pace that never falls more than 0.4 s behind what has arrived: at least 90 characters a second, faster when a burst comes in. Markdown markers show whole, so a code fence never flashes as backticks. A thin accent caret blinks at the end while it streams |
+| **Behaviour** | Replies type out smoothly at a pace that never falls more than 0.4 s behind what has arrived: at least 90 characters a second, faster when a burst comes in. Markdown markers show whole, so a code fence never flashes as backticks. A thin accent caret blinks at the end while it streams. Nothing already drawn moves while it types: the reply comes in with no rise (the typing is its entrance), the caret takes no room in its line (drawn out of the flow), a line that is only a block's mark (`#`, `-`, `1.`, a fence's ticks) waits for its first word, and a code fence shows once it's known to be one line or more, so it takes its shape once (`withoutUndecided`, markdown-blocks.ts) |
 | **Timing** | `BASE_CPS` 90, `CATCH_UP_S` 0.4 (smooth.ts); caret blink `steps(2)` at 1 s |
 | **How** | One shared reveal loop for every streaming text (smooth.ts) |
 | **Reduced motion** | Text shows as it arrives, in chunks; the caret holds still |
-| **Avoid** | Typing out text that was already there when the chat opened; a reveal that runs on after the stream ends |
-| **Today** | ✓ |
+| **Avoid** | Typing out text that was already there when the chat opened; a reveal that runs on after the stream ends; anything at the reply's foot that comes and goes as text and steps take turns (the old working dots did, and the foot jumped 21 px each time) |
+| **Today** | ✓ measured frame by frame in Chromium: no row shrinks and no word hops back up a line while a reply streams |
 
 #### [16] New messages arrive
 
@@ -361,9 +361,9 @@ function HoverGlide({ children }: { children: ReactNode }) {
 
 | | |
 |---|---|
-| **Behaviour** | While a chat runs, "Working…" in the composer has a light sweeping across it, amber while it waits for you. Stepped, and paused while the window isn't focused |
-| **Timing** | 2.4 s sweep, `steps(48)` |
-| **Today** | ✓ (`.shimmer`) |
+| **Behaviour** | While a chat runs, "Working…" in the composer has a light sweeping across it, amber while it waits for you. Stepped, and paused while the window isn't focused. The transcript's foot says it too, with how long: **Working… 12s**, then `1:05` past a minute (`WorkingRow`, chat/working-row.tsx), the same sweep on its word and the time ticking in tabular figures, so nothing shifts as it counts. It stays for the whole turn, the same element, so nothing at the reply's foot comes and goes |
+| **Timing** | 2.4 s sweep, `steps(48)`; the time once a second on the shared clock (`LiveTime`) |
+| **Today** | ✓ (`.shimmer`, `WorkingRow`) |
 
 ### Kothar's own
 

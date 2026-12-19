@@ -97,3 +97,40 @@ export function withoutOpenMarks(block: string): string {
   }
   return head + tail
 }
+
+/**
+ * A line still being typed that is only a block's mark so far: a heading's #s, a list's - or 1., a quote's >, a rule or
+ * setext underline (---, ===), a fence's ticks. Drawn as it stands it's a paragraph that then turns into something else
+ * (and a lone - under a paragraph makes that paragraph a heading for a moment), so it waits for its first word.
+ */
+const UNDECIDED_LINE = /^ {0,3}(?:#{1,6}|([-*+_=])\1*|\d{1,9}[.)]?|>|`{1,2}|~{1,2}|`{3,}[^`]*|~{3,}.*)[ \t]*$/
+
+/**
+ * The block still being typed, without what can't be drawn yet without changing shape when the next characters come:
+ * a last line that is only a block's mark (UNDECIDED_LINE), and a code fence until it's known whether it holds one line
+ * or more, since a one-line block is drawn compact and a longer one under its language's line. A fence shows once it
+ * closes, or once its second line has begun; until then its words wait, so nothing moves when the block takes its shape.
+ * The fence's closing ticks still being typed wait too: drawn, they'd be a line of code that then vanished.
+ */
+export function withoutUndecided(block: string): string {
+  let fence: { char: string; length: number; at: number; body: number } | undefined
+  let at = 0
+  for (let end = block.indexOf('\n'); end !== -1; end = block.indexOf('\n', at)) {
+    const line = block.slice(at, end)
+    if (fence) {
+      const close = FENCE.exec(line)
+      if (close && close[1]![0] === fence.char && close[1]!.length >= fence.length && !line.slice(close[0].length).trim()) fence = undefined
+    } else {
+      const open = FENCE.exec(line)
+      if (open && !(open[1]![0] === '`' && line.slice(open[0].length).includes('`')))
+        fence = { char: open[1]![0]!, length: open[1]!.length, at, body: end + 1 }
+    }
+    at = end + 1
+  }
+  const partial = block.slice(at)
+  if (!fence) return partial && UNDECIDED_LINE.test(partial) ? block.slice(0, at) : block
+  const closing = new RegExp(`^ {0,3}\\${fence.char}*[ \\t]*$`).test(partial)
+  const kept = closing ? block.slice(0, at) : block
+  const lines = block.slice(fence.body, at).split('\n').length - 1
+  return lines >= 2 || (lines >= 1 && kept.length > at) ? kept : block.slice(0, fence.at)
+}

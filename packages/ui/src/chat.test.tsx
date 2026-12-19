@@ -168,7 +168,7 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
   )
 }
 
-const working = () => container.querySelector('[aria-label="Working"]')
+const working = () => container.querySelector<HTMLElement>('[data-working]')
 
 /** Takes over animation frames and the clock; returns a function that runs `times` frames of 16ms. */
 function driveFrames() {
@@ -226,29 +226,60 @@ test('a reply already streaming when the chat opens shows what has arrived at on
   vi.restoreAllMocks()
 })
 
-test('shows typing dots where the reply will appear while a turn runs and nothing streams yet', () => {
+test('a running turn says Working… and how long, at the foot of the feed, under the message', () => {
   render({ status: 'running', items: [USER] })
-  const dots = working()
-  expect(dots).not.toBeNull()
+  const row = working()
+  expect(row).not.toBeNull()
+  expect(row!.textContent).toMatch(/^Working…\d+s$/)
+  expect(row!.querySelector('[data-working-time]')!.className).toContain('tabular-nums')
   const bubble = [...container.querySelectorAll('div')].find((d) => d.textContent === 'Hi' && !d.children.length)!
-  expect(bubble.compareDocumentPosition(dots!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(bubble.compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(row!.parentElement!.lastElementChild).toBe(row)
 })
 
-test('hides the dots once the reply streams, and when the turn ends', () => {
+test('the Working… row stays put for the whole turn: the same element while text streams, steps run and text comes back', () => {
+  // It used to be dots that went as text began and came back between steps, so the reply's foot jumped each time.
+  render({ status: 'running', items: [USER] })
+  const row = working()!
   render({ status: 'running', items: [USER], draft: 'Hel' })
-  expect(working()).toBeNull()
+  expect(working()).toBe(row)
+  render({ status: 'running', items: [USER, { kind: 'text', text: 'Hello' }, tool('done', 'a.txt')] })
+  expect(working()).toBe(row)
+  render({ status: 'running', items: [USER, { kind: 'text', text: 'Hello' }, tool('running')] })
+  expect(working()).toBe(row)
+  render({ status: 'running', items: [USER, { kind: 'text', text: 'Hello' }, tool('done', 'a.txt')], draft: 'And' })
+  expect(working()).toBe(row)
+  expect(row.parentElement!.lastElementChild).toBe(row)
+})
+
+test('the Working… row goes when the turn ends, and says Stopping… while it stops', () => {
+  render({ status: 'stopping', items: [USER] })
+  expect(working()!.textContent).toMatch(/^Stopping…\d+s$/)
   render({ status: 'idle', items: [USER, { kind: 'text', text: 'Hello' }] })
   expect(working()).toBeNull()
 })
 
-test('shows the dots between tool calls while the turn still runs', () => {
-  render({ status: 'running', items: [USER, tool('done', 'a.txt')] })
-  expect(working()).not.toBeNull()
+test('the streaming caret takes no room in its line, so the word being typed never drops a line and comes back', () => {
+  const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const caret = css.match(/\.streaming[^{]*::after\s*\{([^}]*content:\s*'▍'[^}]*)\}/)?.[1] ?? ''
+  expect(caret).toMatch(/position:\s*var\(--caret-position,\s*absolute\)/)
+  // Its containing block scrolls with the reply; a code block's lines never wrap, so there it stays in the flow.
+  expect(css).toMatch(/\.streaming\s*\{\s*position:\s*relative;?\s*\}/)
+  expect(css).toMatch(/\.streaming pre\s*\{\s*--caret-position:\s*static;?\s*\}/)
 })
 
-test('a running tool shows how long it has run in its row instead of the transcript’s dots', () => {
+test('a streaming reply comes in without a rise: nothing moves its first line as it types', () => {
+  render({ status: 'running', items: [USER] })
+  render({ status: 'running', items: [USER], draft: 'Hello there' })
+  const feed = container.querySelector('[role="feed"]')!
+  for (let el = container.querySelector('.streaming'); el && el !== feed; el = el.parentElement) {
+    expect((el as HTMLElement).style.transform, el.className).toBe('')
+    expect((el as HTMLElement).style.opacity, el.className).toBe('')
+  }
+})
+
+test('a running tool shows how long it has run in its own row, with no dots', () => {
   render({ status: 'running', items: [USER, tool('running')] })
-  expect(working()).toBeNull()
   const row = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Bash'))!
   expect(row.querySelector('[data-running-time]')!.textContent).toMatch(/^Running for \d+s$/)
   expect(row.querySelector('[aria-label="running"]')).toBeNull()
@@ -1018,7 +1049,7 @@ test("a subagent's bar names the model it runs on, as its engine lists it, since
 
 test('while busy, the empty composer shows its status as a sweeping highlight instead of a plain placeholder', () => {
   const box = () => container.querySelector('textarea')!
-  const shimmer = () => container.querySelector('.shimmer')
+  const shimmer = () => container.querySelector('[data-composer] .shimmer')
   render({ status: 'idle' })
   expect(shimmer()).toBeNull()
   expect(box().placeholder).toBe('Message')
@@ -1598,7 +1629,7 @@ test('a draft is saved once typing pauses, and a message queued during a turn cl
 
 test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; otherwise Enter queues', () => {
   const sent: ClientMessage[] = []
-  const shimmer = () => container.querySelector('.shimmer')?.textContent
+  const shimmer = () => container.querySelector('[data-composer] .shimmer')?.textContent
   render({ status: 'running', steers: true, items: [USER] }, (m) => sent.push(m), { steering: true })
   expect(shimmer()).toBe('Working… Type to add to this turn')
   type('use y')

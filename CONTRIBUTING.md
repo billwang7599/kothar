@@ -276,6 +276,14 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
   only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
   longer than the 40 characters kept before a match is skipped, so the match stays in view.
+- **A running turn shows one Working… row at its foot from start to end** (`WorkingRow`, chat/working-row.tsx), not
+  dots only while nothing streams: the dots went as text began and came back between steps, and the reply's foot
+  jumped 21 px each time. It's 16 px so that, with the feed's gap, it's the 26 px a finished reply keeps at its end.
+- **A streaming reply draws nothing that changes shape with the next characters** (`withoutUndecided`,
+  markdown-blocks.ts): a line that's only a block's mark waits for its first word, and a code fence shows once it
+  closes or its second line begins, so a one-line block is drawn compact once rather than growing a label line.
+- **The chat column defaults to 560 px** (`COLUMN_PX`, layout.ts), 80ch of reply text, not 760, where a line of prose
+  ran to about 130 characters. Narrow, Default and Wide are 480, 560 and 760.
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.

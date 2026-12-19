@@ -25,7 +25,7 @@ import {
 import { accountDetail, accountName, listedAccounts } from './accounts.ts'
 import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { formatBytes } from './format.ts'
-import { CHAT_BESIDE_PANELS_PX, COLUMN_PX, columnSlider, dockedPanels, MIN_WINDOW_PX, PANEL_PX, storedColumn } from './layout.ts'
+import { CHAT_BESIDE_PANELS_PX, COLUMN_CHOICES, COLUMN_PX, columnSlider, dockedPanels, MIN_WINDOW_PX, PANEL_PX, storedColumn } from './layout.ts'
 
 const MAIN_CHAT_ID = 'main'
 const at = '2026-11-06T00:00:00.000Z'
@@ -1124,6 +1124,15 @@ describe('storedFlag', () => {
 })
 
 describe('chat width', () => {
+  it('defaults to a reading measure: 80ch of the reply’s 13 px text, with Narrow, Default and Wide in order', () => {
+    // Archivo's ch at 13 px is 7 px; at 760 a line of prose ran to about 130 characters.
+    expect(COLUMN_PX.default / 7).toBeLessThanOrEqual(80)
+    expect(COLUMN_PX.default / 7).toBeGreaterThanOrEqual(70)
+    const px = COLUMN_CHOICES.map((c) => c.px)
+    expect(px).toEqual([...px].sort((a, b) => a - b))
+    expect(COLUMN_CHOICES.find((c) => c.label === 'Default')!.px).toBe(COLUMN_PX.default)
+  })
+
   it('reads the saved width, falling back to the default and clamping it between the minimum and maximum', () => {
     expect(storedColumn(null)).toBe(COLUMN_PX.default)
     expect(storedColumn('wide')).toBe(COLUMN_PX.default)

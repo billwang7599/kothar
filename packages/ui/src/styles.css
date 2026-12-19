@@ -685,6 +685,36 @@
     padding-top: 0;
   }
 
+  /* One line of code is one compact row (CodeBlock's oneLine): 6 px above and below, and its language at the row's end,
+     where the corner buttons show on hover, instead of a 28 px line of its own over it. The code keeps clear of the
+     label; a line too long for the row scrolls under it, fading out (edge-fade). */
+  .markdown .code-block[data-one-line] pre {
+    padding-block: 6px;
+  }
+
+  .markdown .code-block[data-one-line][data-labelled] pre {
+    padding-inline-end: 56px;
+  }
+
+  .markdown .code-block[data-one-line] .code-label {
+    position: absolute;
+    z-index: 1;
+    inset-block: 0;
+    right: 0;
+    height: auto;
+    transition: opacity var(--fast) var(--ease);
+  }
+
+  .markdown .code-block[data-one-line]:is(:hover, :focus-within) .code-label {
+    opacity: 0;
+  }
+
+  @media (hover: none) {
+    .markdown .code-block[data-one-line] .code-label {
+      display: none;
+    }
+  }
+
   /* A long block folds to its first lines (FOLD_LINES), which fade into Show all N lines; it opens and closes as one
      height change. */
   .markdown .code-block pre {
@@ -934,10 +964,22 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     )::after {
     content: '▍';
     color: var(--accent);
+    /* Out of the line's layout, drawn where it would have stood: in the flow, a word and the caret glued to it wrapped
+       as one, so the word being typed dropped a line and came back up once a space let them part. A code block's lines
+       never wrap, so its caret stays in the flow (inside a scrolling pre, an absolute caret wouldn't scroll with it). */
+    position: var(--caret-position, absolute);
     @media (prefers-reduced-motion: no-preference) {
       animation: blink 1s steps(2) infinite;
     }
   }
+  .streaming {
+    position: relative;
+  }
+
+  .streaming pre {
+    --caret-position: static;
+  }
+
   /* The window lost its connection to Kothar (chat.tsx data-disconnected): the reply has stopped arriving, so its caret
      holds still and dims instead of blinking as if words were still coming. */
   [data-disconnected]
