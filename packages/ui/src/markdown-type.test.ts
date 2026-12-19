@@ -6,10 +6,10 @@ const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
 
 /** Every declaration of the rules whose selector is exactly `selector`, later rules winning. */
-function rule(selector: string): Record<string, string> {
+function rule(selector: string, from = css): Record<string, string> {
   const out: Record<string, string> = {}
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  for (const match of css.matchAll(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`, 'g'))) {
+  for (const match of from.matchAll(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`, 'g'))) {
     for (const line of match[1]!.split(';')) {
       const at = line.indexOf(':')
       if (at > 0) out[line.slice(0, at).trim()] = line.slice(at + 1).trim()
@@ -53,9 +53,13 @@ test('in a pane or popup a document stops at a reading width; the chat column is
 })
 
 test('a note being edited uses the same heading sizes as the note rendered', () => {
-  expect(rule('.markdown-editor .cm-md-h1')['font-size']).toBe('var(--text-title)')
-  expect(rule('.markdown-editor .cm-md-h2')['font-size']).toBe('var(--text-lead)')
-  expect(rule('.markdown-editor .cm-md-h3')['font-size']).toBe('var(--text-ui)')
+  // The editor's styles load with the editor (markdown-editor.css), not at launch.
+  const editor = source('./markdown-editor.css')
+  expect(source('./markdown-editor-view.tsx')).toContain("import './markdown-editor.css'")
+  expect(css).not.toContain('.markdown-editor')
+  expect(rule('.markdown-editor .cm-md-h1', editor)['font-size']).toBe('var(--text-title)')
+  expect(rule('.markdown-editor .cm-md-h2', editor)['font-size']).toBe('var(--text-lead)')
+  expect(rule('.markdown-editor .cm-md-h3', editor)['font-size']).toBe('var(--text-ui)')
 })
 
 test('reading text is 13, as macOS Body, and the Appearance size still scales it', () => {
