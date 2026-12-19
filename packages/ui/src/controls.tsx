@@ -92,9 +92,29 @@ export const CHAT_NOUN = { one: 'space', many: 'spaces' }
 
 // Radix Select hands focus back as :focus-visible even after a click, so hints track the last input instead.
 let typing = false
+// Whether the key being pressed is one the user moves focus with (Tab, the arrows, Home and End). A hint opens on focus
+// only then: focus a view moves by itself, such as a sidebar putting it on its first tab as it opens, shows no tooltip
+// at once; that one waits for the pointer, like any other (HINT_DELAY_MS).
+let navigating = false
+const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'])
 if (typeof document !== 'undefined') {
-  document.addEventListener('keydown', () => (typing = true), true)
-  document.addEventListener('pointerdown', () => (typing = false), true)
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      typing = true
+      navigating = NAVIGATION_KEYS.has(e.key)
+    },
+    true,
+  )
+  document.addEventListener('keyup', () => (navigating = false), true)
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      typing = false
+      navigating = false
+    },
+    true,
+  )
 }
 
 /**
@@ -354,7 +374,7 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
         {...props}
         onFocus={(e) => {
           onFocus?.(e)
-          if (!typing) e.preventDefault()
+          if (!typing || !navigating) e.preventDefault()
         }}
       >
         {children}
