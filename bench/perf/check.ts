@@ -1,0 +1,119 @@
+// The perf ratchet. Runs the suite (run.ts) and compares every metric with baseline.json: a metric worse than its
+// baseline by more than its noise margin fails the check. All metrics are lower-is-better.
+//
+//   node bench/perf/check.ts                     run the suite, compare, exit 1 on any regression
+//   node bench/perf/check.ts --from r.json       compare a results file from run.ts --out instead of running
+//   node bench/perf/check.ts --update            run (or --from), then lower every baseline number that improved
+//   node bench/perf/check.ts --only bundle       one part only (bundle needs no browser; CI runs it on every PR)
+//
+// --update never raises a number: a metric that got worse keeps its baseline (and still fails the check). A new metric
+// is added at what it measured. To raise one on purpose (a feature that has to cost something), edit baseline.json by
+// hand in its own commit and say why in the PR, so the raise is reviewed rather than slipped in by a command.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { execFileSync } from 'node:child_process'
+
+const BASELINE = new URL('./baseline.json', import.meta.url)
+const args = process.argv.slice(2)
+const flag = (name: string) => args.includes(`--${name}`)
+const option = (name: string) => {
+  const i = args.indexOf(`--${name}`)
+  return i >= 0 ? args[i + 1] : undefined
+}
+
+/**
+ * How far a metric may be over its baseline before it counts as worse: the larger of a fraction of the baseline and
+ * a fixed amount. The first matching rule wins. Sizes come from the spread of 5 runs of the suite on kothar-ci
+ * (headless Chromium, CPU slowed 4×, other jobs on the machine): each rule sits a little above the worst spread seen
+ * between medians of 3 runs, so a check fails on a real change, not on a busy machine.
+ */
+export const MARGINS: { test: RegExp; fraction: number; floor: number; why: string }[] = [
+  // Bytes are exact: the same source builds the same files.
+  { test: /^bundle\./, fraction: 0, floor: 0.5, why: 'build output is deterministic; 0.5 KB absorbs rounding only' },
+  // Must stay at zero or go down: the reader's view moving by itself, blank rows, or loading dots while paused.
+  { test: /driftPx$/, fraction: 0, floor: 1, why: 'sub-pixel rounding only; any real drift is a bug' },
+  { test: /(blankFrames|pausedDotsFrames)$/, fraction: 0, floor: 1, why: 'one frame of slack for the frame clock' },
+  // Frame times at 60 Hz move in whole frames (16.7 ms) when the machine is busy.
+  { test: /frameP50$/, fraction: 0.1, floor: 2, why: 'p50 sits on the 16.7 ms frame; small jitter only' },
+  { test: /frameP95$/, fraction: 0.25, floor: 17, why: 'one frame of slack: p95 jumps a whole frame on a busy machine' },
+  { test: /(droppedFrames|longFrames|longTasks|dotsFrames)$/, fraction: 0.35, floor: 4, why: 'counts of rare events, spread seen up to ~30%' },
+  { test: /longTaskMs$/, fraction: 0.35, floor: 60, why: 'sum of long tasks, spread seen up to ~30%' },
+  // Renderer counters: depend on how many frames ran, so they move with timing too.
+  { test: /(layouts|styleRecalcs|idleLayouts|idleStyleRecalcs)$/, fraction: 0.2, floor: 5, why: 'follow frame count, spread seen up to ~15%' },
+  { test: /(layoutMs|styleMs|scriptMs)$/, fraction: 0.3, floor: 20, why: 'CPU time under a 4× throttle on a shared machine' },
+  { test: /(busyMsPerS|idleBusyMsPerS)$/, fraction: 0.3, floor: 3, why: 'CPU time under a 4× throttle on a shared machine' },
+  { test: /keyToPaint/, fraction: 0.25, floor: 8, why: 'two frames per key; half a frame of slack' },
+  { test: /Ms$/, fraction: 0.25, floor: 20, why: 'wall time to paint, slowed 4×; spread seen up to ~20%' },
+  { test: /heapMB$/, fraction: 0.05, floor: 1, why: 'after a forced GC the heap is steady within ~2%' },
+  { test: /domNodes$/, fraction: 0.05, floor: 50, why: 'what is drawn depends a little on where scrolling settled' },
+]
+
+export const marginOf = (name: string) => MARGINS.find((m) => m.test.test(name)) ?? { fraction: 0.25, floor: 1, why: 'default' }
+export const allowed = (name: string, base: number) => {
+  const m = marginOf(name)
+  return base + Math.max(Math.abs(base) * m.fraction, m.floor)
+}
+
+type Baseline = { recorded: Record<string, unknown>; metrics: Record<string, number> }
+
+export function compare(baseline: Record<string, number>, measured: Record<string, number>) {
+  const rows = Object.keys({ ...baseline, ...measured }).sort().map((name) => {
+    const base = baseline[name]
+    const now = measured[name]
+    if (base === undefined) return { name, base, now, limit: undefined, status: 'new' as const }
+    if (now === undefined) return { name, base, now, limit: undefined, status: 'missing' as const }
+    const limit = allowed(name, base)
+    const status = now > limit ? ('worse' as const) : now < base ? ('better' as const) : ('same' as const)
+    return { name, base, now, limit, status }
+  })
+  return { rows, failed: rows.filter((r) => r.status === 'worse' || r.status === 'missing') }
+}
+
+/** The baseline after an update: each number the lower of before and now; new metrics added; none ever raised. */
+export function ratchet(baseline: Record<string, number>, measured: Record<string, number>) {
+  const next: Record<string, number> = { ...baseline }
+  for (const [name, now] of Object.entries(measured)) next[name] = name in baseline ? Math.min(baseline[name], now) : now
+  for (const name of Object.keys(next)) if (next[name] > (baseline[name] ?? Infinity)) throw new Error(`refusing to raise ${name}`)
+  return next
+}
+
+function table(rows: ReturnType<typeof compare>['rows']) {
+  const fmt = (n: number | undefined) => (n === undefined ? '—' : String(n))
+  const lines = rows.map((r) => `${r.status === 'worse' || r.status === 'missing' ? '✗' : r.status === 'better' ? '↓' : r.status === 'new' ? '+' : ' '} ${r.name.padEnd(38)} ${fmt(r.base).padStart(9)} → ${fmt(r.now).padStart(9)}   (limit ${fmt(r.limit === undefined ? undefined : Math.round(r.limit * 10) / 10)})`)
+  return ['  metric                                  baseline       now', ...lines].join('\n')
+}
+
+async function main() {
+  const baseline: Baseline = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : { recorded: {}, metrics: {} }
+  const from = option('from')
+  // --only bundle,scroll: just those scenarios, compared against just their part of the baseline.
+  const only = (option('only') ?? '').split(',').filter(Boolean)
+  const results = from ? JSON.parse(readFileSync(from, 'utf8')) : await (await import('./run.ts')).runSuite(Number(option('runs') ?? 3), only)
+  const measured: Record<string, number> = results.metrics
+  if (!Object.keys(measured).length) throw new Error('the suite measured nothing')
+  const scope = only.length ? Object.fromEntries(Object.entries(baseline.metrics).filter(([name]) => only.some((o) => name.startsWith(`${o}.`) || (o === 'stream' && name.startsWith('scrollWhileStreaming.'))))) : baseline.metrics
+  const { rows, failed } = compare(scope, measured)
+  console.log(table(rows))
+  if (flag('update')) {
+    const metrics = ratchet(baseline.metrics, measured)
+    const commit = (() => {
+      try {
+        return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim()
+      } catch {
+        return process.env.PERF_COMMIT ?? 'unknown'
+      }
+    })()
+    const recorded = { ...baseline.recorded, updated: new Date().toISOString().slice(0, 10), commit: process.env.PERF_COMMIT ?? commit, machine: hostname(), throttle: results.throttle, runs: results.runs?.length }
+    writeFileSync(BASELINE, JSON.stringify({ recorded, metrics }, null, 2) + '\n')
+    const lowered = rows.filter((r) => r.status === 'better').length
+    const added = rows.filter((r) => r.status === 'new').length
+    console.log(`\nbaseline.json: ${lowered} lowered, ${added} added, nothing raised.`)
+  }
+  if (failed.length) {
+    console.log(`\n${failed.length} metric(s) worse than baseline:\n${failed.map((r) => `  ${r.name}: ${r.now ?? 'not measured'} > ${r.limit === undefined ? r.base : Math.round(r.limit * 10) / 10} (baseline ${r.base}; ${marginOf(r.name).why})`).join('\n')}`)
+    process.exit(1)
+  }
+  console.log('\nNo metric worse than baseline.')
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) await main()

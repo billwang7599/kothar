@@ -69,6 +69,10 @@
     async drift(frames) {
       const first = this.anchor()
       if (!first) return -1
+      // Drift only counts away from the bottom, where nothing should move the view: at the bottom, following a reply
+      // is meant to. A run that stopped at the bottom measured nothing, so it fails instead of passing as 0.
+      const view = this.scroller()
+      if (view.scrollHeight - view.clientHeight - view.scrollTop < 200) throw new Error('perf: drift measured at the bottom of the chat')
       const el = first.el
       const top0 = first.top
       let worst = 0
@@ -87,8 +91,8 @@
     // Time from a key's press to the frame after the target shows: press → found in a frame → painted. The key is
     // timed from its keydown, in the capture phase, before any of the app's handlers.
     keyAt: 0,
-    async timeToShow(selector) {
-      const at = await this.until(() => !!document.querySelector(selector) && this.keyAt > 0)
+    async timeToShow(selector, maxFrames) {
+      const at = await this.until(() => !!document.querySelector(selector) && this.keyAt > 0, maxFrames)
       const pressed = this.keyAt
       this.keyAt = 0
       // The frame that found it paints after this callback; the next frame's time is after that paint.
@@ -131,9 +135,14 @@
         if (!any) perf.blankFrames++
       }
     }
-    requestAnimationFrame(frame)
+    if (!perf.off) requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
+  // The idle measure turns the frame watcher off, so its own per-frame work isn't counted as the app's.
+  perf.off = false
+  perf.sleep = () => {
+    perf.off = true
+  }
   try {
     new PerformanceObserver((list) => {
       if (perf.recording) for (const entry of list.getEntries()) perf.longTasks.push(entry.duration)
