@@ -88,7 +88,9 @@ cd bench && node perf/check.ts --only scroll,open   # some scenarios only
 Run it on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Timings
 only compare on a quiet machine, so before each scenario the suite waits until at least 85% of the CPU is idle
 (`PERF_QUIET_IDLE`), and after 20 minutes (`PERF_QUIET_WAIT`) stops with "machine too busy" rather than a false
-regression. Each metric
+regression. The timed run also holds kothar-ci's browser lock alone (`scripts/ci-lock.mjs`): headless browser work
+waits while it runs, so wrap any audit or screenshot run there in `node scripts/ci-lock.mjs browser -- <command>`
+(the repo's browser scripts take it themselves). Each metric
 may be over its baseline by a margin sized from the spread of repeated runs there (`MARGINS` in `bench/perf/check.ts`,
 each with its reason). When a change improves a number, run `perf:update` and commit the new baseline with the change.
 If a change truly has to cost something, raise that one number by hand in `baseline.json`, in its own commit, and say
@@ -446,6 +448,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   concurrency group: it would cancel queued PRs' required check). It never runs fork code: the job skips PRs from
   forks, and the repo requires approval before any outside contributor's workflow runs, so a fork can't aim its own
   workflow at the runner. "Machine too busy" (exit 75) passes with a warning instead of failing.
+- **One flock lock for browser work on kothar-ci** (`scripts/ci-lock.mjs`, in `/run/lock/kothar-ci`, which both
+  `kothar` and `gha-perf` can reach): the timed run takes it alone, browser runs share it, and a gate stops browser work
+  slipping in ahead of a waiting perf run. Busy CPUs made single scroll runs read 20 to 93 dropped frames; the limits
+  stay, the noise goes. A perf run that can't get it in 20 minutes is "not measured", never a pass or a fail.
 - **Markdown is read with `remark-read.ts`, not remark-gfm or remark-math**: those also register a Markdown writer,
   which put ~24 kB the window never runs into its launch code. **KaTeX's CSS loads with KaTeX** (`katex.css`, imported
   by `katex-late.ts` and the Notes editor), not from `styles.css`: ~25 kB of launch CSS for math most chats never show.
