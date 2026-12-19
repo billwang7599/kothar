@@ -79,7 +79,10 @@ npm run perf:update              # the same, then lowers each number that improv
 cd bench && node perf/check.ts --only scroll,open   # some scenarios only
 ```
 
-Run it on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Each metric
+Run it on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Timings
+only compare on a quiet machine, so before each scenario the suite waits until at least 85% of the CPU is idle
+(`PERF_QUIET_IDLE`), and after 20 minutes (`PERF_QUIET_WAIT`) stops with "machine too busy" rather than a false
+regression. Each metric
 may be over its baseline by a margin sized from the spread of repeated runs there (`MARGINS` in `bench/perf/check.ts`,
 each with its reason). When a change improves a number, run `perf:update` and commit the new baseline with the change.
 If a change truly has to cost something, raise that one number by hand in `baseline.json`, in its own commit, and say
