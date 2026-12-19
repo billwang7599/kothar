@@ -118,6 +118,8 @@ async function open(browser: Browser, kothar: Running, scheme: 'light' | 'dark',
   const page = await context.newPage()
   page.on('pageerror', (e) => failures.push(`page error: ${String(e).slice(0, 200)}`))
   await page.addInitScript((chat: string) => {
+    // Only the window itself: an artifact's sandboxed frame has no storage, and reading it there throws.
+    if (window !== window.top) return
     if (chat) sessionStorage.setItem('kothar.intro.played', 'true')
     if (chat) localStorage.setItem('kothar.selectedChat', chat)
   }, chat)
@@ -328,6 +330,30 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
   await kothar.close()
 }
 
+/**
+ * '' when the focused element shows its focus: an outline, a field's accent border, or, for a list that keeps its pick
+ * in aria-activedescendant, an outline on that pick. Otherwise what it is.
+ */
+const unseenFocus = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null
+    if (!el || el === document.body) return ''
+    const ringed = (e: Element) => {
+      const cs = getComputedStyle(e)
+      return cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1
+    }
+    const active = el.getAttribute('aria-activedescendant')
+    const pick = active && !el.matches('textarea, input') ? document.getElementById(active) : null
+    // A field's focus is its border turning accent (or the composer's box doing so round it).
+    const probe = document.body.appendChild(document.createElement('i'))
+    probe.style.color = 'var(--accent)'
+    const accent = getComputedStyle(probe).color
+    probe.remove()
+    const cs = getComputedStyle(el)
+    const field = el.matches('textarea, input') && (cs.borderColor === accent || cs.boxShadow !== 'none' || !!el.closest('[data-composer]'))
+    return ringed(el) || field || (pick && ringed(pick)) ? '' : `${el.tagName.toLowerCase()} "${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30)}"`
+  })
+
 /** Keyboard paths: every popup takes focus, keeps Tab inside, closes on Esc and gives focus back; focus shows. */
 async function keyboard(page: Page) {
   await composer(page).waitFor()
@@ -345,11 +371,15 @@ async function keyboard(page: Page) {
     await openIt()
     await page.waitForFunction(() => !!document.activeElement?.closest('[role=dialog],[role=alertdialog]'))
     let outside = 0
+    const hidden = new Set<string>()
     for (let i = 0; i < 20; i++) {
       await page.keyboard.press('Tab')
       if (!(await focusInfo(page)).inLayer) outside++
+      const seen = await unseenFocus(page)
+      if (seen) hidden.add(seen)
     }
     expectThat(outside === 0, `${name}: Tab stays inside the popup (left it ${outside} of 20 times)`)
+    expectThat(hidden.size === 0, `${name}: focus shows on every Tab stop (none on ${[...hidden].join(', ')})`)
     await page.keyboard.press('Escape')
     // A tooltip shown by keyboard focus must not eat the Esc.
     const closed = await page
@@ -376,14 +406,7 @@ async function keyboard(page: Page) {
   const unseen = new Set<string>()
   for (let i = 0; i < 30; i++) {
     await page.keyboard.press('Tab')
-    const seen = await page.evaluate(() => {
-      const el = document.activeElement as HTMLElement | null
-      if (!el || el === document.body) return ''
-      const cs = getComputedStyle(el)
-      const ring = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1
-      const field = el.matches('textarea, input') && (cs.boxShadow !== 'none' || !!el.closest('[data-composer]'))
-      return ring || field ? '' : `${el.tagName.toLowerCase()} "${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30)}"`
-    })
+    const seen = await unseenFocus(page)
     if (seen) unseen.add(seen)
   }
   expectThat(unseen.size === 0, `focus shows on every Tab stop (none on ${[...unseen].join(', ')})`)
