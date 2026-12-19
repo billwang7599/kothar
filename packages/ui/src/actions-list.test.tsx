@@ -336,3 +336,10 @@ test('arrows move through a short list without a field, wrapping at the ends', (
   key('Enter')
   expect(sent).toEqual([{ name: 'copy' }])
 })
+
+test('the Actions popover is a dialog named for its list', () => {
+  show(view())
+  open()
+  const popover = list()!.closest('[role="dialog"]')!
+  expect(popover.getAttribute('aria-label')).toBe('Actions for Plan.md')
+})

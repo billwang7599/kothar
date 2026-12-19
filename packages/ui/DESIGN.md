@@ -1112,6 +1112,9 @@ whole name), never over the card. What a hint used to explain at length goes on 
 Learned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
 subagent's work, the import screen's group lines.
 
+**Esc goes through a tooltip.** A tooltip shown by keyboard focus never takes the Esc meant for the popup, menu or
+dialog under it: `Hint` closes and the popup gets the key. Never stop an Esc in a tooltip's own handlers.
+
 **The ⓘ travels with the last word.** Text that ends in an ⓘ (`More`) renders through `WithMore` (settings/rows.tsx):
 the last word and the ⓘ share one `whitespace-nowrap` span, so on a narrow page the ⓘ wraps with that word and never
 sits alone on a line. A word joiner alone doesn't hold in Chrome. The ⓘ's box is one line tall and top-aligned, so a

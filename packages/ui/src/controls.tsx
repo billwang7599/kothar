@@ -13,7 +13,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig, type Transition } from 'motion/react'
 import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tooltip } from 'radix-ui'
 import { formatBinding, useBindings } from './shortcuts.ts'
@@ -183,16 +183,38 @@ const dropGhost = () => {
   bubbles.ghost?.remove()
   bubbles.ghost = null
 }
+// What Radix layers an Esc closes: a dialog (popups, Settings, a popover's content) or a menu.
+const ESC_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper]'
+/** The Esc a tooltip took, sent again to where it went once the tooltip's layer has gone (next frame). */
+function escapeAgain(e: KeyboardEvent, target: Element) {
+  const { key, code, altKey, ctrlKey, metaKey, shiftKey } = e
+  requestAnimationFrame(() => {
+    if (!target.isConnected) return
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, code, altKey, ctrlKey, metaKey, shiftKey, bubbles: true, cancelable: true, composed: true }))
+  })
+}
 if (typeof document !== 'undefined') {
   // A click or key anywhere closes every tooltip at once: one opened by hover stays shut until the pointer leaves its
   // trigger (Radix opens it once per entry), so it never outlives its click, or a shortcut pressed under it, and is
   // never left over a dialog that click or key opened.
-  const press = () => {
+  //
+  // Esc with a tooltip showing (keyboard focus shows a button's) still closes the popup, menu or dialog under it, as it
+  // would with none. A tooltip is a dismissable layer of its own, and Radix listens for Esc only on the top layer, so
+  // Esc used to close just the tooltip and leave the popup open. So this Esc goes no further: the tooltips close, and
+  // once the layer under them listens again, the same key goes to the same element.
+  const press = (e: Event) => {
     bubbles.pressedAt = performance.now()
     dropGhost()
     const open = [...bubbles.closers]
     bubbles.closers.clear()
-    for (const close of open) close()
+    // Only an Esc inside a layer of its own (a popup, dialog or menu) is held back: anywhere else, nothing under the
+    // tooltip listens for layers, so the key goes on at once, as before.
+    if (open.length && e instanceof KeyboardEvent && e.key === 'Escape' && e.target instanceof Element && e.target.closest(ESC_LAYER)) {
+      e.stopImmediatePropagation()
+      e.preventDefault()
+      flushSync(() => open.forEach((close) => close()))
+      escapeAgain(e, e.target)
+    } else for (const close of open) close()
   }
   document.addEventListener('pointerdown', press, true)
   document.addEventListener('keydown', press, true)

@@ -81,7 +81,7 @@ function render(extensions: ExtensionInfo[], { page = 'general', communityExtens
   return sent
 }
 const dialog = () => document.querySelector('[role="dialog"]') as HTMLElement
-const installed = () => dialog().querySelector('[role="group"][aria-labelledby="settings-group-installed"]')!
+const installed = () => dialog().querySelector('[data-settings-group="settings-group-installed"]')!
 const rows = () => [...installed().querySelectorAll('[role="tab"]')] as HTMLButtonElement[]
 const row = (id: string) => dialog().querySelector(`[data-installed-row="${id}"]`) as HTMLButtonElement
 

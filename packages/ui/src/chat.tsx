@@ -75,6 +75,7 @@ import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
 import { needsSignIn } from './sign-in-again.tsx'
 import { announcement, focusCard, WAITING_CARD, waitingCard } from './chat/waiting-card.ts'
+import { turnEnded } from './chat/turn-announcement.ts'
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
@@ -579,6 +580,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           ? [{ key: `${chat.id}\u0000${item.requestId}`, text: announcement({ kind: 'question', item }) }]
           : [],
       ),
+      ...turnEnded(chat),
     ],
     [chat, viewOnly, requests],
   )

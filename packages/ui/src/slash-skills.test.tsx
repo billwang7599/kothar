@@ -100,7 +100,8 @@ test('/ at the start opens the skills that are on, with Browse skills… last, a
     '/release-notesWrite release notes from merged pull requests',
     'Browse skills…',
   ])
-  expect(box().getAttribute('aria-expanded')).toBe('true')
+  expect(box().hasAttribute('aria-expanded')).toBe(false)
+  expect(document.getElementById(box().getAttribute('aria-controls')!)).not.toBeNull()
   expect(box().getAttribute('aria-activedescendant')).toBeTruthy()
   type('/rel')
   expect(rows()).toEqual(['/release-notesWrite release notes from merged pull requests', 'Browse skills…'])

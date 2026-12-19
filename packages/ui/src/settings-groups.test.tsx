@@ -76,11 +76,19 @@ test('a page no group names goes in the last group, and a group with no pages go
   ])
 })
 
+test('the tablist holds only tabs, so screen readers find them; each tab names its group as its description', () => {
+  render()
+  const list = dialog().querySelector('[role="tablist"]')!
+  expect(list.querySelector('[role="group"]')).toBeNull()
+  const general = [...list.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'General')!
+  expect(document.getElementById(general.getAttribute('aria-describedby')!)!.textContent).toBe('App')
+})
+
 test('the list shows each group under a small heading, each page with a quiet icon and its capitalised title', () => {
   render()
   const list = dialog().querySelector('[role="tablist"]')!
-  const groups = [...list.querySelectorAll('[role="group"]')]
-  expect(groups.map((g) => document.getElementById(g.getAttribute('aria-labelledby')!)!.textContent)).toEqual(SETTINGS_GROUPS.map((g) => g.title))
+  const groups = [...list.querySelectorAll('[data-settings-group]')]
+  expect(groups.map((g) => document.getElementById(g.getAttribute('data-settings-group')!)!.textContent)).toEqual(SETTINGS_GROUPS.map((g) => g.title))
   expect(groups.map((g) => [...g.querySelectorAll('[role="tab"]')].map((t) => t.textContent))).toEqual([
     ['General', 'Appearance', 'Shortcuts'],
     ['Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context'],

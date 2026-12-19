@@ -997,6 +997,9 @@ export function MarketplaceDialog(props: DialogProps) {
           className="h-control min-w-160 flex-1 basis-160 rounded border bg-panel px-8"
           placeholder={catalogOn ? 'Search the Marketplace' : 'Search skills and MCP servers'}
           aria-label="Search the marketplace"
+          // ↑↓ here move the list's pick, so a screen reader is told which item that is.
+          aria-controls={MARKET_LIST_ID}
+          aria-activedescendant={selected ? optionId(selected) : undefined}
           value={query}
           autoFocus
           spellCheck={false}
@@ -1041,11 +1044,15 @@ export function MarketplaceDialog(props: DialogProps) {
                       // The grid keeps the standard 12 px gap from the bar above it; the list's own focus shows on the picked
                       // card (group/list), never as a ring round the whole list.
                       className={`group/list min-h-0 flex-1 scroll-inset overflow-y-auto outline-none ${view === 'grid' ? 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-12 p-12' : 'py-6 pl-6'}`}
+                      id={MARKET_LIST_ID}
                       role="listbox"
                       aria-label="Marketplace"
                       aria-busy={loading}
+                      // A Tab stop of its own, so the keyboard reaches it (and can scroll it) from anywhere in the pane,
+                      // and says which item is picked; its focus shows on that card.
+                      aria-activedescendant={selected ? optionId(selected) : undefined}
                       data-view={view}
-                      tabIndex={-1}
+                      tabIndex={0}
                       onKeyDown={move}
                     >
                       {groups
@@ -1119,6 +1126,8 @@ export function MarketplaceDialog(props: DialogProps) {
 const MARKET_POPUP = 'marketplace'
 
 const optionId = (row: Row) => `market-${row.type}-${row.id}`
+// The list's id, for the search field's aria-controls.
+const MARKET_LIST_ID = 'market-list'
 
 function emptyText(query: string, kind: MarketKindFilter, show: ShowFilter, listed: boolean, empty?: string) {
   const what = ITEM_TYPES[kind].many

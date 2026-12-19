@@ -188,3 +188,11 @@ test('an enabled entry can carry a hint, in the Actions list and in a menu', () 
   const option = document.querySelector<HTMLElement>('[role="option"]')!
   expect(option.hasAttribute('data-hint')).toBe(true)
 })
+
+test("a ⋯'s popover is a dialog named for its list, so a screen reader says what opened", () => {
+  render(<MoreMenu label="More for this message" items={[{ label: 'Copy', run: () => {} }]} />)
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="More for this message"]')!.click())
+  const popover = document.querySelector('[data-menu]')!
+  expect(popover.getAttribute('role')).toBe('dialog')
+  expect(popover.getAttribute('aria-label')).toBe('More for this message')
+})

@@ -258,7 +258,9 @@ function PausedLines({ chat, waits, connected, send }: { chat: ChatView; waits: 
   return (
     <ul className="mx-auto mb-8 flex max-w-column flex-col gap-4" aria-label="Paused">
       {waits.map(({ chat: of, wait }) => (
-        <li key={`${of.id}-${wait.extension}`} role="status" className="flex flex-wrap items-center gap-x-8 gap-y-2 text-sm text-muted">
+        // Not role="status": a list holds only list items, and the chat's live region says the line as the turn ends
+        // (chat/turn-announcement.ts).
+        <li key={`${of.id}-${wait.extension}`} className="flex flex-wrap items-center gap-x-8 gap-y-2 text-sm text-muted">
           <span className="flex min-w-0 flex-1 basis-240 items-center gap-8">
             <PauseIcon />
             <span className="min-w-0">

@@ -48,6 +48,12 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 - **Performance only gets better** ([Performance](#performance)). Every PR gets a **Perf** check that runs the whole
   suite on kothar-ci and fails on any slowdown; run `npm run perf:check` there first to find out sooner.
 - UI tests run in jsdom, as `*.test.tsx` beside the components.
+- **Accessibility holds** (`bench/a11y/check.ts`, CI's **a11y** job): headless Chromium opens every main surface
+  (setup, a space, a streamed reply, plan card, subagent, ⌘O, ⌘P, ⌘K, Settings, Marketplace and its install confirm,
+  Memory, Inbox, dialogs, toasts, tooltips), light and dark, and runs axe-core on each, then walks the keyboard paths
+  (Tab stays in each popup, Esc closes it from any button, focus goes back, focus shows on every Tab stop). Any new
+  violation fails; known ones are listed in its `KNOWN` with why. Run `npm run a11y:check` (add `-- --shots <folder>`
+  for a screenshot of each). axe is loaded into the page by the check, never bundled.
 - **Tests never sleep for a fixed time.** Wait for the thing itself (an awaited event, a child's "ready" line,
   `until()` from `@kothar/core/test-wait`, `vi.waitFor()` in the UI) or use fake timers. `npm run check:test-waits`
   rejects new sleeps; a test that truly needs the clock (a real kill grace, "nothing happens for a while") says why
@@ -442,6 +448,16 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   which put ~24 kB the window never runs into its launch code. **KaTeX's CSS loads with KaTeX** (`katex.css`, imported
   by `katex-late.ts` and the Notes editor), not from `styles.css`: ~25 kB of launch CSS for math most chats never show.
   Tailwind skips `*.test.ts(x)`, so class names only tests mention make no CSS.
+- **A popover names itself** (`aria-label` on Radix `Popover.Content`, menu.tsx, actions-list.tsx): Radix gives it
+  `role="dialog"`, and an unnamed dialog is read as just "dialog". A listbox holds only options: its headings and
+  empty lines are `role="presentation"`, and Settings' groups aren't `role="group"` inside the tablist (each tab names
+  its group with `aria-describedby`). Anything else hides the options or tabs from screen readers.
+- **Esc under a tooltip goes to the popup** (controls.tsx): a tooltip is Radix's top dismissable layer, so it used to
+  take the Esc and leave the popup open. The tooltips close and the same key is sent again to the same element a
+  frame later.
+- **A finished turn is said once, never streamed** (chat/turn-announcement.ts): the live region says "Reply finished",
+  the error, or the extension's wait ("Paused for usage limit · resumes at …"), only for a turn this window saw
+  running. Reading streamed text as it arrives would talk over everything.
 
 ## Pull requests
 

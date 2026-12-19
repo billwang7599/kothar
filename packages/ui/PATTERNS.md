@@ -508,7 +508,8 @@ Run it on every PR that changes what the user sees, and say in the PR which item
 - [ ] Spacing on the scale (2, 4, 6, 8, 12, 16, 20, 32, 48); 20 between sections; pane padding 16, never under 12
       ([Whitespace](DESIGN.md#whitespace)).
 - [ ] Grouped by space first; no hairline or box where space already groups, no box in a box.
-- [ ] Every action reachable by keyboard; focus visible; Escape closes.
+- [ ] Every action reachable by keyboard; focus visible; Escape closes, even with a tooltip showing; focus goes back
+      to where it was. Icon buttons have a name; a popover or dialog has one too. `npm run a11y:check` passes.
 - [ ] Light and dark, before and after shots, at 1400 and 450 px.
 - [ ] Motion follows [the decisions](DESIGN.md#motion): spring without bounce, nothing animates on things opened
       many times a day, reduced motion checked. Anything that moves has its entry in

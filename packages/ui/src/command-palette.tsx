@@ -203,7 +203,11 @@ export function CommandPalette({ open, close, commands, searchSettings }: Props)
           />,
         ]
       })}
-      {count === 0 && <li className="px-8 py-10 text-sm text-muted">No commands match</li>}
+      {count === 0 && (
+        <li role="presentation" className="px-8 py-10 text-sm text-muted">
+          No commands match
+        </li>
+      )}
     </PaletteShell>
   )
 }
