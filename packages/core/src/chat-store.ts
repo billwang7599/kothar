@@ -120,9 +120,12 @@ export const saveChatFile = (dir: string, info: ChatInfo) => {
   writeFileAtomic(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
 }
 
-/** Adds one entry to a chat's log.jsonl. */
-export const appendEntry = (dir: string, entry: ChatEntry) =>
-  appendFileSync(join(dir, 'log.jsonl'), JSON.stringify(entry) + '\n')
+/** Adds entries to the end of a chat's log.jsonl, in one write. */
+export const appendEntries = (dir: string, entries: readonly ChatEntry[]) =>
+  appendFileSync(join(dir, 'log.jsonl'), entries.map((entry) => JSON.stringify(entry) + '\n').join(''))
+
+/** Adds one entry to a chat's log.jsonl (appendEntries). */
+export const appendEntry = (dir: string, entry: ChatEntry) => appendEntries(dir, [entry])
 
 /**
  * Writes a chat's whole log.jsonl again, as after the user deletes messages: to a file beside it first, then renamed

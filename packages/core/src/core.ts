@@ -76,10 +76,11 @@ import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
-import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
+import { appendEntries, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
 import { messageOf } from './util.ts'
+import { plainFsError } from './fs-errors.ts'
 import { errorKindOf } from './adapters/error-kind.ts'
 import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
@@ -493,7 +494,6 @@ function assembleCore(options: {
     // The Marketplace's catalog only while its switch is on; off, Skills and Tools list what's built in and installed.
     marketListed: (kind) => (settings.marketplace === false ? [] : marketplace.listedFor(kind)),
   })
-  const saveChat = ({ info, dir }: Chat) => saveChatFile(dir, info)
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
   const withRun = (chat: Chat) => {
     const run = models.runOf(chat.info)
@@ -520,9 +520,49 @@ function assembleCore(options: {
     return { ...state(chat), entries, ...(from > 0 && { from }) }
   }
 
+  // Saving a chat that fails (a full disk, a permission taken away, a read-only drive) never stops it: what couldn't be
+  // written stays in memory (Chat.unwritten, infoUnsaved) and goes with the next save that works, and the user is told
+  // once, in plain words. Only a chat whose folder is gone throws, so its turn stops the way lostChat (turn.ts) says.
+  const couldntSave = (chat: Chat, error: unknown) => {
+    if (!existsSync(chat.dir)) throw error
+    if (chat.saveTold) return
+    chat.saveTold = true
+    const why = plainFsError(error, chat.dir) ?? messageOf(error)
+    broadcast({
+      type: 'error',
+      message: `Couldn't save "${chat.info.name}": ${why} Kothar keeps what it couldn't save while it's open and saves it as soon as it can.`,
+    })
+  }
+  const saved = (chat: Chat) => {
+    chat.saveTold = undefined
+  }
+  const saveChat = (chat: Chat) => {
+    try {
+      saveChatFile(chat.dir, chat.info)
+      chat.infoUnsaved = undefined
+      saved(chat)
+    } catch (error) {
+      chat.infoUnsaved = true
+      couldntSave(chat, error)
+    }
+  }
+  // Writes what's still waiting (Chat.unwritten, then entry), oldest first, in one append.
+  const writeLog = (chat: Chat, entry?: ChatEntry) => {
+    const waiting = [...(chat.unwritten ?? []), ...(entry ? [entry] : [])]
+    if (!waiting.length) return
+    try {
+      appendEntries(chat.dir, waiting)
+      chat.unwritten = undefined
+      if (!chat.infoUnsaved) saved(chat)
+    } catch (error) {
+      chat.unwritten = waiting
+      couldntSave(chat, error)
+    }
+  }
   const append = (chat: Chat, entry: ChatEntry) => {
     chat.entries.push(entry)
-    appendEntry(chat.dir, entry)
+    writeLog(chat, entry)
+    if (chat.infoUnsaved) saveChat(chat)
     broadcast({ type: 'chat.entry', chatId: chat.info.id, entry })
   }
 
