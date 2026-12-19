@@ -38,8 +38,11 @@ const WAITING_ON: Record<ChatStatus, string> = {
  * What a waiting chat waits on, when it isn't an approval card or a question: the connection to come back (a turn cut
  * off by a network error, held until it's back), or something else the user can answer above the box.
  */
-export type WaitsOn = 'connection' | 'you'
-const WAITS_ON: Record<WaitsOn, string> = { connection: 'Waiting for the connection…', you: 'Waiting for you…' }
+export type WaitsOn = 'connection' | 'paused' | 'you'
+const WAITS_ON: Record<WaitsOn, string> = { connection: 'Waiting for the connection…', paused: 'Paused…', you: 'Waiting for you…' }
+
+/** Paused until it goes on by itself (a usage limit's reset, said in the line above): a message goes now instead. */
+export const PAUSED_WORDS = { placeholder: 'Paused. Enter sends it now', hint: 'Sends it now, instead of waiting to resume' } as const
 
 /**
  * An extension waits on the user (a plan to approve, Chrome handed over), not on an approval card or a question: the
@@ -75,6 +78,7 @@ export function composerWords(
     return { placeholder: `${WAITS_ON.connection} Enter sends it now`, hint: 'Sends it now, instead of continuing the cut-off turn' }
   }
   if (status === 'waiting' && waitsOn === 'you' && !questionWaits) return WAITS_ON_YOU_WORDS
+  if (status === 'waiting' && waitsOn === 'paused' && !questionWaits) return PAUSED_WORDS
   const waitingOn = questionWaits ? 'Waiting for your answer…' : status === 'waiting' && waitsOn ? WAITS_ON[waitsOn] : WAITING_ON[status]
   if (status === 'stopping') return { placeholder: `${waitingOn} Enter sends it once it’s stopped`, hint: 'Sends it once the turn stops' }
   const esc = 'Esc'
@@ -279,7 +283,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const busy = chat.status !== 'idle'
   // Waiting on the user for something an extension asks above (a plan): nothing is working, so no "working" shimmer
   // and no red Stop; Send shows, ready once something's typed (Esc still stops).
-  const yourTurn = chat.status === 'waiting' && props.waitsOn === 'you' && !questionWaits
+  const yourTurn = chat.status === 'waiting' && (props.waitsOn === 'you' || props.waitsOn === 'paused') && !questionWaits
   const working = busy && !archived && !text && connected && !yourTurn
   const canAttach = canSend || canQueue
   const hasContent = text.trim() !== '' || pending.length > 0 || quotes.length > 0

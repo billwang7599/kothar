@@ -91,10 +91,11 @@ it('is on by default, with a longest-wait setting', () => {
 })
 
 // Each adapter labels its engine's errors (packages/core/src/adapters/error-kind.ts, with the engines' own wording).
-it('waits out a dropped connection or an unavailable service, and nothing else', () => {
+it('waits out a dropped connection, an unavailable service or a usage limit, and nothing else', () => {
   expect(reasonOf('network')).toBe('network')
   expect(reasonOf('overloaded')).toBe('service')
-  for (const kind of [undefined, 'interrupted', 'rate_limit', 'other'] as const) expect(reasonOf(kind), String(kind)).toBeUndefined()
+  expect(reasonOf('rate_limit')).toBe('limit')
+  for (const kind of [undefined, 'interrupted', 'other'] as const) expect(reasonOf(kind), String(kind)).toBeUndefined()
 })
 
 it('backs off from the first delay, doubling, up to the cap', () => {
@@ -156,12 +157,13 @@ it('waits out an unavailable service', async () => {
   ])
 })
 
-it('leaves Stop, usage limits and ordinary errors alone', async () => {
+// A usage limit is paused until it resets instead (limit.test.ts).
+it('leaves Stop and ordinary errors alone', async () => {
   const t = await start()
   for (const [error, kind] of [
     ['Interrupted', 'interrupted'],
-    ['Out of usage limit', 'rate_limit'],
     ['Something broke', 'other'],
+    ['Still broken', 'other'],
   ] as const) {
     t.plans.push(dropped(error, kind))
     t.send('Go')

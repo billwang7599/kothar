@@ -200,6 +200,13 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-subagent/<space>/<id>-<task>` (`kothar-worker/…` before 0.6.0), in folders on a
   separate branch, because shared checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.
+- **A usage limit pauses the chat until it resets, then it continues by itself** (Reconnect's `holdForLimit`,
+  `ExtensionWait.goesOn`/`keep`, `held-store.ts`). Only the reset time the engine reported counts, plus a minute
+  (`LIMIT_MARGIN_MS`); Kothar never asks a service. Unknown, it tries after 15 min, doubling to 2 h, 8 tries in all. The
+  timer re-reads the clock at least every minute (`CLOCK_CHECK_MS`), because Node's timers stop while the Mac sleeps.
+  The hold outlives a restart, so a paused subagent isn't reported cut off to its lead. An extension that takes the
+  chat past the limit (Account switching's retry or continue) ends the hold. It lives in Reconnect, not Account
+  switching, because that one is a community extension and a user without it still needs the wake.
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
   run after startup. Leftover processes from an earlier core are stopped only when pid start time and command match
   (`process-records.ts`), so a reused pid is never killed.

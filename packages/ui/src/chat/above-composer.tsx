@@ -236,8 +236,74 @@ export function Waits({ chat, waits, connected, send, inbox = false }: { chat: C
   const keys = new Set(waits.map(keyOf))
   // Dropped during render, as React allows for state that follows props.
   if ([...answered].some((key) => !keys.has(key))) setAnswered(new Set([...answered].filter((key) => keys.has(key))))
-  const shown = waits.filter((w) => !answered.has(keyOf(w)))
-  if (!shown.length) return null
+  const visible = waits.filter((w) => !answered.has(keyOf(w)))
+  if (!visible.length) return null
+  // A wait the chat gets past by itself (a pause until a usage limit resets) asks nothing: one calm line, not a card.
+  const paused = visible.filter(({ wait }) => wait.goesOn)
+  const shown = visible.filter(({ wait }) => !wait.goesOn)
+  return (
+    <>
+      {paused.length > 0 && <PausedLines chat={chat} waits={paused} connected={connected} send={send} />}
+      {shown.length > 0 && <AskingWaits chat={chat} waits={shown} connected={connected} send={send} inbox={inbox} onClosed={(item) => setAnswered((before) => new Set(before).add(keyOf(item)))} />}
+    </>
+  )
+}
+
+/**
+ * Paused until it goes on by itself (ExtensionWait.goesOn): "Paused for usage limit · resumes at 7:31 AM", muted with a
+ * pause glyph, like the offline line, and its buttons as quiet ghost ones at its end. The user came to see why the
+ * chat stopped and when it carries on; nothing here needs them, so nothing is amber or primary.
+ */
+function PausedLines({ chat, waits, connected, send }: { chat: ChatView; waits: Wait[]; connected: boolean; send: Send }) {
+  return (
+    <ul className="mx-auto mb-8 flex max-w-column flex-col gap-4" aria-label="Paused">
+      {waits.map(({ chat: of, wait }) => (
+        <li key={`${of.id}-${wait.extension}`} role="status" className="flex flex-wrap items-center gap-x-8 gap-y-2 text-sm text-muted">
+          <span className="flex min-w-0 flex-1 basis-240 items-center gap-8">
+            <PauseIcon />
+            <span className="min-w-0">
+              {of.id !== chat.id && (
+                <>
+                  Subagent <strong className="font-medium text-text">{of.name}</strong>:{' '}
+                </>
+              )}
+              {wait.text}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {wait.buttons.filter((b) => !b.inbox).map((button) => (
+              <Hint key={button.id} text={button.hint}>
+                <Button
+                  size="small"
+                  variant="ghost"
+                  disabled={!connected}
+                  onClick={() => send({ type: 'extension.wait.answer', chatId: of.id, extension: wait.extension, button: button.id })}
+                >
+                  {button.label}
+                </Button>
+              </Hint>
+            ))}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Two upright bars: paused, going on by itself. Drawn in currentColor, quiet like the words beside it. */
+export function PauseIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true" className="shrink-0">
+      <circle cx="8" cy="8" r="6.3" />
+      <path d="M6.6 5.8v4.4M9.4 5.8v4.4" />
+    </svg>
+  )
+}
+
+type AskingProps = { chat: ChatView; waits: Wait[]; connected: boolean; send: Send; inbox: boolean; onClosed: (item: Wait) => void }
+
+/** Waits that ask the user for something: amber cards, as permission requests are. */
+function AskingWaits({ chat, waits: shown, connected, send, inbox, onClosed }: AskingProps) {
   return (
     <ul className="mx-auto mb-8 flex max-w-column flex-col gap-8" aria-label="Waiting for you">
       {shown.map((item) => {
@@ -267,7 +333,7 @@ export function Waits({ chat, waits, connected, send, inbox = false }: { chat: C
                   disabled={!connected}
                   onClick={async () => {
                     if (button.confirm && !(await confirm(button.confirm))) return
-                    if (button.closes) setAnswered((before) => new Set(before).add(keyOf(item)))
+                    if (button.closes) onClosed(item)
                     send({ type: 'extension.wait.answer', chatId: of.id, extension: wait.extension, button: button.id })
                   }}
                 >

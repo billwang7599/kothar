@@ -12,8 +12,9 @@ usage limit, Account switching carries on:
 1. on the engine's next saved account (**Settings → Engines**), then
 2. on the next model in the chat's list (**Settings → Engines → Models**) that runs on another engine.
 
-Whatever hit its limit is skipped until it resets. Turning it on is all it takes. To let a limit stop the turn instead,
-turn it off.
+Whatever hit its limit is skipped until it resets. Turning it on is all it takes. Turned off, or with nothing left to
+switch to, a turn that hits its limit pauses until the limit resets and then continues
+([Reconnect](/docs/extensions/reconnect/#usage-limits)).
 
 ## Settings
 
