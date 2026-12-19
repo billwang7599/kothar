@@ -61,7 +61,7 @@ it('lists the catalog as Tools, adds one with the same card as Settings, and uni
     description: 'Reads notes',
     author: 'Someone',
     badge: { text: 'Community', tone: 'muted' },
-    install: { action: 'add', uses: 'Gives agents its tools in your chats; runs npx on this computer' },
+    install: { action: 'add', uses: [{ label: 'Agent tools', hint: 'Gives agents its tools in your chats' }, { label: 'Runs npx', hint: 'On this computer, with your permissions' }] },
   })
   const github = items.find((item) => item.id === 'github')!
   expect(github.badge).toBeUndefined()

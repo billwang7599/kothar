@@ -1912,9 +1912,10 @@ export type ExtensionMarketListing = {
 // leaves it out. removable: false for one the user has that the extension doesn't own, so can't remove (a skill read
 // from a folder the user linked); its pane shows no Uninstall, and the extension's view offers what it can do instead.
 // Keep badge for what's unusual about a row (Community, Off, Invalid); a word every row would carry is noise.
-// install: the pane's action that installs this row (a button's or a form's action name), and in one line what the row
-// can use once installed. Before sending that action the Marketplace asks its one install confirmation, the same for
-// every kind of item: name, kind, publisher and that line, with Install and Cancel. Cancel sends nothing.
+// install: the pane's action that installs this row (a button's or a form's action name), and what the row can use once
+// installed as short tags (1–3 words each, such as "Network" or "Runs npx"; a hint is the tag's tooltip). Before sending
+// that action the Marketplace asks its one install confirmation, the same for every kind of item: name, kind, publisher
+// and those tags, with Install and Cancel. Cancel sends nothing. One string is still read, as a line of text.
 export type ExtensionMarketItem = {
   id: string
   name: string
@@ -1925,8 +1926,11 @@ export type ExtensionMarketItem = {
   error?: string
   removable?: false
   badge?: { text: string; tone?: ExtensionTone }
-  install?: { action: string; uses?: string }
+  install?: { action: string; uses?: string | (string | ExtensionTag)[] }
 }
+
+// One short tag (1–3 words) and, as its tooltip, the longer words.
+export type ExtensionTag = { label: string; hint?: string }
 
 // A tab of the Marketplace that this extension fills, beside Extensions and Themes: what it lists, and the picked row's
 // pane, drawn of the same views as a panel. The pane does the installing (a button, a form, a preview to read first),

@@ -138,8 +138,8 @@ test('the trust warning is one muted line with the rest behind ⓘ; only uses th
   expect(warning.className).toContain('text-muted')
   expect(warning.querySelector('[data-row-more]')).not.toBeNull()
   expect(article.querySelector('p.text-amber')).toBeNull()
-  const uses = [...article.querySelectorAll('ul[aria-label="Uses"] li')]
-  const amber = uses.filter((li) => li.className.includes('text-amber')).map((li) => li.textContent)
-  expect(amber).toEqual(['Sends messages and starts chats as you', 'Sees and switches your engine accounts'])
-  expect(uses.find((li) => li.textContent === 'Runs programs on your computer')!.className).toContain('text-muted')
+  const uses = [...article.querySelectorAll('ul[aria-label="What Counter asks for"] [data-tag]')]
+  const amber = uses.filter((tag) => tag.className.includes('text-amber')).map((tag) => tag.textContent)
+  expect(amber).toEqual(['Sends as you', 'Engine accounts'])
+  expect(uses.find((tag) => tag.textContent === 'Programs')!.className).toContain('text-muted')
 })

@@ -11,8 +11,11 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, MarketEntry } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
-import { cardText, hueOf, installConfirm, ITEM_TYPES, monogramOf } from './market-item.tsx'
+import { cardText, hueOf, installConfirm, ITEM_TYPES, localInstallConfirm, monogramOf, useTag } from './market-item.tsx'
 import { changelogOf, MarketplaceDialog, releaseNotes, type Market } from './marketplace.tsx'
+
+// The tags in a list named label, by their words.
+const tagsOf = (root: Element, label: string) => [...root.querySelectorAll(`ul[aria-label="${label}"] > li`)].map((li) => li.textContent)
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -77,7 +80,7 @@ const mcp = (offer?: { text: string; action?: string }) =>
       add: { label: 'Add your own server', item: 'add-own', hint: 'Paste an address or a command' },
       ...(offer && { offer }),
       items: [
-        { id: 'github', name: 'GitHub', author: 'GitHub', description: 'Issues and pull requests', install: { action: 'add', uses: 'Gives agents its tools in your chats, reached at api.github.com' } },
+        { id: 'github', name: 'GitHub', author: 'GitHub', description: 'Issues and pull requests', install: { action: 'add', uses: [{ label: 'Agent tools', hint: 'Gives agents its tools in your chats' }, 'api.github.com'] } },
         { id: 'weather', name: 'Weather', author: 'Ada', description: 'Forecasts', badge: { text: 'Community', tone: 'muted' }, install: { action: 'add' } },
       ],
     },
@@ -150,7 +153,7 @@ test('an extension asks first with its name, type, publisher and uses; Cancel in
   await act(async () => button(pane('Pomodoro'), 'Install').click())
   expect(dialog()!.textContent).toContain('Install Pomodoro?')
   expect(dialog()!.textContent).toContain('Extension · by Ana')
-  expect(dialog()!.textContent).toContain('Uses: Adds panels · Adds commands')
+  expect(tagsOf(dialog()!, 'What Pomodoro asks for')).toEqual(['Panels', 'Commands'])
   // Install has focus, so Enter installs; Esc and Cancel don't.
   expect(document.activeElement?.textContent).toBe('Install')
   await answer('Cancel')
@@ -166,7 +169,7 @@ test('a theme asks first too; Cancel installs nothing', async () => {
   await act(async () => button(pane('Nord'), 'Install and use').click())
   expect(dialog()!.textContent).toContain('Install Nord?')
   expect(dialog()!.textContent).toContain('Theme · by Arctic')
-  expect(dialog()!.textContent).toContain('Uses: Colours and fonts only; a theme runs no code')
+  expect(tagsOf(dialog()!, 'What Nord asks for')).toEqual(['Colours and fonts'])
   await answer('Cancel')
   expect(installs(sent)).toEqual([])
   expect(localStorage.getItem('kothar.theme')).toBeNull()
@@ -182,7 +185,7 @@ test("an MCP server's add action asks first, in the same words; Cancel sends not
   await act(async () => button(pane('GitHub'), 'Add GitHub').click())
   expect(dialog()!.textContent).toContain('Install GitHub?')
   expect(dialog()!.textContent).toContain('MCP server · by GitHub')
-  expect(dialog()!.textContent).toContain('Uses: Gives agents its tools in your chats, reached at api.github.com')
+  expect(tagsOf(dialog()!, 'What GitHub asks for')).toEqual(['Agent tools', 'api.github.com'])
   await answer('Cancel')
   expect(installs(sent)).toEqual([])
   await act(async () => button(pane('GitHub'), 'Docs').click())
@@ -194,7 +197,7 @@ test("an MCP server's add action asks first, in the same words; Cancel sends not
   // Without a line of its own, a server says what every MCP server uses.
   pick('Weather')
   await act(async () => button(pane('Weather'), 'Add Weather').click())
-  expect(dialog()!.textContent).toContain('Uses: Gives agents its tools in your chats')
+  expect(tagsOf(dialog()!, 'What Weather asks for')).toEqual(['Agent tools'])
   await answer('Cancel')
 })
 
@@ -213,10 +216,12 @@ test("a skill's install action asks first; Cancel sends nothing", async () => {
 
 test('the install confirmation is one shape for every type', () => {
   for (const type of Object.keys(ITEM_TYPES) as (keyof typeof ITEM_TYPES)[]) {
-    const ask = installConfirm({ type, name: 'Thing', author: 'Someone' })
+    const ask = installConfirm({ type, name: 'Thing', author: 'Someone', uses: ['network'] })
     expect(ask.text).toBe('Install Thing?')
     expect(ask.ok).toBe('Install')
-    expect(ask.body!.split('\n')).toEqual([`${ITEM_TYPES[type].one} · by Someone`, expect.stringMatching(/^Uses: \S/)])
+    expect(ask.body).toBe(`${ITEM_TYPES[type].one} · by Someone`)
+    expect(ask.tags!.label).toBe('What Thing asks for')
+    expect(ask.tags!.items.length).toBeGreaterThan(0)
   }
 })
 
@@ -285,11 +290,12 @@ test("MCP servers' Add your own server is an action above the list, with the imp
   expect(option('Weather').textContent).toContain('Community')
 })
 
-test("an extension's uses are a tidy list, one per line", () => {
+test("an extension's uses are a row of tags on its page, wrapping only between tags", () => {
   show()
-  const list = pane('Pomodoro').querySelector('ul[aria-label="Uses"]')!
-  expect(list.className).toContain('flex-col')
-  expect([...list.children].map((li) => li.textContent)).toEqual(['Adds panels', 'Adds commands'])
+  const list = pane('Pomodoro').querySelector('ul[aria-label="What Pomodoro asks for"]')!
+  expect(list.className).toContain('flex-wrap')
+  expect([...list.children].map((li) => li.textContent)).toEqual(['Panels', 'Commands'])
+  for (const tag of list.querySelectorAll('[data-tag]')) expect(tag.className).toContain('whitespace-nowrap')
 })
 
 test("a release's Full Changelog, its address on the same line or the next, becomes a short link", () => {
@@ -299,4 +305,58 @@ test("a release's Full Changelog, its address on the same line or the next, beco
   expect(releaseNotes(`Full Changelog:\n${url}`)).toBeUndefined()
   expect(releaseNotes(`- Faster\n\n**Full Changelog**: ${url}`)).toBe('- Faster')
   expect(changelogOf('- Faster')).toBeUndefined()
+})
+
+test('the install confirmation shows what an extension asks for as tags, never as a line or list of text', async () => {
+  show()
+  await act(async () => button(pane('Pomodoro'), 'Install').click())
+  const list = dialog()!.querySelector('ul[aria-label="What Pomodoro asks for"]')!
+  expect(list.className).toContain('flex-wrap')
+  const tags = [...list.querySelectorAll('[data-tag]')]
+  expect(tags.map((tag) => tag.textContent)).toEqual(['Panels', 'Commands'])
+  // Each tag keeps its words on one line, and its longer words are its tooltip, not more text beside it.
+  for (const tag of tags) {
+    expect(tag.className).toContain('whitespace-nowrap')
+    expect(tag.hasAttribute('data-hint')).toBe(true)
+    expect(tag.getAttribute('tabindex')).toBe('0')
+  }
+  expect(dialog()!.textContent).not.toContain('Uses:')
+  expect(dialog()!.textContent).not.toContain('Adds panels')
+  expect(dialog()!.textContent).not.toContain('•')
+  await answer('Cancel')
+})
+
+test('each use has a short tag, its sentence as the tooltip; a use Kothar doesn’t know still reads as words', () => {
+  expect(useTag('network')).toEqual({ label: 'Network', hint: 'Reaches the internet' })
+  expect(useTag('sendMessages')).toMatchObject({ label: 'Sends as you', warning: true })
+  for (const use of ['run', 'network', 'files', 'setup', 'mcpServers', 'permissions', 'sendMessages', 'accounts', 'models', 'memory', 'chatFiles', 'readChats', 'transforms', 'instructions', 'tools', 'events', 'chats', 'panels', 'commands', 'settings']) {
+    const { label, hint } = useTag(use)
+    expect(label.split(' ').length, use).toBeLessThanOrEqual(3)
+    expect(hint, use).not.toBe(label)
+  }
+  expect(useTag('webSearch')).toMatchObject({ label: 'Web search' })
+  expect(useTag('screen_capture')).toMatchObject({ label: 'Screen capture' })
+  expect(useTag('clipboard-write')).toMatchObject({ label: 'Clipboard write' })
+  expect(useTag('webSearch').hint).toBeTruthy()
+})
+
+test("a row's own line of uses, from an extension that sends one string, still shows as words", async () => {
+  show()
+  pickKind('Skills')
+  await act(async () => button(pane('PDF'), 'Install').click())
+  expect(dialog()!.textContent).toContain('Instructions and files your agents can read')
+  expect(dialog()!.querySelector('[data-tags]')).toBeNull()
+  await answer('Cancel')
+})
+
+test('Install from folder asks with tags too, for one item or several', () => {
+  const one = localInstallConfirm('extension', [{ name: 'Timer', uses: ['network', 'panels'] }], '/Users/me/timer')
+  expect(one.tags).toEqual({ label: 'What Timer asks for', items: [useTag('network'), useTag('panels')] })
+  expect(one.after).toBe('From /Users/me/timer')
+  const many = localInstallConfirm('theme', [{ name: 'Nord' }, { name: 'Dune' }], '/Users/me/themes')
+  expect(many.body).toBe('Nord, Dune')
+  expect(many.tags!.items.map((tag) => tag.label)).toEqual(['Colours and fonts'])
+  // Several extensions: every use any of them asks for, once each.
+  const both = localInstallConfirm('extension', [{ name: 'A', uses: ['network', 'panels'] }, { name: 'B', uses: ['panels', 'readChats'] }], '/x')
+  expect(both.tags!.items.map((tag) => tag.label)).toEqual(['Network', 'Panels', 'Your chats'])
 })

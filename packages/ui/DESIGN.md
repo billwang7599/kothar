@@ -854,19 +854,33 @@ of its own.
 ### Install asks once, the same way for every type
 
 Installing anything (an extension, a theme, an MCP server, a skill) first shows one short confirmation
-(`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then `Uses: …` in one line, with **Install** and
-**Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
+(`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then what it asks for as **tags** (below), with
+**Install** and **Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
 runs (with your permissions, from the next restart, and that community extensions turn on with it when they're off),
 because Install turns it on too. A section's item (an MCP server, a skill) names the action in its pane that installs
 it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
+
+### What it asks for: tags
+
+What an item asks to use (an extension's manifest `uses`, an MCP server's tools and where it runs, a theme's colours) is
+always a row of tags, never a sentence or bulleted list: the install confirm, Install from folder, the Turn on… confirm,
+the detail pane and Settings → Installed all draw `Tags` (controls.tsx). A tag is 1–3 words in `text-xs`, sentence
+case ("Network", "Your chats", "Runs npx"), in a round-ended hairline pill (`--border`, `px-8 py-2`, 6 px apart). Its
+words never wrap: the row wraps only between tags. The longer sentence is its tooltip (the usual delay, instant between
+neighbours) and never repeats the label; a tag with one is a Tab stop, so the keyboard reads it too. On hover or focus
+it brightens from `--muted` to `--text` over a `--wash` fill (`--fast`, `--ease`). Uses that act as the user are amber
+with an amber hairline; a use new since the version the user turned on gets a small accent dot before its words, and
+"new" for a screen reader. The row is a list named "What {name} asks for". Tags come from the manifest's use ids
+(`EXTENSION_USE_TAGS` in core `shared.ts`, with `EXTENSION_USES` as the tooltips), so a maker writes no words for them;
+an id this Kothar doesn't know yet reads as its words ("webSearch" → "Web search"), never the raw id.
 
 ### The detail pane
 
 It says what the entry is once: its name as the title (the tab already names its kind, so no kind label),
 "by Kothar", a plain **View on GitHub ↗** link that opens the repo in a new tab (its address only in the link's hint)
 and, when its release has one, **Full changelog ↗** beside it, never the raw address in the notes. Under **What it
-says it uses**, the uses are a list, one per line; only those that act as the user (approves requests, sends messages
-as you, switches accounts) are amber, the rest muted. The trust warning is one muted line, "Runs with your
+asks for**, the uses are tags (below); only those that act as the user (approves requests, sends messages as you,
+switches accounts) are amber, the rest muted. The trust warning is one muted line, "Runs with your
 permissions. Install only what you trust.", with the rest behind its ⓘ (`More`): reading about an extension needs
 nothing of the user, so the pane is never mostly amber. Sections keep the pane's one 14 px rhythm.
 

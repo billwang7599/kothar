@@ -274,7 +274,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
           }
         />}
       </SettingRow>}
-      {uses && <SettingRow name="Uses" description={<UsesList uses={uses} />} />}
+      {uses && <SettingRow name="Asks for" description={<UsesList name={extension.name} uses={uses} />} />}
       {marketShown && extension.market && openMarketplace && (
         <SettingRow
           id={settingAnchor('extension', extension.id, 'add')}

@@ -1,6 +1,6 @@
 // The Marketplace's Tools tab: the catalog's servers (bundled, the Catalog address's, and the Marketplace catalog's
 // tool entries), and the user's own servers, each added and managed with the same cards as the Settings page.
-import type { ExtensionContext, ExtensionMarketItem, ExtensionMarketListing, ExtensionMarketSection, ExtensionView } from '@kothar/extension-api'
+import type { ExtensionContext, ExtensionMarketItem, ExtensionMarketListing, ExtensionMarketSection, ExtensionTag, ExtensionView } from '@kothar/extension-api'
 import { checkedEntry, serverKey, type CatalogEntry } from './catalog.ts'
 import { appsOf } from './imports.ts'
 import { addCard, importList, newImports, pageAction, pasteBox, serverCard, type PageDeps, type PageState } from './settings-view.ts'
@@ -25,17 +25,21 @@ export function importOffer(fresh: Parameters<typeof appsOf>[0]) {
   return `${fresh.length} ${fresh.length === 1 ? 'server' : 'servers'} to import from ${from}`
 }
 
-/** What a server can use once added, in one line, for the Marketplace's install confirmation. */
-export function serverUses(entry: Pick<CatalogEntry, 'transport' | 'url' | 'command' | 'folders'>) {
-  const tools = 'Gives agents its tools in your chats'
+/** What a server can use once added, as short tags, for the Marketplace's install confirmation. */
+export function serverUses(entry: Pick<CatalogEntry, 'transport' | 'url' | 'command' | 'folders'>): ExtensionTag[] {
+  const tools = { label: 'Agent tools', hint: 'Gives agents its tools in your chats' }
   if (entry.transport !== 'stdio') {
     let host = entry.url ?? ''
     try {
       host = new URL(host).host
     } catch {}
-    return `${tools}, reached at ${host}`
+    return [tools, { label: host || 'Network', hint: 'Reached over the network' }]
   }
-  return `${tools}; runs ${entry.command} on this computer${entry.folders ? ', in the folders you pick' : ''}`
+  return [
+    tools,
+    { label: `Runs ${entry.command?.split(/[\\/]/).pop()}`, hint: 'On this computer, with your permissions' },
+    ...(entry.folders ? [{ label: 'Folders you pick', hint: 'Only the folders you choose when adding it' }] : []),
+  ]
 }
 
 /** A Marketplace catalog tool entry as an MCP catalog entry: its server, named and described by the listing. */
