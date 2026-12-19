@@ -24,14 +24,15 @@ export async function restartKothar(running: number, send: (m: ClientMessage) =>
 type Props = { restart: RestartState; running: number; connected: boolean; send: (m: ClientMessage) => void }
 
 // The Restart button, or what to do instead where Kothar can't restart itself.
-export function RestartButton({ restart, running, connected, send }: Props) {
+/** primary: the one thing left to do where it shows (an extension's pane once it's installed and on). */
+export function RestartButton({ restart, running, connected, send, primary = false }: Props & { primary?: boolean }) {
   if (!restart.canRestart) {
     return (
       <span className="text-sm text-muted">This Kothar can't restart itself: stop the dev server and start it again.</span>
     )
   }
   return (
-    <Button size="small" disabled={!connected} onClick={() => void restartKothar(running, send)}>
+    <Button size="small" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={() => void restartKothar(running, send)}>
       Restart
     </Button>
   )

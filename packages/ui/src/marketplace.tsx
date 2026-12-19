@@ -13,7 +13,7 @@ import {
   type RestartState,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, Meter, type ConfirmRequest } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
 import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, outdated, type ItemView, type MarketItem } from './market-item.tsx'
@@ -240,10 +240,24 @@ function usePending(market: Market) {
   return { pending, start }
 }
 
-/** Themes sent with Install and use: each is put in use once the core has installed it, and dropped if it fails. */
+/**
+ * Puts a theme in use (Use, or Install and use once it's installed) and says so in a toast with Undo, which goes back to
+ * the theme showing before: trying one on is a click either way, and the old one needn't be found in Settings →
+ * Appearance. Undo leaves the new one installed.
+ */
+export function putThemeInUse(theme: { id: string; name: string }, before: string) {
+  chooseAppearance({ theme: theme.id })
+  if (before === theme.id) return
+  showToast({ message: `${theme.name} is in use`, action: { label: 'Undo', run: () => chooseAppearance({ theme: before }) } })
+}
+
+/**
+ * Themes sent with Install and use: each is put in use once the core has installed it, and dropped if it fails. before:
+ * the theme showing when Install and use was clicked, for its Undo.
+ */
 function useThenApply(market: Market) {
   const { marketFailures } = market
-  const [waiting, setWaiting] = useState<Record<string, number>>({})
+  const [waiting, setWaiting] = useState<Record<string, { failures: number; before: string }>>({})
   useEffect(() => {
     const keys = Object.keys(waiting)
     if (!keys.length) return
@@ -251,15 +265,15 @@ function useThenApply(market: Market) {
     const settled = keys.filter((key) => {
       const theme = themes.find((r) => marketKey('theme', r.id) === key)
       if (theme?.installed && theme.theme) {
-        chooseAppearance({ theme: theme.id })
+        putThemeInUse(theme, waiting[key]!.before)
         return true
       }
-      return (marketFailures[key]?.count ?? 0) !== waiting[key]
+      return (marketFailures[key]?.count ?? 0) !== waiting[key]!.failures
     })
     // oxlint-disable-next-line react/set-state-in-effect -- forgets themes the core has answered for
     if (settled.length) setWaiting((was) => Object.fromEntries(Object.entries(was).filter(([key]) => !settled.includes(key))))
   }, [market, marketFailures, waiting])
-  return (key: string) => setWaiting((was) => ({ ...was, [key]: marketFailures[key]?.count ?? 0 }))
+  return (key: string, before: string) => setWaiting((was) => ({ ...was, [key]: { failures: marketFailures[key]?.count ?? 0, before } }))
 }
 
 // The riskiest uses, which act as the user: shown in amber. The rest (running programs, the network, files) every
@@ -767,6 +781,8 @@ export function MarketplaceDialog(props: DialogProps) {
   const { catalog } = market
   const { pending, start } = usePending(market)
   const applyOnceInstalled = useThenApply(market)
+  // The theme showing now: what Install and use's Undo goes back to.
+  const { theme: showing } = useAppearance()
   const [kind, setKind] = useState<MarketKindFilter>(startKind)
   const [show, setShow] = useState<ShowFilter>('all')
   const [query, setQuery] = useState('')
@@ -903,7 +919,7 @@ export function MarketplaceDialog(props: DialogProps) {
       if (!(await confirm(ask))) return
     }
     start(marketKey(row.type, row.id))
-    if (use) applyOnceInstalled(marketKey(row.type, row.id))
+    if (use) applyOnceInstalled(marketKey(row.type, row.id), showing)
     send({ type: 'market.install', kind: row.type as MarketKind, id: row.id, ...(turnOn && { turnOn: true as const }) })
   }
 
@@ -1035,7 +1051,9 @@ export function MarketplaceDialog(props: DialogProps) {
                       {groups
                         ? (rows.length > 0 || !searching) &&
                           groups.map((group) =>
-                            group.rows.length || (group.id === 'installed' && !searching) ? (
+                            // An empty Installed group shows only when the tab has nothing at all, to say why: beside
+                            // Available rows it would be a zero count over a line repeating the Add tile above it.
+                            group.rows.length || (group.id === 'installed' && !searching && !rows.length) ? (
                               <div key={group.id} role="group" aria-labelledby={`market-group-${group.id}`} className="contents" data-market-group={group.id}>
                                 <div
                                   id={`market-group-${group.id}`}
@@ -1059,7 +1077,8 @@ export function MarketplaceDialog(props: DialogProps) {
                       {loading &&
                         Array.from({ length: rows.length ? 2 : SKELETON_ROWS }, (_, i) => <SkeletonRow key={i} view={view} />)}
                       {!searching && isSectionKind(kind) && <SectionState market={market} kind={kind} connected={connected} send={send} />}
-                      {!(loading && (searching || !isSectionKind(kind))) && !rows.length && (!groups || searching) && (searching || sectionRunning(market, kind)) && (
+                      {/* Not under a catalog that failed to load: the failure above already says why the list is empty. */}
+                      {!(loading && (searching || !isSectionKind(kind))) && !rows.length && (!groups || searching) && (searching || sectionRunning(market, kind)) && !(catalog?.error && !searching && !isSectionKind(kind)) && (
                         <p className="col-span-full px-8 py-12 text-sm text-muted">
                           {emptyText(query, kind, show, catalog?.entries !== undefined, sectionEmpty(market, kind))}
                         </p>
@@ -1343,7 +1362,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
           <Button
             variant={inUse === row.id ? 'default' : 'primary'}
             disabled={inUse === row.id}
-            onClick={() => chooseAppearance({ theme: row.id })}
+            onClick={() => putThemeInUse(row, inUse)}
           >
             {inUse === row.id ? 'In use' : 'Use'}
           </Button>
@@ -1390,6 +1409,9 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       </div>
       {busy && <Progress label={row.installed ? `Updating ${row.name}` : `Installing ${row.name}`} />}
       {failure && !busy && <ErrorText>{failure.error}</ErrorText>}
+      {/* Installed and on, but its code failed as Kothar started it: said here as on its Settings page, so a Restart that
+          seemed to do nothing isn't a mystery. */}
+      {community && !off && community.loadError !== undefined && <ErrorText>Couldn't start: {community.loadError}</ErrorText>}
       {row.problem && <p className="text-sm text-amber">{row.problem}</p>}
       {!row.listed && row.installed?.source === 'marketplace' && market.catalog?.entries && (
         <p className="text-sm text-faint">No longer in the marketplace</p>
@@ -1397,7 +1419,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       {status && (
         <div className="flex flex-wrap items-center gap-x-12 gap-y-6" role="status">
           <span className="text-sm text-muted">{status}</span>
-          {waitsForRestart && restart && <RestartButton restart={restart} running={running} connected={connected} send={send} />}
+          {waitsForRestart && restart && <RestartButton restart={restart} running={running} connected={connected} send={send} primary />}
         </div>
       )}
       {row.description && <p className="text-body leading-[1.5]">{row.description}</p>}
