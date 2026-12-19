@@ -399,6 +399,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   Allow per Chrome start), tabs in a Kothar window since only an extension can make a tab group. The Kothar Chrome
   extension stays as the fallback and upgrade; a Chrome that paired it before keeps it. Kothar connects only when the
   user clicks Connect Chrome or an agent needs Chrome, never in the background.
+- **The Kothar Chrome extension gets its pairing code through native messaging** (`extensions/browser/native.ts`):
+  the host is a `/bin/cat` of a message Kothar writes, so it needs no Node and answers while Kothar is closed. Only
+  the extension's id may call it. Paste stays as the fallback (Windows, or no browser folder found); Unpair in the
+  popup stops the extension asking until a code is pasted.
 
 - **Performance is a ratchet** (`bench/perf/`, [Performance](#performance)): every metric must match or beat
   `baseline.json`, and `perf:update` only lowers it (by more than its noise margin, so a lucky run doesn't set the bar), so speed lost in one change can't be hidden by the next. Only

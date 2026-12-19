@@ -73,21 +73,26 @@ data, or allow it under **Files & Folders** in the Mac's **Privacy & Security** 
 
 The Kothar Chrome extension is the other way in, under **Use the Kothar extension instead** in **Settings →
 Browser**. It puts agents' tabs in one blue **Kothar** tab group in the window you used last, and Chrome stops asking
-**Allow?**. It takes a few more steps:
+**Allow?**. It takes two more steps:
 
 1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and pick the folder **Settings → Browser** shows. Chrome's folder picker hides it: press
    **⌘⇧G** in the picker and paste the path, or click **Show in Finder** first.
-3. Click the Kothar extension's icon in Chrome and paste the pairing code from the same page. It turns **Connected**.
+
+That's it: the extension pairs with Kothar by itself and the page turns **Connected**. Kothar lets Chrome ask it for
+the pairing code (a native messaging host that only the Kothar extension can reach), so there's nothing to paste. On
+Windows, or if Chrome doesn't connect within a few seconds, open **Pair by hand**, click the Kothar extension's icon
+in Chrome and paste the code shown there.
 
 If you paired the extension before, Kothar keeps using it. **Use Chrome without the extension** moves you to the
 switch. With the extension:
 
 - **Waiting for Chrome:** Chrome is closed, or the Kothar extension in it is off. Open Chrome and it reconnects on
   its own.
-- **Chrome needs the new pairing code:** you clicked **New code**. Paste the new code into the Kothar extension.
+- **Chrome is picking up the new pairing code:** you clicked **New code**. Chrome reconnects with it by itself. (If
+  it can't pair by itself, the page says to paste the new code into the Kothar extension.)
 - **Another app is using port …:** often a second copy of Kothar. Quit it and Chrome reconnects, or click **Use
-  another port** and paste the new code.
+  another port**.
 - **The Kothar extension in Chrome is an older copy:** Kothar updated it, but Chrome hasn't loaded it. Open
   `chrome://extensions` and click Kothar's reload button. Newer copies reload themselves.
 
