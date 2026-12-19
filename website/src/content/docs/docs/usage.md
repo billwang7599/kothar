@@ -81,8 +81,9 @@ chat runs on, and shows the answer as a card in the chat: each limit with how mu
 ### Free limit resets
 
 Claude sometimes gives a few free **limit resets**, which start a limit over at once. You can only see and use them on
-Claude's own usage page. When a chat hits a Claude usage limit, its error offers **Use a reset** beside **Try again** and
-**Switch account**. Kothar asks first, since you only get a few, then opens that page in your browser, where you click
-**Reset for free** yourself. Settings → Usage links to the same page. Kothar never clicks anything there or reads it.
+Claude's own usage page. When a chat hits a Claude usage limit, its error offers **Use a reset** beside **Switch account**.
+Kothar asks first, since you only get a few, then opens that page in your browser, where you click **Reset for free**
+yourself; **Try again** then shows. Until the limit resets it shows only after one of those, since trying sooner would
+hit the same limit. Settings → Usage links to the same page. Kothar never clicks anything there or reads it.
 
 The limits Kothar shows are kept in `accounts/<engine>/<account>/usage.json` in Kothar's main folder (`~/Library/Application Support/Kothar/`), one file per account.
