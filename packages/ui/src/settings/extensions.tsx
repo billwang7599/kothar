@@ -118,7 +118,8 @@ export const extensionPages = (extensions: ExtensionInfo[]): Page[] =>
       body: ({ connected, send, openMarketplace, communityExtensions = false, restart, running }: PageProps) => (
         <>
           {restart && <RestartNotice restart={restart} running={running ?? 0} connected={connected} send={send} />}
-          <ExtensionPage extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} />
+          {/* Its row under Installed opens it and the page's title names it, so its first row leads with what it does. */}
+          <ExtensionPage as="own" extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} />
         </>
       ),
     }))
