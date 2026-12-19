@@ -7,7 +7,7 @@ import type { ExtensionSetting } from '@kothar/extension-api'
 import { Button, ErrorText, GROUP, Hint, Meter, Select, showToast, Switch } from '../controls.tsx'
 import { UsesList } from '../marketplace.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
-import { Advanced, linked, More, SettingRow } from './rows.tsx'
+import { Advanced, linked, SettingRow, WithMore } from './rows.tsx'
 import { placeOf, promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
@@ -224,8 +224,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
           // On a page of its own the page's title already names it, so the row leads with what it does instead.
           own ? (
             <span data-row-lead>
-              {line}
-              {moreText && <More text={moreText} />}
+              <WithMore text={line} more={moreText} />
             </span>
           ) : (
             extension.name
@@ -233,8 +232,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         }
         description={
           <>
-            {!own && line}
-            {!own && moreText && <More text={moreText} />}
+            {!own && <WithMore text={line} more={moreText} />}
             {/* A community extension says whose it is; a part of Kothar says nothing the user acts on, so only its docs. */}
             {(community || extension.docs) && (
               <span className="block text-faint" data-testid="extension-kind">

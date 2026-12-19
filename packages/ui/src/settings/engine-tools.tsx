@@ -10,7 +10,7 @@
 import { useState, type ReactNode } from 'react'
 import type { ClientMessage, EngineInfo, EngineToolRow, EngineToolsSettings, ToolGroup } from '@kothar/core/shared'
 import { Button, GROUP, Hint, showToast, Switch } from '../controls.tsx'
-import { More, SettingRow } from './rows.tsx'
+import { SettingRow, WithMore } from './rows.tsx'
 import { engineToolAnchor, TOOL_GROUP_LABELS } from './search.ts'
 
 const GROUPS: Record<ToolGroup, { label: string; hint: string; more?: string }> = {
@@ -473,8 +473,7 @@ function ToolGroupFold({
       }
     >
       <p className="pb-4 pl-18 text-xs text-muted" data-group-hint>
-        {info.hint}
-        {info.more && <More text={info.more} />}
+        <WithMore text={info.hint} more={info.more} />
       </p>
       <ul className="flex flex-col pb-4 pl-18">
         {tools.map((tool) => (

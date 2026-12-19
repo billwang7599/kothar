@@ -22,7 +22,7 @@ import { ExtensionViewer } from './extension-view.tsx'
 import { Markdown } from './markdown.tsx'
 import { RestartButton } from './restart.tsx'
 import { MoreMenu, type MenuItem } from './menu.tsx'
-import { More } from './settings/rows.tsx'
+import { WithMore } from './settings/rows.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
@@ -1407,8 +1407,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
           <h4 className="text-sm font-semibold">What it says it uses</h4>
           <UsesList uses={row.uses} />
           <p className="text-sm text-muted" data-market-warning>
-            {TRUST_LINE}
-            <More text={TRUST_MORE} />
+            <WithMore text={TRUST_LINE} more={TRUST_MORE} />
           </p>
         </section>
       )}

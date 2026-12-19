@@ -145,3 +145,35 @@ test('row names wrap at word boundaries, never anywhere', () => {
   expect(names.length).toBeGreaterThan(0)
   for (const n of names) expect(n.className).not.toContain('wrap-anywhere')
 })
+
+// An ⓘ after a hint never wraps onto a line of its own on a narrow page: it shares a no-wrap span with the hint's last
+// word (WithMore, DESIGN.md → Hints). jsdom can't lay text out, so this checks the structure that guarantees it.
+test('every ⓘ after a hint shares a no-wrap span with its last word', () => {
+  const pages = [...SETTINGS_PAGES.map((p) => p.id), 'extension:memory']
+  const loose: string[] = []
+  let seen = 0
+  for (const page of pages) {
+    localStorage.setItem(`kothar.settings.advanced.${page}`, 'true')
+    settings(page as SettingsPage)
+    for (const more of document.querySelectorAll('[data-row-hint] [data-row-more], [data-section-hint] [data-row-more]')) {
+      seen++
+      const join = more.parentElement!
+      const word = join.textContent?.trim() ?? ''
+      if (!join.matches('[data-more-join]') || !join.classList.contains('whitespace-nowrap') || !word || /\s/.test(word)) {
+        loose.push(`${page}: ${join.closest('[data-row-hint], [data-section-hint]')?.textContent}`)
+      }
+    }
+  }
+  expect(seen).toBeGreaterThan(5)
+  expect(loose).toEqual([])
+  // Renders every Settings page in turn; under a loaded test machine that can pass 5 s.
+}, 20_000)
+
+test("Appearance: the ⓘ after 'a row of icons' travels with 'icons'", () => {
+  settings('appearance' as SettingsPage)
+  const hint = [...document.querySelectorAll('[data-row-hint]')].find((el) => el.textContent?.includes('How the launchers under Home show'))!
+  const join = hint.querySelector('[data-more-join]')!
+  expect(join.textContent).toBe('icons')
+  expect(join.querySelector('[data-row-more]')).not.toBeNull()
+  expect(hint.textContent).toBe('How the launchers under Home show: named rows, or a row of icons')
+})
