@@ -123,7 +123,13 @@
     if (perf.recording) {
       if (perf.lastFrame) perf.frames.push(t - perf.lastFrame)
       perf.lastFrame = t
-      const dots = !!document.querySelector('[data-loading-older]')
+      // The dots as the eye sees them: in the transcript's view and faded in. They wait out of sight for half a
+      // second (styles.css .loading-later), and a loading row far above the view shows nothing either.
+      const row = document.querySelector('[data-loading-older]')
+      const scroller = row && perf.scroller()
+      const r = scroller && row.getBoundingClientRect()
+      const v = scroller && scroller.getBoundingClientRect()
+      const dots = !!r && r.bottom > v.top && r.top < v.bottom && Number(getComputedStyle(row).opacity) > 0.05
       if (dots) perf.dotsFrames++
       if (dots && perf.paused) perf.pausedDotsFrames++
       const view = perf.scroller()
