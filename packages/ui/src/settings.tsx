@@ -296,12 +296,14 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                           // A group is a heading and its pages; the heading is a label, not a tab, so arrows skip it.
                           // The sidebar's group label (SECTION_LABEL), 12 above a group (DESIGN.md → Spacing scale: between
                           // groups), none above the first: the search box's own 12 below already sets it apart.
-                          <div key={group.title} role="group" aria-labelledby={groupId(group.title)} className="flex flex-col gap-1">
+                          // Not role="group": a tablist may hold only tabs, or screen readers lose the tabs inside it.
+                          // Each tab names its group as its description instead.
+                          <div key={group.title} data-settings-group={groupId(group.title)} className="flex flex-col gap-1">
                             <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-12' : ''} ${SECTION_LABEL}`}>
                               {group.title}
                             </p>
                             {group.pages.map((p) => (
-                              <NavTab key={p.id} page={p} communityOn={communityOn} />
+                              <NavTab key={p.id} page={p} communityOn={communityOn} group={groupId(group.title)} />
                             ))}
                           </div>
                         ))}
@@ -339,13 +341,14 @@ const LIVE_ROW = 'text-muted hover:text-text data-[state=active]:text-text'
 const QUIET_ROW = 'text-faint hover:text-muted data-[state=active]:text-muted'
 
 /** One row of Settings' list: a page's quiet icon and title; an installed extension's mark, name and update dot. */
-function NavTab({ page, communityOn }: { page: Page; communityOn: boolean }) {
+function NavTab({ page, communityOn, group }: { page: Page; communityOn: boolean; group: string }) {
   const extension = page.extension
   const quiet = !!extension && !(extension.enabled && communityOn)
   return (
     <Tabs.Trigger value={page.id} asChild>
       <button
         {...GLIDE_ROW}
+        aria-describedby={group}
         className={`${ROW} ${quiet ? QUIET_ROW : LIVE_ROW}`}
         data-installed-row={extension ? extension.id : undefined}
         data-off={extension && quiet ? '' : undefined}

@@ -17,7 +17,8 @@
     "check:settings-names": "node scripts/check-settings-names.mjs",
     "check:test-waits": "node scripts/check-test-waits.mjs",
     "perf:check": "npm run build -w @kothar/ui && npm run perf:check --prefix bench",
-    "perf:update": "npm run build -w @kothar/ui && npm run perf:update --prefix bench"
+    "perf:update": "npm run build -w @kothar/ui && npm run perf:update --prefix bench",
+    "a11y:check": "npm run build -w @kothar/ui && npm run a11y:check --prefix bench"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

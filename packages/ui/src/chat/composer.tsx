@@ -779,8 +779,9 @@ function useSlashPicker(text: string, put: (next: { value: string; caret: number
     moved: (at: number) => setCaretAt(at),
     picker: { shown, active, pick, browse, setActive, listId },
     boxProps: {
+      // No aria-expanded: a textarea is a textbox, which can't have one (axe's aria-allowed-attr). aria-controls and
+      // the active option say the list is there.
       'aria-autocomplete': 'list' as const,
-      'aria-expanded': open,
       ...(open && { 'aria-controls': listId, 'aria-activedescendant': `${listId}-${active}` }),
     },
   }

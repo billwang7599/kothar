@@ -164,6 +164,19 @@ test('picks the first entry at first, and the arrow keys move through the list',
   expect(document.querySelector('article')!.getAttribute('aria-label')).toBe('Catppuccin')
 })
 
+test('the list is a Tab stop, and it and the search say which item is picked, as ↑↓ move it', () => {
+  show({ catalog: { entries }, themes: [], marketFailures: {} })
+  const list = document.querySelector('[role="listbox"][aria-label="Marketplace"]') as HTMLElement
+  expect(list.tabIndex).toBe(0)
+  expect(search().getAttribute('aria-controls')).toBe(list.id)
+  const picked = () => document.getElementById(list.getAttribute('aria-activedescendant')!)?.getAttribute('aria-label')
+  expect(picked()).toBe('Catppuccin')
+  expect(search().getAttribute('aria-activedescendant')).toBe(list.getAttribute('aria-activedescendant'))
+  act(() => search().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+  expect(picked()).toBe('Gruvbox')
+  expect(document.getElementById(search().getAttribute('aria-activedescendant')!)?.getAttribute('aria-selected')).toBe('true')
+})
+
 test('searches names, authors, descriptions and repos, and says when nothing matches', () => {
   show({ catalog: { entries }, themes: [], marketFailures: {} })
   type(search(), 'gruv')

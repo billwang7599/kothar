@@ -171,6 +171,8 @@ export function ActionsView({ node, act }: { node: ActionsNode; act: Act }) {
             if (kept.current) e.preventDefault()
             kept.current = false
           }}
+          // A popover is a dialog to screen readers: it's named for its list.
+          aria-label={node.label ?? 'Actions'}
         >
           <ActionsList label={node.label ?? 'Actions'} entries={entries} firstDanger={firstDanger} keys={all} run={run} />
         </Popover.Content>

@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+// Esc with a tooltip showing closes the popup under it too, as it would with none.
+import { act, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Dialog, Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Hint } from './controls.tsx'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let host: HTMLDivElement
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+function Popup({ closed }: { closed: () => void }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) closed()
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Content aria-describedby={undefined}>
+          <Dialog.Title>Marketplace</Dialog.Title>
+          <input aria-label="Search" />
+          <Hint text="Check the catalog again">
+            <button>Refresh</button>
+          </Hint>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+const key = (target: Element, k: string) => act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true, cancelable: true })))
+
+test('Esc on a button whose tooltip shows on keyboard focus closes the tooltip and the popup', async () => {
+  const closed = vi.fn()
+  await act(async () =>
+    root.render(
+      <LazyMotion features={domAnimation}>
+        <MotionConfig reducedMotion="always">
+          <Tooltip.Provider delayDuration={0}>
+            <Popup closed={closed} />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+  const refresh = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Refresh')!
+  // Tab to it, as the keyboard does: its tooltip shows on focus.
+  key(document.body, 'Tab')
+  act(() => refresh.focus())
+  await vi.waitFor(() => expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Check the catalog again'))
+
+  key(refresh, 'Escape')
+  await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(1))
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+})
+
+test('Esc with no tooltip showing closes the popup once', async () => {
+  const closed = vi.fn()
+  await act(async () =>
+    root.render(
+      <Tooltip.Provider delayDuration={0}>
+        <Popup closed={closed} />
+      </Tooltip.Provider>,
+    ),
+  )
+  const search = document.querySelector('input')!
+  act(() => search.focus())
+  key(search, 'Escape')
+  expect(closed).toHaveBeenCalledTimes(1)
+})

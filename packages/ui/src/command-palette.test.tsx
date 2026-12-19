@@ -184,3 +184,14 @@ test('Open Skills and Open MCP servers are their own commands, so they open whet
   all.find((c) => c.label === 'Open MCP servers')!.run()
   expect(opened).toEqual(['skill', 'tool'])
 })
+
+test('the listbox holds only options: group headings and the empty line are presentation, not list items', () => {
+  render(appCommands(context()), [])
+  const list = document.getElementById('command-results')!
+  expect(list.getAttribute('role')).toBe('listbox')
+  // A plain list item in a listbox hides its options from screen readers (axe's aria-required-children).
+  expect(list.querySelectorAll(':scope > li:not([role])')).toHaveLength(0)
+  expect([...list.querySelectorAll('[role="presentation"]')].map((h) => h.textContent)).toContain('General')
+  type('zzzz no such command')
+  expect([...list.querySelectorAll(':scope > li')].map((c) => [c.getAttribute('role'), c.textContent])).toEqual([['presentation', 'No commands match']])
+})

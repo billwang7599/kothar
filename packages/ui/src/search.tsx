@@ -268,7 +268,11 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
           choose={() => choose(result)}
         />
       ))}
-      {status && <li className="px-8 py-10 text-sm text-muted">{status}</li>}
+      {status && (
+        <li role="presentation" className="px-8 py-10 text-sm text-muted">
+          {status}
+        </li>
+      )}
     </PaletteShell>
   )
 }
@@ -370,9 +374,16 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
 const ROW_PAD_END = 'pr-8'
 const ROW_END = `scroll-inset overflow-y-hidden ${ROW_PAD_END}`
 
-/** A group's name above its rows in a palette's list. */
+/**
+ * A group's name above its rows in a palette's list. Presentation, like the ⌘O chat headings: a listbox may hold only
+ * options and groups, and a plain list item in one hides the list's options from screen readers.
+ */
 export function PaletteHeading({ children, first = true }: { children: ReactNode; first?: boolean }) {
-  return <li className={`px-8 ${first ? 'pt-4' : 'pt-8'} pb-2 text-xs text-faint`}>{children}</li>
+  return (
+    <li role="presentation" className={`px-8 ${first ? 'pt-4' : 'pt-8'} pb-2 text-xs text-faint`}>
+      {children}
+    </li>
+  )
 }
 
 type CommandRowProps = {

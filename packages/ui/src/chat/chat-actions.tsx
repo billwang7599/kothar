@@ -146,6 +146,8 @@ export function ChatActions(props: Props) {
             focus.onCloseAutoFocus(e)
             if (!e.defaultPrevented) back.restore(e)
           }}
+          // A popover is a dialog to screen readers, so it says what it's for, as its list does.
+          aria-label={moving ? `Move ${chat.name} to` : `Actions for ${chat.name}`}
           data-menu
           data-chat-actions={chat.id}
         >

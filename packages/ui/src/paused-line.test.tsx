@@ -74,11 +74,13 @@ function show(chat: ChatView, waits: { chat: ChatView; wait: ChatWait }[], sent:
 const buttonNamed = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!
 
 describe('the paused line', () => {
-  test('is one calm status line with the time, Resume now and Cancel, not an amber card', () => {
+  test('is one calm line with the time, Resume now and Cancel, not an amber card', () => {
     const chat = viewOf([PAUSED])
     const sent = show(chat, [{ chat, wait: PAUSED }])
-    const line = container.querySelector('[aria-label="Paused"] [role="status"]')!
+    const line = container.querySelector('[aria-label="Paused"] li')!
     expect(line.textContent).toContain('Paused for usage limit · resumes at 7:31 AM')
+    // A list item, not a status: a list holds only list items, and the chat's live region says it as the turn ends.
+    expect(line.getAttribute('role')).toBeNull()
     expect(line.className).toContain('text-muted')
     expect(container.querySelector('[aria-label="Waiting for you"]')).toBeNull()
     expect(container.innerHTML).not.toMatch(/amber|permission-bg/)
@@ -97,7 +99,7 @@ describe('the paused line', () => {
     const space = viewOf([], { status: 'idle' })
     const worker = viewOf([PAUSED], { id: 'w1', name: 'Helper', parentId: 'c1', worker: true } as Partial<ChatView>)
     show(space, [{ chat: worker, wait: PAUSED }])
-    expect(container.querySelector('[role="status"]')!.textContent).toBe('Subagent Helper: Paused for usage limit · resumes at 7:31 AMResume nowCancel')
+    expect(container.querySelector('[aria-label="Paused"] li')!.textContent).toBe('Subagent Helper: Paused for usage limit · resumes at 7:31 AMResume nowCancel')
   })
 
   test('a wait that asks the user still draws its amber card beside it', () => {

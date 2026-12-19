@@ -118,7 +118,7 @@ test('the nav has the eight pages, then each installed extension by name under I
   render('general')
   expect(tabs()).toEqual(tabsWide)
   for (const name of ['Extensions', 'Usage limits', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
-  const installed = dialog().querySelector('[role="group"][aria-labelledby="settings-group-installed"]')!
+  const installed = dialog().querySelector('[data-settings-group="settings-group-installed"]')!
   expect([...installed.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Marketplace', 'Git', 'Pins', 'Viewer'])
 })
 
