@@ -2,6 +2,13 @@
 
 Short records of why things are the way they are. One line each; link to a plan or PR for the detail.
 
+- **Core is what nearly everyone needs, or what others build on.** This replaces "small core, when in doubt make it
+  an extension" (design rule 1 in CONTRIBUTING.md). A feature is core if about 99% of AI users would want it (Browser,
+  MCP servers, Memory, Plan, Skills) or if extensions and Marketplace items build on it (Skills, MCP servers,
+  Processes, subagents); everything else is a community extension (Artifacts, Bookmarks, Notes, Research). Browser
+  stays core under this test: most people want their agent to browse, and only Kothar's own reviewed code should drive
+  a signed-in Chrome. A core feature still costs nothing until it's used and stays lean, so size alone is no longer a
+  reason to move something out.
 - **Only Kothar's own parts are core.** Home (since back, below), Skills, Plan, MCP servers, Memory, Processes and Reconnect stay in
   `extensions/`, with usage limits (meter, `/usage`, warnings) in the core and app. Home, Artifacts, Browser, Research,
   Inspector, Podcast, Second opinion and Account switching (Usage limits' automatic switching), then Bookmarks, moved
