@@ -1288,7 +1288,9 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 export const MAX_SPACE_HOPS = 3
 
 // space: a message between two spaces instead (space-messages.ts): chatId and name are the other space's.
-export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage }
+// upTo: how many entries the subagent's log held when it reported, so a restart can tell whether it has worked since
+// without comparing clock times (a clock set back would make an old report look newer, or a new one older).
+export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number }
 
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back.
@@ -1789,6 +1791,8 @@ export type CoreMessage =
   | { type: 'changes.diffed'; id: number; chatId: string; key: string; diff: number; patch?: string; gone?: true }
   // settings: where the user fixes it, as a kothar:settings/<page>#<anchor> link, for the toast's button (debug-notice.ts).
   | { type: 'error'; message: string; settings?: string }
+  // To the one window whose click on a permission or question card came after another window had answered it.
+  | { type: 'request.answered'; chatId: string; requestId: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
   | { type: 'notify'; extension: string; title: string; body: string; chatId?: string }
   // An extension asks the UI to open one of its panels for the chat (host.showPanel), without taking focus.

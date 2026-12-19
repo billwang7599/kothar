@@ -92,6 +92,8 @@ export type ProtocolDeps = {
   interrupt: (chat: Chat, force: boolean) => void
   respond: (chat: Chat, requestId: string, allow: boolean, trust?: unknown) => void
   answer: (chat: Chat, requestId: string, answers: unknown) => void
+  /** Whether the card was answered already (another window got there first). */
+  answeredAlready: (chat: Chat, requestId: string, kind: 'permission' | 'question') => boolean
 
   // Context
   contextItems: (chat: Chat) => ContextItem[]
@@ -385,9 +387,18 @@ export function openProtocol(deps: ProtocolDeps) {
     'chat.undoMessage': (message, reply) => reply(deps.undoMessage(chatFor(message.chatId), message.entry)),
     'chat.interrupt': (message) => deps.interrupt(chatFor(message.chatId), message.force === true),
     'chat.retry': (message) => deps.retryFailed(chatFor(message.chatId), Number(message.entry)),
-    'permission.respond': (message) =>
-      deps.respond(chatFor(message.chatId), message.requestId, message.allow === true, message.trustHost),
-    'question.respond': (message) => deps.answer(chatFor(message.chatId), message.requestId, message.answers),
+    // A card another window answered first: this window's click is a step behind, so it hears that, only it, and
+    // nothing changes. Its card turns into the answer as the other window's broadcast lands.
+    'permission.respond': (message, reply) => {
+      const chat = chatFor(message.chatId)
+      if (deps.answeredAlready(chat, message.requestId, 'permission')) return reply({ type: 'request.answered', chatId: chat.info.id, requestId: message.requestId })
+      return deps.respond(chat, message.requestId, message.allow === true, message.trustHost)
+    },
+    'question.respond': (message, reply) => {
+      const chat = chatFor(message.chatId)
+      if (deps.answeredAlready(chat, message.requestId, 'question')) return reply({ type: 'request.answered', chatId: chat.info.id, requestId: message.requestId })
+      return deps.answer(chat, message.requestId, message.answers)
+    },
 
     // Context
     'context.get': (message, reply) => {

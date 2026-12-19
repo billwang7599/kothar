@@ -27,7 +27,7 @@ import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, ty
 import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
 import { foldKey } from './folds.ts'
-import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
+import { AnsweredElsewhere, PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { QuoteCards, showQuoted, splitQuotes } from './quote.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
@@ -1198,6 +1198,7 @@ function ItemBody(props: ItemProps) {
                   {item.outcome === 'skipped' ? 'Skipped' : VERDICTS.cancelled}
                 </span>
               )}
+              {item.elsewhere && <AnsweredElsewhere words={item.outcome === 'answered' ? 'Answered in another window' : 'in another window'} />}
             </>
           }
         >

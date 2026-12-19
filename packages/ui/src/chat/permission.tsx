@@ -29,10 +29,10 @@ const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, 
   },
 }
 
-export function Verdict({ permission: { outcome, auto, toolKind } }: { permission: Permission }) {
+export function Verdict({ permission: { outcome, auto, toolKind, elsewhere } }: { permission: Permission }) {
   if (outcome === 'pending') return null
   const hint = auto && outcome !== 'cancelled' ? AUTO_VERDICT_HINTS[outcome][toolKind] : undefined
-  return (
+  const pill = (
     <Hint text={hint}>
       <span data-verdict className={`${PILL} ${VERDICT_COLORS[outcome]} ${hint ? 'cursor-help' : ''}`}>
         {VERDICTS[outcome]}
@@ -40,6 +40,25 @@ export function Verdict({ permission: { outcome, auto, toolKind } }: { permissio
         {auto && outcome === 'allowed' && <span className="@max-[480px]/step:hidden"> automatically</span>}
       </span>
     </Hint>
+  )
+  if (!elsewhere) return pill
+  return (
+    <>
+      {pill}
+      <AnsweredElsewhere words="in another window" />
+    </>
+  )
+}
+
+/**
+ * Why a card this window clicked shows someone else's answer: another window answered it first. A quiet line that
+ * eases in beside the verdict (answered-elsewhere in styles.css), never an error.
+ */
+export function AnsweredElsewhere({ words }: { words: string }) {
+  return (
+    <span data-answered-elsewhere role="status" className="answered-elsewhere shrink-0 text-xs text-muted">
+      {words}
+    </span>
   )
 }
 
