@@ -37,6 +37,8 @@ export type {
   ChatStatus,
   CompletionRequest,
   EngineEvent,
+  EditDiff,
+  DiffHunk,
   MemoryMessage,
   MessageKind,
   Question,

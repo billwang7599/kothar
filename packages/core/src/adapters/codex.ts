@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import {
   type AccountStatus,
   type Adapter,
+  type EditDiff,
   type EngineEvent,
   type ImageInput,
   type Machine,
@@ -22,6 +23,7 @@ import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import type { ToolImage } from '@kothar/extension-api'
 import { withImages } from './tool-images.ts'
+import { changed, diffOfPatch, diffOfTexts } from './edit-diff.ts'
 
 // Codex's own wording (0.167): reqwest's "error sending request", hyper's DNS and TCP errors, an SSE stream cut off;
 // but a content filter ending the stream isn't the connection's fault.
@@ -372,6 +374,22 @@ async function authStatus(user: UserEnv, machine: Machine, accountDir?: string):
 }
 
 // The tool a thread item is, if it's one Kothar shows as a tool call.
+// What a fileChange does to each file, from Codex's own report: a new file's diff is its whole text, a deleted one's
+// its old text, and an update's a unified patch (moved files say so in kind.move_path, which the step's path shows).
+export function diffsOfChanges(changes: unknown): EditDiff[] | undefined {
+  if (!Array.isArray(changes)) return undefined
+  return changed(
+    changes.map((c: any): EditDiff | undefined => {
+      const path = typeof c?.kind?.move_path === 'string' ? c.kind.move_path : c?.path
+      if (typeof path !== 'string' || typeof c.diff !== 'string') return undefined
+      const type = c.kind?.type ?? c.kind
+      if (type === 'add') return diffOfTexts(path, undefined, c.diff, { numbered: true, change: 'add' })
+      if (type === 'delete') return diffOfTexts(path, c.diff, undefined, { numbered: true, change: 'delete' })
+      return diffOfPatch(path, c.diff)
+    }),
+  )
+}
+
 function toolOf(item: any): Extract<EngineEvent, { type: 'tool.started' }> | undefined {
   const toolId = String(item.id)
   switch (item.type) {
@@ -386,6 +404,7 @@ function toolOf(item: any): Extract<EngineEvent, { type: 'tool.started' }> | und
       }
     case 'fileChange': {
       const paths = (item.changes ?? []).map((c: any) => c.path).filter((p: unknown) => typeof p === 'string')
+      const diffs = diffsOfChanges(item.changes)
       return {
         type: 'tool.started',
         toolId,
@@ -394,6 +413,7 @@ function toolOf(item: any): Extract<EngineEvent, { type: 'tool.started' }> | und
         summary: paths.join(', '),
         input: { changes: item.changes },
         ...(paths[0] !== undefined && { path: paths[0] }),
+        ...(diffs && { diffs }),
       }
     }
     case 'mcpToolCall':
