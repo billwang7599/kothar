@@ -1473,7 +1473,8 @@ export type ExtensionView =
   // action named submit.action with value { [field name]: text }; cancel sends its action as a button does. value is a
   // field's starting text; rows above 1 make it a multi-line box. A form with a new key (or new starting values) starts
   // over. cancel.confirm asks first, as a button view's confirm does, but only once a field differs from its starting
-  // value: with nothing typed, cancel acts at once. Esc on the form asks the same.
+  // value: with nothing typed, cancel acts at once. Esc on the form asks the same. A field's autofocus puts the cursor in
+  // it when the form first shows, such as the question of a form the user just asked for; set it on one field at most.
   // error: a sentence in red above the buttons, and a field's error under that field, such as why the last submit
   // failed. The user's typing is kept. You rarely set them yourself: when the panel's onAction throws for a form's
   // submit, Kothar draws the panel again with the error's message in that form's error (or, if the thrown error has a
@@ -1491,6 +1492,7 @@ export type ExtensionView =
         mono?: boolean
         hint?: string
         error?: string
+        autofocus?: boolean
       }[]
       submit: { label: string; action: string }
       cancel?: { label: string; action: ExtensionAction; confirm?: { text: string; body?: string; ok?: string; danger?: boolean } }

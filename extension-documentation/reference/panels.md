@@ -171,8 +171,9 @@ name for screen readers ("Earlier version"), so give it one.
 ### Forms
 
 A `form` takes text from the user, such as a note to save. Each field is
-`{ name, label, value?, placeholder?, rows?, mono?, hint?, error? }`: `value` is its starting text, and `rows` above 1
-makes it a multi-line box. Kothar keeps what's typed in the window until the user submits, then sends your `onAction` the action
+`{ name, label, value?, placeholder?, rows?, mono?, hint?, error?, autofocus? }`: `value` is its starting text, and `rows` above 1
+makes it a multi-line box. `autofocus` puts the cursor in that field when the form first shows, such as the question of a
+form the user just asked for; drawing the panel again doesn't take it back. Set it on one field at most. Kothar keeps what's typed in the window until the user submits, then sends your `onAction` the action
 `{ name: submit.action, value: { [field name]: text } }`. `cancel: { label, action, confirm? }` adds a button that sends its action
 as any button does. Its `confirm: { text, body?, ok?, danger? }` asks first, but only once a field differs from its
 starting value: with nothing typed, the button acts at once. Esc on the form asks the same. A form whose `key` or starting values change starts over, so give an edit form the key of what it
