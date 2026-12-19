@@ -25,7 +25,7 @@ instead and Settings says so.
 
 | Mode | What it does |
 |---|---|
-| **Summary tree (zoomable)** (default) | A line per message and per block, finer toward the present. Agents can zoom back into any line to read the original messages. More detail, many more summary calls. |
+| **Summary tree** (default) | A line per message and per block, finer toward the present. Agents can zoom back into any line to read the original messages. More detail, many more summary calls. |
 | **Rolling summary** | One summary of everything older than the latest messages, rewritten as messages leave the view. Few summary calls. |
 
 If you picked a mode yourself before, Kothar keeps it.
