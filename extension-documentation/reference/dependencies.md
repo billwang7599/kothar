@@ -1,7 +1,7 @@
 # Depending on other extensions
 
 An extension can work with another one: turn a feature on while the other extension is there, grey out a setting while
-it isn't, or refuse to run without it. Extensions are named by `id`, such as `browser` for the built-in Browser.
+it isn't, or refuse to run without it. Extensions are named by `id`, such as `browser` for Kothar's Browser.
 Subagents aren't an extension: they're part of Kothar, so any extension can start one with
 [`host.createChat`](host.md#start-a-subagent) and needs no dependency for it.
 
@@ -144,7 +144,7 @@ export default clipper
 
 One extension can share an API for others to call, under a **capability** name. Name the capability for what it does
 (`research`, `notes`, `search`), not after the extension, so a community extension can provide the same capability
-instead of a built-in one, and every extension that uses it keeps working.
+instead of a core one, and every extension that uses it keeps working.
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

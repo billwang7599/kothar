@@ -73,12 +73,11 @@ data stays where it was.
 [Writing an extension](https://kothar.sh/docs/writing-an-extension/), then submit it to the
 [Marketplace](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 
-**Built in:** a few parts come with Kothar. Home (your assistant and Kothar's help), Plan, Skills, MCP servers,
-Processes, Reconnect (with Sign in again) and the usage meter are always on. Memory is on from the start, and you can
-turn it off. **Browser** comes with Kothar too:
-agents browse in your own Chrome, with your logins. It's off until you turn it on and connect Chrome once, in
-Settings → Browser; then it works in every space. None of the built-in parts is under Installed in Settings, which lists
-only what you installed from the Marketplace, each extension on a page of its own.
+**Core features:** Home (your assistant and Kothar's help), Plan, Skills, MCP servers, Processes, Reconnect (with Sign
+in again) and the usage meter are always on. Memory is on from the start, and you can turn it off. **Browser** lets
+agents browse in your own Chrome, with your logins, with no Chrome extension needed. It's off until you connect Chrome
+once in Settings → Browser; then it works in every space. In Settings these sit under **Features**; **Installed** lists
+only what you added from the Marketplace, each extension on a page of its own.
 
 ## Memory
 
@@ -113,13 +112,14 @@ anyone can rerun them for free.
 
 ## What you get
 
-- **Spaces:** a chat with its own folders and files, for each project.
+- **Spaces:** a chat with its own folders and files, for each project. Spaces can read and message each other
+  (Settings → Permissions → Spaces can see each other, on by default).
 - **Subagents:** an agent hands tasks to helpers that work side by side, each in its own git worktree, and you review
   what they changed.
 - **Inbox:** every question and permission request waiting on you, from every chat, in one place.
 - **Permissions:** you decide what agents may do without asking. On macOS they work in a sandbox.
 - **Usage meter:** tokens, cost and how close you are to your plan's limits, with `/usage` in any chat and a warning
-  as you near a limit.
+  as you near a limit. A chat that hits a limit pauses and carries on by itself once it resets.
 - **Command line:** `kothar` drives the app from a terminal or a script. See [the docs](https://kothar.sh/docs/cli/).
 
 The [docs](https://kothar.sh/docs/) cover each of these.
@@ -134,7 +134,7 @@ and docs live in [website/](website/README.md).
 
 Kothar is source-available: you can read, run and change all of its code.
 
-- **Kothar's app and the extensions that come with it:** [Functional Source License 1.1, Apache 2.0 future
+- **Kothar's app and its core features:** [Functional Source License 1.1, Apache 2.0 future
   licence](LICENSE.md) (FSL-1.1-ALv2). You may use, copy, change and share it for any purpose except a competing
   commercial product or service. Two years after each version is released, that version becomes Apache 2.0.
 - **The extension API (`packages/extension-api`):** [MIT](packages/extension-api/LICENSE), so extensions can use any

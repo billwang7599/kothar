@@ -209,14 +209,14 @@ export default {
   message**.
 - Blocks go in the order the extensions load, and yours in the order you return them. Each is trimmed, and an empty
   one is dropped. If the hook throws or returns something else, its error shows and nothing is added.
-- The [Inspector](../using-extensions.md#inspector) labels each block with its title and your extension. The built-in
-  The Memory extension returns **Learned** this way (`counted: 'own'`).
+- The [Inspector](../using-extensions.md#inspector) labels each block with its title and your extension. Kothar's
+  Memory returns **Learned** this way (`counted: 'own'`).
 
 ## Memory
 
 Each message starts a fresh session, so the chat's history has to be sent again. `memory` decides how. The first
 extension that's on with a `memory` provides it. With none, Kothar sends the latest messages in full and says how many
-older ones it left out. The built-in Memory extension uses this.
+older ones it left out. Kothar's Memory uses this.
 
 ```ts
 import type { Extension } from '@kothar/extension-api'
@@ -240,7 +240,7 @@ export default {
   Kothar puts `stable` at the very end of the session's instructions and `recent` before the new message. An engine
   re-reads a cached prefix for a small part of the price only while it stays byte for byte the same, so keep `stable`
   unchanged from one message to the next and rebuild it in rare, large steps; put what changes every message in
-  `recent`. The built-in Memory extension does this. For a subagent's view of its parent, the two parts are joined.
+  `recent`. Kothar's Memory does this. For a subagent's view of its parent, the two parts are joined.
 - `request` has the `chat`, its `messages` oldest first, and `tools`: whether the session has Kothar's MCP server, so
   that tools you offer, such as one to read older messages in full, reach it.
 - Each message is `{ id, kind, at, text }`. `kind` is `user`, `work`, `talk`, `tool`, `echo` or `note`. Ids are numbered

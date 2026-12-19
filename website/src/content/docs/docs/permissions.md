@@ -93,11 +93,11 @@ sandbox and Allow all make a difference.
 
 ### Profiles in Settings
 
-**Settings → Permissions** starts with the list of profiles: the four built-in ones, then yours. Pick one to see what
+**Settings → Permissions** starts with the list of profiles: the four that come with Kothar, then yours. Pick one to see what
 it allows below the list: every switch, then its allowed SSH hosts.
 
-- **Built-in profiles never change.** Changing a switch or an SSH host on one saves a copy named **Custom** (or
-  **Custom 2**…) with your change, and picks it. If the built-in one was the default, the copy becomes the default.
+- **Kothar's four profiles never change.** Changing a switch or an SSH host on one saves a copy named **Custom** (or
+  **Custom 2**…) with your change, and picks it. If the one you changed was the default, the copy becomes the default.
 - **Your own profiles** change as you click, with no Save. Each has a **Name** box, **Duplicate** and **Delete**.
   **New profile** starts from Always ask. Turning Allow all on in a profile asks you first.
 - **Default** marks the profile new spaces start on. A new install starts with **Always ask** as the default. Every space and subagent without switches of its own follows it too.

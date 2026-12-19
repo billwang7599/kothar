@@ -109,7 +109,7 @@ packages/
   desktop/         Electron shell: runs the core, serves the built UI (@kothar/desktop)
   cli/             the kothar command, a WebSocket client of a running core (@kothar/cli)
   extension-api/   public extension types, MIT, types only (@kothar/extension-api)
-extensions/<id>/   built-in extensions, each default-exporting an Extension from index.ts
+extensions/<id>/   core extensions, each default-exporting an Extension from index.ts
 extension-documentation/   docs for extension authors
 website/           kothar.sh (Astro + Starlight), its own npm project
 ```
@@ -127,8 +127,8 @@ extension's `id`. Code changes need a restart; on/off and settings apply from th
 | Chat | An endless conversation owned by Kothar, backed by a series of sessions. |
 | Space | A top-level chat with its own folders, files and `AGENTS.md`. Its agent is the **lead**. |
 | Subagent | A child chat for one task (`spawn_subagent`, or `host.createChat({ parentId })`). Its final reply wakes the lead. Core, not an extension. |
-| Home | The main chat (id `main`): the user's assistant and Kothar's help, built in (`extensions/home`, which ships `guide.md`). Home, Skills, Plan, MCP servers, Processes and Reconnect are parts of Kothar (`alwaysOn`), with no switch; only the other extensions have one. |
-| Extension | Adds features through the public API. **Built-in** in `extensions/`; **community** from the Marketplace. |
+| Home | The main chat (id `main`): the user's assistant and Kothar's help, a core feature (`extensions/home`, which ships `guide.md`). Home, Skills, Plan, MCP servers, Processes and Reconnect are parts of Kothar (`alwaysOn`), with no switch; only the other extensions have one. |
+| Extension | Adds features through the public API. **Core** ones in `extensions/`; **community** ones from the Marketplace. |
 | Setup | A saved engine, model, thinking level, extensions to leave out and instructions. |
 | Main folder | Kothar's folder of plain files: settings, accounts, every chat. The code and `KOTHAR_GARAGE` still call it the garage. |
 | Machine | Where processes run. Only the local machine exists today. |
@@ -138,7 +138,7 @@ A **tool** is something an agent calls. Never call an extension a tool.
 ## Design rules
 
 1. **Small core.** Machines, sessions, chats (subagents included) and an event stream. Everything else is an extension.
-2. **Built-in extensions use only the public API.** If it lacks something, add a small generic API change in its own
+2. **Core extensions use only the public API.** If it lacks something, add a small generic API change in its own
    PR first, never a private hook.
 3. **Extensions never import the core at runtime.** `@kothar/core` may only be a test `devDependency`.
 4. **Engines are black boxes, always headless.** Drive them only through their headless protocol and the inputs every
@@ -172,9 +172,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   other; Kothar never downloads one on its own. An older install that had them on keeps their settings
   (`settings.extensions.<id>`) and files (`<garage>/extensions/<id>/`, `chats/<space>/…`), which the installed one reads
   by the same id, and is offered them once (`moved-out.ts`). A chat one owns waits, hidden, until it's back.
-- **Home and Browser left and came back.** They're built in again (`MOVED_BACK` in `moved-out.ts`): never offered
-  from the Marketplace, and a copy installed from there is uninstalled at startup before it can load, so the built-in
-  one takes over its chat, settings and files by the same id. Browser starts off on a new install (it reaches into the
+- **Home and Browser left and came back.** They're core again (`MOVED_BACK` in `moved-out.ts`): never offered
+  from the Marketplace, and a copy installed from there is uninstalled at startup before it can load, so Kothar's
+  own takes over its chat, settings and files by the same id. Browser starts off on a new install (it reaches into the
   user's own Chrome); an install that had it on keeps it on.
 - **A few UI defaults know extensions by id** (a gap in the extension API): Home's chat gets the house icon in the
   sidebar and Home's starter questions when it's empty (`chat.extension === 'home'`), and Inspector's Activity icon
@@ -471,10 +471,10 @@ Rules:
 ## Writing an extension
 
 The [extension documentation](https://kothar.sh/docs/writing-an-extension/) has the guide and full API reference; the
-[examples page](https://kothar.sh/docs/build/examples/) walks through four built-ins. Its pages live in
+[examples page](https://kothar.sh/docs/build/examples/) walks through four core extensions. Its pages live in
 `extension-documentation/`, and the wiki loads them in place.
 
-- A built-in is `extensions/<id>/index.ts`, default-exporting an `Extension` whose `id` is the folder name, with tests
+- A core extension is `extensions/<id>/index.ts`, default-exporting an `Extension` whose `id` is the folder name, with tests
   beside it and a `package.json` named `@kothar/extension-<id>`.
 - Import only `@kothar/extension-api` at runtime.
 - Reach Kothar's data through the host: `host.storage`/`chatStorage`/`everyChatStorage` for files, `host.home` and

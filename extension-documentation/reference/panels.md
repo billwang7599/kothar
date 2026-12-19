@@ -709,7 +709,7 @@ A `list` with `grouped: true` is drawn as a Settings group, for a list of named 
 `switch`): thin lines between the rows, inset to where the text starts; one hover wash that spans each whole row, name
 to switch, and glides from row to row; and at most 480 px wide, so a switch never sits far from its name on a wide
 panel. A row's `description` reads as its subtitle. As anywhere, only the switch toggles; the row's name doesn't. The
-built-in Notes draws a note's "Shared with" list this way.
+Notes extension draws a note's "Shared with" list this way.
 
 ### Renaming a heading
 
@@ -892,10 +892,10 @@ const extension: Extension = {
 
 ## A Marketplace tab
 
-The Marketplace sorts what can be added into Extensions, Tools, Themes and Skills. Kothar installs extensions and
-themes itself. Tools and Skills come from extensions: `marketplace` fills one of those tabs. MCP servers fills Tools
-from its catalog, and Skills fills Skills from your library and a small catalog of its own. These tabs open even while
-the Marketplace's switch is off; then `items` gets no Marketplace listings (`listed` is empty), so list what's built in
+The Marketplace sorts what can be added into Extensions, MCP servers, Themes and Skills. Kothar installs extensions and
+themes itself. The MCP servers and Skills tabs come from extensions: `marketplace` fills one of those tabs (`kind:
+'tool'` is the MCP servers tab). MCP servers fills its tab from its catalog, and Skills fills Skills from your library and a small catalog of its own. These tabs open even while
+the Marketplace's switch is off; then `items` gets no Marketplace listings (`listed` is empty), so list what comes with your extension
 and what the user has. The tab lists rows, and the picked row's pane is a
 [view](#views) the extension draws, so it can add the row however it needs to. That could be a form for a key, a
 sign-in, or a file to read first.
@@ -1190,7 +1190,7 @@ List `panels` in the manifest's `uses` for `noteViews`.
 ## Composer modes
 
 `composerToggles` adds modes to the composer's **mode picker**, the menu beside the thinking level, such as **Deep
-research** or **Plan first**. Every extension uses this same field, built-in or installed: Kothar has no list of its
+research** or **Plan first**. Every extension uses this same field, core or installed: Kothar has no list of its
 own, and the picker shows whatever modes the extensions that are on offer in the chat. (The field is called
 `composerToggles` for historical reasons; each entry is one mode.)
 

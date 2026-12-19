@@ -1,8 +1,8 @@
 # Examples
 
-Kothar's built-in extensions (Home among them), and the ones that used to be built in and now live in their own repos
+Kothar's core extensions (Home among them), and the ones that used to be built in and now live in their own repos
 (Account switching and others), use only the public extension API, the same one every community extension uses. So
-they're good patterns to copy. The built-ins' source is in the Kothar repo's [`extensions/`
+they're good patterns to copy. The core extensions' source is in the Kothar repo's [`extensions/`
 folder](https://github.com/billwang7599/kothar/tree/main/extensions); the others link to their own repos below.
 
 ## Home: a chat of its own, with a tool

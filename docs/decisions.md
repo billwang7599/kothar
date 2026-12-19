@@ -2,37 +2,36 @@
 
 Short records of why things are the way they are. One line each; link to a plan or PR for the detail.
 
-- **Only Kothar's own parts are built in.** Home (since back, below), Skills, Plan, MCP servers, Memory, Processes and Reconnect stay in
+- **Only Kothar's own parts are core.** Home (since back, below), Skills, Plan, MCP servers, Memory, Processes and Reconnect stay in
   `extensions/`, with usage limits (meter, `/usage`, warnings) in the core and app. Home, Artifacts, Browser, Research,
   Inspector, Podcast, Second opinion and Account switching (Usage limits' automatic switching), then Bookmarks, moved
   to their own MIT repos and the Marketplace, as Git and Notes did; `moved-out.ts` rounds 2 and 3 offer each to an
   older install that had it on. Their install-time settings migrations were dropped in their repos (Research's Quick default, Account
   switching's old switch), since on a Marketplace install they'd run as if for an old garage.
 - **Home came back into Kothar.** Home is the user's assistant and Kothar's help, the place a new user lands, so it
-  can't be optional: it's built in again (`extensions/home`, `alwaysOn`), with a guide (`extensions/home/guide.md`)
+  can't be optional: it's core again (`extensions/home`, `alwaysOn`), with a guide (`extensions/home/guide.md`)
   that ships with each version and that Home reads through its `kothar_guide` tool when asked how Kothar works.
   `MOVED_BACK` in `moved-out.ts` stops it being offered from the Marketplace and uninstalls a Marketplace copy at
-  startup, before it loads, so the built-in one takes over `chats/main` and its settings by the same id; no notice.
+  startup, before it loads, so Kothar's own takes over `chats/main` and its settings by the same id; no notice.
 - **Browser came back into Kothar.** Agents browsing is a basic ability, like Plan and MCP support, and its safety
   rules (only Kothar's tab group, never the user's other tabs, the user signs in themselves) belong in Kothar, not a
-  community extension. It's built in again (`extensions/browser`), off on a new install until the user turns it on
+  community extension. It's core again (`extensions/browser`), off on a new install until the user turns it on
   and connects Chrome once, then on in every space. `MOVED_BACK` uninstalls a Marketplace copy at startup; round 4 of
   `moved-out.ts` keeps it on for an install that had it on. The Chrome extension's folder stays where the Marketplace
   copy wrote it (`<garage>/extensions/browser/chrome-extension/`), so a Chrome that loaded it keeps it.
 - **Browser has a Settings page of its own, never a row on Extensions.** To the user it's a core feature, not an
-  extension to find and switch on, so Settings → Browser sits in the nav beside General and Agents, and the Extensions
-  tab, its search entries and the Marketplace never list it. Under the hood it's still the `browser` extension: the
+  extension to find and switch on, so Settings → Browser sits in the nav under Features, and the Installed
+  list, its search entries and the Marketplace never list it. Under the hood it's still the `browser` extension: the
   page is its extension page (switch, Connect Chrome and pairing, the out-of-date notice, options), with its settings,
   anchors and data unchanged. `OWN_PAGES` in `settings/search.ts` names it; `pageOf` sends old
   `kothar:settings/extension:browser` links, and links to its old row, to the new page. A community copy with the same
   id stays an ordinary extension. No side panel: Settings → Browser is its only place.
-- **Every part of Kothar left the Extensions tab.** Memory, Skills, MCP servers and Browser have pages of their own
-  (`OWN_PAGES`); Plan, Reconnect and any later one are sections of Agents, and their prompts (with Processes' and
-  Home's) sit in Agents › Prompts (`placeOf`). The Extensions tab lists only what's installed from the Marketplace or a
-  folder, extensions and themes, with one Category select (the Marketplace's categories, plus All: a list you narrow,
-  not one you browse) and one Sort by (name, installed, last updated). Install dates come from `installed.json`: its
-  `installedAt` is the latest write, and a new `firstInstalledAt` is kept across updates. Its Built-in and Community
-  tabs, and the built-ins' setup dialog, are gone.
+- **Every part of Kothar left the Extensions tab.** Plan, Memory, Skills, MCP servers and Browser have pages of their
+  own under Features (`OWN_PAGES`, `SETTINGS_GROUPS` in `settings/page-list.ts`); Reconnect and any later one are
+  sections of Agents, and their prompts (with Processes' and Home's) sit in Agents › Prompts (`placeOf`). There is no
+  Extensions tab now: each extension installed from the Marketplace or a folder is its own row under Installed (see
+  CONTRIBUTING.md's Decisions). The old Built-in and Community tabs, and their setup dialog, are gone. Install dates
+  come from `installed.json`: its `installedAt` is the latest write, and `firstInstalledAt` is kept across updates.
 - **Browser reads a page once it's usable, not once it's idle.** `browser_open` waits for the document to be ready
   (DOMContentLoaded), then at most 1.5s for the requests the content needs (document, scripts, styles, fetches) to go
   quiet. Pictures, fonts, beacons and streams don't count, a request open over a second (a long poll) stops counting,
@@ -90,7 +89,7 @@ Short records of why things are the way they are. One line each; link to a plan 
   with Suspense: a lazy view suspends on its first draw even when its file is in, and React holds Suspense content
   back up to 300 ms after a fallback, so a late view draws at once when its code is in and shows no spinner before.
   React has a file of its own (`vite.config.ts`).
-- **Code colours load late too.** The Lezer parsers behind code and diff views (`highlight.ts`, ~260 kB) load once the
+- **Syntax highlighting loads late too.** The Lezer parsers behind code and diff views (`highlight.ts`, ~260 kB) load once the
   window is idle after launch, or at once when a code view first needs them (`code-colours.ts`, which also holds the
   language names, so knowing whether a file colours costs nothing). Until then a view draws its text plain in the same
   font, size and boxes, so only colours change; with a code view as the first thing on screen, it stayed plain 0 ms at
