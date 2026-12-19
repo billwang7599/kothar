@@ -36,6 +36,10 @@ export const PIN_MAX_ATTEMPTS = 3
 
 // The one warning, shown under the extension's name: the background pass's model call failing for good.
 const EXTRACT_FAILED = "Learned couldn't check new messages"
+// The give-up as the user reads it: what happened to them in plain words, without the model's reply or try count,
+// which they can't act on. The technical reason goes to the log (GAVE_UP_LOG).
+export const GAVE_UP = 'Learned skipped a few messages it couldn\'t check, and goes on with new ones'
+const GAVE_UP_LOG = (why: string) => console.warn(`Kothar Memory: ${EXTRACT_FAILED}: gave up after ${PIN_MAX_ATTEMPTS} tries: ${why}`)
 // A chat that had messages before Pinned existed: the first pass reads only this many of its latest.
 export const BACKFILL_MESSAGES = 40
 const USER_TEXT_MAX = 4_000
@@ -624,7 +628,10 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
         const updated = reply && applyExtraction(now, reply, nowState.dismissed ?? [], count, global)
         if (!updated) {
           const why = reason || 'the reply had no list'
-          return failed(chatId, `${EXTRACT_FAILED}: ${why}`, () => writeState(chat.storage, { ...nowState, cursor: job.to }), `${EXTRACT_FAILED}: gave up after ${PIN_MAX_ATTEMPTS} tries: ${why}`)
+          return failed(chatId, `${EXTRACT_FAILED}: ${why}`, () => {
+            GAVE_UP_LOG(why)
+            writeState(chat.storage, { ...nowState, cursor: job.to })
+          }, GAVE_UP)
         }
         attempts.delete(chatId)
         const next = [...updated, ...all.filter(isUserPin)]
