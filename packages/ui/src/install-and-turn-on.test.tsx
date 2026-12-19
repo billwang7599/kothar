@@ -6,6 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, InstalledItem, MarketEntry, RestartState } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
+import { localChecked } from './local-install.ts'
 import { MarketplaceDialog, turnOnQuestion, type Market } from './marketplace.tsx'
 import { asksForMarketplace, SearchPalette } from './search.tsx'
 import { SettingsDialog } from './settings.tsx'
@@ -221,7 +222,7 @@ test('a running extension shows no restart line', () => {
   expect(buttons('Turn on…')).toHaveLength(0)
 })
 
-test('Install from folder sits behind ⋯ and, in a browser tab, takes a typed path', () => {
+test('Install from folder sits behind ⋯ and, in a browser tab, takes a typed path', async () => {
   const sent = market({ catalog: { entries: [] } })
   expect(document.querySelector('input[aria-label="Install from a folder by path"]')).toBeNull()
   openMore()
@@ -229,6 +230,11 @@ test('Install from folder sits behind ⋯ and, in a browser tab, takes a typed p
   const input = document.querySelector('input[aria-label="Install from a folder by path"]') as HTMLInputElement
   typeInto(input, '/Users/me/my-extension')
   act(() => buttons('Install')[0]!.click())
+  // Checked first, then confirmed like any Marketplace item.
+  expect(sent.at(-1)).toEqual({ type: 'market.checkLocal', path: '/Users/me/my-extension' })
+  await act(async () => localChecked({ type: 'market.localChecked', path: '/Users/me/my-extension', kind: 'extension', items: [{ id: 'mine', name: 'Mine', uses: [] }] }))
+  expect(confirmText()).toContain('Install Mine?')
+  await answer(true)
   expect(sent.at(-1)).toEqual({ type: 'market.installLocal', path: '/Users/me/my-extension' })
   expect(document.body.textContent).toContain('Installing…')
 
@@ -249,12 +255,43 @@ test('Install from folder in the desktop app opens the picker from ⋯, and a fa
   expect(menuItem('Install from a folder path…')).toBeTruthy()
   await act(async () => menuItem('Install from folder…').click())
   expect(pickFolder).toHaveBeenCalledWith('Install from folder')
-  expect(sent.at(-1)).toEqual({ type: 'market.installLocal', path: '/Users/me/broken' })
-  const failed = { path: '/Users/me/broken', error: '/Users/me/broken has no main.mjs. Build the extension first.', count: 1 }
-  market({ catalog: { entries: [] }, localInstall: failed }, sent, { pickFolder })
+  expect(sent.at(-1)).toEqual({ type: 'market.checkLocal', path: '/Users/me/broken' })
+  // A folder that can't be installed says why, with nothing to confirm and nothing installed.
+  const error = '/Users/me/broken has no main.mjs. Build the extension first.'
+  await act(async () => localChecked({ type: 'market.localChecked', path: '/Users/me/broken', error }))
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  expect(sent.some((m) => m.type === 'market.installLocal')).toBe(false)
   expect(document.body.textContent).toContain('has no main.mjs. Build the extension first.')
   act(() => (document.querySelector('button[aria-label="Close Install from folder"]') as HTMLElement).click())
   expect(document.querySelector('section[aria-label="Install from folder"]')).toBeNull()
+})
+
+// Every item type asks first, themes included: a folder of themes is named in the same short confirmation, and
+// Cancel installs nothing.
+test('a theme from a folder shows the install confirmation first, and Cancel installs nothing', async () => {
+  const sent: ClientMessage[] = []
+  const pickFolder = vi.fn(async () => '/Users/me/themes')
+  market({ catalog: { entries: [] } }, sent, { pickFolder })
+  openMore()
+  await act(async () => menuItem('Install from folder…').click())
+  expect(sent.at(-1)).toEqual({ type: 'market.checkLocal', path: '/Users/me/themes' })
+  await act(async () => localChecked({ type: 'market.localChecked', path: '/Users/me/themes', kind: 'theme', items: [{ id: 'nord', name: 'Nord', author: 'Ann' }] }))
+  expect(confirmText()).toContain('Install Nord?')
+  expect(confirmText()).toContain('Theme · by Ann')
+  expect(confirmText()).toContain('a theme runs no code')
+  expect(confirmText()).toContain('From /Users/me/themes')
+  await answer(false)
+  expect(sent.some((m) => m.type === 'market.installLocal')).toBe(false)
+  // Several themes at once: one question naming them all.
+  openMore()
+  await act(async () => menuItem('Install from folder…').click())
+  await act(async () =>
+    localChecked({ type: 'market.localChecked', path: '/Users/me/themes', kind: 'theme', items: [{ id: 'nord', name: 'Nord' }, { id: 'dusk', name: 'Dusk' }] }),
+  )
+  expect(confirmText()).toContain('Install 2 themes?')
+  expect(confirmText()).toContain('Nord, Dusk')
+  await answer(true)
+  expect(sent.at(-1)).toEqual({ type: 'market.installLocal', path: '/Users/me/themes' })
 })
 
 test('the Marketplace filters are 24 px controls', () => {
