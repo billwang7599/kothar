@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ChatView } from '../state.ts'
@@ -77,5 +79,17 @@ test('cut off from Kothar, the row keeps its room but claims nothing', () => {
   const { host } = draw(chat({}), false)
   const row = host.querySelector<HTMLElement>('[data-working]')!
   expect(row.textContent).toBe('')
-  expect(row.style.height).toBe('16px')
+  expect(row.className).toMatch(/(^| )h-\(--working-row\)( |$)/)
+})
+
+test('the row is one line tall at any text size, and a finished reply keeps the same room, so nothing spills or moves', () => {
+  const css = readFileSync(join(import.meta.dirname, '..', 'styles.css'), 'utf8')
+  // Its height grows with Settings → Font size; a fixed 16 px let a 20 px setting's words spill 5 px out of the row.
+  expect(css).toContain('--working-row: calc(16px * var(--text-scale));')
+  expect(css).toContain('--reply-end-room: calc(var(--working-row) + 10px);')
+  const row = draw(chat({})).host.querySelector<HTMLElement>('[data-working]')!
+  const classes = row.className.split(' ')
+  expect(classes).toContain('h-(--working-row)')
+  expect(classes).toContain('leading-(--working-row)')
+  expect(row.getAttribute('style')).toBeNull()
 })

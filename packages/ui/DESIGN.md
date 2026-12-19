@@ -904,7 +904,7 @@ A transcript reads as finished when its turns are evenly spaced: the space says 
 | Between | Space |
 |---|---|
 | Rows of one turn (the message, its steps, texts, cards, an error) | 10 (the feed's gap) |
-| The end of a reply and the next message or report | 36: the reply's end keeps 26 inside its own box (`pb-26` on `ReplyEnd`), plus the gap; the message drops its own 14 there |
+| The end of a reply and the next message or report | 36: the reply's end keeps 26 inside its own box (`--reply-end-room` on `ReplyEnd`, growing with the text size), plus the gap; the message drops its own 14 there |
 
 Every finished reply ends its turn this way, one with no words too (only steps or an error), so the gap never depends on
 whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
@@ -934,8 +934,9 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   **Working… 12s** (the composer's sweep on the word, the time `--faint` and tabular), `1:05` past a minute and
   `1:02:05` past an hour (`workingTime`, as a clock reads, like T3 Code's), counted from the message that started the
   turn; **Stopping…** while it stops. It stays from start to end, so nothing at the reply's foot comes and goes as text
-  and steps take turns (the working dots did, and the reply jumped). It's 16 px tall: with the feed's 10 px gap it's the
-  26 px a finished reply keeps at its end, so the turn ending moves nothing. Cut off from Kothar it keeps its room
+  and steps take turns (the working dots did, and the reply jumped). It's one line tall, `--working-row` (16 px at the
+  default text size, growing with it so the words never spill): with the feed's 10 px gap it's the room a finished
+  reply keeps at its end (`--reply-end-room`, 26 px by default), so the turn ending moves nothing at any text size. Cut off from Kothar it keeps its room
   empty. The time is a `LiveTime`, so it never draws the transcript again.
 - **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
   tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time

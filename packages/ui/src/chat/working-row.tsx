@@ -2,12 +2,6 @@
 import type { ChatView } from '../state.ts'
 import { LiveTime } from '../live-time.tsx'
 
-/**
- * The row's height. With the feed's 10 px gap above it, it keeps the 26 px a finished reply's end keeps inside its own
- * box (`pb-26` on `ReplyEnd`), so as the turn ends and the row gives way to that room, nothing above or below moves.
- */
-export const WORKING_ROW_PX = 16
-
 /** How long the turn has run: `12s` under a minute, then `1:05`, then `1:02:05`, as a clock reads. */
 export function workingTime(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -60,11 +54,16 @@ export function turnSince(chat: ChatView, now = Date.now()): number {
  * steps. The time ticks on the one shared clock (`LiveTime`), so the transcript never renders again for it, and its
  * figures are tabular, so nothing shifts as they change. With the window cut off from Kothar it keeps its room but
  * shows nothing: nothing it could say is known to be true then.
+ *
+ * Its height and line are `--working-row` (styles.css): 16 px at the default text size, growing with Settings →
+ * Appearance → Font size, so the words never spill out of it. With the feed's 10 px gap above it, that's the room a
+ * finished reply's end keeps inside its own box (`--reply-end-room` on `ReplyEnd`), so as the turn ends and the row
+ * gives way to that room, nothing above or below moves, at any text size.
  */
 export function WorkingRow({ chat, connected }: { chat: ChatView; connected: boolean }) {
   const stopping = chat.status === 'stopping'
   return (
-    <div className="flex shrink-0 items-center gap-6 text-sm text-faint" style={{ height: WORKING_ROW_PX }} data-working={chat.status}>
+    <div className="flex h-(--working-row) shrink-0 items-center gap-6 text-sm leading-(--working-row) text-faint" data-working={chat.status}>
       {connected && (
         <>
           <span className="shimmer" data-status={chat.status}>

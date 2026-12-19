@@ -778,7 +778,7 @@ describe('one Copy and ⋯ row per reply', () => {
     render({ items: [...pieces, ...failed, { kind: 'user', text: 'Once more', entry: 6 }] })
     const ends = [...list().querySelectorAll('[data-reply-end]')]
     expect(ends).toHaveLength(2)
-    expect(ends.every((end) => end.classList.contains('pb-26'))).toBe(true)
+    expect(ends.every((end) => end.classList.contains('pb-(--reply-end-room)'))).toBe(true)
     expect(ends.map((end) => !!end.querySelector('[data-reply-bar]'))).toEqual([true, false])
   })
 
