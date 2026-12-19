@@ -30,16 +30,17 @@ export function NotificationsSection() {
       <SettingRow
         id={settingAnchor('notifications')}
         name="Show notifications"
-        // On but blocked by the browser (a browser tab, in development): a quiet line says so under the row, rather
-        // than a button beside a switch that already reads on.
-        below={
+        // On but blocked by the browser (a browser tab, in development): a quiet status line under the name says so,
+        // rather than a button beside a switch that already reads on. It's the row's description, so the switch stays
+        // centred beside both lines, as on every other row.
+        description={
           prefs.enabled && !allowed && (
-            <p className="text-sm text-muted" data-notify-blocked>
+            <span data-notify-blocked>
               Your browser blocks them.{' '}
               <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={() => void allow()}>
                 Allow…
               </button>
-            </p>
+            </span>
           )
         }
       >

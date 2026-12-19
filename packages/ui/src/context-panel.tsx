@@ -360,7 +360,7 @@ export function AboutYouEditor({ item, disabled, send }: { item?: ContextItem; d
 function AboutYouText({ item, disabled, send }: { item: ContextItem; disabled: boolean; send: (m: ClientMessage) => void }) {
   const { text, edit, save, theirs, keepMine, useTheirs } = useAgentsAutosave({ item, writable: !disabled, send })
   return (
-    <div className="flex flex-col gap-6 py-8">
+    <div className="flex flex-col gap-6">
       <textarea
         className="min-h-128 resize-y px-8 py-6 font-sans text-body leading-[1.6] focus:border-accent read-only:text-muted"
         value={text}

@@ -138,7 +138,7 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-10" data-slider>
+    <div className="flex min-w-0 items-center gap-8" data-slider>
       <div
         ref={track}
         className={`group relative flex h-20 w-160 min-w-96 shrink touch-none items-center ${disabled ? 'opacity-50' : 'cursor-pointer'}`}
