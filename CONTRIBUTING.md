@@ -438,6 +438,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   concurrency group: it would cancel queued PRs' required check). It never runs fork code: the job skips PRs from
   forks, and the repo requires approval before any outside contributor's workflow runs, so a fork can't aim its own
   workflow at the runner. "Machine too busy" (exit 75) passes with a warning instead of failing.
+- **Markdown is read with `remark-read.ts`, not remark-gfm or remark-math**: those also register a Markdown writer,
+  which put ~24 kB the window never runs into its launch code. **KaTeX's CSS loads with KaTeX** (`katex.css`, imported
+  by `katex-late.ts` and the Notes editor), not from `styles.css`: ~25 kB of launch CSS for math most chats never show.
+  Tailwind skips `*.test.ts(x)`, so class names only tests mention make no CSS.
 
 ## Pull requests
 

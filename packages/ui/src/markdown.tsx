@@ -98,8 +98,8 @@ const trimTaskItems = (node: HastEl) => {
 }
 const rehypeTaskItems = () => trimTaskItems
 
-// KaTeX (about a tenth of the window's code) loads the first time a text has math (late.ts).
-const katex = late(() => import('rehype-katex').then(({ default: plugin }) => plugin))
+// KaTeX (about a tenth of the window's code) and its styles load the first time a text has math (late.ts).
+const katex = late(() => import('./katex-late.ts').then(({ default: plugin }) => plugin))
 // Until KaTeX is in, a formula holds its place as an empty span, so its TeX source never flashes up as code. The parse
 // that met one isn't kept, so the text is parsed again, with KaTeX, when it arrives.
 let heldMath = false
