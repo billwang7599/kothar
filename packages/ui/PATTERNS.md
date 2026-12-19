@@ -145,7 +145,7 @@ From Settings
 
 ## Settings' list
 
-- **Groups under small headings:** App, Agents, Built in, Installed (`SETTINGS_GROUPS` in settings/page-list.ts). Each
+- **Groups under small headings:** App, Agents, Features, Installed (`SETTINGS_GROUPS` in settings/page-list.ts). Each
   heading is the sidebar's group label (`SECTION_LABEL`, as `NAV_LABEL` spaces it), a label and never a tab, so arrow
   keys skip it. A page no group names (an extension's) goes in the last group. Four groups at most; a new page joins
   one rather than starting a fifth.
