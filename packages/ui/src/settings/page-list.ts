@@ -17,19 +17,19 @@ export const SETTINGS_PAGE_LIST: readonly { id: string; title: string }[] = [
   { id: 'skills', title: 'Skills' },
   { id: 'mcp-servers', title: 'MCP servers' },
   { id: 'browser', title: 'Browser' },
-  { id: 'extensions', title: 'Extensions' },
 ]
 
 /**
  * Settings' list in groups, each under a small heading (NAV_LABEL): the app itself, how agents run, the features that
- * come with Kothar, and what the user installed. Every page is in one group; a page not named here (an extension's page)
- * goes in the last. The third is 'Features', not 'Built in': a heading names what's there, not where it came from.
+ * come with Kothar, and what the user installed. Every page is in one group; a page not named here (an installed
+ * extension's page) goes in the last. The third is 'Features', not 'Built in': a heading names what's there, not where it came from.
  */
 export const SETTINGS_GROUPS: readonly { title: string; pages: readonly string[] }[] = [
   { title: 'App', pages: ['general', 'appearance', 'shortcuts'] },
   { title: 'Agents', pages: ['engines', 'usage', 'agents', 'permissions', 'tools'] },
   { title: 'Features', pages: ['plan', 'memory', 'skills', 'mcp-servers', 'browser'] },
-  { title: 'Installed', pages: ['extensions'] },
+  // Each installed community extension's page, by name (settings/extensions.tsx); Get extensions… while there's none.
+  { title: 'Installed', pages: [] },
 ]
 
 /** Each page's quiet 16 px icon in the nav, from Kothar's one icon set (Icon in panel-icons.tsx). */
@@ -47,5 +47,4 @@ export const PAGE_ICONS: Record<string, string> = {
   skills: 'book',
   'mcp-servers': 'plug',
   browser: 'globe',
-  extensions: 'puzzle',
 }

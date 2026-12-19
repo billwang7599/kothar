@@ -123,15 +123,14 @@ test('Plan, Memory, Skills, MCP servers and Browser each have a page in the nav;
     'Skills',
     'MCP servers',
     'Browser',
-    'Extensions',
+    'Counter',
   ])
-  for (const name of ['Processes', 'Counter']) expect(tabs()).not.toContain(name)
+  for (const name of ['Processes', 'Extensions']) expect(tabs()).not.toContain(name)
 })
 
-test('Extensions lists only what’s installed from the Marketplace, never a part of Kothar', () => {
-  render('extensions')
-  expect(document.getElementById('setting-extension-counter')).not.toBeNull()
-  for (const id of ['memory', 'skills', 'mcp', 'browser', 'plan', 'processes']) expect(document.getElementById(`setting-extension-${id}`), id).toBeNull()
+test('Installed lists only what’s installed from the Marketplace, never a part of Kothar', () => {
+  render('general')
+  expect([...dialog().querySelectorAll('[data-installed-row]')].map((row) => row.getAttribute('data-installed-row'))).toEqual(['counter'])
   expect(dialog().textContent).not.toContain('Part of Kothar')
   expect(dialog().textContent).not.toContain('Built-in')
 })
@@ -198,13 +197,14 @@ test('old links to a part’s extension page or its row on Extensions land where
   }
 })
 
-test('search finds each part where it is, and none on Extensions', () => {
+test('search finds each part where it is, and only an installed extension on a page of its own', () => {
   const index = settingsIndex({ engines: [], extensions: all, communityExtensions: true })
   const first = (query: string) => searchSettings(index, query)[0]
   expect(searchSettings(index, 'memory')).toContainEqual(expect.objectContaining({ page: 'memory', anchor: 'section-memory', label: 'Memory' }))
   expect(first('mcp')).toMatchObject({ page: 'mcp-servers' })
   expect(first('track steps')).toMatchObject({ page: 'plan', anchor: 'setting-extension-plan-steps' })
-  expect(index.filter((e) => e.page === 'extensions' && e.anchor.startsWith('setting-extension-')).map((e) => e.label)).toEqual(['Counter'])
+  expect(index.filter((e) => e.page === 'extensions')).toEqual([])
+  expect(index.filter((e) => e.page.startsWith('extension:')).map((e) => e.label)).toEqual(['Counter'])
   expect(placeOf(counter)).toBeUndefined()
 })
 
@@ -322,7 +322,7 @@ test('a slider row gives its slider a line of its own on a narrow page, and othe
 })
 
 test('a page’s intro is as wide as the page body, not cut at 60 characters', () => {
-  render('extensions')
+  render('engines')
   const intro = dialog().querySelector('[data-page-intro]')!
   expect(intro.className).toContain('max-w-[680px]')
   expect(intro.className).not.toContain('60ch')
