@@ -2352,7 +2352,7 @@ describe('Try again', () => {
     }
   })
 
-  test('a usage limit with a known reset offers Try again only once it has reset, or after switching account', () => {
+  test('a usage limit with a known reset offers Try again only once it has reset, or after Switch account', () => {
     vi.useFakeTimers({ now: Date.parse('2026-11-28T10:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] })
     try {
       const resetsAt = '2026-11-28T10:00:05.000Z'
@@ -2363,15 +2363,18 @@ describe('Try again', () => {
       expect(container.textContent).toMatch(/usage limit is reached\. It resets at /)
       expect(button('Try again')).toBeUndefined()
       expect(button('Switch account')).toBeDefined()
-      // Another account is active now: Try again can work, so it's back.
-      render(chat, () => {}, { accounts: { ...accounts, active: 'b' } })
-      expect(button('Try again')).toBeDefined()
-      render(chat, () => {}, { accounts })
-      expect(button('Try again')).toBeUndefined()
       // The reset passes while the chat is open: Try again comes back by itself, and the words say it has reset.
       act(() => void vi.advanceTimersByTime(5_000))
       expect(button('Try again')).toBeDefined()
       expect(container.textContent).toContain('usage limit was reached. It has reset since.')
+      // Another failed turn, before its reset: Switch account brings Try again back, as the next account may work.
+      const next = '2026-11-28T11:00:00.000Z'
+      const again = failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt: next })
+      const entries = [...chat.entries!, ...again.entries!]
+      render({ entries, items: [...chat.items!, ...again.items!.map((i) => ({ ...i, entry: (i.entry ?? 0) + chat.entries!.length }))] }, () => {}, { accounts, openSettings: () => {} })
+      expect(button('Try again')).toBeUndefined()
+      act(() => button('Switch account')!.click())
+      expect(button('Try again')).toBeDefined()
     } finally {
       vi.useRealTimers()
     }

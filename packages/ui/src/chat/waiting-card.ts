@@ -3,13 +3,13 @@ import type { ChatView, Item, Permission } from '../state.ts'
 import { mcpToolTitle } from './transcript-items.tsx'
 import { inboxEntries, openInbox } from '../inbox.ts'
 import type { ShortcutHandlers } from '../shortcuts.ts'
+import { reducedMotion } from '../reduced-motion.ts'
 
 /** Marks a card that waits for the user's answer in the open chat. */
 export const WAITING_CARD = 'data-waiting-card'
 /** Marks the control the key and Shift+Tab land on: the primary button, or the safe one on a red ask. */
 export const CARD_FOCUS = 'data-card-focus'
 
-const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The first card waiting in the open chat, or undefined when none is answerable there. */
 export const waitingCard = (root: ParentNode = document) => root.querySelector<HTMLElement>(`[data-chat-pane] [${WAITING_CARD}]`) ?? undefined
@@ -17,7 +17,7 @@ export const waitingCard = (root: ParentNode = document) => root.querySelector<H
 /** Moves focus to a waiting card's landing control (or the card itself while that's disabled), scrolling it into view. */
 export function focusCard(card: HTMLElement) {
   const target = [...card.querySelectorAll<HTMLElement>(`[${CARD_FOCUS}]`)].find((el) => !el.matches(':disabled')) ?? card
-  card.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' })
+  card.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
   target.focus({ preventScroll: true })
 }
 
