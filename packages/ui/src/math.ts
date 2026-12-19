@@ -1,6 +1,6 @@
-import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
+import { remarkGfmRead } from './remark-read.ts'
 
 // Models write math four ways: $$…$$ and \[…\] for display, $…$ and \(…\) inline. remark-math reads only the dollar
 // forms, and reads a lone $ as math wherever two of them meet, so "costs $5 and $10" would turn into a formula. Before
@@ -27,7 +27,7 @@ export type KeptRanges = { inline: Range[]; block: Range[] }
 export const KATEX_OPTIONS = { throwOnError: false, errorColor: 'var(--red)', strict: 'ignore' } as const
 type Node = { type: string; position?: { start: { offset?: number }; end: { offset?: number } }; children?: Node[] }
 
-const parser = unified().use(remarkParse).use(remarkGfm)
+const parser = unified().use(remarkParse).use(remarkGfmRead)
 
 // Inside these, a character is never math.
 const KEPT = new Set(['code', 'inlineCode', 'html'])
