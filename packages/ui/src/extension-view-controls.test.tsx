@@ -147,6 +147,29 @@ test('a form keeps what is typed and sends every field on submit; cancel sends i
   expect(acted).toEqual([{ name: 'save', value: { name: 'Tests', body: 'npm test' } }, { name: 'cancel' }])
 })
 
+test('a form field marked autofocus takes the cursor when the form first shows, and not again as it draws', () => {
+  const form = (placeholder: string): ExtensionView => ({
+    type: 'form',
+    key: 'new',
+    fields: [
+      { name: 'name', label: 'Name' },
+      { name: 'question', label: 'Question', rows: 4, placeholder, autofocus: true },
+    ],
+    submit: { label: 'Research', action: 'start' },
+  })
+  show(form('Such as…'))
+  expect(document.activeElement).toBe(host.querySelector('textarea[aria-label="Question"]'))
+  // The user moves on; the panel drawing again leaves the cursor where they put it.
+  const name = host.querySelector('input[aria-label="Name"]') as HTMLInputElement
+  act(() => name.focus())
+  show(form('Such as, again…'))
+  expect(document.activeElement).toBe(name)
+  // Without autofocus, a form takes nothing.
+  act(() => name.blur())
+  show({ type: 'form', key: 'other', fields: [{ name: 'note', label: 'Note' }], submit: { label: 'Save', action: 'save' } })
+  expect(document.activeElement).toBe(document.body)
+})
+
 test('a kothar:settings link opens that Settings page at its anchor, and is plain text where nothing opens Settings', () => {
   const opened: unknown[][] = []
   const view: ExtensionView = { type: 'link', text: 'Edit it', url: 'kothar:settings/extension:notes#prompt-notes-tone' }
