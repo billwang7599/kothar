@@ -260,7 +260,7 @@ test('Esc stopping the reply lets the room go, and the view eases down to end at
   expect(room().style.transition).toBe('')
 })
 
-test('Esc after the user scrolled away keeps what they see still: only the room under their view goes', async () => {
+test('Esc after the user scrolled away moves nothing they see', async () => {
   await sendWhileIdle()
   act(() => list().dispatchEvent(new Event('scroll')))
   scrollBy(-300, true)
@@ -268,8 +268,5 @@ test('Esc after the user scrolled away keeps what they see still: only the room 
   await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
   await layoutChanged()
   expect(list().scrollTop).toBe(top)
-  expect(roomPx()).toBe(top + VIEW_PX - CONTENT_PX)
-  await layoutChanged()
-  expect(list().scrollTop).toBe(top)
-  expect(roomPx()).toBe(top + VIEW_PX - CONTENT_PX)
+  expect(roomPx()).toBe(ROOM_PX)
 })

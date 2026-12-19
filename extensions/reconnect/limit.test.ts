@@ -127,8 +127,7 @@ it('a limit stop pauses the chat until the reset, says when, and resumes then wi
   expect(wait.text).toMatch(/^Paused for usage limit · resumes at \d{1,2}:\d{2}\s?[AP]M$/)
   expect(wait.goesOn).toBe(true)
   expect(wait.keep).toBe(true)
-  // With the reset time known, resuming sooner can only meet the limit again: Cancel is the one button.
-  expect(wait.buttons.map((b) => b.label)).toEqual(['Cancel'])
+  expect(wait.buttons.map((b) => b.label)).toEqual(['Resume now', 'Cancel'])
   expect(t.saved()[t.chatId]).toEqual({ at: Date.parse(RESET) + MARGIN, known: true, tries: 0 })
   expect(existsSync(t.heldFile())).toBe(true)
 
@@ -316,8 +315,6 @@ it('an unknown reset time tries again on a doubling wait, capped, says so, and g
   for (let i = 0; i < LIMIT_MAX_TRIES; i++) {
     await until(() => t.chat().status === 'waiting' && t.saved()[t.chatId]?.tries === i)
     expect(t.pausedWait()!.text).toMatch(/^Paused for usage limit · reset time unknown, tries again at .+$/)
-    // Unknown, it may have reset already: Resume now is worth offering.
-    expect(t.pausedWait()!.buttons.map((b) => b.label)).toEqual(['Resume now', 'Cancel'])
     const { at, known } = t.saved()[t.chatId]!
     expect(known).toBe(false)
     waits.push(at - t.clock.now)

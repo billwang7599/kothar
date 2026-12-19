@@ -9,7 +9,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
 import { RECONNECTING_PLACEHOLDER, WAITS_ON_YOU_WORDS } from './chat/composer.tsx'
-import { JUMP_LANE_PX, setToastSink, type ToastRequest } from './controls.tsx'
+import { ConfirmDialog, JUMP_LANE_PX, setToastSink, type ToastRequest } from './controls.tsx'
 import { inboxEntries } from './inbox.ts'
 import { PERMISSIONS } from './context-panel.tsx'
 import { NO_TABS } from './right-sidebar.tsx'
@@ -2329,6 +2329,27 @@ describe('Try again', () => {
     expect(button('Use a reset')).toBeUndefined()
     render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }))
     expect(button('Use a reset')).toBeUndefined()
+  })
+
+  test('a usage limit with a known reset offers Try again once a limit reset was used for it', async () => {
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const limitResets = { url: 'https://claude.ai/settings/usage', name: 'Claude' }
+    const engines = [{ id: 'fake', enabled: true, installed: true, signedIn: true, limitResets }]
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const dialogs = createRoot(document.body.appendChild(document.createElement('div')))
+    act(() => dialogs.render(<LazyMotion features={domAnimation} strict><ConfirmDialog /></LazyMotion>))
+    try {
+      render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { engines })
+      expect(button('Try again')).toBeUndefined()
+      act(() => button('Use a reset')!.click())
+      const go = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open usage page')!
+      await act(async () => go.click())
+      expect(opened).toHaveBeenCalledWith(limitResets.url, '_blank', 'noopener,noreferrer')
+      expect(button('Try again')).toBeDefined()
+    } finally {
+      act(() => dialogs.unmount())
+      opened.mockRestore()
+    }
   })
 
   test('a usage limit with a known reset offers Try again only once it has reset, or after switching account', () => {

@@ -69,7 +69,7 @@ export function uploadFile(file: Blob, onProgress: (fraction: number) => void): 
     request.onerror = () => reject(new Error('Upload failed'))
     request.onabort = () => reject(new Error('Upload stopped'))
   })
-  request.open('POST', uploadUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage))))
+  request.open('POST', uploadUrl(windowCoreUrl()))
   request.setRequestHeader('content-type', 'application/octet-stream')
   request.send(file)
   return { done, abort: () => request.abort() }
@@ -77,7 +77,7 @@ export function uploadFile(file: Blob, onProgress: (fraction: number) => void): 
 
 /** Tells the core a streamed file won't be sent after all, so it's deleted now rather than swept a day later. */
 export function dropUpload(id: string) {
-  const url = uploadUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage)), id)
+  const url = uploadUrl(windowCoreUrl(), id)
   void fetch(url, { method: 'DELETE' }).catch(() => {})
 }
 
@@ -92,7 +92,7 @@ export function chatImageUrl(socketUrl: string, chatId: string, path: string) {
 
 /** The URL of a picture a chat's reply shows, from this window (its core and token). */
 export const windowChatImageUrl = (chatId: string, path: string) =>
-  chatImageUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage)), chatId, path)
+  chatImageUrl(windowCoreUrl(), chatId, path)
 
 /** Where a file an extension's file view shows is served (core.chatFile, a PDF); the core finds it in the chat's places. */
 export function chatFileUrl(socketUrl: string, chatId: string, path: string) {
@@ -105,7 +105,7 @@ export function chatFileUrl(socketUrl: string, chatId: string, path: string) {
 
 /** The URL of a file an extension's file view shows, from this window (its core and token). */
 export const windowChatFileUrl = (chatId: string, path: string) =>
-  chatFileUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage)), chatId, path)
+  chatFileUrl(windowCoreUrl(), chatId, path)
 
 /** Where a picture in an extension's own folders is served (core.extensionFile); the core checks the path. */
 export function extensionFileUrl(socketUrl: string, extension: string, path: string) {
@@ -118,7 +118,12 @@ export function extensionFileUrl(socketUrl: string, extension: string, path: str
 
 /** The URL of a picture in an extension's own folders, from this window (its core and token). */
 export const windowExtensionFileUrl = (extension: string, path: string) =>
-  extensionFileUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage)), extension, path)
+  extensionFileUrl(windowCoreUrl(), extension, path)
+
+// Read once: each `import.meta.env` is built into the code as its own copy of the whole object.
+const ENV = import.meta.env
+/** This window's core address, with its token. */
+export const windowCoreUrl = () => coreUrl(ENV, location, readToken('', sessionStorage))
 
 type TokenStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void }
 
@@ -206,7 +211,7 @@ export function useCore(dispatch: (action: Action) => void) {
     const stopOnline = subscribeOnline(reportOnline)
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     const connect = () => {
-      const socket = new WebSocket(coreUrl(import.meta.env, location, token))
+      const socket = new WebSocket(coreUrl(ENV, location, token))
       socketRef.current = socket
       const batch = frameBatcher<Action>((messages) => {
         for (const message of messages) {
@@ -264,4 +269,4 @@ export function fontsUrl(socketUrl: string) {
 
 /** The installed fonts, from this window's core: family names and their weights. */
 export const fetchInstalledFonts = (): Promise<SystemFont[]> =>
-  fetch(fontsUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage)))).then((r) => (r.ok ? r.json() : []))
+  fetch(fontsUrl(windowCoreUrl())).then((r) => (r.ok ? r.json() : []))

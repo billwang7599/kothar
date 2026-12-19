@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import { IMAGE_TYPES, type Attachment, type ClientMessage, type ContextItem } from '@kothar/core/shared'
-import { attachmentUrl, coreUrl, readToken } from '../connection.ts'
+import { attachmentUrl, windowCoreUrl } from '../connection.ts'
 import { ImageLightbox } from '../chat-image.tsx'
 import { Button, Hint, MOTION } from '../controls.tsx'
 import { MAX_PREVIEW_BYTES, pinState, previewText, type ChatView } from '../state.ts'
@@ -116,7 +116,7 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
   const [open, setOpen] = useState(false)
   const [text, setText] = useState<string | null>()
   const { name, size, mimeType, path } = attachment
-  const url = attachmentUrl(coreUrl(import.meta.env, location, readToken('', sessionStorage)), chat.id, path)
+  const url = attachmentUrl(windowCoreUrl(), chat.id, path)
   const kind = IMAGE_TYPES.includes(mimeType) ? 'image' : mimeType === 'application/pdf' ? 'pdf' : 'file'
   const pin = pinState(chat, contextItems, path)
 
