@@ -5,7 +5,7 @@ import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type 
 import { collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
 import { Button, CHAT_NOUN, Chevron, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
-import { chatTree, familyOf, folderName, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
+import { chatTree, dotStatus, familyOf, folderName, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
 import type { Binding } from './shortcuts.ts'
 import { showsUnread } from './unread.ts'
@@ -416,7 +416,7 @@ export function ChatNav({
         animate={settled.current}
         title={`${chat.name}: ${folder}`}
         selected={chat.id === selectedId}
-        status={asksBelow ? 'waiting' : chat.status}
+        status={asksBelow ? 'waiting' : dotStatus(chat)}
         unread={showsUnread(chat, looking && chat.id === selectedId)}
         select={() => select(chat.id)}
         menu={chat.extension || chat.worker ? undefined : chatMenu(chat)}
@@ -462,7 +462,7 @@ export function ChatNav({
     const toggle = () => collapseGroup(group.id, !isCollapsed)
     // What a collapsed group hides: the busiest status among its spaces and their workers, and whether any is unread.
     const statuses = rows.map((r) =>
-      !r.chat.worker && workerRequests(chats, r.chat.id).length > 0 ? 'waiting' : r.chat.status,
+      !r.chat.worker && workerRequests(chats, r.chat.id).length > 0 ? 'waiting' : dotStatus(r.chat),
     )
     const unread = rows.some((r) => r.depth === 0 && showsUnread(r.chat, looking && r.chat.id === selectedId))
     // A space dragged over a folded group goes in at its top: the group lights up, since its rows can't open a gap.
@@ -482,8 +482,8 @@ export function ChatNav({
       spaces: rows
         .filter((r) => r.depth === 0)
         .map((r) => {
-          const below = rows.filter((w) => w.depth > 0 && rootOf(w.chat).id === r.chat.id).map((w) => w.chat.status)
-          const own = !r.chat.worker && workerRequests(chats, r.chat.id).length > 0 ? 'waiting' : r.chat.status
+          const below = rows.filter((w) => w.depth > 0 && rootOf(w.chat).id === r.chat.id).map((w) => dotStatus(w.chat))
+          const own = !r.chat.worker && workerRequests(chats, r.chat.id).length > 0 ? 'waiting' : dotStatus(r.chat)
           return {
             chat: r.chat,
             title: `${r.chat.name}: ${folderOf(chats, r.chat) ?? 'Not tied to a folder'}`,

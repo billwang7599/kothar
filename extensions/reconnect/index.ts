@@ -5,19 +5,26 @@ export const CONTINUE_PROMPT =
   'The connection dropped during your last turn. Continue where you left off: check what you already finished ' +
   '(files, commands, replies above) and don’t redo it.'
 
+// Sent once a usage limit the turn ran into has reset.
+export const LIMIT_PROMPT =
+  'Your last turn stopped at the account’s usage limit, which has now reset. Continue where you left off: check what ' +
+  'you already finished (files, commands, replies above) and don’t redo it.'
+
 // One of this extension's prompts as the user left it in Settings (host.prompt), else its default, as with a host
 // that has no prompts (a test's).
 const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: string, fallback: string) =>
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
-// Why a turn ended early: the network was down, or the engine's service was (overloaded, 502/503/504/529).
-export type Reason = 'network' | 'service'
+// Why a turn ended early: the network was down, the engine's service was (overloaded, 502/503/504/529), or the
+// account ran into its usage limit.
+export type Reason = 'network' | 'service' | 'limit'
 
-// Only failures the connection explains, as the engine's adapter labelled them (TurnErrorKind): a Stop, a usage limit
-// or an ordinary error is left alone.
+// Only failures that time or the connection fixes, as the engine's adapter labelled them (TurnErrorKind): a Stop or an
+// ordinary error is left alone.
 export function reasonOf(errorKind: TurnErrorKind | undefined): Reason | undefined {
   if (errorKind === 'network') return 'network'
   if (errorKind === 'overloaded') return 'service'
+  if (errorKind === 'rate_limit') return 'limit'
   return undefined
 }
 
@@ -32,11 +39,33 @@ export const MAX_TRIES = 5
 
 export const delayOf = (attempt: number, first = FIRST_MS, cap = CAP_MS) => Math.min(cap, first * 2 ** attempt)
 
+// A usage limit waits until the time the engine said it resets, plus LIMIT_MARGIN_MS so the first call isn't early.
+// Only what the engine reported counts: Kothar never asks a service when a limit lifts. When the engine didn't say,
+// it tries after LIMIT_FIRST_MS, then twice as long each time, up to LIMIT_CAP_MS, and says so.
+export const LIMIT_MARGIN_MS = 60_000
+export const LIMIT_FIRST_MS = 15 * 60_000
+export const LIMIT_CAP_MS = 2 * 60 * 60_000
+// Resumes of one message that hit the limit again before giving up, so a limit that doesn't lift doesn't loop.
+export const LIMIT_MAX_TRIES = 8
+// The wait's timer reads the clock again at least this often. Node's timers stop while the Mac sleeps, so a long one
+// would fire that much late; this way a wake past the time resumes within a minute, once.
+export const CLOCK_CHECK_MS = 60_000
+// Where pauses for a usage limit are kept (host.storage), so a restart picks them up: chat id → LimitWait.
+export const LIMIT_FILE = 'limit-waits.json'
+
 export type ReconnectOptions = {
   now?: () => number
   firstMs?: number
   capMs?: number
+  limitMarginMs?: number
+  limitFirstMs?: number
+  limitCapMs?: number
+  clockCheckMs?: number
 }
+
+// A pause for a usage limit as saved: when to resume (epoch ms), whether that's the engine's reset time (else a
+// guess on the backoff), and how many resumes this message has had.
+type LimitWait = { at: number; known: boolean; tries: number }
 
 type Pending = {
   reason: Reason
@@ -46,15 +75,49 @@ type Pending = {
   timer?: ReturnType<typeof setTimeout>
   host: ExtensionHost
   maxWaitMs: number
+  limit?: LimitWait
 }
 
 export function createReconnect(options: ReconnectOptions = {}): Extension {
   const { now = () => Date.now() } = options
   const first = options.firstMs ?? FIRST_MS
   const cap = options.capMs ?? CAP_MS
+  const marginMs = options.limitMarginMs ?? LIMIT_MARGIN_MS
+  const limitFirst = options.limitFirstMs ?? LIMIT_FIRST_MS
+  const limitCap = options.limitCapMs ?? LIMIT_CAP_MS
+  const clockCheck = options.clockCheckMs ?? CLOCK_CHECK_MS
   const pending = new Map<string, Pending>()
   // Continuations sent for each chat's current message.
   const tries = new Map<string, number>()
+  // Resumes after a usage limit for each chat's current message.
+  const limitTries = new Map<string, number>()
+  // Set while Kothar quits or the extension stops: holds end then without forgetting the saved pauses.
+  let stopped = false
+
+  // The saved pauses (LIMIT_FILE). A file that doesn't read counts as none.
+  const savedLimits = (host: ExtensionHost): Record<string, LimitWait> => {
+    try {
+      const parsed: unknown = JSON.parse(host.storage.read(LIMIT_FILE) ?? '{}')
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+      return Object.fromEntries(
+        Object.entries(parsed as Record<string, LimitWait>).filter(([, w]) => Number.isFinite(w?.at) && typeof w.known === 'boolean' && Number.isFinite(w.tries)),
+      )
+    } catch {
+      return {}
+    }
+  }
+  const saveLimit = (host: ExtensionHost, chatId: string, wait: LimitWait | undefined) => {
+    const all = savedLimits(host)
+    if (wait) all[chatId] = wait
+    else if (!(chatId in all)) return
+    else delete all[chatId]
+    try {
+      if (Object.keys(all).length) host.storage.write(LIMIT_FILE, JSON.stringify(all, null, 2) + '\n')
+      else host.storage.remove(LIMIT_FILE)
+    } catch (error) {
+      host.error(`Couldn't save the pause for the usage limit: ${String(error)}`)
+    }
+  }
 
   // When the next try is, and when the wait ends, as Kothar words times: "in 40s", "in 2m"; "at 6:30 PM". Offline, the
   // next try is when Kothar is back online.
@@ -63,6 +126,22 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     if (reason === 'network') return `Offline. Continues when the connection is back (${ends})`
     return `The engine’s service is unavailable. Trying again in ${host.time.span(delay ?? 0, { seconds: true })} (${ends})`
   }
+
+  // One calm line: the chat goes on by itself, so nothing asks the user. "resumes at 7:31 AM", the time it will.
+  const limitText = (host: ExtensionHost, { at, known }: LimitWait) =>
+    known
+      ? `Paused for usage limit · resumes ${host.time.reset(at, now())}`
+      : `Paused for usage limit · reset time unknown, tries again ${host.time.reset(at, now())}`
+  const showLimit = (chatId: string, wait: Pending & { limit: LimitWait }) =>
+    wait.host.wait(chatId, {
+      text: limitText(wait.host, wait.limit),
+      buttons: [
+        { id: 'now', label: 'Resume now', hint: 'If the limit hasn’t reset yet, it pauses again' },
+        { id: 'cancel', label: 'Cancel', hint: 'Won’t resume; the turn ends as it is' },
+      ],
+      goesOn: true,
+      keep: true,
+    })
 
   // The bar's buttons stay the same; its text says when the next try is.
   const showWait = (chatId: string, wait: Pending, delay?: number) =>
@@ -79,12 +158,19 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     if (!wait) return undefined
     clearTimeout(wait.timer)
     pending.delete(chatId)
+    // A pause for a usage limit is forgotten for good, unless only Kothar's quit ended it.
+    if (wait.limit && !stopped) saveLimit(wait.host, chatId, undefined)
     return wait
   }
 
   const resume = (chatId: string) => {
     const wait = drop(chatId)
     if (!wait) return
+    if (wait.limit) {
+      limitTries.set(chatId, wait.limit.tries + 1)
+      wait.host.note(chatId, wait.limit.known ? 'Usage limit reset, continued' : 'Trying again after the usage limit, continued')
+      return wait.host.continue(chatId, promptOf(wait.host, 'limit', LIMIT_PROMPT))
+    }
     tries.set(chatId, (tries.get(chatId) ?? 0) + 1)
     wait.host.note(chatId, wait.reason === 'network' ? 'Connection back, continued' : 'Trying again, continued')
     wait.host.continue(chatId, promptOf(wait.host, 'continue', CONTINUE_PROMPT))
@@ -121,6 +207,18 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
         wait.host.error(String(error))
       }
     }
+    if (wait.limit) {
+      // Until the time, re-reading the clock at least every CLOCK_CHECK_MS, so sleep can't make it late or fire twice.
+      showLimit(chatId, wait as Pending & { limit: LimitWait })
+      const at = wait.limit.at
+      const arm = () => {
+        if (pending.get(chatId) !== wait) return
+        const rest = at - now()
+        if (rest <= 0) return run(true)()
+        wait.timer = setTimeout(arm, Math.min(rest, clockCheck))
+      }
+      return arm()
+    }
     if (wait.reason === 'network') {
       // Back online: continue. Meanwhile a timer looks, at least every CAP_MS, for the end of the longest wait.
       showWait(chatId, wait)
@@ -139,18 +237,44 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     wait.timer = setTimeout(run(true), delay)
   }
 
+  // Holds a chat whose turn ran into its usage limit until it resets (or, unknown, until the next try), unless this
+  // message has already been resumed LIMIT_MAX_TRIES times.
+  const holdForLimit = (chatId: string, engine: string, resetsAt: string | undefined, host: ExtensionHost) => {
+    const done = limitTries.get(chatId) ?? 0
+    if (done >= LIMIT_MAX_TRIES) {
+      limitTries.delete(chatId)
+      const text = `Still at the usage limit after ${LIMIT_MAX_TRIES} tries, so Kothar stopped resuming. Send a message to try again.`
+      host.note(chatId, text)
+      host.notify({ chatId, title: 'Paused for usage limit', body: text })
+      return
+    }
+    const reset = resetsAt ? Date.parse(resetsAt) : NaN
+    // A reset time already past (a clock that's off) still waits the margin, never a spin.
+    const known = Number.isFinite(reset)
+    const at = known ? Math.max(reset, now()) + marginMs : now() + Math.min(limitCap, limitFirst * 2 ** done)
+    const limit: LimitWait = { at, known, tries: done }
+    const wait: Pending = { reason: 'limit', engine, since: now(), attempt: 0, host, maxWaitMs: 0, limit }
+    pending.set(chatId, wait)
+    saveLimit(host, chatId, limit)
+    schedule(chatId, wait)
+  }
+
   return {
     id: 'reconnect',
     name: 'Reconnect',
-    summary: 'Picks up a turn after the connection drops',
+    summary: 'Carries on after a dropped connection or a usage limit',
     docs: 'https://kothar.sh/docs/extensions/reconnect/',
     description:
       'When a turn ends because the connection dropped or the engine’s service was unavailable, wait for it to come ' +
-      'back and continue the turn where it stopped. Works for spaces, subagents and Home.',
+      'back and continue the turn where it stopped. When it ends at a usage limit that nothing else takes over, ' +
+      'pause until the limit resets and continue then, even after a restart. Works for spaces, subagents and Home.',
     enabledByDefault: true,
     // Part of Kothar: always on, with no switch.
     alwaysOn: true,
-    prompts: [{ id: 'continue', label: 'Sent to carry on once the connection is back', text: CONTINUE_PROMPT, where: 'message' }],
+    prompts: [
+      { id: 'continue', label: 'Sent to carry on once the connection is back', text: CONTINUE_PROMPT, where: 'message' },
+      { id: 'limit', label: 'Sent to carry on once a usage limit resets', text: LIMIT_PROMPT, where: 'message' },
+    ],
     settings: [
       {
         key: 'maxWait',
@@ -166,13 +290,18 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       },
     ],
     onTurnStarted({ chat, continued }) {
-      if (!continued) tries.delete(chat.id)
+      if (continued) return
+      tries.delete(chat.id)
+      limitTries.delete(chat.id)
     },
-    // Called as the turn ends, so the wait holds the chat: a worker doesn't report yet, queued messages wait.
-    onTurnCompleted({ chat, errorKind }, { values, host }) {
+    // Called as the turn ends, so the wait holds the chat: a worker doesn't report yet, queued messages wait. A usage
+    // limit is held too; if another extension takes the chat past it (Account switching's retry or continue on another
+    // account or model), that ends the hold and the pause goes with it.
+    onTurnCompleted({ chat, errorKind, resetsAt }, { values, host }) {
       const reason = reasonOf(errorKind)
       if (!reason) return
       drop(chat.id)
+      if (reason === 'limit') return holdForLimit(chat.id, chat.engine, resetsAt, host)
       const done = tries.get(chat.id) ?? 0
       if (done >= MAX_TRIES) {
         const text = `The connection dropped again after ${MAX_TRIES} tries, so Kothar stopped continuing`
@@ -193,7 +322,9 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
         drop(chat.id)
         return host.endWait(chat.id)
       }
-      if (answer.button === 'cancel') return giveUp(chat.id, 'Not continuing the dropped turn')
+      if (answer.button === 'cancel') {
+        return giveUp(chat.id, pending.get(chat.id)?.limit ? 'Not resuming after the usage limit' : 'Not continuing the dropped turn')
+      }
       // Try now: the continuation is the check.
       check(chat.id, true)
     },
@@ -204,10 +335,27 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     onChatRemoved(chat) {
       drop(chat.id)
       tries.delete(chat.id)
+      limitTries.delete(chat.id)
     },
-    // Only so onStop runs when the extension is turned off: holds end then, and their checks must too.
-    onStart() {},
+    // Picks up the pauses for a usage limit saved before a restart: the core brings each chat back held (keep), and the
+    // wait resumes at its time, at once if that passed while Kothar was closed. Turned off, holds end, and their checks
+    // must too.
+    onStart({ host }) {
+      stopped = false
+      for (const [chatId, limit] of Object.entries(savedLimits(host))) {
+        const chat = host.chat(chatId)
+        if (!chat || chat.status !== 'waiting' || pending.has(chatId)) {
+          if (!pending.has(chatId)) saveLimit(host, chatId, undefined)
+          continue
+        }
+        limitTries.set(chatId, limit.tries)
+        const wait: Pending = { reason: 'limit', engine: chat.engine, since: now(), attempt: 0, host, maxWaitMs: 0, limit }
+        pending.set(chatId, wait)
+        schedule(chatId, wait)
+      }
+    },
     onStop() {
+      stopped = true
       for (const chatId of [...pending.keys()]) drop(chatId)
     },
   }

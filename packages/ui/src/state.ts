@@ -1219,14 +1219,27 @@ export const workerRequests = (chats: ChatView[], chatId: string): WorkerRequest
  * CONTRIBUTING's Decisions); Reconnect is a built-in part of Kothar.
  */
 export const CONNECTION_WAIT = 'reconnect'
-export const waitsForConnection = (wait: { extension: string }) => wait.extension === CONNECTION_WAIT
+export const waitsForConnection = (wait: { extension: string; goesOn?: boolean }) => wait.extension === CONNECTION_WAIT && !wait.goesOn
+
+/**
+ * A wait the chat gets past by itself (ExtensionWait.goesOn), such as Reconnect's pause until a usage limit resets:
+ * nothing for the user to do, so it's one calm line, never an amber card, a badge in the Inbox or an amber dot.
+ */
+export const goesOnByItself = (wait: { extension: string; goesOn?: boolean }) => wait.goesOn === true || waitsForConnection(wait)
 
 /** What a waiting chat waits on when it isn't an approval or a question (composer.tsx WaitsOn), else undefined. */
-export function waitsOnOf(chat: Pick<ChatView, 'status' | 'items' | 'waits'>): 'connection' | 'you' | undefined {
+export function waitsOnOf(chat: Pick<ChatView, 'status' | 'items' | 'waits'>): 'connection' | 'paused' | 'you' | undefined {
   if (chat.status !== 'waiting' || !chat.waits?.length) return undefined
   if (chat.items.some((i) => (i.kind === 'permission' || i.kind === 'question') && i.outcome === 'pending')) return undefined
-  return chat.waits.some(waitsForConnection) ? 'connection' : 'you'
+  if (chat.waits.some((w) => !goesOnByItself(w))) return 'you'
+  return chat.waits.some(waitsForConnection) ? 'connection' : 'paused'
 }
+
+/**
+ * A chat's status as its sidebar dot says it: a chat paused only until it goes on by itself (a usage limit's reset)
+ * reads as idle, since amber means waiting on you. Reconnect's wait for the connection keeps its amber, as before.
+ */
+export const dotStatus = (chat: Pick<ChatView, 'status' | 'items' | 'waits'>): ChatStatus => (waitsOnOf(chat) === 'paused' ? 'idle' : chat.status)
 
 /** Whether a message is a command answered by a card instead of a reply (/usage on its own, as core usage-command.ts). */
 export const answeredByCard = (text: string, attachments = 0) => attachments === 0 && text.trim() === '/usage'
