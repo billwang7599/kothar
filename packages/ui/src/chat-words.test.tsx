@@ -6,13 +6,12 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
 import { Chat } from './chat.tsx'
-import { EmptyChat } from './chat/empty-chat.tsx'
+import { EMPTY_WORDS, EmptyChat } from './chat/empty-chat.tsx'
 import { AGENTS_EMPTY, blockedText } from './context-panel.tsx'
 import { FoldersBody } from './chat/space-folders.tsx'
 import { ALLOW_ALL_HINT, EDITS_ANYWHERE_ALL_HINT, EDITS_ANYWHERE_HINT, NOT_SANDBOXED_HINT } from './chat/header.tsx'
 import { REMOVE_HOST } from './chat/permission.tsx'
 import { showPaths } from './paths.ts'
-import { useShortcuts } from './shortcuts.ts'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -91,14 +90,16 @@ const said = () => {
   return copy.textContent
 }
 
-test("an empty space names it in the body font, wraps its folder, and says one sentence and one thing to do", () => {
+test('an empty space is one quiet line on where agents work, with its folder wrapped, and the palette’s key', () => {
   const folder = '/Users/someone/code/a-very-long-folder-name-that-would-otherwise-be-cut-off'
   showPaths('header', true)
   showChat(view(), folder)
-  expect(said()).toBe(`Start working in Billing serviceAgents work in ${folder}.Drop files here to attach them.Tour this folderSuggest fixesWrite tests`)
-  // Then a quiet row of key hints, the palette first (key-hints.test.tsx).
-  expect(empty().querySelector('[data-key-hints]')!.textContent).toContain('Commands')
-  expect(empty().querySelector('strong')!.querySelector('.font-mono')).toBeNull()
+  // No title, no glyph, no starters and no Drop files line: the message box under it is the rest.
+  expect(said()).toBe(`Agents work in ${folder}.`)
+  expect(empty().querySelector('strong')).toBeNull()
+  expect(empty().querySelector('[data-starter]')).toBeNull()
+  // Then one key: the palette, which reaches everything else (key-hints.test.tsx).
+  expect([...empty().querySelectorAll('[data-key-hint]')].map((h) => h.getAttribute('data-key-hint'))).toEqual(['commandPalette'])
   const path = [...empty().querySelectorAll('span')].find((s) => s.textContent === folder)!
   expect(path.className).toContain('font-mono')
   expect(path.className).toContain('wrap-anywhere')
@@ -108,42 +109,35 @@ test("an empty space names it in the body font, wraps its folder, and says one s
   expect(empty().textContent).not.toContain('/Users/someone')
 })
 
-test('an empty space with no folder says its messages start in a scratch folder', () => {
+test('an empty space with no folder says agents work in a scratch folder and points at the folder button, with no second Add a folder', () => {
   showChat(view())
-  expect(empty().textContent).toContain('Agents work in a scratch folder.')
+  expect(said()).toBe(EMPTY_WORDS.scratch)
+  expect(empty().textContent).not.toContain('Add a folder')
+  expect([...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]'))).toEqual([])
+  // The header's folder button is the one way in.
+  const named = [...host.querySelectorAll('[data-space-folders-button]')].map((b) => b.textContent)
+  expect(named).toEqual(['Add a folder'])
 })
 
-test('an empty Home says what Home is for, with New space… as its one action', () => {
-  const newSpace = vi.fn()
-  function Shortcuts() {
-    useShortcuts({ newSpace })
-    return null
-  }
-  show(
-    <>
-      <Shortcuts />
-      <EmptyChat chatId="c1" name="Home" home canAttach connected />
-    </>,
-  )
-  expect(said()).toBe('Ask Home anything.Including how Kothar works. For work in a project, make a space.New space…How do I use Kothar?What are spaces?Plan my week')
-  const buttons = [...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]') && !b.hasAttribute('data-starter'))
-  expect(buttons).toHaveLength(1)
-  act(() => buttons[0]!.click())
-  expect(newSpace).toHaveBeenCalledOnce()
+test('an empty Home is one greeting line and a few quiet questions: no New space…, no explainer line', () => {
+  show(<EmptyChat chatId="c1" name="Home" home connected />)
+  expect(said()).toBe('Ask Home anything.How do I use Kothar?What are spaces?Plan my week')
+  const buttons = [...empty().querySelectorAll('button')]
+  expect(buttons.every((b) => b.hasAttribute('data-starter'))).toBe(true)
+  expect(empty().textContent).not.toContain('New space')
   expect(empty().textContent).not.toMatch(/\bmods?\b/i)
 })
 
-test('an empty chat leads with a glyph on a lifted tile: the house on Home, the folder in a space with one', () => {
-  show(<EmptyChat chatId="c1" name="Home" home canAttach connected />)
-  const tile = () => empty().querySelector('[data-empty-state] > span[aria-hidden] svg path')!.getAttribute('d')
-  const home = tile()
-  show(<EmptyChat chatId="c2" name="Alpha" home={false} folder="/code/alpha" canAttach connected />)
-  const folder = tile()
-  expect(home).not.toBe(folder)
-  // Home's New space… is round like the starters under it: one empty state never mixes button shapes.
-  show(<EmptyChat chatId="c1" name="Home" home canAttach connected />)
-  const newSpace = [...empty().querySelectorAll('button')].find((b) => b.textContent === 'New space…')!
-  expect(newSpace.className).toContain('rounded-full')
+test('an empty chat has no glyph tile, and Home’s questions are quiet hairline pills, not lifted ones', () => {
+  show(<EmptyChat chatId="c1" name="Home" home connected />)
+  expect(empty().querySelector('[data-empty-state] > span[aria-hidden]')).toBeNull()
+  const chip = empty().querySelector<HTMLElement>('[data-starter]')!
+  expect(chip.className).toContain('rounded-full')
+  expect(chip.className).toContain('text-muted')
+  expect(chip.className).not.toContain('shadow-raised')
+  expect(chip.className).not.toContain('bg-elevated')
+  show(<EmptyChat chatId="c2" name="Alpha" home={false} folder="/code/alpha" connected />)
+  expect(empty().querySelector('[data-empty-state] > span[aria-hidden]')).toBeNull()
 })
 
 test("Home's empty chat is the one a Home chat shows", () => {
@@ -151,9 +145,9 @@ test("Home's empty chat is the one a Home chat shows", () => {
   expect(empty().textContent).toContain('Ask Home anything.')
 })
 
-test("New space… waits while Kothar isn't connected", () => {
-  show(<EmptyChat chatId="c1" name="Home" home canAttach connected={false} />)
-  expect(empty().querySelector('button')!.disabled).toBe(true)
+test("Home's questions wait while Kothar isn't connected", () => {
+  show(<EmptyChat chatId="c1" name="Home" home connected={false} />)
+  expect([...empty().querySelectorAll('button')].every((b) => b.disabled)).toBe(true)
 })
 
 const space: ChatView = view({ folders: ['/docs'] })

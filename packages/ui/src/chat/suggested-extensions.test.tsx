@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Home's first welcome suggests a few community extensions (suggested-extensions.tsx), each with a switch.
+// A few community extensions to start with (suggested-extensions.tsx): setup's group, each with a switch, and Home's
+// first welcome, one quiet line of names that open the Marketplace.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
@@ -8,8 +9,8 @@ import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@k
 import { ConfirmDialog } from '../controls.tsx'
 import chatSource from '../chat.tsx?raw'
 import mainSource from '../main.tsx?raw'
-import { EmptyChat } from './empty-chat.tsx'
-import type { SuggestedExtensionsProps } from './suggested-extensions.tsx'
+import { EMPTY_WORDS, EmptyChat } from './empty-chat.tsx'
+import { SUGGESTED_LINE, SuggestedExtensions, type SuggestedExtensionsProps } from './suggested-extensions.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -37,7 +38,8 @@ const notes = (enabled: boolean): ExtensionInfo => ({
   community: { version: '1.0.0', author: 'Kothar', uses: ['settings'], source: 'marketplace', repo: 'billwang7599/kothar-notes', running: '1.0.0' },
 })
 
-function render({ home = true, suggestions = {} as Partial<SuggestedExtensionsProps> | null } = {}) {
+// The group as setup shows it once community extensions are on (unfolded), or Home's empty chat with its line.
+function render({ home = false, suggestions = {} as Partial<SuggestedExtensionsProps> | null } = {}) {
   const props: SuggestedExtensionsProps = {
     extensions: [],
     communityExtensions: false,
@@ -50,7 +52,11 @@ function render({ home = true, suggestions = {} as Partial<SuggestedExtensionsPr
   act(() =>
     root.render(
       <Tooltip.Provider>
-        <EmptyChat chatId="main" name="Home" home={home} canAttach={false} connected suggestions={suggestions ? props : undefined} />
+        {home ? (
+          <EmptyChat chatId="main" name="Home" home connected suggestions={suggestions ? props : undefined} />
+        ) : (
+          <SuggestedExtensions {...props} />
+        )}
         <ConfirmDialog />
       </Tooltip.Provider>,
     ),
@@ -66,7 +72,7 @@ const answer = async (ok: boolean) => {
 }
 const flip = (name: string) => act(async () => switchOf(name).click())
 
-test('Home’s first welcome suggests a few community extensions under their own switch, and sends nothing by showing them', () => {
+test('the group suggests a few community extensions under their own switch, and sends nothing by showing them', () => {
   render()
   expect(group()?.getAttribute('aria-label')).toBe('Community extensions')
   const rows = [...host.querySelectorAll('[data-suggested]')].map((li) => li.getAttribute('data-suggested'))
@@ -83,10 +89,31 @@ test('Home’s first welcome suggests a few community extensions under their own
   expect(sent).toEqual([])
 })
 
-test('only Home gets them, and only while the Marketplace is on', () => {
-  render({ home: false })
+test('Home’s first welcome names them in one quiet line under its questions: no switches, no panel', () => {
+  render({ home: true })
+  const line = group()!
+  expect(line.tagName).toBe('P')
+  expect(line.className).toContain('text-faint')
+  expect(line.textContent).toBe(`${SUGGESTED_LINE} ${SUGGESTED_EXTENSIONS.map((s) => s.name).join(' · ')}`)
+  expect(host.querySelector('[role="switch"]')).toBeNull()
+  expect(host.querySelector('[data-empty-chat]')!.textContent).toMatch(new RegExp(`^${EMPTY_WORDS.home('Home')}`))
+  // Each name is a button (to the Marketplace's entry, suggested-opens-entry.test.tsx); showing them sends nothing.
+  expect([...line.querySelectorAll('button[data-suggested]')].map((b) => b.textContent)).toEqual(SUGGESTED_EXTENSIONS.map((s) => s.name))
+  expect(sent).toEqual([])
+})
+
+test('Home leaves out the ones installed already, and the line once all are', () => {
+  const installed = (id: string): ExtensionInfo => ({ ...notes(true), id })
+  render({ home: true, suggestions: { extensions: [installed('notes')] } })
+  expect([...group()!.querySelectorAll('button')].map((b) => b.getAttribute('data-suggested'))).not.toContain('notes')
+  render({ home: true, suggestions: { extensions: SUGGESTED_EXTENSIONS.map((s) => installed(s.id)) } })
   expect(group()).toBeNull()
-  render({ suggestions: null })
+})
+
+test('only Home gets the line, and only while the Marketplace is on', () => {
+  act(() => root.render(<Tooltip.Provider><EmptyChat chatId="c1" name="Site" home={false} connected /></Tooltip.Provider>))
+  expect(group()).toBeNull()
+  render({ home: true, suggestions: null })
   expect(group()).toBeNull()
   // Home's welcome shows only while Home has no messages, and chat.tsx draws it only then, with the Marketplace on.
   expect(chatSource).toContain('{chat.items.length === 0 && !chat.draft && (')
