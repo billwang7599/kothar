@@ -151,7 +151,7 @@ it('lists your skills first, then bundled ones you don’t have, without going o
     ['mine', true],
     ['pdf', false],
   ])
-  expect(section.items([], context)[1]).toEqual({ id: 'pdf', name: 'PDF', description: 'Work with PDF files', author: 'Anthropic', install: { action: 'install', uses: 'Instructions and files your agents can read when a task calls for them' } })
+  expect(section.items([], context)[1]).toEqual({ id: 'pdf', name: 'PDF', description: 'Work with PDF files', author: 'Anthropic', install: { action: 'install', uses: [{ label: 'Instructions', hint: 'Agents read it when a task calls for it' }, 'Files'] } })
   expect(asked).toEqual([])
 })
 

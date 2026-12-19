@@ -845,7 +845,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
             name: listing.name,
             description: listing.description,
             author: listing.author,
-            install: { action: 'install', uses: 'Instructions and files your agents can read when a task calls for them' },
+            install: { action: 'install', uses: [{ label: 'Instructions', hint: 'Agents read it when a task calls for it' }, 'Files'] },
           }))
         return [...mine, ...offered]
       },

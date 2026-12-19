@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { ExtensionAction, ExtensionMarketKind, ExtensionUse } from '@kothar/extension-api'
 import {
   changesUrl,
-  EXTENSION_USES,
   previewOf,
   type CatalogKind,
   type ClientMessage,
@@ -13,10 +12,10 @@ import {
   type RestartState,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, type ConfirmRequest } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, Tags, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
-import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, type ItemView, type MarketItem } from './market-item.tsx'
+import { asksFor, installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, usesTags, useTag, type ItemView, type MarketItem } from './market-item.tsx'
 import { checkLocal } from './local-install.ts'
 import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -277,22 +276,10 @@ function useThenApply(market: Market) {
   return (key: string, before: string) => setWaiting((was) => ({ ...was, [key]: { failures: marketFailures[key]?.count ?? 0, before } }))
 }
 
-// The riskiest uses, which act as the user: shown in amber. The rest (running programs, the network, files) every
-// community extension could do anyway, which the trust line under the list says once, so they stay muted.
-export const REACHING: ExtensionUse[] = ['permissions', 'sendMessages', 'accounts']
-
-// What a community extension uses through the extension API, in plain words; the ones reaching past Kothar in amber.
-export function UsesList({ uses }: { uses: readonly ExtensionUse[] }) {
-  if (!uses.length) return <span className="text-sm text-muted">Uses nothing through the extension API</span>
-  return (
-    <ul className="flex flex-col gap-4 text-sm" aria-label="Uses">
-      {uses.map((use) => (
-        <li key={use} className={REACHING.includes(use) ? 'text-amber' : 'text-muted'}>
-          {EXTENSION_USES[use]}
-        </li>
-      ))}
-    </ul>
-  )
+// What a community extension says it uses through the extension API, as tags; the ones reaching past Kothar in amber.
+export function UsesList({ name, uses }: { name: string; uses: readonly ExtensionUse[] }) {
+  if (!uses.length) return <span className="text-sm text-muted">Asks for nothing through the extension API</span>
+  return <Tags label={asksFor(name)} tags={usesTags(uses)} />
 }
 
 // communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
@@ -309,9 +296,9 @@ export function extensionStatus(info: ExtensionInfo | undefined, communityExtens
   return undefined
 }
 
-// What changed since the version the user last turned on, for the popup that turns it on again; undefined when it's the
-// same version or was never on.
-export function changesSinceApproved(info: ExtensionInfo): string | undefined {
+// What changed since the version the user last turned on, for the popup that turns it on again: a few words, and the
+// uses it adds (its tags get a dot). Undefined when it's the same version or was never on.
+export function changesSinceApproved(info: ExtensionInfo): { text: string; added: ExtensionUse[] } | undefined {
   const { version, uses, approved, repo, tag, held } = info.community ?? {}
   if (!approved || !version || !uses) return undefined
   if (approved.version === version && !held) return undefined
@@ -322,18 +309,24 @@ export function changesSinceApproved(info: ExtensionInfo): string | undefined {
       ? `Its files changed since you turned on ${version}.`
       : `Changed since you turned it on: ${approved.version} → ${version}.`,
   ]
-  if (added.length) lines.push(`It now also says it:\n${usesText(added)}`)
-  if (dropped.length) lines.push(`It no longer says it:\n${usesText(dropped)}`)
-  if (!added.length && !dropped.length) lines.push('It lists the same uses as before.')
+  if (added.length) lines.push(`It now also asks for ${tagWords(added)} (marked with a dot).`)
+  if (dropped.length) lines.push(`It no longer asks for ${tagWords(dropped)}.`)
+  if (!added.length && !dropped.length) lines.push('It asks for the same as before.')
   if (repo && approved.tag && tag && approved.tag !== tag) {
     const compare = `${encodeURIComponent(approved.tag)}...${encodeURIComponent(tag)}`
     lines.push(`Read the changes:\nhttps://github.com/${repo}/compare/${compare}`)
   }
-  return lines.join('\n\n')
+  return { text: lines.join('\n\n'), added }
+}
+
+// "Network", "Network and Panels", "Network, Panels and Commands", by their tags' words.
+const tagWords = (uses: readonly ExtensionUse[]) => {
+  const words = uses.map((use) => useTag(use).label)
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 }
 
 // The Marketplace pane's one quiet line about trust, and the rest of it behind its ⓘ. Muted, not amber: reading about
-// an extension needs nothing of the user; the uses that do reach far (REACHING) are amber in the list above it.
+// an extension needs nothing of the user; the uses that do reach far (REACHING) are amber in the tags above it.
 export const TRUST_LINE = 'Runs with your permissions. Install only what you trust.'
 export const TRUST_MORE =
   'Kothar holds a community extension to what it lists, but its code could still read your files or reach the network ' +
@@ -377,19 +370,19 @@ export const EXTENSION_WARNING =
   'A community extension runs code on your computer with your permissions. Kothar holds it to what it lists, but it could ' +
   'still read your files or reach the network on its own. Turn on only extensions you trust.'
 
-const usesText = (uses: readonly ExtensionUse[]) => uses.map((use) => `• ${EXTENSION_USES[use]}`).join('\n')
-
 /**
  * The one confirm that turns a community extension on, from the Marketplace or its switch in Settings: where it's from,
- * what it says it uses and what changed, and, while community extensions are off, that it turns them on too.
+ * what it says it uses (as tags) and what changed, and, while community extensions are off, that it turns them on too.
  */
 export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean): ConfirmRequest {
   const { version, uses, repo, path } = info.community!
   const changes = changesSinceApproved(info)
-  const paragraphs = [
+  const body = [
     `From ${repo ? `github.com/${repo}` : (path ?? 'a folder on this computer')}. It runs code on your computer with your permissions.`,
-    changes,
-    uses.length ? `It says it:\n${usesText(uses)}` : 'It says it uses nothing through the extension API.',
+    changes?.text,
+  ]
+  const after = [
+    uses.length ? undefined : 'It asks for nothing through the extension API.',
     'Kothar runs exactly these files. Any update turns it off again until you turn it on.',
     communityExtensions
       ? undefined
@@ -397,7 +390,14 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
         'each one still stays off until you turn it on.',
     'It starts when Kothar restarts.',
   ]
-  return { text: `Turn on ${info.name} ${version}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Turn on' }
+  const tags = uses.map((use) => ({ ...useTag(use), ...(changes?.added.includes(use) && { added: true }) }))
+  return {
+    text: `Turn on ${info.name} ${version}?`,
+    body: body.filter(Boolean).join('\n\n'),
+    ...(tags.length > 0 && { tags: { label: asksFor(info.name), items: tags } }),
+    after: after.filter(Boolean).join('\n\n'),
+    ok: 'Turn on',
+  }
 }
 
 /**
@@ -1457,8 +1457,8 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       {row.type === 'theme' && <Swatches preview={row.preview} name={row.name} />}
       {row.type === 'extension' && row.uses && (
         <section className="flex flex-col gap-6">
-          <h4 className="text-sm font-semibold">What it says it uses</h4>
-          <UsesList uses={row.uses} />
+          <h4 className="text-sm font-semibold">What it asks for</h4>
+          <UsesList name={row.name} uses={row.uses} />
           <p className="text-sm text-muted" data-market-warning>
             <WithMore text={TRUST_LINE} more={TRUST_MORE} />
           </p>

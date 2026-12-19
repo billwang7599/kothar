@@ -105,7 +105,7 @@ it('shows a listed skill’s SKILL.md before installing it, then installs it on 
   const { section, context, storage } = skills(fetch)
   expect(section.kind).toBe('skill')
   expect(section.items([listing], context)).toEqual([
-    { id: 'release-notes', name: 'Release notes', description: 'Writes release notes', author: 'Someone', install: { action: 'install', uses: 'Instructions and files your agents can read when a task calls for them' } },
+    { id: 'release-notes', name: 'Release notes', description: 'Writes release notes', author: 'Someone', install: { action: 'install', uses: [{ label: 'Instructions', hint: 'Agents read it when a task calls for it' }, 'Files'] } },
   ])
 
   const before = await section.render('release-notes', context)

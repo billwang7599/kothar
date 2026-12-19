@@ -1268,9 +1268,41 @@ export function useReturnFocus() {
   }
 }
 
-// text: the question, as the dialog's title; body: what follows it, such as what goes; ok: the confirming button's label.
-// danger: a red confirming button, with focus starting on Cancel.
-export type ConfirmRequest = { text: string; body?: string; ok?: string; danger?: boolean }
+/**
+ * One short tag (1–3 words): what an extension or other item asks to use. hint: the longer words, as its tooltip.
+ * warning: what acts as the user (amber). added: new since the version the user said yes to (an accent dot).
+ */
+export type Tag = { label: string; hint?: string; warning?: boolean; added?: boolean }
+
+/**
+ * A row of tags, read as a list named by label ("What Git asks for"). Each tag keeps its words on one line, so the row
+ * wraps only between tags. A tag with a hint can be focused to read it, as on hover.
+ */
+export function Tags({ label, tags }: { label: string; tags: readonly Tag[] }) {
+  return (
+    <ul className="flex flex-wrap gap-6" aria-label={label} data-tags>
+      {tags.map(({ label: text, hint, warning, added }) => {
+        const tag = (
+          <span
+            tabIndex={hint ? 0 : undefined}
+            className={`inline-flex items-center gap-6 rounded-full border px-8 py-2 text-xs leading-[1.5] whitespace-nowrap transition-[color,background-color,border-color] duration-(--fast) ease-(--ease) hover:bg-wash focus-visible:bg-wash ${warning ? 'border-permission-border text-amber' : 'text-muted hover:text-text focus-visible:text-text'}`}
+            data-tag={warning ? 'warning' : ''}
+          >
+            {added && <span className="size-5 rounded-full bg-accent" aria-hidden="true" data-tag-added />}
+            {text}
+            {added && <span className="sr-only">, new</span>}
+          </span>
+        )
+        return <li key={text}>{hint ? <Hint text={hint}>{tag}</Hint> : tag}</li>
+      })}
+    </ul>
+  )
+}
+
+// text: the question, as the dialog's title; body: what follows it, such as what goes; tags: what it asks to use, as
+// tags after the body; after: the words after the tags; ok: the confirming button's label. danger: a red confirming
+// button, with focus starting on Cancel.
+export type ConfirmRequest = { text: string; body?: string; tags?: { label: string; items: readonly Tag[] }; after?: string; ok?: string; danger?: boolean }
 type PendingConfirm = ConfirmRequest & { resolve: (ok: boolean) => void }
 let pendingConfirm: PendingConfirm | null = null
 const confirmListeners = new Set<() => void>()
@@ -1297,10 +1329,11 @@ export function ConfirmDialog() {
   // too. At z-50 it opens over setup, as its portal comes later; menus and tooltips at z-50 still open over it.
   // Kept while the dialog animates out, after pending is cleared.
   const [shown, setShown] = useState<ConfirmRequest>({ text: '' })
-  if (pending && pending !== shown && (pending.text !== shown.text || pending.body !== shown.body || pending.ok !== shown.ok)) {
-    setShown({ text: pending.text, body: pending.body, ok: pending.ok, danger: pending.danger })
+  if (pending && (['text', 'body', 'tags', 'after', 'ok', 'danger'] as const).some((key) => pending[key] !== shown[key])) {
+    setShown(pending)
   }
-  const { text, body, ok, danger } = shown
+  const { text, body, tags, after, ok, danger } = shown
+  const described = !!(body || tags || after)
   const okRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const focus = useReturnFocus()
@@ -1315,7 +1348,7 @@ export function ConfirmDialog() {
             <AlertDialog.Content
               forceMount
               asChild
-              {...(!body && { 'aria-describedby': undefined })}
+              {...(!described && { 'aria-describedby': undefined })}
               onOpenAutoFocus={(e) => {
                 focus.remember()
                 e.preventDefault()
@@ -1333,13 +1366,17 @@ export function ConfirmDialog() {
                 <div className="flex flex-col gap-8">
                   {/* A question in sentence case, never display capitals: a question in capitals shouts. */}
                   <AlertDialog.Title
-                    className={`leading-[1.4] whitespace-pre-line ${body ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
+                    className={`leading-[1.4] whitespace-pre-line ${described ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
                   >
                     {text}
                   </AlertDialog.Title>
-                  {body && (
-                    <AlertDialog.Description className="text-ui leading-[1.5] whitespace-pre-line text-muted">
-                      {body}
+                  {described && (
+                    <AlertDialog.Description asChild>
+                      <div className="flex flex-col gap-12 text-ui leading-[1.5] whitespace-pre-line text-muted">
+                        {body && <p>{body}</p>}
+                        {tags && <Tags label={tags.label} tags={tags.items} />}
+                        {after && <p>{after}</p>}
+                      </div>
                     </AlertDialog.Description>
                   )}
                 </div>

@@ -2,8 +2,8 @@
 // one confirmation before it's installed. A type differs only in its parts in ITEM_TYPES (its words, its glyph, what it
 // can use); a new type adds an entry there and nothing else here.
 import type { ExtensionTone, ExtensionUse } from '@kothar/extension-api'
-import { EXTENSION_USES, type CatalogKind, type InstalledItem, type ThemeFile, type ThemePreview } from '@kothar/core/shared'
-import { CARD_LIFT, Hint, type ConfirmRequest } from './controls.tsx'
+import { EXTENSION_USE_TAGS, EXTENSION_USES, type CatalogKind, type InstalledItem, type ThemeFile, type ThemePreview } from '@kothar/core/shared'
+import { CARD_LIFT, Hint, type ConfirmRequest, type Tag } from './controls.tsx'
 import { drawsIcon, Icon as Glyph, useExtensionIcon } from './panel-icons.tsx'
 
 export type ItemType = CatalogKind
@@ -35,7 +35,7 @@ export type MarketItem = {
     error?: string
     removable?: false
     badge?: { text: string; tone?: ExtensionTone }
-    install?: { action: string; uses?: string }
+    install?: { action: string; uses?: string | readonly (string | Tag)[] }
   }
 }
 
@@ -45,18 +45,38 @@ type TypeParts = {
   many: string
   // The glyph a card falls back to only while there's no name to draw a letter from.
   glyph: string
-  // What it can use once installed, in one line, when the item doesn't say.
-  uses: (item: MarketItem) => string
+  // What it can use once installed, as tags, when the item doesn't say.
+  uses: (item: Pick<MarketItem, 'uses'>) => Tag[]
 }
 
-const usesLine = (uses: readonly ExtensionUse[]) => (uses.length ? uses.map((use) => EXTENSION_USES[use]).join(' · ') : 'Nothing through the extension API')
+// The riskiest uses, which act as the user: their tags are amber. The rest (running programs, the network, files) every
+// community extension could do anyway, which the trust line says once, so they stay muted.
+export const REACHING: readonly string[] = ['permissions', 'sendMessages', 'accounts']
+
+/**
+ * A use as its tag: its short words and, as the tooltip, its sentence. A use this Kothar doesn't know yet (a newer
+ * extension's) still reads as words ("someNewThing" → "Some new thing"), never as its id.
+ */
+export function useTag(use: string): Tag {
+  if (Object.hasOwn(EXTENSION_USE_TAGS, use)) {
+    const known = use as ExtensionUse
+    return { label: EXTENSION_USE_TAGS[known], hint: EXTENSION_USES[known], ...(REACHING.includes(use) && { warning: true }) }
+  }
+  const words = use.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[\s_.:/-]+/g, ' ').trim().toLowerCase()
+  return { label: words ? words[0]!.toUpperCase() + words.slice(1) : 'Something new', hint: 'A use this version of Kothar doesn’t know yet' }
+}
+
+export const usesTags = (uses: readonly string[]) => uses.map(useTag)
+
+/** What a confirm's or a page's tags are named, for a screen reader: "What Git asks for". */
+export const asksFor = (name: string) => `What ${name} asks for`
 
 /** Each type's own parts. Everything else about an item is shared. */
 export const ITEM_TYPES: Record<ItemType, TypeParts> = {
-  extension: { one: 'Extension', many: 'extensions', glyph: 'puzzle', uses: (item) => usesLine(item.uses ?? []) },
-  tool: { one: 'MCP server', many: 'MCP servers', glyph: 'plug', uses: () => 'Gives agents its tools in your chats' },
-  theme: { one: 'Theme', many: 'themes', glyph: 'palette', uses: () => 'Colours and fonts only; a theme runs no code' },
-  skill: { one: 'Skill', many: 'skills', glyph: 'sparkle', uses: () => 'Instructions your agents can read' },
+  extension: { one: 'Extension', many: 'extensions', glyph: 'puzzle', uses: (item) => usesTags(item.uses ?? []) },
+  tool: { one: 'MCP server', many: 'MCP servers', glyph: 'plug', uses: () => [{ label: 'Agent tools', hint: 'Gives agents its tools in your chats' }] },
+  theme: { one: 'Theme', many: 'themes', glyph: 'palette', uses: () => [{ label: 'Colours and fonts', hint: 'A theme runs no code' }] },
+  skill: { one: 'Skill', many: 'skills', glyph: 'sparkle', uses: () => [{ label: 'Instructions', hint: 'Your agents read it when a task calls for it' }] },
 }
 
 export const isInstalled = (item: MarketItem) => !!item.installed || !!item.section?.installed
@@ -65,15 +85,28 @@ export const isInstalled = (item: MarketItem) => !!item.installed || !!item.sect
 export const outdated = (item: MarketItem) =>
   item.installed !== undefined && item.installed.source !== 'local' && item.latest !== undefined && item.latest !== item.installed.version
 
+/** An item's own uses (a Marketplace tab's row may say them, as tags or, from an older extension, one line), else its type's. */
+function usesOf(item: Pick<MarketItem, 'type' | 'uses' | 'section'>): { tags: Tag[]; line?: string } {
+  const own = item.section?.install?.uses
+  if (typeof own === 'string') return { tags: [], line: own }
+  if (own?.length) return { tags: own.map((tag) => (typeof tag === 'string' ? { label: tag } : tag)) }
+  return { tags: ITEM_TYPES[item.type].uses(item) }
+}
+
 /**
- * The one confirmation before anything is installed: its name, type, publisher and, in one line, what it can use.
+ * The one confirmation before anything is installed: its name, type and publisher, and what it can use as tags.
  * Enter installs (Install has focus), Esc cancels. extra: one more short line a type needs, such as an extension's.
  */
 export function installConfirm(item: Pick<MarketItem, 'type' | 'name' | 'author' | 'uses' | 'section'>, extra?: string): ConfirmRequest {
   const parts = ITEM_TYPES[item.type]
-  const uses = item.section?.install?.uses ?? parts.uses(item as MarketItem)
-  const lines = [`${parts.one}${item.author ? ` · by ${item.author}` : ''}`, `Uses: ${uses}`, extra]
-  return { text: `Install ${item.name}?`, body: lines.filter(Boolean).join('\n'), ok: 'Install' }
+  const { tags, line } = usesOf(item)
+  return {
+    text: `Install ${item.name}?`,
+    body: [`${parts.one}${item.author ? ` · by ${item.author}` : ''}`, line].filter(Boolean).join('\n'),
+    ...(tags.length > 0 && { tags: { label: asksFor(item.name), items: tags } }),
+    after: [tags.length || line ? '' : 'Asks for nothing through the extension API.', extra].filter(Boolean).join('\n\n') || undefined,
+    ok: 'Install',
+  }
 }
 
 /**
@@ -84,8 +117,15 @@ export function localInstallConfirm(kind: ItemType, items: Pick<MarketItem, 'nam
   const from = `From ${path}`
   if (items.length === 1) return installConfirm({ type: kind, ...items[0]! }, from)
   const parts = ITEM_TYPES[kind]
-  const body = [items.map((item) => item.name).join(', '), `Uses: ${parts.uses({ type: kind } as MarketItem)}`, from]
-  return { text: `Install ${items.length} ${parts.many}?`, body: body.join('\n'), ok: 'Install' }
+  // Every use any of them asks for, once each.
+  const tags = parts.uses({ uses: [...new Set(items.flatMap((item) => item.uses ?? []))] })
+  return {
+    text: `Install ${items.length} ${parts.many}?`,
+    body: items.map((item) => item.name).join(', '),
+    ...(tags.length > 0 && { tags: { label: `What these ${parts.many} ask for`, items: tags } }),
+    after: [tags.length ? '' : 'They ask for nothing through the extension API.', from].filter(Boolean).join('\n\n'),
+    ok: 'Install',
+  }
 }
 
 // About two lines of a card at its usual width: past this a card's text is cut by Kothar, between words, rather than

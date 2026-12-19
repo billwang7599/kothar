@@ -1930,6 +1930,31 @@ export const EXTENSION_USES: Record<ExtensionUse, string> = {
   settings: 'Has settings',
 }
 
+// Each use as a short tag (1–3 words), as the install and turn-on confirms and an extension's page show it; the sentence
+// above is the tag's tooltip. Generated from the manifest's uses, so an extension's maker writes no words for it.
+export const EXTENSION_USE_TAGS: Record<ExtensionUse, string> = {
+  run: 'Programs',
+  network: 'Network',
+  files: 'Your files',
+  setup: 'Installs software',
+  mcpServers: 'MCP servers',
+  permissions: 'Answers approvals',
+  sendMessages: 'Sends as you',
+  accounts: 'Engine accounts',
+  models: 'Model calls',
+  memory: 'Memory',
+  chatFiles: 'Chat files',
+  readChats: 'Your chats',
+  transforms: 'Rewrites messages',
+  instructions: 'Agent instructions',
+  tools: 'Agent tools',
+  events: 'Chat activity',
+  chats: 'Own chats',
+  panels: 'Panels',
+  commands: 'Commands',
+  settings: 'Settings',
+}
+
 /** A plain object: not null and not an array. Here, not in util.ts, because the window loads this file and util.ts uses node:fs. */
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
