@@ -302,7 +302,7 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.keyboard.press('Escape')
 
     // New space, and a toast with Undo.
-    await page.keyboard.press(`${M}+n`)
+    await page.keyboard.press('Alt+Shift+N') // New space in a browser tab (⌘N is the browser's)
     await page.getByRole('dialog').waitFor()
     await axe(page, scheme, 'New space')
     await page.keyboard.press('Escape')
