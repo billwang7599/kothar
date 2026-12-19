@@ -117,7 +117,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
               beside it: the folders button's words give way first, at any width. Past the row less the folder icon it
               wraps between words onto a second line, and only then is cut (HEADER_GIVES_WAY). */}
           <span
-            className={`max-w-full shrink-0 font-semibold ${chat.extension ? '' : HEADER_GIVES_WAY.name} ${HEADER_GIVES_WAY.nameWraps}`}
+            className={`shrink-0 font-semibold ${chat.extension ? 'max-w-full' : HEADER_GIVES_WAY.name} ${HEADER_GIVES_WAY.nameWraps}`}
             data-chat-name
           >
             {chat.name}
