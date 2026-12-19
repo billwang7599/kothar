@@ -189,8 +189,21 @@ test('once on, the detail says it starts when Kothar restarts, with the Restart 
   const row = detail('Counter')
   expect(buttons('Turn on…')).toHaveLength(0)
   expect(row.textContent).toContain('Starts when Kothar restarts.')
+  // Installed and on, Restart is the one thing left to do: the pane's primary button.
+  expect(buttons('Restart')[0]!.className).toContain('bg-accent')
   await act(async () => buttons('Restart')[0]!.click())
   expect(sent.at(-1)).toEqual({ type: 'app.restart' })
+})
+
+test("one that's on but failed to start says so in the detail, as its Settings page does, not as if it were fine", () => {
+  // Started (running) and failed: before, the detail showed nothing at all, so a Restart seemed to have done nothing.
+  market({ installed: [installed], extensions: [counter({ enabled: true, loadError: 'boom at load' }, { running: '1.0.0' })], communityExtensions: true })
+  const row = detail('Counter')
+  expect(row.textContent).toContain("Couldn't start: boom at load")
+  expect(row.querySelector('[role="alert"], .text-red')).not.toBeNull()
+  // Off, nothing runs, so nothing failed to start.
+  market({ installed: [installed], extensions: [counter({ enabled: false, loadError: 'boom at load' })], communityExtensions: true })
+  expect(detail('Counter').textContent).not.toContain("Couldn't start")
 })
 
 test("where Kothar can't restart itself, the detail says what to do instead", () => {
