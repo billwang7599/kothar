@@ -185,6 +185,25 @@ export async function watchedCall<T>(call: () => Promise<T>, timeoutMs: number, 
   }
 }
 
+/**
+ * Why a command couldn't start, in plain words: an engine uninstalled or moved since Kothar last looked reads "Kothar
+ * couldn't find claude…", not Node's "spawn claude ENOENT". Other errors keep Node's message.
+ */
+export function spawnFailure(error: NodeJS.ErrnoException, command: string): string {
+  if (error.code === 'ENOENT') return missingCommand(command)
+  if (error.code === 'EACCES') return `Kothar doesn't have permission to run ${command}.`
+  return error.message
+}
+
+const missingCommand = (command: string) =>
+  `Kothar couldn't find ${command}. It may have been uninstalled or moved: install it again, then try once more.`
+
+// sandbox-exec's words when the command it should run isn't there (macOS: "sandbox-exec: execvp() of 'claude' failed:
+// No such file or directory"), as the same plain sentence; anything else as it was.
+export function sandboxedFailure(stderr: string): string {
+  return stderr.replace(/sandbox-exec: execvp\(\) of '([^']+)' failed: No such file or directory/, (_, command: string) => missingCommand(command))
+}
+
 export function createLocalMachine({
   killGraceMs = KILL_GRACE_MS,
   runTimeoutMs = RUN_TIMEOUT_MS,
@@ -240,11 +259,15 @@ export function createLocalMachine({
     child.stderr.on('data', addStderr)
     // A missing command or a dead stdin emits 'error'; unhandled, it would crash the core.
     child.on('error', (error) => {
-      addStderr(error.message)
+      addStderr(spawnFailure(error, command))
       exit(null)
     })
     child.stdin.on('error', () => {})
-    child.on('close', (code) => exit(code))
+    child.on('close', (code) => {
+      // Run through sandbox-exec, a missing command is sandbox-exec's own line on stderr instead.
+      if (jailed && code !== 0) stderrTail = sandboxedFailure(stderrTail)
+      exit(code)
+    })
 
     return {
       ...(pgid !== undefined && { pid: pgid }),

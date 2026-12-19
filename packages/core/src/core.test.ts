@@ -3619,7 +3619,7 @@ describe('engine failures', () => {
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
     await until(() => statusOf(t.core, chat.id) === 'idle')
     const last = entriesOf(t.core, chat.id).at(-1)
-    expect(last).toMatchObject({ type: 'session.ended', error: expect.stringContaining('ENOENT') })
+    expect(last).toMatchObject({ type: 'session.ended', error: expect.stringContaining("Kothar couldn't find kothar-test-missing-engine.") })
   })
 
   it('does not prompt an engine that ended while starting', () => {

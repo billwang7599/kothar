@@ -9,6 +9,7 @@ import {
   NO_DIALOG_SERVICES,
   RUN_TIMEOUT_MS,
   sandboxed,
+  sandboxedFailure,
   SLEEP_GAP_MS,
   type SleepClock,
   STDERR_TAIL_CHARS,
@@ -229,10 +230,17 @@ describe('localMachine', () => {
     expect(chunks.join('')).toBe('one\ntwo\n')
   })
 
-  it('reports a missing command without rejecting', async () => {
+  it('reports a missing command without rejecting, in plain words', async () => {
     const result = await fast.run('kothar-no-such-command', [], { cwd })
     expect(result.code).toBeNull()
-    expect(result.stderr).toMatch(/ENOENT/)
+    expect(result.stderr).toBe("Kothar couldn't find kothar-no-such-command. It may have been uninstalled or moved: install it again, then try once more.")
+  })
+
+  it("puts sandbox-exec's missing-command line in the same plain words", () => {
+    expect(sandboxedFailure("sandbox-exec: execvp() of 'claude' failed: No such file or directory\n")).toBe(
+      "Kothar couldn't find claude. It may have been uninstalled or moved: install it again, then try once more.\n",
+    )
+    expect(sandboxedFailure('Error: something else')).toBe('Error: something else')
   })
 
   it('says a run that timed out while the computer slept slept, and one that timed out awake not', async () => {
