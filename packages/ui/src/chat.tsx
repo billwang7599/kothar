@@ -622,7 +622,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (list) setJumpShown(gapBelow(list) > JUMP_BELOW_PX || cardBelow(list).px > 1)
   }
   const lastItem = chat.items.at(-1)
-  const stopped = chat.status === 'idle' && lastItem?.kind === 'error' && errorReason(lastItem.text, lastItem.errorKind) === 'interrupted'
+  // The turn was stopped: its Interrupted row is the newest (it lands before the chat's status says idle).
+  const stopped = lastItem?.kind === 'error' && errorReason(lastItem.text, lastItem.errorKind) === 'interrupted'
   /** Lets go of the held message: with nothing held there's no room under the transcript. */
   const unpin = () => {
     pin.current = null
