@@ -1321,6 +1321,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                     folder={folder}
                     connected={connected}
                     ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}
+                    cantRun={engineOff}
                     suggestions={
                       props.market && {
                         extensions: props.extensions ?? [],
