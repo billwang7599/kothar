@@ -186,7 +186,7 @@ export function Section({ id, title, hint, more, action, plain, children }: Sect
   return (
     <section id={id} aria-label={!plain && typeof title === 'string' ? title : undefined} className="flex scroll-mt-12 flex-col rounded pt-20 transition-colors first:pt-0">
       {/* As tall as a button (h-control), so a heading with an action and one without sit the same height above. */}
-      <div className={`flex min-h-28 flex-wrap items-center gap-8 ${hint || more ? 'pb-4' : 'pb-8'}`}>
+      <div className={`flex min-h-control flex-wrap items-center gap-8 ${hint || more ? 'pb-4' : 'pb-8'}`}>
         {/* A mono kicker, like the website's section labels. */}
         <h3 className="min-w-0 flex-1 label-k text-muted">{title}</h3>
         {action}

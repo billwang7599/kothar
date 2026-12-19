@@ -277,7 +277,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                     {query.trim() ? (
                       <Results results={results} titleOf={titleOf} go={go} />
                     ) : narrow ? (
-                      <div className="shrink-0 px-8 pt-4 pb-8">
+                      <div className="shrink-0 px-8 pb-12">
                         <Select
                           label="Page"
                           className="w-full"
@@ -289,14 +289,15 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                     ) : (
                       <Tabs.List
                         aria-label="Settings"
-                        className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8"
+                        className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pr-0 pb-12 pl-8"
                       >
                         <HoverGlide className="bg-raised" />
                         {groups.map((group, i) => (
                           // A group is a heading and its pages; the heading is a label, not a tab, so arrows skip it.
-                          // The sidebar's group label (NAV_LABEL), with less room above the first.
+                          // The sidebar's group label (SECTION_LABEL), 12 above a group (DESIGN.md → Spacing scale: between
+                          // groups), none above the first: the search box's own 12 below already sets it apart.
                           <div key={group.title} role="group" aria-labelledby={groupId(group.title)} className="flex flex-col gap-1">
-                            <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-14' : 'mt-4'} ${SECTION_LABEL}`}>
+                            <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-12' : ''} ${SECTION_LABEL}`}>
                               {group.title}
                             </p>
                             {group.pages.map((p) => (
@@ -377,7 +378,8 @@ type SearchProps = { query: string; setQuery: (q: string) => void; first?: Setti
 function SearchBox({ query, setQuery, first, go }: SearchProps) {
   const ref = useEscCancels<HTMLInputElement>(() => setQuery(''), { active: query !== '' })
   return (
-    <div className="relative shrink-0 px-8 pt-12 pb-4">
+    // 12 above and below, 8 at the sides like the rows under it, so the box sits as far from the list as from the top.
+    <div className="relative shrink-0 px-8 py-12">
       <input
         ref={ref}
         type="search"
@@ -397,7 +399,7 @@ function SearchBox({ query, setQuery, first, go }: SearchProps) {
       />
       {/* Its key, as T3 Code and Raycast show it: / from anywhere in Settings. Gone once something's typed. */}
       {!query && (
-        <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-16 mt-4 -translate-y-1/2 rounded-sm border px-4 font-sans text-xs leading-[1.4] text-faint" data-search-key>
+        <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-16 -translate-y-1/2 rounded-sm border px-4 font-sans text-xs leading-[1.4] text-faint" data-search-key>
           /
         </kbd>
       )}
@@ -406,9 +408,9 @@ function SearchBox({ query, setQuery, first, go }: SearchProps) {
 }
 
 function Results({ results, titleOf, go }: { results: SettingEntry[]; titleOf: (page: string) => string; go: (entry: SettingEntry) => void }) {
-  if (!results.length) return <p className="px-16 pt-8 text-sm text-muted">No settings match.</p>
+  if (!results.length) return <p className="px-16 text-sm text-muted">No settings match.</p>
   return (
-    <ul aria-label="Matching settings" className="flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8 max-[600px]:max-h-200">
+    <ul aria-label="Matching settings" className="flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pr-0 pb-12 pl-8 max-[600px]:max-h-200">
       {results.map((entry) => (
         <li key={`${entry.page} ${entry.anchor}`} className="min-w-0">
           <button

@@ -187,6 +187,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
   const folded = (setting: ExtensionSetting) => !section && setting.advanced === true
   const foldedSettings = enabled ? settings.filter(folded) : []
   const viewFolded = !section && !!extension.settingsView?.advanced
+  const marketShown = enabled && !!extension.market && !!openMarketplace
   const view = extension.settingsView && <ExtensionSettingsView extension={extension} connected={connected} send={send} />
   const prompts = !section && !!extension.prompts?.some((prompt) => !promptUnder(extension, prompt))
   const settingRow = (setting: ExtensionSetting) => {
@@ -276,7 +277,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         />}
       </SettingRow>}
       {uses && <SettingRow name="Uses" description={<UsesList uses={uses} />} />}
-      {enabled && extension.market && openMarketplace && (
+      {marketShown && extension.market && openMarketplace && (
         <SettingRow
           id={settingAnchor('extension', extension.id, 'add')}
           name={`Your ${TAB_WORDS[extension.market.kind]}`}
@@ -287,9 +288,11 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
           </Button>
         </SettingRow>
       )}
+      {/* What the user added (its servers, its skills) sits right under "Your …", not after every setting below it. */}
+      {marketShown && !viewFolded && view}
       {enabled && extension.setup && <ExtensionSetupRow extension={extension} connected={connected} send={send} />}
       {enabled && settings.filter((setting) => !folded(setting)).map(settingRow)}
-      {!viewFolded && view}
+      {!marketShown && !viewFolded && view}
       {!enabled && !shownOff && hasSettings(extension) && (
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
@@ -297,7 +300,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
     {enabled && upgradeShown && <UpgradeSection extension={extension} connected={connected} send={send} />}
     {community && <ExtensionTools extension={extension} cost={cost} />}
     {community && (
-      <div className={`${GROUP} mt-24`}>
+      <div className={`${GROUP} mt-20`}>
         <SettingRow id={settingAnchor('extension', extension.id, 'uninstall')} name="Uninstall">
           <Button variant="danger" disabled={!connected} onClick={() => void uninstallExtension(extension, send)}>
             Uninstall…
@@ -308,7 +311,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
     {prompts || foldedSettings.length > 0 || (viewFolded && view) ? (
       <Advanced page={`extension:${extension.id}`}>
         {(foldedSettings.length > 0 || (viewFolded && view)) && (
-          <div className={`${GROUP} ${prompts ? 'mb-24' : ''}`}>
+          <div className={`${GROUP} ${prompts ? 'mb-20' : ''}`}>
             {foldedSettings.map(settingRow)}
             {viewFolded && view}
           </div>
@@ -447,7 +450,7 @@ export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptIn
     } else if (draft !== prompt.text) save(draft)
   }
   return (
-    <div id={anchor} className="flex scroll-mt-12 flex-col gap-6 py-10">
+    <div id={anchor} className="flex scroll-mt-12 flex-col gap-6 py-12">
       <div className="flex items-center gap-8">
         <span className="text-sm font-medium">{prompt.label}</span>
         {prompt.edited && <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>}
