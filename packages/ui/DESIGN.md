@@ -901,6 +901,20 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 - **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
   tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time
   says it's alive and how long it's been. Its open body, with no output yet, keeps the dots.
+- **An edit shows what it changed.** A step that edits or writes a file carries its diff under the row, open or folded
+  (`EditDiffs`, `chat/edit-diff.tsx`), and `+3 −2` at the row's end, in the changes line's style (mono `text-xs`,
+  tabular, green and red, a zero left out). The diff is a code block's sunken well (`--panel`, hairline,
+  `shadow-sunken`, `rounded-lg`) in mono `text-xs` at 1.5: removed lines tinted `red/10` with `−`, added `green/10` with
+  `+`, kept ones `--muted`; the words that changed within a line are marked a shade stronger, and the syntax colours are
+  the code blocks' (plain until they load). Line numbers in `--faint`, one column (the new file's, a removed line's
+  old), only when the engine gave them; hunks apart get a quiet `⋯` between. It's lighter than the Changes review
+  (`DiffView`): no comments, no line links, no unchanged-line folds, and the one file's name isn't repeated over it (the
+  row says it); a step that changed several names each, with its counts. Past 8 lines it shows its first 8, fading
+  into the well, over a full-width **Show all N lines** (`text-sm`, `--muted`, the ink wash on hover), and **Show
+  less**; a diff only two lines over shows whole. Opened, it draws at most 400 lines and counts the rest ("4,600 more
+  lines not shown"), so a huge write never slows the chat. Lines never wrap: a long one scrolls sideways inside the
+  well, never the page. A failed, denied or stopped edit changed nothing, so it shows no diff; one waiting for a yes
+  shows what it would change.
 - **A retry says it once.** A turn continued after the connection dropped (Reconnect) that starts its reply over with
   the same words draws them once: the repeat leaves no row and no gap, and Copy takes the words once
   (`liveFacts(chat).repeats`).

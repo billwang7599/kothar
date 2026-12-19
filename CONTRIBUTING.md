@@ -276,6 +276,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
   only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
   longer than the 40 characters kept before a match is skipped, so the match stays in view.
+- **An edit step's diff comes from the engine's own events** (`EditDiff` on `tool.started` and `tool.completed`, built in
+  each adapter with `adapters/edit-diff.ts`), never from reading the file or running git: the step shows what the agent
+  sent, even for a file since changed again, and nothing on disk is touched to draw a chat. The result's diff replaces
+  the start's (Claude Code numbers its lines only in the result). Each event carries at most 1,000 lines per file
+  (`DIFF_MAX_LINES`, the rest counted in `omitted`) and the step draws at most 400, so a huge write stays cheap in the
+  log and the window.
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
