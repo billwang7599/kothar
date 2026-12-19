@@ -227,6 +227,9 @@ export type ToolImage = { mimeType: string; data?: string; path?: string }
 
 export type Attachment = { name: string; path: string; mimeType: string; size: number }
 
+// A message between two spaces, carried on a worker.report entry (ChatEntry): reply when it answers one this chat sent.
+export type SpaceMessage = { hops: number; reply?: true }
+
 // One entry of a chat's log, as stored in log.jsonl. Streamed deltas aren't logged; the completed text is.
 export type ChatEntry = { at: string } & (
   // midTurn: sent while a turn ran, and taken in by it at this point (steering).
@@ -236,7 +239,10 @@ export type ChatEntry = { at: string } & (
   // changes: a worker with its own checkouts changed something there, one line per repo; it waits for review.
   // summary: the same in plain words, as the user reads it (its own work only, and where it went).
   // task: a subagent's whole task, when its name is that task cut short (its chat, the only other copy, is gone).
-  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[] }
+  // space: a message between two spaces, not a subagent's report: chatId and name are the other space's. Without reply,
+  // that space's agent sent it (send_message) and this chat's final reply goes back to it; with reply, it's that space's
+  // answer to a message this chat sent. hops: how many space-to-space messages led to it, counting this one.
+  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage }
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.
