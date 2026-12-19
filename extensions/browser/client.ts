@@ -187,8 +187,13 @@ export type Dialog = { type: string; message: string; defaultPrompt?: string }
 // media, fonts, beacons and streams (EventSource, WebSocket) don't hold up reading or acting on a page.
 const WAITED_TYPES = new Set(['Document', 'Stylesheet', 'Script', 'XHR', 'Fetch'])
 // A request going longer than this is a long poll or a stream (a chat widget, live updates), not something the page is
-// about to show: waiting stops counting it.
-export const LONG_REQUEST_MS = 1000
+// about to show: waiting stops counting it. Half a second: a page holding one open is read about then, not a second on.
+export const LONG_REQUEST_MS = 500
+// The most a page that has arrived waits to count as ready: a document that streams in and never finishes (so never
+// fires DOMContentLoaded) is read this long after it arrived, as it is then, not when the load times out.
+export const READY_CAP_MS = 3000
+// What nextReady gives when READY_CAP_MS ran out before the page said it was ready.
+export const STREAMING = 'streaming'
 
 // The browser's tabs, as sessions: auto-attached, so the relay and a plain Chrome endpoint show them the same way.
 export class Pages {
@@ -387,9 +392,11 @@ export async function settle(
   const start = Date.now()
   if (load) {
     let timer: ReturnType<typeof setTimeout> | undefined
-    const loaded = await Promise.race([load.then(() => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), timeoutMs)))])
+    const loaded = await Promise.race([load.then((value) => (value === STREAMING ? value : true)), new Promise<false>((r) => (timer = setTimeout(() => r(false), timeoutMs)))])
     clearTimeout(timer)
     if (!loaded) return 'timeout'
+    // Still streaming in after READY_CAP_MS: read as it is now, with no more waiting.
+    if (loaded === STREAMING) return 'busy'
   }
   const end = Math.min(start + timeoutMs, capMs === undefined ? Infinity : Date.now() + capMs)
   const outOfTime = capMs !== undefined && start + timeoutMs > end ? 'busy' : 'timeout'
@@ -422,14 +429,28 @@ export async function settle(
 }
 
 // The promise of a tab's next document being ready to read: its DOMContentLoaded, its load event, its main frame
-// stopping loading, or a navigation within the document (an app changing its address), whichever comes first.
-export function nextReady(client: CdpClient, page: Page, timeoutMs = 15_000): Promise<unknown> {
+// stopping loading, or a navigation within the document (an app changing its address), whichever comes first; or
+// STREAMING, once capMs pass after the new document arrived without any of those (it's still streaming in).
+export function nextReady(client: CdpClient, page: Page, timeoutMs = 15_000, capMs = READY_CAP_MS): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let off = () => {}
+  const streaming = new Promise((resolve) => {
+    off = client.on('Page.frameNavigated', (params, sessionId) => {
+      if (sessionId !== page.sessionId || params.frame?.parentId) return
+      off()
+      timer = setTimeout(() => resolve(STREAMING), capMs)
+    })
+  })
   return Promise.race([
     client.waitFor('Page.domContentEventFired', () => true, timeoutMs, page.sessionId),
     client.waitFor('Page.loadEventFired', () => true, timeoutMs, page.sessionId),
     client.waitFor('Page.frameStoppedLoading', (p) => p.frameId === page.targetId, timeoutMs, page.sessionId),
     client.waitFor('Page.navigatedWithinDocument', (p) => p.frameId === page.targetId, timeoutMs, page.sessionId),
-  ])
+    streaming,
+  ]).finally(() => {
+    off()
+    clearTimeout(timer)
+  })
 }
 
 // Runs work on a tab unless a JavaScript dialog opens on it first: a call the dialog blocks (the click that opened an

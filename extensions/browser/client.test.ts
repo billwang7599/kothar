@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { until as waitUntil } from '@kothar/core/test-wait'
-import { CdpClient, CdpError, nextLoad, Pages, settle } from './client.ts'
+import { CdpClient, CdpError, nextLoad, nextReady, type Page, Pages, settle, STREAMING } from './client.ts'
 import { fakeBrowser as fake } from './test-cdp.ts'
 import { type AXNode, changes, format, paginate, readFrames, Refs, render } from './snapshot.ts'
 
@@ -177,6 +177,49 @@ describe('Pages', () => {
     peer.emit('Network.requestWillBeSent', { requestId: 'slow', type: 'XHR' }, 'S1')
     await until(() => tab.inflight.size === 1)
     expect(await settle(client, tab, { timeoutMs: 30_000, quietMs: 10, capMs: 40 })).toBe('busy')
+  })
+
+  it('stops counting a request held open (a long poll) half a second after it started, and reads a quiet page as fast as before', async () => {
+    vi.useFakeTimers()
+    try {
+      // No browser: settle only listens to the client, and the clock is fake.
+      const client = { closed: false, on: () => () => {}, onClose: () => () => {} } as unknown as CdpClient
+      const tab: Page = { targetId: 'T1', sessionId: 'S1', url: '', title: '', children: new Map(), inflight: new Map([['poll', Date.now()]]), activeAt: Date.now() }
+      let how: string | undefined
+      void settle(client, tab, { timeoutMs: 30_000, quietMs: 200 }).then((h) => (how = h))
+      await vi.advanceTimersByTimeAsync(450)
+      expect(how).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(100)
+      expect(how).toBe('settled')
+      // Nothing going: quiet once quietMs pass after the last request, as before.
+      const quiet: Page = { ...tab, inflight: new Map(), activeAt: Date.now() }
+      let done: string | undefined
+      void settle(client, quiet, { timeoutMs: 30_000, quietMs: 200 }).then((h) => (done = h))
+      await vi.advanceTimersByTimeAsync(199)
+      expect(done).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(2)
+      expect(done).toBe('settled')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads a document still streaming in (no DOMContentLoaded) capMs after it arrived, with no more waiting', async () => {
+    const { client, pages, peer } = await browser()
+    const tab = pages.get('T1')!
+    const began = Date.now()
+    const ready = nextReady(client, tab, 30_000, 60)
+    // The page arrives and keeps fetching: it would never be quiet.
+    peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: 'https://a.test/stream' } }, 'S1')
+    peer.emit('Network.requestWillBeSent', { requestId: 'chunk', type: 'Fetch' }, 'S1')
+    expect(await settle(client, tab, { load: ready, timeoutMs: 30_000, quietMs: 10, capMs: 1500 })).toBe('busy')
+    expect(await ready).toBe(STREAMING)
+    expect(Date.now() - began).toBeLessThan(1000)
+    // A page whose DOMContentLoaded comes is ready then, as before.
+    const next = nextReady(client, tab, 30_000, 60_000)
+    peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: 'https://a.test/' } }, 'S1')
+    peer.emit('Page.domContentEventFired', { timestamp: 1 }, 'S1')
+    expect(await next).toEqual({ timestamp: 1 })
   })
 
   it('waits at least quietMs after since, for what an action sets off a moment later', async () => {

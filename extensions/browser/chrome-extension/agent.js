@@ -7,8 +7,8 @@
 // driven with chrome.debugger, so Chrome shows its "Kothar started debugging this browser" bar while any tab is
 // attached; that bar is Chrome's and stays.
 
-// 2: one Kothar group for every space, its tabs each a space's (1: a group per space).
-export const PROTOCOL = 2
+// 2: one Kothar group for every space, its tabs each a space's (1: a group per space). 3: the watch command.
+export const PROTOCOL = 3
 const KEEPALIVE_MS = 20_000
 export const GROUP_TITLE = 'Kothar'
 // While paired and Kothar isn't there, the extension tries again soon, then less often: a second, doubling to five.
@@ -46,6 +46,17 @@ export const FORWARDED = new Set([
   'Inspector.targetCrashed',
 ])
 
+// Events a tab passes on only once Kothar asks to watch them (the watch command): its console, and what the network
+// panel needs beyond FORWARDED, for browser_console and browser_network. Nothing else can be asked for this way.
+export const WATCHABLE = new Set([
+  'Runtime.consoleAPICalled',
+  'Runtime.exceptionThrown',
+  'Log.entryAdded',
+  'Network.responseReceived',
+  'Network.webSocketCreated',
+  'Network.webSocketClosed',
+])
+
 // "KOTHAR:<port>:<token>", as Settings shows it.
 export function parseCode(code) {
   const match = /^KOTHAR:(\d{1,5}):([A-Za-z0-9_-]{16,})$/.exec(String(code ?? '').trim())
@@ -76,6 +87,8 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
   const attached = new Set()
   // Tabs whose every event goes to Kothar for now, by how many calls asked.
   const allEvents = new Map()
+  // The WATCHABLE events each tab passes on besides FORWARDED, once asked, until it's detached.
+  const watched = new Map()
   let socket
   let status = 'unpaired'
   let keepalive
@@ -211,6 +224,15 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
   }
 
   const commands = {
+    // Adds WATCHABLE events to what this tab passes on, while it stays attached.
+    async watch({ space, tabId, methods }) {
+      await tabIn(space, tabId)
+      const set = watched.get(tabId) ?? new Set()
+      for (const method of Array.isArray(methods) ? methods : []) if (WATCHABLE.has(method)) set.add(method)
+      watched.set(tabId, set)
+      return {}
+    },
+
     async tabs({ space }) {
       const tabs = await tabsOf(space)
       return tabs.map((t) => ({ tabId: t.id, url: t.url ?? t.pendingUrl ?? '', title: t.title ?? '', active: !!t.active, ...(popups.has(t.id) && { popup: true }) }))
@@ -332,6 +354,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       // The debugger stays only while Kothar is there to use it.
       for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
       attached.clear()
+      watched.clear()
       // Kothar refused this code (the user made a new one): it keeps trying, in case it's put back, but says so.
       if (event?.code === WRONG_CODE) status = 'wrongCode'
       else status = status === 'connected' || status === 'connecting' ? 'offline' : status
@@ -348,6 +371,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     clearInterval(keepalive)
     for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
     attached.clear()
+    watched.clear()
     ws?.close()
   }
 
@@ -389,6 +413,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     onTabRemoved(tabId) {
       attached.delete(tabId)
       allEvents.delete(tabId)
+      watched.delete(tabId)
       leave(tabId)
     },
     onGroupRemoved(removed) {
@@ -401,11 +426,12 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     },
     onDebuggerEvent(source, method, params) {
       if (source.tabId === undefined || !members.has(source.tabId)) return
-      if (!FORWARDED.has(method) && !allEvents.has(source.tabId)) return
+      if (!FORWARDED.has(method) && !allEvents.has(source.tabId) && !watched.get(source.tabId)?.has(method)) return
       emit('event', { tabId: source.tabId, sessionId: source.sessionId, method, params })
     },
     // The user clicked Cancel on Chrome's debugging bar, or the tab went: agents lose the tab until they attach again.
     onDebuggerDetach(source, reason) {
+      if (source.tabId !== undefined) watched.delete(source.tabId)
       if (source.tabId === undefined || !attached.delete(source.tabId)) return
       emit('detached', { tabId: source.tabId, reason })
     },

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { ExtensionHost, ExtensionPermissionRequest, ExtensionTool } from '@kothar/extension-api'
 import { checkCdp } from './safety.ts'
 import type { AXNode } from './snapshot.ts'
+import { until } from '@kothar/core/test-wait'
 import { fakeBrowser, type Peer } from './test-cdp.ts'
 import { addressOf, CDP_RESULT_CHARS, createBrowserTools, trimmed } from './tools.ts'
 
@@ -33,8 +34,8 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
 }
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
-async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown> } = {}) {
-  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null }
+async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number } = {}) {
+  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
@@ -58,7 +59,9 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         setTimeout(() => {
           if (state.noLoad) return
           peer.emit('Page.frameStartedLoading', { frameId: 'T1' }, sessionId)
-          peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: params.url } }, sessionId)
+          peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: params.url, loaderId: `L${state.history.length}` } }, sessionId)
+          // A document that streams in and never finishes: no DOMContentLoaded, no load.
+          if (state.stream) return
           // A long poll: a request the page opens and never ends.
           if (state.hold) peer.emit('Network.requestWillBeSent', { requestId: 'poll', type: 'Fetch' }, sessionId)
           peer.emit('Page.loadEventFired', {}, sessionId)
@@ -71,7 +74,19 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
       case 'Accessibility.getFullAXTree':
         return { nodes: state.tree }
       case 'Runtime.evaluate':
+        // The page's own timing list, for the requests from before browser_network first asked.
+        if (String(params.expression).includes('performance.getEntriesByType')) return { result: { value: state.earlier } }
         return { result: { value: { url: state.url, title: state.title } } }
+      case 'Runtime.enable':
+      case 'Log.enable':
+        // What the page logged before: Chrome hands it over when the domain is turned on, before it answers.
+        for (const [event, logged] of state.logged) if (event.split('.')[0] === method.split('.')[0]) peer.emit(event, logged, sessionId)
+        return {}
+      case 'Network.getResponseBody': {
+        const body = state.bodies[params.requestId]
+        if (!body) throw new Error('No resource with given identifier found')
+        return body
+      }
       case 'DOM.getContentQuads':
         return { quads: [[10, 20, 30, 20, 30, 40, 10, 40]] }
       case 'DOM.resolveNode':
@@ -129,6 +144,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
     activity: (_chatId, title) => void activity.push(title),
     ready: () => true,
     settleMs: 10,
+    ...(more.readyCapMs !== undefined && { readyCapMs: more.readyCapMs }),
   })
   cleanups.push(made.stop)
   const values = { askEachAction: false, ...more.values }
@@ -194,6 +210,134 @@ describe('browser tools', () => {
     expect(text).not.toContain('still loading')
     // Well inside its 30 seconds: the open request stops counting after a second.
     expect(Date.now() - began).toBeLessThan(5000)
+  })
+
+  it('reads a page still streaming in (it never says it is ready) soon after it arrived, not when the load times out', async () => {
+    const t = await setup({ readyCapMs: 50 })
+    t.state.stream = true
+    const began = Date.now()
+    const text = String(await t.call('browser_open', { url: 'stream.test' }))
+    expect(text).toContain('Tab: Shop')
+    expect(text).not.toContain('still loading')
+    expect(Date.now() - began).toBeLessThan(5000)
+  })
+
+  it('finds text on the page: the lines that hold it with their refs, or the ref of the control they sit in', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    const node = (nodeId: string, parentId: string | undefined, role: string, name: string, backend: number, props: Record<string, unknown> = {}, childIds: string[] = []) => ({
+      nodeId,
+      ...(parentId && { parentId }),
+      role: { value: role },
+      name: { value: name },
+      properties: Object.entries(props).map(([n, value]) => ({ name: n, value: { value } })),
+      childIds,
+      backendDOMNodeId: backend,
+    })
+    t.state.tree = [
+      node('1', undefined, 'RootWebArea', 'Shop', 21, {}, ['2', '3', '5']),
+      node('2', '1', 'button', 'Add to cart', 22, { focusable: true }),
+      node('3', '1', 'dialog', 'Your cart', 23, { focusable: true }, ['4']),
+      node('4', '3', 'heading', 'Cart total: $5', 24, { level: 2 }),
+      node('5', '1', 'heading', 'Shopping', 25, { level: 1 }),
+    ] as AXNode[]
+    const text = String(await t.call('browser_find', { text: '  CART ' }))
+    expect(text).toBe(
+      ['Tab: Shop — https://shop.test/', '3 lines with "CART":', '- button "Add to cart" [e5]', '- dialog "Your cart" [e6]', '- heading 2 "Cart total: $5" (in e6)'].join('\n'),
+    )
+    // The refs it gives work.
+    await t.call('browser_act', { ref: 'e5', action: 'click' })
+    expect(String(await t.call('browser_find', { text: 'checkout' }))).toBe('Tab: Shop — https://shop.test/\nNo "checkout" on the page.')
+    // A role isn't a ref: "[e5]" isn't searched.
+    expect(String(await t.call('browser_find', { text: 'e5' }))).toContain('No "e5"')
+    await expect(t.call('browser_find', { text: ' ' })).rejects.toThrow('Give the text to find')
+  })
+
+  it("reads the tab's console only once asked, with what the page logged before, and starts over on a new page", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    // Nothing is watched or turned on until an agent asks.
+    expect(t.sent('Runtime.enable')).toEqual([])
+    expect(t.sent('Kothar.watchEvents')).toEqual([])
+    t.state.logged = [
+      ['Runtime.consoleAPICalled', { type: 'log', args: [{ type: 'string', value: 'Loaded' }, { type: 'number', value: 3 }, { type: 'object', preview: { properties: [{ name: 'a', type: 'number', value: '1' }, { name: 'b', type: 'string', value: 'x' }] } }], stackTrace: { callFrames: [{ url: 'https://shop.test/app.js', lineNumber: 11 }] } }],
+      ['Runtime.exceptionThrown', { exceptionDetails: { text: 'Uncaught', url: 'https://shop.test/app.js', lineNumber: 40, exception: { type: 'object', subtype: 'error', description: "TypeError: Cannot read properties of undefined (reading 'id')\n    at load (app.js:41)" } } }],
+      ['Log.entryAdded', { entry: { level: 'error', source: 'network', text: 'Failed to load resource: the server responded with a status of 404 ()', url: 'https://cdn.test/x.js' } }],
+      ['Runtime.consoleAPICalled', { type: 'warning', args: [{ type: 'string', value: 'Slow' }] }],
+    ]
+    const text = String(await t.call('browser_console'))
+    expect(t.sent('Kothar.watchEvents')[0]).toMatchObject({ params: { methods: ['Runtime.consoleAPICalled', 'Runtime.exceptionThrown', 'Log.entryAdded'] }, sessionId: 'S1' })
+    expect(text).toBe(
+      [
+        'Tab: Shop — https://shop.test/',
+        'Console messages (4):',
+        '[log] Loaded 3 {a: 1, b: "x"}  (/app.js:12)',
+        "[error] Uncaught TypeError: Cannot read properties of undefined (reading 'id')  (/app.js:41)",
+        '[warning] Slow',
+        // Chrome's own lines come after the page's, as each domain hands over its own.
+        '[error] Failed to load resource: the server responded with a status of 404 ()  (https://cdn.test/x.js)',
+      ].join('\n'),
+    )
+    // Later messages come as they're logged; turned on once.
+    t.peer.emit('Runtime.consoleAPICalled', { type: 'error', args: [{ type: 'string', value: 'Save failed' }] }, 'S1')
+    await until(async () => String(await t.call('browser_console', { level: 'error' })).includes('Save failed'))
+    const errors = String(await t.call('browser_console', { level: 'error', limit: 2 }))
+    expect(errors).toContain('Console errors (the last 2 of 3):')
+    expect(errors).not.toContain('Slow')
+    expect(String(await t.call('browser_console', { level: 'warning' }))).toContain('[warning] Slow')
+    expect(t.sent('Runtime.enable')).toHaveLength(1)
+    // console.clear() clears it, as does a new page.
+    t.peer.emit('Runtime.consoleAPICalled', { type: 'clear', args: [] }, 'S1')
+    await until(async () => String(await t.call('browser_console')).includes('No console messages'))
+    t.peer.emit('Runtime.consoleAPICalled', { type: 'log', args: [{ type: 'string', value: 'Old page' }] }, 'S1')
+    await until(async () => String(await t.call('browser_console')).includes('Old page'))
+    t.state.logged = []
+    await t.call('browser_open', { url: 'https://shop.test/next' })
+    expect(String(await t.call('browser_console'))).toContain('No console messages since the page loaded.')
+  })
+
+  it("lists the tab's requests once asked, after the page's earlier ones, and gives one in full with its body", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    expect(t.sent('Kothar.watchEvents')).toEqual([])
+    t.state.earlier = [
+      { url: 'https://shop.test/', type: 'navigation', status: 200, ms: 80, size: 2048 },
+      { url: 'https://shop.test/app.js', type: 'script', status: 200, ms: 12, size: 0 },
+    ]
+    const first = String(await t.call('browser_network'))
+    expect(t.sent('Kothar.watchEvents')[0]).toMatchObject({ params: { methods: ['Network.responseReceived', 'Network.webSocketCreated', 'Network.webSocketClosed'] } })
+    expect(first).toContain("From the page's timing list, before recording began (no method or body):\nr1 200 Document / · 80 ms · 2.0 kB\nr2 200 Script /app.js · 12 ms")
+    const emit = (method: string, params: object) => t.peer.emit(method, params, 'S1')
+    emit('Network.requestWillBeSent', { requestId: 'a', loaderId: 'L1', type: 'Fetch', timestamp: 10, request: { url: 'https://shop.test/api/cart', method: 'POST', postData: '{"id":7}' } })
+    emit('Network.responseReceived', { requestId: 'a', type: 'Fetch', response: { status: 500, statusText: 'Internal Server Error', mimeType: 'application/json' } })
+    emit('Network.loadingFinished', { requestId: 'a', timestamp: 10.25, encodedDataLength: 31 })
+    emit('Network.requestWillBeSent', { requestId: 'b', loaderId: 'L1', type: 'XHR', timestamp: 11, request: { url: 'https://api.other.test/poll', method: 'GET' } })
+    emit('Network.requestWillBeSent', { requestId: 'c', loaderId: 'L1', type: 'Script', timestamp: 11, request: { url: 'https://cdn.test/x.js', method: 'GET' } })
+    emit('Network.loadingFailed', { requestId: 'c', timestamp: 11.1, errorText: 'net::ERR_NAME_NOT_RESOLVED' })
+    emit('Network.webSocketCreated', { requestId: 'd', url: 'wss://shop.test/live' })
+    t.state.bodies.a = { body: '{"error":"cart is locked"}', base64Encoded: false }
+    await until(async () => String(await t.call('browser_network')).includes('wss://'))
+    const list = String(await t.call('browser_network'))
+    expect(list).toContain(
+      ['Recorded since:', 'r3 POST 500 Fetch /api/cart · 250 ms · 31 B', 'r4 GET pending XHR https://api.other.test/poll', 'r5 GET failed: net::ERR_NAME_NOT_RESOLVED Script https://cdn.test/x.js · 100 ms', 'r6 GET pending WebSocket wss://shop.test/live'].join('\n'),
+    )
+    expect(list).toContain('Network requests (6):')
+    const failed = String(await t.call('browser_network', { failed: true }))
+    expect(failed).toContain('Network failed requests (2):')
+    expect(failed).not.toContain('/poll')
+    expect(String(await t.call('browser_network', { filter: 'CDN' }))).toMatch(/\(1\):\nRecorded since:|\(1\):\nr5/)
+    expect(String(await t.call('browser_network', { request: 'r3' }))).toBe(
+      ['Tab: Shop — https://shop.test/', 'r3 POST https://shop.test/api/cart', '500 Internal Server Error · Fetch · application/json · 250 ms · 31 B', 'Sent: {"id":7}', 'Body:', '{"error":"cart is locked"}'].join('\n'),
+    )
+    expect(String(await t.call('browser_network', { request: 'r1' }))).toContain('Not kept: it came before recording began')
+    expect(String(await t.call('browser_network', { request: 'r4' }))).toContain('Body:\nNot yet: still loading.')
+    await expect(t.call('browser_network', { request: 'r99' })).rejects.toThrow('No request r99')
+    // Bodies are read only when one request is asked for.
+    expect(t.sent('Network.getResponseBody')).toHaveLength(1)
+    // A new page: the old page's requests go.
+    t.state.earlier = []
+    await t.call('browser_open', { url: 'https://shop.test/next' })
+    expect(String(await t.call('browser_network'))).toContain('No requests since the page loaded.')
   })
 
   it('opens an address on the same page (only its #part changes) without waiting for a load that never comes', async () => {

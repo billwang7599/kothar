@@ -114,6 +114,9 @@ export function notConnected(state: RelayState | 'off', port = DEFAULT_PORT): st
 export const WRONG_CODE = 4001
 // A call only the relay answers, on a tab's session: { on } turns passing on all its events on or off.
 export const ALL_EVENTS = 'Kothar.allEvents'
+// Another, on a tab's session: { methods } adds these events to the ones passed on for the tab, for as long as it's
+// attached (browser_console and browser_network, once an agent asks for them).
+export const WATCH_EVENTS = 'Kothar.watchEvents'
 
 // popup: a pop-up window's tab (a sign-in), which Chrome keeps outside the tab group.
 export type RelayTab = { url: string; title: string; active: boolean; popup?: boolean }
@@ -409,6 +412,10 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         if (method === 'Target.getTargetInfo') return { targetInfo: tab.targetInfo }
         // Kothar's own: every event of the tab while on, not only those the tools use (agent.js FORWARDED).
         if (method === ALL_EVENTS) return await call('events', { space: spaceId, tabId: tab.tabId, all: params?.on === true })
+        if (method === WATCH_EVENTS) {
+          const methods = Array.isArray(params?.methods) ? params.methods.filter((m: unknown) => typeof m === 'string') : []
+          return await call('watch', { space: spaceId, tabId: tab.tabId, methods })
+        }
         return await call('send', { space: spaceId, tabId: tab.tabId, method, params })
       }
       if (tab.children.has(sessionId)) {
