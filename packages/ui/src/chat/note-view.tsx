@@ -8,11 +8,11 @@
 // size, as Approve folding a plan, the height springs to the new one and the new content fades in. A failure comes
 // back in that same draw, under the button, and the card is as it was.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { animate, useReducedMotionConfig } from 'motion/react'
+import { useReducedMotionConfig } from 'motion/react'
 import type { ExtensionAction } from '@kothar/extension-api'
 import type { ClientMessage, NoteViewInfo } from '@kothar/core/shared'
 import { ExtensionViewer } from '../extension-view.tsx'
-import { SPRING } from '../motion-tokens.ts'
+import { SPRING, springCss } from '../motion-tokens.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
 import { noteViewKey, type PanelView } from '../state.ts'
 import { watchCardInView } from './cards-in-view.ts'
@@ -38,6 +38,8 @@ export const PENDING_MS = 8000
 // A size change this soon after a click is that click's answer, and folds; later ones (a step ticked) don't.
 const SETTLE_MS = 4000
 const CONTENT_FADE_MS = 120
+// The layout spring's CSS curve, worked out the first time a card resizes.
+let layoutCurve: ReturnType<typeof springCss> | undefined
 
 export function NoteView({ chatId, extension, view, text, offered, views, connected, send, bare = false }: Props) {
   const icon = useExtensionIcon(extension)
@@ -72,10 +74,14 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
       if (reduceNow.current || !box.isConnected) return
       const frame = box.offsetHeight - after
       box.style.overflow = 'hidden'
-      void animate(box, { height: [`${before + frame}px`, `${after + frame}px`] }, SPRING.layout).then(() => {
-        box.style.height = ''
+      // The layout spring as CSS (Web Animations), so Motion's whole animate() stays out of the launch code.
+      layoutCurve ??= springCss(SPRING.layout)
+      const slide = box.animate?.([{ height: `${before + frame}px` }, { height: `${after + frame}px` }], { duration: layoutCurve.ms, easing: layoutCurve.easing })
+      const settle = () => {
         box.style.overflow = ''
-      })
+      }
+      if (slide) void slide.finished.then(settle, settle)
+      else settle()
       content.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: CONTENT_FADE_MS, easing: 'ease-out' })
     })
     observer.observe(content)
