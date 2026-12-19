@@ -5,8 +5,8 @@ is the folder name, written only against the public [`@kothar/extension-api`](..
 same API community extensions use. The core loads them all at startup. The parts of Kothar (`alwaysOn`: Home, Skills, Plan, MCP
 servers, Processes, Reconnect) are always on, with no switch; Memory and Browser have one; turn each of the others on or off, and
 change any one's settings, where Settings shows it: Memory, Skills, MCP servers and Browser on pages of their own, the
-rest as sections of Agents (`placeOf` and `OWN_PAGES` in `packages/ui/src/settings/search.ts`). None is listed in
-Settings → Extensions, which lists only what's installed from the Marketplace. Switches and settings apply from the next message.
+rest as sections of Agents (`placeOf` and `OWN_PAGES` in `packages/ui/src/settings/search.ts`). None is listed under
+Installed in Settings, which lists only what's installed from the Marketplace, each on a page of its own. Switches and settings apply from the next message.
 
 | Folder | Extension | What it does | On by default |
 |---|---|---|---|

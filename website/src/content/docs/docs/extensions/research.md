@@ -18,7 +18,7 @@ The launcher opens on this space's research and reads a finished report in place
 
 ## Settings
 
-Research's page in **Settings → Extensions**, once it's installed:
+Research's page in **Settings**, under **Installed**, once it's installed:
 
 - **Default depth:** **Quick** (about 3 sub-questions, no follow-up), **Standard** (4 to 6, one follow-up round) or
   **Thorough** (6 to 8, two rounds). New installs start at Quick, the cheapest: every subagent is a session on your own
