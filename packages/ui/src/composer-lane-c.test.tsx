@@ -48,7 +48,7 @@ test('the same toast twice shows once, counted; a different one still stacks', (
   state = reduce(state, { type: 'toast', toast: { ...refused, kind: 'info' } })
   expect(state.toasts).toHaveLength(3)
   draw(<Toasts toasts={state.toasts} dismiss={() => {}} />)
-  expect(container.querySelector('[data-toast-count]')!.textContent).toBe('×2')
+  expect(document.querySelector('[data-toast-count]')!.textContent).toBe('×2')
 })
 
 test('a picture opens scaled to fit the window, keeping its shape, and never past MAX_UPSCALE', () => {
@@ -102,7 +102,7 @@ test("toasts sit above the chat's ↓ button and whatever waits above the box, n
   Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } })
   try {
     draw(<Toasts toasts={[{ id: 1, message: 'Memory: summaries paused', count: 1 }]} dismiss={() => {}} />)
-    const stack = container.querySelector<HTMLElement>('[aria-label="Notifications"]')!
+    const stack = document.querySelector<HTMLElement>('[aria-label="Notifications"]')!
     // Clear of the whole bottom block (its top is 800 − 560 = 240 px up) and the ↓ button's lane above it.
     expect(parseFloat(stack.style.bottom)).toBeGreaterThanOrEqual(240 + JUMP_LANE_PX)
     // Still ending at the composer's right edge.

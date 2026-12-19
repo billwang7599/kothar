@@ -13,6 +13,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig, type Transition } from 'motion/react'
 import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tooltip } from 'radix-ui'
 import { formatBinding, useBindings } from './shortcuts.ts'
@@ -1101,12 +1102,24 @@ function useAboveComposer(active: boolean) {
   return place
 }
 
-/** The toasts, stacked at the window's right above the composer, in a live region so each is announced. */
+/**
+ * Whether a popup's outside press or focus landed on a toast: a popup ignores it (onInteractOutside), so a toast's
+ * button, such as a theme's Undo over the Marketplace, works without closing the popup it was pressed over.
+ */
+export const onToast = (e: Event) => e.target instanceof Element && !!e.target.closest('[data-toasts]')
+
+/**
+ * The toasts, stacked at the window's right above the composer, in a live region so each is announced. Drawn on the
+ * page's top level, beside the popups, so one raised over an open popup (a theme's Undo over the Marketplace) shows
+ * above it: inside the app's isolated layer it sat under every popup. pointer-events-auto: an open popup's modal layer
+ * turns pointer events off on the body, which left a toast's button unpressable.
+ */
 export function Toasts({ toasts, dismiss }: { toasts: ToastItem[]; dismiss: (id: number) => void }) {
   const place = useAboveComposer(toasts.length > 0)
-  return (
+  return createPortal(
     <div
-      className="fixed z-30 flex w-[min(360px,calc(100vw-32px))] flex-col"
+      data-toasts
+      className="pointer-events-auto fixed z-30 flex w-[min(360px,calc(100vw-32px))] flex-col"
       style={place}
       role="status"
       aria-live="polite"
@@ -1117,7 +1130,8 @@ export function Toasts({ toasts, dismiss }: { toasts: ToastItem[]; dismiss: (id:
           <Toast key={t.id} toast={t} dismiss={dismiss} />
         ))}
       </AnimatePresence>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
