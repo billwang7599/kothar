@@ -1435,6 +1435,22 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 [data-dragging] > .slider-thumb {
   scale: 1.15;
 }
+/* The chat column's width (--column, Settings → Appearance → Chat width). Registered as a length so a change that isn't
+   a drag (a key, a click on the track, Reset) eases there (--base, --ease); while the slider is dragged
+   ([data-column-live]) the column follows it at once. Reduce Motion: every change is instant. */
+@property --column {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 560px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-column] {
+    transition: --column var(--base) var(--ease);
+  }
+  [data-column][data-column-live] {
+    transition: none;
+  }
+}
 /* An empty state (EmptyState, empty-state.tsx) settles into place once as it first shows, like a card arriving: the
    same 4 px rise. Reduce Motion: it's simply there. */
 @media (prefers-reduced-motion: no-preference) {

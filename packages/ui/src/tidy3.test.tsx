@@ -59,7 +59,7 @@ test('a panel toggle sits above a resize handle beside it', () => {
   expect(container.querySelector('button[aria-label="Left sidebar"]')!.className).toContain('z-20')
 })
 
-test('no Chat width slider sits in the chat: its width is a choice in Settings → Appearance', () => {
+test('no Chat width slider sits in the chat: its width is a slider in Settings → Appearance', () => {
   expect(chatSource).not.toContain('aria-label="Chat width"')
   expect(chatSource).not.toContain('type="range"')
 })

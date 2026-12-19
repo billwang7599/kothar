@@ -25,7 +25,7 @@ import {
 import { accountDetail, accountName, listedAccounts } from './accounts.ts'
 import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { formatBytes } from './format.ts'
-import { CHAT_BESIDE_PANELS_PX, COLUMN_CHOICES, COLUMN_PX, columnSlider, dockedPanels, MIN_WINDOW_PX, PANEL_PX, storedColumn } from './layout.ts'
+import { CHAT_BESIDE_PANELS_PX, COLUMN_PX, COLUMN_STOPS, dockedPanels, MIN_WINDOW_PX, PANEL_PX, storedColumn } from './layout.ts'
 
 const MAIN_CHAT_ID = 'main'
 const at = '2026-11-06T00:00:00.000Z'
@@ -1124,33 +1124,22 @@ describe('storedFlag', () => {
 })
 
 describe('chat width', () => {
-  it('defaults to a reading measure: 80ch of the reply’s 13 px text, with Narrow, Default and Wide in order', () => {
+  it('defaults to a reading measure: 80ch of the reply’s 13 px text, on a 480–960 slider in steps of 20', () => {
     // Archivo's ch at 13 px is 7 px; at 760 a line of prose ran to about 130 characters.
     expect(COLUMN_PX.default / 7).toBeLessThanOrEqual(80)
     expect(COLUMN_PX.default / 7).toBeGreaterThanOrEqual(70)
-    const px = COLUMN_CHOICES.map((c) => c.px)
-    expect(px).toEqual([...px].sort((a, b) => a - b))
-    expect(COLUMN_CHOICES.find((c) => c.label === 'Default')!.px).toBe(COLUMN_PX.default)
+    expect(COLUMN_STOPS[0]).toBe(480)
+    expect(COLUMN_STOPS.at(-1)).toBe(960)
+    expect(COLUMN_STOPS).toContain(COLUMN_PX.default)
+    expect(new Set(COLUMN_STOPS.slice(1).map((px, i) => px - COLUMN_STOPS[i]!))).toEqual(new Set([20]))
   })
 
   it('reads the saved width, falling back to the default and clamping it between the minimum and maximum', () => {
     expect(storedColumn(null)).toBe(COLUMN_PX.default)
-    expect(storedColumn('wide')).toBe(COLUMN_PX.default)
     expect(storedColumn(String(COLUMN_PX.min + 100))).toBe(COLUMN_PX.min + 100)
     expect(storedColumn(String(COLUMN_PX.min - 100))).toBe(COLUMN_PX.min)
     expect(storedColumn(String(COLUMN_PX.max * 10))).toBe(COLUMN_PX.max)
     expect(storedColumn('Infinity')).toBe(COLUMN_PX.default)
-  })
-
-  it('runs the slider from the minimum to the full pane, clamping the saved width into it', () => {
-    const pane = COLUMN_PX.default + 200
-    expect(columnSlider(COLUMN_PX.default, pane)).toEqual({ min: COLUMN_PX.min, max: pane, value: COLUMN_PX.default })
-    expect(columnSlider(pane + 500, pane).value).toBe(pane)
-    expect(columnSlider(COLUMN_PX.default, COLUMN_PX.min - 50)).toEqual({
-      min: COLUMN_PX.min,
-      max: COLUMN_PX.min,
-      value: COLUMN_PX.min,
-    })
   })
 })
 

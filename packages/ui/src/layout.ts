@@ -3,13 +3,15 @@ import { useSyncExternalStore } from 'react'
 
 export const MIN_WINDOW_PX = { width: 375, height: 600 }
 export const PANEL_PX = { sidebar: 232, context: 320 }
-const PANE_PADDING_PX = 24
 /**
- * The chat column's width. It never exceeds the pane (CSS caps it at 100%); `max` only bounds a saved value. The
- * default is 80ch of the reply's text (Archivo at 13 px, 7 px a ch), the design system's measure for reading text
- * (DESIGN.md → Measure): at 760 a line of prose ran to about 130 characters.
+ * The chat column's width, picked on Settings → Appearance → Chat width's slider: 480–960 px in steps of 20. It's a
+ * most, never a fixed width (CSS caps it at the pane), so a narrow window still fills what it has. The default is 80ch
+ * of the reply's text (Archivo at 13 px, 7 px a ch), the design system's measure for reading text (DESIGN.md →
+ * Measure): at 760 a line of prose ran to about 130 characters.
  */
-export const COLUMN_PX = { min: MIN_WINDOW_PX.width - 2 * PANE_PADDING_PX, max: 2400, default: 560 }
+export const COLUMN_PX = { min: 480, max: 960, step: 20, default: 560 }
+/** Shift+←/→ on the slider moves this many steps (80 px). */
+export const COLUMN_SHIFT_STEPS = 4
 
 /**
  * The least room the chat keeps beside docked panels. Narrower than this, a panel folds away and opens over the chat
@@ -24,41 +26,64 @@ export function dockedPanels(windowPx: number, widths: typeof PANEL_PX = PANEL_P
   return windowPx >= sidebar ? 'sidebar' : 'none'
 }
 
-export function storedColumn(value: string | null) {
-  const px = Number(value ?? NaN)
-  return Number.isFinite(px) ? Math.min(Math.max(Math.round(px), COLUMN_PX.min), COLUMN_PX.max) : COLUMN_PX.default
+/** The old Narrow, Default and Wide choices (and the even older Full width), saved by name before the slider. */
+const OLD_COLUMN_NAMES: Record<string, number> = { narrow: 480, default: COLUMN_PX.default, wide: 760, full: COLUMN_PX.max }
+
+/** A width snapped to the slider's steps and clamped into its range. */
+export function clampColumn(px: number) {
+  const stepped = COLUMN_PX.min + Math.round((px - COLUMN_PX.min) / COLUMN_PX.step) * COLUMN_PX.step
+  return Math.min(Math.max(stepped, COLUMN_PX.min), COLUMN_PX.max)
 }
+
+/** The saved width: an old choice's name becomes its width, any number is clamped into range, and anything else is the default. */
+export function storedColumn(value: string | null) {
+  if (value === null) return COLUMN_PX.default
+  const named = OLD_COLUMN_NAMES[value.trim().toLowerCase()]
+  if (named !== undefined) return named
+  const px = value.trim() === '' ? NaN : Number(value)
+  return Number.isFinite(px) ? clampColumn(px) : COLUMN_PX.default
+}
+
+/** Every stop on the slider, 480 to 960. */
+export const COLUMN_STOPS: readonly number[] = Array.from(
+  { length: (COLUMN_PX.max - COLUMN_PX.min) / COLUMN_PX.step + 1 },
+  (_, i) => COLUMN_PX.min + i * COLUMN_PX.step,
+)
 
 const COLUMN_KEY = 'kothar.columnWidth'
 const columnListeners = new Set<() => void>()
-let columnNow = typeof localStorage === 'undefined' ? COLUMN_PX.default : storedColumn(localStorage.getItem(COLUMN_KEY))
+type Column = { px: number; live: boolean }
+const savedColumn = (): Column => ({
+  px: typeof localStorage === 'undefined' ? COLUMN_PX.default : storedColumn(localStorage.getItem(COLUMN_KEY)),
+  live: false,
+})
+let columnNow = savedColumn()
+const changeColumn = (next: Column) => {
+  if (next.px === columnNow.px && next.live === columnNow.live) return
+  columnNow = next
+  for (const listener of columnListeners) listener()
+}
+const subscribeColumn = (listener: () => void) => (columnListeners.add(listener), () => void columnListeners.delete(listener))
 
 /** The chat column's width, set in Settings → Appearance and kept in this window, for every chat. */
 export function useColumnPx() {
-  return useSyncExternalStore(
-    (listener) => (columnListeners.add(listener), () => void columnListeners.delete(listener)),
-    () => columnNow,
-  )
+  return useSyncExternalStore(subscribeColumn, () => columnNow.px)
 }
+/** True while the slider is dragged: the column follows it at once, with no easing behind the pointer. */
+export function useColumnLive() {
+  return useSyncExternalStore(subscribeColumn, () => columnNow.live)
+}
+/** Shows a width while the slider moves, without saving it: the open chat resizes at once. */
+export function previewColumnPx(px: number) {
+  changeColumn({ px: clampColumn(px), live: true })
+}
+/** Saves a width (a stop let go on, a key, Reset); a change that isn't a drag eases there. */
 export function setColumnPx(px: number) {
-  columnNow = storedColumn(String(px))
-  localStorage.setItem(COLUMN_KEY, String(columnNow))
-  for (const listener of columnListeners) listener()
+  const next = clampColumn(px)
+  localStorage.setItem(COLUMN_KEY, String(next))
+  changeColumn({ px: next, live: false })
 }
 /** Rereads the saved width, for tests that clear storage. */
 export function reloadColumnPx() {
-  columnNow = storedColumn(localStorage.getItem(COLUMN_KEY))
-  for (const listener of columnListeners) listener()
-}
-/** Appearance's choices; a width saved by the old slider shows as its own. */
-export const COLUMN_CHOICES = [
-  { px: 480, label: 'Narrow' },
-  { px: COLUMN_PX.default, label: 'Default' },
-  { px: 760, label: 'Wide' },
-  { px: COLUMN_PX.max, label: 'Full width' },
-]
-
-export function columnSlider(savedPx: number, paneColumnPx: number) {
-  const max = Math.max(Math.floor(paneColumnPx), COLUMN_PX.min)
-  return { min: COLUMN_PX.min, max, value: Math.min(Math.max(savedPx, COLUMN_PX.min), max) }
+  changeColumn(savedColumn())
 }
