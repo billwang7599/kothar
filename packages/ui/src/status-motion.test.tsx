@@ -7,7 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EngineInfo, SpaceGroup } from '@kothar/core/shared'
-import { Banner, EngineBanner, LostConnection } from './banners.tsx'
+import { Banner, EngineBanner, LostConnection, lostConnection } from './banners.tsx'
 import { collapseGroup, reloadCollapsed } from './collapsed-groups.ts'
 import { reloadFolded } from './folded.ts'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
@@ -204,9 +204,20 @@ test("losing Kothar floats a notice over the chat in the composer's words, and n
 
   // The app uses it, under the other banners and right before the chat's header, and nothing says the old words.
   const main = readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8')
-  expect(main).toContain('<LostConnection show={!state.connected')
+  expect(main).toContain('<LostConnection show={lostConnection(state, quitting)} />')
   expect(main).not.toContain('Disconnected from the core')
   expect(main.indexOf('<LostConnection')).toBeGreaterThan(main.indexOf('<EngineBanner'))
+})
+
+test('a window still connecting at launch never says it lost Kothar; one that had it and lost it does', () => {
+  // Launch or reload: no snapshot yet, the socket not open. The workspace says "Connecting to the core…"; no alert.
+  expect(lostConnection({ connected: false, loaded: false })).toBe(false)
+  // It had Kothar (the first snapshot came), then the socket closed: that's a lost connection.
+  expect(lostConnection({ connected: false, loaded: true })).toBe(true)
+  expect(lostConnection({ connected: true, loaded: true })).toBe(false)
+  // Rejected has its own banner, and quitting says Stopping engines… instead.
+  expect(lostConnection({ connected: false, loaded: true, rejected: true })).toBe(false)
+  expect(lostConnection({ connected: false, loaded: true }, true)).toBe(false)
 })
 
 const ENGINE: EngineInfo = { id: 'claude-code', name: 'Claude Code', enabled: true, installed: false, signedIn: false }
