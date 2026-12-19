@@ -1,0 +1,5 @@
+/* KaTeX's own styles and fonts, bundled (nothing loads from the web), in the base layer so styles.css's math rules
+   win. Not in styles.css: they'd be ~25 kB of the window's launch CSS for math most chats never show. katex-late.ts
+   and markdown-editor-view.tsx import this file, so it loads with KaTeX itself, and the late load (late.ts) waits for
+   it before any formula draws. */
+@import 'katex/dist/katex.min.css' layer(base);
