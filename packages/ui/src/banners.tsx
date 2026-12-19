@@ -63,6 +63,14 @@ export function Banner({ tone, children, action, lead, urgent, dot = true, float
   )
 }
 
+/**
+ * Whether the window has lost Kothar: it had the core's first snapshot (loaded) and the socket has closed since. Before
+ * that first answer the window is still connecting, which the workspace says in its own place ("Connecting to the
+ * core…"), so each launch or reload doesn't flash an urgent "Lost connection" alert.
+ */
+export const lostConnection = (state: { connected: boolean; loaded: boolean; rejected?: boolean }, quitting = false) =>
+  state.loaded && !state.connected && !state.rejected && !quitting
+
 /** The window lost Kothar: a floating warning just under the chat column's header, over the transcript, so the work
  * doesn't jump down when it comes or up when it goes. It drops 6 px in and fades; with Reduce Motion it only fades
  * (the app's MotionConfig). It sits where the column's header starts, as a zero-height anchor, so banners above it

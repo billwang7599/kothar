@@ -55,7 +55,7 @@ import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, lineOf, reduce, type Action, storedFlag } from './state.ts'
 import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
-import { Banner, EngineBanner, LostConnection, TopBanners } from './banners.tsx'
+import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
 import { engineBlockOf, EngineBlockContext } from './engine-state.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
@@ -704,7 +704,7 @@ function App() {
               {!quitting && <UpdateNotice info={updates} running={running} />}
             </TopBanners>
             {/* Last before the header, which it floats just under: it never moves the chat. */}
-            <LostConnection show={!state.connected && !state.rejected && !quitting} />
+            <LostConnection show={lostConnection(state, quitting)} />
             <Settings
               engines={state.engines}
               accounts={state.accounts}
