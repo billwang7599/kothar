@@ -13,8 +13,9 @@ as Claude Code (`claude`) or Codex (`codex`). Kothar doesn't install engines for
 [Download the latest DMG](https://kothar.sh/download), open it and drag **Kothar** into **Applications**. Then open
 Kothar from Applications.
 
-Each time Kothar opens, a few seconds of drifting dots settle into its mark, then **Press any key to continue**. Once
-you're set up, that key takes you straight into Kothar. The first time, it goes on to setup, which asks for one thing:
+Each time Kothar opens, a few seconds of drifting dots settle into its mark. Once you're set up, Kothar then opens by
+itself (a key gets you there sooner). The first time, it waits for **Press any key to continue**, then goes on to
+setup, which asks for one thing:
 **Pick your AI** (turn on an engine, or sign in to it). If Kothar finds projects or setup from your other agent apps,
 one more step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes
 into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where **New space…** makes

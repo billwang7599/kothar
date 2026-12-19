@@ -158,14 +158,53 @@ test('intro: a key jumps to the finished screen and another goes on', async () =
   expect(close).not.toHaveBeenCalled()
 })
 
-test('intro: a key once the engines are known but setup is done goes straight into the workspace', async () => {
+test('intro: a key once the engines are known but setup is done goes straight into the workspace, with no second key', async () => {
   const { close } = show({ chats: [home, space] })
   press(' ')
-  expect(close).not.toHaveBeenCalled()
-  press('Enter')
   await settle()
   expect(close).toHaveBeenCalledWith(true)
   expect(button('Skip setup')).toBeUndefined()
+})
+
+test('intro: setup done, it shows no prompt and goes into the workspace by itself half a second after the K settles', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { close } = show({ chats: [home, space] })
+  // The welcome comes in under the light; the prompt never does.
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.early))
+  expect(phase()).toBe('title')
+  expect(prompt()?.getAttribute('aria-hidden')).toBe('true')
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.go - INTRO_TIMES.early - 1))
+  expect(close).not.toHaveBeenCalled()
+  expect(prompt()?.getAttribute('aria-hidden')).toBe('true')
+  await act(async () => vi.advanceTimersByTime(1))
+  vi.useRealTimers()
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+  expect(INTRO_TIMES.go - FORM_MS).toBeGreaterThanOrEqual(1100)
+})
+
+test('intro: setup done but the engines not known yet, it waits until they are, then goes on by itself', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { close, draw } = show({ engines: [], chats: [home, space] })
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.go))
+  expect(close).not.toHaveBeenCalled()
+  draw([readyEngine])
+  vi.useRealTimers()
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
+test('intro under reduced motion, setup done: the same rule, no prompt and on by itself', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { close } = show({ chats: [home, space] })
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.reduced.go - 1))
+  expect(close).not.toHaveBeenCalled()
+  expect(prompt()?.getAttribute('aria-hidden')).toBe('true')
+  await act(async () => vi.advanceTimersByTime(1))
+  vi.useRealTimers()
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
 })
 
 test('intro: a returning user whose engine is signed out or not installed goes into the workspace, where its banner fixes it', async () => {
@@ -285,7 +324,6 @@ test('exit into the app: the screen gives way once the dots have drawn its lines
   const particles = withParticles()
   const { close } = show({ chats: [home, space] })
   press(' ')
-  press(' ')
   await settle()
   expect(close).not.toHaveBeenCalled()
   expect(screen().querySelector('[data-intro][data-exit]')).not.toBeNull()
@@ -315,7 +353,6 @@ test('a key during the exit jumps to its end: the next screen at once, and the c
   sessionStorage.clear()
   const again = withParticles()
   const { close } = show({ chats: [home, space] })
-  press(' ')
   press(' ')
   again.run(50)
   expect(close).not.toHaveBeenCalled()
@@ -462,12 +499,10 @@ test('the intro counts as played for this window once it shows, so a reload in t
   expect(introPlayed()).toBe(false)
 })
 
-test('a restart once set up: the intro, then a key straight into the workspace', async () => {
+test('a restart once set up: the intro, then one key straight into the workspace', async () => {
   sessionStorage.clear()
   const { close } = show({ chats: [home, space] })
   expect(title()).toBe(WELCOME.title)
-  press(' ')
-  expect(prompt()?.textContent).toBe(WELCOME.prompt)
   press(' ')
   await settle()
   expect(close).toHaveBeenCalledWith(true)

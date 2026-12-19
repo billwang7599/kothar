@@ -313,6 +313,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   installed; the engine banner over the chat signs in or shows the install command in place. Setup kept their spaces
   out of reach behind one expired login. New users, and anyone with every engine off, still get setup.
   `setUpDone` (an engine ready too) still decides Settings → Engines' Setup.
+- **The intro asks for a key only when setup is next** (`Intro`, setup-screen.tsx): a returning user sees the K settle
+  and the welcome, and ~0.5 s after the light has passed (`INTRO_TIMES.go`) it goes into the workspace by itself, with
+  no "Press any key to continue". A key goes on sooner. A new user (or engines not known yet) still gets the prompt and
+  the wait, so setup never starts before they've read the welcome. Reduced motion follows the same rule.
 - **Empty chats are the message box and little else** (`chat/empty-chat.tsx`, PATTERNS.md → Empty chats): Home is a
   greeting, a few quiet starters and, for a new user, one faint line of extensions to try; a space is one line and the
   palette's key. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have
