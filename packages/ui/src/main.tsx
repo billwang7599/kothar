@@ -1,3 +1,5 @@
+// THROWAWAY: deliberate slowdown to prove the Perf check fails. Never merge.
+{ const t = performance.now(); while (performance.now() - t < 600) {} }
 // First, so preferences saved before the rename move to their new keys before any module reads them.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
