@@ -1198,7 +1198,7 @@ function ItemBody(props: ItemProps) {
                   {item.outcome === 'skipped' ? 'Skipped' : VERDICTS.cancelled}
                 </span>
               )}
-              {item.elsewhere && <AnsweredElsewhere answered={item.outcome === 'answered'} />}
+              {item.elsewhere && <AnsweredElsewhere />}
             </>
           }
         >

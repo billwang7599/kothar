@@ -48,12 +48,12 @@ export function Verdict({ permission: { outcome, auto, toolKind, elsewhere } }: 
 
 /**
  * Why a card this window clicked shows someone else's answer: another window answered it first. A quiet line that
- * eases in beside the verdict (answered-elsewhere in styles.css), never an error. A question's says "Answered in".
+ * eases in beside the verdict (answered-elsewhere in styles.css), never an error. The same words on every card: beside the answer, they read as where it came from.
  */
-export function AnsweredElsewhere({ answered }: { answered?: boolean }) {
+export function AnsweredElsewhere() {
   return (
     <span role="status" className="answered-elsewhere shrink-0 text-xs text-muted">
-      {answered ? 'Answered in' : 'in'} another window
+      in another window
     </span>
   )
 }
