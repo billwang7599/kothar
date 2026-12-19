@@ -73,7 +73,7 @@ export const APPROVED_WORKER_INSTRUCTIONS =
 export const STEPS_INSTRUCTIONS =
   'After each step, call update_plan_step with its number and done or skipped (with a short note). If you lose track, read_plan shows it.'
 
-// Its prompts (Settings → Extensions → Plan → Prompts).
+// Its prompts (Settings → Plan → Prompts).
 export const PROMPTS: NonNullable<Extension['prompts']> = [
   {
     id: 'planning',

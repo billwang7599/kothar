@@ -160,12 +160,12 @@ test('a missing engine shows its install command and Check again, which detects 
   expect(buttonIn(engineRow('pi'), 'Check again')).toBeUndefined()
 })
 
-test('the old Community extensions page lands on Extensions, which has no tabs, and search finds it by either name', async () => {
+test('the old Community extensions page lands on General’s Extensions section, and search finds it by either name', async () => {
   settings('community-extensions')
   await act(async () => await new Promise((done) => setTimeout(done, 60)))
-  expect([...dialog().querySelectorAll('h2')].map((h) => h.textContent)).toContain('Extensions')
+  expect([...dialog().querySelectorAll('h2')].map((h) => h.textContent)).toContain('General')
   const selected = [...dialog().querySelectorAll('[role="tab"][aria-selected="true"]')].map((t) => t.textContent)
-  expect(selected).toEqual(['Extensions'])
+  expect(selected).toEqual(['General'])
   expect(document.getElementById('section-community-hub')).not.toBeNull()
   const index = settingsIndex({ engines: [], extensions: [] })
   const title = (id: string) => id
@@ -184,12 +184,10 @@ test("a core prompt's description shows once, under its own prompt", () => {
   expect(document.getElementById('prompt-kothar-combine')!.textContent).toContain(combine.description)
 })
 
-test("an installed extension's row shows one short line, with no tooltip, and its page the whole description", () => {
-  settings('extensions')
-  const row = document.getElementById('setting-extension-notes')!
-  expect(row.querySelector('[data-row-summary]')!.textContent).toBe('Your notes, in a popup')
-  expect(row.textContent).not.toContain('Agents read and write them')
-  expect(row.querySelector('[data-hint]')).toBeNull()
+test("an installed extension's row under Installed shows its name only, and its page the whole description", () => {
+  settings('general')
+  const row = document.querySelector('[data-installed-row="notes"]')!
+  expect(row.textContent).toBe('Notes')
   settings('extension:notes')
   expect(document.body.textContent).toContain('Your notes, in a popup. Agents read and write them')
 })

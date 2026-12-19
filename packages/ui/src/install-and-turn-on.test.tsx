@@ -83,7 +83,7 @@ function settings(extensions: ExtensionInfo[], sent: ClientMessage[], communityE
   render(
     <SettingsDialog
       open
-      page="community-extensions"
+      page="extension:counter"
       openPage={() => {}}
       close={() => {}}
       engines={[]}
@@ -177,7 +177,7 @@ test('the Marketplace and the Community switch in Settings ask the same question
   root = createRoot(container)
   const sent: ClientMessage[] = []
   settings([held], sent, true)
-  await act(async () => (document.querySelector('[role="switch"][aria-label="Counter"]') as HTMLElement).click())
+  await act(async () => (document.querySelector('[role="switch"][aria-label="Counter on"]') as HTMLElement).click())
   expect(confirmText()).toBe(fromMarketplace)
   expect(fromMarketplace).toContain('Changed since you turned it on: 0.9.0 → 1.0.0.')
   const asked = turnOnQuestion(held, true)

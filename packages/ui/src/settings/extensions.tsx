@@ -1,4 +1,4 @@
-// An extension's page: a community extension's sub-page of Extensions, a part of Kothar's page of its own (Memory,
+// An extension's page: a community extension's page under Installed, a part of Kothar's page of its own (Memory,
 // Browser…) or its section of Agents (Plan…), with its setup row, settings, view and prompts; a community one's also
 // with what it uses, its tools and its Updates.
 import { useEffect, useState, type ReactNode } from 'react'
@@ -13,6 +13,9 @@ import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
 import { UpgradeSection } from '../upgrade-notice.tsx'
 import { Slider, SliderWarning, useSliderValue } from '../slider.tsx'
+import { extensionStatus, turnOnExtension } from '../marketplace.tsx'
+import { RestartNotice } from '../restart.tsx'
+import { installedExtensions, uninstallExtension } from './community.tsx'
 
 /**
  * The one short line a row shows under an extension's name: its summary, or else the first part of its description, up
@@ -100,15 +103,23 @@ export const hasSettings = (extension: ExtensionInfo) =>
   !!(extension.setup || extension.settings.length || extension.settingsView || extension.prompts?.length)
 export const hasPage = (extension: ExtensionInfo) => (extension.alwaysOn ? hasSettings(extension) : true) && !promptsOnly(extension)
 
-export const extensionPages = (extensions: ExtensionInfo[], communityExtensions: boolean): Page[] =>
-  extensions
-    .filter((extension) => !!extension.community && communityExtensions && hasPage(extension) && !placeOf(extension))
+/**
+ * Each installed community extension's page, by name: a row of its own under Installed in Settings' list, as Obsidian
+ * lists each community plugin. One that's off, or while community extensions are off, still has its page (with its
+ * switch, Updates and Uninstall), and its row is muted.
+ */
+export const extensionPages = (extensions: ExtensionInfo[]): Page[] =>
+  installedExtensions(extensions)
+    .filter((extension) => !placeOf(extension))
     .map((extension) => ({
       id: `extension:${extension.id}`,
-      sub: true,
       title: extension.name,
-      body: ({ connected, send, openMarketplace }: PageProps) => (
-        <ExtensionPage extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} />
+      extension,
+      body: ({ connected, send, openMarketplace, communityExtensions = false, restart, running }: PageProps) => (
+        <>
+          {restart && <RestartNotice restart={restart} running={running ?? 0} connected={connected} send={send} />}
+          <ExtensionPage extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} />
+        </>
       ),
     }))
 
@@ -136,7 +147,7 @@ export function DocsLink({ extension }: { extension: ExtensionInfo }) {
 type ExtensionPageProps = SetupProps & {
   openMarketplace?: PageProps['openMarketplace']
   /**
-   * How it's drawn: a community extension's sub-page of Extensions; a part of Kothar's page of its own (OWN_PAGES, such
+   * How it's drawn: a community extension's page under Installed; a part of Kothar's page of its own (OWN_PAGES, such
    * as Browser); or a part's section of Agents, with only what there is to set (no tools; its prompts are in Agents ›
    * Prompts), under the section's title.
    */
@@ -148,9 +159,11 @@ type ExtensionPageProps = SetupProps & {
    * is the first step of setting it up (Browser's Connect Chrome). Once on, the switch is there to turn it off.
    */
   turnOn?: string
+  /** The master switch, for a community extension: turning one on while it's off asks first and turns both on. */
+  communityExtensions?: boolean
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, communityExtensions = false }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   const section = as === 'section'
   const own = as === 'own'
@@ -166,6 +179,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
   const [line, rest] = community ? [extension.description, undefined] : firstSentence(extension.description.trim())
   const moreText = [rest, more].filter(Boolean).join(' ')
   const upgradeShown = !!community || (!!extension.upgrade && extension.upgrade.status !== 'current')
+  const status = extensionStatus(extension, communityExtensions)
   // A setting or view few people need (advanced) waits in the page's Advanced fold with the prompts; a section of
   // Agents has no fold of its own, so there it stays with the rest.
   const settings = extension.settings.filter((setting) => !belongsUnder(extension, setting))
@@ -227,6 +241,12 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
                 {extension.docs && <DocsLink extension={extension} />}
               </span>
             )}
+            {community?.repo && (
+              <a className="block w-fit text-xs text-faint underline-offset-2 hover:underline" href={`https://github.com/${community.repo}`} target="_blank" rel="noreferrer">
+                {community.repo}
+              </a>
+            )}
+            {status && <span className="block text-faint" data-extension-status>{status}</span>}
             {enabled && extension.needs && <NeedsLine text={extension.needs} />}
             {extension.blocked && <BlockedLine text={extension.blocked} />}
           </>
@@ -245,8 +265,13 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         ) : !alwaysOn && <Switch
           label={`${extension.name} on`}
           checked={enabled}
-          disabled={!connected || (!community && extension.loadError !== undefined) || (!enabled && extension.blocked !== undefined)}
-          onChange={(on) => send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: on })}
+          disabled={!connected || ((!community || !enabled) && extension.loadError !== undefined) || (!enabled && extension.blocked !== undefined)}
+          // Someone else's code: turning it on asks first (and turns community extensions on too, if they're off).
+          onChange={(on) =>
+            community && on
+              ? void turnOnExtension(extension, communityExtensions, send)
+              : send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: on })
+          }
         />}
       </SettingRow>}
       {uses && <SettingRow name="Uses" description={<UsesList uses={uses} />} />}
@@ -270,6 +295,15 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
     </div>
     {enabled && upgradeShown && <UpgradeSection extension={extension} connected={connected} send={send} />}
     {community && <ExtensionTools extension={extension} cost={cost} />}
+    {community && (
+      <div className={`${GROUP} mt-24`}>
+        <SettingRow id={settingAnchor('extension', extension.id, 'uninstall')} name="Uninstall">
+          <Button variant="danger" disabled={!connected} onClick={() => void uninstallExtension(extension, send)}>
+            Uninstall…
+          </Button>
+        </SettingRow>
+      </div>
+    )}
     {prompts || foldedSettings.length > 0 || (viewFolded && view) ? (
       <Advanced page={`extension:${extension.id}`}>
         {(foldedSettings.length > 0 || (viewFolded && view)) && (

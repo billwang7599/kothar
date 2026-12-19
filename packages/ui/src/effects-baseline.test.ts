@@ -44,7 +44,7 @@ const GRANDFATHERED: Record<string, number> = {
   // The panel fetch moved here from the Context tab's file when the tab went.
   'right-sidebar.tsx': 1,
   'search.tsx': 2,
-  'settings.tsx': 2,
+  'settings.tsx': 1,
   'settings/extensions.tsx': 1,
   'settings/full-disk-access.tsx': 1,
   'settings/profiles.tsx': 1,

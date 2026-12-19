@@ -1,5 +1,5 @@
 // The notice that extensions which used to come with Kothar (Git, Notes, Home and others) are now in the Marketplace
-// (moved-out.ts in the core). An older install that had them on sees it, at the top of the chat pane and in Settings → Extensions, until it
+// (moved-out.ts in the core). An older install that had them on sees it, at the top of the chat pane and in Settings → General → Extensions, until it
 // installs them or says Not now. Kothar never installs them on its own: Install asks once, then the core installs and
 // turns it on, to run from the next start with everything it had. One notice that steps through its states (DESIGN.md,
 // "Waiting on something outside Kothar"): offered, installing, couldn't install, installed and waiting for a restart.
@@ -23,7 +23,7 @@ type Props = {
   connected: boolean
   send: (m: ClientMessage) => void
   /** banner: across the top of the chat pane, where the restart banner takes over once it's installed. callout: boxed
-   * in, in Settings → Extensions, through to Restart. */
+   * in, in Settings → General → Extensions, through to Restart. */
   shape: 'banner' | 'callout'
   /** Settings is open over the chat pane: the banner steps aside for Settings' own callout, so it's said once. It stays
    * mounted, so an install it sent is still followed when Settings closes. */

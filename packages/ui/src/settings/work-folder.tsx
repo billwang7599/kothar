@@ -1,5 +1,5 @@
-// Settings → General (the work folder and terminal, what opens files (open-with.tsx), notifications, updates, Full Disk Access, the
-// largest attachment), Settings → Permissions (the permission profiles, profiles.tsx, and whether spaces see each
+// Settings → General (the work folder and terminal, what opens files (open-with.tsx), notifications, updates, Full Disk Access,
+// the switches that guard extensions (community.tsx), the largest attachment), Settings → Permissions (the permission profiles, profiles.tsx, and whether spaces see each
 // other), and the dialog that
 // picks the work folder (also shown before the first space).
 import { useState, type FormEvent } from 'react'
@@ -26,6 +26,7 @@ import type { PageProps } from './types.ts'
 import { ProfilesSection } from './profiles.tsx'
 import { DIALOG_PAD } from './pad.ts'
 import { OpenWithSection } from './open-with.tsx'
+import { CommunitySection } from './community.tsx'
 import { GIT_MODE_UI } from '../context-panel.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
@@ -48,7 +49,8 @@ const DEBUG_MODE_MORE =
 export const PERMISSIONS_INTRO = `What agents may do without asking. A ${CHAT_NOUN.one} picks its profile from the shield in its message box.`
 
 // Settings → General.
-export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: PageProps) {
+export function GeneralPage(props: PageProps) {
+  const { workFolder, chooseWorkFolder, connected, send } = props
   return (
     <>
       <Section title="Work folder">
@@ -91,6 +93,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
       <NotificationsSection />
       <UpdatesSection />
       <FullDiskAccessSection />
+      <CommunitySection {...props} />
       <Advanced page="general">
         <div className={GROUP}>
           <AttachmentLimitRow workFolder={workFolder} connected={connected} send={send} />

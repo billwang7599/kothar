@@ -165,7 +165,7 @@ describe('Settings › Community extensions', () => {
     render(
       <SettingsDialog
         open
-        page="community-extensions"
+        page="extension:counter"
         openPage={() => {}}
         close={() => {}}
         engines={[]}
@@ -181,16 +181,12 @@ describe('Settings › Community extensions', () => {
     )
   const REASON = 'Turn on Community extensions above to use its switch.'
 
-  test("a locked switch says which switch unlocks it", () => {
+  // Its page's switch is never locked: turning it on while community extensions are off asks to turn both on.
+  test('an extension’s switch works while community extensions are off, with no line about the master switch', () => {
     settings(false)
-    expect(document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Counter"]')!.disabled).toBe(true)
-    expect(document.body.textContent).toContain(REASON)
-  })
-
-  test('the line goes once the switch can be used', () => {
-    settings(true)
+    expect(document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Counter on"]')!.disabled).toBe(false)
     expect(document.body.textContent).not.toContain(REASON)
-    settings(false, { ...counter, enabled: true })
+    settings(true)
     expect(document.body.textContent).not.toContain(REASON)
   })
 })

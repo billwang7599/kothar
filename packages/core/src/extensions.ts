@@ -116,7 +116,7 @@ const FIELD_USES: [keyof Extension, ExtensionUse][] = [
 // extension put there is dropped, and a placement, shortcut or launcher of the wrong kind is left out.
 //
 // Its title: anything the sidebars show (a tab, a dock that's also a tab, a launcher) is called what its extension is
-// called (Extension.name, as Settings → Extensions lists it), so a tab's hint, its heading and the extension can never
+// called (Extension.name, as Settings' Installed rows list it), so a tab's hint, its heading and the extension can never
 // disagree. Only a popup or dock with no tab or launcher, or a Context section, has a title of its own (falling back to
 // the name).
 //

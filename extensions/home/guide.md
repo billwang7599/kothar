@@ -67,9 +67,11 @@ An **engine** is a coding-agent CLI that Kothar drives in the background. You ne
 Extensions add panels, commands, tools and rules to Kothar, and each one works with every engine.
 
 - Part of Kothar, always on: Home, Skills, Plan, MCP servers, Processes and Reconnect. Memory is on by default, and
-  Browser is off until you turn it on. They aren't in Settings → Extensions: Memory, Skills, MCP servers and Browser
+  Browser is off until you turn it on. They aren't under Installed in Settings: Memory, Skills, MCP servers and Browser
   have Settings pages of their own, and Plan and Reconnect are in Settings → Agents.
-- Settings → Extensions lists only what you installed from the Marketplace, with a Category menu and Sort by.
+- Settings lists each extension you installed from the Marketplace under Installed, by name, each with a page of its
+  own (its switch, settings, updates and Uninstall). The switches for community extensions and the Marketplace are in
+  Settings → General → Extensions.
 - Everything else comes from the **Marketplace** (⌘⇧X): Git, Notes, Browser, Artifacts, Research, Bookmarks,
   Inspector, Podcast, Second opinion, account switching, and community extensions and themes. Install one, then
   **Turn on…**; some start after Kothar restarts.

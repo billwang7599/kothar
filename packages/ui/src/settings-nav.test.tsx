@@ -111,48 +111,57 @@ const dialog = () => document.querySelector('[role="dialog"]') as HTMLElement
 const tabs = () => [...dialog().querySelectorAll('[role="tab"]')].map((t) => t.textContent)
 const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"]')?.textContent
 const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
-const click = (el: Element | null) => act(() => (el as HTMLElement).click())
+// A tab opens on the press, as Radix's do.
+const press = (el: Element | null) => act(() => void (el as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
 
-test('the nav has the eight pages and one Extensions entry, and no entry per extension; a part’s page shows only while Kothar has it', () => {
+test('the nav has the eight pages, then each installed extension by name under Installed; a part’s page shows only while Kothar has it', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Appearance', 'Shortcuts', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Extensions'])
-  for (const name of ['Viewer', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
+  expect(tabs()).toEqual(tabsWide)
+  for (const name of ['Extensions', 'Usage limits', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
+  const installed = dialog().querySelector('[role="group"][aria-labelledby="settings-group-installed"]')!
+  expect([...installed.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Git', 'Pins', 'Viewer'])
 })
 
-test('clicking an extension’s row opens its sub-page, off ones and ones with nothing to set too, and ‹ Extensions goes back with focus on that row', async () => {
-  render('extensions')
-  // A click on its short line opens it, as a click anywhere on the row does.
-  click(document.getElementById('setting-extension-viewer')!.querySelector('[data-row-summary]'))
+test('clicking an installed row opens that extension’s page, off ones and ones with nothing to set too, with no ‹ back', async () => {
+  render('general')
+  press(dialog().querySelector('[data-installed-row="viewer"]'))
   await frames()
   expect(heading()).toBe('Viewer')
-  expect(activeTab()).toBe('Extensions')
-  const back = document.getElementById('settings-back-to-extensions') as HTMLButtonElement
-  // An icon from the set, never a text glyph.
-  expect(back.textContent).toBe('Extensions')
-  expect(back.querySelector('svg')).not.toBeNull()
-  expect(document.activeElement).toBe(back)
-  click(back)
-  await frames()
-  expect(heading()).toBe('Extensions')
-  expect(document.activeElement?.id).toBe('extension-options-viewer')
-  // The name is the row's button, and its › opens it too; Pins has nothing to set and still gets a page.
-  click(document.getElementById('setting-extension-pins')!.querySelector('[data-row-chevron]'))
+  expect(activeTab()).toBe('Viewer')
+  expect(dialog().querySelector('[role="switch"][aria-label="Viewer on"]')).not.toBeNull()
+  expect(document.getElementById('settings-back-to-extensions')).toBeNull()
+  // Pins has nothing to set and still gets a page.
+  press(dialog().querySelector('[data-installed-row="pins"]'))
   await frames()
   expect(heading()).toBe('Pins')
 })
 
-test('clicking an extension’s switch never opens its page', async () => {
-  render('extensions')
-  click(document.getElementById('setting-extension-viewer')!.querySelector('[role="switch"]'))
+test('arrow keys move from the pages onto the installed rows and between them', async () => {
+  render('tools')
+  const from = dialog().querySelector('[role="tab"][data-state="active"]') as HTMLElement
+  from.focus()
+  act(() => void from.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
   await frames()
-  expect(heading()).toBe('Extensions')
+  expect(document.activeElement?.textContent).toBe('Git')
+  act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+  await frames()
+  expect(document.activeElement?.textContent).toBe('Pins')
 })
 
-test('the Extensions entry leaves a sub-page for the list', () => {
-  render('extension:git')
-  expect(heading()).toBe('Git')
-  click(dialog().querySelector('[role="tab"][data-state="active"]'))
-  expect(heading()).toBe('Extensions')
+test('old links to Extensions land on General’s Extensions section, and to an extension’s row on its page', async () => {
+  render('extensions')
+  await frames()
+  expect(activeTab()).toBe('General')
+  expect(scrolled).toContain('section-community-hub')
+  act(() => root.render(<></>))
+  render('extensions#setting-extension-git')
+  await frames()
+  expect(activeTab()).toBe('Git')
+  act(() => root.render(<></>))
+  render('extensions#section-marketplace')
+  await frames()
+  expect(activeTab()).toBe('General')
+  expect(scrolled).toContain('section-marketplace')
 })
 
 test('links to an extension’s setting, and every moved page, land on their page and anchor', async () => {
@@ -160,7 +169,7 @@ test('links to an extension’s setting, and every moved page, land on their pag
   await frames()
   expect(heading()).toBe('Git')
   expect(scrolled).toContain('setting-extension-git-checkCommands')
-  const titles: Record<string, string> = { general: 'General', engines: 'Engines', agents: 'Agents', extensions: 'Extensions' }
+  const titles: Record<string, string> = { general: 'General', engines: 'Engines', agents: 'Agents' }
   for (const [old, to] of Object.entries(MOVED_PAGES)) {
     scrolled = []
     act(() => root.render(<></>))
@@ -169,7 +178,7 @@ test('links to an extension’s setting, and every moved page, land on their pag
     expect(activeTab(), old).toBe(titles[to.page])
     if ('anchor' in to) expect(scrolled, old).toContain(to.anchor)
   }
-  expect(pageOf('community-extensions#section-marketplace')).toEqual({ page: 'extensions', anchor: 'section-marketplace' })
+  expect(pageOf('community-extensions#section-marketplace')).toEqual({ page: 'general', anchor: 'section-marketplace' })
 })
 
 test('below 600 px a Page select replaces the nav list and switches pages', async () => {
@@ -189,7 +198,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Extensions']
+const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Git', 'Pins', 'Viewer']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')
