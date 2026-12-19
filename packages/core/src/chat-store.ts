@@ -1,7 +1,7 @@
 // The garage's plain files for settings and chats (design rule 9): settings.json, and each chat's chat.json and
 // log.jsonl, with the renames older installs need. Only reads and writes; the core keeps chats in memory and decides
 // when to save.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, truncateSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
 import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type OpenWith, type PermissionSwitches } from './shared.ts'
@@ -120,9 +120,29 @@ export const saveChatFile = (dir: string, info: ChatInfo) => {
   writeFileAtomic(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
 }
 
-/** Adds entries to the end of a chat's log.jsonl, in one write. */
-export const appendEntries = (dir: string, entries: readonly ChatEntry[]) =>
-  appendFileSync(join(dir, 'log.jsonl'), entries.map((entry) => JSON.stringify(entry) + '\n').join(''))
+/**
+ * Adds entries to the end of a chat's log.jsonl, all or none: a write that fails part way (a full disk) is cut back to
+ * where the log ended, so no half line is left for the next append to land after.
+ */
+export function appendEntries(dir: string, entries: readonly ChatEntry[]) {
+  const bytes = Buffer.from(entries.map((entry) => JSON.stringify(entry) + '\n').join(''))
+  const fd = openSync(join(dir, 'log.jsonl'), 'a')
+  try {
+    const size = fstatSync(fd).size
+    try {
+      for (let done = 0; done < bytes.length; ) done += writeSync(fd, bytes, done)
+    } catch (error) {
+      try {
+        ftruncateSync(fd, size)
+      } catch {
+        // The log keeps the half line; readLog skips it.
+      }
+      throw error
+    }
+  } finally {
+    closeSync(fd)
+  }
+}
 
 /** Adds one entry to a chat's log.jsonl (appendEntries). */
 export const appendEntry = (dir: string, entry: ChatEntry) => appendEntries(dir, [entry])
@@ -173,33 +193,91 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
  * A chat's log.jsonl, oldest entry first. Appends aren't atomic, so a crash, power cut or full disk can leave the last
  * line cut off: that line alone is skipped, its bytes kept beside the log as log.jsonl.torn-<time> and cut from the
  * log, so the next append starts on a line of its own. A last line that parses but lost its newline gets one back. A
+ * cut-off write with a later entry glued on after it (gluedEntry) loses only the cut-off part, kept the same way. A
  * bad line anywhere else isn't a torn append: the chat doesn't load, with an error naming the file and line, and the
  * log is left as it is.
  */
 export function readLog(file: string): ChatEntry[] {
   if (!existsSync(file)) return []
-  const log = readFileSync(file, 'utf8')
+  let log = readFileSync(file, 'utf8')
   const lines = log.split('\n')
   // A log ending in a newline splits into its lines and a last ''; otherwise the last is the line the crash cut.
   const tail = lines.pop() ?? ''
   const entries: ChatEntry[] = []
+  const torn: string[] = []
+  let unglued = false
   lines.forEach((line, i) => {
     if (!line) return
     try {
       entries.push(renameEntry(JSON.parse(line)))
     } catch (error) {
-      throw new Error(`${file} is damaged at line ${i + 1} (${messageOf(error)})`)
+      const glued = gluedEntry(line)
+      if (!glued) throw new Error(`${file} is damaged at line ${i + 1} (${messageOf(error)})`)
+      // A whole entry that only lost its newline keeps its place; a cut-off one is kept beside the log.
+      const before = entryOf(glued.before)
+      if (before) entries.push(renameEntry(before))
+      else torn.push(glued.before)
+      lines[i] = before ? `${glued.before}\n${glued.line}` : glued.line
+      unglued = true
+      entries.push(renameEntry(JSON.parse(glued.line)))
     }
   })
-  if (!tail) return entries
-  try {
-    entries.push(renameEntry(JSON.parse(tail)))
-    appendFileSync(file, '\n')
-  } catch {
-    writeFileSync(`${file}.torn-${new Date().toISOString().replace(/[:.]/g, '-')}`, tail)
-    truncateSync(file, Buffer.byteLength(log) - Buffer.byteLength(tail))
+  // A write cut off part way that a later append landed after: the log is written again with each entry on a line of
+  // its own and without the cut-off start.
+  // Mending the file is best effort: a log that can't be written now (a full disk, a read-only drive) still opens, and
+  // is mended the next time it's read.
+  if (unglued) {
+    mend(() => {
+      if (torn.length) writeFileSync(`${file}.torn-${new Date().toISOString().replace(/[:.]/g, '-')}-mid`, torn.join('\n'))
+      const mended = lines.map((line) => line + '\n').join('') + tail
+      writeFileAtomic(file, mended)
+      log = mended
+    })
   }
+  if (!tail) return entries
+  let whole: ChatEntry
+  try {
+    whole = renameEntry(JSON.parse(tail))
+  } catch {
+    mend(() => {
+      writeFileSync(`${file}.torn-${new Date().toISOString().replace(/[:.]/g, '-')}`, tail)
+      truncateSync(file, Buffer.byteLength(log) - Buffer.byteLength(tail))
+    })
+    return entries
+  }
+  entries.push(whole)
+  mend(() => appendFileSync(file, '\n'))
   return entries
+}
+
+const mend = (write: () => void) => {
+  try {
+    write()
+  } catch {
+    // Left as it is until the log can be written.
+  }
+}
+
+/**
+ * A line that is a cut-off write with a whole entry after it on the same line, as when an append failed part way (a
+ * full disk) and the next one worked: the entry and the cut-off start before it. Undefined for any other bad line.
+ */
+function gluedEntry(line: string): { line: string; before: string } | undefined {
+  for (let at = line.indexOf('{"', 1); at > 0; at = line.indexOf('{"', at + 1)) {
+    const rest = line.slice(at)
+    if (entryOf(rest)) return { line: rest, before: line.slice(0, at) }
+  }
+  return undefined
+}
+
+// The text as a log entry, or undefined when it isn't one.
+const entryOf = (text: string): ChatEntry | undefined => {
+  try {
+    const entry: unknown = JSON.parse(text)
+    return isRecord(entry) && typeof entry.type === 'string' && typeof entry.at === 'string' ? (entry as ChatEntry) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /**
