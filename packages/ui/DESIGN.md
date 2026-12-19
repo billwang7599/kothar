@@ -586,9 +586,19 @@ the one line in `text-body` semibold, one quiet line saying what will show up, t
 or the keys worth knowing (`EmptyKey`, a lifted key cap with what it does, from the live keymap). It rises 4 px once as
 it shows (`empty-rise`; none under Reduce Motion). A popup holding only an empty state is a small sheet sized to it
 (`PopupFrame`'s `compact`: 440 px wide, high in the window like Spotlight, no resize corner or maximise), and takes its
-usual size once something arrives. Today: the Inbox, Home, a new space and the window with no space open. Round chips
-in one (starters, Home's New space…) share `CHIP` (starters.tsx): lifted, accent edge on hover, a shade darker while
-pressed. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
+usual size once something arrives. Today: the Inbox and the window with no space open. Layout rules are in
+[PATTERNS.md → Empty states](PATTERNS.md#empty-states).
+
+**Empty chats are calmer still (2026-12-18, *ours*; Apple, Raycast, Hermès).** A chat with no messages already has its
+message box, the thing to do, so its empty state has no glyph tile and only what the box can't say. **Home:** one
+greeting line ("Ask Home anything.", `text-body` semibold), a few quiet starter questions, and for a new user one faint
+line of community extensions to try. Nothing repeated from elsewhere: New space lives in the sidebar, and the old
+"Including how Kothar works…" line is what the starters show. **A space:** no title (the header names it), one quiet
+`text-sm` line on where agents work (the folder in the code face), and one key, the palette's (`KeyHints max={1}`),
+since ⌘P reaches every other. No starters, no "Drop files" line (dragging shows its own overlay) and no Add a folder
+button: the header's folder button is the one way, and the line points at it. Starters use `CHIP` (starters.tsx), a
+quiet pill: hairline border, `--muted` text, no lift or shadow, so a suggestion never reads louder than the box; hover
+brings the text to `--text` with the accent edge, pressed settles a shade darker.
 
 ## Key caps
 
@@ -809,22 +819,27 @@ install it sent is still followed), so the notice is never shown twice; it's bac
 
 ## Suggesting community extensions
 
-Home's first welcome (an empty Home) names the idea once for a new user (`chat/suggested-extensions.tsx`): one group
-under the starters, its first row the **Community extensions** master switch (with a short ⓘ, and the same confirm as
-Settings), then a few suggestions from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each row is a name over
-one short line, with only its switch turning it on or off; a click on the name opens the Marketplace. Turning one on
-asks once (where it's from, that it runs code, what else turns on), then installs and turns it on in one go, the
-switch held on with **Installing…** as its line, then the extension's status (Starts when Kothar restarts). A failure
-is an error line under it, the switch back off. Under the group, one faint line: "Find more in the Marketplace, in
-Settings or with ⌘⇧X", the keys from the live keymap. Showing it sends nothing: no catalog is read until a switch is
-turned on. Offline, that line says so and only installed ones can be switched. While the Marketplace is off, it
-isn't shown.
+Home's first welcome (an empty Home) names the idea once for a new user, quietly (`SuggestedLine` in
+`chat/suggested-extensions.tsx`): one faint `text-sm` line under the starters, "Community extensions to try: Git ·
+Notes · Research", from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each name is a `--muted` text button
+(its one-line description in a tooltip) that opens the Marketplace on its entry, where Install asks once and turns it
+on. Ones installed already drop out, and the line goes once all are. Showing it sends nothing. While the Marketplace is
+off, or setup dealt with extensions, it isn't shown. (Until 2026-12-18 Home showed setup's whole group of switches;
+on the first screen it read louder than the message box.)
 
-Setup's **Pick your AI** has the same group under the engine cards, folded (`folded`): only the master switch, off,
+The group (`SuggestedExtensions`): its first row the **Community extensions** master switch (with a short ⓘ, and the
+same confirm as Settings), then each suggestion as a name over one short line, with only its switch turning it on or
+off; a click on the name opens the Marketplace. Turning one on asks once (where it's from, that it runs code, what else
+turns on), then installs and turns it on in one go, the switch held on with **Installing…** as its line, then the
+extension's status (Starts when Kothar restarts). A failure is an error line under it, the switch back off. Under the
+group, one faint line: "Find more in the Marketplace, in Settings or with ⌘⇧X", the keys from the live keymap. Offline,
+that line says so and only installed ones can be switched.
+
+Setup's **Pick your AI** has the group under the engine cards, folded (`folded`): only the master switch, off,
 until the user turns it on (the same confirm as Settings); then the suggestions and the line under them open below it
 as a fold does (height with `SPRING.base`, instant under reduced motion), and fold away again when it's turned off.
 Each suggestion keeps its own switch rather than a picker to install several on Continue: one click (and the same
-one confirm) installs it, as on Home, so the two places work alike and setup never installs anything the user didn't
+one confirm) installs it, as the Marketplace's Install does, and setup never installs anything the user didn't
 switch on. It's a section of Pick your AI, not a step of its own, so setup stays one screen long. Turning community
 extensions on there, or installing a suggestion, is remembered (`kothar.setup.extensions` in `setup-parts.tsx`), and
 Home's first welcome then leaves its suggestions out; turned back off with nothing installed, it's forgotten, and Home

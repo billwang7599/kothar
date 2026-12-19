@@ -225,7 +225,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   open over the chat from their button or shortcut, then dock again as the user left them. Keep it at or under 440: a
   1024 px window must still dock both at their default widths.
 - **Install turns a community extension on, everywhere.** The Marketplace's Install asks once (where it's from, what it
-  says it uses) and then installs and turns it on, as setup's and Home's suggestions do. Only an update turns it off
+  says it uses) and then installs and turns it on, as setup's suggestions do. Only an update turns it off
   until the user turns it on again.
 - **The catalog's developer examples (Hello) are listed only in Debug mode** (`EXAMPLE_EXTENSIONS`), so everyone else
   sees only extensions meant for use.
@@ -276,6 +276,15 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
   only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
   longer than the 40 characters kept before a match is skipped, so the match stays in view.
+- **A returning user opens into the workspace, even signed out** (`opensWorkspace`, setup-parts.tsx): with a space of
+  their own or setup gone through, and an engine on, the window skips setup whether or not that engine is signed in or
+  installed; the engine banner over the chat signs in or shows the install command in place. Setup kept their spaces
+  out of reach behind one expired login. New users, and anyone with every engine off, still get setup.
+  `setUpDone` (an engine ready too) still decides Settings → Engines' Setup.
+- **Empty chats are the message box and little else** (`chat/empty-chat.tsx`, PATTERNS.md → Empty chats): Home is a
+  greeting, a few quiet starters and, for a new user, one faint line of extensions to try; a space is one line and the
+  palette's key. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have
+  them, and the second copy is what made the screens crowded.
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
