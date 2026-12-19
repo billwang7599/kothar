@@ -11,6 +11,7 @@ import { INSTALL_WORDS, retireSetupKeys } from './setup-parts.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
 import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
+import { useSetupGate } from './setup-gate.ts'
 import { INTRO_TIMES, introPlayed, SetupScreen, START_STEP, WELCOME, type SetupStep } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -788,4 +789,37 @@ test('hand-off under reduced motion: no particles, a plain crossfade into the ap
   expect(importProjects).toHaveBeenCalledOnce()
   expect(canvas()).toBeNull()
   expect(particles.running()).toBe(false)
+})
+
+// A reload partway through setup: the window comes back on the step the user was on, not the one before it.
+test('a reload on Where to start comes back on Where to start, and once setup closes a reload starts over', async () => {
+  const { close } = show({ start: 'ai', canImport: true })
+  answer(['kothar', 'site'], foundSetup)
+  click(button('Continue'))
+  await settle()
+  expect(title()).toBe(START_STEP.title)
+
+  // The reload: the intro has played in this window, so the gate decides where a fresh screen starts.
+  act(() => root.unmount())
+  resetSuggestions()
+  root = createRoot(container)
+  sessionStorage.setItem('kothar.intro.played', 'true')
+  let start: SetupStep | undefined
+  function Gate() {
+    start = useSetupGate({ loaded: true, engines: [readyEngine], accounts: [], chats: [home], setup: undefined }).start
+    return null
+  }
+  act(() => root.render(<Gate />))
+  expect(start).toBe('start')
+  show({ start, canImport: true })
+  answer(['kothar', 'site'], foundSetup)
+  expect(title()).toBe(START_STEP.title)
+
+  // Gone through (or skipped), the step is forgotten: a later reload that still needs setup starts on Pick your AI.
+  click(button(START_STEP.newTitle))
+  act(() => root.unmount())
+  root = createRoot(container)
+  act(() => root.render(<Gate />))
+  expect(start).toBe('ai')
+  expect(close).not.toHaveBeenCalled()
 })
