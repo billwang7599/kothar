@@ -25,9 +25,10 @@ test('a metric the baseline has but the run lacks fails, so a guard is never dro
   assert.deepEqual(failed.map((r) => r.status), ['missing'])
 })
 
-test('update lowers what improved, keeps what got worse, adds new metrics, and never raises', () => {
-  const next = ratchet({ a: 10, b: 10 }, { a: 8, b: 12, c: 5 })
-  assert.deepEqual(next, { a: 8, b: 10, c: 5 })
+test('update lowers what improved past its margin, keeps noise and what got worse, adds new metrics, never raises', () => {
+  // scroll.layouts: 20% or 5, so 200 may move to 160 but not to 170.
+  const next = ratchet({ 'scroll.layouts': 200, 'stream.layouts': 200, 'typing.layouts': 200 }, { 'scroll.layouts': 150, 'stream.layouts': 170, 'typing.layouts': 230, 'idle.heapMB': 15 })
+  assert.deepEqual(next, { 'scroll.layouts': 150, 'stream.layouts': 200, 'typing.layouts': 200, 'idle.heapMB': 15 })
 })
 
 test('every metric in baseline.json has a margin rule of its own, not the default', () => {

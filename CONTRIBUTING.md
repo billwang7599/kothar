@@ -75,7 +75,7 @@ engine or model. Every metric is lower-is-better, and `bench/perf/baseline.json`
 ```sh
 npm ci && (cd bench && npm ci)   # bench/ installs Playwright 1.65.2; kothar-ci has its Chromium
 npm run perf:check               # builds the UI, runs 5 rounds (~6 min), compares medians, exits 1 on a regression
-npm run perf:update              # the same, then lowers every number that improved; never raises one
+npm run perf:update              # the same, then lowers each number that improved past its margin; never raises one
 cd bench && node perf/check.ts --only scroll,open   # some scenarios only
 ```
 
@@ -398,7 +398,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   user clicks Connect Chrome or an agent needs Chrome, never in the background.
 
 - **Performance is a ratchet** (`bench/perf/`, [Performance](#performance)): every metric must match or beat
-  `baseline.json`, and `perf:update` only lowers it, so speed lost in one change can't be hidden by the next. Only
+  `baseline.json`, and `perf:update` only lowers it (by more than its noise margin, so a lucky run doesn't set the bar), so speed lost in one change can't be hidden by the next. Only
   bundle bytes run in CI: the timed scenarios' baseline is kothar-ci's, and a shared runner's timings don't compare.
 
 ## Pull requests
