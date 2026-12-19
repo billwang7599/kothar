@@ -112,13 +112,13 @@ function useFailedTurn(
   // One object while nothing it offers changes, so the transcript's rows (memoized) aren't redrawn for it.
   // By value: the turn is found again on every new entry, though it's the same turn.
   const resetsAt = turn?.resetsAt
-  // Until a known reset, Try again only meets the limit again, unless the engine's account changed since it failed.
+  // Until a known reset, Try again only meets the limit again: unless the engine's account changed since it failed
+  // (the active one when it first showed, or once accounts arrive), or Use a reset was clicked for it.
   const at = limited && resetsAt ? Date.parse(resetsAt) : NaN
   const passed = usePassed(Number.isFinite(at) ? at : undefined)
-  const [failedOn, setFailedOn] = useState<[number?, string?]>([])
-  // The account it failed on: the active one when it first showed, or once accounts arrive.
+  const [failedOn, setFailedOn] = useState<[number?, string?, boolean?]>([])
   if (failedOn[0] !== end || (!failedOn[1] && own?.active)) setFailedOn([end, own?.active])
-  const early = !passed && failedOn[1] === own?.active
+  const early = !passed && !failedOn[2] && failedOn[1] === own?.active
   return useMemo(() => {
     if (end === undefined) return undefined
     const retry = () => {
@@ -132,10 +132,10 @@ function useFailedTurn(
       ...(signedIn && { signedIn: true as const }),
       ...(offer && !early && { retry }),
       ...(offer && several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
-      ...(offer && limitResets && limited && { useReset: () => void openLimitReset(limitResets) }),
+      ...(offer && limitResets && limited && { useReset: () => void openLimitReset(limitResets).then((went) => went && setFailedOn([end, failedOn[1], true])) }),
       ...(own && signedOut && { signIn: { accounts: own, account: signedOut, connected, send } }),
     }
-  }, [end, resetsAt, canRetry, early, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
+  }, [end, resetsAt, canRetry, early, failedOn, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -536,8 +536,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // Your latest message, held near the top while its reply grows under it: users counts the messages before it
   // (node is found once it shows), or in a chat with a log, after is the log entry it comes back as; to is its scroll
   // spot, landed is set once the scroll there ends, and held stays true until you scroll.
-  // cap: the most room left once the reply was stopped with the view away from it (keepRoom).
-  const pin = useRef<{ users: number; after?: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean; cap?: number } | null>(null)
+  const pin = useRef<{ users: number; after?: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean } | null>(null)
   const roomRef = useRef<HTMLDivElement>(null)
   // The transcript's newest waiting card once it has been brought into view (or left for a user reading above).
   const shownCard = useRef<HTMLElement | null>(null)
@@ -666,10 +665,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
       following.current = true
       return
     }
-    // Once the user took the view, only the room in it stays: what's under it goes, and nothing they see moves.
-    if (stopped) held.cap ??= Math.max(0, list.scrollTop + list.clientHeight - top - below)
+    // Once the user took the view, the room stays as it is, so nothing they see moves.
     room.style.transition = ''
-    room.style.height = `${Math.min(roomBelow(list.clientHeight, below), held.cap ?? 1e9)}px`
+    room.style.height = `${roomBelow(list.clientHeight, below)}px`
     held.to = top - PIN_TOP_PX
     // Not once the user has taken the view, even before the message showed.
     if (fresh && held.held) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
