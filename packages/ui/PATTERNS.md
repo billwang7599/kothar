@@ -483,7 +483,8 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 - **One way past:** no Skip setup in the corner; Skip for now turns into Continue once an AI is ready.
 - **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
 - **A reload mid-setup comes back to setup.** The intro doesn't replay, but if the main folder's setup isn't done the
-  window opens on Pick your AI, never on Home (`setup-gate.ts`).
+  window opens on the step it was on (Pick your AI, or Where to start), never on Home and never a step back
+  (`setup-gate.ts`, `savedSetupStep`).
 - **Setup is for new users.** Someone who's been here before (a space of their own, or setup gone through) opens into
   the workspace even when their engine is signed out or not installed: the engine banner over the chat signs in or
   shows the install command (`opensWorkspace`). Only with every engine off does setup open again.
