@@ -35,6 +35,7 @@ import { errorWords } from './error-words.ts'
 import { SignInAgain } from '../sign-in-again.tsx'
 import { UsageCard } from './usage-card.tsx'
 import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
+import { DiffCounts, EditDiffs } from './edit-diff.tsx'
 import { showInMarketplace } from '../marketplace.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding } from './row-facts.ts'
 
@@ -1077,6 +1078,9 @@ function ItemBody(props: ItemProps) {
       const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
       // A running call's name carries the Working… shimmer (stepped, paused while the window is in the background).
       const running = item.state === 'running' ? 'shimmer' : ''
+      // What an edit changes, while it runs or waits for a yes and once done; a failed, denied or stopped edit changed
+      // nothing, so it shows none.
+      const diffs = item.diffs?.length && (item.state === 'running' || item.state === 'waiting' || item.state === 'done') ? item.diffs : undefined
       const row = (
         <Row
           // Starting a subagent is a step like any other, not a filled bar between the reply and its report card.
@@ -1097,6 +1101,7 @@ function ItemBody(props: ItemProps) {
                   </span>
                 </>
               )}
+              {diffs && <DiffCounts diffs={diffs} />}
               {item.permission && !quietlyAllowed(chat, item.permission) && <Verdict permission={item.permission} />}
               {item.state === 'running' ? (
                 // How long it's run, ticking in place (LiveTime): the row doesn't render again each second.
@@ -1147,9 +1152,10 @@ function ItemBody(props: ItemProps) {
         </Row>
       )
       const shown =
-        item.images?.length || item.frame ? (
+        item.images?.length || item.frame || diffs ? (
           <div className="flex flex-col gap-4">
             {row}
+            {diffs && <EditDiffs diffs={diffs} chatId={chat.id} toolId={item.toolId} />}
             {!!item.images?.length && <ToolImages paths={item.images} />}
             {item.frame && <ToolFrameView chatId={chat.id} frame={item.frame} send={send} connected={connected} running={chat.status === 'running'} />}
           </div>
