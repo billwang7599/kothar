@@ -434,6 +434,40 @@ describe('chats', () => {
       expect(queueOf(again, space.id)).toEqual([])
     })
 
+    it('reports a subagent once, even with the clock set back between its last entry and its report', async () => {
+      const { garage, space, dirOf } = leftOver([{ id: 'cut', log: halfway }])
+      const t = setup(textScript, garage)
+      t.core.resume()
+      await until(() => statusOf(t.core, space.id) === 'idle' && t.calls.length === 1)
+      await t.core.close()
+      // The clock went back after the subagent's last entry: its entries now read as later than its lead's report.
+      const log = join(dirOf('cut'), 'log.jsonl')
+      const ahead = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.stringify({ ...JSON.parse(line), at: '2999-01-01T00:00:00.000Z' }))
+      writeFileSync(log, ahead.join('\n') + '\n')
+
+      const again = setup(textScript, garage)
+      expect(queueOf(again, space.id)).toEqual([])
+      expect(chatOf(again.core, 'cut')).toBeUndefined()
+      expect(existsSync(dirOf('cut'))).toBe(false)
+      expect(entriesOf(again.core, space.id).filter((e) => e.type === 'worker.report')).toHaveLength(1)
+    })
+
+    it('reports a subagent again after a restart only if it worked since its report, whatever the clock says', async () => {
+      const { garage, space, dirOf } = leftOver([{ id: 'cut', log: halfway }])
+      const t = setup(textScript, garage)
+      t.core.resume()
+      await until(() => statusOf(t.core, space.id) === 'idle' && t.calls.length === 1)
+      await t.core.close()
+      // It was carried on and cut off again, its entries stamped before its lead's report (the clock went forward).
+      const log = join(dirOf('cut'), 'log.jsonl')
+      const more = [...halfway.map((e) => ({ ...e, at: '2000-01-01T00:00:00.000Z' }))]
+      appendFileSync(log, more.map((e) => JSON.stringify(e) + '\n').join(''))
+
+      const again = setup(textScript, garage)
+      expect(chatOf(again.core, 'cut')).toBeDefined()
+      expect(queueOf(again, space.id)).toMatchObject([{ report: { chatId: 'cut', error: CUT_OFF_BY_RESTART } }])
+    })
+
     it('keeps one whose report its lead has not read yet, without reporting it twice', async () => {
       const { garage, space } = leftOver([{ id: 'cut', log: halfway }])
       await setup(textScript, garage).core.close()
@@ -2299,6 +2333,42 @@ describe('questions', () => {
     expect(() => t.handle({ ...answer, requestId: 'nope' })).toThrow('No pending question')
   })
 
+  it('tells a second window quietly that a card was answered already, with no id and nothing changed', async () => {
+    const t = setup([...permissionScript, ...questionScript])
+    t.handle({ type: 'chat.send', chatId: 'main', text: 'go' })
+    await until(() => statusOf(t.core, 'main') === 'waiting')
+    const permission = entriesOf(t.core, 'main').find((e) => e.type === 'permission.requested')
+    if (permission?.type !== 'permission.requested') throw new Error('no request')
+    t.handle({ type: 'permission.respond', chatId: 'main', requestId: permission.requestId, allow: true })
+    // The slower window clicks Deny on the card it still shows.
+    const late = { type: 'permission.respond' as const, chatId: 'main', requestId: permission.requestId, allow: false }
+    expect(() => t.handle(late)).not.toThrow()
+    expect(t.replies.at(-1)).toEqual({ type: 'request.answered', chatId: 'main', requestId: permission.requestId })
+    expect(entriesOf(t.core, 'main').filter((e) => e.type === 'permission.resolved')).toMatchObject([{ allow: true }])
+
+    const requestId = await (async () => {
+      await until(() => entriesOf(t.core, 'main').some((e) => e.type === 'question.asked'))
+      const question = entriesOf(t.core, 'main').find((e) => e.type === 'question.asked')
+      if (question?.type !== 'question.asked') throw new Error('no question')
+      return question.requestId
+    })()
+    t.handle({ type: 'question.respond', chatId: 'main', requestId, answers: { [format]: ['Summary'] } })
+    t.handle({ type: 'question.respond', chatId: 'main', requestId, answers: { [format]: ['Table'] } })
+    expect(t.replies.at(-1)).toEqual({ type: 'request.answered', chatId: 'main', requestId })
+    expect(entriesOf(t.core, 'main').filter((e) => e.type === 'question.resolved')).toMatchObject([{ answers: { [format]: ['Summary'] } }])
+    await until(() => statusOf(t.core, 'main') === 'idle')
+  })
+
+  it('refuses a card that was never answered in plain words, without its id', async () => {
+    const t = setup(questionScript)
+    const requestId = await asked(t)
+    t.handle({ type: 'chat.interrupt', chatId: 'main' })
+    await until(() => statusOf(t.core, 'main') === 'idle')
+    const late = () => t.handle({ type: 'question.respond', chatId: 'main', requestId })
+    expect(late).toThrow("it isn't waiting for an answer any more")
+    expect(late).not.toThrow(requestId)
+  })
+
   it('drops a question left open when the turn stops, and keeps it unanswered across a restart', async () => {
     const t = setup(questionScript)
     const requestId = await asked(t)
@@ -3468,7 +3538,7 @@ describe('one core per garage', () => {
       const before = snapshot(garage)
 
       expect(() => open(garage, [adapter], adapter.id)).toThrow(
-        `Kothar is already running on this main folder: ${garage} (pid ${other.pid})`,
+        `Kothar is already running on this main folder: ${garage}. It's process ${other.pid}.`,
       )
       expect(() => open(garage, [adapter], adapter.id)).toThrow(expect.objectContaining({ code: ALREADY_RUNNING }))
       expect(snapshot(garage)).toEqual(before)

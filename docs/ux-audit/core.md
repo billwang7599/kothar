@@ -55,10 +55,15 @@ at another time (ps), is stale and taken over. When ps can't say, a running pid 
 - C-07 (fixed): a main folder Kothar can't write to at start (read-only drive, permissions taken away) stopped it
   with "EACCES: permission denied, open '…/kothar.lock'". Now one plain sentence naming the folder (`holdGarage`).
 
-## Small (not fixed)
-- C-08: two windows answer the same permission card; the slower one gets `No pending permission request "x-1a2b…"`,
-  with the raw id. It should be quiet, since the card is already answered.
-- C-09: a clock set back between a subagent's last entry and its report in the lead's log (`restartedWorker` compares
-  ISO times) can report a finished subagent a second time after a restart.
-- C-10: "Kothar is already running" names the pid but not how to find the other copy (another user account, npm run
-  dev in a terminal).
+## Small (fixed)
+- C-08 (fixed): two windows answer the same permission card; the slower one got `No pending permission request
+  "x-1a2b…"`, with the raw id. Now that click changes nothing and only that window hears `request.answered`: its card
+  shows the other window's answer with a quiet "in another window" easing in beside it (`AnsweredElsewhere`). Questions
+  the same. A card that was never answered (its turn ended) is still refused, in words with no id.
+- C-09 (fixed): a clock set back between a subagent's last entry and its report in the lead's log (`restartedWorker`
+  compared ISO times) could report a finished subagent a second time after a restart. Reports now carry `upTo`, how
+  many entries the subagent's log held, and a restart compares that with the log's length. Older reports without it
+  still compare times.
+- C-10 (fixed): "Kothar is already running" named the pid but not the other copy. The lock now records the app's path
+  or the terminal command and the Mac user: "It's the Kothar app at /Applications/Kothar.app (process 123)", or "It's
+  Kothar started in a terminal with npm run dev (process 123, run by the Mac user sam)".

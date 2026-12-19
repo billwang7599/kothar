@@ -1500,6 +1500,21 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   }
 }
 
+/* A card another window answered first: its quiet "in another window" eases in beside the answer, a 2 px rise and fade
+   over --base, so the card's change reads as news rather than a jump. Reduce Motion: it's simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  .answered-elsewhere {
+    animation: answered-elsewhere var(--base) var(--ease) both;
+  }
+}
+
+@keyframes answered-elsewhere {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
 @keyframes note-rise {
   from {
     opacity: 0;

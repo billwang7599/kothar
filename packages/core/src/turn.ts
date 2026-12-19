@@ -559,7 +559,7 @@ export function openTurns(deps: TurnDeps) {
     const task = fromTask.cut && fromTask.name === name ? started : undefined
     return {
       text,
-      report: { chatId: chat.info.id, name, ...(task && { task }), ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
+      report: { chatId: chat.info.id, name, ...(task && { task }), ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }), upTo: chat.entries.length },
     }
   }
 
@@ -1322,10 +1322,20 @@ export function openTurns(deps: TurnDeps) {
     chat.session.interrupt()
   }
 
+  // Whether a card was answered already, here or in another window: its request is no longer pending and the log has
+  // its answer. A second window a step behind can still click it; that click is told so quietly (protocol.ts) rather
+  // than refused with an error.
+  const answeredAlready = (chat: Chat, requestId: string, kind: 'permission' | 'question') => {
+    if (chat.session && chat.pendingRequests.get(requestId) === kind) return false
+    const type = kind === 'question' ? 'question.resolved' : 'permission.resolved'
+    return chat.entries.findLastIndex((e) => e.type === type && e.requestId === requestId) >= 0
+  }
+
   const settle = (chat: Chat, entry: Extract<ChatEntry, { type: 'permission.resolved' | 'question.resolved' }>) => {
     const kind = entry.type === 'question.resolved' ? 'question' : 'permission'
     if (!chat.session || chat.pendingRequests.get(entry.requestId) !== kind) {
-      throw new Error(`No pending ${kind === 'question' ? kind : 'permission request'} "${entry.requestId}"`)
+      // No id: the user reads this, and it means nothing to them.
+      throw new Error(`No pending ${kind === 'question' ? kind : 'permission request'}: it isn't waiting for an answer any more`)
     }
     chat.pendingRequests.delete(entry.requestId)
     append(chat, entry)
@@ -1418,6 +1428,7 @@ export function openTurns(deps: TurnDeps) {
     interrupt,
     respond,
     answer,
+    answeredAlready,
     retry,
     retryFailed,
     continueTurn,

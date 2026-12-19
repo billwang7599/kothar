@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, realpathSync, readFileSync, rmSync, utimesSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ALREADY_RUNNING, LOCK_FILE, lockGarage, processStartedAt } from './garage-lock.ts'
+import { ALREADY_RUNNING, LOCK_FILE, lockGarage, otherCopyWords, processStartedAt, thisCopy } from './garage-lock.ts'
 import { openCore } from './core.ts'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { fakeMachine } from './adapters/test-machine.ts'
@@ -79,6 +79,42 @@ describe('the garage lock after a crash', () => {
     releases.push(lockGarage(garage))
     const { startedAt } = JSON.parse(readFileSync(join(garage, LOCK_FILE), 'utf8'))
     expect(Math.abs(startedAt - processStartedAt(process.pid)!)).toBeLessThanOrEqual(5000)
+  })
+})
+
+describe('where the other copy is', () => {
+  const me = { app: '/Applications/Kothar.app', user: 'bill' }
+
+  it('names the app and its process when the Kothar app holds the main folder', () => {
+    const garage = tempGarage()
+    const pid = otherProcess()
+    writeLock(garage, { pid, token: 'theirs', app: '/Applications/Kothar.app', user: 'bill' })
+    expect(() => lockGarage(garage, { bootedAt: 0, self: me })).toThrow(
+      `Kothar is already running on this main folder: ${garage}. It's the Kothar app at /Applications/Kothar.app (process ${pid}).`,
+    )
+  })
+
+  it('names the terminal command, and the Mac user when it is someone else', () => {
+    const garage = tempGarage()
+    const pid = otherProcess()
+    writeLock(garage, { pid, token: 'theirs', command: 'npm run dev', user: 'sam' })
+    expect(() => lockGarage(garage, { bootedAt: 0, self: me })).toThrow(
+      `It's Kothar started in a terminal with npm run dev (process ${pid}, run by the Mac user sam).`,
+    )
+  })
+
+  it('falls back to the process alone for a lock that says nothing more', () => {
+    expect(otherCopyWords({ pid: 42 }, me)).toBe("It's process 42.")
+    expect(otherCopyWords({ pid: 42, app: '  ', user: 'bill' }, me)).toBe("It's process 42.")
+  })
+
+  it('writes what it is into its own lock', () => {
+    const garage = tempGarage()
+    releases.push(lockGarage(garage, { self: { command: 'npm run dev', user: 'bill' } }))
+    expect(JSON.parse(readFileSync(join(garage, LOCK_FILE), 'utf8'))).toMatchObject({ pid: process.pid, command: 'npm run dev', user: 'bill' })
+    // Outside an app bundle (as tests run), it's the command that started it.
+    expect(thisCopy()).toMatchObject({ command: expect.any(String) })
+    expect(thisCopy()).not.toHaveProperty('app')
   })
 })
 

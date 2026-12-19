@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { PermissionPrompt } from './permission.tsx'
+import { PermissionPrompt, Verdict } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import type { ChatView, Item } from '../state.ts'
 
@@ -62,4 +62,24 @@ test('a question card wears the amber of a card that needs you, like a permissio
   }
   expect(asking.has('border-l-accent')).toBe(false)
   expect([...asking].some((name) => /^(px|gap)-(10|14)$/.test(name))).toBe(false)
+})
+
+test('a card another window answered first says so quietly beside the answer, with no id', () => {
+  act(() =>
+    root.render(
+      <Tooltip.Provider delayDuration={0}>
+        <Verdict permission={{ requestId: 'r-9f3a', name: 'Bash', toolKind: 'shell', summary: 'ls', input: {}, outcome: 'denied', elsewhere: true }} />
+        <Verdict permission={{ requestId: 'r-2', name: 'Bash', toolKind: 'shell', summary: 'ls', input: {}, outcome: 'allowed' }} />
+      </Tooltip.Provider>,
+    ),
+  )
+  const notes = host.querySelectorAll('[data-answered-elsewhere]')
+  expect(notes).toHaveLength(1)
+  expect(notes[0]!.textContent).toBe('in another window')
+  expect(notes[0]!.getAttribute('role')).toBe('status')
+  // Eases in (styles.css answered-elsewhere), quiet type, never an error.
+  expect(classes(notes[0]!).has('answered-elsewhere')).toBe(true)
+  expect(classes(notes[0]!).has('text-red')).toBe(false)
+  expect(host.textContent).not.toContain('r-9f3a')
+  expect(host.textContent).toContain('Denied')
 })
