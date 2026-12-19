@@ -145,7 +145,10 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 ## Design rules
 
-1. **Small core.** Machines, sessions, chats (subagents included) and an event stream. Everything else is an extension.
+1. **Core is what nearly everyone needs, or what others build on.** A feature is core if about 99% of AI users would
+   want it (Browser, MCP servers, Memory, Plan, Skills), or if extensions and Marketplace items build on it (Skills, MCP
+   servers, Processes, subagents). Everything else is a community extension (Artifacts, Bookmarks, Notes, Research).
+   A core feature still costs nothing until it's used (Browser stays off until Chrome is connected once) and stays lean.
 2. **Core extensions use only the public API.** If it lacks something, add a small generic API change in its own
    PR first, never a private hook.
 3. **Extensions never import the core at runtime.** `@kothar/core` may only be a test `devDependency`.
@@ -166,6 +169,8 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
 
+- **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
+  99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the
   limit again. It comes back at the reset, after the engine's account changes, or once Use a reset opened the page.
   Reconnect's Resume now stays, since it's how a used reset or a switched account carries the paused turn on.

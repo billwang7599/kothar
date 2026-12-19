@@ -1,7 +1,8 @@
 # Kothar extension documentation
 
 Kothar is a desktop app for running coding agents. You bring the engines (Claude Code, Codex and others), and Kothar
-gives you one place to drive them all. A small core does the driving. Extensions add the rest.
+gives you one place to drive them all. The core does the driving and holds what nearly everyone needs. Extensions add
+the rest.
 
 An **extension** is written once and works with every engine Kothar drives. It can add panels and commands, give agents
 tools and MCP servers, add to their instructions, watch chats as they run, answer permission requests and rewrite
