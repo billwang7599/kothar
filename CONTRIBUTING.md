@@ -325,7 +325,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   markdown-blocks.ts): a line that's only a block's mark waits for its first word, and a code fence shows once it
   closes or its second line begins, so a one-line block is drawn compact once rather than growing a label line.
 - **The chat column defaults to 560 px** (`COLUMN_PX`, layout.ts), 80ch of reply text, not 760, where a line of prose
-  ran to about 130 characters. Narrow, Default and Wide are 480, 560 and 760.
+  ran to about 130 characters. Chat width is one slider, 480–960 in steps of 20, not preset choices: the old Narrow,
+  Default and Wide (480, 560, 760) carry over, and any saved number is clamped into range. It's a most, never a fixed
+  width, and the open chat follows a drag at once (`previewColumnPx`) but eases to a key or Reset (`@property --column`).
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.

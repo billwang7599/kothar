@@ -126,6 +126,9 @@ opening its popup. A line separates them from **Home** (the space over all your 
   - **Font weight:** **Light 300** to **Bold 700**, only the weights the font has. Bold text and headings stay as much
     heavier as before. If a new font lacks the weight you picked, the nearest one is used.
   - All three are kept in this window, like the theme.
+- **Settings → Appearance → Chat width** is a slider from 480 to 960 px (560 px is the default, marked with a tick).
+  The open chat resizes as you drag. ←/→ move 20 px, Shift+←/→ 80 px. **Reset**, or a double-click on the slider,
+  goes back to 560. In a narrow window the chat still fills what room it has.
 
 ## Inbox
 

@@ -257,8 +257,9 @@ placeholders and meta. A subtitle is one size smaller **or** one colour quieter,
   ([Bringhurst](https://en.wikipedia.org/wiki/The_Elements_of_Typographic_Style), 45–75 for body text): `max-w-[68ch]`
   in a wide pane, left-aligned with the pane's padding. The chat's column (`--column`, Settings → Appearance → Chat
   width) is set in pixels and defaults to **560 px**, 80ch of a reply's 13 px Archivo (`COLUMN_PX`, layout.ts), centred
-  in the pane; Archivo is narrow, so that's about 100 letters of prose. At 760 a line ran to about 130. It never
-  grows past the pane, so a 700 px window gets the pane's width less its padding.
+  in the pane; Archivo is narrow, so that's about 100 letters of prose. At 760 a line ran to about 130. A slider runs
+  it from 480 to 960 px ([Sliders](#sliders)). It's a most, never a fixed width, so a 700 px window gets the pane's
+  width less its padding.
 - A Settings hint or row subtitle stays one line (about 90 characters, [PATTERNS.md](PATTERNS.md#settings-rows)).
 
 ### Mono
@@ -770,13 +771,21 @@ Default
 | Thumb | 14 px circle, `bg-panel-solid`, border, `shadow-raised`; grows to 115% under the pointer and while held (`--fast`); the accent focus ring on keyboard focus. Its centre travels inset by its radius, so at either end it stays on the track and never touches the number |
 | Number | Beside the track, 10 px after it, body size, tabular figures, a fixed 3 characters wide and right-aligned so the row never jumps |
 | Name | The setting's name, with its explanation behind an ⓘ (`More`), a few words that say the trade-off. The number itself has no tooltip |
+| Tick | Optional (`mark`): the default's place on the track, a 1 × 10 px `--faint` line through it, under the thumb. Never a label |
+| Unit | Optional (`unit`): after the number ("560 px") and in `aria-valuetext`; the number's room grows to the widest value with its unit |
+| Reset | Optional: a small `text-sm` `--muted` **Reset** before the slider, only while the value isn't the default. It keeps its room when hidden (`invisible`), fading in and out (`--fast`), so the slider never moves |
 
 - **Stops, not values.** It snaps to stops placed evenly along the track (`steps`), so uneven steps give the useful low
   end room: Messages in full's 2…10 take almost half the track, and 15…100 the rest.
 - **Motion.** A stop picked by key or click glides there (`--base`, `--ease`, no bounce); dragged, the thumb follows the
   pointer at once. Reduce Motion makes every change instant.
-- **Keys.** ←/↓ and →/↑ move one stop, Page Down/Up a fifth of them, Home and End the ends. The thumb is the tab stop,
+- **Keys.** ←/↓ and →/↑ move one stop (or `shiftStops` with Shift), Page Down/Up a fifth of them, Home and End the ends. The thumb is the tab stop,
   `role="slider"` with the setting's name as its label and the value as `aria-valuenow`.
+- **Back to the default.** A double-click on the track (`onReset`) does what Reset does.
+- **Live sliders.** A slider that changes how something on screen looks (Chat width) shows each stop at once while
+  dragged, unsaved (`onInput`), and the thing it changes follows the pointer with no easing; a key, click or Reset
+  eases there (`--base`, `--ease`). Chat width's column does it with a registered `--column` length that transitions
+  except under `[data-column-live]`.
 - **Saving.** Nothing is saved while dragging; letting go, a click or a key saves the stop. The thumb and number stay
   where they were put until the saved value comes back, so nothing jumps back.
 - **Warnings.** When a value needs the user to know a cost (too few: the agent forgets; too many: every message costs
