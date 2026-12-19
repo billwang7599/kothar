@@ -93,12 +93,13 @@ test('a code block in a reply draws plain, then gets syntax highlighting once th
 test('a streaming reply leaves the block still being typed plain, and highlights it once the reply moves past it', async () => {
   gate.open()
   await act(() => loadColours())
-  const open = 'Here:\n\n```ts\nconst a = 1\n'
+  // Two lines in, so the block shows while still open (a fence waits until it's known to hold more than one).
+  const open = 'Here:\n\n```ts\nconst a = 1\nconst b = 2\n'
   const { host, render } = draw(open, true)
-  expect(host.querySelector('pre')!.textContent).toBe('const a = 1\n')
+  expect(host.querySelector('pre')!.textContent).toBe('const a = 1\nconst b = 2\n')
   expect(host.querySelector('[class*="tok-"]')).toBeNull()
-  render(`${open}const b = 2\n\`\`\``)
+  render(`${open}\`\`\``)
   expect(host.querySelector('[class*="tok-"]')).toBeNull()
-  render(`${open}const b = 2\n\`\`\`\n\nDone.`)
+  render(`${open}\`\`\`\n\nDone.`)
   expect(host.querySelector('.tok-keyword')?.textContent).toBe('const')
 })

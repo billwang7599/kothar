@@ -317,6 +317,14 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   greeting, a few quiet starters and, for a new user, one faint line of extensions to try; a space is one line and the
   palette's key. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have
   them, and the second copy is what made the screens crowded.
+- **A running turn shows one Working… row at its foot from start to end** (`WorkingRow`, chat/working-row.tsx), not
+  dots only while nothing streams: the dots went as text began and came back between steps, and the reply's foot
+  jumped 21 px each time. It's 16 px so that, with the feed's gap, it's the 26 px a finished reply keeps at its end.
+- **A streaming reply draws nothing that changes shape with the next characters** (`withoutUndecided`,
+  markdown-blocks.ts): a line that's only a block's mark waits for its first word, and a code fence shows once it
+  closes or its second line begins, so a one-line block is drawn compact once rather than growing a label line.
+- **The chat column defaults to 560 px** (`COLUMN_PX`, layout.ts), 80ch of reply text, not 760, where a line of prose
+  ran to about 130 characters. Narrow, Default and Wide are 480, 560 and 760.
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.

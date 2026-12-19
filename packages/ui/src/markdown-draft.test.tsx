@@ -4,7 +4,7 @@ import { domAnimation, LazyMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { describe, expect, test } from 'vitest'
 import { Markdown } from './markdown.tsx'
-import { draftBlocks, withoutOpenMarks } from './markdown-blocks.ts'
+import { draftBlocks, withoutOpenMarks, withoutUndecided } from './markdown-blocks.ts'
 
 const html = (text: string, draft?: boolean) =>
   renderToStaticMarkup(
@@ -117,10 +117,11 @@ const REPLIES: Record<string, string> = {
   'indented code after a blank line': ['Text:', '', '    code one', '', '    code two', '', 'Text again.'].join('\n'),
 }
 
-// The text as a streaming reply shows it: the mark its last block opened and hasn't closed yet hidden (withoutOpenMarks).
+// The text as a streaming reply shows it: the mark its last block opened and hasn't closed yet hidden (withoutOpenMarks),
+// and what would change shape with the next characters held back (withoutUndecided).
 const asStreamed = (text: string) => {
   const blocks = draftBlocks(text)
-  blocks[blocks.length - 1] = withoutOpenMarks(blocks.at(-1)!)
+  blocks[blocks.length - 1] = withoutOpenMarks(withoutUndecided(blocks.at(-1)!))
   return blocks.join('')
 }
 
@@ -171,5 +172,40 @@ describe('a mark still open while a reply streams', () => {
     expect(html('Every row is **slow', true)).not.toContain('**')
     expect(html('Every row is **slow', true)).toContain('Every row is slow')
     expect(html('Every row is **slow**', true)).toContain('<strong>slow</strong>')
+  })
+})
+
+describe('what would change shape with the next characters waits while a reply streams', () => {
+  test('a line that is only a block’s mark waits for its first word', () => {
+    expect(withoutUndecided('Intro\n\n#')).toBe('Intro\n\n')
+    expect(withoutUndecided('Intro\n\n## ')).toBe('Intro\n\n')
+    expect(withoutUndecided('Intro\n\n## What')).toBe('Intro\n\n## What')
+    // A lone - under a paragraph would make that paragraph a heading until the item's words came.
+    expect(withoutUndecided('A paragraph\n-')).toBe('A paragraph\n')
+    expect(withoutUndecided('A paragraph\n- ')).toBe('A paragraph\n')
+    expect(withoutUndecided('A paragraph\n- an item')).toBe('A paragraph\n- an item')
+    expect(withoutUndecided('- a\n2.')).toBe('- a\n')
+    expect(withoutUndecided('Quote:\n>')).toBe('Quote:\n')
+    expect(withoutUndecided('Words\n``')).toBe('Words\n')
+    // Mid-line, and lines with words, are never held.
+    expect(withoutUndecided('It costs 5')).toBe('It costs 5')
+    expect(withoutUndecided('A - B')).toBe('A - B')
+  })
+
+  test('a code fence waits until it’s known to hold one line or more, so it takes its shape once', () => {
+    // The opening line, its language still arriving.
+    expect(withoutUndecided('Run it:\n\n```s')).toBe('Run it:\n\n')
+    expect(withoutUndecided('Run it:\n\n```sh\nnpm run d')).toBe('Run it:\n\n')
+    expect(withoutUndecided('Run it:\n\n```sh\nnpm run dev\n')).toBe('Run it:\n\n')
+    // Its closing ticks still arriving would read as a line of code.
+    expect(withoutUndecided('Run it:\n\n```sh\nnpm run dev\n``')).toBe('Run it:\n\n')
+    // Closed: one line, shown whole.
+    expect(withoutUndecided('Run it:\n\n```sh\nnpm run dev\n```\n')).toBe('Run it:\n\n```sh\nnpm run dev\n```\n')
+    // A second line has begun: more than one, shown as it grows, closing ticks still waiting.
+    expect(withoutUndecided('```ts\nconst a = 1\nco')).toBe('```ts\nconst a = 1\nco')
+    expect(withoutUndecided('```ts\nconst a = 1\nconst b = 2\n')).toBe('```ts\nconst a = 1\nconst b = 2\n')
+    expect(withoutUndecided('```ts\nconst a = 1\nconst b = 2\n``')).toBe('```ts\nconst a = 1\nconst b = 2\n')
+    // Inside code, marks are code.
+    expect(withoutUndecided('```md\n# a\n-')).toBe('```md\n# a\n-')
   })
 })

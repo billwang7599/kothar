@@ -4,8 +4,12 @@ import { useSyncExternalStore } from 'react'
 export const MIN_WINDOW_PX = { width: 375, height: 600 }
 export const PANEL_PX = { sidebar: 232, context: 320 }
 const PANE_PADDING_PX = 24
-/** The chat column's width. It never exceeds the pane (CSS caps it at 100%); `max` only bounds a saved value. */
-export const COLUMN_PX = { min: MIN_WINDOW_PX.width - 2 * PANE_PADDING_PX, max: 2400, default: 760 }
+/**
+ * The chat column's width. It never exceeds the pane (CSS caps it at 100%); `max` only bounds a saved value. The
+ * default is 80ch of the reply's text (Archivo at 13 px, 7 px a ch), the design system's measure for reading text
+ * (DESIGN.md → Measure): at 760 a line of prose ran to about 130 characters.
+ */
+export const COLUMN_PX = { min: MIN_WINDOW_PX.width - 2 * PANE_PADDING_PX, max: 2400, default: 560 }
 
 /**
  * The least room the chat keeps beside docked panels. Narrower than this, a panel folds away and opens over the chat
@@ -48,9 +52,9 @@ export function reloadColumnPx() {
 }
 /** Appearance's choices; a width saved by the old slider shows as its own. */
 export const COLUMN_CHOICES = [
-  { px: 640, label: 'Narrow' },
+  { px: 480, label: 'Narrow' },
   { px: COLUMN_PX.default, label: 'Default' },
-  { px: 960, label: 'Wide' },
+  { px: 760, label: 'Wide' },
   { px: COLUMN_PX.max, label: 'Full width' },
 ]
 
