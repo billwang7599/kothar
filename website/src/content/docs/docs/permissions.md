@@ -86,7 +86,7 @@ page with the chat's profile picked. A profile is only a set of the switches bel
 never changes Settings. Changing one of the chat's switches by hand takes it off its profile. When a chat's switches
 match no profile, as an older chat's do, the chip says **Custom**, and nothing about the chat changes until you pick one.
 
-**⌘⇧P** (**Alt+Shift+P** on Windows and Linux) switches the open chat between Always ask and Read only, never into
+**⌘⇧P** (**⌥⇧P** in Firefox, which keeps ⌘⇧P for a private window; **Alt+Shift+P** on Windows and Linux) switches the open chat between Always ask and Read only, never into
 Allow all, and a short note with **Undo** says what changed. Change its keys in **Settings → Shortcuts**. **Shift+Tab**
 always moves focus back, as in any other field. Some engines never ask before running a tool; for them only the
 sandbox and Allow all make a difference.
