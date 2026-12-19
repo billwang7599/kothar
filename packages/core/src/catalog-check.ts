@@ -2,8 +2,7 @@
 // manifests. Each check throws, saying why, unless the value has exactly the known fields. The core uses them when it
 // installs or loads; the UI uses checkTheme on a theme it kept in localStorage.
 import type { ExtensionManifest, ExtensionUse } from '@kothar/extension-api'
-import { type CatalogEntry, type CatalogKind, isExtensionUse, sortUses, THEME_TOKENS, type ThemeFile } from './shared.ts'
-import { isRecord } from './util.ts'
+import { type CatalogEntry, type CatalogKind, isExtensionUse, isRecord, sortUses, THEME_TOKENS, type ThemeFile } from './shared.ts'
 
 export { isRecord }
 

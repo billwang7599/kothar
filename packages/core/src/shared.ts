@@ -1919,7 +1919,11 @@ export const EXTENSION_USES: Record<ExtensionUse, string> = {
   settings: 'Has settings',
 }
 
-export const isExtensionUse = (use: unknown): use is ExtensionUse => typeof use === 'string' && Object.hasOwn(EXTENSION_USES, use)
+/** A plain object: not null and not an array. Here, not in util.ts, because the window loads this file and util.ts uses node:fs. */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+export const isExtensionUse = (use: unknown): use is ExtensionUse =>typeof use === 'string' && Object.hasOwn(EXTENSION_USES, use)
 
 // In EXTENSION_USES order, so lists read the same everywhere.
 export const sortUses = (uses: Iterable<ExtensionUse>) => {
