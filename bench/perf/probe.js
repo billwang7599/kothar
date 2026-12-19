@@ -73,12 +73,17 @@
       // is meant to. A run that stopped at the bottom measured nothing, so it fails instead of passing as 0.
       const view = this.scroller()
       if (view.scrollHeight - view.clientHeight - view.scrollTop < 200) throw new Error('perf: drift measured at the bottom of the chat')
-      const el = first.el
+      let el = first.el
       const top0 = first.top
+      // A message drawn again (a new element for the same message) is found again by its text; one that's gone from
+      // the page altogether counts as the view having moved far (9999).
+      const key = (el.textContent || '').slice(0, 120)
+      const find = () => [...view.querySelectorAll('[data-feed-article]')].find((a) => (a.textContent || '').slice(0, 120) === key)
       let worst = 0
       await new Promise((resolve) => {
         let n = 0
         const tick = () => {
+          if (!el.isConnected) el = find() || el
           const top = el.isConnected ? el.getBoundingClientRect().top : NaN
           worst = Math.max(worst, Number.isNaN(top) ? 9999 : Math.abs(top - top0))
           if (++n >= frames) return resolve()
