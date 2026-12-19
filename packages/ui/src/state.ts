@@ -1112,6 +1112,8 @@ function reduceAll(state: State, action: Action): State {
     case 'find.results':
     // Routed to the changes line that asked (chat/changes-line.tsx).
     case 'changes.diffed':
+    // Routed to Install from folder, which asks before installing (local-install.ts).
+    case 'market.localChecked':
       return state
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }
