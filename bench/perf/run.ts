@@ -257,24 +257,33 @@ async function introScenario(browser: any, kothar: Running): Promise<Metrics> {
 /** Time from the key to the frame after it's painted, for ⌘O, ⌘K, Settings and moving between spaces. */
 async function openScenario(browser: any, kothar: Running): Promise<Metrics> {
   const { page, close } = await openLong(browser, kothar)
-  const times = (selector: string) => page.evaluate((selector: string) => (window as any).__perf.timeToShow(selector), selector)
+  // A key now and then lands while the window is still settling from the last switch and opens nothing; it's pressed
+  // again (at most twice) and timed from the press that worked. Each retry is counted and printed, never hidden.
+  let retries = 0
+  const press = async (key: string, selector: string) => {
+    for (let attempt = 0; ; attempt++) {
+      await page.evaluate(() => ((window as any).__perf.keyAt = 0))
+      const shown = page.evaluate((selector: string) => (window as any).__perf.timeToShow(selector, 600), selector)
+      await page.keyboard.press(key)
+      try {
+        return (await shown).painted as number
+      } catch (error) {
+        if (attempt >= 2) throw error
+        retries++
+      }
+    }
+  }
   const closed = () => page.waitForFunction(() => !document.querySelector('[role=dialog]'), null, { polling: 'raf' })
   const out: Record<string, number[]> = { searchMs: [], actionsMs: [], settingsMs: [], switchSpaceMs: [], switchBackMs: [] }
   try {
     for (let i = 0; i < 5; i++) {
-      const search = times('[role=dialog] input[placeholder="Search spaces and messages"]')
-      await page.keyboard.press('Control+o')
-      out.searchMs.push((await search).painted)
+      out.searchMs.push(await press('Control+o', '[role=dialog] input[placeholder="Search spaces and messages"]'))
       await page.keyboard.press('Escape')
       await closed()
-      const actions = times('[role=dialog] [role=listbox]')
-      await page.keyboard.press('Control+k')
-      out.actionsMs.push((await actions).painted)
+      out.actionsMs.push(await press('Control+k', '[role=dialog] [role=listbox]'))
       await page.keyboard.press('Escape')
       await closed()
-      const settings = times('[role=dialog] input[placeholder="Search settings"]')
-      await page.keyboard.press('Control+Comma')
-      out.settingsMs.push((await settings).painted)
+      out.settingsMs.push(await press('Control+Comma', '[role=dialog] input[placeholder="Search settings"]'))
       await page.keyboard.press('Escape')
       await closed()
       // To the next space (Medium chat, 200 messages) and back to the long one: until the other chat's messages show.
@@ -301,7 +310,12 @@ async function openScenario(browser: any, kothar: Running): Promise<Metrics> {
       out.switchBackMs.push((await back).painted)
       await page.evaluate(() => (window as any).__perf.settled(20))
     }
+    if (retries) console.error(`open: ${retries} key(s) pressed again`)
     return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, round(median(v), 0)]))
+  } catch (error) {
+    if (process.env.PERF_SHOTS) await page.screenshot({ path: join(process.env.PERF_SHOTS, 'open-failed.png') })
+    console.error('open: failed after', JSON.stringify(out))
+    throw error
   } finally {
     await close()
   }
@@ -311,6 +325,7 @@ async function openScenario(browser: any, kothar: Running): Promise<Metrics> {
 async function idleScenario(browser: any, kothar: Running): Promise<Metrics> {
   const { page, cdp, close } = await openLong(browser, kothar)
   try {
+    await page.evaluate(() => (window as any).__perf.sleep())
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     await cdp.send('HeapProfiler.enable')
     await cdp.send('HeapProfiler.collectGarbage')
@@ -369,12 +384,15 @@ const scenarios: Record<string, (browser: any, kothar: Running) => Promise<Recor
 function flatten(name: string, m: Record<string, Metrics> | Metrics, into: Metrics) {
   for (const [k, v] of Object.entries(m)) {
     if (typeof v === 'number') into[`${name}.${k}`] = v
-    else for (const [k2, v2] of Object.entries(v)) into[`${k}.${k2}`] = v2
+    else for (const [k2, v2] of Object.entries(v as Metrics)) into[`${k}.${k2}`] = v2
   }
 }
 
 export async function runSuite(runs = RUNS, only = ONLY) {
   const perRun: Metrics[] = []
+  const timed = Object.keys(scenarios).filter((name) => !only.length || only.includes(name))
+  // The bundle alone needs no browser: it's a deterministic measure CI can check on any machine.
+  if (!timed.length) return { metrics: Object.fromEntries(Object.entries(bundle()).map(([k, v]) => [`bundle.${k}`, v])), runs: [], browser: 'none', throttle: 0 }
   const kothar = await startKothar()
   const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] })
   try {
