@@ -76,6 +76,18 @@ export function installConfirm(item: Pick<MarketItem, 'type' | 'name' | 'author'
   return { text: `Install ${item.name}?`, body: lines.filter(Boolean).join('\n'), ok: 'Install' }
 }
 
+/**
+ * The same confirmation for what a folder on this computer holds (Install from folder): one item asks as the catalog's
+ * would, several themes are named in one question. Either way it says where they come from.
+ */
+export function localInstallConfirm(kind: ItemType, items: Pick<MarketItem, 'name' | 'author' | 'uses'>[], path: string): ConfirmRequest {
+  const from = `From ${path}`
+  if (items.length === 1) return installConfirm({ type: kind, ...items[0]! }, from)
+  const parts = ITEM_TYPES[kind]
+  const body = [items.map((item) => item.name).join(', '), `Uses: ${parts.uses({ type: kind } as MarketItem)}`, from]
+  return { text: `Install ${items.length} ${parts.many}?`, body: body.join('\n'), ok: 'Install' }
+}
+
 // About two lines of a card at its usual width: past this a card's text is cut by Kothar, between words, rather than
 // by the browser's line-clamp, which cuts inside a word and can leave "…" after a comma.
 export const CARD_TEXT_CHARS = 68

@@ -16,7 +16,8 @@ import {
 import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
-import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, outdated, type ItemView, type MarketItem } from './market-item.tsx'
+import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, type ItemView, type MarketItem } from './market-item.tsx'
+import { checkLocal } from './local-install.ts'
 import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { Markdown } from './markdown.tsx'
@@ -423,17 +424,37 @@ const LOCAL_HINT =
   'Installs an extension (a folder with manifest.json and a built main.mjs) or themes (<id>.json files) from this computer, ' +
   "without publishing. It's marked Local; Reinstall copies it again after you change it."
 
-/** Install from folder's last request: sent, waiting for the core, or answered. */
+/**
+ * Install from folder's last request: checked and confirmed first (local-install.ts), as every Marketplace item is,
+ * then sent, waiting for the core, or answered. A folder that can't be installed says why without asking.
+ */
 function useLocalInstall(market: Market, send: (m: ClientMessage) => void) {
   const [sent, setSent] = useState<{ path: string; count: number }>()
+  const [checking, setChecking] = useState(false)
+  const [refused, setRefused] = useState<{ path: string; error: string }>()
   const answer = market.localInstall
-  const waiting = sent !== undefined && (answer?.count ?? 0) === sent.count
-  const shown = sent !== undefined && !waiting && answer?.path === sent.path ? answer : undefined
-  const install = (path: string) => {
+  const waiting = checking || (sent !== undefined && (answer?.count ?? 0) === sent.count)
+  const shown = refused ?? (sent !== undefined && !waiting && answer?.path === sent.path ? answer : undefined)
+  const install = async (path: string) => {
+    setRefused(undefined)
+    setSent(undefined)
+    setChecking(true)
+    const found = await checkLocal(send, path)
+    setChecking(false)
+    if ('error' in found) return setRefused({ path, error: found.error })
+    if (!(await confirm(localInstallConfirm(found.kind, found.items, path)))) return
     setSent({ path, count: answer?.count ?? 0 })
     send({ type: 'market.installLocal', path })
   }
-  return { install, waiting, shown, clear: () => setSent(undefined) }
+  return {
+    install,
+    waiting,
+    shown,
+    clear: () => {
+      setSent(undefined)
+      setRefused(undefined)
+    },
+  }
 }
 
 type LocalInstall = ReturnType<typeof useLocalInstall>
@@ -514,7 +535,7 @@ function InstallFromFolder({ market, connected, local, typing, close }: {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!connected || !path.trim()) return
-    local.install(path.trim())
+    void local.install(path.trim())
   }
   const names = (ids: string[]) => ids.map((id) => market.installed?.find((item) => item.id === id)?.name ?? id).join(', ')
   return (
@@ -842,7 +863,7 @@ export function MarketplaceDialog(props: DialogProps) {
     const path = await pickFolder?.('Install from folder')
     if (!path) return
     setFolder('pick')
-    local.install(path)
+    void local.install(path)
   }
   // The tabs extensions fill list their rows afresh each time it opens.
   const sectionIds = (market.extensions ?? []).filter((info) => info.market).map((info) => info.id).join(' ')

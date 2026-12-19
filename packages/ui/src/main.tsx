@@ -12,6 +12,7 @@ import { ChatActions } from './chat/chat-actions.tsx'
 import { useCore } from './connection.ts'
 import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
+import { dropLocalChecks, localChecked } from './local-install.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
 import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
@@ -203,11 +204,13 @@ function App() {
         return
       }
       if (action.type === 'context.reply') return contextReplied(action)
+      if (action.type === 'market.localChecked') return localChecked(action)
       if (action.type === 'find.results') return findReplied(action)
       if (action.type === 'changes.diffed') return changesDiffed(action)
       if (action.type === 'toolFrame' || action.type === 'toolFrame.reply') return toolFrameReplied(action)
       if (action.type === 'connection' && !action.connected) {
         dropWaiting()
+        dropLocalChecks()
         dropToolFrameRequests()
       }
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)

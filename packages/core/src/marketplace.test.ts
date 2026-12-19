@@ -263,6 +263,21 @@ describe('the marketplace', () => {
     expect(entry!.latest!.notes).toBeUndefined()
   })
 
+  // The install confirmation every item gets needs to know what a folder holds before anything is copied.
+  it('checks a folder of themes without installing it, naming each theme for the confirmation', () => {
+    const garage = tempGarage()
+    const folder = join(garage, 'my-themes')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'nord.json'), bytesOf(nord))
+    const market = open(garage, served([nord], 'v1').fetch)
+    expect(market.checkLocal(folder)).toEqual({ kind: 'theme', items: [{ id: 'nord', name: nord.name, author: nord.author }] })
+    expect(market.installed()).toEqual([])
+    expect(market.themes()).toEqual([])
+    expect(() => market.checkLocal(join(garage, 'nowhere'))).toThrow("isn't a folder")
+    market.installLocal(folder)
+    expect(market.installed()).toMatchObject([{ id: 'nord', source: 'local' }])
+  })
+
   it("falls back to GitHub's API when the download link fails", async () => {
     const garage = tempGarage()
     const { fetch, calls } = served([nord], 'v1', { downloadsFail: true })

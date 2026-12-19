@@ -1590,6 +1590,9 @@ export type ClientMessage =
   // the user confirmed): turns it on too, and community extensions, as market.installSuggested does.
   | { type: 'market.install'; kind: MarketKind; id: string; turnOn?: true }
   | { type: 'market.uninstall'; kind: MarketKind; id: string }
+  // Reads a folder on this computer (an extension or themes) and replies market.localChecked with what installLocal
+  // would install, writing nothing, so the user confirms it first like any Marketplace item.
+  | { type: 'market.checkLocal'; path: string }
   // Copies a folder on this computer (an extension or themes) as a local install; replies market.localInstalled or
   // market.localFailed.
   | { type: 'market.installLocal'; path: string }
@@ -1782,6 +1785,7 @@ export type CoreMessage =
   | { type: 'market.installFailed'; kind: MarketKind; id: string; error: string }
   | { type: 'market.localInstalled'; path: string; kind: MarketKind; ids: string[] }
   | { type: 'market.localFailed'; path: string; error: string }
+  | ({ type: 'market.localChecked'; path: string } & ({ kind: MarketKind; items: LocalItem[] } | { error: string }))
   | { type: 'extension.marketView'; extensionId: string; item: string; view?: ExtensionView; error?: string }
   | { type: 'search.results'; id: number; query: string; hits: SearchHit[] }
   // Oldest message first. Capped at FIND_LIMIT messages; capped says some were left out.
@@ -1833,6 +1837,9 @@ export type ThemeToken = (typeof THEME_TOKENS)[number]
 export type ThemePalette = Record<ThemeToken, string>
 
 // variants: what the theme calls its dark and light palettes, such as Mocha and Latte.
+// One thing a folder on this computer would install (market.checkLocal): an extension, or one of its themes.
+export type LocalItem = { id: string; name: string; author?: string; uses?: ExtensionUse[] }
+
 export type ThemeFile = {
   id: string
   name: string
