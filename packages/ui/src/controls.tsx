@@ -20,6 +20,7 @@ import { useSheet } from './sheet.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { EASE_OUT, SPRING } from './motion-tokens.ts'
 import { barFill } from './usage-limits.ts'
+import { canReturnTo, focusOpenComposer } from './composer-focus.ts'
 
 const TOAST_MS = 6_000
 const LONG_TOAST_MS = 10_000
@@ -1120,7 +1121,8 @@ export function Toasts({ toasts, dismiss }: { toasts: ToastItem[]; dismiss: (id:
   )
 }
 
-// Radix dialogs return focus to their Trigger, and ours open without one, so put it back where it was.
+// Radix dialogs return focus to their Trigger, and ours open without one, so put it back where it was. When that's
+// gone (a palette that opened this dialog) or was the page itself, the open chat's message box takes it instead.
 export function useReturnFocus() {
   const opener = useRef<HTMLElement | null>(null)
   return {
@@ -1129,7 +1131,8 @@ export function useReturnFocus() {
     },
     restore: (e: Event) => {
       e.preventDefault()
-      returnFocus(opener.current)
+      if (canReturnTo(opener.current)) returnFocus(opener.current)
+      else focusOpenComposer()
     },
   }
 }
