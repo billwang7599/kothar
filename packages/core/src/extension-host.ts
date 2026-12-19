@@ -202,7 +202,7 @@ export type HostDeps<C extends HostChat> = {
   // name is checked by the core (a chat needs one).
   createChat: (spec: Pick<CreateSpec, 'folders' | 'files' | 'engine'> & { name: string }) => ChatInfo
   createChild: (parentId: string, spec: Omit<CreateSpec, 'parentId' | 'task' | 'name'> & { name: string }) => ChatInfo
-  enqueue: (chat: C, message: { text: string; report?: WorkerReport }) => void
+  enqueue: (chat: C, message: { text: string; report?: WorkerReport; from?: string }) => void
   interrupt: (chat: C) => void
   retry: (chat: C) => void
   continueTurn: (chat: C, text: string) => void
@@ -381,7 +381,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       },
       send(chatId, text) {
         const chat = chatFor(chatId)
-        deps.enqueue(chat, { text })
+        deps.enqueue(chat, { text, from: extension.id })
         // A worker's goes under its parent too: a finished worker's chat (and its folder) is removed.
         deps.activity.emit(chat.info.parentId ?? chat.info.id, () => ({
           kind: 'worker',

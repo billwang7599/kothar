@@ -1295,6 +1295,8 @@ export type QueuedMessage = {
   text: string
   attachments?: Attachment[]
   report?: WorkerReport
+  // An extension's message (ExtensionHost.send), by its id: logged with from, so it isn't taken for the user's words.
+  from?: string
   steering?: true
   takeBack?: true
   // The composer mode the user sent it with (extension id and toggle id, as composer-toggles.ts's modeKey).

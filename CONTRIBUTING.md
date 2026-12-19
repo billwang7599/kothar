@@ -289,6 +289,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   than the turn it's sent from; a reply carries the hops of the message it answers and never counts on its own, so it
   always gets back. At the cap, send_message fails with words that tell the agent to stop and tell the user. Raising it
   lets two spaces wake each other longer on the user's usage.
+- **Only the user's own words start a chain between spaces afresh** (`turnHops` in `space-messages.ts`). A turn that a
+  subagent's report, an extension's report or an extension's message (`host.send`, logged as a `user.message` with
+  `from`) starts carries on the hops of the turn before it; plan approval and reconnect continue a turn, so keep its.
+  Counting those from 0 let a space restart a chain by starting a subagent or a process, so two spaces could wake each
+  other for ever.
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.

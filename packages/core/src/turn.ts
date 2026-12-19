@@ -206,7 +206,7 @@ export type AskOptions = { userOnly?: boolean; requestId?: string }
 
 // typed: the user's messages as each was sent, logged one entry each; text and attachments carry them all to the engine.
 type TurnInput = { text: string; attachments: Attachment[]; reports: Report[]; continuation?: string; typed?: Typed[] }
-export type Typed = { text: string; attachments?: Attachment[] }
+export type Typed = { text: string; attachments?: Attachment[]; from?: string }
 
 /** A turn ready to start: what it runs on, its prompt, what its session is told, and where it may reach. */
 export type TurnPlan = {
@@ -595,8 +595,8 @@ export function openTurns(deps: TurnDeps) {
           report: { chatId, name, ...(task !== undefined && { task }), ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) },
         }
       }
-      const { text, attachments } = e as Extract<ChatEntry, { type: 'user.message' }>
-      return { id, text, ...(attachments && { attachments }) }
+      const { text, attachments, from } = e as Extract<ChatEntry, { type: 'user.message' }>
+      return { id, text, ...(attachments && { attachments }), ...(from !== undefined && { from }) }
     })
     setQueue(chat, [...again, ...chat.queue])
     release(chat, false)
@@ -909,7 +909,10 @@ export function openTurns(deps: TurnDeps) {
       chat.produced = false
       for (const { text, report } of reports) append(chat, { at, type: 'worker.report', text, ...report })
       const messages = typed?.length ? typed : text || attachments.length || !reports.length ? [{ text, attachments }] : []
-      for (const m of messages) append(chat, { at, type: 'user.message', text: m.text, ...(m.attachments?.length && { attachments: m.attachments }) })
+      for (const m of messages) {
+        const from = 'from' in m ? m.from : undefined
+        append(chat, { at, type: 'user.message', text: m.text, ...(m.attachments?.length && { attachments: m.attachments }), ...(from !== undefined && { from }) })
+      }
     }
     chat.turn = { text: '', tools: [] }
     setStatus(chat, 'running')
