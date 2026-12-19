@@ -2192,8 +2192,7 @@ export type Extension = {
   onLimitReached?(limit: LimitReached, context: ExtensionContext): void
   // Whether onLimitReached acts now, asked at each limit. False leaves the limit to the engine (which may wait it out)
   // as if the extension had no onLimitReached: the core doesn't stop the turn for it. Without it, an extension with
-  // onLimitReached always does. For one that's always on but reacts only once a setting asks it to (Usage limits'
-  // Switch automatically).
+  // onLimitReached always does. For one that's always on but reacts only once a setting asks it to.
   watchesLimits?(context: ExtensionContext): boolean
   // The user answered this extension's wait on the chat (host.wait). The wait stays until the extension ends it.
   onWaitAction?(chat: ChatDetail, answer: ExtensionWaitAnswer, context: ExtensionContext): void | Promise<void>
