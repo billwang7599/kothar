@@ -165,6 +165,30 @@ describe("what waits on a turn that ends while its chat can't be saved", () => {
     expect(errors.join('\n')).not.toMatch(/EACCES|EPERM|EROFS/)
   })
 
+  it('never sends a queued message again on the next launch once saving works again', async () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001')
+    const dir = join(garage, 'chats', 'aaaa0001')
+    const { core } = start(garage, waitScript)
+    core.handle({ type: 'chat.send', chatId: 'aaaa0001', text: 'go' }, () => {})
+    await until(() => chatOf(core, 'aaaa0001')?.status === 'waiting')
+    core.handle({ type: 'chat.send', chatId: 'aaaa0001', text: 'later' }, () => {})
+    // Saved on disk while the folder could still be written.
+    expect(existsSync(join(dir, 'queue.json'))).toBe(true)
+
+    readOnly(dir)
+    answer(core, 'aaaa0001')
+    await until(() => chatOf(core, 'aaaa0001')!.entries.some((e) => e.type === 'user.message' && e.text === 'later'))
+    // Sent from memory; the old file still holds it, since it couldn't be removed.
+    expect(existsSync(join(dir, 'queue.json'))).toBe(true)
+
+    writableAgain(dir)
+    cores.splice(cores.indexOf(core), 1)
+    await core.close()
+    expect(existsSync(join(dir, 'queue.json'))).toBe(false)
+    expect(logTypes(join(dir, 'log.jsonl')).filter((t) => t === 'user.message')).toHaveLength(2)
+  })
+
   it("still gives a subagent's report to its lead, and the lead still runs on it", async () => {
     const garage = tempDir()
     saveChat(garage, 'aaaa0001')

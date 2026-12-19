@@ -78,7 +78,7 @@ import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
 import { appendEntries, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
-import { QUEUE_FILE } from './queue-store.ts'
+import { QUEUE_FILE, saveQueue } from './queue-store.ts'
 import { messageOf } from './util.ts'
 import { plainFsError } from './fs-errors.ts'
 import { errorKindOf } from './adapters/error-kind.ts'
@@ -559,8 +559,20 @@ function assembleCore(options: {
       couldntSave(chat, error)
     }
   }
+  // A queue.json left behind (Chat.queueUnsaved) is written again first, so a message already sent from memory can't
+  // be read back from the old file and sent a second time on the next launch.
+  const saveQueueBehind = (chat: Chat) => {
+    if (!chat.queueUnsaved) return
+    try {
+      saveQueue(chat.dir, chat.queue)
+      chat.queueUnsaved = undefined
+    } catch {
+      // Still can't be written; tried again with the next save.
+    }
+  }
   const saveBehind = (chat: Chat) => {
     try {
+      saveQueueBehind(chat)
       writeLog(chat)
       if (chat.infoUnsaved) saveChat(chat)
     } catch {
@@ -569,6 +581,7 @@ function assembleCore(options: {
   }
   const append = (chat: Chat, entry: ChatEntry) => {
     chat.entries.push(entry)
+    saveQueueBehind(chat)
     writeLog(chat, entry)
     if (chat.infoUnsaved) saveChat(chat)
     broadcast({ type: 'chat.entry', chatId: chat.info.id, entry })
