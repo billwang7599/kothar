@@ -125,7 +125,8 @@ export function thoughtFor(chatId: string, text: string): string {
 }
 
 /**
- * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now.
+ * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now or
+ * can only fail (a usage limit before its known reset, on the account it hit).
  * switchAccount: opens Settings at the engine's accounts, for a usage limit. useReset: opens the engine maker's usage
  * page, after asking, to spend a free limit reset there.
  */
@@ -154,12 +155,14 @@ function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedT
       </div>
     )
   }
-  if (!retry) return null
+  if (!retry && !switchAccount && !useReset) return null
   return (
     <div className="flex flex-wrap items-center gap-6" data-retry>
-      <Button size="small" onClick={retry}>
-        {stopped ? 'Send again' : 'Try again'}
-      </Button>
+      {retry && (
+        <Button size="small" onClick={retry}>
+          {stopped ? 'Send again' : 'Try again'}
+        </Button>
+      )}
       {switchAccount && (
         <Button size="small" variant="ghost" onClick={switchAccount}>
           Switch account
@@ -208,7 +211,7 @@ function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error'
   return (
     <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
       <ErrorText>{sentence}</ErrorText>
-      {(failed?.retry || failed?.signIn) && (
+      {(failed?.retry || failed?.signIn || failed?.switchAccount || failed?.useReset) && (
         <div className="ml-15">
           <RetryButtons stopped={false} actions={failed} />
         </div>

@@ -64,6 +64,13 @@ export function useNow() {
   return useSyncExternalStore(subscribe, nowSnapshot, nowSnapshot)
 }
 
+const never = () => () => {}
+/** Whether the time `at` (ms) has passed: ticks only while it's ahead, and redraws only as it passes. */
+export function usePassed(at: number | undefined) {
+  const ahead = at !== undefined && at > Date.now()
+  return useSyncExternalStore(ahead ? subscribe : never, () => at === undefined || nowSnapshot() >= at)
+}
+
 /**
  * A ref callback that writes a live time straight into its node on the same clock, so a ticking time never redraws
  * the row, list or chat around it: `words(ms since)` is written when it changes, once a second at most, and only

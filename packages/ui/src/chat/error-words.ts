@@ -45,6 +45,7 @@ export function errorWords(text: string, kind?: TurnErrorKind, resetsAt?: string
   if (reset && reset.getTime() > now.getTime()) {
     return { sentence: `This engine’s usage limit is reached. It resets ${resetWords(reset, now)}.`, details: text }
   }
+  if (reset && reset.getTime() <= now.getTime()) return { sentence: 'This engine’s usage limit was reached. It has reset since.', details: text }
   if (reason !== 'other') return { sentence: SENTENCES[reason], details: text }
   if (text.length <= PLAIN_ENOUGH && !/[{}[\]]/.test(text)) return { sentence: text }
   return { sentence: UNKNOWN, details: text }

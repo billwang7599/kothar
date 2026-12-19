@@ -2323,11 +2323,37 @@ describe('Try again', () => {
     const engines = [{ id: 'fake', enabled: true, installed: true, signedIn: true, limitResets }]
     render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { engines })
     expect(button('Use a reset')).toBeDefined()
-    expect(button('Try again')).toBeDefined()
+    // Before the reset, Try again would only meet the limit again.
+    expect(button('Try again')).toBeUndefined()
     render(failedChat('API Error: 529 Overloaded', { errorKind: 'overloaded' }), () => {}, { engines })
     expect(button('Use a reset')).toBeUndefined()
     render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }))
     expect(button('Use a reset')).toBeUndefined()
+  })
+
+  test('a usage limit with a known reset offers Try again only once it has reset, or after switching account', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-11-28T10:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] })
+    try {
+      const resetsAt = '2026-11-28T10:00:05.000Z'
+      const account = (id: string) => ({ id, kind: 'login' }) as EngineAccounts['accounts'][number]
+      const accounts: EngineAccounts = { engine: 'fake', active: 'a', apiKeys: false, accounts: [account('a'), account('b')] }
+      const chat = failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt })
+      render(chat, () => {}, { accounts })
+      expect(container.textContent).toMatch(/usage limit is reached\. It resets at /)
+      expect(button('Try again')).toBeUndefined()
+      expect(button('Switch account')).toBeDefined()
+      // Another account is active now: Try again can work, so it's back.
+      render(chat, () => {}, { accounts: { ...accounts, active: 'b' } })
+      expect(button('Try again')).toBeDefined()
+      render(chat, () => {}, { accounts })
+      expect(button('Try again')).toBeUndefined()
+      // The reset passes while the chat is open: Try again comes back by itself, and the words say it has reset.
+      act(() => void vi.advanceTimersByTime(5_000))
+      expect(button('Try again')).toBeDefined()
+      expect(container.textContent).toContain('usage limit was reached. It has reset since.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('an expired login offers Sign in again for that account right in the chat, then just says Signed in!', () => {
