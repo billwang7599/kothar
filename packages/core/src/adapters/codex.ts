@@ -24,6 +24,7 @@ import { type EngineErrors, withKind } from './error-kind.ts'
 import type { ToolImage } from '@kothar/extension-api'
 import { withImages } from './tool-images.ts'
 import { changed, diffOfPatch, diffOfTexts } from './edit-diff.ts'
+import { engineStopped } from './exit-words.ts'
 
 // Codex's own wording (0.167): reqwest's "error sending request", hyper's DNS and TCP errors, an SSE stream cut off;
 // but a content filter ending the stream isn't the connection's fault.
@@ -823,7 +824,7 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
         client.abandon('Codex has stopped')
         if (code === 0 || closed) return emit({ type: 'session.ended' })
         const tail = stderrTail.replace(ANSI, '').split('\n').filter((l) => l.trim() && !/^WARNING:/.test(l)).slice(-3).join('\n')
-        emit({ type: 'session.ended', ...withKind(tail.trim() || `Codex exited with code ${code}`, CODEX_ERRORS) })
+        emit({ type: 'session.ended', ...withKind(tail.trim() || engineStopped('Codex', code), CODEX_ERRORS) })
       })
 
       const dirs = extraDirs.map((dir) => `\n- ${dir}`).join('')
