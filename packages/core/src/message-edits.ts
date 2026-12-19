@@ -216,6 +216,12 @@ export type ForgetRequest = {
 }
 
 export function openMessageEdits(deps: MessageEditsDeps) {
+  // The whole log written again holds every entry, so none waits to be written any more (core.ts append).
+  const rewrite = (chat: Chat) => {
+    rewriteLog(chat.dir, chat.entries)
+    chat.unwritten = undefined
+  }
+
   // Replaces the entries at `taken` with entry.removed, writes the log again, deletes the files nothing else uses (keep:
   // ones the caller still needs), and tells the UI and extensions.
   const remove = (chat: Chat, taken: number[], keep: readonly string[] = []) => {
@@ -225,7 +231,7 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     const firstMessage = messagesOf(chat.entries.slice(0, first)).length
     const files = taken.flatMap((i) => filesOf(chat.entries[i]!))
     for (const i of taken) chat.entries[i] = { at: chat.entries[i]!.at, type: 'entry.removed' }
-    rewriteLog(chat.dir, chat.entries)
+    rewrite(chat)
 
     const used = new Set([
       ...keep,
@@ -290,7 +296,7 @@ export function openMessageEdits(deps: MessageEditsDeps) {
         if (entry.type === 'permission.requested' && entry.requestId === requestId) chat.entries[i] = { ...entry, summary: title }
       })
       if (taken.length) remove(chat, taken)
-      else rewriteLog(chat.dir, chat.entries)
+      else rewrite(chat)
       deps.note(chat, forgottenText(count))
       return (
         `Forgot ${count} message${count === 1 ? '' : 's'}. Don't repeat what they said. Your memory's ids still name ` +
