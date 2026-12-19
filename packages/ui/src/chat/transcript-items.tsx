@@ -671,13 +671,13 @@ type ReplyEndProps = Pick<ItemProps, 'chat' | 'connected' | 'send' | 'messageAct
 /**
  * A finished reply's last row, with the reply's Copy, ⋯ and extensions' buttons at its foot, after whatever ends it (an
  * error, Interrupted, a card, its steps). They float over the space under the reply (DESIGN.md → A reply's Copy and ⋯),
- * which every reply's end keeps inside its own box (`pb-26`, the turn's rhythm; a row skipping drawing off screen clips
+ * which every reply's end keeps inside its own box (`--reply-end-room`, 26 px at the default text size, the turn's rhythm; a row skipping drawing off screen clips
  * what hangs outside it), so they take no room of their own and nothing moves when they show.
  */
 function ReplyEnd({ text, chat, connected, send, messageActions, children }: ReplyEndProps) {
   const live = useContext(LiveChat)
   return (
-    <div className="relative flex flex-col pb-26" data-reply-end>
+    <div className="relative flex flex-col pb-(--reply-end-room)" data-reply-end>
       {children}
       {text && <div className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
         <CopyButton label="Copy reply" side="bottom" text={() => replyText(live.current ?? chat, text)} />
