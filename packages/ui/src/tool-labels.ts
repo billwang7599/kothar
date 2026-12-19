@@ -74,6 +74,9 @@ const LABELS: Record<string, Labeler> = {
   // Browser
   browser_open: (a) => labeled('Opened', text(a.url)),
   browser_snapshot: () => labeled('Read the page'),
+  browser_find: (a) => labeled('Searched the page for', quoted(a.text)),
+  browser_console: () => labeled('Read the console'),
+  browser_network: (a) => labeled('Read network requests', text(a.request) || text(a.filter)),
   browser_act: () => labeled('Clicked on the page'),
   browser_type: (a) => labeled('Typed on the page', quoted(a.text)),
   browser_screenshot: () => labeled('Took a screenshot'),
