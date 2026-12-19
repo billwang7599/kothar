@@ -8,7 +8,7 @@ description: How spaces, chats and Home work, and how to give a space its contex
 A **space** is a named chat with its own folders, files and `AGENTS.md`. Give each project or long-running task its
 own space.
 
-- **New space** in the sidebar (⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
+- **New space** in the sidebar (⌘N, or ⌥⇧N in a browser tab, where the browser keeps ⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
   one, or leave it empty. A space with no folder works in a scratch folder until you add one with the folder button
   at the top of the chat, which says **Add a folder**. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder. From a terminal,
@@ -189,7 +189,7 @@ messages are saved and sent when Kothar starts again.
 - **Stop** (or **Esc**) asks the engine to stop. While it stops, the button blinks **Stopping…**; click it again to
   force the stop.
 - The shield chip beside the model picks the chat's permission profile: **Always ask**, **Read only**, **Allow
-  within space**, **Allow all** or one of your own. **⌘⇧P** (**Alt+Shift+P** on Windows and Linux) switches between Always ask and Read only. See
+  within space**, **Allow all** or one of your own. **⌘⇧P** (**⌥⇧P** in Firefox, which keeps ⌘⇧P for a private window; **Alt+Shift+P** on Windows and Linux) switches between Always ask and Read only. See
   [From the message box](/docs/permissions/#from-the-message-box).
 
 ## Reading the chat

@@ -50,7 +50,7 @@ Marketplace (**⌘⇧X**) has the rest.
 ## 3. Make a space for your project
 
 A **space** is a project with its own agent, context and history. Click **New space** in the left sidebar (or press
-**⌘N**). In the **New space** dialog, click **Choose…** and pick your project's folder, or type its path under **Folder**. The name fills in
+**⌘N**; in a browser tab it's **⌥⇧N**, since the browser keeps ⌘N for a new window). In the **New space** dialog, click **Choose…** and pick your project's folder, or type its path under **Folder**. The name fills in
 from the folder; change it if you like. Click **Create**. Agents edit a git folder in place, as Claude Code
 does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
 ([spaces](/docs/spaces/)).
@@ -160,7 +160,7 @@ knowing; on Windows and Linux, read Ctrl for ⌘:
 |---|---|
 | **⌘P** | The command palette: any panel, setting or action, including panels whose icon is hidden, such as Activity |
 | **⌘O** | Search your spaces and chats |
-| **⌘N** | New space |
+| **⌘N** | New space (**⌥⇧N** in a browser tab, where ⌘N opens a browser window) |
 | **⌘/** | Every shortcut, each one remappable |
 
 The row reads your own keys, so a shortcut you change in **Settings → Shortcuts** shows as changed. Click a
