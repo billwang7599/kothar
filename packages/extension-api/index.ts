@@ -116,12 +116,23 @@ export type UsageLimit = { label: string; usedFraction?: number; resets?: string
 // What an engine's usage command said: the limits it could read, and its whole text, kept in case a line wasn't read.
 export type LimitsReport = { limits: UsageLimit[]; text: string }
 
+// One run of lines in an edit: each line starts with ' ' (kept), '-' (removed) or '+' (added). oldStart and newStart:
+// the first line's number in the file before and after, when the engine says (an edit given only as old and new text
+// doesn't know where in the file it is).
+export type DiffHunk = { oldStart?: number; newStart?: number; lines: string[] }
+
+// What an edit tool did to one file, as the engine reported it, drawn as the step's diff. change: 'add' for a new file,
+// 'delete' for a deleted one. added and removed count every line, omitted ones too. omitted: lines left out of the hunks
+// to keep a very large edit small. Built by each adapter from its engine's own report: Kothar never reads the file.
+export type EditDiff = { path: string; change?: 'add' | 'delete'; hunks: DiffHunk[]; added: number; removed: number; omitted?: number }
+
 export type EngineEvent =
   | { type: 'turn.started' }
   | { type: 'text.delta'; text: string }
   | { type: 'text.completed'; text: string }
   | { type: 'thinking.delta'; text: string }
   // path: the file an edit or read is about, when the engine names one.
+  // diffs: what an edit call changes, when the engine's input says (its old and new text, or a patch).
   | {
       type: 'tool.started'
       toolId: string
@@ -130,10 +141,13 @@ export type EngineEvent =
       summary: string
       input: unknown
       path?: string
+      diffs?: EditDiff[]
     }
   // stopped: the call was cut short and the engine never reported its result (shown as stopped, not done or failed).
   // images: pictures the result carries (a screenshot, a picture the agent read), shown as thumbnails on the row.
-  | { type: 'tool.completed'; toolId: string; output: string; isError: boolean; stopped?: boolean; images?: ToolImage[] }
+  // diffs: what an edit call changed, when the result says more than its start did (such as line numbers); these
+  // replace the start's.
+  | { type: 'tool.completed'; toolId: string; output: string; isError: boolean; stopped?: boolean; images?: ToolImage[]; diffs?: EditDiff[] }
   | {
       type: 'permission.requested'
       requestId: string

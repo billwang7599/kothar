@@ -216,6 +216,18 @@ describe('codex adapter', () => {
     expect(s.events.find((e) => e.type === 'tool.started')).toMatchObject({ kind: 'edit', name: 'apply_patch' })
   })
 
+  it("gives a patch's step each file's diff, from what Codex reported", async () => {
+    const s = await replay('patch')
+    s.feed()
+    const hi = { change: 'add', added: 1, removed: 0, hunks: [{ oldStart: 1, newStart: 1, lines: ['+hi'] }] }
+    expect(s.events.find((e) => e.type === 'tool.started')).toMatchObject({
+      diffs: [
+        { path: '/tmp/outside/out.txt', ...hi },
+        { path: '/tmp/project/inside.txt', ...hi },
+      ],
+    })
+  })
+
   it('picks the outside file whatever order the patch lists its files in', async () => {
     const s = startSession()
     await s.pump()

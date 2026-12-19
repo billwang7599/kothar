@@ -4,6 +4,7 @@ import {
   type AccountMethod,
   type AccountProvider,
   type AccountStatus,
+  type EditDiff,
   type Adapter,
   type EngineToolSpec,
   type Machine,
@@ -15,6 +16,7 @@ import {
 import { acpStdioServer, kindOfAcp, levelsOfEfforts, startAcpSession, type AcpMcpServer, type AcpToolCall } from './acp.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import type { EngineErrors } from './error-kind.ts'
+import { changed, diffOfPatch, diffOfTexts } from './edit-diff.ts'
 
 // OpenCode's own wording (1.17, Bun's fetch): "Unable to connect. Is the computer able to access the url?", a dropped
 // socket.
@@ -191,6 +193,16 @@ const toolPrefix = (server: string) => server.replace(/[^a-zA-Z0-9_-]/g, '_') + 
 const stringIn = (input: any, keys: string[] | undefined) =>
   keys?.map((key) => input?.[key]).find((value): value is string => typeof value === 'string')
 
+// What an edit call changes, from OpenCode's input, for when ACP's content has no diff: an edit's old and new strings
+// (a part of the file, so no line numbers), a write's whole text, or the patch its permission request shows.
+export function diffsOfInput(path: string, input: any): EditDiff[] | undefined {
+  const text = (key: string) => (typeof input?.[key] === 'string' ? (input[key] as string) : undefined)
+  if (text('newString') !== undefined) return changed([diffOfTexts(path, text('oldString'), text('newString'))])
+  if (text('content') !== undefined) return changed([diffOfTexts(path, undefined, text('content'), { numbered: true })])
+  const patch = text('diff')
+  return patch === undefined ? undefined : changed([diffOfPatch(path, patch)])
+}
+
 function toolOf(servers: string[]) {
   return (call: AcpToolCall) => {
     const name = call.firstTitle ?? call.title ?? 'tool'
@@ -205,7 +217,8 @@ function toolOf(servers: string[]) {
     const named = stringIn(input, ['filePath', 'filepath', 'path']) ?? call.locations[0]
     const path = kind === 'edit' || kind === 'read' || kind === 'search' ? named : undefined
     const command = kind === 'shell' ? stringIn(input, ['command']) : undefined
-    return { name, kind, summary, ...(path !== undefined && { path }), ...(command !== undefined && { command }) }
+    const diffs = kind === 'edit' && path !== undefined ? diffsOfInput(path, input) : undefined
+    return { name, kind, summary, ...(path !== undefined && { path }), ...(command !== undefined && { command }), ...(diffs && { diffs }) }
   }
 }
 
