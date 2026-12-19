@@ -277,6 +277,7 @@ function backgroundWork() {
         name: 'watch',
         description: 'Start background work that tells this chat when it ends',
         inputSchema: { type: 'object', properties: {} },
+        offered: () => true,
         run(_input, { host }) {
           kept.host = host
           return 'watching'
@@ -313,10 +314,12 @@ describe('a chain between spaces keeps its count through other wakes', () => {
       await t.replies(from, 'Thanks.')
       await waitUntil(() => t.chat(from).status === 'idle')
       // The subagent's report wakes the space: that turn goes on with the chain's count, not a fresh one.
+      // (Its chat goes once it has reported, so its session is ended by hand.)
       const turns = t.turns(to)
-      await t.replies(worker, `Found ${hop}`)
+      t.sessionOf(worker).reply(`Found ${hop}`)
       await t.woken(to, turns)
       expect(t.reports(to).at(-1)).toMatchObject({ chatId: worker, text: `Found ${hop}` })
+      firstTurns = t.turns(from)
       const sent = await t.tool(to, 'send_message', { chatId: from, text: `Question ${hop + 1}` })
       if (hop === MAX_SPACE_HOPS) {
         expect(sent.isError).toBe(true)
@@ -324,7 +327,6 @@ describe('a chain between spaces keeps its count through other wakes', () => {
         break
       }
       expect(JSON.parse(sent.text).delivered).toBe('sent')
-      firstTurns = t.turns(from)
       await t.replies(to, 'Asked.')
       ;[from, to] = [to, from]
     }
