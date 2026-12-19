@@ -18,7 +18,17 @@ export const CHANGES_WAITING =
   'unless Allow all is on). Work it sent for review on a branch of its own goes in through that review, not a merge: ' +
   'done removes its copy once that branch is pushed.'
 
-export function reportText({ text, report: { chatId, name, error, from, changes } }: Report) {
+export function reportText({ text, report: { chatId, name, error, from, changes, space } }: Report) {
+  if (space?.reply) {
+    const early = error ? `\n\n(Its turn ended early: ${error})` : ''
+    return `Reply from the space "${name}" (${chatId}) to your message:\n\n${text || '(No reply)'}${early}`
+  }
+  if (space) {
+    return (
+      `Message from the space "${name}" (${chatId}), sent by its agent, not the user:\n\n${text}\n\n` +
+      `Your final reply this turn goes back to "${name}" on its own, so just answer; don't send it with send_message.`
+    )
+  }
   if (from !== undefined) {
     const failed = error ? `\n\n(It ended early: ${error})` : ''
     return `Report from the ${from} extension, "${name}":\n\n${text || '(No reply)'}${failed}`
@@ -79,8 +89,8 @@ function numberedFrom(entries: ChatEntry[], start: number, firstId: number) {
       add(kind, entry.at, withAttachments(entry.text, entry.attachments))
     }
     if (entry.type === 'worker.report') {
-      const { text, chatId, name, error, from, changes } = entry
-      const report = { chatId, name, ...(error && { error }), ...(from !== undefined && { from }), ...(changes?.length && { changes }) }
+      const { text, chatId, name, error, from, changes, space } = entry
+      const report = { chatId, name, ...(error && { error }), ...(from !== undefined && { from }), ...(changes?.length && { changes }), ...(space && { space }) }
       add('work', entry.at, reportText({ text, report }))
     }
     if (entry.type === 'text.completed') add('talk', entry.at, entry.text)

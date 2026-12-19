@@ -25,9 +25,11 @@ import type {
   Usage,
   UsageTotals,
   LimitsReport,
+  SpaceMessage,
 } from '@kothar/extension-api'
 
 export type {
+  SpaceMessage,
   ToolFrameRef,
   ExtensionMarketItem,
   ExtensionMarketKind,
@@ -794,6 +796,9 @@ export type WorkFolder = PermissionSwitches & {
   // Settings → General → Advanced → Debug mode: true while background errors that retry on their own show; absent
   // while off (the default).
   debugMode?: true
+  // Settings → Permissions → Spaces can see each other: true while off (spaces reach only their own subagents); absent
+  // while on (the default).
+  spacesApart?: true
   // First-run setup, from settings.json: done once gone through to the end; extensions, what the user did with
   // community extensions there. Absent in an empty main folder, so setup shows.
   setup?: FirstRunState
@@ -1276,7 +1281,12 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 // review card is gone (its copy removed, its work sent for review).
 // task: a subagent's whole task when its name is that task cut short (subagentName), for its report's heading: the
 // subagent's chat, the only other place it's kept, goes once it reports. For the user only; agents never see it.
-export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[] }
+// How many space-to-space messages one chain may hold (space-messages.ts): A asks B (1), A asks again after B's reply
+// (2), and once more (3). A reply never counts; it carries the hops of the message it answers.
+export const MAX_SPACE_HOPS = 3
+
+// space: a message between two spaces instead (space-messages.ts): chatId and name are the other space's.
+export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage }
 
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back.
@@ -1625,6 +1635,7 @@ export type ClientMessage =
   // Settings → Appearance → Show token counts.
   | { type: 'tokens.show'; shown: boolean }
   | { type: 'debugMode.set'; on: boolean }
+  | { type: 'spacesSeeEachOther.set'; on: boolean }
   // First-run setup: gone through to the end, or what the user did with community extensions there.
   | { type: 'setup.note'; what: SetupNote }
 

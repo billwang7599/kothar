@@ -1,5 +1,6 @@
 // Settings → General (the work folder and terminal, what opens files (open-with.tsx), notifications, updates, Full Disk Access, the
-// largest attachment), Settings → Permissions (the permission profiles, profiles.tsx), and the dialog that
+// largest attachment), Settings → Permissions (the permission profiles, profiles.tsx, and whether spaces see each
+// other), and the dialog that
 // picks the work folder (also shown before the first space).
 import { useState, type FormEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
@@ -10,6 +11,7 @@ import {
   DEFAULT_ATTACHMENT_LIMIT,
   formatBytes,
   GIT_MODES,
+  MAX_SPACE_HOPS,
   type ClientMessage,
   type GitMode,
   type WorkFolder,
@@ -107,8 +109,29 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
 }
 
 // Settings → Permissions: the profiles, and what the picked one allows (profiles.tsx).
+/** What the switch lets agents do; what Off means and the limits go under ⓘ, so the line never reads as its state. */
+export const SPACES_SEE_HINT = 'A space’s agent can read and search your other spaces, and ask them things.'
+const SPACES_SEE_MORE =
+  'The other space shows the message as from this one, never as yours, and its reply comes back on its own. A space ' +
+  `never stops another space or reaches its subagents, and a chain stops after ${MAX_SPACE_HOPS} messages. Off: each ` +
+  'space reaches only its own subagents.'
+
 export function PermissionsPage({ workFolder, connected, send }: PageProps) {
-  return <ProfilesSection workFolder={workFolder} connected={connected} send={send} />
+  return (
+    <>
+      <ProfilesSection workFolder={workFolder} connected={connected} send={send} />
+      <Section id={ANCHORS.spaces} title="Spaces">
+        <SettingRow id={ANCHORS.spacesSeeEachOther} name="Spaces can see each other" hint={SPACES_SEE_HINT} more={SPACES_SEE_MORE}>
+          <Switch
+            label="Spaces can see each other"
+            checked={workFolder.spacesApart !== true}
+            disabled={!connected}
+            onChange={(on) => send({ type: 'spacesSeeEachOther.set', on })}
+          />
+        </SettingRow>
+      </Section>
+    </>
+  )
 }
 
 // The largest file a message may carry; the Select's values are byte counts as text, '0' for no limit.

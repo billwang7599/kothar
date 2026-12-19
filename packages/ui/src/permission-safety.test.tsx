@@ -95,7 +95,10 @@ test('Settings turns Allow all on once the confirm says yes, and off without ask
 
 test('Settings shows Allow all as the last switch, below the ones it overrides', () => {
   settings(workFolder, [])
-  const labels = [...container.querySelectorAll('[role="switch"]')].map((el) => el.getAttribute('aria-label'))
+  // The profile's switches. Spaces can see each other isn't one: it has a section of its own below the profiles.
+  const labels = [...container.querySelectorAll('[role="switch"]')]
+    .map((el) => el.getAttribute('aria-label'))
+    .filter((label) => label !== 'Spaces can see each other')
   expect(labels.at(-1)).toBe('Allow all')
   expect(container.querySelector('section[aria-label="Skip every check"]')).toBeNull()
 })

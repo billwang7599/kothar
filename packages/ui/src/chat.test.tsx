@@ -23,7 +23,7 @@ import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
-import { openSubagentItem, SUBAGENT_CLOSED } from './chat/transcript-items.tsx'
+import { openSpaceItem, openSubagentItem, SPACE_GONE, SUBAGENT_CLOSED } from './chat/transcript-items.tsx'
 import {
   PERMISSION_SWITCHES,
   type ChatEntry,
@@ -1440,6 +1440,30 @@ test("a report's ⋯ opens the subagent's chat while it's there, and says why no
   expect(closed.getAttribute('aria-disabled')).toBe('true')
   // The disabled item's hint, which the Actions list shows on hover, says why.
   expect(openSubagentItem(undefined)).toMatchObject({ label: 'Open subagent chat', disabledReason: SUBAGENT_CLOSED })
+})
+
+// Spaces that see each other: a message another space's agent sent, and the reply to one this space sent.
+test("a message from another space is its own block, From and the space's name, never the user's words; its reply reads Reply from", () => {
+  const selected: string[] = []
+  const asked = { kind: 'report', chatId: 'p2', name: 'Payments', text: 'What does the webhook need?', space: {}, entry: 1 } as const
+  const answered = { kind: 'report', chatId: 'p2', name: 'Payments', text: 'A **signing** secret.', space: { reply: true }, entry: 2 } as const
+  render({ items: [USER, asked, answered] }, () => {}, { chats: [viewOf({ id: 'p2', name: 'Payments' })], select: (id) => selected.push(id) })
+  const from = container.querySelector('[aria-label="Message from space Payments"]')!
+  expect(from.querySelector('[data-report-heading]')!.textContent).toBe('From Payments')
+  expect(from.querySelector('.label-k')!.textContent).toBe('From')
+  expect(from.closest('.self-end')).toBeNull()
+  expect(container.querySelector('[aria-label="Report from subagent Payments"]')).toBeNull()
+  const reply = container.querySelector('[aria-label="Reply from space Payments"]')!
+  expect(reply.querySelector('[data-report-heading]')!.textContent).toBe('Reply from Payments')
+  expect(reply.querySelector('strong')?.textContent).toBe('signing')
+  // The name opens that space, and so does Open space in its ⋯ while the space is there.
+  act(() => [...from.querySelectorAll('button')].find((b) => b.textContent === 'Payments')!.click())
+  expect(selected).toEqual(['p2'])
+  act(() => from.querySelector<HTMLElement>('[aria-label="More for this message"]')!.click())
+  const open = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith('Open space'))!
+  act(() => open.click())
+  expect(selected).toEqual(['p2', 'p2'])
+  expect(openSpaceItem(undefined)).toMatchObject({ label: 'Open space', disabledReason: SPACE_GONE })
 })
 
 // jsdom has no layout, so these check the classes that keep the transcript from scrolling sideways at a narrow width.

@@ -20,7 +20,7 @@ import {
 import type { ExtensionSetting } from '@kothar/extension-api'
 import { PERMISSIONS } from './context-panel.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
-import { WorkFolderDialog } from './settings/work-folder.tsx'
+import { SPACES_SEE_HINT, WorkFolderDialog } from './settings/work-folder.tsx'
 import { LIMIT_HINT, PICK_MODELS_HINT } from './settings/workers.tsx'
 import { settingAnchor } from './settings/search.ts'
 
@@ -220,6 +220,23 @@ test('Settings → Permissions sets the default of each permission every chat fo
     renderSettings({ ...workFolder, path: '/garage/work', [name]: !PERMISSION_DEFAULTS[name] }, sent, { page: 'permissions' })
     expect(toggle().getAttribute('aria-checked')).toBe(String(!PERMISSION_DEFAULTS[name]))
   }
+})
+
+test('Settings → Permissions → Spaces can see each other: one switch, on unless saved off, its description a subtitle', () => {
+  const sent = renderSettings({ ...workFolder, path: '/garage/work' }, [], { page: 'permissions' })
+  const row = dialog().querySelector(`[id="${settingAnchor('spaces', 'see-each-other')}"]`)!
+  expect(row.querySelector('[data-row-hint]')?.textContent).toBe(SPACES_SEE_HINT)
+  const toggle = row.querySelector<HTMLButtonElement>('button[aria-label="Spaces can see each other"]')!
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  // One toggle, and no button holds the description.
+  expect(row.querySelectorAll('button[role="switch"], button[aria-checked]')).toHaveLength(1)
+  act(() => toggle.click())
+  expect(sent).toEqual([{ type: 'spacesSeeEachOther.set', on: false }])
+  renderSettings({ ...workFolder, path: '/garage/work', spacesApart: true }, sent, { page: 'permissions' })
+  const off = dialog().querySelector<HTMLButtonElement>('button[aria-label="Spaces can see each other"]')!
+  expect(off.getAttribute('aria-checked')).toBe('false')
+  act(() => off.click())
+  expect(sent.at(-1)).toEqual({ type: 'spacesSeeEachOther.set', on: true })
 })
 
 test('Settings → Permissions folds the other permission defaults away while Allow all is on', () => {

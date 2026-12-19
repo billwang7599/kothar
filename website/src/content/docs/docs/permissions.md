@@ -141,6 +141,14 @@ hidden and kept for when you turn it off, the line under it says what it does, a
 The header's amber chips, **Allow all** and **Edits anywhere** (or **Not sandboxed**), are buttons: each opens the
 message box's shield menu.
 
+## Spaces can see each other
+
+**Settings → Permissions → Spaces can see each other**, under **Spaces**, is on by default: a space's agent can list,
+read and search your other spaces and send them messages, and their replies come back to it
+([how it works](/docs/spaces/#spaces-that-talk-to-each-other)). It never reaches their subagents and never stops
+another space. Off, each space reaches only its own subagents, as before. It counts from each chat's next message.
+Kept in `settings.json` as `spacesSeeEachOther: false` while off.
+
 ## Read-only turns
 
 Some turns are read only, such as a **Plan first** message while the agent works out its plan. Edits are refused on

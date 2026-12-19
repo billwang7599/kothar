@@ -137,6 +137,8 @@ export type TurnDeps = {
   // A worker with its own checkouts is reporting: its changes as lines for the lead, if it made any. Undefined (not a
   // promise) for a worker with no checkouts of its own, whose report then goes at once.
   workerChanges?: (chat: Chat) => Promise<Pick<WorkerReport, 'changes' | 'summary'> | undefined> | undefined
+  // A space's turn ended: its reply goes back to the spaces whose messages started it (space-messages.ts).
+  spaceTurnEnded?: (chat: Chat, error?: string) => void
   copyOf: (space: Chat, folder: string, workDir: string) => Promise<{ path: string }>
   // A reply's text with the pictures it links copied into its space's folder and linked there (chat-pictures.ts).
   keepPictures?: (chat: Chat, text: string) => string
@@ -470,6 +472,7 @@ export function openTurns(deps: TurnDeps) {
     if (!chats.has(chat.info.id) || isQuitting()) return
     const parent = chat.info.worker && !chat.info.quiet ? parentOf(chat) : undefined
     if (parent) reportErrors(() => enqueue(parent, reportOf(chat, error, changes)))
+    if (!chat.info.worker && deps.spaceTurnEnded) reportErrors(() => deps.spaceTurnEnded!(chat, error))
     showReport(chat, error)
     // Only an idle chat sends its queue: one a message already started (or an extension holds) sends it when that ends.
     if (chat.queue.length && chat.status === 'idle' && !chat.finishing && !offline()) reportErrors(() => sendQueue(chat))
@@ -585,8 +588,12 @@ export function openTurns(deps: TurnDeps) {
     const again = chat.entries.slice(start, end + 1).map((e): QueuedMessage => {
       const id = randomBytes(4).toString('hex')
       if (e.type === 'worker.report') {
-        const { chatId, name, task, error, from } = e
-        return { id, text: e.text, report: { chatId, name, ...(task !== undefined && { task }), ...(error !== undefined && { error }), ...(from !== undefined && { from }) } }
+        const { chatId, name, task, error, from, space } = e
+        return {
+          id,
+          text: e.text,
+          report: { chatId, name, ...(task !== undefined && { task }), ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) },
+        }
       }
       const { text, attachments } = e as Extract<ChatEntry, { type: 'user.message' }>
       return { id, text, ...(attachments && { attachments }) }

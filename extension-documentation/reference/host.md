@@ -40,10 +40,14 @@ Built-in extensions aren't held to `uses`.
 ### Who may reach whom
 
 When an agent calls your tool and names another chat, check that it may act on that chat before you read or message
-it. `reaches` uses the same rule as Kothar's own `list_chats`, `read_chat`, `send_message` and `stop_chat` tools:
+it. `reaches` uses the same rule as Kothar's own `list_chats`, `read_chat`, `search_chats`, `send_message` and
+`stop_chat` tools:
 
 - A chat reaches its own subagents.
 - A chat that sees every chat, such as Home, also reaches every other chat, except other chats' subagents.
+- While **Settings → Permissions → Spaces can see each other** is on (the default), a space also reaches every other
+  space, but not their subagents, and not a chat an extension owns, such as Home. Kothar's own `stop_chat` never
+  stops one space from another; if your tool stops or changes a chat, refuse the same.
 - No chat reaches itself.
 
 ```ts

@@ -79,6 +79,7 @@ export function openAppSettings(deps: SettingsDeps) {
     ...(movedOutNotice(settings, deps.running).length && { movedOut: movedOutNotice(settings, deps.running) }),
     ...(settings.showTokens === true && { showTokens: true as const }),
     ...(settings.debugMode === true && { debugMode: true as const }),
+    ...(settings.spacesSeeEachOther === false && { spacesApart: true as const }),
     ...(setupState() && { setup: setupState() }),
   })
   const setupState = (): FirstRunState | undefined => {
@@ -278,6 +279,16 @@ export function openAppSettings(deps: SettingsDeps) {
     broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
   }
 
+  // Spaces can see each other: on isn't saved. Applies from each chat's next session, as its tools are listed then.
+  const setSpacesSeeEachOther = (on: unknown) => {
+    if (typeof on !== 'boolean') throw new Error('Spaces can see each other is on or off')
+    if (on === (settings.spacesSeeEachOther !== false)) return
+    if (on) delete settings.spacesSeeEachOther
+    else settings.spacesSeeEachOther = false
+    saveSettings()
+    broadcast({ type: 'workFolder.updated', workFolder: workFolder() })
+  }
+
   // First-run setup: done stays; turning community extensions off again forgets 'on', never 'installed'.
   const noteSetup = (what: unknown) => {
     if (!SETUP_NOTES.includes(what as SetupNote)) throw new Error(`Unknown setup note "${what}"`)
@@ -299,6 +310,7 @@ export function openAppSettings(deps: SettingsDeps) {
     noteSetup,
     setShowTokens,
     setDebugMode,
+    setSpacesSeeEachOther,
     setWorkFolder,
     setEngineEnabled,
     setMemory,

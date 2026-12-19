@@ -883,7 +883,10 @@ it("lets a lead stop its running subagent as the Stop button does, and nothing o
   const { chatId } = await json(token, 'spawn_subagent', { task: 'Dig in' })
 
   const refused = (id: string) => ({ isError: true, text: `No chat "${id}" this chat can reach` })
-  for (const id of [otherId, 'main', leadId]) expect(await tool(token, 'stop_chat', { chatId: id })).toEqual(refused(id))
+  for (const id of ['main', leadId]) expect(await tool(token, 'stop_chat', { chatId: id })).toEqual(refused(id))
+  // Spaces see each other (on by default), but a space never stops another space.
+  const anotherSpace = "\"Other\" is another space: a space can't stop another space. Ask it with send_message instead."
+  expect(await tool(token, 'stop_chat', { chatId: otherId })).toEqual({ isError: true, text: anotherSpace })
   expect(chatIn(core, otherId).status).toBe('running')
   expect(sessionOf(otherId).interrupted).toBeUndefined()
 
@@ -1107,7 +1110,9 @@ it("tells an extension's tool who called it and what that caller may reach, by t
 
   const listed = async (token: string) => ((await json(token, 'list_chats')) as { id: string }[]).map((c) => c.id).sort()
   const leadPeek = await json(leadToken, 'peek', { chatId: beta })
-  expect(leadPeek).toEqual({ caller: alpha, reachable: [worker], reaches: false })
+  // Spaces see each other (on by default): another space, but not Home.
+  expect(leadPeek).toEqual({ caller: alpha, reachable: [beta, worker].sort(), reaches: true })
+  expect((await json(leadToken, 'peek', { chatId: 'main' })).reaches).toBe(false)
   expect(leadPeek.reachable).toEqual(await listed(leadToken))
   expect((await json(leadToken, 'peek', { chatId: worker })).reaches).toBe(true)
 

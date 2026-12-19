@@ -51,6 +51,8 @@ export const ANCHORS = {
   permissions: 'section-permissions',
   profiles: 'section-profiles',
   defaultProfile: 'setting-default-profile',
+  spaces: 'section-spaces',
+  spacesSeeEachOther: 'setting-spaces-see-each-other',
   sshHosts: 'setting-ssh-hosts',
   theme: 'section-theme',
   display: 'section-display',
@@ -126,6 +128,7 @@ const fixedEntries = (): SettingEntry[] => [
   // Permissions
   { page: 'permissions', anchor: ANCHORS.profiles, section: 'Profiles', label: 'Profiles', aliases: ['Permission profiles', 'Always ask', 'Read only', 'Allow within space'], text: 'profile preset auto approve allow ask read only within space custom duplicate rename' },
   { page: 'permissions', anchor: ANCHORS.defaultProfile, section: 'Profiles', label: 'Default profile', aliases: ['Profile for new spaces'], text: 'default profile new space permissions make default' },
+  { page: 'permissions', anchor: ANCHORS.spacesSeeEachOther, section: 'Spaces', label: 'Spaces can see each other', aliases: ['Message other spaces', 'Spaces talk to each other'], text: 'read search send message other spaces reply cross space reach' },
   ...PERMISSION_SWITCHES.map((name) => ({
     page: 'permissions',
     anchor: settingAnchor('permission', name),
