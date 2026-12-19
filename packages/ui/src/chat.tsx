@@ -168,6 +168,26 @@ type TranscriptRowProps = Omit<ComponentProps<typeof TurnSteps>, 'steps'> & {
  */
 const FeedSize = createContext(-1)
 
+/** A row kept in place while what's above it changes: its element, its offsetTop then, and the log entry it shows. */
+type Anchor = { node: HTMLElement; top: number; entry?: string; first?: string }
+const anchorAt = (node: HTMLElement): Anchor => ({
+  node,
+  top: node.offsetTop,
+  ...(node.dataset.entry !== undefined && { entry: node.dataset.entry }),
+  ...(node.dataset.entryFirst !== undefined && { first: node.dataset.entryFirst }),
+})
+/**
+ * The anchor's row as drawn now: the same element, or the one showing its entry when React drew it again (a row moved
+ * from one loaded part to another), since letting go of it left the view to jump by whatever went in above.
+ */
+const anchorNode = (content: HTMLElement, a: Anchor) => {
+  if (a.node.isConnected) return a.node
+  const again =
+    (a.entry !== undefined && content.querySelector<HTMLElement>(`[data-part][data-entry="${a.entry}"]`)) ||
+    (a.first !== undefined && content.querySelector<HTMLElement>(`[data-part][data-entry-first="${a.first}"]`))
+  return again || a.node
+}
+
 /**
  * One row of the transcript with its entering motion. Memoized with sameRow, wrapper and all: the chat renders on every
  * streamed chunk and every new item, and a row whose props are the same (a chat whose change it doesn't read counts as
@@ -722,7 +742,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const gapPx = windowEnd === undefined ? 0 : Math.max(1, Math.round(pxIn(gone, windowEnd, from) + unmeasured(gone, windowEnd, from) * entryPx))
   const [askedBefore, setAskedBefore] = useState<number>()
   const [askedAfter, setAskedAfter] = useState<number>()
-  const anchor = useRef<{ node: HTMLElement; top: number } | null>(null)
+  // The row kept in place while what's above it changes, where it was, and which log entry it shows: a row moving from
+  // the latest part into the window (what's below let go of) is drawn as a new element, found again by that.
+  const anchor = useRef<Anchor | null>(null)
   // The entry a jump far back lands on: the view goes to it once its page is in.
   const landing = useRef<number | null>(null)
   // A reveal waiting for the page about its message (search.tsx's Reveal): shown once the page is in.
@@ -748,7 +770,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const node =
       list?.querySelector<HTMLElement>('[data-item-kind="user"],[data-item-kind="report"]') ??
       list?.querySelector<HTMLElement>('[data-item-kind]')
-    anchor.current = node ? { node, top: node.offsetTop } : null
+    anchor.current = node ? anchorAt(node) : null
     setAskedBefore(firstFrom)
     send({ type: 'chat.history', chatId: chat.id, before: firstFrom })
   }
@@ -778,7 +800,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   /** The first row in view, kept in place while what's above it changes. */
   const viewAnchor = (list: HTMLElement, rows: HTMLElement[]) => {
     const node = rows.find((row) => topIn(list, row) + row.offsetHeight > list.scrollTop)
-    anchor.current = node ? { node, top: node.offsetTop } : null
+    anchor.current = node ? anchorAt(node) : null
   }
   /** Loads what's near the view and lets go of what's far from it, as plan() says, one step at a time. */
   const keepWindow = () => {
@@ -859,6 +881,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const content = contentRef.current
     const row = landing.current !== null && content ? messageRow(content, landing.current) : undefined
     const kept = anchor.current
+    if (kept && content) kept.node = anchorNode(content, kept)
     if (list && row) {
       // A reveal's message lands centred, as one already loaded would show; the reveal below highlights it.
       // Its page is drawn a few rows a frame, the nearest first: it's held centred while the rest go in around it.
@@ -1312,7 +1335,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
                 )}
                 {abovePx > 0 && <div className="shrink-0" style={{ height: abovePx }} aria-hidden="true" data-gone="above" />}
                 {loadingOlder && (
-                  <div className="flex justify-center text-sm text-muted" data-loading-older>
+                  // Out of sight for its first half second (styles.css .loading-later): most pages are in by then.
+                  <div className="loading-later flex justify-center text-sm text-muted" data-loading-older>
                     <Dots label="Loading earlier messages" />
                   </div>
                 )}
