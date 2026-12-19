@@ -912,7 +912,7 @@ export type ExtensionInfo = {
   settingsView?: { view?: ExtensionView; error?: string; advanced?: true }
   // The Marketplace tab it fills (Extension.marketplace): its kind always, and its rows while it runs, or why they
   // couldn't be listed; uninstall: the Marketplace's Uninstall works on its rows; add: its Add button, while it runs.
-  market?: { kind: ExtensionMarketKind; items?: ExtensionMarketItem[]; error?: string; empty?: string; uninstall?: true; add?: { label: string; item: string; hint?: string } }
+  market?: { kind: ExtensionMarketKind; items?: ExtensionMarketItem[]; error?: string; empty?: string; uninstall?: true; add?: { label: string; item: string; hint?: string }; offer?: { text: string; action?: string } }
   loadError?: string
   // It has a chat of its own (Home). A setup can't leave it out of that chat, so setup forms don't list it.
   ownsChat?: boolean

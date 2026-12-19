@@ -93,7 +93,7 @@ it("keeps the Marketplace's Tools section and each server's own switch, after MC
   const t = await start({ extensions: { mcp: { enabled: false } } })
   const items = () => t.info('mcp')?.market?.items ?? []
   expect(t.info('mcp')?.market?.kind).toBe('tool')
-  expect(items()[0]).toMatchObject({ id: ADD_OWN })
+  expect(t.info('mcp')?.market?.add).toMatchObject({ item: ADD_OWN, label: 'Add your own server' })
   const add = (name: string, value?: unknown) =>
     t.send({ type: 'extension.market.action', extensionId: 'mcp', item: ADD_OWN, action: { name, ...(value !== undefined && { value: value as never }) } })
   const installed = () => items().filter((i) => i.installed)

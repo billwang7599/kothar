@@ -229,9 +229,15 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Sidebars dock only while the chat keeps 440 px** (`CHAT_BESIDE_PANELS_PX`, `layout.ts`). Narrower, they fold away and
   open over the chat from their button or shortcut, then dock again as the user left them. Keep it at or under 440: a
   1024 px window must still dock both at their default widths.
-- **Install turns a community extension on, everywhere.** The Marketplace's Install asks once (where it's from, what it
-  says it uses) and then installs and turns it on, as setup's suggestions do. Only an update turns it off
-  until the user turns it on again.
+- **Install turns a community extension on, everywhere.** The Marketplace's Install asks once and then installs and
+  turns it on, as setup's suggestions do. Only an update turns it off until the user turns it on again.
+- **Every Marketplace item is one model and one card** (`MarketItem`, `ItemCard`, `ITEM_TYPES` in market-item.tsx); a
+  type differs only in its `ITEM_TYPES` row. Don't add a card per type: give the new type a row. Installing any of
+  them asks the same short confirmation first (`installConfirm`: name, type, publisher, uses in one line), themes
+  included; a section item names its pane's installing action (`install.action`) so the Marketplace can ask.
+- **Marketplace cards label only what's unusual** (Community, Included, Installed, Update, Local, Off), never
+  Official: a word on every card is noise. Cards without an icon of their own get a first-letter tile tinted from the
+  name, never a fetched picture. The add action and an import offer sit above the list, never as a card.
 - **The catalog's developer examples (Hello) are listed only in Debug mode** (`EXAMPLE_EXTENSIONS`), so everyone else
   sees only extensions meant for use.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.

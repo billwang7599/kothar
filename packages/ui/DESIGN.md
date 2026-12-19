@@ -818,18 +818,48 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
 
 ## Marketplace cards
 
-A grid card's picture is never a letter. A theme shows its colours; an extension shows its own icon (its sidebar tab's,
-once Kothar has run it); anything else shows its category's glyph from Kothar's icon set (`puzzle` for an extension,
-`plug` for an MCP server, `palette` for a theme, `sparkle` for a skill), in `--muted` on a raised 32 px tile. Release
-notes that are only GitHub's "Full Changelog: …compare…" link aren't shown; the compare view is **See changes**.
-**Install** asks once, in the same words as turning on a suggestion, then installs and turns the extension on.
+Every Marketplace item, whatever its type (extension, MCP server, theme, skill, and any type added later), is one model
+(`MarketItem`, market-item.tsx) drawn by one card (`ItemCard`) in every view. A type differs only in its row of
+`ITEM_TYPES`: its name, its fallback glyph, and in one line what it can use. A new type adds a row there, never a card
+of its own.
 
-The detail pane says what the entry is once: its name as the title (the tab already names its kind, so no kind label),
-"by Kothar" and a plain **View on GitHub ↗** link that opens the repo in a new tab, its address only in the link's
-hint. Under **What it says it uses**, only the uses that act as the user (approves requests, sends messages as you,
-switches accounts) are amber; the rest are muted. The trust warning is one muted line, "Runs with your permissions.
-Install only what you trust.", with the rest behind its ⓘ (`More`): reading about an extension needs nothing of the
-user, so the pane is never mostly amber. Install's confirm still names the source in full.
+- **Size and padding.** A grid card is as tall as its content (the row's tallest card sets the row), with 14 px on
+  every side, in a grid with a 12 px gap that keeps 12 px from the bar above. No fixed height: a fixed height either
+  leaves an empty band or slices a line of text through its glyphs.
+- **One left edge.** The picture heads a 32 px column of its own; the name, the publisher and the description share
+  the column beside it. The name and "by …" each stay on one line and truncate (the name never wraps the column
+  narrow).
+- **Description.** The first sentence of it, cut by Kothar between words to about two lines (`cardText`), never
+  ending on a comma, colon or dash, so "…" never follows punctuation; `line-clamp-2` is only the backstop for very
+  narrow cards. The full text is the card's tooltip when cut, and the pane's.
+- **Picture.** A theme shows its colours; an extension shows its own icon (its sidebar tab's, once Kothar has run it);
+  anything else shows its first letter on a calm 32 px tile, tinted from its name (the same tint every time: a hue
+  from the name, mixed 14% into `--raised`). Nothing is ever fetched for it.
+- **Label.** One quiet word at the end of the name line, only when it says something unusual: Installed, Update,
+  Local, Community, Included, Off. What most items are (Official) goes unsaid.
+- **Focus.** The list's own focus never rings the whole grid; it shows on the picked card.
+- **Add.** A tab's Add (Add your own server, Add skill) is an action above the list, never a card among the items: a
+  dashed, quiet tile with a +, its hint under the label. A tab's offer (such as "3 servers to import from Claude
+  Desktop and Claude Code · Import") is its own line under it, wrapping at words; its link opens the Add pane.
+
+### Install asks once, the same way for every type
+
+Installing anything (an extension, a theme, an MCP server, a skill) first shows one short confirmation
+(`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then `Uses: …` in one line, with **Install** and
+**Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
+runs (with your permissions, from the next restart, and that community extensions turn on with it when they're off),
+because Install turns it on too. A section's item (an MCP server, a skill) names the action in its pane that installs
+it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
+
+### The detail pane
+
+It says what the entry is once: its name as the title (the tab already names its kind, so no kind label),
+"by Kothar", a plain **View on GitHub ↗** link that opens the repo in a new tab (its address only in the link's hint)
+and, when its release has one, **Full changelog ↗** beside it, never the raw address in the notes. Under **What it
+says it uses**, the uses are a list, one per line; only those that act as the user (approves requests, sends messages
+as you, switches accounts) are amber, the rest muted. The trust warning is one muted line, "Runs with your
+permissions. Install only what you trust.", with the rest behind its ⓘ (`More`): reading about an extension needs
+nothing of the user, so the pane is never mostly amber. Sections keep the pane's one 14 px rhythm.
 
 ## Something that moved
 

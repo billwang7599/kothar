@@ -167,8 +167,8 @@ it('a Marketplace server that duplicates a ready-made one shows once, as include
   expect(items.filter((item) => ['memory-graph', 'linear-too'].includes(item.id))).toEqual([])
   expect(items.find((item) => item.id === 'memory')?.badge).toEqual({ text: INCLUDED, tone: 'muted' })
   expect(items.find((item) => item.id === 'linear')?.badge).toEqual({ text: INCLUDED, tone: 'muted' })
-  expect(items.find((item) => item.id === 'weather-now')).toMatchObject({ author: 'Ada', badge: { text: 'Community', tone: 'warning' } })
-  expect(items.find((item) => item.id === 'github')?.badge?.text).toBe('Official')
+  expect(items.find((item) => item.id === 'weather-now')).toMatchObject({ author: 'Ada', badge: { text: 'Community', tone: 'muted' } })
+  expect(items.find((item) => item.id === 'github')?.badge).toBeUndefined()
   expect(JSON.stringify(await section.render('memory', context))).toContain('Comes with Kothar. Ada shared the same server in the Marketplace.')
 })
 

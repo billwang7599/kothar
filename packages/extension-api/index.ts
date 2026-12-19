@@ -1895,11 +1895,15 @@ export type ExtensionMarketListing = {
 
 // One row in the extension's Marketplace tab. installed: the user has it (a tool added, a skill in the library); the
 // Installed filter shows these, and Uninstall shows for them while the section has uninstall. badge: a short word
-// beside the name, such as "Official" or "Off". off: installed but switched off; for a skill, the composer's / picker
+// beside the name, such as "Community" or "Off". off: installed but switched off; for a skill, the composer's / picker
 // leaves it out. error: the user has it but it can't be used (a skill whose SKILL.md doesn't parse), and why; the row
 // shows the reason in place of its description, the pane shows it above the extension's view, and the / picker
 // leaves it out. removable: false for one the user has that the extension doesn't own, so can't remove (a skill read
 // from a folder the user linked); its pane shows no Uninstall, and the extension's view offers what it can do instead.
+// Keep badge for what's unusual about a row (Community, Off, Invalid); a word every row would carry is noise.
+// install: the pane's action that installs this row (a button's or a form's action name), and in one line what the row
+// can use once installed. Before sending that action the Marketplace asks its one install confirmation, the same for
+// every kind of item: name, kind, publisher and that line, with Install and Cancel. Cancel sends nothing.
 export type ExtensionMarketItem = {
   id: string
   name: string
@@ -1910,6 +1914,7 @@ export type ExtensionMarketItem = {
   error?: string
   removable?: false
   badge?: { text: string; tone?: ExtensionTone }
+  install?: { action: string; uses?: string }
 }
 
 // A tab of the Marketplace that this extension fills, beside Extensions and Themes: what it lists, and the picked row's
@@ -1930,6 +1935,9 @@ export type ExtensionMarketSection = {
   // for a row; item must not be any row's id. When an action there adds a row the user has (installed), the
   // Marketplace picks that row, so the user sees what they added.
   add?: { label: string; item: string; hint?: string }
+  // One short line above the tab's list, read with items(), such as "3 servers to import from Claude Code". action is
+  // the label of a link after it that opens add's pane. Undefined when there's nothing to say.
+  offer?(context: ExtensionContext): { text: string; action?: string } | undefined
 }
 
 // An action for the open chat, in the command palette (⌘K).

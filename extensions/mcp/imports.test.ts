@@ -96,6 +96,7 @@ function page(home: string, folders: string[]) {
   const context = { host, values: {} } as ExtensionContext
   const tab = {
     items: () => tools.items([], context),
+    offer: () => tools.offer!(context),
     view: async (item: string) => JSON.stringify(await tools.render(item, context)),
     act: (item: string, name: string, value?: unknown) => tools.onAction!({ name, ...(value !== undefined && { value: value as never }) }, item, context),
   }
@@ -109,9 +110,9 @@ describe('importing', () => {
     p.store.put({ id: 'memory', name: 'Memory', enabled: false, transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'], approval: 'ask', spaces: 'all', addedAt: '' })
     // Settings no longer offers it: adding servers is the Tools tab's.
     expect(p.view()).not.toContain('Import')
-    // Not a row of its own: Add your own server says how many in its badge, first in the tab.
-    expect(p.tab.items()[0]).toMatchObject({ id: 'add-own', badge: { text: '4 to import from Claude Desktop, Claude Code' } })
-    expect(p.tab.items().some((item) => item.id === 'import')).toBe(false)
+    // Not a row of its own, nor a badge on one: a line above the list says how many, with Import.
+    expect(p.tab.offer()).toEqual({ text: '4 servers to import from Claude Desktop and Claude Code', action: 'Import' })
+    expect(p.tab.items().some((item) => item.id === 'import' || item.id === 'add-own')).toBe(false)
     const listed = await p.tab.view('import')
     expect(listed).toContain('"text":"Already added"')
     expect(listed).toContain('Import 4 servers')
@@ -134,27 +135,27 @@ describe('importing', () => {
     expect(await p.tab.view('import')).toContain('"title":"linear"')
     expect(p.view()).toContain('"label":"db"')
     // Sentry is still new, so the offer stays until Don't ask again; then only the quiet button is left.
-    expect(p.tab.items()[0]!.badge?.text).toBe('1 to import from Claude Code')
+    expect(p.tab.offer()?.text).toBe('1 server to import from Claude Code')
     await p.tab.act('import', 'importDismiss')
-    expect(p.tab.items()[0]!.id).toBe('add-own')
-    expect(p.tab.items()[0]!.badge).toBeUndefined()
+    expect(p.tab.offer()).toBeUndefined()
     expect(await p.tab.view('add-own')).toContain('Import from other apps…')
   })
 
   it('says so when no app has any server', async () => {
     const p = page(temp('kothar-mcp-empty-'), [])
-    expect(p.tab.items()[0]!.id).toBe('add-own')
+    expect(p.tab.offer()).toBeUndefined()
     expect(await p.tab.view('add-own')).toContain('Import from other apps…')
     await p.tab.act('add-own', 'importOpen')
     expect(await p.tab.view('add-own')).toContain('No MCP servers found in Claude Desktop, Claude Code or Cursor.')
   })
 
-  it('shows the offer in one line on Add your own server, whose pane opens on the import list, until dismissed', async () => {
+  it('shows the offer in one line above the list, whose Import opens Add your own server on the import list, until dismissed', async () => {
     const { home, project } = fixtures()
     const p = page(home, [project])
     const context = { host: p.deps.host, values: {} } as ExtensionContext
     const section = marketSection(() => p.deps)
-    expect(section.items([], context)[0]).toMatchObject({ name: 'Add your own server', badge: { text: '5 to import from Claude Desktop, Claude Code' } })
+    expect(section.add).toMatchObject({ label: 'Add your own server', item: 'add-own' })
+    expect(section.offer!(context)).toEqual({ text: '5 servers to import from Claude Desktop and Claude Code', action: 'Import' })
     expect(JSON.stringify(await section.render('add-own', context))).toContain('Import 5 servers')
     expect(JSON.stringify(await section.render('import', context))).toContain('Import 5 servers')
     // Importing from this pane leaves the Add your own pane as it was, with the new servers' cards under it.
@@ -163,9 +164,9 @@ describe('importing', () => {
     const own = JSON.stringify(await section.render('add-own', context))
     expect(own).toContain('Import from other apps…')
     expect(own).not.toContain('Leave out')
-    expect(section.items([], context)[0]!.id).toBe('add-own')
+    expect(section.offer!(context)).toBeUndefined()
     await section.onAction!({ name: 'importDismiss' }, 'import', context)
-    expect(section.items([], context)[0]!.id).toBe('add-own')
+    expect(section.items([], context).some((item) => item.id === 'add-own')).toBe(false)
     expect(JSON.stringify(await section.render('add-own', context))).toContain('Import from other apps…')
   })
 })
