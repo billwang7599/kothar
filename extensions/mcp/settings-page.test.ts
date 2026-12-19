@@ -75,10 +75,12 @@ it('shows a Test connection result in its server’s card, not at the top of the
   expect(textsIn(p.view(), 'Broken').filter((t) => t.includes('bad token'))).toHaveLength(1)
 })
 
-it('has no Add of its own: adding servers is the Tools tab’s, and Your servers stays', () => {
+it('has no Add of its own: adding servers is the Tools tab’s, and the list has no heading of its own', () => {
   const p = page()
   const shown = JSON.stringify(p.view())
-  expect(shown).toContain('"text":"Your servers"')
+  // The row above it ("Your MCP servers", Add servers…) names the list; a second heading inside the card said it twice.
+  expect(shown).not.toContain('"text":"Your servers"')
+  expect((p.view() as { children: ExtensionView[] }).children[0]).toMatchObject({ type: 'list' })
   for (const gone of ['Add a server', 'Search the catalog', '"label":"Catalog"', '"label":"Check"', 'Import from other apps']) expect(shown).not.toContain(gone)
   // Empty, it just says so: the Add servers… button above is the way in, and naming other places went in a circle.
   expect(shown).toContain('"empty":"None yet."')

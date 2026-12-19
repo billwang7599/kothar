@@ -102,15 +102,17 @@ export function ExtensionTools({ extension, cost }: { extension: ExtensionInfo; 
   const total = items.reduce((sum, item) => sum + (item.tokens ?? 0), 0)
   const pending = section?.pending
   return (
-    <section aria-label="Tools it adds" data-testid="extension-tools" className="flex flex-col pt-20 pb-12">
-      <h3 className="flex items-center gap-8 text-ui font-semibold">
-        <span className="flex-1">Tools it adds</span>
+    // A section of the page like any other (rows.tsx Section): 20 above, its heading the same mono kicker, as tall as a
+    // button, 8 above what it heads.
+    <section aria-label="Tools it adds" data-testid="extension-tools" className="flex flex-col pt-20">
+      <div className="flex min-h-control items-center gap-8 pb-8">
+        <h3 className="min-w-0 flex-1 label-k text-muted">Tools it adds</h3>
         {items.length > 0 && <Tokens tokens={total} unit hint={`${ESTIMATE_HINT}${extension.enabled ? '' : ' Counted as if it were on.'}`} />}
-      </h3>
+      </div>
       {items.length || pending?.length ? (
         <ToolItems items={items} {...(pending && { pending })} />
       ) : (
-        <p className="py-4 text-sm text-faint">Adds no tools.</p>
+        <p className="text-sm text-faint">Adds no tools.</p>
       )}
     </section>
   )

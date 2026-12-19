@@ -81,7 +81,7 @@ export function CommunitySection(props: PageProps) {
   return (
     <>
       <MarketplaceRow {...props} />
-      <div id="section-community-hub" className={`${GROUP} mt-24 scroll-mt-12`}>
+      <div id="section-community-hub" className={`${GROUP} mt-20 scroll-mt-12`}>
         <SettingRow
           name="Community extensions"
           hint={COMMUNITY_HINT}
