@@ -404,7 +404,7 @@ function Code({ text, language, maxLines = MAX_CODE_LINES, follow, lineNumbers, 
         <div
           key={i}
           data-goto={first + i === target || undefined}
-          className={`flex px-8 whitespace-pre ${first + i === target ? 'bg-accent/15 shadow-[inset_3px_0_0_var(--color-accent)]' : ''} ${language === 'diff' ? lineTone(line) : coloured ? 'text-text' : 'text-muted'}`}
+          className={`flex px-8 whitespace-pre ${first + i === target ? 'bg-accent/15 shadow-[inset_3px_0_0_var(--accent)]' : ''} ${language === 'diff' ? lineTone(line) : coloured ? 'text-text' : 'text-muted'}`}
         >
           {lineNumbers && (
             <span aria-hidden="true" className="mr-12 shrink-0 text-right text-faint select-none" style={{ width: `${gutter}ch` }}>

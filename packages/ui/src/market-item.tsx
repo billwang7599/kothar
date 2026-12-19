@@ -126,8 +126,8 @@ export function ItemIcon({ item }: { item: MarketItem }) {
       <span
         className="grid size-32 shrink-0 place-items-center rounded border text-ui font-semibold shadow-raised"
         style={{
-          background: `color-mix(in oklab, ${tint} 14%, var(--color-raised))`,
-          color: `color-mix(in oklab, ${tint} 55%, var(--color-text))`,
+          background: `color-mix(in oklab, ${tint} 14%, var(--raised))`,
+          color: `color-mix(in oklab, ${tint} 55%, var(--text))`,
         }}
         aria-hidden="true"
         data-market-icon="letter"
