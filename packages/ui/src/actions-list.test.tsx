@@ -290,6 +290,8 @@ test("an icon button's tooltip names the keys its Actions entry has, and none it
     ],
   })
   const hint = (icon: string) => host.querySelector(`[data-icon-button="${icon}"]`)!
+  // Tabbed to: a tooltip opens on focus the user moved there.
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })))
   act(() => (hint('maximize') as HTMLElement).focus())
   expect(tooltipText()).toBe(`Expand (${formatBinding('Mod+Shift+F')})`)
   act(() => (hint('maximize') as HTMLElement).blur())

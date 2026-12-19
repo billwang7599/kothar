@@ -1469,6 +1469,19 @@ test("a report's ⋯ opens the subagent's chat while it's there, and says why no
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   const closed = option('Lint')
   expect(closed.getAttribute('aria-disabled')).toBe('true')
+  // Not highlighted as if it would run: the highlight starts on the first entry that works, and the pointer and
+  // arrows pass over it.
+  expect(closed.getAttribute('aria-selected')).toBe('false')
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+  const highlighted = options.filter((o) => o.getAttribute('aria-selected') === 'true')
+  expect(highlighted.every((o) => o.getAttribute('aria-disabled') !== 'true')).toBe(true)
+  act(() => void closed.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })))
+  expect(closed.getAttribute('aria-selected')).toBe('false')
+  const list = closed.closest<HTMLElement>('[role="listbox"]')!
+  for (const key of ['ArrowDown', 'ArrowUp', 'ArrowUp', 'Home', 'End']) {
+    act(() => void list.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+    expect(closed.getAttribute('aria-selected')).toBe('false')
+  }
   // The disabled item's hint, which the Actions list shows on hover, says why.
   expect(openSubagentItem(undefined)).toMatchObject({ label: 'Open subagent chat', disabledReason: SUBAGENT_CLOSED })
 })
@@ -1866,6 +1879,8 @@ test("a card button's keys press it while focus is on the card, and show on hove
   expect(currentPopup()).toBe('extension:artifacts/page')
   act(() => openPopup(null))
   const expand = container.querySelector('[aria-label="Expand"]') as HTMLButtonElement
+  // Tabbed to: a tooltip opens on focus the user moved there.
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })))
   act(() => expand.focus())
   expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(`Expand (${formatBinding('Mod+Shift+F')})`)
 })
