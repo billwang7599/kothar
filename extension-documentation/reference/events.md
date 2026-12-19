@@ -89,6 +89,7 @@ A turn is one message and the agent's work on it. Each message runs its own engi
 | `errorKind` | Why it failed, read by the engine's adapter: `interrupted` (Stop), `rate_limit`, `network`, `overloaded` (the engine's service is busy or down), `auth` (the account's sign-in expired or was refused) or `other`. Absent if nothing labelled the error. |
 | `tools` | Each tool call: `{ name, kind, summary, path?, isError? }`. |
 | `files` | The paths the turn's edit tools named, in order, without repeats. |
+| `resetsAt` | ISO. The turn ran into its account's usage limit and the engine said when it lifts. |
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

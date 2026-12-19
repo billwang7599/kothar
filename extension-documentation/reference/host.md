@@ -661,6 +661,16 @@ The hold ends one of two ways:
 
 Hear about Stop from `onStatusChanged`: the chat leaves `waiting`. The built-in Reconnect extension works this way.
 
+Two more fields of the wait fit a hold:
+
+- `goesOn: true` says the chat goes on by itself once the wait is over, so the user needn't answer. The bar is one calm
+  line above the box instead of an amber card, the wait never badges the Inbox, and the box says a message is sent now.
+  Reconnect's pause until a usage limit resets uses it.
+- `keep: true` makes the hold outlive a restart. Kothar saves it in the chat's folder, and on the next start the chat
+  comes back waiting with your bar, still held (a subagent still doesn't report). Keep what you need to pick it up
+  again (a time, a count) in [`storage`](#storage), and call `wait` again from `onStart`. If your extension isn't on at
+  the next start, the hold ends then, as `endWait` would.
+
 ## Calling another extension's tool
 
 `callTool(chatId, name, input)` runs another extension's agent tool as if the chat's agent called it, and resolves to

@@ -910,7 +910,12 @@ export type ExtensionWaitButton = {
   inbox?: boolean
   confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
 }
-export type ExtensionWait = { text: string; buttons: ExtensionWaitButton[] }
+// goesOn: the chat goes on by itself when the wait is over (a pause until a usage limit resets), so the user needn't
+// answer: it's drawn as one calm line above the box rather than a card asking for them, never badges the Inbox, and the
+// box says a message is sent now instead. keep: a wait that holds the chat after its turn outlives a restart: the chat
+// comes back held with it, waiting (a subagent doesn't report), until the extension ends it. The extension keeps what
+// it needs to pick it up again in its own storage; a kept wait whose extension isn't on at the next start ends then.
+export type ExtensionWait = { text: string; buttons: ExtensionWaitButton[]; goesOn?: boolean; keep?: boolean }
 
 // How the user answered a wait: a button, or a message they sent the chat instead (it still goes to the agent).
 export type ExtensionWaitAnswer = { button: string } | { message: string }
@@ -994,11 +999,13 @@ export type TurnStart = { chat: ChatDetail; text: string; continued: boolean }
 export type TurnErrorKind = 'interrupted' | 'rate_limit' | 'network' | 'overloaded' | 'auth' | 'other'
 
 // A turn as it ended. text is its last reply; files are the paths its edit tools named, in order, without repeats.
-// errorKind is set with error: see TurnErrorKind.
+// errorKind is set with error: see TurnErrorKind. resetsAt (ISO): the turn ran into its account's usage limit and the
+// engine said when it lifts (as LimitReached's).
 export type TurnSummary = {
   chat: ChatDetail
   error?: string
   errorKind?: TurnErrorKind
+  resetsAt?: string
   text: string
   tools: { name: string; kind: ToolKind; summary: string; path?: string; isError?: boolean }[]
   files: string[]
