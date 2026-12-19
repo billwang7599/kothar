@@ -1042,7 +1042,8 @@ export function MarketplaceDialog(props: DialogProps) {
                     <div
                       ref={listRef}
                       // The grid keeps the standard 12 px gap from the bar above it; the list's own focus shows on the picked
-                      // card (group/list), never as a ring round the whole list.
+                      // card (group/list), or on the picked row (styles.css, [role='listbox']), never as a ring round the
+                      // whole list unless nothing is picked yet.
                       className={`group/list min-h-0 flex-1 scroll-inset overflow-y-auto outline-none ${view === 'grid' ? 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-12 p-12' : 'py-6 pl-6'}`}
                       id={MARKET_LIST_ID}
                       role="listbox"
