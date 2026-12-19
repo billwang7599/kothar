@@ -4,7 +4,7 @@ Done on 19 December 2026, on the fake engine, headless Chromium on kothar-ci, at
 light and dark. Screenshots aren't in the repo: they're in the space's folder under `night/audit-chat-shots/` (`a1/`
 the transcript at every width, `b1/`–`b6/` the break-it runs, `before/` and `after/` the two fixes).
 
-**Blockers: none. Should-fix: 4, 2 fixed here. Nice: 7.**
+**Blockers: none. Should-fix: 4, 3 fixed here (S3 is for the wake-at-reset subagent). Nice: 7.**
 
 ## How it was tested
 
@@ -60,13 +60,19 @@ in plain words with Try again and Details.
   before the reset, offer what works (switch account, or "Send at 4:46 PM"), and only then Try again. **Smoother:** keep
   the engine's own detail ("5-hour"), and use the warning tone, since nothing failed.
 
-### S4. A Memory error toast shows with Debug mode off (for Memory; not changed here)
+### S4. Memory's give-up toast speaks in internals (wording fixed)
 
 - **Steps:** use the chat for a few minutes on an engine whose summary reply is malformed (the fake engine's is).
 - **Saw:** "Memory: Learned couldn't check new messages: gave up after 3 tries: the reply had no list", over the
   transcript (`b1/10-big-paste-1000-light.png`).
-- **Friction:** the user can do nothing with it, and the words are internals. Per the Debug-mode rule, something the
-  user can't act on should stay quiet unless Debug is on, or say in plain words what it means for them.
+- **Why it shows at all:** the retries stay quiet with Debug mode off; only the give-up shows, on purpose (Debug mode's
+  decision: give-ups always show, since messages were skipped). Kept.
+- **Friction:** the words are internals (try count, the model's reply), and the user can't act on them.
+- **Fix:** the toast says what it means for them, "Learned skipped a few messages it couldn't check, and goes on with
+  new ones"; the technical reason goes to the log (`GAVE_UP` in `extensions/memory/learned.ts`). Test:
+  `learned-retry.test.ts` "words the give-up for the user".
+- **Walk-through:** the summaries model sends something unreadable three times → one toast, "Memory: Learned skipped a
+  few messages it couldn't check, and goes on with new ones" → the user reads it, knows nothing is broken, carries on.
 
 ## Nice
 
@@ -90,7 +96,6 @@ in plain words with Try again and Details.
 - **Scroll:** after Esc stops a reply, the stopped turn sits at the top with a screen of empty space under it
   (`b1/06-esc-stopped-1000-light.png`).
 - **Usage-limit notice:** S3.
-- **Memory:** S4.
 
 ## Test setup notes
 
