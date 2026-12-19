@@ -8,6 +8,7 @@ import { changesDiffed } from './chat/changes-line.tsx'
 import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
+import { ChatActions } from './chat/chat-actions.tsx'
 import { useCore } from './connection.ts'
 import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
@@ -43,7 +44,7 @@ import { goToReplyActions } from './chat/reply-actions.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, pruneSpaceTabs, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
-import type { PanelTab } from '@kothar/core/shared'
+import type { CommandInfo, PanelTab } from '@kothar/core/shared'
 import { changesText, RestartButton } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
 import { nameMarketplaceAction, panelShortcuts, runShortcut, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
@@ -81,6 +82,7 @@ retireSetupKeys()
 const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const NO_PANELS: PanelTab[] = []
+const NO_COMMANDS: CommandInfo[] = []
 
 // Dialogs that don't draw while they stay closed (quiet.ts): the window draws once a frame while a reply streams.
 const Settings = quietWhileClosed(SettingsDialog, (p) => p.open)
@@ -769,6 +771,10 @@ function App() {
             )}
           </div>
           <Toasts toasts={state.toasts} dismiss={dismissToast} />
+          {/* ⌘K in the open chat: its Actions under its name (chat/chat-actions.tsx). */}
+          {selected && !settingsOpen && !marketplace && (
+            <ChatActions chat={selected} chats={listed} groups={state.groups} connected={connected} send={send} commands={(state.extensionUi?.chatId === selected.id && state.extensionUi.commands) || NO_COMMANDS} />
+          )}
           <Setup
             key={setupAgain}
             start={setupAgain ? 'ai' : setupGate.start}

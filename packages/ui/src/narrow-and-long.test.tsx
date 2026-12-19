@@ -218,7 +218,7 @@ test('a narrow message box says what Enter does without when', () => {
   expect(briefPlaceholder('Message')).toBe('Message')
 })
 
-test("the header name's Hint shows the full name first, then the folder", async () => {
+test("the header name's Hint shows the full name first, then the folder, then ⌘K for the chat's Actions", async () => {
   const name = 'payments-platform refunds reconciliation for the EU and UK ledgers'
   const chat: ChatView = { ...base, id: 'space', name, folders: ['/code/refunds'] }
   render(
@@ -242,7 +242,8 @@ test("the header name's Hint shows the full name first, then the folder", async 
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
   const hint = document.querySelector('[data-header-hint]')!
-  expect([...hint.children].map((line) => line.textContent)).toEqual([name, '~/code/refunds'])
+  // jsdom isn't a Mac: ⌘K reads Ctrl+K. The key is only here, never as text in the bar.
+  expect([...hint.children].map((line) => line.textContent)).toEqual([name, '~/code/refunds', 'Ctrl+K Actions'])
 })
 
 test('a code block growing as a reply streams measures its width at most once a frame, after it is drawn, not on every chunk', async () => {

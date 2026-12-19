@@ -163,7 +163,8 @@ knowing; on Windows and Linux, read Ctrl for ⌘:
 | **⌘/** | Every shortcut, each one remappable |
 
 The row reads your own keys, so a shortcut you change in **Settings → Shortcuts** shows as changed. Click a
-hint to do the same as its keys. See [Search and commands](/docs/spaces/#search-and-commands).
+hint to do the same as its keys. One more worth knowing: **⌘K** opens the open chat's actions (rename, pin, move,
+archive and more). See [Search and commands](/docs/spaces/#search-and-commands).
 
 To look for a new version, click **Check now** in **Settings → General → Updates**, or turn on **Check for updates
 automatically** there (off by default: Kothar never contacts GitHub on its own). When a new version is out, Kothar asks

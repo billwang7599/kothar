@@ -226,6 +226,13 @@ the way in stays visible and shows its keys.
   One panel, rows 26 tall with 8 at the sides, names that wrap between words, a gliding wash, no open animation;
   danger rows are red and sit last under a divider; a ticked row is a checked item for screen readers. The ⋯ is always
   `MoreButton`. Never style a Radix menu by hand.
+- **A chat's Actions (⌘K):** in the open chat, ⌘K opens its Actions under its name in the header
+  (`chat/chat-actions.tsx`), the same panel and rows as a ⋯: for a space its sidebar row's entries (`space-menu.ts`,
+  shared, so the two never drift), plus Find in this chat, Show folders and files, the chat's extension commands and
+  Stop while it works; Delete… last. Rename turns the header's name into a `NameField` where it stands; Move to…
+  swaps the list for the groups (New group… stays the sidebar's, where the new group is named in place). The key shows
+  in the name's tooltip, never as text in the header. In a popup or dock (focus in it), ⌘K is that view's Actions;
+  over a dialog or menu it does nothing.
 - **Rows:** a row's secondary actions open the same list from a ⋯ icon (`MoreMenu` in `menu.tsx`, which feeds a
   row's entries to `actions-list.tsx`), shown on the selected row and on hover or
   focus, or from ⌘K while the row is selected. ⋯ and Actions are one component, so a mouse user and a keyboard
@@ -273,8 +280,19 @@ the way in stays visible and shows its keys.
   one, at most about 40 characters before the match so the match shows even at 420 px; the cut is marked "…" (one
   character, never "..."). Blocks a message keeps apart (a heading and its paragraph, list items, table rows) are
   joined with " · ", so "What changed" doesn't run into "I read". The end is cut by CSS with its own ellipsis.
-- **Inbox groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker;
-  each card's **Open** sits right after its "waiting 4m" line, beside the name, not at the far edge.
+- **Inbox groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker.
+- **Inbox rows** (`InboxRow`, inbox-popup.tsx): each card is one short row, a disclosure button: `Chevron`, who or
+  what in 600 (a subagent's name, else **Approval**, **Question** or the wait's own words), one muted line cut between
+  words (`line-clamp-1`, never `truncate`, which cuts inside a word), and the wait in `text-faint` at the end ("now",
+  "4m"). The line never repeats the space, which heads the group. Enter or a click opens the row to the card itself
+  (the agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a
+  lone card shows open. ↑↓ (Home, End) move focus between rows across groups, and the first row has focus as the popup
+  opens (`PopupFrame firstFocus`). Inside an open card the keys are the card's.
+- **Search groups** (⌘O): a query's message matches sit under their chat's name, a small `text-xs` 600 `--muted`
+  heading (`role="presentation"`, wrapping, never cut) that the arrows pass over; the rows under it show only the
+  match's line and its time, the chat's name in `sr-only` text for screen readers. A chat whose name matches comes
+  first, as its own row with no matches or as the heading of them; then the chats with the most matches, then the
+  newest. ↑↓ walk every row in the order shown.
 - Don't: add a list's own sort menu or a second search box.
 
 ### MCP servers: ready-made, your own, community
