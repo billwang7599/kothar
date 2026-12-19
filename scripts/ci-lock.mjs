@@ -22,8 +22,9 @@
 //   node scripts/ci-lock.mjs browser -- npx playwright test …     run a command holding the shared lock
 //   node scripts/ci-lock.mjs perf -- <command>                     run a command holding it alone
 import { spawn as nodeSpawn, spawnSync } from 'node:child_process'
-import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs'
+import { chmodSync, closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 export const BUSY_CODE = 'PERF_MACHINE_BUSY'
 const minutes = (value, fallback) => (Number.isFinite(Number(value)) && value !== '' && value !== undefined ? Number(value) : fallback) * 60_000
@@ -148,7 +149,8 @@ export async function takeLock(kind, options = {}) {
 /** Take the shared browser lock for the rest of this process: it's let go when the process exits. */
 export const browserLock = () => takeLock('browser')
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run as a command (through a symlinked path too: import.meta.url is the real path).
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [kind, dashes, cmd, ...rest] = process.argv.slice(2)
   if ((kind !== 'perf' && kind !== 'browser') || dashes !== '--' || !cmd) {
     console.error('usage: node scripts/ci-lock.mjs perf|browser -- <command> [args…]')
