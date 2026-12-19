@@ -8,6 +8,9 @@ import type { SettingsPage } from '../settings.tsx'
 import { type ChatView, type State } from '../state.ts'
 import { openPermissionMenu } from '../panel-tab.ts'
 import { AccountMenu } from './account-menu.tsx'
+import { finishRename, useRenaming } from './chat-actions.tsx'
+import { NameField } from '../name-field.tsx'
+import { formatBinding, useBindings } from '../shortcuts.ts'
 import { HEADER_GIVES_WAY } from './header-gives-way.ts'
 import { HeaderPanelButton } from './header-panels.tsx'
 import { SpaceFolders } from './space-folders.tsx'
@@ -85,6 +88,9 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
   // The usage limits are the account's, so only the chat's own engine's accounts count.
   const ownAccounts = accounts?.engine === chat.engine ? accounts : undefined
   const limits = activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits
+  const renaming = useRenaming(chat.id)
+  // ⌘K's keys, in the name's tooltip only (never as text in the header).
+  const actionKeys = formatBinding(useBindings().actions ?? null)
   return (
     // Sized by its own width (a container), not the window's: with both sidebars open the chat column is narrow in a wide
     // window. As it narrows, the secondary items give way in turn (HEADER_GIVES_WAY), so the name keeps its minimum width
@@ -92,11 +98,16 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
     <header className="@container/header flex h-44 min-w-0 shrink-0 items-center gap-6 overflow-hidden border-b px-12" data-chat-header data-hairline="bottom">
       <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
       <div className="flex min-w-64 flex-1 items-center gap-10 pl-2 whitespace-nowrap">
+        {renaming ? (
+          // ⌘K's Rename (chat-actions.tsx): the name turns into its field where it stood.
+          <NameField label={`Rename ${chat.name}`} initial={chat.name} className="max-w-[min(32ch,100%)] font-semibold" done={(name) => finishRename(chat.id, send, name)} cancel={() => finishRename(chat.id, send)} />
+        ) : (
         <Hint
           text={
             <span className="flex flex-col gap-2" data-header-hint>
               <span className="font-semibold break-words">{chat.name}</span>
               {!chat.extension && <span className="font-mono break-all opacity-80">{folder ?? 'Not tied to a folder'}</span>}
+              {actionKeys && <span className="opacity-80">{actionKeys} Actions</span>}
             </span>
           }
           side="bottom"
@@ -109,6 +120,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
             {chat.name}
           </span>
         </Hint>
+        )}
         {!chat.extension && (
           // Clipped inside (its padding leaves room for the focus ring), so its icon and +N count never spill onto the
           // chips after it while it narrows.
