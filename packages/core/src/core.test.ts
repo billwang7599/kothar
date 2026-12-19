@@ -2015,9 +2015,10 @@ describe('chat', () => {
     const entries = entriesOf(t.core, chat.id)
     expect(entries.find((e) => e.type === 'permission.resolved')).toMatchObject({ allow: false })
     expect(entries.find((e) => e.type === 'tool.completed')).toMatchObject({ isError: true })
-    expect(() =>
-      t.handle({ type: 'permission.respond', chatId: chat.id, requestId: request.requestId, allow: true }),
-    ).toThrow()
+    // A second answer (another window a step behind) changes nothing; that window is told the card was answered.
+    t.handle({ type: 'permission.respond', chatId: chat.id, requestId: request.requestId, allow: true })
+    expect(t.replies.at(-1)).toMatchObject({ type: 'request.answered', requestId: request.requestId })
+    expect(entriesOf(t.core, chat.id).filter((e) => e.type === 'permission.resolved')).toMatchObject([{ allow: false }])
   })
 
   it('interrupts a turn', async () => {

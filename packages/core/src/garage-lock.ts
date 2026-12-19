@@ -67,8 +67,11 @@ const text = (value: unknown) => (typeof value === 'string' && value.trim() ? va
 
 /** Where the other copy is, in a sentence: "It's the Kothar app at /Applications/Kothar.app (process 123)." */
 export function otherCopyWords(holder: { pid: number } & Copy, me: Copy = thisCopy()): string {
-  const what = holder.app ? `the Kothar app at ${holder.app}` : holder.command ? `Kothar started in a terminal with ${holder.command}` : undefined
-  const who = holder.user && me.user && holder.user !== me.user ? `, run by the Mac user ${holder.user}` : ''
+  const app = text(holder.app)
+  const command = text(holder.command)
+  const user = text(holder.user)
+  const what = app ? `the Kothar app at ${app}` : command ? `Kothar started in a terminal with ${command}` : undefined
+  const who = user && me.user && user !== me.user ? `, run by the Mac user ${user}` : ''
   return what ? `It's ${what} (process ${holder.pid}${who}).` : `It's process ${holder.pid}${who}.`
 }
 

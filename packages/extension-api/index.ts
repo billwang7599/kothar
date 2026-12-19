@@ -257,7 +257,9 @@ export type ChatEntry = { at: string } & (
   // space: a message between two spaces, not a subagent's report: chatId and name are the other space's. Without reply,
   // that space's agent sent it (send_message) and this chat's final reply goes back to it; with reply, it's that space's
   // answer to a message this chat sent. hops: how many space-to-space messages led to it, counting this one.
-  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage }
+  // upTo: how many entries the subagent's log held when it reported (a restart tells by it, not the clock, whether the
+  // subagent has worked since).
+  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number }
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.
