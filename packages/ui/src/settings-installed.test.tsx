@@ -121,6 +121,18 @@ test('a row shows a letter tile (or its own icon), its name cut with … on one 
   expect(tileLetter('émoji')).toBe('É')
 })
 
+test("one that's on but failed to start gets a red dot naming it, so a Restart that seemed to do nothing isn't a mystery", () => {
+  const broken = extension('broken', 'Broken demo', { loadError: 'boom at load' })
+  render([broken, notes, git])
+  const dot = row('broken').querySelector('[data-failed-dot]')!
+  expect(dot.getAttribute('aria-label')).toBe("Couldn't start")
+  expect(dot.className).toContain('bg-red')
+  expect(row('notes').querySelector('[data-failed-dot]')).toBeNull()
+  // Off, it isn't running anyway: no dot.
+  render([{ ...broken, enabled: false }])
+  expect(row('broken').querySelector('[data-failed-dot]')).toBeNull()
+})
+
 test('an extension that is off, or every one while community extensions are off, still shows, muted', () => {
   render([notes, git])
   expect(row('git').className).toContain('text-faint')
