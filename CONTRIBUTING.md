@@ -317,6 +317,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   and the welcome, and ~0.5 s after the light has passed (`INTRO_TIMES.go`) it goes into the workspace by itself, with
   no "Press any key to continue". A key goes on sooner. A new user (or engines not known yet) still gets the prompt and
   the wait, so setup never starts before they've read the welcome. Reduced motion follows the same rule.
+- **The intro's frames come first while it moves** (`idle-gate.ts`, `intro-field.ts`): a frame reads no sizes, boxes or
+  styles (measured once, again on a resize), the travelling dots are a dozen fills (one per step of faintness), the
+  light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) and the
+  workspace's first draw (as a transition) wait or slice around it. On a CPU slowed 4x the light's pass went from ~20
+  to ~55–60 frames a second. Don't read layout in `drawForming` or fill the whole canvas per frame.
 - **Empty chats are the message box and little else** (`chat/empty-chat.tsx`, PATTERNS.md → Empty chats): Home is a
   greeting, a few quiet starters and, for a new user, one faint line of extensions to try; a space is one line and the
   palette's key. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have

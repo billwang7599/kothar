@@ -29,6 +29,7 @@ import { EngineCard, foundText, opensWorkspace } from './setup-parts.tsx'
 import { settingAnchor } from './settings/search.ts'
 import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
+import { holdIdle } from './idle-gate.ts'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
 
 export type SetupStep = 'intro' | 'ai' | 'start'
@@ -448,12 +449,16 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
       if (!node) return
       markIntroPlayed()
       const times = reducedMotion() ? INTRO_TIMES.reduced : INTRO_TIMES
+      // The window's idle-time loads wait while the intro plays (idle-gate.ts): until it waits for a key, or goes (its
+      // exit holds them on until the canvas has gone).
+      const release = holdIdle()
       let ready = false
       let went = false
       const title = setTimeout(() => setPhase((p) => (p === 'forming' ? 'title' : p)), times.title)
       const prompt = setTimeout(() => {
         ready = true
         setPhase('ready')
+        if (!intoAppNow.current) release()
       }, times.prompt)
       // Into the workspace (known by then), the heading comes in under the light rather than after it.
       const early = setTimeout(() => intoAppNow.current && setPhase((p) => (p === 'forming' ? 'title' : p)), times.early)
@@ -477,6 +482,7 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
         setSkipped(true)
         setPhase('ready')
         setSettled(true)
+        if (!intoAppNow.current) release()
       }
       window.addEventListener('keydown', press)
       window.addEventListener('pointerdown', press)
@@ -485,6 +491,7 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
         clearTimeout(prompt)
         clearTimeout(early)
         clearTimeout(settle)
+        release()
         window.removeEventListener('keydown', press)
         window.removeEventListener('pointerdown', press)
       }
