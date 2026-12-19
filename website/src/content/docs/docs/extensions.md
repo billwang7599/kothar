@@ -6,16 +6,18 @@ description: The built-in extensions, their settings, and community extensions f
 An **extension** adds panels, commands, tools, prompts or permission rules to Kothar. It's written once and works with
 every engine.
 
-The extensions Kothar ships with are parts of it, so they aren't in **Settings → Extensions**. **Memory**, **Skills**,
+The extensions Kothar ships with are parts of it, so they aren't under **Installed** in Settings. **Memory**, **Skills**,
 **MCP servers** and **Browser** each have a Settings page of their own, beside General and Agents; **Plan** and
 **Reconnect** are sections of **Settings → Agents**, and every built-in's prompts are under Agents → Advanced →
 Prompts or on its own page.
 
-**Settings → Extensions** lists only what you installed from the Marketplace or a folder: extensions and themes, with
-the switch for community extensions and the Marketplace's switch. **Category** narrows the list to one of the
-Marketplace's categories, such as Themes, and **Sort by** orders it by name, install date or last update; the arrow
-beside it flips the order. Click an installed extension to open its own page, where its prompts and tool descriptions
-are also editable; **Extensions** at the top goes back. Each extension's page also lists **Tools it adds**: every
+Settings lists each extension you installed from the Marketplace or a folder under **Installed**, at the bottom of its
+list, by name, as Obsidian lists community plugins. Each row shows the extension's icon (or the first letter of its
+name), and it's muted while the extension is off. A dot on a row means an update is waiting. Click a row to open the
+extension's page: its switch, its settings, its prompts and tool descriptions (also editable), **Updates**, and
+**Uninstall**. With nothing installed, Installed shows **Get extensions…**, which opens the Marketplace. The switch for
+community extensions and the Marketplace's switch are in **Settings → General → Extensions**. Themes you installed are
+picked in **Settings → Appearance**. Each extension's page also lists **Tools it adds**: every
 tool it gives agents, with its first line and, with **Show token counts** on (**Settings → Appearance**), roughly how
 many tokens it adds to each message (≈, about 4 characters a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
 yet*, since Kothar doesn't start a server just to count. An extension that's off lists its tools as they'd be if it
@@ -42,8 +44,8 @@ from the total.
 
 ## Built-in extensions
 
-Each one's page or section in Settings has a **Learn more ↗** link to its page here. None of them is listed in
-Settings → Extensions.
+Each one's page or section in Settings has a **Learn more ↗** link to its page here. None of them is listed under
+Installed.
 
 [**Browser**](/docs/extensions/browser/) is part of Kothar too, with a page of its own, **Settings → Browser**.
 
@@ -108,7 +110,7 @@ change this text in **Settings → Agents → Advanced → Prompts**.
 Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
-   search, or click **Browse…** in **Settings → Extensions**.
+   search, or click **Browse…** in **Settings → General → Extensions**.
 2. Pick a kind at the top: **Extensions**, **MCP servers**, **Themes** or **Skills**. Typing in the search looks
    through all of them. Pick an extension and click **Install**.
 3. A short confirm shows its name, kind, publisher and, in one line, what it uses. Click **Install** (or press
@@ -160,7 +162,7 @@ You can also ask an agent to make one ("make a skill for writing release notes")
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
 
-The Marketplace has a switch of its own, in **Settings → Extensions**. It's on
+The Marketplace has a switch of its own, in **Settings → General → Extensions**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
 stays. The same window then opens as **Skills and tools**, with the built-in ones and your own: **⌘⇧X**, the app
 menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Skills** all open it, and each is named Skills and tools while the switch is off. You can

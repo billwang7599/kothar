@@ -77,8 +77,8 @@ data stays where it was.
 Processes, Reconnect (with Sign in again) and the usage meter are always on. Memory is on from the start, and you can
 turn it off. **Browser** comes with Kothar too:
 agents browse in your own Chrome, with your logins. It's off until you turn it on and connect Chrome once, in
-Settings → Browser; then it works in every space. None of the built-in parts is in Settings → Extensions, which lists
-only what you installed from the Marketplace.
+Settings → Browser; then it works in every space. None of the built-in parts is under Installed in Settings, which lists
+only what you installed from the Marketplace, each extension on a page of its own.
 
 ## Memory
 

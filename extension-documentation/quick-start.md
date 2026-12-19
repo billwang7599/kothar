@@ -35,7 +35,7 @@ It never runs programs, reaches the network or sends messages, so it doesn't lis
 
 To see a finished extension before you build one, install Hello itself:
 
-1. Open the Marketplace with **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), or **Browse…** in **Settings → Extensions**.
+1. Open the Marketplace with **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), or **Browse…** in **Settings → General → Extensions**.
 2. Find **Hello** and click **Install**.
 3. Click **Turn on…** and confirm. If **Community extensions** is off, the same confirm turns it on too.
 4. Click **Restart** (from source, it says **Restart the dev server** instead: stop `npm run dev` and start it again).
@@ -205,7 +205,7 @@ build bundles any npm packages you use into it.
 
 ## 5. Install it in Kothar
 
-1. Open the Marketplace (**⌘⇧X**, or **Browse…** in **Settings → Extensions**).
+1. Open the Marketplace (**⌘⇧X**, or **Browse…** in **Settings → General → Extensions**).
 2. Click **⋯** in its header, then **Install from folder…**, and pick your extension's folder.
 3. It installs as **Local**, turned off, and the Marketplace shows it.
 4. Click **Turn on…** and confirm. If **Community extensions** is off, the same confirm turns it on too.
