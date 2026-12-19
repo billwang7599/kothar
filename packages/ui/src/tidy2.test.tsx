@@ -92,11 +92,11 @@ test("an Inbox entry under its space's heading names only a worker, never the sp
   act(() => openPopup(INBOX_ID))
   const popup = document.querySelector<HTMLElement>(`[data-popup="${INBOX_ID}"]`)!
   expect([...popup.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments'])
-  const heads = [...popup.querySelectorAll('[data-inbox-entry] > div:first-child > span')].map((s) => s.textContent)
-  expect(heads).toHaveLength(2)
-  expect(heads.filter((h) => h!.includes('Payments'))).toEqual([])
-  expect(heads).toContainEqual(expect.stringMatching(/^Waiting /))
-  expect(heads).toContainEqual(expect.stringMatching(/^Refunds worker · waiting /))
+  // Each card is one row: who or what, then its line. The lead's says what it is; the worker's names the worker.
+  const rows = [...popup.querySelectorAll('[data-inbox-row]')]
+  expect(rows).toHaveLength(2)
+  expect(rows.filter((r) => r.textContent!.includes('Payments'))).toEqual([])
+  expect(rows.map((r) => r.querySelector('[data-inbox-head]')!.textContent)).toEqual(['Approval', 'Refunds worker'])
 })
 
 const sidebar = () => <LeftSidebar panels={[]} nav={(launchers) => <nav>{launchers}</nav>} footer={null} />
