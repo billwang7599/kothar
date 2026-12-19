@@ -128,6 +128,37 @@ test('Settings (a PopupFrame of no chat) closing after the palette that opened i
   await vi.waitFor(() => expect(document.activeElement).toBe(box))
 })
 
+// At 700 px the right sidebar sits over the chat as a sheet, the message box under it inert: Settings from ⌘P, then
+// Esc, left focus on the page. It goes back into the sidebar, where the user was, as the box takes it at wider widths.
+test('with a sidebar open over the chat, Settings closing puts focus back in that sidebar, never the page', async () => {
+  const sheet = document.body.appendChild(document.createElement('div'))
+  sheet.dataset.standIn = ''
+  Object.assign(sheet.dataset, { sheet: '', state: 'open' })
+  sheet.setAttribute('role', 'dialog')
+  sheet.setAttribute('aria-modal', 'true')
+  const other = sheet.appendChild(document.createElement('button'))
+  other.setAttribute('role', 'tab')
+  other.setAttribute('aria-selected', 'false')
+  const tab = sheet.appendChild(document.createElement('button'))
+  tab.setAttribute('role', 'tab')
+  tab.setAttribute('aria-selected', 'true')
+  composer.setAttribute('inert', '')
+  const frame = (id: string | undefined) =>
+    wrap(
+      <PopupFrame id={id} title="Settings" onClose={() => {}}>
+        <p>Pages</p>
+      </PopupFrame>,
+    )
+  const from = opener()
+  act(() => root.render(frame('settings')))
+  // The palette that opened it is gone.
+  from.remove()
+  act(() => root.render(frame(undefined)))
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]:not([data-sheet])')).toBeNull())
+  await vi.waitFor(() => expect(document.activeElement).toBe(tab))
+  composer.removeAttribute('inert')
+})
+
 test('the window opening into the workspace asks for the open chat’s message box (main.tsx)', () => {
   const main = readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8')
   // The intro handing off, or setup done or skipped.
