@@ -48,7 +48,11 @@ const lastActive = (c: ChatView) => [c.doneAt, c.readAt, c.createdAt].filter(Boo
 /** How long ago, short: "just now", "5m", "3h", "2d", else the day. The shared wording (time-words.ts). */
 export const ago = (iso: string, now = Date.now()) => agoWords(iso, now)
 
-type Result = { key: string; chat: ChatView; hit?: SearchHit }
+/**
+ * One row the palette lists: a chat, or one of its messages. heads: the first message of its chat's group, which the
+ * chat's name heads (a small heading, not a row the arrows stop on).
+ */
+type Result = { key: string; chat: ChatView; hit?: SearchHit; heads?: true }
 
 const MARKETPLACE_WORDS = ['marketplace', 'extensions', 'themes', 'install', 'plugins', 'browse', 'store', 'skills', 'tools', 'mcp', 'servers']
 const BUG_WORDS = ['report', 'bug', 'issue', 'problem', 'crash', 'broken', 'feedback', 'github']
@@ -68,7 +72,11 @@ type Command = { id: string; label: string; detail: string; keys?: string; run: 
 
 /**
  * What the palette lists: with no query, recent chats (the open one last, so Enter goes back to the one before);
- * otherwise chats whose name matches, then the core's message matches. Home and spaces only, never workers.
+ * otherwise the matches grouped by chat, best first. A chat whose name matches comes first (a name starting with the
+ * query before one holding it), as its own row when none of its messages match, else as the heading of its messages;
+ * then the other chats with matching messages, the most matches first, then the newest. Within a chat its messages
+ * keep the core's order, newest first. The list stays flat, so ↑↓ walk every row in the order shown. Home and spaces
+ * only, never workers.
  */
 export function paletteResults(
   chats: ChatView[],
@@ -87,13 +95,20 @@ export function paletteResults(
     .filter((c) => c.name.toLowerCase().includes(q))
     .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)))
     .slice(0, MAX_NAMES)
-    .map((chat) => ({ key: chat.id, chat }))
   const byId = new Map(listed.map((c) => [c.id, c]))
-  const messages = (hits ?? []).flatMap((hit) => {
-    const chat = byId.get(hit.chatId)
-    return chat ? [{ key: `${hit.chatId}/${hit.at}/${hit.nth}`, chat, hit }] : []
-  })
-  return [...names, ...messages]
+  // Each chat's matching messages, in the core's order (newest first); a Map keeps the chats in the order first met.
+  const groups = new Map<string, SearchHit[]>()
+  for (const hit of hits ?? []) if (byId.has(hit.chatId)) groups.set(hit.chatId, [...(groups.get(hit.chatId) ?? []), hit])
+  const newest = (id: string) => groups.get(id)![0]!.at
+  const rest = [...groups.keys()]
+    .filter((id) => !names.some((c) => c.id === id))
+    .sort((a, b) => groups.get(b)!.length - groups.get(a)!.length || newest(b).localeCompare(newest(a)))
+  const rowsOf = (chat: ChatView): Result[] => {
+    const own = groups.get(chat.id)
+    if (!own) return [{ key: chat.id, chat }]
+    return own.map((hit, i) => ({ key: `${hit.chatId}/${hit.at}/${hit.nth}`, chat, hit, ...(i === 0 && { heads: true as const }) }))
+  }
+  return [...names, ...rest.map((id) => byId.get(id)!)].flatMap(rowsOf)
 }
 
 type PaletteProps = {
@@ -200,8 +215,6 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
     document.querySelector(`[data-palette-index="${at}"]`)?.scrollIntoView?.({ block: 'nearest' })
   }, [at])
 
-  const firstHit = results.findIndex((r) => r.hit)
-  const firstMessage = firstHit < 0 ? -1 : firstHit + opens
   const status = !trimmed
     ? undefined
     : !connected
@@ -248,7 +261,7 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
           index={i + opens}
           result={result}
           active={i + opens === at}
-          heading={i + opens === firstMessage ? 'Messages' : undefined}
+          first={i + opens === 0}
           hover={() => setActive(i + opens)}
           choose={() => choose(result)}
         />
@@ -395,42 +408,54 @@ export function CommandRow({ id, index, active, label, detail, keys, hover, run 
   )
 }
 
-type RowProps = { index: number; result: Result; active: boolean; heading?: string; hover: () => void; choose: () => void }
+type RowProps = { index: number; result: Result; active: boolean; first: boolean; hover: () => void; choose: () => void }
 
-function PaletteRow({ index, result, active, heading, hover, choose }: RowProps) {
-  const { chat, hit } = result
-  const name = (
-    <span className={`truncate ${hit ? 'text-sm text-muted' : ''}`}>
-      {chat.name}
-      {chat.archived && <span className="text-faint"> · archived</span>}
-    </span>
-  )
+/**
+ * A chat's row, or one of its matching messages. The first message of a chat comes under the chat's name, a small
+ * heading the arrows pass over (PATTERNS.md → Sort, filter and search); the messages under it show only their line and
+ * when, and screen readers hear the chat's name with each.
+ */
+function PaletteRow({ index, result, active, first, hover, choose }: RowProps) {
+  const { chat, hit, heads } = result
+  const archived = chat.archived && <span className="text-faint"> · archived</span>
   return (
     <>
-      {heading && <li className="px-8 pt-8 pb-2 text-xs text-faint">{heading}</li>}
+      {heads && (
+        <li role="presentation" className={`flex min-w-0 px-8 ${first ? 'pt-4' : 'pt-10'} pb-2 text-xs text-muted`} data-palette-group={chat.id}>
+          {/* A heading's name wraps between words, never cut (PATTERNS.md → Narrow widths). */}
+          <span className="min-w-0 font-semibold wrap-break-word text-pretty">
+            {chat.name}
+            {archived}
+          </span>
+        </li>
+      )}
       <li
         id={`palette-${index}`}
         data-palette-index={index}
         role="option"
         aria-selected={active}
         {...GLIDE_ROW}
-        className="flex cursor-default flex-col gap-2 rounded px-8 py-6"
+        className="flex cursor-default items-center gap-8 rounded px-8 py-6"
         onPointerMove={hover}
         onClick={choose}
+        {...(hit && { 'data-palette-hit': chat.id })}
       >
-        <div className="flex items-center gap-8">
-          {name}
-          <span className="ml-auto shrink-0 text-xs text-faint">{ago(hit?.at ?? lastActive(chat))}</span>
-        </div>
-        {hit && (
-          <div className="truncate text-sm" data-snippet>
+        {hit ? (
+          <div className="min-w-0 flex-1 basis-0 truncate text-sm" data-snippet>
+            <span className="sr-only">{chat.name}: </span>
             {hit.snippet.slice(0, hit.match.start)}
             <mark className="rounded-sm bg-accent/20 text-text">
               {hit.snippet.slice(hit.match.start, hit.match.start + hit.match.length)}
             </mark>
             {hit.snippet.slice(hit.match.start + hit.match.length)}
           </div>
+        ) : (
+          <span className="min-w-0 flex-1 basis-0 truncate">
+            {chat.name}
+            {archived}
+          </span>
         )}
+        <span className="shrink-0 text-xs text-faint tabular-nums">{ago(hit?.at ?? lastActive(chat))}</span>
       </li>
     </>
   )
