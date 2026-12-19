@@ -1,4 +1,5 @@
 import { createElement, type ComponentType, type ReactNode, useSyncExternalStore } from 'react'
+import { whenIdleFree } from './idle-gate.ts'
 
 /**
  * Code the first paint doesn't need, kept out of the app's main file and loaded on first need (or once the window is
@@ -45,9 +46,12 @@ export function late<T>(load: () => Promise<T>, { idle = false }: { idle?: boole
     if (loaded === undefined && wanted) start().catch(() => {})
     return loaded
   }
-  // Fetched once the window has drawn and is idle, so it's in before anyone opens it. Not in tests (no idle callback).
-  if (idle && typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function')
-    window.requestIdleCallback(() => void start().catch(() => {}), { timeout: 4000 })
+  // Fetched once the window has drawn and is idle, so it's in before anyone opens it; while the startup intro moves,
+  // only once it's still (idle-gate.ts). Not in tests (no idle callback).
+  if (idle && typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    const idleStart = () => whenIdleFree(() => window.requestIdleCallback(() => void start().catch(() => {}), { timeout: 4000 }))
+    window.requestIdleCallback(idleStart, { timeout: 4000 })
+  }
   return { start, get, use }
 }
 

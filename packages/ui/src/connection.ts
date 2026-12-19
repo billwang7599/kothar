@@ -4,6 +4,7 @@ import type { Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
 import { isOnline, subscribeOnline } from './online.ts'
 import { outbox } from './chat/outbox.ts'
+import { idleHeld } from './idle-gate.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
@@ -214,6 +215,9 @@ export function useCore(dispatch: (action: Action) => void) {
           // scroll isn't held up while it lands. Not while replies stream, though: each frame's words would interrupt
           // it, and the page wouldn't land for seconds.
           if (message.type === 'chat.history' && !streamingNow()) startTransition(() => dispatch(message))
+          // The workspace's first draw is a big one, and it lands while the startup intro's dots fly (idle-gate.ts):
+          // as a transition, React draws it in slices between their frames instead of holding them up.
+          else if (message.type === 'snapshot' && idleHeld()) startTransition(() => dispatch(message))
           else dispatch(message)
         }
       })

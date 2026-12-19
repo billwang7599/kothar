@@ -11,6 +11,8 @@
 // intro where the K should land. Reduced motion: the K fades in plainly, and there's no particle exit (`exit` says so,
 // and the screen crossfades instead).
 
+import { holdIdle } from './idle-gate.ts'
+
 /** The K from packages/desktop/assets/icon.svg, in its 1024 grid. Copied here: the icon files are never edited for this. */
 const K_PATH =
   'M251.8 712.4V299.6H400V482L599.8 299.6H783.4L601 468.2L788.2 712.4H607.6L491.8 557L400 631.4V712.4Z'
@@ -106,6 +108,10 @@ export type HandoffOptions = Omit<ExitHandlers, 'gather'> & {
   /** Where the lines go: the app, already laid out under the setup screen. */
   targets: () => Shape[]
 }
+
+/** How many steps of faintness the travelling dots are drawn in: each is one path and one fill. 12 steps of ~8% each
+ * are finer than the eye tells apart on a dot a pixel or two across. */
+const ALPHA_STEPS = 12
 
 const easeOut = (t: number) => 1 - (1 - t) ** 5 // close to --ease, cubic-bezier(0.16, 1, 0.3, 1)
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
@@ -303,6 +309,17 @@ export function createField(): Field {
   let frame = 0
   let still = false
   let lastRect: Rect | undefined
+  /**
+   * What a frame needs from the page, read once (and again on a resize, or when the canvas or the box comes back), not
+   * every frame: reading sizes, boxes and styles each frame made the browser lay out and restyle the page each frame
+   * while the app was still mounting under the intro.
+   */
+  let measured: { width: number; height: number; rect: Rect; accent: string; ink: string } | undefined
+  /** Scratch for drawing the dots in batches (drawForming). */
+  let spots = new Float32Array(0)
+  let steps = new Uint8Array(0)
+  /** The part of the canvas the last frame drew on, in CSS pixels: the next frame clears only that. */
+  let dirty: { x: number; y: number; width: number; height: number } | undefined
 
   /** The exit, once a key has gone on. */
   let exit:
@@ -325,19 +342,40 @@ export function createField(): Field {
       }
     | undefined
 
-  const sizeCanvas = () => {
+  /** Reads the canvas's size, the K's box and the colours, and sizes the canvas to match. */
+  const measure = () => {
     const c = canvas!
     const dpr = window.devicePixelRatio || 1
     const width = c.clientWidth
     const height = c.clientHeight
     if (c.width !== Math.round(width * dpr) || c.height !== Math.round(height * dpr)) {
+      // Resizing a canvas clears it: nothing is left to clear.
       c.width = Math.round(width * dpr)
       c.height = Math.round(height * dpr)
+      dirty = undefined
     }
-    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx!.clearRect(0, 0, width, height)
-    return { width, height }
+    measured = { width, height, rect: box ? markRect() : { x: 0, y: 0, scale: 1 }, ...colours() }
+    return measured
   }
+
+  /** Starts a frame: the canvas measured (once), and what the last frame drew cleared. */
+  const beginFrame = () => {
+    const m = measured && measured.width > 0 ? measured : measure()
+    const dpr = window.devicePixelRatio || 1
+    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
+    if (dirty) ctx!.clearRect(dirty.x, dirty.y, dirty.width, dirty.height)
+    // Until the frame says what it drew, all of it counts.
+    dirty = { x: 0, y: 0, width: m.width, height: m.height }
+    return m
+  }
+
+  /** The K's box with a little room for the cut's overdraw and antialiasing: all a formed K's frame touches. */
+  const kBounds = (rect: Rect) => ({
+    x: rect.x - 4,
+    y: rect.y - 4,
+    width: K_BOX.width * rect.scale + 8,
+    height: K_BOX.height * rect.scale + 8,
+  })
 
   /** The box the K lands in, in canvas pixels, kept to the K's own shape. */
   const markRect = (): Rect => {
@@ -409,14 +447,24 @@ export function createField(): Field {
 
   /** The intro: dots travelling to the K, the solid K, its one shimmer. Says whether anything is still moving. */
   const drawForming = (elapsed: number) => {
-    const { width, height } = sizeCanvas()
+    const { width, height, rect, accent, ink } = beginFrame()
     const c = ctx!
-    const rect = markRect()
-    const { accent, ink } = colours()
     const solid = still ? clamp(elapsed / 400) : clamp((elapsed - SOLID_MS[0]) / (SOLID_MS[1] - SOLID_MS[0]))
-    if (!still && solid < 1) {
+    const travelling = !still && solid < 1
+    // Once every dot has landed, the frame draws only over the K, and the next clears only that.
+    const landed = travelling && dots.every((d) => elapsed >= d.delay + d.travel)
+    if (!travelling || landed) dirty = kBounds(rect)
+    if (travelling) {
       c.fillStyle = accent
-      for (const d of dots) {
+      // One path per step of faintness, not one per dot: ~1,500 dots in a dozen fills. Where each dot is goes in
+      // `spots` (x, y, radius), its step of faintness in `steps` (0: not drawn).
+      if (spots.length < dots.length * 3) {
+        spots = new Float32Array(dots.length * 3)
+        steps = new Uint8Array(dots.length)
+      }
+      const used = new Uint8Array(ALPHA_STEPS + 1)
+      for (let i = 0; i < dots.length; i++) {
+        const d = dots[i]!
         const t = clamp((elapsed - d.delay) / d.travel)
         const e = easeOut(t)
         const toX = rect.x + d.u * K_BOX.width * rect.scale
@@ -429,9 +477,26 @@ export function createField(): Field {
         const x = (1 - e) ** 2 * fromX + 2 * (1 - e) * e * midX + e * e * toX
         const y = (1 - e) ** 2 * fromY + 2 * (1 - e) * e * midY + e * e * toY
         // Faint while far, full once landed, then giving way to the solid K.
-        c.globalAlpha = (0.25 + 0.75 * clamp(t * 1.6)) * (1 - solid) * clamp(t * 8)
+        const alpha = (0.25 + 0.75 * clamp(t * 1.6)) * clamp(t * 8)
+        const step = alpha <= 0 ? 0 : Math.min(ALPHA_STEPS, Math.max(1, Math.round(alpha * ALPHA_STEPS)))
+        steps[i] = step
+        used[step] = 1
+        spots[i * 3] = x
+        spots[i * 3 + 1] = y
+        spots[i * 3 + 2] = d.size * (1 + (1 - e) * 0.6)
+      }
+      for (let step = 1; step <= ALPHA_STEPS; step++) {
+        if (!used[step]) continue
+        c.globalAlpha = (step / ALPHA_STEPS) * (1 - solid)
         c.beginPath()
-        c.arc(x, y, d.size * (1 + (1 - e) * 0.6), 0, Math.PI * 2)
+        for (let i = 0; i < dots.length; i++) {
+          if (steps[i] !== step) continue
+          const x = spots[i * 3]!
+          const y = spots[i * 3 + 1]!
+          const r = spots[i * 3 + 2]!
+          c.moveTo(x + r, y)
+          c.arc(x, y, r, 0, Math.PI * 2)
+        }
         c.fill()
       }
     }
@@ -449,7 +514,10 @@ export function createField(): Field {
       c.globalCompositeOperation = 'source-atop'
       c.globalAlpha = 0.6
       c.fillStyle = band
-      c.fillRect(0, 0, width, height)
+      // Over the K's box only: source-atop leaves the rest untouched anyway, and filling the whole window cost a slow
+      // machine a dropped frame or two on every frame of the pass.
+      const k = kBounds(rect)
+      c.fillRect(k.x, k.y, k.width, k.height)
       c.restore()
     }
     c.globalAlpha = 1
@@ -529,7 +597,7 @@ export function createField(): Field {
   /** One frame of the exit. Says whether anything still moves. */
   const drawExit = (time: number) => {
     const e = exit!
-    sizeCanvas()
+    beginFrame()
     const c = ctx!
     const elapsed = time - e.start
     const broken = clamp(elapsed / EXIT_MS.break)
@@ -600,6 +668,7 @@ export function createField(): Field {
     e.stopListening()
     cancelAnimationFrame(frame)
     frame = 0
+    unhold()
     if (canvas && ctx) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -607,10 +676,21 @@ export function createField(): Field {
     e.handlers.end()
   }
 
+  /** While anything moves, the window's idle-time loads wait (idle-gate.ts): the frames get the spare time. */
+  let holding: (() => void) | undefined
+  const unhold = () => {
+    holding?.()
+    holding = undefined
+  }
+
   // Its own clock, not the frame's timestamp, so the K's start (taken from the same clock) lines up with every frame.
   const tick = () => {
     const time = now()
     frame = 0
+    draw(time)
+    if (!frame) unhold()
+  }
+  const draw = (time: number) => {
     if (!canvas || !ctx) return
     if (exit) {
       if (exit.ended) return
@@ -623,10 +703,14 @@ export function createField(): Field {
   }
 
   const kick = () => {
-    if (!frame && canvas && ctx && !exit?.ended) frame = requestAnimationFrame(tick)
+    if (!frame && canvas && ctx && !exit?.ended) {
+      frame = requestAnimationFrame(tick)
+      holding ??= holdIdle()
+    }
   }
 
   const redraw = () => {
+    measured = undefined
     if ((box && formStart !== undefined) || exit) kick()
   }
 
@@ -735,6 +819,8 @@ export function createField(): Field {
       if (!context) return
       canvas = node
       ctx = context
+      measured = undefined
+      dirty = undefined
       still = reducedMotion()
       if (box && formStart !== undefined && !dots.length) dots = makeDots()
       kick()
@@ -744,6 +830,7 @@ export function createField(): Field {
         end()
         cancelAnimationFrame(frame)
         frame = 0
+        unhold()
         window.removeEventListener('resize', redraw)
         canvas = null
         ctx = null
@@ -752,6 +839,7 @@ export function createField(): Field {
     mark(node) {
       if (!node) return
       box = node
+      measured = undefined
       // A box back again (React's development double mount, say) forms the K afresh.
       if (formStart === undefined || exit) formStart = now()
       exit = undefined
@@ -763,6 +851,7 @@ export function createField(): Field {
         if (!exit) {
           cancelAnimationFrame(frame)
           frame = 0
+          unhold()
         }
       }
     },
