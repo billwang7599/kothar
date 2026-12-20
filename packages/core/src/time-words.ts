@@ -29,11 +29,28 @@ const daysFrom = (at: Date, now: number) => Math.round((midnight(at) - midnight(
 export const clockWords = (at: TimeWordsWhen, seconds = false) =>
   dateOf(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', ...(seconds && { second: '2-digit' }) })
 
+// toLocaleDateString with options builds a new Intl.DateTimeFormat on every call, which is most of a list's cost when
+// every row has a day (⌘O: ~15 ms per open). So each form's formatter is built once, and again only when the time zone
+// moves (keyed by the current UTC offset, which is cheap to read), so a changed zone still shows.
+const dayFormats = new Map<string, Intl.DateTimeFormat>()
+const dayFormat = (withYear: boolean) => {
+  const key = `${new Date().getTimezoneOffset()}|${withYear}`
+  let format = dayFormats.get(key)
+  if (!format) {
+    if (dayFormats.size > 8) dayFormats.clear()
+    format = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', ...(withYear && { year: 'numeric' }) })
+    dayFormats.set(key, format)
+  }
+  return format
+}
+
 /** A day in the user's locale: "Dec 3", with the year only when it isn't now's: "Dec 3, 2025". */
 export function dayWords(at: TimeWordsWhen, now?: TimeWordsWhen): string {
   const date = dateOf(at)
   const thisYear = date.getFullYear() === new Date(msOf(now)).getFullYear()
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(!thisYear && { year: 'numeric' }) })
+  // A time that doesn't parse reads as toLocaleDateString has it ("Invalid Date"); a formatter would throw.
+  if (!valid(date)) return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return dayFormat(!thisYear).format(date)
 }
 
 /** How long, short: "40s", "5m", "1h 30m", "2h", "3d". seconds false: anything under a minute is "under a minute". */

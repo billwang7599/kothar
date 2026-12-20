@@ -92,3 +92,15 @@ test('timeWords, as extensions get it, defaults now to the clock it was given', 
   // A now given wins over the clock.
   expect(time.ago(minutes(5), minutes(4))).toBe('1m')
 })
+
+test('days read the same as toLocaleDateString, from a formatter kept between calls, and follow a moved time zone', () => {
+  const plain = (d: Date, year: boolean) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(year && { year: 'numeric' }) })
+  for (let i = -400; i <= 0; i += 7) expect(dayWords(day(i), now)).toBe(plain(day(i), day(i).getFullYear() !== 2026))
+  expect(dayWords('nope', now)).toBe(new Date('nope').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))
+  // 1 AM UTC on Dec 10 is still Dec 9 in Toronto, and Dec 10 in Tokyo.
+  const late = Date.UTC(2026, 11, 10, 1)
+  expect(dayWords(late, late)).toBe(plain(new Date(late), false))
+  process.env.TZ = 'Asia/Tokyo'
+  expect(dayWords(late, late)).toBe(plain(new Date(late), false))
+  expect(dayWords(late, late)).toMatch(/10/)
+})
