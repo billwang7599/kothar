@@ -58,7 +58,7 @@ import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts
 import { engineCommands } from './chat/slash-skills.tsx'
 import { Composer, lostText } from './chat/composer.tsx'
 import { FindInChat } from './chat/find.tsx'
-import { ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
+import { onRowsResized, ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
 import { glide, glideFrom, GLIDE_VIEWS } from './chat/glide.ts'
 import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
 import { EmptyChat } from './chat/empty-chat.tsx'
@@ -727,10 +727,26 @@ export const Chat = memo(function Chat(props: ChatProps) {
     lastTop.current = top
     if (atBottom) jumping.current = false
     if (held?.held && !held.landed && held.to !== undefined && Math.abs(top - held.to) <= 1) held.landed = true
-    if (!jumping.current && !held?.held && !gliding.current && !shown.current)
+    if (!jumping.current && !held?.held && !gliding.current && !shown.current) {
       following.current = atBottom ? !wentUp : following.current && ours
+      // Following, and the view is where Kothar put it, yet above the end: a layout read between two renders (a reply's
+      // end trading its Working… row for its own foot) clamped it to a moment's shorter end, and what's below grew
+      // back with no resize left to report. Put back now, before this frame is drawn, not a line low for a frame.
+      if (following.current && ours && end - top > 1) toBottom()
+    }
     measure()
     keepWindowSoon(false)
+  }
+  /**
+   * Back to the end if a row's size, reported after layout, left the view short of it while following, where Kothar
+   * put it (chat/row-heights.ts onRowsResized: the transcript can end the frame as tall as before, so only the row
+   * reports). Nothing else: the rest of follow() runs on the transcript's own reports.
+   */
+  const stick = () => {
+    const list = listRef.current
+    if (!list || !following.current || jumping.current || gliding.current || shown.current || pin.current?.held) return
+    const top = list.scrollTop
+    if (list.scrollHeight - list.clientHeight - top > 1 && Math.abs(top - lastTop.current) <= 0.5) toBottom()
   }
   /**
    * The user took the view: the held message is let go of, and if the smooth scroll that brings it to the top is still
@@ -897,9 +913,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     keepWindow()
   }
   // For effects and observers that run on fewer changes than these do.
-  const latest = useRef({ loadOlder, entries: chat.entries, follow, jumpTo, window: windowPart, keepWindow })
+  const latest = useRef({ loadOlder, entries: chat.entries, follow, stick, jumpTo, window: windowPart, keepWindow })
   // oxlint-disable-next-line react/refs -- the latest values, for the effects and observers below
-  latest.current = { loadOlder, entries: chat.entries, follow, jumpTo, window: windowPart, keepWindow }
+  latest.current = { loadOlder, entries: chat.entries, follow, stick, jumpTo, window: windowPart, keepWindow }
 
   // The loading row, a page or letting go of what's far above changed what's above the view: scroll by what it moved
   // the row in view. A jump far back that landed goes to its message instead. Then the next step, if one is due (each
@@ -1019,7 +1035,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     resized.observe(content)
     const rows = new MutationObserver(() => latest.current.follow())
     rows.observe(content, { childList: true })
+    const stopRows = onRowsResized(() => latest.current.stick())
     return () => {
+      stopRows()
       gliding.current?.()
       gliding.current = null
       shown.current?.glide?.()

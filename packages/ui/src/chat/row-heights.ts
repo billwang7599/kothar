@@ -76,15 +76,31 @@ export function rowStyle(chatId: string, key: string) {
   return px === undefined ? undefined : { style: { [ROW_PX]: `${px}px` } as CSSProperties, [MEASURED]: '' }
 }
 
+const resizedRuns = new Set<() => void>()
+/**
+ * Runs `run` once each time rows' new sizes are reported (after layout, before the frame is drawn). A row marked
+ * measured while on screen is laid out once at its kept height, then in full in the same frame: if the kept height
+ * was stale (a reply's end added its foot between measuring and marking), the transcript is a moment shorter, the
+ * scroll is clamped there, and with the transcript as tall again by the end of the frame only the row reports a
+ * change. Returns a stop.
+ */
+export function onRowsResized(run: () => void) {
+  resizedRuns.add(run)
+  return () => void resizedRuns.delete(run)
+}
+
 function observe() {
   if (observer || typeof ResizeObserver === 'undefined') return observer
   observer = new ResizeObserver((entries) => {
+    let any = false
     for (const entry of entries) {
       const row = watched.get(entry.target)
       if (!row) continue
+      any = true
       const px = entry.borderBoxSize?.[0]?.blockSize ?? (entry.target as HTMLElement).offsetHeight
       keepHeight(entry.target as HTMLElement, row.chatId, row.key, px)
     }
+    if (any) for (const run of resizedRuns) run()
   })
   return observer
 }
