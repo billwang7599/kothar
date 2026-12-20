@@ -6,6 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Chat } from './chat.tsx'
 import type { ChatView, Item } from './state.ts'
+import { forgetHeights } from './chat/row-heights.ts'
 import { stubResizeObserver } from './test-layout.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -58,7 +59,7 @@ afterEach(() => {
 const USER: Item = { kind: 'user', text: 'Walk me through the parser' }
 let words = ''
 
-async function render(items: Item[]) {
+async function render(items: Item[], status: ChatView['status'] = 'running', layout = true) {
   const view: ChatView = {
     id: 'c1',
     name: 'demo',
@@ -67,7 +68,7 @@ async function render(items: Item[]) {
     engine: 'fake',
     archived: false,
     createdAt: '2026-01-01T00:00:00.000Z',
-    status: 'running',
+    status,
     items,
     draft: '',
     queue: [],
@@ -98,7 +99,7 @@ async function render(items: Item[]) {
       </LazyMotion>,
     ),
   )
-  await layoutChanged()
+  if (layout) await layoutChanged()
 }
 
 /** One more streamed word: the transcript grows and the view renders it. */
@@ -161,6 +162,68 @@ test('scrolling back down to the bottom follows the stream again', async () => {
   expect(list().scrollTop).toBe(bottom())
   for (let i = 0; i < 3; i++) await delta()
   expect(list().scrollTop).toBe(bottom())
+})
+
+test('at the bottom, a moment of shorter content between renders never leaves the view low for a frame', async () => {
+  // A reply's end trades its Working… row for its own foot: a layout read in between (Kothar's own follow, on rows
+  // coming and going) sees the transcript 26 px shorter and the browser clamps the scroll there. By the time the frame
+  // is laid out the height is back, so no resize is reported. The scroll the clamp made is: it must go back to the end
+  // right then, before the frame is drawn, and stay there frame after frame.
+  await streamAtBottom()
+  for (let i = 0; i < 3; i++) await delta()
+  const end = bottom()
+  for (let frame = 0; frame < 8; frame++) {
+    // The Working… row goes and comes (rows in and out) while the transcript is 26 px shorter for a moment: Kothar's
+    // follow, run on rows coming and going, reads that, and its scroll to the bottom is clamped there.
+    contentPx -= 26
+    await render([USER, { kind: 'text', text: words }], frame % 2 ? 'running' : 'idle', false)
+    await act(async () => {})
+    contentPx += 26
+    expect(list().scrollTop).toBe(end - 26)
+    act(() => void list().dispatchEvent(new Event('scroll')))
+    expect(list().scrollTop).toBe(end)
+  }
+  // Still following: the stream keeps it at the bottom.
+  for (let i = 0; i < 3; i++) await delta()
+  expect(list().scrollTop).toBe(bottom())
+})
+
+test("a row drawn whole a moment after its kept height still ends the frame at the bottom", async () => {
+  // A reply's end: its row is marked measured with the height it had a moment before its foot went in. The browser
+  // lays it out once at that kept height (the transcript 26 px shorter, the scroll clamped there, reported as a scroll
+  // while it's short), then whole in the same frame. The transcript ends the frame as tall as before, so only the row
+  // reports a new size: that report must bring the view back to the end before the frame is drawn.
+  forgetHeights()
+  const rowPx = new WeakMap<Element, number>()
+  layoutChanged = stubResizeObserver({
+    size: (el) => (el.hasAttribute('data-item-kind') ? String(rowPx.get(el) ?? 100) : [el.scrollHeight, el.clientHeight].join()),
+  })
+  await streamAtBottom()
+  for (let i = 0; i < 3; i++) await delta()
+  const end = bottom()
+  const reply = [...list().querySelectorAll('[data-item-kind="text"]')].at(-1)!
+  for (let frame = 0; frame < 6; frame++) {
+    contentPx -= 26
+    act(() => {
+      list().scrollTop = list().scrollTop
+      list().dispatchEvent(new Event('scroll'))
+    })
+    expect(list().scrollTop).toBe(end - 26)
+    contentPx += 26
+    rowPx.set(reply, (rowPx.get(reply) ?? 100) + 26 * (frame % 2 ? -1 : 1))
+    await layoutChanged()
+    expect(list().scrollTop).toBe(end)
+  }
+  forgetHeights()
+})
+
+test('a clamp while the user reads above the bottom moves nothing back down', async () => {
+  await streamAtBottom()
+  scrollBy(-200)
+  const top = list().scrollTop
+  act(() => void list().dispatchEvent(new Event('scroll')))
+  await delta()
+  expect(list().scrollTop).toBe(top)
 })
 
 test("Kothar's own scroll to the bottom, reported after a big card went in below, keeps following", async () => {
