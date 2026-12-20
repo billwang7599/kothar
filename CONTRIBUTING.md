@@ -39,6 +39,9 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 
 - **Tests never call real models or engines.** Use the fake adapter (`adapters/fake.ts`) and fake machine
   (`adapters/test-machine.ts`). Adapter tests replay recorded output from `adapters/fixtures/<engine>/`.
+- **Tests don't depend on their order.** CI runs the suite a second time shuffled, with a new seed each run, and
+  prints it. To replay a failure: `npx vitest run --sequence.shuffle --sequence.seed=<seed>`. A test that leaves
+  shared state behind (a module-level store, a timer, `localStorage`) resets it in `afterEach`.
 - **Memory has a budget** (`extensions/memory/budget.test.ts`): on a fixed 400-turn chat, the view's size per turn
   and in total, and early facts still in view or one zoom away. If a change trips it, memory got worse; raise a limit
   only on purpose. Comparisons with plain Claude Code, with real summaries, live in [bench/](bench/).
