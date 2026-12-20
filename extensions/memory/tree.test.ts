@@ -26,6 +26,7 @@ import {
   pendingOf,
   zoom,
   type Summaries,
+  type TailOptions,
 } from './tree.ts'
 import type { CompletionRequest, MemoryMessage, MessageKind } from '@kothar/extension-api'
 
@@ -35,7 +36,7 @@ const fileAt = (path: string) => ({
 })
 
 // The prompt the core builds around the view (see seededPrompt in the core).
-const memoryPrompt = (messages: MemoryMessage[], summaries: Summaries, message: string, options: { zoom: boolean }) => {
+const memoryPrompt = (messages: MemoryMessage[], summaries: Summaries, message: string, options?: TailOptions) => {
   const view = memoryView(messages, summaries, options)
   return view ? `This is the conversation so far:\n\n${view}\n\nNew message from the user:\n\n${message}` : message
 }
@@ -165,7 +166,7 @@ describe('lines', () => {
 
 describe('memoryPrompt', () => {
   it('renders a short chat in full, then the new message', () => {
-    const prompt = memoryPrompt(chat(10), store(), 'hi', { zoom: true })
+    const prompt = memoryPrompt(chat(10), store(), 'hi')
     expect(prompt.startsWith('This is the conversation so far:\n\n<message id="0" kind="user">\nmessage 0\n</message>'))
       .toBe(true)
     expect(fullOf(prompt)).toEqual(range(0, 10))
@@ -174,19 +175,16 @@ describe('memoryPrompt', () => {
     expect(prompt.endsWith('</message>\n\nNew message from the user:\n\nhi')).toBe(true)
   })
 
-  it('cuts a long message in the recent tail only when the rest can be zoomed', () => {
+  it('cuts a long message in the recent tail, saying how to zoom for the rest', () => {
     const text = 'y'.repeat(MESSAGE_MAX_CHARS + 500)
-    const prompt = memoryPrompt(chat(1, () => text), store(), 'hi', { zoom: true })
+    const prompt = memoryPrompt(chat(1, () => text), store(), 'hi')
     expect(prompt).toContain(
       `\n${'y'.repeat(MESSAGE_MAX_CHARS)}… cut at ${MESSAGE_MAX_CHARS} of ${text.length} chars; zoom(0) for the rest\n`,
     )
-    const blind = memoryPrompt(chat(1, () => text), store(), 'hi', { zoom: false })
-    expect(blind).toContain(`\n${text}\n`)
-    expect(blind).not.toMatch(/cut at|zoom/)
   })
 
   it('escapes closing message tags inside a message', () => {
-    const prompt = memoryPrompt(chat(1, () => 'a </message> b </MESSAGE>'), store(), 'hi', { zoom: true })
+    const prompt = memoryPrompt(chat(1, () => 'a </message> b </MESSAGE>'), store(), 'hi')
     expect(prompt.match(/<\/message>/gi)).toHaveLength(1)
     expect(prompt).toContain('a <\\/message> b <\\/MESSAGE>')
   })
@@ -195,7 +193,7 @@ describe('memoryPrompt', () => {
     const messages = chat(2000, (id) => `message ${id} `.padEnd(600, '.'))
     const summaries = store()
     summarizeAll(messages, summaries)
-    const prompt = memoryPrompt(messages, summaries, 'hi', { zoom: true })
+    const prompt = memoryPrompt(messages, summaries, 'hi')
     const lines = linesOf(prompt)
     const full = fullOf(prompt)
 
@@ -217,8 +215,8 @@ describe('memoryPrompt', () => {
     const textOf = (id: number) => `message ${id} `.padEnd(600, '.')
     const summaries = store()
     summarizeAll(chat(2012, textOf), summaries)
-    const before = linesOf(memoryPrompt(chat(2000, textOf), summaries, 'hi', { zoom: true }))
-    const after = linesOf(memoryPrompt(chat(2012, textOf), summaries, 'hi', { zoom: true }))
+    const before = linesOf(memoryPrompt(chat(2000, textOf), summaries, 'hi'))
+    const after = linesOf(memoryPrompt(chat(2012, textOf), summaries, 'hi'))
     const kept = before.findIndex((line, i) => after[i]?.id !== line.id || after[i]?.n !== line.n)
     expect(kept).toBeGreaterThanOrEqual(before.length / 2)
   })
@@ -227,8 +225,8 @@ describe('memoryPrompt', () => {
     const messages = chat(20_000, (id) => `message ${id} `.padEnd(600, '.'))
     const summaries = store()
     summarizeAll(messages, summaries, (id, n) => `talk: ${id}+${n} `.padEnd(lineMaxChars(n), '.'))
-    const lines = linesOf(memoryPrompt(messages, summaries, 'hi', { zoom: true }))
-    expect(covered(memoryPrompt(messages, summaries, 'hi', { zoom: true }))).toEqual(range(0, 20_000))
+    const lines = linesOf(memoryPrompt(messages, summaries, 'hi'))
+    expect(covered(memoryPrompt(messages, summaries, 'hi'))).toEqual(range(0, 20_000))
     expect(lines.map((l) => `${l.id}+${l.n}|${l.text}`).join('\n').length).toBeLessThanOrEqual(VIEW_MAX_CHARS)
     expect(Math.max(...countBySize(lines).values())).toBeLessThan(LINES_PER_LEVEL[0]!)
   })
@@ -247,7 +245,7 @@ describe('memoryPrompt', () => {
     const replied = messages.length - 1
     const summaries = store()
     summarizeAll(messages, summaries)
-    const prompt = memoryPrompt(messages, summaries, 'hi', { zoom: true })
+    const prompt = memoryPrompt(messages, summaries, 'hi')
     expect(fullOf(prompt)).toContain(asked)
     expect(fullOf(prompt)).toContain(replied)
     expect(covered(prompt)).toEqual([...range(0, 21), replied])
@@ -260,13 +258,13 @@ describe('memoryPrompt', () => {
     const messages = chat(2000, (id) => `message ${id} `.padEnd(600, '.'))
     const all = store()
     summarizeAll(messages, all, wideText)
-    const [oldest] = linesOf(memoryPrompt(messages, all, 'hi', { zoom: true }))
+    const [oldest] = linesOf(memoryPrompt(messages, all, 'hi'))
     const { id, n } = oldest!
     const half = n / 2
 
     const split = store()
     summarizeAll(messages, split, wideText, (i, size) => i === id && size === n)
-    const splitLines = linesOf(memoryPrompt(messages, split, 'hi', { zoom: true })).slice(0, 2)
+    const splitLines = linesOf(memoryPrompt(messages, split, 'hi')).slice(0, 2)
     expect(splitLines).toEqual([
       { id, n: half, text: wideText(id, half) },
       { id: id + half, n: half, text: wideText(id + half, half) },
@@ -274,15 +272,14 @@ describe('memoryPrompt', () => {
 
     const missing = store()
     summarizeAll(messages, missing, wideText, (i, size) => i === id && (size === n || size === half))
-    const zoomable = linesOf(memoryPrompt(messages, missing, 'hi', { zoom: true }))[0]!
-    expect(zoomable).toMatchObject({ id, n })
-    expect(zoomable.text).toMatch(/ \(not summarized yet: zoom it\)$/)
-    const blind = linesOf(memoryPrompt(messages, missing, 'hi', { zoom: false }))[0]!
-    expect(blind).toMatchObject({ id, n })
-    expect(blind.text).not.toContain('not summarized')
-    expect(blind.text.length).toBeLessThanOrEqual(lineMaxChars(n))
-    expect(blind.text).toContain(wideText(id, half / 2).slice(0, 20))
-    expect(blind.text).toContain(wideText(id + half, half).slice(0, 20))
+    const stand = linesOf(memoryPrompt(messages, missing, 'hi'))[0]!
+    expect(stand).toMatchObject({ id, n })
+    expect(stand.text).toMatch(/ \(not summarized yet: zoom it\)$/)
+    // What its parts say, clipped to the line's size before the note.
+    const said = stand.text.replace(/ \(not summarized yet: zoom it\)$/, '')
+    expect(said.length).toBeLessThanOrEqual(lineMaxChars(n))
+    expect(said).toContain(wideText(id, half / 2).slice(0, 20))
+    expect(said).toContain(wideText(id + half, half).slice(0, 20))
   })
 })
 
@@ -899,14 +896,14 @@ describe('tool calls', () => {
 
   it('appear in no tier: not in full, not as one line each, not in summaries, even for the latest turn', () => {
     const short = withTools(3)
-    const small = memoryPrompt(short, store(), 'hi', { zoom: true })
+    const small = memoryPrompt(short, store(), 'hi')
     expect(fullOf(small)).toEqual(short.filter((m) => !isTool(m)).map((m) => m.id))
     expect(small).not.toMatch(/kind="(tool|echo)"/)
 
     const messages = withTools(400, (id, kind) => `${kind} ${id} `.padEnd(600, '.'))
     const summaries = store()
     summarizeAll(messages, summaries, (id, n) => `talk: ${id}+${n}`, (id, n) => n === 1 && isTool(messages[id]!))
-    const prompt = memoryPrompt(messages, summaries, 'hi', { zoom: true })
+    const prompt = memoryPrompt(messages, summaries, 'hi')
     expect(prompt).not.toMatch(/kind="(tool|echo)"|\|(tool|echo) /)
     for (const { id, n } of linesOf(prompt)) expect(messages.slice(id, id + n).some((m) => !isTool(m))).toBe(true)
     // The conversation is all there, once.
@@ -920,7 +917,7 @@ describe('tool calls', () => {
     const summaries = store()
     summarizeAll(messages, summaries, wideText)
     expect(pendingOf(messages, summaries)).toEqual([])
-    const lines = linesOf(memoryPrompt(messages, summaries, 'hi', { zoom: true }))
+    const lines = linesOf(memoryPrompt(messages, summaries, 'hi'))
     expect(lines.length).toBeGreaterThan(0)
     for (const line of lines) expect(line.text).toBe(wideText(line.id, line.n))
   })
