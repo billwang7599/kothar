@@ -40,12 +40,13 @@ export type Agent = (chatId: string, host: ExtensionHost) => Promise<unknown> | 
 
 // Kothar on two fake engines (alpha; beta for the Planning list) with the Plan extension. Each session first runs
 // `agent` (standing in for the agent's tool calls), then plays `steps`. Every session's options and prompt are kept.
-export async function start(options: { extensions?: Extension[]; steps?: FakeStep[] } = {}) {
+// With `garage`, it starts again on that one, as Kothar does after a restart (`close` the first one before).
+export async function start(options: { extensions?: Extension[]; steps?: FakeStep[]; garage?: string } = {}) {
   let host: ExtensionHost | undefined
   const helper: Extension = { id: 'helper', name: 'Helper', description: '', enabledByDefault: true }
   helper.onChatCreated = (_chat, context) => void (host = context.host)
   helper.onStart = (context) => void (host = context.host)
-  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-plan-')))
+  const garage = options.garage ?? realpathSync(mkdtempSync(join(tmpdir(), 'kothar-plan-')))
   const env = { KOTHAR_ENGINE: 'alpha', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
   const sessions: { engine: string; chatId: string; options: SessionOptions; prompt: string }[] = []
   const agents: Agent[] = []
@@ -80,10 +81,15 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
     // These read the bare switch defaults, not a new install's Always ask.
     startProfile: null,
   })
-  cleanups.push(async () => {
+  let closed = false
+  // Quits as Kothar does: what a hold asked to keep stays on disk for the next start.
+  const close = async () => {
+    if (closed) return
+    closed = true
     await kothar.close(true)
-    rmSync(garage, { recursive: true, force: true })
-  })
+  }
+  cleanups.push(close)
+  if (!options.garage) cleanups.unshift(() => rmSync(garage, { recursive: true, force: true }))
   const { core } = kothar
   const replies: CoreMessage[] = []
   const handle = (message: ClientMessage) => core.handle(message, (r) => replies.push(r))
@@ -138,7 +144,7 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
   const stored = (id: string) => parsePlan(host!.chatStorage(id).read(PLAN_FILE))
   const submit = (input: Record<string, unknown> = PLAN): Agent => (chatId, h) => h.callTool(chatId, 'submit_plan', input)
   return {
-    core, garage, handle, create, chatOf, settled, waiting, send, flip, toggles, isOn, answer, answerBar, card, cardKey, cardAction,
+    core, garage, close, handle, create, chatOf, settled, waiting, send, flip, toggles, isOn, answer, answerBar, card, cardKey, cardAction,
     panel, panelAction, replies,
     resolved, stored, submit, sessions, extension, host: () => host!,
     // An agent for the next session the test doesn't send itself (an approval's continuation, a worker's turn).

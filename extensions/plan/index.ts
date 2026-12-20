@@ -352,10 +352,13 @@ export function createPlanExtension(): Extension {
   // Chats whose Plan tab is choosing which steps to approve: the indexes of the steps it would send back.
   const choosing = new Map<string, Set<number>>()
 
+  // keep: a plan waiting for the user still waits after Kothar restarts (as Reconnect's pause does), so the Inbox lists it
+  // and the space keeps its waiting dot, as its card still says Waiting for you. What the wait needs is plan.json.
   const showWait = (host: ExtensionHost, chatId: string) => {
     host.wait(chatId, {
       text: WAIT_TEXT,
       buttons: [SHOW_PLAN, APPROVE_FROM_INBOX],
+      keep: true,
     })
   }
 
