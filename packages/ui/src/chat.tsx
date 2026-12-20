@@ -657,9 +657,16 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const below = end + parseFloat(getComputedStyle(list).paddingBottom) - top
     // Stopped (Esc, Stop) while the view is where Kothar put it (held, or let go of by a move that came back there): no
     // reply comes to fill the room, so it goes, and the view eases down with it to end at the transcript (DESIGN.md →
-    // Motion). A user reading above keeps the room, so nothing they see moves.
-    if (stopped && (held.held || (held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1))) {
-      room.style.transition = reducedMotion() ? '' : 'height var(--base) var(--ease)'
+    // Motion). A small stray step (within FOLLOW_PX, as at the bottom) still counts as there. A user reading above keeps
+    // the room, so nothing they see moves.
+    if (stopped && (held.held || (held.to !== undefined && Math.abs(list.scrollTop - held.to) <= FOLLOW_PX))) {
+      // First the room takes in the Interrupted row at once, so the view doesn't step up for it, then it eases away.
+      room.style.transition = ''
+      room.style.height = `${roomBelow(list.clientHeight, below)}px`
+      if (!reducedMotion()) {
+        void room.offsetHeight
+        room.style.transition = 'height var(--base) var(--ease)'
+      }
       unpin()
       following.current = true
       return
