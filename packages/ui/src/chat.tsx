@@ -156,6 +156,8 @@ function topIn(list: HTMLElement, el: HTMLElement) {
 }
 /** Within this of the bottom, the view follows new output down. */
 export const FOLLOW_PX = 16
+/** Keys that scroll the transcript down. */
+const DOWN_KEYS = new Set(['ArrowDown', 'PageDown', 'End', ' '])
 
 type TranscriptRowProps = Omit<ComponentProps<typeof TurnSteps>, 'steps'> & {
   row: ReturnType<typeof foldSteps>[number]
@@ -629,6 +631,25 @@ export const Chat = memo(function Chat(props: ChatProps) {
     pin.current = null
     if (roomRef.current) roomRef.current.style.height = '0px'
   }
+  /**
+   * Shrinks the room at once to what the view shows of it, so the scroll ends where the view is: what's out of sight
+   * below goes and nothing the user sees moves (the Interrupted row landing included).
+   */
+  const roomToView = (list: HTMLElement, room: HTMLElement) => {
+    const content = list.scrollHeight - (parseFloat(room.style.height) || 0)
+    room.style.transition = ''
+    room.style.height = `${Math.max(0, Math.round(list.scrollTop + list.clientHeight - content))}px`
+  }
+  /** After a stop: the room goes, easing (DESIGN.md → Motion), and the view comes down with it to end at the transcript. */
+  const letRoomGo = (list: HTMLElement, room: HTMLElement) => {
+    roomToView(list, room)
+    if (!reducedMotion()) {
+      void room.offsetHeight
+      room.style.transition = 'height var(--base) var(--ease)'
+    }
+    unpin()
+    following.current = true
+  }
   /** Sizes the room under the held message, and scrolls it to the top once it first shows. */
   const keepRoom = () => {
     const list = listRef.current
@@ -655,20 +676,14 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const last = contentRef.current?.lastElementChild
     const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
     const below = end + parseFloat(getComputedStyle(list).paddingBottom) - top
-    // Stopped (Esc, Stop) while the view is where Kothar put it (held, or let go of by a move that came back there): no
-    // reply comes to fill the room, so it goes, and the view eases down with it to end at the transcript (DESIGN.md →
-    // Motion). A small stray step (within FOLLOW_PX, as at the bottom) still counts as there. A user reading above keeps
-    // the room, so nothing they see moves.
-    if (stopped && (held.held || (held.to !== undefined && Math.abs(list.scrollTop - held.to) <= FOLLOW_PX))) {
-      // First the room takes in the Interrupted row at once, so the view doesn't step up for it, then it eases away.
-      room.style.transition = ''
-      room.style.height = `${roomBelow(list.clientHeight, below)}px`
-      if (!reducedMotion()) {
-        void room.offsetHeight
-        room.style.transition = 'height var(--base) var(--ease)'
-      }
-      unpin()
-      following.current = true
+    // Stopped (Esc, Stop): no reply comes to fill the room. While the view is where Kothar put it (held, or let go of by
+    // a stray step within FOLLOW_PX, as at the bottom) it goes, and the view eases down with it to end at the
+    // transcript (DESIGN.md → Motion). A user reading above keeps only the room in view, so nothing they see moves; it
+    // goes once they scroll on down to it (userScrolls).
+    if (stopped) {
+      if (held.held || (held.to !== undefined && Math.abs(list.scrollTop - held.to) <= FOLLOW_PX)) return letRoomGo(list, room)
+      roomToView(list, room)
+      if (!parseFloat(room.style.height)) unpin()
       return
     }
     // Once the user took the view, the room stays as it is, so nothing they see moves.
@@ -754,6 +769,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
     letGo()
     // A wheel or trackpad step up lets go at once, before output arriving ahead of its scroll event pulls it back.
     if (deltaY < 0 && (listRef.current?.scrollTop ?? 0) > 0) following.current = false
+    // After a stop, the room still in view goes once the user scrolls on down at the end: the view eases to the transcript.
+    const list = listRef.current
+    const room = roomRef.current
+    if (deltaY > 0 && stopped && pin.current && list && room && list.scrollHeight - list.scrollTop - list.clientHeight <= 1) letRoomGo(list, room)
   }
 
   // The loaded parts of a long chat (state.ts): the latest part, from `from` to the log's end, and while the view is
@@ -1320,7 +1339,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           onScroll={scrolled}
           onWheel={(event) => userScrolls(event.deltaY)}
           onTouchStart={() => userScrolls()}
-          onKeyDown={() => userScrolls()}
+          onKeyDown={(e) => userScrolls(DOWN_KEYS.has(e.key) ? 1 : 0)}
           // A press on the scrollbar (or anywhere in the transcript) takes over from the ↓ button's glide and the held
           // message's scroll to the top.
           onPointerDown={() => {
