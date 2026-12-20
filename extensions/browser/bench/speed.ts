@@ -7,19 +7,12 @@
 // (a long poll, a chat widget), one with a slow image (the load event late, the page usable at once), and one whose
 // document streams in and never ends (no DOMContentLoaded). A page with console errors and a failed request times
 // browser_console, browser_network and browser_find, and checks what they find.
-import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import type { ExtensionHost } from '@kothar/extension-api'
-import { createBrowserTools } from '../tools.ts'
+import type { ServerResponse } from 'node:http'
+import { newTools as toolsAt, page as titled, ref, run, serve, startChrome, timings } from './harness.ts'
 
-const CHROME = process.env.CHROME ?? 'google-chrome'
 const RUNS = Number(process.env.RUNS ?? 5)
 
-const page = (body: string, script = '') =>
-  `<!doctype html><html><head><title>Bench</title></head><body>${body}<script>${script}</script></body></html>`
+const page = (body: string, script = '') => titled('Bench', body, script)
 const FORM = '<h1>Shop</h1><a href="/plain">Home</a><input aria-label="Search"><button id="go">Go</button><p id="out"></p>'
 const PAGES: Record<string, string> = {
   '/plain': page(FORM, "go.onclick = () => (out.textContent = 'Clicked')"),
@@ -30,64 +23,37 @@ const PAGES: Record<string, string> = {
   '/debug': page(FORM, "console.log('Booted', { n: 1 }); console.error('Cart failed'); fetch('/missing'); setTimeout(() => { throw new Error('Late boom') }, 0)"),
 }
 
-const server = createServer((request, response) => {
-  const path = (request.url ?? '/').split('?')[0]!
-  if (path === '/hang') return // never answers, like a long poll
-  if (path === '/img') return void setTimeout(() => response.writeHead(200, { 'content-type': 'image/gif' }).end(), 3000)
-  if (path === '/api') return void setTimeout(() => response.writeHead(200).end('{}'), 100)
-  if (path === '/beacon') return void response.writeHead(204).end()
-  if (path === '/stream') {
-    // The page arrives and keeps streaming: its document never ends.
-    response.writeHead(200, { 'content-type': 'text/html' })
-    response.write(`<!doctype html><html><head><title>Bench</title></head><body>${FORM}${' '.repeat(2048)}`)
-    const more = setInterval(() => response.write('<p>tick</p>'), 200)
-    response.on('close', () => clearInterval(more))
-    return
+// The paths that don't answer at once with a page: true when it answered (or, for /hang, chose never to).
+const special = (path: string, response: ServerResponse) => {
+  switch (path) {
+    case '/hang': // never answers, like a long poll
+      return true
+    case '/img':
+      setTimeout(() => response.writeHead(200, { 'content-type': 'image/gif' }).end(), 3000)
+      return true
+    case '/api':
+      setTimeout(() => response.writeHead(200).end('{}'), 100)
+      return true
+    case '/beacon':
+      response.writeHead(204).end()
+      return true
+    case '/stream': {
+      // The page arrives and keeps streaming: its document never ends.
+      response.writeHead(200, { 'content-type': 'text/html' })
+      response.write(`<!doctype html><html><head><title>Bench</title></head><body>${FORM}${' '.repeat(2048)}`)
+      const more = setInterval(() => response.write('<p>tick</p>'), 200)
+      response.on('close', () => clearInterval(more))
+      return true
+    }
+    default:
+      return false
   }
-  const html = PAGES[path]
-  if (!html) return void response.writeHead(404).end()
-  response.writeHead(200, { 'content-type': 'text/html' }).end(html)
-})
-await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-const address = server.address()
-const base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
-
-// A headless Chrome of its own, on a profile that's thrown away.
-const profile = mkdtempSync(join(tmpdir(), 'kothar-browser-bench-'))
-const chrome = spawn(CHROME, ['--headless=new', '--no-first-run', '--no-sandbox', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
-const endpoint = await new Promise<string>((resolve, reject) => {
-  let said = ''
-  chrome.stderr.on('data', (chunk) => {
-    said += String(chunk)
-    const found = /DevTools listening on ws:\/\/([^/]+)\//.exec(said)
-    if (found) resolve(`http://${found[1]}`)
-  })
-  chrome.on('exit', () => reject(new Error(`Chrome exited: ${said}`)))
-})
-
-type Tools = ReturnType<typeof createBrowserTools>
-const host = { requestPermission: async () => ({ allow: true }) } as unknown as ExtensionHost
-const call = { caller: { id: 'chat', name: 'Bench', engine: 'fake' }, values: {}, host } as unknown as Parameters<NonNullable<Tools['tools'][number]['run']>>[1]
-const newTools = () =>
-  createBrowserTools({ host: () => host, spaceIdOf: () => 'space', endpointOf: async () => endpoint, activity: () => {}, ready: () => true })
-
-const run = async (tools: Tools, name: string, input: Record<string, unknown>): Promise<unknown> => tools.tools.find((t) => t.name === name)!.run(input, call)
-const ref = (text: unknown, label: string) => {
-  const line = String(text).split('\n').find((l) => l.includes(label))
-  const found = line && /\[(e\d+)\]/.exec(line)
-  if (!found) throw new Error(`No ${label} in:\n${text}`)
-  return found[1]!
 }
+const { base, close } = await serve(PAGES, special)
 
-const times: Record<string, number[]> = {}
-const time = async <T>(step: string, work: () => Promise<T>): Promise<T> => {
-  const start = performance.now()
-  const result = await work()
-  const took = performance.now() - start
-  ;(times[step] ??= []).push(took)
-  if (process.env.VERBOSE) console.error(`${step}: ${Math.round(took)} ms`)
-  return result
-}
+const chrome = await startChrome('kothar-browser-bench-')
+const newTools = () => toolsAt(async () => chrome.endpoint)
+const { time, report } = timings()
 
 for (let i = 0; i < RUNS; i++) {
   // A fresh connection each run, as after Kothar starts: the first call connects.
@@ -117,13 +83,7 @@ for (let i = 0; i < RUNS; i++) {
   await tools.stop()
 }
 
-const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!
-console.log(`Median of ${RUNS} runs, ms:`)
-for (const [step, list] of Object.entries(times)) console.log(`${step.padEnd(34)} ${Math.round(median(list)).toString().padStart(6)}`)
+report(`Median of ${RUNS} runs, ms:`)
 
-const exited = new Promise((resolve) => chrome.once('exit', resolve))
-chrome.kill()
-await exited
-server.close()
-server.closeAllConnections()
-rmSync(profile, { recursive: true, force: true })
+await chrome.stop()
+close()
