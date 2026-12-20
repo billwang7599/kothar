@@ -6,20 +6,14 @@
 // file in its user data folder, one connection, and the space's endpoint in front of it (direct.ts). ROUTE=plain drives
 // Chrome's own endpoint with no Kothar in between, as before direct.ts. CHROME names the browser; RUNS how many times
 // the task runs (medians are reported).
-import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ExtensionHost } from '@kothar/extension-api'
-import { createBrowserTools } from '../tools.ts'
+import { CHROME, newTools, page as titled, ref, run, serve, startChrome, timings } from './harness.ts'
 
-const CHROME = process.env.CHROME ?? 'google-chrome'
 const RUNS = Number(process.env.RUNS ?? 7)
 const ROUTE = process.env.ROUTE ?? 'direct'
 
-const page = (body: string, script = '') =>
-  `<!doctype html><html><head><title>Shop</title></head><body>${body}<script>${script}</script></body></html>`
+const page = (body: string, script = '') => titled('Shop', body, script)
 const PAGES: Record<string, string> = {
   '/shop': page(
     '<h1>Shop</h1><a href="/about">About us</a><input aria-label="Search"><button id="go">Go</button><p id="out"></p>',
@@ -27,31 +21,17 @@ const PAGES: Record<string, string> = {
   ),
   '/about': page('<h1>About us</h1><p>We sell shoes.</p>'),
 }
-const server = createServer((request, response) => {
-  const path = (request.url ?? '/').split('?')[0]!
-  if (path === '/api') return void setTimeout(() => response.writeHead(200).end('{}'), 50)
-  const html = PAGES[path]
-  if (!html) return void response.writeHead(404).end()
-  response.writeHead(200, { 'content-type': 'text/html' }).end(html)
-})
-await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
-
-// A headless Chrome on a profile that's thrown away. With --remote-debugging-port=0 it writes DevToolsActivePort into
-// that folder, as Chrome does once the user turns on the Remote debugging switch.
-const profile = mkdtempSync(join(tmpdir(), 'kothar-task-bench-'))
-const chrome = spawn(CHROME, ['--headless=new', '--no-first-run', '--no-sandbox', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] })
-const plainEndpoint = await new Promise<string>((resolve, reject) => {
-  let said = ''
-  chrome.stderr.on('data', (chunk) => {
-    said += String(chunk)
-    const found = /DevTools listening on ws:\/\/([^/]+)\//.exec(said)
-    if (found) resolve(`http://${found[1]}`)
-  })
-  chrome.on('exit', () => reject(new Error(`Chrome exited: ${said}`)))
+const { base, close } = await serve(PAGES, (path, response) => {
+  if (path !== '/api') return false
+  setTimeout(() => response.writeHead(200).end('{}'), 50)
+  return true
 })
 
-let endpointOf = async () => plainEndpoint
+// Chrome writes DevToolsActivePort into its profile, which the direct route reads.
+const chrome = await startChrome('kothar-task-bench-')
+const { profile } = chrome
+
+let endpointOf = async () => chrome.endpoint
 let closeRoute = async () => {}
 if (ROUTE === 'direct') {
   const { startDirect } = await import('../direct.ts')
@@ -62,29 +42,12 @@ if (ROUTE === 'direct') {
   closeRoute = () => direct.close()
 }
 
-type Tools = ReturnType<typeof createBrowserTools>
-const host = { requestPermission: async () => ({ allow: true }) } as unknown as ExtensionHost
-const call = { caller: { id: 'chat', name: 'Bench', engine: 'fake' }, values: {}, host } as unknown as Parameters<NonNullable<Tools['tools'][number]['run']>>[1]
-const run = async (tools: Tools, name: string, input: Record<string, unknown>): Promise<unknown> => tools.tools.find((t) => t.name === name)!.run(input, call)
-const ref = (text: unknown, label: string) => {
-  const line = String(text).split('\n').find((l) => l.includes(label))
-  const found = line && /\[(e\d+)\]/.exec(line)
-  if (!found) throw new Error(`No ${label} in:\n${text}`)
-  return found[1]!
-}
-
-const times: Record<string, number[]> = {}
-const time = async <T>(step: string, work: () => Promise<T>): Promise<T> => {
-  const start = performance.now()
-  const result = await work()
-  ;(times[step] ??= []).push(performance.now() - start)
-  return result
-}
+const { times, time, report } = timings()
 
 const batched = process.env.BATCH === '1'
 for (let i = 0; i < RUNS; i++) {
   // Warm: the connection is made once, as Kothar keeps it between calls.
-  const tools = createBrowserTools({ host: () => host, spaceIdOf: () => 'space', endpointOf, activity: () => {}, ready: () => true })
+  const tools = newTools(endpointOf)
   await run(tools, 'browser_open', { url: `${base}/about` })
   const start = performance.now()
   const shop = await time('1 open', () => run(tools, 'browser_open', { url: `${base}/shop` }))
@@ -110,14 +73,8 @@ for (let i = 0; i < RUNS; i++) {
   await tools.stop()
 }
 
-const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!
-console.log(`Route ${ROUTE}${batched ? ', batched' : ''}: median of ${RUNS} runs, ms`)
-for (const [step, list] of Object.entries(times)) console.log(`${step.padEnd(34)} ${Math.round(median(list)).toString().padStart(6)}`)
+report(`Route ${ROUTE}${batched ? ', batched' : ''}: median of ${RUNS} runs, ms`)
 
 await closeRoute()
-const exited = new Promise((resolve) => chrome.once('exit', resolve))
-chrome.kill()
-await exited
-server.close()
-server.closeAllConnections()
-rmSync(profile, { recursive: true, force: true })
+await chrome.stop()
+close()
