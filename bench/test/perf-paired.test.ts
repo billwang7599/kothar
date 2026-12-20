@@ -28,8 +28,8 @@ const falseFails = (pool: number[], name: string) => {
 }
 
 test('only the streaming frame-shape counts are judged against the same-job base', () => {
-  for (const name of ['stream.droppedFrames', 'scrollWhileStreaming.droppedFrames', 'stream.longFrames', 'scrollWhileStreaming.frameP95']) assert.ok(isPaired(name), name)
-  for (const name of ['stream.scriptMs', 'stream.layoutMs', 'scroll.droppedFrames', 'intro.droppedFrames', 'typing.keyToPaintP50', 'startup.interactiveMs', 'bundle.initialJsKB']) assert.ok(!isPaired(name), name)
+  for (const name of ['stream.droppedFrames', 'scrollWhileStreaming.droppedFrames', 'stream.longFrames', 'scrollWhileStreaming.frameP95', 'stream.frameP50', 'scrollWhileStreaming.longTasks', 'scrollWhileStreaming.longTaskMs']) assert.ok(isPaired(name), name)
+  for (const name of ['stream.scriptMs', 'stream.layoutMs', 'stream.styleMs', 'scrollWhileStreaming.busyMsPerS', 'scroll.droppedFrames', 'intro.droppedFrames', 'typing.keyToPaintP50', 'startup.interactiveMs', 'bundle.initialJsKB']) assert.ok(!isPaired(name), name)
 })
 
 test('the rank test is exact: complete separation of 6 and 6 is 1 in 924, identical sides are not significant', () => {

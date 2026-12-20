@@ -99,8 +99,8 @@ waits while it runs, so wrap any audit or screenshot run there in `node scripts/
 may be over its baseline by a margin sized from the spread of repeated runs there (`MARGINS` in `bench/perf/check.ts`,
 each with its reason).
 
-The streaming frame counts are the exception (`stream.*` and `scrollWhileStreaming.*` dropped frames, long frames and
-frame p95; `bench/perf/paired.ts`). While a reply streams the window's main thread is saturated, so these swing with
+The streaming frame counts are the exception (`stream.*` and `scrollWhileStreaming.*` dropped and long frames, frame
+p50 and p95, long tasks and their time; `bench/perf/paired.ts`). While a reply streams the window's main thread is saturated, so these swing with
 the machine, not the code: one job's rounds of the same code read 53 to 212 dropped frames. With `--base <dir>` (a
 built checkout of the commit to compare with) the stream scenario runs for that base and for your code alternately,
 6 rounds each, and one of these metrics fails only when your median is over the base's median by its margin **and** a

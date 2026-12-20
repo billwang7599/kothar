@@ -13,8 +13,9 @@
 //   2. a one-sided rank test (exact, ties allowed) says the PR's rounds sit above the base's with p ≤ ALPHA.
 // A real slowdown moves every round, so both hold; noise moves single rounds, so the test doesn't pass.
 
-/** Frame-shape metrics of the two streaming scenarios: they all move with the saturated thread, not with the code. */
-export const PAIRED = /^(stream|scrollWhileStreaming)\.(droppedFrames|longFrames|frameP95)$/
+/** Timing-shape metrics of the two streaming scenarios: how the saturated thread's work falls into frames and tasks
+ *  moves with the machine, not the code. (Their CPU time, scriptMs/layoutMs/styleMs, stays on the fixed baseline.) */
+export const PAIRED = /^(stream|scrollWhileStreaming)\.(droppedFrames|longFrames|frameP50|frameP95|longTasks|longTaskMs)$/
 export const isPaired = (name: string) => PAIRED.test(name)
 
 /** One-sided significance needed: at 6 rounds a side that's at most ~9 of the 924 ways to split the 12 rounds. */
