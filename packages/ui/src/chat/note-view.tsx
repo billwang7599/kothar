@@ -59,17 +59,19 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
     // offered is a new list each time the chat's extensions draw (host.refresh), so the card draws again then.
   }, [drawn, connected, chatId, extension, id, key, send, offered])
   // The box and its content: when the content's height changes in answer to a click, the box springs from the old
-  // height to the new one (Motion's domAnimation has no layout animations, so it's measured here).
+  // height to the new one (Motion's domAnimation has no layout animations, so it's measured here). The new content is
+  // measured as it lands (a MutationObserver, before the browser lays the frame out), so the spring holds the old
+  // height from that first layout on. Started from the ResizeObserver instead, it changed the chat's row heights while
+  // the browser was still reporting sizes: Safari's "ResizeObserver loop" error on every Approve. The ResizeObserver
+  // still catches a change no mutation made (a picture loading in), a frame late as before.
   const watchSize = useCallback((content: HTMLDivElement | null) => {
     if (!content || typeof ResizeObserver === 'undefined') return
     const box = content.parentElement as HTMLElement
     lastHeight.current = content.offsetHeight
-    const observer = new ResizeObserver(() => {
+    const resized = () => {
       const before = lastHeight.current
       const after = content.offsetHeight
       lastHeight.current = after
-      const answered = clickedAt.current && performance.now() - clickedAt.current < SETTLE_MS
-      if (!answered || Math.abs(after - before) < 2) return
       clickedAt.current = 0
       if (reduceNow.current || !box.isConnected) return
       const frame = box.offsetHeight - after
@@ -83,9 +85,23 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
       if (slide) void slide.finished.then(settle, settle)
       else settle()
       content.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: CONTENT_FADE_MS, easing: 'ease-out' })
+    }
+    // Only a click's answer is measured: otherwise neither observer reads a height it doesn't need.
+    const answered = () => clickedAt.current !== 0 && performance.now() - clickedAt.current < SETTLE_MS
+    const changed = () => Math.abs(content.offsetHeight - lastHeight.current) >= 2
+    const mutations = new MutationObserver(() => {
+      if (answered() && changed()) resized()
     })
-    observer.observe(content)
-    return () => observer.disconnect()
+    mutations.observe(content, { childList: true, subtree: true, characterData: true, attributes: true })
+    const sizes = new ResizeObserver(() => {
+      if (answered() && changed()) resized()
+      else lastHeight.current = content.offsetHeight
+    })
+    sizes.observe(content)
+    return () => {
+      mutations.disconnect()
+      sizes.disconnect()
+    }
   }, [])
   // Whether the card is on screen, for what repeats it below the transcript (Plan's bar) to step aside meanwhile.
   const watchInView = useCallback((card: HTMLDivElement | null) => watchCardInView(chatId, extension, id, key)(card), [chatId, extension, id, key])
