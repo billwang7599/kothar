@@ -275,6 +275,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Extensions will talk to the core by newline-delimited JSON-RPC over a local socket, not gRPC, one process per
   extension started on demand** ([docs/extension-protocol.md](docs/extension-protocol.md), `@kothar/extension-api/protocol`):
   no codegen or build step for authors in any language, and no shared host whose crash takes every extension down.
+- **A runner answers synchronous host reads from a snapshot the core pushes (chats, global instructions, home), sends
+  writes that return nothing without waiting, and a stopped-for-idle extension gets `onStop` and then `onStart` when
+  woken** (`extension-rpc.ts`, `@kothar/extension-api/runner`; off unless `KOTHAR_EXTENSION_RPC=1`): no API 2 with
+  async reads, and a failed write is a background error (Debug mode only) rather than a wait on every write.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google

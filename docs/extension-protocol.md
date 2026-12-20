@@ -1,8 +1,9 @@
 # Extension protocol: core ↔ extension process
 
-**Status: spec only (step 1 of [plans/out-of-process-extensions.md](plans/out-of-process-extensions.md)).** Nothing in
-Kothar speaks this yet: extensions still load inside the core's process, and nothing here changes how the app
-behaves. This page is what steps 2–8 build to.
+**Status: step 2 of [plans/out-of-process-extensions.md](plans/out-of-process-extensions.md).** With
+`KOTHAR_EXTENSION_RPC=1` (off by default) Kothar runs each community extension behind this protocol, still inside
+Kothar's own process, over an in-memory pipe (`@kothar/extension-api/runner`, `packages/core/src/extension-rpc.ts`).
+Without it, nothing changes. This page is what steps 3–8 build to.
 
 The source of truth is [`packages/extension-api/protocol.ts`](../packages/extension-api/protocol.ts), imported as
 `@kothar/extension-api/protocol`. It holds the message types, the method tables and a small validator, imports nothing
@@ -50,9 +51,10 @@ core                                   extension process
  │  start via Machine (socket path in env)
  │ ◀──────────── kothar.hello { protocol, manifest, extension, runtime }   (request, id 1)
  │ ──────────▶  result { protocol, granted, values, storageDir, home?, now, debug }
- │ ──────────▶  held calls, in order (the call that woke it first)
+ │ ──────────▶  kothar.snapshot { chats?, globalInstructions?, home? }   (notification)
+ │ ──────────▶  extension.onStart (every start), then held calls, in order
  │ ◀─────────▶  host.* requests / extension.* requests, $/progress, $/cancelRequest
- │ ──────────▶  extension.onStop (only when the user turned it off)
+ │ ──────────▶  extension.onStop (the user turned it off, or it's stopped for idling)
  │ ──────────▶  kothar.shutdown            ◀──────────── result null
  │  closes the connection; the process exits (stopped after a grace if not)
 ```
@@ -62,8 +64,9 @@ core                                   extension process
 - **The core holds calls while a process starts.** The first call that needs a stopped extension (a tool call, an
   event it has a hook for, a panel opening) waits in the core until the hello is answered, then goes first. The caller
   only sees a slower first call.
-- **Idle shutdown** (step 5): no call in flight, none held, no open panel and not `background` for 60 s → the core
-  sends `kothar.shutdown`. This is not `onStop`; see Open questions.
+- **Idle shutdown**: no call in flight, none held and not `background` for 60 s → the core sends `extension.onStop`,
+  then `kothar.shutdown`. The next call starts it again, with `extension.onStart`. (Step 2 builds this; open panels
+  keeping it awake come with step 5.)
 - **A crash** (the process exits or the connection drops without a shutdown) fails every request in flight on both
   sides with InternalError; the core marks the extension errored and restarts it on the next call, up to a crash-loop
   cap.
@@ -80,9 +83,9 @@ core                                   extension process
 | `extension` | The default export as data, `Described<Extension>`: every function replaced by `true`. The core learns the settings, panels, tools and which hooks and callbacks exist without running anything, and keeps the last one per installed version so it knows what a stopped process should wake for. |
 | `runtime` | `{ name, version? }`, such as `{ name: 'node', version: '26.1.0' }`, for logs. |
 
-Answer, `HelloResult`: `protocol`; `granted` (the approved uses, which the core now enforces; never wider than the
-manifest's); `values` (global settings, defaults filled in); `storageDir` (`host.storage.dir`); `home` (only when
-`files` is granted); `now` (the core's clock, ISO); `debug` (Debug mode is on).
+Answer, `HelloResult`: `protocol`; `granted` (the uses the core lets it have and enforces: the manifest's, plus
+`chatFiles` for an older manifest that lists `memory`); `values` (global settings, defaults filled in); `storageDir`
+(`host.storage.dir`); `home` (only when `files` is granted); `now` (the core's clock, ISO); `debug` (Debug mode is on).
 
 Refusals: `ProtocolMismatch` with `data: { supported: [1] }` for a protocol or api the core doesn't speak;
 `InvalidParams` for a malformed hello (`validateHello`); `PermissionDenied` for a manifest wider than approved (the
@@ -180,7 +183,23 @@ mark each one (`returns: 'sync'`), and typecheck keeps the marks true.
   `marketplace.items`, `settingsView.render`. The event hooks that return nothing (`onEvent`, `onUsage`,
   `onActivity`, `onTurnSent`, `onLimitReached`, `onProcessesChanged`) can simply be sent as notifications.
 
-How each side bridges these is step 2's main decision (Open questions).
+How each side bridges them (decided for step 2):
+
+- **Host reads.** The core keeps the runner's **snapshot** up to date with `kothar.snapshot` (a notification, only the
+  fields that changed, each only with its use: `chats` with `readChats`, `globalInstructions` with `memory`, `home`
+  with `files`): after the hello, before any call into the extension when something changed (checked at most once per
+  turn of the core's event loop), and after the extension's own writes. The runner answers those reads from it. Any
+  other synchronous read is a request that must be answered at once, which the in-process pipe does; over a socket the
+  runner throws until step 4 widens the snapshot. `now()` falls back to the hello's clock offset.
+- **Host writes.** The synchronous calls that return nothing (`ONE_WAY_HOST_METHODS`: `send`, `note`, `refresh`, …)
+  go as **notifications** and are never waited on. One that fails is reported by the core as a background error
+  (`host.error` with `retrying`): Debug mode only, unless it needs the user.
+- **Refusals.** A host call outside `granted` throws in the runner at once, as the in-process guard does, and the core
+  refuses it anyway.
+- **Hooks.** The core asks; an answer that comes at once is used. Otherwise a synchronous hook returns its last answer
+  for the same arguments (undefined the first time) and is asked again; when the new answer differs the core redraws
+  (`host.refresh`). `whenAnswered(extension, timeoutMs)` waits for those, for the session-start path. A tool's `run` is
+  typed `unknown` but may return a promise, so it's treated as `either`.
 
 ## 11. Keeping it in step with the API
 
@@ -207,28 +226,16 @@ How each side bridges these is step 2's main decision (Open questions).
 {"jsonrpc":"2.0","id":"c1","result":"Snow, −4 °C"}
 ```
 
-## Open questions for step 2
+## Decided for step 2
 
-1. **Synchronous members (§10).** Options: (a) the runner keeps a snapshot the core pushes (chats, values, toggles,
-   prompts) and answers sync reads from it, sending sync writes as notifications; (b) a blocking bridge in the runner
-   (a worker thread with `Atomics.wait`), which works only for Node; (c) API 2 makes them async. For sync hooks the
-   core can't block either: it could cache each answer and refresh it asynchronously (`statusLine`, `needs`,
-   `shown`), but `transformMessage`, `turnOptions`, `toolsFor` and `instructions` sit on a session's start path and
-   would need that path to await. Lean: (a) for host reads plus making the session-start path await hooks; (b) only
-   as a fallback for the in-process transport.
-2. **Errors from void calls.** `host.send` and friends throw synchronously today (a chat that's gone). Sent without
-   waiting, the error arrives later. Report it through `host.error`, or await every write?
-3. **`onStart`/`onStop` versus idle shutdown.** Does a process woken on demand get `onStart` each time, and one stopped
-   for idleness `onStop`? Extensions with background work in `onStart` (summaries) assume they run once per launch.
-4. **`provide`/`use` across processes.** A provided API becomes a list of method names called by RPC: only JSON in
-   and out, every call async. Fine for today's providers (`research`, `notes`)? Waking the provider for a `use` call
-   follows the same hold-the-call rule.
-5. **Uses the in-process guard doesn't check.** `toolsPending`, `contextInstructions` and `needs` need no use today
-   (`FIELD_USES` skips them). The protocol puts them under `tools`, `instructions` and `setup`; enforcing that at step
-   6 could refuse a published extension that has one without listing the use. Grandfather, or add them to
-   `FIELD_USES` first?
-6. **Event subscriptions.** This spec takes them from the hello's `Described<Extension>` (which hooks exist), cached
-   per installed version, rather than a new manifest field. Before an extension's first run the core knows nothing,
-   so it runs it once when turned on. Good enough, or should the manifest declare them?
-7. **Large values.** Tool frames' html and chat logs can be megabytes. One line is fine up to 32 Mi code units; is
-   that the right cap, or should `host.read` page?
+The open questions step 1 left, as Bill answered them ([the plan](plans/out-of-process-extensions.md#decided-for-step-2)):
+
+1. **Synchronous members:** a snapshot for host reads and an awaited session-start path (§10).
+2. **Errors from void calls:** not awaited; reported later as a background error, Debug mode only unless it needs the
+   user.
+3. **`onStart`/`onStop`:** every start gets `onStart`; a stop for idling gets `onStop`.
+4. **`provide`/`use` across processes:** async and JSON-only. Accepted.
+5. **`toolsPending`, `contextInstructions`, `needs`:** keep working without a use. Requiring one is a later, versioned
+   change.
+6. **Event subscriptions:** from the hello, cached per installed version; no manifest field.
+7. **Large values:** 32 Mi code units per line stays.

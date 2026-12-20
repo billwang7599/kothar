@@ -1,7 +1,8 @@
 # Out-of-process extensions: a local RPC, on-demand, no restart
 
-**Status: approved. Step 1 (the protocol spec and schema) is [extension-protocol.md](../extension-protocol.md); nothing
-else is built yet.** This turns Bill's idea — the core as a local server that
+**Status: approved. Step 1 (the protocol spec and schema) is [extension-protocol.md](../extension-protocol.md). Step 2
+(the runner and the core's side, in-process, behind `KOTHAR_EXTENSION_RPC=1`, off by default) is built; see "Decided
+for step 2" below.** This turns Bill's idea — the core as a local server that
 extensions call, a permission handshake on enable, and no app restart on install/update/toggle — into a decided,
 phased plan. It builds on [core-architecture.md](core-architecture.md) (why we don't rewrite the core in Rust, and the
 high-level case for out-of-process extensions) and does not repeat it.
@@ -244,10 +245,47 @@ core-architecture.md.
 - **Built-ins stay in-process** unless a strong reason appears (trust base, hot per-message work, no isolation benefit).
 - **Themes** are data, not code — unaffected throughout.
 
+## Decided for step 2
+
+Bill's answers to step 1's open questions. Not to be reopened without him.
+
+1. **Calls that answer at once today.** The core pushes the runner a snapshot of what extensions read often
+   (`kothar.snapshot`: chats, global instructions, home, each only with its use) and keeps it fresh; synchronous reads
+   are answered from it. The session-start path waits for extensions' answers to synchronous hooks, with a timeout:
+   `whenAnswered` (2 s) is built; step 4 calls it there, since in-process every answer comes at once.
+2. **Writes that fail.** Writes that return nothing don't wait (`ONE_WAY_HOST_METHODS`, sent as notifications). One
+   that fails is reported later as a background error (`host.error` with `retrying`): shown only in Debug mode,
+   otherwise logged; one that needs the user still shows.
+3. **Start and stop steps.** An extension woken on demand gets `onStart` each time it starts, and `onStop` when it's
+   stopped for idling, as when the user turns it off.
+4. **Calls between extensions** (`provide`/`use`) are async and JSON-only. Accepted.
+5. **The three hooks that need no use today** (`toolsPending`, `contextInstructions`, `needs`: `FIELD_USES` skips
+   them) keep working without one, so no published extension breaks. Requiring their uses is a later, versioned change
+   (a new `api`), not part of step 6's wall.
+6. **Events an extension wants** come from the hello (which hooks its `Described<Extension>` has), cached per installed
+   version. No new manifest field.
+7. **32 MiB per message** stays the cap.
+
+What step 2 built (`packages/extension-api/rpc.ts`, `runner.ts`; `packages/core/src/extension-rpc.ts`):
+
+- The runner serves an extension's default export: hello, a `host` of the same shape built from `HOST_METHODS`, and the
+  core's calls into its hooks by wire method. The core's side is an `Extension` the rest of the core uses unchanged.
+- The core checks every host call against the grant (PermissionDenied, in the in-process guard's words); the runner
+  also refuses an ungranted call at once, where the extension's code expects the error.
+- Start on the first call (held until the hello), stop after 60 s idle (not with `background: true`), start again on
+  the next call. This is a first cut of step 5's lifecycle; open panels don't keep it awake yet.
+- Over the in-memory pipe a synchronous call is answered synchronously, so any synchronous read works. Over a
+  connection that answers later (step 4) only the snapshot's reads do; a synchronous hook gets its last answer for the
+  same arguments and is asked again. **Before step 4, the snapshot must cover the rest of the synchronous reads** (chat,
+  read, messages, spaceValues, toggled, prompt, extensionEnabled, storage, time words, estimateTokens), or a runner
+  must read its own storage files.
+- The snapshot is checked at most once per turn of the event loop and again after the extension's own writes; a change
+  made by someone else during one of its hooks shows from its next call.
+- Gate: the full suite passes with `KOTHAR_EXTENSION_RPC=1` (every community extension the tests load runs behind the
+  protocol). A hook plus one host call costs ~5–8 µs in a burst; the first call of a burst with 300 chats, ~140 µs.
+
 ## Open questions (small, for during the build)
 
 - The exact idle timeout (start at **60 s**; tune from the Phase 5 numbers).
-- Whether event subscriptions are declared in the manifest or learned-and-cached from the last run (lean: declared, so
-  the core can wake a stopped process deterministically).
 - Crash-loop cap exact numbers.
 - Whether to sandbox an isolated extension's process by default once isolation lands, or make it a per-extension tag.
