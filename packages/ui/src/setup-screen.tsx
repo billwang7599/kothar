@@ -28,7 +28,8 @@ import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
 import { EngineCard, foundText, opensWorkspace } from './setup-parts.tsx'
 import { settingAnchor } from './settings/search.ts'
 import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
-import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
+import { setupCount, useDetectedSetup, useSuggested } from './setup-store.ts'
+import { markIntroPlayed, saveSetupStep } from './setup-session.ts'
 import { holdIdle } from './idle-gate.ts'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
 
@@ -364,22 +365,9 @@ function StepDots({ steps, step }: { steps: SetupStep[]; step: SetupStep }) {
   )
 }
 
-/** The welcome, in Kothar's voice, and the one quiet line under it that says how to go on. */
-// The intro plays once each time the app opens. Remembered for the window's session, so a reload or a hot reload in
-// the same window doesn't play it again; a new window (or the app opening again) does.
-const PLAYED_KEY = 'kothar.intro.played'
-export const introPlayed = () => sessionStorage.getItem(PLAYED_KEY) === 'true'
-const markIntroPlayed = () => sessionStorage.setItem(PLAYED_KEY, 'true')
-// The step setup was on, remembered for the window's session like the intro, so a reload partway through setup comes
-// back to that step (setup-gate.ts), not the one before it. Cleared once setup closes, done or skipped.
-const STEP_KEY = 'kothar.setup.step'
-export const savedSetupStep = (): SetupStep | undefined => {
-  const saved = sessionStorage.getItem(STEP_KEY)
-  return saved === 'ai' || saved === 'start' ? saved : undefined
-}
-const saveSetupStep = (step: SetupStep | undefined) =>
-  step && step !== 'intro' ? sessionStorage.setItem(STEP_KEY, step) : sessionStorage.removeItem(STEP_KEY)
+export { introPlayed, savedSetupStep } from './setup-session.ts'
 
+/** The welcome, in Kothar's voice, and the one quiet line under it that says how to go on. */
 export const WELCOME = {
   title: 'Welcome to Kothar',
   prompt: 'Press any key to continue',

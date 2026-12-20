@@ -5,49 +5,20 @@
 // picker (several at once), or a typed path in a browser. Folders in places macOS guards are only listed, never looked
 // in, until imported. The core's answers are kept here, outside the app's state, as only this dialog and the setup
 // screen read them.
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import { agoWords } from '@kothar/core/shared'
-import type { CarryOver, ChatInfo, ClientMessage, CoreMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupServer, SuggestedFolder } from '@kothar/core/shared'
+import type { CarryOver, ChatInfo, ClientMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupServer, SuggestedFolder } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { CARRYOVER_HINT, CarryOverSection, resetCarryover, useCarryOver } from './carryover.tsx'
 import { ROW_HOVER } from './row-states.ts'
 import { nameTaken } from './sidebar.tsx'
 import { engineName, folderName } from './state.ts'
+import { forgetImported, useDetectedSetup, useImported, useSuggested } from './setup-store.ts'
 
-let suggested: SuggestedFolder[] | undefined
-let detected: DetectedSetup | undefined
-let imported: SetupImported | undefined
-const listeners = new Set<() => void>()
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-/** Keeps the core's latest suggestions. */
-export function receiveSuggestions(message: Extract<CoreMessage, { type: 'projects.suggested' }>) {
-  suggested = message.folders
-  detected = message.setup
-  listeners.forEach((listener) => listener())
-}
-
-/** Keeps what the core's last import did, for the dialog's summary. */
-export function receiveImported(message: Extract<CoreMessage, { type: 'setup.imported' }>) {
-  imported = { spaces: message.spaces, done: message.done, skipped: message.skipped }
-  listeners.forEach((listener) => listener())
-}
-
-/** For tests: forget the suggestions, as a new window would. */
-export function resetSuggestions() {
-  suggested = undefined
-  detected = undefined
-  imported = undefined
-  listeners.forEach((listener) => listener())
-}
-
-/** The core's latest suggested projects, with no asking (undefined until the core answers once). */
-export const useSuggested = () => useSyncExternalStore(subscribe, () => suggested)
+// The core's answers live in setup-store.ts, read at launch and by the setup screen without this dialog's code.
+export { receiveImported, receiveSuggestions, resetSuggestions, setupCount, useDetectedSetup, useSuggested } from './setup-store.ts'
 
 /** The suggestions, asked for again each time `ask` turns true (undefined until the core answers once). */
 export function useSuggestions(ask: boolean, connected: boolean, send: (m: ClientMessage) => void) {
@@ -57,13 +28,6 @@ export function useSuggestions(ask: boolean, connected: boolean, send: (m: Clien
   }, [ask, connected, send])
   return folders
 }
-
-/** The MCP servers, skills and instructions found, from the same answer as the suggestions. */
-export const useDetectedSetup = () => useSyncExternalStore(subscribe, () => detected)
-
-/** How much the setup offers beyond projects, for the setup screen's count. */
-export const setupCount = (setup: DetectedSetup | undefined) =>
-  setup ? setup.servers.length + setup.skills.length + setup.instructions.length + setup.commands.length : 0
 
 /** What starts picked: git repos, and folders Kothar didn't look in (macOS guards them), which engines worked in. */
 export const pickedAtFirst = (folder: SuggestedFolder) => folder.git !== false
@@ -306,7 +270,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
   const focus = useReturnFocus()
   const folders = useSuggestions(open, connected, send)
   const setup = useDetectedSetup()
-  const result = useSyncExternalStore(subscribe, () => imported)
+  const result = useImported()
   const projects = useProjectPicks(folders)
   const picks = useSetupPicks(setup)
   const carry = useCarryOver(open)
@@ -345,7 +309,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
   const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
   const total = projects.count + picks.servers.length + picks.skills.length + picks.instructions.length + picks.commands.length + carry.count
   const importPicked = () => {
-    imported = undefined
+    forgetImported()
     setWaiting('sent')
     send({
       type: 'setup.import',

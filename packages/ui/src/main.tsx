@@ -29,7 +29,7 @@ import type { MarketKindFilter } from './market-shared.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { extensionsSetUp, retireSetupKeys, setUpDone } from './setup-parts.tsx'
 import { useSetupGate } from './setup-gate.ts'
-import { SetupScreen } from './setup-screen.tsx'
+import { ImportSetupDialog, introDue, SetupScreen } from './setup-views.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
@@ -62,8 +62,7 @@ import { engineBlockOf, EngineBlockContext } from './engine-state.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
-import { ImportSetupDialog, receiveImported, receiveSuggestions } from './import-projects.tsx'
-import { receiveCarryover } from './carryover.tsx'
+import { receiveCarryover, receiveImported, receiveSuggestions } from './setup-store.ts'
 import { receiveToolCost } from './settings/tool-cost.tsx'
 import { receiveNaming } from './chat/message-actions.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
@@ -894,10 +893,16 @@ startAppearance()
 startFonts()
 // LazyMotion sits out here, where nothing re-renders it: it hands its context a new object each time it renders, which
 // makes every motion element in the app render again, memoized or not. Inside App that was every streamed chunk.
-createRoot(document.getElementById('root')!).render(
-  <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
-    <LazyMotion features={domAnimation} strict>
-      <App />
-    </LazyMotion>
-  </Tooltip.Provider>,
-)
+const root = createRoot(document.getElementById('root')!)
+const draw = () =>
+  root.render(
+    <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
+      <LazyMotion features={domAnimation} strict>
+        <App />
+      </LazyMotion>
+    </Tooltip.Provider>,
+  )
+// A window that opens on the intro draws nothing until the setup screen's code is in (setup-views.tsx), so the intro
+// is its first frame rather than a flash of the workspace; a failed load still draws the window.
+if (introDue()) SetupScreen.late.start().then(draw, draw)
+else draw()
