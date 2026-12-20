@@ -958,6 +958,7 @@ function assembleCore(options: {
     requestPermission,
     askQuestions,
     startWaitingWorkers,
+    settleAwaiting,
     resumeQueues,
     previewSections,
   } = openTurns({
@@ -1610,7 +1611,12 @@ function assembleCore(options: {
     moveChat,
     groups: spaceGroups,
     groupActions,
-    deleteChat,
+    // A finished subagent kept only for the one deleted goes with nothing left to wait on (turn.ts settleAwaiting).
+    deleteChat: (chat) => {
+      const parent = parentOf(chat)
+      deleteChat(chat)
+      if (parent) settleAwaiting(parent)
+    },
     updateChat,
     checkActive,
     setModel,
