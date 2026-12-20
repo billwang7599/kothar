@@ -276,15 +276,39 @@ function useHighlight(text: string, language: string | undefined) {
 
 // Code blocks on screen. One selectionchange listener serves them all: a block that the selection touches gets
 // data-selecting, and CSS fades its corner buttons out, so they never sit on top of the text being selected.
+// selectionchange fires on every caret move, so every keystroke in the message box: it only looks at the blocks the
+// selection can reach (those around or inside its common ancestor) and those marked now, and only writes an attribute
+// that changes, since each write makes the browser restyle.
 const codeBlocks = new Set<HTMLElement>()
+const marked = new Set<HTMLElement>()
 
 function markSelecting() {
   const selection = document.getSelection()
   const range = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : null
-  for (const block of codeBlocks) {
-    const code = block.querySelector('pre')
-    block.toggleAttribute('data-selecting', Boolean(range && code && range.intersectsNode(code)))
+  if (!range && !marked.size) return
+  const common = range?.commonAncestorContainer
+  const touched = new Set<HTMLElement>()
+  if (range && common) {
+    const around = (common instanceof Element ? common : common.parentElement)?.closest<HTMLElement>('.code-block')
+    if (around && codeBlocks.has(around)) touched.add(around)
+    else
+      for (const block of codeBlocks) if (common.contains(block)) touched.add(block)
+    // The selection must reach a block's code, not just its label or buttons.
+    for (const block of touched) {
+      const code = block.querySelector('pre')
+      if (!code || !range.intersectsNode(code)) touched.delete(block)
+    }
   }
+  for (const block of marked)
+    if (!touched.has(block)) {
+      block.removeAttribute('data-selecting')
+      marked.delete(block)
+    }
+  for (const block of touched)
+    if (!marked.has(block)) {
+      block.setAttribute('data-selecting', '')
+      marked.add(block)
+    }
 }
 
 /** A ref for a code block's frame: while the selection touches its code, the frame carries data-selecting. */
@@ -294,6 +318,7 @@ function selectingRef(block: HTMLElement | null) {
   codeBlocks.add(block)
   return () => {
     codeBlocks.delete(block)
+    marked.delete(block)
     if (!codeBlocks.size) document.removeEventListener('selectionchange', markSelecting)
   }
 }
