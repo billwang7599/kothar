@@ -1663,8 +1663,8 @@ function assembleCore(options: {
     extensionFor,
     extensionsOf,
     openPanel,
-    panelShown: (client, chatId, extensionId, panelId, shown) =>
-      shown ? panelHolds.shown(client, chatId, extensionId, panelId) : panelHolds.closed(client, chatId, extensionId, panelId),
+    panelShown: (client, chatId, extensionId, panelId, place, shown) =>
+      shown ? panelHolds.shown(client, chatId, extensionId, panelId, place) : panelHolds.closed(client, chatId, extensionId, panelId, place),
     settingsViewShown: (client, extensionId, place, shown) =>
       shown ? panelHolds.settingsShown(client, extensionId, place) : panelHolds.settingsClosed(client, extensionId, place),
     openFileIn,

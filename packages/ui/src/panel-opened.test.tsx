@@ -65,7 +65,7 @@ const press = (id: string) => act(() => (host.querySelector(`[data-run="${id}"]`
 test('a popup opened from its launcher or its keys says so as it asks for its view', () => {
   show()
   act(() => openFromLauncher(research))
-  expect(asked('history')).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'deep-research', panel: 'history', opened: true }])
+  expect(asked('history')).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'deep-research', panel: 'history', place: 'popup', opened: true }])
   act(() => openPopup(null))
   press('extension:deep-research/history')
   expect(asked('history').at(-1)).toMatchObject({ opened: true })
@@ -74,7 +74,7 @@ test('a popup opened from its launcher or its keys says so as it asks for its vi
 test('a popup opened any other way (host.showPanel, a row’s or button’s popup, a note) asks without it', () => {
   show()
   act(() => openPopup('extension:deep-research/history'))
-  expect(asked('history')).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'deep-research', panel: 'history' }])
+  expect(asked('history')).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'deep-research', panel: 'history', place: 'popup' }])
 })
 
 test('closing with the keys leaves no mark for the next open', () => {
@@ -88,8 +88,8 @@ test('closing with the keys leaves no mark for the next open', () => {
 test('a dock opened from its launcher says so; one the extension opens doesn’t', () => {
   show()
   act(() => openFromLauncher(viewer))
-  expect(asked('beside')).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'viewer', panel: 'beside', opened: true }])
+  expect(asked('beside')).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'viewer', panel: 'beside', place: 'dock', opened: true }])
   act(() => openDock(null))
   act(() => openDock('extension:viewer/beside'))
-  expect(asked('beside').at(-1)).toEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'viewer', panel: 'beside' })
+  expect(asked('beside').at(-1)).toEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'viewer', panel: 'beside', place: 'dock' })
 })

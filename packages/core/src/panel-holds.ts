@@ -2,8 +2,10 @@
 // one of its panels is on screen (step 5 of docs/plans/out-of-process-extensions.md). A window says it shows a panel by
 // asking for its view (extension.panel.get) and that it stopped by extension.panel.close; a window that goes away
 // without saying so (closed, crashed, its connection lost) lets go of all of its panels at once, so nothing is held by a
-// window that isn't there. A panel shows in one place per window (its placement), so asking for it again (a retry, a
-// reconnect) changes nothing, and one close lets it go.
+// window that isn't there. One window can show a panel in two places at once (a dock panel is a sidebar tab too, and
+// the dock stays open behind the sidebar), so each place holds it on its own: the window says where (the message's
+// place), and closing it in one place leaves the other's hold. Asking for it again in the same place (a retry, a
+// reconnect) changes nothing, and one close there lets that place go.
 //
 // An extension's own part of a Settings page (Extension.settingsView) holds it the same way, for as long as a window
 // shows it: asked for with extension.settingsView.get and let go with extension.settingsView.close. The Settings page
@@ -15,7 +17,7 @@
 import type { Extension } from '@kothar/extension-api'
 import { connectionOf } from './extension-rpc.ts'
 
-const keyOf = (chatId: string, extensionId: string, panelId: string) => `${chatId}\n${extensionId}\n${panelId}`
+const keyOf = (chatId: string, extensionId: string, panelId: string, place: string) => `${chatId}\n${extensionId}\n${panelId}\n${place}`
 // What a settings view is held under: no chat id has a NUL in it, so a removed chat never lets go of one.
 const SETTINGS = '\0settings'
 export type SettingsPlace = 'settings' | 'market'
@@ -36,15 +38,16 @@ export function openPanelHolds(deps: { extensionWithId: (id: string) => Extensio
   }
   const syncId = (extensionId: string) => sync(deps.extensionWithId(extensionId))
 
-  const shown = (window: object, chatId: string, extensionId: string, panelId: string) => {
+  // place: where in the window (shared.ts PanelPlace), or '' from a window that doesn't say.
+  const shown = (window: object, chatId: string, extensionId: string, panelId: string, place = '') => {
     const keys = windows.get(window) ?? new Set<string>()
     windows.set(window, keys)
-    keys.add(keyOf(chatId, extensionId, panelId))
+    keys.add(keyOf(chatId, extensionId, panelId, place))
     syncId(extensionId)
   }
-  const closed = (window: object, chatId: string, extensionId: string, panelId: string) => {
+  const closed = (window: object, chatId: string, extensionId: string, panelId: string, place = '') => {
     const keys = windows.get(window)
-    if (!keys?.delete(keyOf(chatId, extensionId, panelId))) return
+    if (!keys?.delete(keyOf(chatId, extensionId, panelId, place))) return
     if (!keys.size) windows.delete(window)
     syncId(extensionId)
   }

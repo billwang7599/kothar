@@ -32,14 +32,14 @@ export function HeaderPanelButton({ chatId, panel, panelViews, connected, send }
   const forget = useCallback(() => () => {
     stopListening.current?.()
     stopListening.current = undefined
-    send({ type: 'extension.panel.close', chatId, extension, panel: id })
+    send({ type: 'extension.panel.close', chatId, extension, panel: id, place: 'header' })
   }, [chatId, extension, id, send])
   const shown = panelViews?.[panelKey(chatId, extension, id)]
   const change = (next: boolean) => {
     stopListening.current?.()
     stopListening.current = undefined
     if (next) {
-      if (connected) send({ type: 'extension.panel.get', chatId, extension, panel: id })
+      if (connected) send({ type: 'extension.panel.get', chatId, extension, panel: id, place: 'header' })
       stopListening.current = onReveal(() => change(false))
     }
     setOpen(next)
@@ -77,7 +77,7 @@ export function HeaderPanelButton({ chatId, panel, panelViews, connected, send }
               view={shown?.view}
               error={shown?.error}
               name={panel.title}
-              retry={() => send({ type: 'extension.panel.get', chatId, extension, panel: id })}
+              retry={() => send({ type: 'extension.panel.get', chatId, extension, panel: id, place: 'header' })}
               act={(action) => send({ type: 'extension.panel.action', chatId, extension, panel: id, action })}
               set={(key, value) => send({ type: 'extension.space.set', chatId, extension, key, value })}
               reveal={(path) => send({ type: 'reveal', path })}

@@ -82,7 +82,7 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
           )}
         </div>
       ) : (
-        <PanelBody {...body} tab={shown} />
+        <PanelBody {...body} tab={shown} side="left" />
       )}
       {footer}
     </>

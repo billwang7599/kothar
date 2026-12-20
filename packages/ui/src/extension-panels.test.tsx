@@ -114,14 +114,14 @@ test("an extension's panel is a tab in the right sidebar, asks the core for its 
   render()
   expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['Memory', 'Changes'])
   // The first tab shows out of the box, and asks for its view.
-  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'memory', panel: 'memory' }])
+  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'memory', panel: 'memory', place: 'right' }])
   sent = []
   act(() => tab('Changes').click())
   expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
   // The tab it left isn't shown any more, so its extension may idle again.
   expect(sent).toEqual([
-    { type: 'extension.panel.close', chatId: 'space', extension: 'memory', panel: 'memory' },
-    { type: 'extension.panel.get', chatId: 'space', extension: 'git', panel: 'changes' },
+    { type: 'extension.panel.close', chatId: 'space', extension: 'memory', panel: 'memory', place: 'right' },
+    { type: 'extension.panel.get', chatId: 'space', extension: 'git', panel: 'changes', place: 'right' },
   ])
   expect(host.querySelector('[role="tabpanel"]')!.textContent).toContain('Loading…')
 })

@@ -66,9 +66,9 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
   const { extension, id } = panel
   useEffect(() => {
     if (!connected || !extension || !id) return
-    send({ type: 'extension.panel.get', chatId, extension, panel: id, ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
+    send({ type: 'extension.panel.get', chatId, extension, panel: id, place: 'dock', ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
     // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
-    return () => send({ type: 'extension.panel.close', chatId, extension, panel: id })
+    return () => send({ type: 'extension.panel.close', chatId, extension, panel: id, place: 'dock' })
   }, [chatId, connected, extension, id, send])
   // Esc narrows a widened dock again, unless something inside it (a dialog, a field) used the key.
   useEffect(() => {
@@ -170,7 +170,7 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
             view={shown?.view}
             error={shown?.error}
             name={title}
-            retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
+            retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id, place: 'dock' })}
             act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
             set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
             reveal={(path) => send({ type: 'reveal', path })}

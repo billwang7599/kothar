@@ -72,7 +72,7 @@ test('a dock panel opens beside the chat without taking focus, asks for its view
   act(() => openDock('extension:artifacts/artifacts'))
   expect(dock()!.getAttribute('aria-label')).toBe('Artifacts')
   expect(document.activeElement).toBe(composer)
-  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'artifacts', panel: 'artifacts' }])
+  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'artifacts', panel: 'artifacts', place: 'dock' }])
   const view: ExtensionView = { type: 'button', label: 'Restore', action: { name: 'restore', value: 2 } }
   render({ [panelKey('space', 'artifacts', 'artifacts')]: { view } })
   act(() => [...dock()!.querySelectorAll('button')].find((b) => b.textContent === 'Restore')!.click())
@@ -104,7 +104,7 @@ test('it widens to fill the chat pane and back, Esc narrows it, and × closes it
   await act(() => new Promise((done) => setTimeout(done, 400)))
   expect(dock()).toBeNull()
   // Gone, Kothar hears it isn't shown any more.
-  expect(sent).toEqual([{ type: 'extension.panel.close', chatId: 'space', extension: 'artifacts', panel: 'artifacts' }])
+  expect(sent).toEqual([{ type: 'extension.panel.close', chatId: 'space', extension: 'artifacts', panel: 'artifacts', place: 'dock' }])
 })
 
 test('filling the pane, it sits under the chat header on a solid surface', () => {
