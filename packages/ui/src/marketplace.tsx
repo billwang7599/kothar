@@ -285,12 +285,13 @@ export function UsesList({ name, uses }: { name: string; uses: readonly Extensio
 // communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
 export function extensionStatus(info: ExtensionInfo | undefined, communityExtensions: boolean) {
   if (!info?.community) return undefined
-  const { version, running, held } = info.community
+  const { version, running, starting, held } = info.community
   const stays = running ? ' Its code stays loaded until Kothar restarts.' : ''
   if (!info.enabled && held) return `Off: ${held}. Turn it on again to run ${version}.`
   if (!info.enabled) return `Off.${stays}`
   if (!communityExtensions) return `Off while community extensions are off.${stays}`
   if (info.loadError) return undefined
+  if (starting) return 'Starting…'
   if (!running) return 'Starts when Kothar restarts.'
   if (running !== version) return `Running ${running}. Restart Kothar to run ${version}.`
   return undefined
@@ -1372,7 +1373,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
   const community = row.type === 'extension' && row.installed && info?.community ? info : undefined
   const off = community && (!community.enabled || !communityExtensions)
   const status = community && extensionStatus(community, communityExtensions)
-  const waitsForRestart = community && !off && community.community!.running !== community.community!.version
+  const waitsForRestart = community && !off && !community.community!.starting && community.community!.running !== community.community!.version
   return (
     <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
       <div className="flex flex-col gap-4">

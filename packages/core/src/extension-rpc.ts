@@ -48,6 +48,40 @@ const MAX_KEPT_ANSWERS = 500
 // Whether community extensions run behind the protocol. Off unless KOTHAR_EXTENSION_RPC=1.
 export const extensionsOverRpc = (env: NodeJS.ProcessEnv = process.env) => env.KOTHAR_EXTENSION_RPC === '1'
 
+// The hooks an extension that starts, updates and stops without a restart may have (step 3 of the plan): what draws
+// panels, settings views and cards, runs commands and tools, and sets itself up, plus its own start and stop steps.
+// Not the ones that hear every turn, event or session (events, readChats, permissions, transforms), shape what a
+// session is given (instructions, mcpServers, memory), or run as Kothar loads (migrateSettings).
+const SWAPPABLE_USES: ReadonlySet<string> = new Set(['panels', 'commands', 'tools', 'settings', 'setup'])
+const SWAPPABLE_HOOKS: ReadonlySet<string> = new Set(['extension.onStart', 'extension.onStop'])
+const LOAD_TIME_HOOKS: ReadonlySet<string> = new Set(['extension.migrateSettings'])
+
+// The wire methods of every hook a described extension has.
+export function hooksOf(described: Described<Extension>): string[] {
+  const found = new Set<string>()
+  const walk = (value: unknown, path: string) => {
+    if (value === true && path in EXTENSION_METHODS) found.add(path)
+    else if (Array.isArray(value)) value.forEach((one) => walk(one, path))
+    else if (isPlainObject(value)) for (const [key, inner] of Object.entries(value)) walk(inner, `${path}.${key}`)
+  }
+  walk(described, 'extension')
+  return [...found]
+}
+
+// Why an extension can't start, update or stop without a restart, or undefined when it can: it only adds panels,
+// commands, tools and settings, doesn't run in the background, and declares no chats of its own.
+export function swapBlocker(described: Described<Extension>, manifest: { background?: boolean }): string | undefined {
+  if (manifest.background === true) return 'it runs in the background'
+  const chats = (described as { chats?: unknown[] }).chats
+  if (Array.isArray(chats) && chats.length) return 'it has chats of its own'
+  for (const hook of hooksOf(described)) {
+    if (SWAPPABLE_HOOKS.has(hook)) continue
+    const entry = (EXTENSION_METHODS as Record<string, { use: string }>)[hook]!
+    if (LOAD_TIME_HOOKS.has(hook) || !SWAPPABLE_USES.has(entry.use)) return `it has ${hook.slice('extension.'.length)}`
+  }
+  return undefined
+}
+
 // A started runner: the core's end of its connection, run to start it once the core listens, and stop to end it.
 export type Launch = { transport: LineTransport; run(): void; stop(): void }
 
@@ -569,7 +603,14 @@ function connect(options: RpcExtensionOptions) {
       const timeout = new Promise<void>((resolve) => (timer = setTimeout(resolve, timeoutMs)))
       return Promise.race([Promise.all([...refreshing]).then(() => {}), timeout]).finally(() => clearTimeout(timer))
     },
+    // What the extension is, as data: from its hello once it has started.
+    get described() {
+      return described
+    },
     // Stops the runner now, as after idling.
     stopIdle: () => stop('idle'),
+    // Stops the runner now without its stop step: for code being replaced or dropped, whose stop step the core has
+    // already sent (or never started).
+    close: () => stop('off'),
   }
 }

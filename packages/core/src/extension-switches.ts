@@ -7,6 +7,7 @@ import { type Approval, approve, forget, logHistory, logInstall, reviewOf } from
 import type { Chat } from './chat.ts'
 import type { Settings } from './chat-store.ts'
 import { type CommunityEntry, stubOf } from './extensions.ts'
+import { openHotSwap } from './extension-hot-swap.ts'
 import { installedExtensions, type openMarketplace } from './marketplace.ts'
 import { EXTENSION_USES, type ChatState, type CoreMessage, type ExtensionInfo, type RestartChange, type RestartState } from './shared.ts'
 
@@ -21,8 +22,9 @@ export type ExtensionSwitchDeps = {
   extensions: Extension[]
   /** Community extensions by id, which installs and uninstalls change. */
   community: Map<string, CommunityEntry>
-  /** The community extensions this run imported, by id with their name. */
-  imported: ReadonlyMap<string, string>
+  /** The community extensions this run imported, by id with their name; one started or stopped without a restart
+   * (extension-hot-swap.ts) joins or leaves it. */
+  imported: Map<string, string>
   /** Those installed again since this run imported them. */
   reinstalled: Set<string>
   /** What the user turned on, per community extension, as read at start. */
@@ -51,6 +53,11 @@ export type ExtensionSwitchDeps = {
   /** Runs one of the extension's hooks, showing its error if it throws. */
   callExtension: (extension: Extension, run: () => unknown) => void
   contextOf: (extension: Extension) => ExtensionContext
+  /** With KOTHAR_EXTENSION_RPC=1: community extensions that only add panels, commands, tools and settings start, update
+   * and stop without a restart (extension-hot-swap.ts). */
+  swapLive?: boolean
+  /** Draws an extension's open panels, cards and settings view again. */
+  refreshExtension?: (extension: Extension) => void
 }
 
 // The other extensions that hear when this one switches: those that list it in optionalDependencies or requires, or
@@ -96,6 +103,42 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   } = deps
   let approvals = deps.approvals
 
+  // Starting, updating and stopping without a restart. Its callbacks run only once a load is done, after everything
+  // below is defined.
+  const hot = deps.swapLive
+    ? openHotSwap({
+        garage,
+        extensions,
+        community,
+        imported: deps.imported,
+        reinstalled,
+        approval: (id) => approvals[id],
+        isOn,
+        stopOld: (extension) => {
+          stopSpawned(extension)
+          stopExtension(extension)
+        },
+        forgetHost,
+        started: (extension) => {
+          void checkSetup(extension)
+          extensionSwitched(extension, true)
+        },
+        redraw: (extension) => {
+          broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+          deps.refreshExtension?.(extension)
+        },
+        settled: (id, swapped) => {
+          const extension = extensions.find((m) => m.id === id)
+          // Not swapped: what turning it on always did, so it starts from the next restart.
+          if (!swapped && extension && isOn(extension) && runningNow.get(id) !== true) {
+            void checkSetup(extension)
+            extensionSwitched(extension, true)
+          }
+          restartChanged()
+        },
+      })
+    : undefined
+
   const setExtensionEnabled = (extension: Extension, enabled: boolean) => {
     if (extension.alwaysOn && !community.has(extension.id)) {
       if (enabled) return
@@ -124,9 +167,16 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       delete from.held
     }
     saveExtension(extension, { enabled })
-    if (from) restartChanged()
+    // With the protocol on, one that can be swapped runs its files now: what's loaded, or once they load (settled).
+    if (from && enabled && changed && hot?.turnedOn(extension.id) === 'loading') {
+      broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+      return restartChanged()
+    }
     if (enabled) void checkSetup(extension)
     if (changed) extensionSwitched(extension, enabled, family)
+    // Its stop step has gone; its runner closes and it no longer waits for a restart to stop.
+    if (from && !enabled) hot?.turnedOff(extension.id)
+    if (from) restartChanged()
   }
 
   // What follows an extension starting or stopping to run: its chats show or hide, spawned processes stop, panels
@@ -186,8 +236,13 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     saveSettings()
     broadcast({ type: 'communityExtensions.updated', enabled })
     for (const extension of running) {
+      if (enabled && hot?.turnedOn(extension.id) === 'loading') {
+        broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+        continue
+      }
       if (enabled) void checkSetup(extension)
       extensionSwitched(extension, enabled)
+      if (!enabled) hot?.turnedOff(extension.id)
     }
     restartChanged()
   }
@@ -207,6 +262,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   const restartState = (): RestartState => {
     const changes: RestartChange[] = []
     for (const [id, { manifest }] of community) {
+      // Starting without a restart: settled works it out again once it's done.
+      if (hot?.loading(id)) continue
       const extension = extensions.find((m) => m.id === id)
       const wanted = !!extension && isOn(extension)
       const loaded = imported.has(id)
@@ -249,6 +306,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
             'Read the changes, then turn it on again in Settings → Community extensions.',
       })
     }
+    // Still on with new files (a reinstall the user's approval covers): they replace the old ones now, if they can.
+    if (reinstalled.has(id)) hot?.changed(id)
     broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
     restartChanged()
   }
@@ -284,5 +343,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     communityChanged,
     uninstallExtension,
     approvalOf: (id: string): Approval | undefined => approvals[id],
+    /** Resolves once every extension starting without a restart has loaded (or failed to). */
+    swapsDone: () => hot?.idle() ?? Promise.resolve(),
   }
 }

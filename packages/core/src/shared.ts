@@ -938,7 +938,8 @@ export type ExtensionInfo = {
   // declares none or is off.
   upgrade?: UpgradeInfo
   // A community extension: installed in the garage from the marketplace or a folder, and what it says it uses. running:
-  // the version this run of Kothar loaded, if any; extensions load only at startup.
+  // the version this run of Kothar loaded, if any; extensions load at startup, or, with KOTHAR_EXTENSION_RPC=1, one
+  // that only adds panels, commands, tools and settings when it's turned on (starting: loading now).
   community?: {
     version: string
     author: string
@@ -949,6 +950,7 @@ export type ExtensionInfo = {
     tag?: string
     path?: string
     running?: string
+    starting?: true
     // The version the user last turned on, as Kothar recorded it; an extension runs only as those exact files.
     approved?: { version: string; uses: ExtensionUse[]; tag?: string }
     // Why it was turned off at startup: its files aren't the ones the user turned on.
