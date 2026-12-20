@@ -5,6 +5,7 @@ import type { Extension, ExtensionHost, ExtensionManifest, ExtensionPanel, Exten
 import { type CommunityInstall, installedExtensions, EXTENSION_MAIN } from './marketplace.ts'
 import { approvalsFor, logHistory, reviewOf } from './approvals.ts'
 import { checkIcons, iconRef } from './icons.ts'
+import { extensionsOverRpc, inProcessExtension } from './extension-rpc.ts'
 import { EXTENSION_USES, type InstalledItem, type PanelTab, settingProblem, sortUses } from './shared.ts'
 
 const MISSING_PACKAGE = /^Cannot find (?:package|module) '((?:@[^/']+\/)?[^/'.:][^/':]*)(?:\/[^']*)?'/
@@ -422,6 +423,12 @@ const doesUnasked = (uses: readonly ExtensionUse[]) => {
   return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0]
 }
 
+// Why a host call was refused, in plain words first; the part in brackets is for the extension's author.
+export const refusalOf = (name: string, call: string, use: ExtensionUse | undefined) =>
+  use
+    ? `${name} needs an update: it ${doesUnasked([use])} without asking to. Update it in Settings (host.${call} needs "${use}" in its manifest's uses)`
+    : `${name} needs an update: it uses something Kothar doesn't offer extensions from the Marketplace yet (host.${call})`
+
 // A host that refuses calls the extension's manifest didn't list, and any call Kothar hasn't given a use: a host call
 // added later is closed to community extensions until it's listed in HOST_USES or FREE_HOST_CALLS. The refusal says, in
 // plain words first, that the extension needs an update, since that's what the user (or the agent telling them) can act
@@ -436,11 +443,7 @@ export function guardHost(host: ExtensionHost, extension: { name: string }, uses
       continue
     }
     const refuse = () => {
-      throw new Error(
-        use
-          ? `${extension.name} needs an update: it ${doesUnasked([use])} without asking to. Update it in Settings (host.${call} needs "${use}" in its manifest's uses)`
-          : `${extension.name} needs an update: it uses something Kothar doesn't offer extensions from the Marketplace yet (host.${call})`,
-      )
+      throw new Error(refusalOf(extension.name, call, use))
     }
     // A value (host.home) refuses when it's read; a call when it's made.
     if (typeof host[call] === 'function') guarded[call] = refuse
@@ -509,7 +512,16 @@ export async function loadCommunityExtensions(
       if (unlisted.length) {
         throw new Error(`it uses ${unlisted.map((use) => `"${use}"`).join(', ')} without listing it in its manifest`)
       }
-      loaded.push({ ...install, extension })
+      // Off by default: with KOTHAR_EXTENSION_RPC=1 it runs behind the extension protocol, in this process for now
+      // (docs/plans/out-of-process-extensions.md, step 2).
+      const running = extensionsOverRpc()
+        ? inProcessExtension(extension, manifest, {
+            allows: listedIn(manifest.uses),
+            storageDir: join(garage, 'extensions', manifest.id),
+            refusal: (call, use) => refusalOf(manifest.name, call, use),
+          })
+        : extension
+      loaded.push({ ...install, extension: running })
     } catch (error) {
       console.error(`Skipped the community extension in ${dir}: ${error instanceof Error ? error.message : error}`)
       loaded.push({ ...install, loadError: loadErrorOf(error, true) })

@@ -1,0 +1,575 @@
+// The core's side of an extension that runs behind the protocol (docs/extension-protocol.md): an Extension the rest of
+// the core uses exactly as it uses one it imported, whose hooks are calls over a connection to a runner
+// (@kothar/extension-api/runner), and which answers the runner's host calls with the extension's real, guarded host.
+// Step 2 of docs/plans/out-of-process-extensions.md: the runner is in this process, over an in-memory pipe, and only
+// when KOTHAR_EXTENSION_RPC=1 (off by default, so nothing changes otherwise). Step 4 swaps the pipe for a process.
+//
+// What it does, as decided for step 2:
+// - Starts the runner on the first call that needs it, and holds calls until the hello is answered.
+// - Sends onStart each time it starts the runner, and onStop before stopping it after 60 s with nothing to do (not for a
+//   manifest with background: true). The core's own onStart and onStop (launch, the user's switch) start and stop it.
+// - Checks every host call against the grant (PermissionDenied) before running it on the real host.
+// - Writes that return nothing arrive as notifications; one that fails is reported through host.error as a retrying
+//   error, so it shows only in Debug mode unless it needs the user.
+// - Keeps the runner's snapshot (chats, global instructions, home) fresh before each call into it.
+// - A synchronous hook the runner can't answer at once gets its last answer for the same arguments (undefined at
+//   first) and is asked again in the background; whenAnswered lets the session-start path wait for those, with a
+//   timeout.
+
+import type { Extension, ExtensionHost, ExtensionManifest, ExtensionUse, ExtensionValues } from '@kothar/extension-api'
+import {
+  type Described,
+  EXTENSION_METHODS,
+  EXTENSION_USE_IDS,
+  type HelloResult,
+  HOST_METHODS,
+  hostWireMethods,
+  ONE_WAY_HOST_METHODS,
+  PROTOCOL_METHODS,
+  PROTOCOL_VERSION,
+  ProtocolError,
+  RPC_ERRORS,
+  type RpcParams,
+  type Snapshot,
+  SNAPSHOT_USES,
+  validateHello,
+  validateParams,
+} from '@kothar/extension-api/protocol'
+import { type LineTransport, memoryPipe, type Peer, rpcPeer } from '@kothar/extension-api/rpc'
+import { describeExtension, ITEM_KEYS, serveExtension } from '@kothar/extension-api/runner'
+
+// How long a started extension may sit with nothing to do before it's stopped.
+export const EXTENSION_IDLE_MS = 60_000
+// The longest whenAnswered waits by default, for the session-start path.
+export const SESSION_HOOK_TIMEOUT_MS = 2_000
+// Synchronous answers kept per extension for hooks a runner can't answer at once; the oldest goes first.
+const MAX_KEPT_ANSWERS = 500
+
+// Whether community extensions run behind the protocol. Off unless KOTHAR_EXTENSION_RPC=1.
+export const extensionsOverRpc = (env: NodeJS.ProcessEnv = process.env) => env.KOTHAR_EXTENSION_RPC === '1'
+
+// A started runner: the core's end of its connection, run to start it once the core listens, and stop to end it.
+export type Launch = { transport: LineTransport; run(): void; stop(): void }
+
+export type RpcExtensionOptions = {
+  // The manifest the user approved. The hello must match its id and version and ask for no use it doesn't grant.
+  manifest: Pick<ExtensionManifest, 'id' | 'version' | 'uses'>
+  // Whether the grant covers a use: the manifest's uses (with the old memory → chatFiles rule).
+  allows(use: ExtensionUse): boolean
+  // The extension as data, until a hello says otherwise: what the core lists without starting it.
+  described: Described<Extension>
+  // Starts a runner.
+  launch(): Launch
+  // host.storage.dir: <garage>/extensions/<id>.
+  storageDir: string
+  idleMs?: number
+  // The words for a host call refused for want of a use (call: the host member, such as 'run'); the in-process
+  // guard's, so the user reads the same either way.
+  refusal?(call: string, use: ExtensionUse): string
+}
+
+type Held = { method: string; params: RpcParams; onProgress?: (value: unknown) => void; resolve(value: unknown): void; reject(error: unknown): void }
+type HookEntryLike = { params: readonly string[]; returns: 'sync' | 'async' | 'either'; item: string | null; local?: readonly string[] }
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
+
+const CONNECTIONS = new WeakMap<Extension, RpcConnection>()
+
+// The connection behind an extension made by rpcExtension, if it is one.
+export const connectionOf = (extension: Extension): RpcConnection | undefined => CONNECTIONS.get(extension)
+
+// Resolves once every synchronous hook the extension's runner couldn't answer at once has its answer, or after timeoutMs:
+// the session-start path awaits it before reading toolsFor, instructions and the like. At once for an extension that
+// isn't behind the protocol.
+export const whenAnswered = (extension: Extension, timeoutMs = SESSION_HOOK_TIMEOUT_MS): Promise<void> =>
+  connectionOf(extension)?.whenAnswered(timeoutMs) ?? Promise.resolve()
+
+export type RpcConnection = ReturnType<typeof connect>
+
+// An Extension whose hooks run in a runner over the protocol.
+export function rpcExtension(options: RpcExtensionOptions): Extension {
+  const connection = connect(options)
+  const extension = connection.extension
+  CONNECTIONS.set(extension, connection)
+  return extension
+}
+
+// Step 2's runner: the extension's own default export, served over an in-memory pipe in this process.
+export function inProcessExtension(
+  extension: Extension,
+  manifest: ExtensionManifest,
+  options: { allows(use: ExtensionUse): boolean; storageDir: string; idleMs?: number; refusal?(call: string, use: ExtensionUse): string },
+): Extension {
+  return rpcExtension({
+    manifest,
+    allows: options.allows,
+    ...(options.refusal && { refusal: options.refusal }),
+    described: describeExtension(extension),
+    storageDir: options.storageDir,
+    ...(options.idleMs !== undefined && { idleMs: options.idleMs }),
+    launch() {
+      const [core, runner] = memoryPipe()
+      let served: { close(): void } | undefined
+      return {
+        transport: core,
+        run: () => {
+          served = serveExtension(extension, {
+            manifest: { id: manifest.id, version: manifest.version, api: 1, uses: manifest.uses },
+            transport: runner,
+            runtime: { name: 'node', version: process.versions.node },
+          })
+        },
+        stop: () => served?.close(),
+      }
+    },
+  })
+}
+
+function connect(options: RpcExtensionOptions) {
+  const idleMs = options.idleMs ?? EXTENSION_IDLE_MS
+  let described = options.described
+  let state: 'stopped' | 'starting' | 'running' | 'stopping' = 'stopped'
+  let launch: Launch | undefined
+  let peer: Peer | undefined
+  let background = false
+  // Set when the hello was answered and the work that follows it hasn't run yet.
+  let helloAccepted = false
+  let idleTimer: ReturnType<typeof setTimeout> | undefined
+  // The extension's host, from the last context the core passed: what host calls run on.
+  let host: ExtensionHost | undefined
+  let values: ExtensionValues = {}
+  const held: Held[] = []
+  const sent: Snapshot = {}
+  // Spawned processes, by handle.
+  const processes = new Map<string, { stop(): void }>()
+  let nextProcess = 1
+  // Synchronous hooks' last answers, and the requests asking again.
+  const kept = new Map<string, unknown>()
+  const refreshing = new Set<Promise<unknown>>()
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Host calls from the runner
+
+  const name = () => (described as { name?: string }).name ?? options.manifest.id
+  const wire = hostWireMethods()
+
+  const refuse = (method: string, use: ExtensionUse) =>
+    new ProtocolError(
+      RPC_ERRORS.PermissionDenied,
+      options.refusal?.(method.split('.')[1]!, use) ??
+        `${name()} needs an update: it calls ${method} without asking to. Update it in Settings (${method} needs "${use}" in its manifest's uses)`,
+      { method, use },
+    )
+
+  const check = (method: string, params: RpcParams) => {
+    if (method === PROTOCOL_METHODS.processStop || method === PROTOCOL_METHODS.useCall) {
+      const use = wire.get(method)
+      if (use && !options.allows(use)) throw refuse(method, use)
+      return
+    }
+    // provide travels as { name, methods }: the API's function names, not the API.
+    if (method !== 'host.provide') validateParams({ jsonrpc: '2.0', method, params })
+    const use = wire.get(method)
+    if (use === undefined) throw new ProtocolError(RPC_ERRORS.MethodNotFound, `No such method: ${method}`)
+    if (use && !options.allows(use)) throw refuse(method, use)
+  }
+
+  const hostOrFail = () => {
+    if (!host) throw new ProtocolError(RPC_ERRORS.InternalError, `${name()} called the host before Kothar gave it one`)
+    return host
+  }
+
+  // Arguments in order, without trailing ones left out, so the host sees the call the extension made.
+  const argsOf = (names: readonly string[], params: RpcParams) => {
+    const args = names.map((one) => params[one])
+    while (args.length && args.at(-1) === undefined) args.pop()
+    return args
+  }
+
+  const runHost = (method: string, params: RpcParams, progress: (value: unknown) => void): unknown => {
+    check(method, params)
+    const real = hostOrFail()
+    if (method === PROTOCOL_METHODS.processStop) {
+      processes.get(String(params.process))?.stop()
+      processes.delete(String(params.process))
+      return null
+    }
+    if (method === PROTOCOL_METHODS.useCall) {
+      const api = real.use(String(params.name)) as Record<string, unknown> | undefined
+      const fn = api?.[String(params.method)]
+      if (typeof fn !== 'function') throw new ProtocolError(RPC_ERRORS.MethodNotFound, `${String(params.name)} has no ${String(params.method)}`)
+      return fn.apply(api, Array.isArray(params.args) ? params.args : [])
+    }
+    const [, member, sub] = method.split('.') as [string, keyof ExtensionHost, string | undefined]
+    const entry = HOST_METHODS[member]
+    if (entry.kind === 'words') {
+      const words = real.time as unknown as Record<string, (...args: unknown[]) => unknown>
+      return words[sub!]!(...argsOf(entry.methods[sub as keyof typeof entry.methods], params))
+    }
+    if (entry.kind === 'storage') {
+      if (entry.scope === 'every') return real.everyChatStorage().map(({ chatId, storage }) => ({ chatId, dir: storage.dir }))
+      const storage = entry.scope === 'own' ? real.storage : real.chatStorage(String(params.chatId))
+      if (sub === 'dir') return storage.dir
+      const fn = storage[sub as 'read'] as (...args: unknown[]) => unknown
+      return fn(...argsOf(entry.methods[sub as keyof typeof entry.methods], params))
+    }
+    if (entry.kind === 'value') throw new ProtocolError(RPC_ERRORS.MethodNotFound, `No such method: ${method}`)
+    if (member === 'now') return real.now().toISOString()
+    if (member === 'provide') {
+      const provider = String(params.name)
+      const api: Record<string, unknown> = {}
+      for (const one of (params.methods as string[]) ?? []) {
+        api[one] = (...args: unknown[]) => call(PROTOCOL_METHODS.providedCall, { name: provider, method: one, args })
+      }
+      return real.provide(provider, api)
+    }
+    if (member === 'use') {
+      const api = real.use(String(params.name)) as Record<string, unknown> | undefined
+      return api ? { methods: Object.keys(api).filter((key) => typeof api[key] === 'function') } : null
+    }
+    if (member === 'spawn') {
+      return real.spawn(...(argsOf(entry.params, params) as Parameters<ExtensionHost['spawn']>)).then((proc) => {
+        const handle = `p${nextProcess++}`
+        processes.set(handle, proc)
+        proc.onOutput((chunk) => peer?.notify(PROTOCOL_METHODS.processOutput, { process: handle, chunk }))
+        proc.onExit((code, stderrTail) => {
+          processes.delete(handle)
+          peer?.notify(PROTOCOL_METHODS.processExit, { process: handle, code, stderrTail })
+        })
+        return { process: handle }
+      })
+    }
+    if (member === 'run') {
+      const [command, args, runOptions] = argsOf(entry.params, params) as Parameters<ExtensionHost['run']>
+      const onStdout = params.stdout ? (chunk: string) => progress(chunk) : undefined
+      return real.run(command, args, onStdout ? { ...runOptions, onStdout } : runOptions)
+    }
+    const fn = real[member] as (...args: unknown[]) => unknown
+    return fn.apply(real, argsOf(entry.params, params))
+  }
+
+  // A write the runner didn't wait for: one that fails is reported as a background error that retries on its own, so
+  // it shows only in Debug mode, unless it reads as needing the user.
+  const runOneWay = (method: string, params: RpcParams) => {
+    try {
+      const result = runHost(method, params, () => {})
+      if (result instanceof Promise) result.catch(reportFailed(method))
+    } catch (error) {
+      reportFailed(method)(error)
+    }
+    pushSnapshot(true)
+  }
+  const reportFailed = (method: string) => (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error)
+    try {
+      host?.error(`${message} (${method})`, { retrying: true })
+    } catch {
+      console.error(`${name()}: ${method} failed: ${message}`)
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The hello
+
+  const answerHello = (params: RpcParams): HelloResult => {
+    const hello = validateHello(params)
+    const { manifest } = options
+    if (hello.manifest.id !== manifest.id || hello.manifest.version !== manifest.version) {
+      throw new ProtocolError(RPC_ERRORS.PermissionDenied, `${name()} isn't the version that was turned on (${hello.manifest.version}, not ${manifest.version})`)
+    }
+    const wider = hello.manifest.uses.filter((use) => !options.allows(use))
+    if (wider.length) {
+      throw new ProtocolError(RPC_ERRORS.PermissionDenied, `${name()} asks for more than it was turned on with (${wider.join(', ')}): turn it on again`, {
+        uses: wider,
+      })
+    }
+    described = hello.extension
+    background = hello.manifest.background === true
+    helloAccepted = true
+    // Runs after this answer is sent: the answer must reach the runner before anything else does.
+    queueMicrotask(afterHello)
+    const home = options.allows('files') ? homeOf() : undefined
+    return {
+      protocol: PROTOCOL_VERSION,
+      // What the core lets it do: its uses, plus chatFiles for an older manifest that lists memory (listedIn).
+      granted: EXTENSION_USE_IDS.filter((use) => options.allows(use)),
+      values,
+      storageDir: options.storageDir,
+      ...(home !== undefined && { home }),
+      now: nowOf().toISOString(),
+      debug: false,
+    }
+  }
+
+  // The core's clock, as the extension's host tells it.
+  const nowOf = () => {
+    try {
+      return host?.now() ?? new Date()
+    } catch {
+      return new Date()
+    }
+  }
+
+  const homeOf = () => {
+    try {
+      return host?.home
+    } catch {
+      return undefined
+    }
+  }
+
+  const hasHook = (hook: string) => (described as Record<string, unknown>)[hook] === true
+
+  const afterHello = () => {
+    if (!helloAccepted) return
+    helloAccepted = false
+    state = 'running'
+    pushSnapshot()
+    // An extension woken on demand gets its start step each time.
+    if (hasHook('onStart')) void send('extension.onStart', { context: { values } }).catch(reportFailed('onStart'))
+    for (const call of held.splice(0)) send(call.method, call.params, call.onProgress).then(call.resolve, call.reject)
+    settled()
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Starting and stopping
+
+  const start = () => {
+    clearIdle()
+    state = 'starting'
+    launch = options.launch()
+    const own = launch
+    peer = rpcPeer(
+      own.transport,
+      {
+        onRequest: (method, params, request) => {
+          if (method === PROTOCOL_METHODS.hello) {
+            try {
+              return answerHello(params)
+            } catch (error) {
+              // Refused: the answer goes first, then the connection closes and anything held fails.
+              console.error(`${name()}: ${error instanceof Error ? error.message : String(error)}`)
+              queueMicrotask(() => own.transport.close())
+              throw error
+            }
+          }
+          if (state !== 'running' && !helloAccepted) throw new ProtocolError(RPC_ERRORS.NotReady, 'Not ready')
+          const result = runHost(method, params, request.progress)
+          if (method === 'host.createChat') pushSnapshot(true)
+          return result
+        },
+        onQuiet: () => settled(),
+        onNotification: (method, params) => {
+          if (method.startsWith('host.') && method.slice(5) in ONE_WAY_HOST_METHODS) runOneWay(method, params)
+        },
+        onBadLine: (error) => console.error(`${name()}: ${error.message}`),
+        onClose: () => {
+          if (launch !== own) return
+          // Closed without a shutdown: a crash. Calls in flight were failed by the peer; the next call starts it again.
+          state = 'stopped'
+          peer = undefined
+          launch = undefined
+          for (const proc of processes.values()) proc.stop()
+          processes.clear()
+          for (const call of held.splice(0)) call.reject(new Error(`${name()} stopped before it could answer`))
+        },
+      },
+      { prefix: 'c' },
+    )
+    own.run()
+    // A synchronous transport has answered the hello already.
+    afterHello()
+  }
+
+  const stop = async (why: 'idle' | 'off') => {
+    clearIdle()
+    if (state !== 'running' || !peer) return
+    state = 'stopping'
+    const own = peer
+    // An extension stopped for idling gets its stop step, as one turned off does.
+    if (why === 'idle' && hasHook('onStop')) await own.request('extension.onStop', { context: { values } }).catch(reportFailed('onStop'))
+    await own.request(PROTOCOL_METHODS.shutdown).catch(() => {})
+    const ended = launch
+    launch = undefined
+    peer = undefined
+    state = 'stopped'
+    own.close()
+    ended?.stop()
+    for (const proc of processes.values()) proc.stop()
+    processes.clear()
+    // Calls that came while it was stopping start it again.
+    if (held.length) start()
+  }
+
+  const clearIdle = () => {
+    if (idleTimer !== undefined) clearTimeout(idleTimer)
+    idleTimer = undefined
+  }
+
+  // Arms the idle timer once nothing is in flight either way and nothing is held.
+  const settled = () => {
+    clearIdle()
+    if (state !== 'running' || background || held.length || (peer?.busy ?? 0) > 0) return
+    idleTimer = setTimeout(() => void stop('idle'), idleMs)
+    ;(idleTimer as { unref?: () => void }).unref?.()
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Calls into the runner
+
+  // Checked at most once per turn of the event loop (a panel draw calls many hooks at once), and again after the
+  // extension's own writes, so what it just did shows in what it reads next.
+  let snapshotChecked = false
+  const later = typeof setImmediate === 'function' ? (fn: () => void) => void setImmediate(fn) : queueMicrotask
+  const pushSnapshot = (force = false) => {
+    if (!peer || !host || (snapshotChecked && !force)) return
+    snapshotChecked = true
+    later(() => (snapshotChecked = false))
+    const changed: Snapshot = {}
+    let any = false
+    for (const [field, use] of Object.entries(SNAPSHOT_USES) as [keyof Snapshot, ExtensionUse][]) {
+      if (!options.allows(use)) continue
+      let value: unknown
+      try {
+        value = field === 'home' ? host.home : field === 'chats' ? host.chats() : host.globalInstructions()
+      } catch {
+        continue
+      }
+      if (value === undefined || JSON.stringify(value) === JSON.stringify(sent[field])) continue
+      ;(changed as Record<string, unknown>)[field] = value
+      ;(sent as Record<string, unknown>)[field] = value
+      any = true
+    }
+    if (any) peer.notify(PROTOCOL_METHODS.snapshot, changed as RpcParams)
+  }
+
+  // A request to a running runner, after bringing its snapshot up to date.
+  const send = (method: string, params: RpcParams, onProgress?: (value: unknown) => void) => {
+    pushSnapshot()
+    return peer!.request(method, params, onProgress ? { onProgress } : {})
+  }
+
+  const ensureStarted = () => {
+    if (state === 'stopped') start()
+  }
+
+  // A call that may be answered at once: the answer, or a promise of it.
+  const callNow = (method: string, params: RpcParams, onProgress?: (value: unknown) => void): { now: true; value: unknown } | { now: false; promise: Promise<unknown> } => {
+    clearIdle()
+    ensureStarted()
+    if (state !== 'running' || !peer) {
+      const promise = new Promise((resolve, reject) => held.push({ method, params, ...(onProgress && { onProgress }), resolve, reject }))
+      return { now: false, promise }
+    }
+    if (onProgress) return { now: false, promise: send(method, params, onProgress) }
+    pushSnapshot()
+    const answer = peer.requestSync(method, params)
+    if (answer.answered) return { now: true, value: answer.result }
+    return { now: false, promise: answer.promise }
+  }
+
+  const call = (method: string, params: RpcParams, onProgress?: (value: unknown) => void): Promise<unknown> => {
+    const answer = callNow(method, params, onProgress)
+    return answer.now ? Promise.resolve(answer.value) : answer.promise
+  }
+
+  // A synchronous hook: its answer at once if the runner gives one; else the last answer for the same arguments while
+  // it's asked again in the background (the panels draw again when it comes and differs).
+  const callSync = (method: string, params: RpcParams): unknown => {
+    const answer = callNow(method, params)
+    if (answer.now) return answer.value
+    const { context: _context, call: _call, ...rest } = params
+    const key = `${method} ${JSON.stringify(rest)}`
+    const tracked = answer.promise.then(
+      (value) => {
+        const before = kept.get(key)
+        kept.delete(key)
+        kept.set(key, value)
+        if (kept.size > MAX_KEPT_ANSWERS) kept.delete(kept.keys().next().value!)
+        if (JSON.stringify(before) !== JSON.stringify(value)) host?.refresh()
+      },
+      () => {},
+    )
+    refreshing.add(tracked)
+    void tracked.finally(() => refreshing.delete(tracked))
+    return kept.get(key)
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The Extension the core sees
+
+  const hookFn = (method: string, item: unknown) => {
+    const entry = (EXTENSION_METHODS as Record<string, HookEntryLike>)[method]!
+    return (...args: unknown[]) => {
+      const params: RpcParams = item !== undefined ? { item } : {}
+      let onProgress: ((value: unknown) => void) | undefined
+      entry.params.forEach((one, i) => {
+        const arg = args[i]
+        if (entry.local?.includes(one)) {
+          if (one !== 'run' && typeof arg === 'function') onProgress = arg as (value: unknown) => void
+          return
+        }
+        if (arg === undefined) return
+        if (one === 'context' || one === 'call') {
+          const { host: given, ...rest } = arg as { host?: ExtensionHost; values?: ExtensionValues }
+          if (given) host = given
+          if (rest.values) values = rest.values
+          params[one] = rest
+          return
+        }
+        params[one] = arg
+      })
+      // The core's own start and stop: at launch, and the user's switch.
+      if (method === 'extension.onStart') {
+        if (state === 'stopped') {
+          start()
+          return Promise.resolve()
+        }
+        return undefined
+      }
+      if (method === 'extension.onStop') {
+        if (state !== 'running') return undefined
+        return call(method, params).finally(() => stop('off'))
+      }
+      // A tool's run is typed unknown, which may be a promise, and the core awaits it: it's 'either', not 'sync'.
+      const returns = method === 'extension.tools.run' ? 'either' : entry.returns
+      if (returns === 'sync') return callSync(method, params)
+      const answer = callNow(method, params, onProgress)
+      if (returns === 'either' && answer.now) return answer.value
+      return answer.now ? Promise.resolve(answer.value) : answer.promise
+    }
+  }
+
+  // The described extension as an Extension: data as it is, every true at a hook's path a function that calls it.
+  const build = (value: unknown, path: string, item: unknown): unknown => {
+    if (value === true && path in EXTENSION_METHODS) return hookFn(path, item)
+    if (Array.isArray(value)) {
+      const key = path.split('.').length === 2 ? ITEM_KEYS.get(path.split('.')[1]!) : undefined
+      return value.map((one) => build(one, path, key && isPlainObject(one) ? one[key] : item))
+    }
+    if (isPlainObject(value)) {
+      const out: Record<string, unknown> = {}
+      for (const [key, inner] of Object.entries(value)) out[key] = build(inner, `${path}.${key}`, item)
+      return out
+    }
+    return value
+  }
+
+  const extension = build(described, 'extension', undefined) as Extension
+
+  return {
+    extension,
+    get state() {
+      return state
+    },
+    whenAnswered(timeoutMs: number): Promise<void> {
+      if (!refreshing.size) return Promise.resolve()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const timeout = new Promise<void>((resolve) => (timer = setTimeout(resolve, timeoutMs)))
+      return Promise.race([Promise.all([...refreshing]).then(() => {}), timeout]).finally(() => clearTimeout(timer))
+    },
+    // Stops the runner now, as after idling.
+    stopIdle: () => stop('idle'),
+  }
+}

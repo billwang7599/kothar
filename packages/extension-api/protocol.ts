@@ -86,8 +86,8 @@ export type HelloParams = {
 
 export type HelloResult = {
   protocol: number
-  // The uses the user approved, which the core enforces on every host call from now on. Never wider than the
-  // manifest's.
+  // The uses the core enforces on every host call from now on: the manifest's, plus chatFiles for an older manifest
+  // that lists memory (which used to include it).
   granted: ExtensionUse[]
   // The extension's global settings, defaults filled in, as ExtensionContext.values.
   values: ExtensionValues
@@ -125,7 +125,28 @@ export const PROTOCOL_METHODS = {
   useCall: 'host.use.call',
   // Core → extension request { name, method, args }: a call into the API this extension provides.
   providedCall: 'extension.provided.call',
+  // Core → extension notification, a Snapshot (only the fields that changed): what the runner answers synchronous reads
+  // from. Sent after the hello and again before any call into the extension when something in it changed.
+  snapshot: 'kothar.snapshot',
 } as const
+
+// What the core keeps an extension's runner up to date with, so these synchronous reads are answered without a round
+// trip (decided for step 2: docs/plans/out-of-process-extensions.md). Each is sent only when its use is granted.
+export type Snapshot = {
+  // host.chats(), with readChats.
+  chats?: unknown[]
+  // host.globalInstructions(), with memory.
+  globalInstructions?: string
+  // host.home, with files.
+  home?: string
+}
+
+// The use each snapshot field needs.
+export const SNAPSHOT_USES: { readonly [K in keyof Snapshot]-?: ExtensionUse } = {
+  chats: 'readChats',
+  globalInstructions: 'memory',
+  home: 'files',
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Type helpers for the tables
@@ -290,6 +311,44 @@ export const HOST_METHODS: { readonly [K in keyof Host]: HostEntry<K> } = {
   askUser: { kind: 'call', params: ['chatId', 'questions'], returns: 'async', use: 'panels' },
 }
 
+// The synchronous host calls that return nothing: writes such as send, note and refresh. The runner sends them as
+// notifications and doesn't wait (decided for step 2): when one fails, the core reports it as a background error, shown
+// only in Debug mode unless it needs the user. Typed so a void host call added without an entry, or an entry that
+// returns something, fails typecheck.
+type OneWay<K extends keyof Host> = Host[K] extends Fn
+  ? Returns<Host[K]> extends 'sync'
+    ? [ReturnType<Host[K]>] extends [void]
+      ? K
+      : never
+    : never
+  : never
+export const ONE_WAY_HOST_METHODS: { readonly [K in keyof Host as OneWay<K>]: true } = {
+  send: true,
+  report: true,
+  setSpaceValue: true,
+  interrupt: true,
+  useAccount: true,
+  skipEngine: true,
+  retry: true,
+  continue: true,
+  note: true,
+  changed: true,
+  error: true,
+  notify: true,
+  addContextFile: true,
+  addInstruction: true,
+  showPanel: true,
+  closePanel: true,
+  openChat: true,
+  refresh: true,
+  wait: true,
+  endWait: true,
+  processesChanged: true,
+  setToggle: true,
+  activity: true,
+  provide: true,
+}
+
 // Every wire method the host answers, with the use it needs (null: any extension). The core's RPC server refuses a
 // method that isn't here with MethodNotFound, and one whose use isn't granted with PermissionDenied.
 export function hostWireMethods(): Map<string, ExtensionUse | null> {
@@ -363,6 +422,7 @@ export const EXTENSION_METHODS: { readonly [C in ExtensionCallback as C['path']]
   'extension.marketplace.offer': { params: ['context'], returns: 'sync', use: 'panels', item: null },
   // Tools, MCP servers and what sessions are sent
   'extension.tools.offered': { params: ['caller'], returns: 'sync', use: 'tools', item: 'name' },
+  // Typed unknown, so 'sync' here, but it may return a promise and the core awaits it: callers treat it as 'either'.
   'extension.tools.run': { params: ['input', 'call'], returns: 'sync', use: 'tools', item: 'name' },
   'extension.tools.frame.render': { params: ['input', 'result', 'call'], returns: 'either', use: 'tools', item: 'name' },
   'extension.tools.frame.request': { params: ['method', 'params', 'call'], returns: 'either', use: 'tools', item: 'name' },
