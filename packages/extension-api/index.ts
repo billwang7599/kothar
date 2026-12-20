@@ -2265,6 +2265,10 @@ export type ExtensionManifest = {
   // Everything the extension does through the extension API. Kothar shows the list before install, and won't start an
   // extension that does more: an Extension field or a host call it didn't list.
   uses: ExtensionUse[]
+  // Keeps running while it's on: a watcher or poller Kothar never stops for idling (an extension in a process of its
+  // own is otherwise stopped after a minute with nothing to do). The install and turn-on confirms show it as a "Runs in
+  // background" tag. Leave it out unless the extension must run with nothing on screen; Kothar keeps only true.
+  background?: boolean
 }
 
 export type ExtensionUse =

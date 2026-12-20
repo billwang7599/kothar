@@ -15,7 +15,7 @@ import {
 import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, Tags, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
-import { asksFor, installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, usesTags, useTag, type ItemView, type MarketItem } from './market-item.tsx'
+import { asksFor, BACKGROUND_TAG, extensionTags, installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, useTag, type ItemView, type MarketItem } from './market-item.tsx'
 import { checkLocal } from './local-install.ts'
 import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -69,8 +69,14 @@ function sectionRows(market: Market, kind: ExtensionMarketKind): Row[] {
 
 // Catalog entries of the kind first, in its order, then what's installed that the catalog doesn't list (or can't, while
 // offline).
-function rowsOf({ catalog, themes = [], installed = [] }: Market, kind: MarketKind): Row[] {
+function rowsOf({ catalog, themes = [], installed = [], extensions = [] }: Market, kind: MarketKind): Row[] {
   const items = new Map(installed.filter((i) => i.kind === kind).map((item) => [item.id, item]))
+  // What an installed extension asks for and whether it keeps running, from its own manifest: for a row whose latest
+  // release can't be read (offline, GitHub down, or no longer listed), so its pane still shows its tags.
+  const installedOwn = (id: string): Pick<Row, 'uses' | 'background'> => {
+    const own = kind === 'extension' ? extensions.find((info) => info.id === id)?.community : undefined
+    return own ? { uses: own.uses, ...(own.background && { background: true as const }) } : {}
+  }
   const themeFiles = new Map(themes.map((theme) => [theme.id, theme]))
   const listed = (catalog?.entries ?? [])
     .filter((entry) => entry.kind === kind)
@@ -90,7 +96,9 @@ function rowsOf({ catalog, themes = [], installed = [] }: Market, kind: MarketKi
           changelog: changelogOf(latest.notes),
           preview: latest.preview,
           uses: latest.uses,
+          ...(latest.background && { background: true as const }),
         }),
+        ...(!latest && installedOwn(id)),
         ...(problem && { problem }),
         listed: true,
         installed: items.get(id),
@@ -108,6 +116,7 @@ function rowsOf({ catalog, themes = [], installed = [] }: Market, kind: MarketKi
         name: item.name,
         ...(theme && { author: theme.author, description: theme.description, preview: previewOf(theme), theme }),
         ...(item.repo && { repo: item.repo }),
+        ...installedOwn(item.id),
         listed: false,
         installed: item,
       }
@@ -277,9 +286,10 @@ function useThenApply(market: Market) {
 }
 
 // What a community extension says it uses through the extension API, as tags; the ones reaching past Kothar in amber.
-export function UsesList({ name, uses }: { name: string; uses: readonly ExtensionUse[] }) {
-  if (!uses.length) return <span className="text-sm text-muted">Asks for nothing through the extension API</span>
-  return <Tags label={asksFor(name)} tags={usesTags(uses)} />
+// background: it keeps running while it's on, its tag after the uses.
+export function UsesList({ name, uses, background }: { name: string; uses: readonly ExtensionUse[]; background?: boolean }) {
+  if (!uses.length && !background) return <span className="text-sm text-muted">Asks for nothing through the extension API</span>
+  return <Tags label={asksFor(name)} tags={extensionTags({ uses: [...uses], ...(background && { background: true }) })} />
 }
 
 // communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
@@ -299,32 +309,33 @@ export function extensionStatus(info: ExtensionInfo | undefined, communityExtens
 
 // What changed since the version the user last turned on, for the popup that turns it on again: a few words, and the
 // uses it adds (its tags get a dot). Undefined when it's the same version or was never on.
-export function changesSinceApproved(info: ExtensionInfo): { text: string; added: ExtensionUse[] } | undefined {
-  const { version, uses, approved, repo, tag, held } = info.community ?? {}
+export function changesSinceApproved(info: ExtensionInfo): { text: string; added: ExtensionUse[]; backgroundAdded?: true } | undefined {
+  const { version, uses, approved, repo, tag, held, background } = info.community ?? {}
   if (!approved || !version || !uses) return undefined
   if (approved.version === version && !held) return undefined
   const added = uses.filter((use) => !approved.uses.includes(use))
   const dropped = approved.uses.filter((use) => !uses.includes(use))
+  // Runs in background counts as an ask here: the version turned on stopped when idle, this one keeps running.
+  const backgroundAdded = !!background && !approved.background
   const lines = [
     approved.version === version
       ? `Its files changed since you turned on ${version}.`
       : `Changed since you turned it on: ${approved.version} → ${version}.`,
   ]
-  if (added.length) lines.push(`It now also asks for ${tagWords(added)} (marked with a dot).`)
-  if (dropped.length) lines.push(`It no longer asks for ${tagWords(dropped)}.`)
-  if (!added.length && !dropped.length) lines.push('It asks for the same as before.')
+  const addedWords = [...added.map((use) => useTag(use).label), ...(backgroundAdded ? [BACKGROUND_TAG.label] : [])]
+  const droppedWords = [...dropped.map((use) => useTag(use).label), ...(!background && approved.background ? [BACKGROUND_TAG.label] : [])]
+  if (addedWords.length) lines.push(`It now also asks for ${listWords(addedWords)} (marked with a dot).`)
+  if (droppedWords.length) lines.push(`It no longer asks for ${listWords(droppedWords)}.`)
+  if (!addedWords.length && !droppedWords.length) lines.push('It asks for the same as before.')
   if (repo && approved.tag && tag && approved.tag !== tag) {
     const compare = `${encodeURIComponent(approved.tag)}...${encodeURIComponent(tag)}`
     lines.push(`Read the changes:\nhttps://github.com/${repo}/compare/${compare}`)
   }
-  return { text: lines.join('\n\n'), added }
+  return { text: lines.join('\n\n'), added, ...(backgroundAdded && { backgroundAdded: true as const }) }
 }
 
 // "Network", "Network and Panels", "Network, Panels and Commands", by their tags' words.
-const tagWords = (uses: readonly ExtensionUse[]) => {
-  const words = uses.map((use) => useTag(use).label)
-  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
-}
+const listWords = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
 
 // The Marketplace pane's one quiet line about trust, and the rest of it behind its ⓘ. Muted, not amber: reading about
 // an extension needs nothing of the user; the uses that do reach far (REACHING) are amber in the tags above it.
@@ -376,7 +387,7 @@ export const EXTENSION_WARNING =
  * what it says it uses (as tags) and what changed, and, while community extensions are off, that it turns them on too.
  */
 export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean): ConfirmRequest {
-  const { version, uses, repo, path } = info.community!
+  const { version, uses, repo, path, background } = info.community!
   const changes = changesSinceApproved(info)
   const body = [
     `From ${repo ? `github.com/${repo}` : (path ?? 'a folder on this computer')}. It runs code on your computer with your permissions.`,
@@ -391,7 +402,11 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
         'each one still stays off until you turn it on.',
     'It starts when Kothar restarts.',
   ]
-  const tags = uses.map((use) => ({ ...useTag(use), ...(changes?.added.includes(use) && { added: true }) }))
+  const tags = [
+    ...uses.map((use) => ({ ...useTag(use), ...(changes?.added.includes(use) && { added: true }) })),
+    // Last, as it isn't an ask of the extension API; a dot when the version turned on before stopped when idle.
+    ...(background ? [{ ...BACKGROUND_TAG, ...(changes?.backgroundAdded && { added: true }) }] : []),
+  ]
   return {
     text: `Turn on ${info.name} ${version}?`,
     body: body.filter(Boolean).join('\n\n'),
@@ -406,11 +421,12 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
  * runs, as Install turns it on too, and, while community extensions are off, that they turn on with it.
  */
 export function installQuestion(
-  item: { name: string; author?: string; uses?: readonly ExtensionUse[] },
+  item: { name: string; author?: string; uses?: readonly ExtensionUse[]; background?: boolean },
   communityExtensions: boolean,
 ): ConfirmRequest {
   const runs = `Runs with your permissions and starts when Kothar restarts.${communityExtensions ? '' : ' Turns community extensions on too.'}`
-  return installConfirm({ type: 'extension', name: item.name, author: item.author, uses: item.uses ? [...item.uses] : [] }, runs)
+  const background = item.background === true && { background: true as const }
+  return installConfirm({ type: 'extension', name: item.name, author: item.author, uses: item.uses ? [...item.uses] : [], ...background }, runs)
 }
 
 /** Asks with turnOnQuestion, then turns on what's off: community extensions, and the extension itself. */
@@ -868,9 +884,12 @@ export function MarketplaceDialog(props: DialogProps) {
   }
   // The tabs extensions fill list their rows afresh each time it opens.
   const sectionIds = (market.extensions ?? []).filter((info) => info.market).map((info) => info.id).join(' ')
+  // While the Marketplace is open, an extension in a process of its own that fills a tab isn't stopped for idling.
   useEffect(() => {
     if (!open || !connected) return
-    for (const id of sectionIds.split(' ').filter(Boolean)) send({ type: 'extension.settingsView.get', extensionId: id })
+    const ids = sectionIds.split(' ').filter(Boolean)
+    for (const id of ids) send({ type: 'extension.settingsView.get', extensionId: id, place: 'market' })
+    return () => ids.forEach((id) => send({ type: 'extension.settingsView.close', extensionId: id, place: 'market' }))
   }, [open, connected, sectionIds, send])
   // Each time it opens: asked once, and again after a failure.
   useEffect(() => {
@@ -1459,7 +1478,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       {row.type === 'extension' && row.uses && (
         <section className="flex flex-col gap-6">
           <h4 className="text-sm font-semibold">What it asks for</h4>
-          <UsesList name={row.name} uses={row.uses} />
+          <UsesList name={row.name} uses={row.uses} background={row.background} />
           <p className="text-sm text-muted" data-market-warning>
             <WithMore text={TRUST_LINE} more={TRUST_MORE} />
           </p>

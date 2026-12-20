@@ -75,11 +75,14 @@ function ExtensionSetupRow({ extension, connected, send }: SetupProps) {
 }
 
 // The extension's own part of its page (Extension.settingsView), drawn by the core. Opening the page asks for a fresh
-// one, as what it shows (such as disk use) may have changed since.
+// one, as what it shows (such as disk use) may have changed since. While it shows, an extension in a process of its own
+// isn't stopped for idling; leaving the page lets go (a lost connection lets go by itself).
 function ExtensionSettingsView({ extension, connected, send }: SetupProps) {
   const { id } = extension
   useEffect(() => {
-    if (connected) send({ type: 'extension.settingsView.get', extensionId: id })
+    if (!connected) return
+    send({ type: 'extension.settingsView.get', extensionId: id })
+    return () => send({ type: 'extension.settingsView.close', extensionId: id })
   }, [connected, id, send])
   const shown = extension.settingsView
   if (!shown) return null
@@ -274,7 +277,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
           }
         />}
       </SettingRow>}
-      {uses && <SettingRow name="Asks for" description={<UsesList name={extension.name} uses={uses} />} />}
+      {uses && <SettingRow name="Asks for" description={<UsesList name={extension.name} uses={uses} background={community?.background} />} />}
       {marketShown && extension.market && openMarketplace && (
         <SettingRow
           id={settingAnchor('extension', extension.id, 'add')}

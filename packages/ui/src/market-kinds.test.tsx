@@ -177,14 +177,22 @@ test("an empty Skills tab says where else to add skills, and a tab nothing fills
   expect(document.querySelector('[role="listbox"]')!.textContent).toContain('No extension adds MCP servers here.')
 })
 
-test('opening asks each extension with a tab for fresh rows', () => {
+test('opening asks each extension with a tab for fresh rows, and closing says it no longer shows them', () => {
   const sent = show({})
   expect(sent).toEqual(
     expect.arrayContaining([
-      { type: 'extension.settingsView.get', extensionId: 'mcp' },
-      { type: 'extension.settingsView.get', extensionId: 'skills' },
+      { type: 'extension.settingsView.get', extensionId: 'mcp', place: 'market' },
+      { type: 'extension.settingsView.get', extensionId: 'skills', place: 'market' },
     ]),
   )
+  expect(sent.filter((m) => m.type === 'extension.settingsView.close')).toEqual([])
+  // Closed: an extension in a process of its own may be stopped for idling again.
+  act(() => root.unmount())
+  root = createRoot(container)
+  expect(sent.filter((m) => m.type === 'extension.settingsView.close')).toEqual([
+    { type: 'extension.settingsView.close', extensionId: 'mcp', place: 'market' },
+    { type: 'extension.settingsView.close', extensionId: 'skills', place: 'market' },
+  ])
 })
 
 test('the state keeps each pane by extension and row', () => {

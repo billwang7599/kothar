@@ -30,11 +30,15 @@ const real = (id = 'pages'): Extension => ({
     { id: 'pop', title: 'Pop', placement: 'popup', render: () => ({ type: 'text', text: 'Popped' }) },
   ],
 })
+const withSettingsView = (extension: Extension): Extension => ({
+  ...extension,
+  settingsView: { render: () => ({ type: 'text', text: 'Using 2 MB' }) },
+})
 const behind = (extension: Extension) =>
   inProcessExtension(
     extension,
-    { id: extension.id, name: extension.name, version: '1.0.0', author: 'Someone', description: '', api: 1, uses: ['panels'] },
-    { allows: (use) => use === 'panels', storageDir: '/garage/extensions/x' },
+    { id: extension.id, name: extension.name, version: '1.0.0', author: 'Someone', description: '', api: 1, uses: ['panels', 'settings'] },
+    { allows: (use) => use === 'panels' || use === 'settings', storageDir: '/garage/extensions/x' },
   )
 const host = { error: () => {}, refresh: () => {} } as unknown as ExtensionHost
 const chat = { id: 'a', name: 'A', status: 'idle' } as unknown as ChatDetail
@@ -124,6 +128,30 @@ describe('which windows show a panel', () => {
     expect(holds.windows).toBe(0)
   })
 
+  it('holds an extension while a window shows its settings view, in each place on its own', () => {
+    const proxy = behind(real())
+    const holds = openPanelHolds({ extensionWithId: (id) => (id === 'pages' ? proxy : undefined) })
+    const kept = () => connectionOf(proxy)!.keptAwake
+    const one = {}
+    const two = {}
+    holds.settingsShown(one, 'pages', 'settings')
+    expect(kept()).toBe(true)
+    // The Marketplace, open over the same window's Settings, holds it too; closing it leaves the page's hold.
+    holds.settingsShown(one, 'pages', 'market')
+    holds.settingsClosed(one, 'pages', 'market')
+    expect(kept()).toBe(true)
+    holds.settingsClosed(one, 'pages', 'settings')
+    expect(kept()).toBe(false)
+    // A settings view isn't any chat's: removing chats leaves it; the window going lets go of it.
+    holds.settingsShown(two, 'pages', 'settings')
+    holds.chatGone('a')
+    holds.chatGone('')
+    expect(kept()).toBe(true)
+    holds.windowGone(two)
+    expect(kept()).toBe(false)
+    expect(holds.windows).toBe(0)
+  })
+
   it('ignores extensions with no connection (KOTHAR_EXTENSION_RPC off)', () => {
     const holds = openPanelHolds({ extensionWithId: () => real() })
     expect(() => holds.shown({}, 'a', 'pages', 'list')).not.toThrow()
@@ -177,6 +205,49 @@ describe('through the core', () => {
     const t = await start(proxy)
     expect(() => t.handle({ type: 'extension.panel.get', ...t.panel('missing') })).toThrow('has no panel')
     expect(connectionOf(proxy)!.keptAwake).toBe(false)
+  })
+
+  it('keeps it awake while a window shows its Settings page, until the page closes or the window goes', async () => {
+    const proxy = behind(withSettingsView(real()))
+    const connection = connectionOf(proxy)!
+    const t = await start(proxy)
+    const view = { extensionId: 'pages' }
+    await t.handle({ type: 'extension.settingsView.get', ...view })
+    await settle()
+    // Drawing the view started it; the open page keeps it from idling.
+    expect(connection.state).toBe('running')
+    expect(connection.keptAwake).toBe(true)
+    expect(connection.idling).toBe(false)
+    await t.handle({ type: 'extension.settingsView.close', ...view })
+    expect(connection.keptAwake).toBe(false)
+    expect(connection.idling).toBe(true)
+    // The page in one window and a Marketplace tab in another: closing the page leaves the other window's hold.
+    await t.handle({ type: 'extension.settingsView.get', ...view }, t.window1)
+    await t.handle({ type: 'extension.settingsView.get', ...view, place: 'market' }, t.window2)
+    await t.handle({ type: 'extension.settingsView.close', ...view }, t.window1)
+    expect(connection.keptAwake).toBe(true)
+    // A close for the wrong place changes nothing; the window dropping lets go.
+    await t.handle({ type: 'extension.settingsView.close', ...view }, t.window2)
+    expect(connection.keptAwake).toBe(true)
+    t.core.windowClosed(t.window2)
+    expect(connection.keptAwake).toBe(false)
+    expect(connection.idling).toBe(true)
+  })
+
+  it('holds nothing for the settings view of an extension that isn’t there', async () => {
+    const proxy = behind(withSettingsView(real()))
+    const t = await start(proxy)
+    expect(() => t.handle({ type: 'extension.settingsView.get', extensionId: 'nope' })).toThrow()
+    expect(connectionOf(proxy)!.keptAwake).toBe(false)
+  })
+
+  it('with the setting off, a settings view’s close is accepted and changes nothing', async () => {
+    const t = await start(withSettingsView(real()))
+    await t.handle({ type: 'extension.settingsView.get', extensionId: 'pages' })
+    await t.handle({ type: 'extension.settingsView.close', extensionId: 'pages' })
+    await t.handle({ type: 'extension.settingsView.close', extensionId: 'pages', place: 'market' })
+    t.core.windowClosed(t.window1)
+    expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
   })
 
   it('with the setting off, a close is accepted and changes nothing', async () => {

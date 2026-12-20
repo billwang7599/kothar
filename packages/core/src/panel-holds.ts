@@ -5,12 +5,20 @@
 // window that isn't there. A panel shows in one place per window (its placement), so asking for it again (a retry, a
 // reconnect) changes nothing, and one close lets it go.
 //
+// An extension's own part of a Settings page (Extension.settingsView) holds it the same way, for as long as a window
+// shows it: asked for with extension.settingsView.get and let go with extension.settingsView.close. The Settings page
+// and the Marketplace (whose tabs an extension may fill) each hold it in their own place, so closing one leaves the
+// other's hold.
+//
 // Only extensions behind the protocol (KOTHAR_EXTENSION_RPC=1) have an idle stop to hold off; for the rest this only
 // keeps a small map.
 import type { Extension } from '@kothar/extension-api'
 import { connectionOf } from './extension-rpc.ts'
 
 const keyOf = (chatId: string, extensionId: string, panelId: string) => `${chatId}\n${extensionId}\n${panelId}`
+// What a settings view is held under: no chat id has a NUL in it, so a removed chat never lets go of one.
+const SETTINGS = '\0settings'
+export type SettingsPlace = 'settings' | 'market'
 const extensionOfKey = (key: string) => key.split('\n')[1]!
 
 export function openPanelHolds(deps: { extensionWithId: (id: string) => Extension | undefined }) {
@@ -28,18 +36,28 @@ export function openPanelHolds(deps: { extensionWithId: (id: string) => Extensio
   }
   const syncId = (extensionId: string) => sync(deps.extensionWithId(extensionId))
 
+  const shown = (window: object, chatId: string, extensionId: string, panelId: string) => {
+    const keys = windows.get(window) ?? new Set<string>()
+    windows.set(window, keys)
+    keys.add(keyOf(chatId, extensionId, panelId))
+    syncId(extensionId)
+  }
+  const closed = (window: object, chatId: string, extensionId: string, panelId: string) => {
+    const keys = windows.get(window)
+    if (!keys?.delete(keyOf(chatId, extensionId, panelId))) return
+    if (!keys.size) windows.delete(window)
+    syncId(extensionId)
+  }
+
   return {
-    shown(window: object, chatId: string, extensionId: string, panelId: string) {
-      const shown = windows.get(window) ?? new Set<string>()
-      windows.set(window, shown)
-      shown.add(keyOf(chatId, extensionId, panelId))
-      syncId(extensionId)
+    shown,
+    closed,
+    // A window shows an extension's settings view in a place, or stopped showing it there.
+    settingsShown(window: object, extensionId: string, place: SettingsPlace) {
+      shown(window, SETTINGS, extensionId, place)
     },
-    closed(window: object, chatId: string, extensionId: string, panelId: string) {
-      const shown = windows.get(window)
-      if (!shown?.delete(keyOf(chatId, extensionId, panelId))) return
-      if (!shown.size) windows.delete(window)
-      syncId(extensionId)
+    settingsClosed(window: object, extensionId: string, place: SettingsPlace) {
+      closed(window, SETTINGS, extensionId, place)
     },
     // A window went away: whatever it showed is let go.
     windowGone(window: object) {

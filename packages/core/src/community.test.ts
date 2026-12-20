@@ -76,6 +76,13 @@ describe('the manifest', () => {
     for (const value of bad) expect(() => checkExtensionManifest(value), JSON.stringify(value)).toThrow()
   })
 
+  it('may say it runs in the background; only true is kept', () => {
+    const manifest = manifestOf('watcher', { uses: ['commands'] })
+    expect(checkExtensionManifest({ ...manifest, background: true })).toEqual({ ...manifest, background: true })
+    expect(checkExtensionManifest({ ...manifest, background: false })).toEqual(manifest)
+    expect(() => checkExtensionManifest({ ...manifest, background: 'yes' })).toThrow('background must be true or false')
+  })
+
   it('reads what an extension uses from the fields it sets', () => {
     const extension: Extension = {
       id: 'x',
@@ -424,6 +431,38 @@ describe('the core', () => {
     expect(settingsOf(t.garage).extensions.counter.enabled).toBeUndefined()
     expect(t.messages).toContainEqual({ type: 'extension.removed', extensionId: 'counter' })
     expect(t.core.extensions().some((m) => m.id === 'counter')).toBe(false)
+  })
+
+  it('carries Runs in background from the release through the listing, the install, its info and its approval', async () => {
+    const manifest = manifestOf('watcher', { background: true })
+    const entry: CatalogEntry = { id: 'watcher', kind: 'extension', name: 'Watcher', author: 'Someone', description: 'Watches.', repo: 'someone/watcher' }
+    const files = { 'manifest.json': JSON.stringify(manifest), 'main.mjs': source('watcher') }
+    const t = start({ fetch: fakeGitHub([entry], { 'someone/watcher': { tag: 'v1.0.0', files } }).fetch })
+    t.handle({ type: 'marketplace.list' })
+    await settle()
+    expect(t.replies.at(-1)).toMatchObject({ type: 'marketplace.catalog', entries: [{ id: 'watcher', latest: { uses: ['commands'], background: true } }] })
+    t.handle({ type: 'market.install', kind: 'extension', id: 'watcher' })
+    await settle()
+    // Installed, a manifest with the field loads (an older Kothar skipped it), and its info says so.
+    const info = () => t.core.extensions().find((m) => m.id === 'watcher')!
+    expect(info().community).toMatchObject({ uses: ['commands'], background: true })
+    t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
+    t.handle({ type: 'extension.setEnabled', extensionId: 'watcher', enabled: true })
+    expect(info().community?.approved).toEqual({ version: '1.0.0', uses: ['commands'], tag: 'v1.0.0', background: true })
+    expect(JSON.parse(readFileSync(approvalsFile(t.garage), 'utf8')).watcher.background).toBe(true)
+  })
+
+  it('says nothing of the background for one that stops when idle', async () => {
+    const entry: CatalogEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter' }
+    const files = { 'manifest.json': JSON.stringify(manifestOf('counter')), 'main.mjs': source('counter') }
+    const t = start({ fetch: fakeGitHub([entry], { 'someone/counter': { tag: 'v1.0.0', files } }).fetch })
+    t.handle({ type: 'marketplace.list' })
+    await settle()
+    const listed = t.replies.at(-1) as Extract<CoreMessage, { type: 'marketplace.catalog' }>
+    expect(listed.entries![0]!.latest).not.toHaveProperty('background')
+    t.handle({ type: 'market.install', kind: 'extension', id: 'counter' })
+    await settle()
+    expect(t.core.extensions().find((m) => m.id === 'counter')!.community).not.toHaveProperty('background')
   })
 
   it("installs and turns on an extension with the Marketplace's Install (turnOn), community extensions too", async () => {

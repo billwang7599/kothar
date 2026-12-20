@@ -138,6 +138,8 @@ export type ProtocolDeps = {
   openPanel: (chat: Chat, extensionId: unknown, panelId: unknown, opened?: boolean) => void | Promise<void>
   /** A window shows a panel, or stopped showing it (panel-holds.ts), keyed by its socket's reply. */
   panelShown?: (client: Reply, chatId: string, extensionId: string, panelId: string, shown: boolean) => void
+  /** A window shows an extension's settings view, or stopped showing it (panel-holds.ts), keyed by its socket's reply. */
+  settingsViewShown?: (client: Reply, extensionId: string, place: 'settings' | 'market', shown: boolean) => void
   openFileIn: (chat: Chat, file: ExtensionFileSpot) => Promise<{ extension: string; panel: string } | undefined>
   panelOf: (chat: Chat, extensionId: unknown, panelId: unknown) => unknown
   panelAction: (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => Promise<void>
@@ -576,7 +578,16 @@ export function openProtocol(deps: ProtocolDeps) {
         typeof message.text === 'string' ? message.text : undefined,
       ),
     'extension.install': (message) => deps.install(deps.extensionFor(String(message.extensionId))),
-    'extension.settingsView.get': (message) => deps.settingsViewChanged(deps.extensionFor(String(message.extensionId))),
+    'extension.settingsView.get': (message, reply) => {
+      const extension = deps.extensionFor(String(message.extensionId))
+      deps.settingsViewChanged(extension)
+      // Asked for and there: this window shows it until it says it closed it, or goes away.
+      deps.settingsViewShown?.(reply, extension.id, message.place === 'market' ? 'market' : 'settings', true)
+    },
+    'extension.settingsView.close': (message, reply) => {
+      if (typeof message.extensionId !== 'string') return
+      deps.settingsViewShown?.(reply, message.extensionId, message.place === 'market' ? 'market' : 'settings', false)
+    },
     'extension.settingsView.action': (message) =>
       deps.settingsViewAction(deps.extensionFor(String(message.extensionId)), message.action),
     'extension.market.view': (message, reply) =>

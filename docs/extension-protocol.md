@@ -83,7 +83,7 @@ core                                   extension process
 |---|---|
 | `protocol` | `PROTOCOL_VERSION`, now 1. It moves with the manifest's `api`. |
 | `manifest` | `{ id, version, api: 1, uses, background? }`: what the process was built as. The core checks it against what the user approved: same id and version, `uses` no wider. |
-| `manifest.background` | Exempt from idle shutdown (a watcher or poller). The confirm shows it as a "Runs in background" tag. Not yet in `ExtensionManifest`; step 5 adds it there. |
+| `manifest.background` | Exempt from idle shutdown (a watcher or poller): `ExtensionManifest.background`. The install and turn-on confirms show it as a "Runs in background" tag. |
 | `extension` | The default export as data, `Described<Extension>`: every function replaced by `true`. The core learns the settings, panels, tools and which hooks and callbacks exist without running anything, and keeps the last one per installed version so it knows what a stopped process should wake for. |
 | `runtime` | `{ name, version? }`, such as `{ name: 'node', version: '26.1.0' }`, for logs. |
 
