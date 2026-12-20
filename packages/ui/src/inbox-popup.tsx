@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { spanWords, type ClientMessage } from '@kothar/core/shared'
 import { Button, Chevron, MOTION } from './controls.tsx'
@@ -97,8 +97,9 @@ export function focusCard(entry: InboxEntry, wait = FIND_MS) {
 /**
  * The Inbox: every card that blocks an agent, from every space and Home, in the popup frame, grouped by space and
  * oldest first. Each card is the same one the chat shows, so an answer here or there sends one respond and both go.
+ * Memoized: the window draws every frame while a reply streams, and its chats (main.tsx's, quiet.ts) stay the same then.
  */
-export function InboxPopup({ chats, selectedId, connected, send, select }: InboxProps) {
+export const InboxPopup = memo(function InboxPopup({ chats, selectedId, connected, send, select }: InboxProps) {
   const open = usePopup() === INBOX_ID
   const entries = inboxEntries(chats)
   const handedOff = useRef(false)
@@ -196,7 +197,7 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
       </PopupFrame>
     </>
   )
-}
+})
 
 type RowProps = {
   entry: InboxEntry

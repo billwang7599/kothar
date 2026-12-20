@@ -18,6 +18,29 @@ export function sameButDraft(a: ChatView, b: ChatView) {
 export const sameChatsButDrafts = (a: readonly ChatView[], b: readonly ChatView[]) =>
   a === b || (a.length === b.length && a.every((chat, i) => sameButDraft(chat, b[i]!)))
 
+// The sidebar, the Inbox and ⌘K draw a chat's name, status, unread mark, place and engine, never its messages. A reply
+// changes more than its draft as it streams: its thinking, and each finished text or tool, grow `items` and the loaded
+// log (`entries`). So those parts are given chats that stay the same objects while only messages change, and a reply
+// redraws the transcript alone, not every sidebar row with its ⋯ and tooltips.
+const MESSAGES = new Set<string>(['draft', 'items', 'entries', 'from', 'shift', 'window', 'restored'])
+
+/**
+ * Whether two chats differ in nothing the sidebar, the Inbox or ⌘K draws. A chat waiting on the user is the exception:
+ * the Inbox shows its question and permission cards and the line before them, read from its messages, so then every
+ * field counts. A chat waits with no reply streaming, so this costs nothing while one does.
+ */
+export function sameForChrome(a: ChatView, b: ChatView) {
+  if (a === b) return true
+  const all = a.status === 'waiting' || b.status === 'waiting' || !!a.waits?.length || !!b.waits?.length
+  for (const key in a) if ((all || !MESSAGES.has(key)) && a[key as keyof ChatView] !== b[key as keyof ChatView]) return false
+  for (const key in b) if ((all || !MESSAGES.has(key)) && !(key in a)) return false
+  return true
+}
+
+/** Whether two lists of chats differ in nothing the sidebar, the Inbox or ⌘K draws. */
+export const sameChatsForChrome = (a: readonly ChatView[], b: readonly ChatView[]) =>
+  a === b || (a.length === b.length && a.every((chat, i) => sameForChrome(chat, b[i]!)))
+
 /**
  * The value as first seen, for as long as `same` says the new one is no different: what's drawn from it keeps the
  * same object, so memoized parts skip drawing. Kept in a ref: it's a cache, and a cached equal value is always right.
