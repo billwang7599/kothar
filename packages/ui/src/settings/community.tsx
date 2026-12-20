@@ -3,7 +3,7 @@
 // Uninstall.
 import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
 import { Button, confirm, GROUP, Switch } from '../controls.tsx'
-import { EXTENSION_WARNING, uninstallQuestion } from '../marketplace.tsx'
+import { EXTENSION_WARNING, uninstallQuestion } from '../market-shared.tsx'
 import { MovedOutNotice } from '../moved-out-notice.tsx'
 import { RestartNotice } from '../restart.tsx'
 import { SettingRow } from './rows.tsx'

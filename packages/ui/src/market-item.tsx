@@ -2,9 +2,10 @@
 // one confirmation before it's installed. A type differs only in its parts in ITEM_TYPES (its words, its glyph, what it
 // can use); a new type adds an entry there and nothing else here.
 import type { ExtensionTone, ExtensionUse } from '@kothar/extension-api'
-import { EXTENSION_USE_TAGS, EXTENSION_USES, type CatalogKind, type InstalledItem, type ThemeFile, type ThemePreview } from '@kothar/core/shared'
+import { type CatalogKind, type InstalledItem, type ThemeFile, type ThemePreview } from '@kothar/core/shared'
 import { CARD_LIFT, Hint, type ConfirmRequest, type Tag } from './controls.tsx'
 import { drawsIcon, Icon as Glyph, useExtensionIcon } from './panel-icons.tsx'
+import { asksFor, BACKGROUND_TAG, extensionTags } from './market-tags.ts'
 
 export type ItemType = CatalogKind
 
@@ -52,37 +53,7 @@ type TypeParts = {
   uses: (item: Pick<MarketItem, 'uses' | 'background'>) => Tag[]
 }
 
-// The riskiest uses, which act as the user: their tags are amber. The rest (running programs, the network, files) every
-// community extension could do anyway, which the trust line says once, so they stay muted.
-export const REACHING: readonly string[] = ['permissions', 'sendMessages', 'accounts']
-
-/**
- * A use as its tag: its short words and, as the tooltip, its sentence. A use this Kothar doesn't know yet (a newer
- * extension's) still reads as words ("someNewThing" → "Some new thing"), never as its id.
- */
-export function useTag(use: string): Tag {
-  if (Object.hasOwn(EXTENSION_USE_TAGS, use)) {
-    const known = use as ExtensionUse
-    return { label: EXTENSION_USE_TAGS[known], hint: EXTENSION_USES[known], ...(REACHING.includes(use) && { warning: true }) }
-  }
-  const words = use.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[\s_.:/-]+/g, ' ').trim().toLowerCase()
-  return { label: words ? words[0]!.toUpperCase() + words.slice(1) : 'Something new', hint: 'A use this version of Kothar doesn’t know yet' }
-}
-
-export const usesTags = (uses: readonly string[]) => uses.map(useTag)
-
-/**
- * The tag an extension that keeps running while it's on gets after its uses (ExtensionManifest.background). Every other
- * extension stops a minute after its last use and starts again when needed, so this is the one that costs something
- * with nothing on screen. Muted like most uses: running isn't acting as the user.
- */
-export const BACKGROUND_TAG: Tag = { label: 'Runs in background', hint: 'Kothar keeps it going while it’s on, even with nothing open' }
-
-/** An extension's tags: its uses, then Runs in background when it does. */
-export const extensionTags = (item: Pick<MarketItem, 'uses' | 'background'>) => [...usesTags(item.uses ?? []), ...(item.background ? [BACKGROUND_TAG] : [])]
-
-/** What a confirm's or a page's tags are named, for a screen reader: "What Git asks for". */
-export const asksFor = (name: string) => `What ${name} asks for`
+export { asksFor, BACKGROUND_TAG, extensionTags, REACHING, usesTags, useTag } from './market-tags.ts'
 
 /** Each type's own parts. Everything else about an item is shared. */
 export const ITEM_TYPES: Record<ItemType, TypeParts> = {

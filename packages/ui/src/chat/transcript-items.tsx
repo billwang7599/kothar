@@ -36,7 +36,7 @@ import { SignInAgain } from '../sign-in-again.tsx'
 import { UsageCard } from './usage-card.tsx'
 import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
 import { DiffCounts, EditDiffs } from './edit-diff.tsx'
-import { showInMarketplace } from '../marketplace.tsx'
+import { showInMarketplace } from '../market-shared.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding } from './row-facts.ts'
 
 const INTERRUPTED = 'Interrupted'
