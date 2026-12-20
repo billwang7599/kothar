@@ -5,8 +5,10 @@ extension declares, and the common event stream every engine's adapter speaks (`
 only, with no runtime code, and MIT licensed ([LICENSE](LICENSE)) so your extension can use any licence.
 
 [`protocol.ts`](protocol.ts) (`@kothar/extension-api/protocol`) is the wire protocol for extensions that will run in a
-process of their own: message types, the host and hook tables and a small validator, with no imports. Nothing uses it
-yet; see [docs/extension-protocol.md](../../docs/extension-protocol.md).
+process of their own: message types, the host and hook tables and a small validator, with no imports.
+[`rpc.ts`](rpc.ts) (`/rpc`) is one end of a connection over any line transport, and [`runner.ts`](runner.ts)
+(`/runner`) serves an extension's default export over it, with a `host` of the same shape. Kothar uses them only when
+`KOTHAR_EXTENSION_RPC=1`, in its own process for now; see [docs/extension-protocol.md](../../docs/extension-protocol.md).
 
 Every built-in extension in [`extensions/`](../../extensions/README.md) is written against this file alone, and so is
 every community extension.
