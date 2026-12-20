@@ -206,7 +206,14 @@ export function useCore(dispatch: (action: Action) => void) {
       if (socket?.readyState !== WebSocket.OPEN) return
       const online = isOnline()
       socket.send(JSON.stringify({ type: 'connectivity.report', online } satisfies ClientMessage))
-      if (online) outbox.flush((message) => socket.send(JSON.stringify(message)))
+      if (!online) return
+      // After a reload a held picture is read back first, and by then this socket may have closed or the computer gone
+      // offline again: false keeps it held.
+      outbox.flush((message) => {
+        if (socket.readyState !== WebSocket.OPEN || !isOnline()) return false
+        socket.send(JSON.stringify(message))
+        return true
+      })
     }
     const stopOnline = subscribeOnline(reportOnline)
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)

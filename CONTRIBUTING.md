@@ -404,6 +404,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A message sent while the computer is offline waits in the window, not the socket** (`chat/outbox.ts`). An open
   socket doesn't mean it delivers: the message could sit unseen in it until the network was back. Held, it shows as a
   queued row with ×, and the socket sends it (connection.ts) once open and online. Don't send it straight to the socket.
+  It's kept across a reload: in sessionStorage, and when a pasted picture makes it too big for that (about 5 MB), its
+  inline files in IndexedDB. If neither can keep it, the user is told at once (`NOT_KEPT`), and a file gone after a
+  reload leaves its message held and marked lost, never sent without it. Nothing held is ever dropped without a word.
 - **An extension waiting on the user shows Send, not Stop** (`composer.tsx` `yourTurn`). Nothing is working while a
   plan waits for approval, so a red Stop and "…after this turn" read wrong. Esc still stops, and the hint says so.
 - **A subagent's report keeps its whole task** (`WorkerReport.task`, only when its name cuts the task short), because

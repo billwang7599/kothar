@@ -5,11 +5,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ClientMessage } from '@kothar/core/shared'
+import type { ClientMessage, Upload } from '@kothar/core/shared'
 import { Chat } from './chat.tsx'
 import { useCore } from './connection.ts'
 import { OFFLINE_WORDS, OfflineNote, QueuedMessages } from './chat/above-composer.tsx'
-import { createOutbox, outbox, OUTBOX_KEY } from './chat/outbox.ts'
+import { createOutbox, LOST_IN_RELOAD, NOT_KEPT, outbox, OUTBOX_KEY } from './chat/outbox.ts'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -247,6 +247,93 @@ describe('outbox', () => {
     expect(reloaded.all()).toEqual([])
   })
 
+  // sessionStorage holds about 5 MB: a message with a pasted picture inline (up to 10 MB) doesn't fit.
+  const small = (limit = 1000) => {
+    const storage = memory()
+    return {
+      ...storage,
+      setItem: (k: string, v: string) => {
+        if (v.length > limit) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+        storage.setItem(k, v)
+      },
+    }
+  }
+  const parkedInMemory = () => {
+    const map = new Map<string, Upload[]>()
+    return {
+      put: async (id: string, attachments: Upload[]) => void map.set(id, attachments),
+      get: async (id: string) => map.get(id),
+      drop: (id: string) => void map.delete(id),
+      map,
+    }
+  }
+  const picture: Upload = { name: 'shot.png', mimeType: 'image/png', base64: 'A'.repeat(5000) }
+
+  test('a held message too big for the window’s storage (a pasted picture) is still there after a reload, and sends whole', async () => {
+    const storage = small()
+    const parked = parkedInMemory()
+    const first = createOutbox(() => storage, parked)
+    await first.hold({ type: 'chat.send', chatId: 'a', text: 'first' })
+    const kept = await first.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] }, ['shot.png'])
+    // The window reloads.
+    const reloaded = createOutbox(() => storage, parked)
+    expect(reloaded.all().map((h) => [h.message.text, h.names])).toEqual([['first', undefined], ['look', ['shot.png']]])
+    expect(kept).toBe(true)
+    const sent: ClientMessage[] = []
+    reloaded.flush((m) => void sent.push(m))
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent).toEqual([
+      { type: 'chat.send', chatId: 'a', text: 'first' },
+      { type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] },
+    ])
+    expect(reloaded.all()).toEqual([])
+    expect(storage.map.has(OUTBOX_KEY)).toBe(false)
+    expect(parked.map.size).toBe(0)
+  })
+
+  test('taking back a held picture message lets go of its parked picture too', async () => {
+    const parked = parkedInMemory()
+    const box = createOutbox(() => small(), parked)
+    await box.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] }, ['shot.png'])
+    expect(parked.map.size).toBe(1)
+    box.drop(box.all()[0]!.id)
+    expect(parked.map.size).toBe(0)
+  })
+
+  test('a message that can’t be kept through a reload says so, and still sends while the window stays open', async () => {
+    const storage = small()
+    const nowhere = { put: async () => Promise.reject(new Error('no room')), get: async () => undefined, drop: () => {} }
+    const box = createOutbox(() => storage, nowhere)
+    expect(await box.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] }, ['shot.png'])).toBe(false)
+    expect(await box.hold({ type: 'chat.send', chatId: 'a', text: 'ok' })).toBe(false)
+    const sent: ClientMessage[] = []
+    box.flush((m) => void sent.push(m))
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+  })
+
+  test('a picture lost between a reload and sending (its parked copy gone) isn’t sent without it: the row says so', async () => {
+    const storage = small()
+    const parked = parkedInMemory()
+    await createOutbox(() => storage, parked).hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] }, ['shot.png'])
+    await createOutbox(() => storage, parked).hold({ type: 'chat.send', chatId: 'a', text: 'after' })
+    parked.map.clear()
+    const reloaded = createOutbox(() => storage, parked)
+    const sent: ClientMessage[] = []
+    reloaded.flush((m) => void sent.push(m))
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent).toEqual([{ type: 'chat.send', chatId: 'a', text: 'after' }])
+    expect(reloaded.all()).toMatchObject([{ message: { text: 'look' }, lost: true }])
+    // It stays lost after another reload, until the user takes it back.
+    expect(createOutbox(() => storage, parked).all()).toMatchObject([{ lost: true }])
+  })
+
+  test('a held message isn’t forgotten when the socket closed before it could go', async () => {
+    const box = createOutbox(() => memory())
+    await box.hold({ type: 'chat.send', chatId: 'a', text: 'one' })
+    box.flush(() => false)
+    expect(box.all().map((h) => h.message.text)).toEqual(['one'])
+  })
+
   test('a damaged saved outbox reads as empty', () => {
     const storage = memory()
     storage.setItem(OUTBOX_KEY, '{not json')
@@ -266,4 +353,43 @@ test('a held message’s row reads like a queued one, with its attachments named
   expect(host.textContent).toBe(`Look at thisshot.png×${OFFLINE_WORDS.queued}`)
   act(() => host.querySelector<HTMLButtonElement>('button')!.click())
   expect(unhold).toHaveBeenCalledWith('h1')
+})
+
+test('a held message whose picture was lost in a reload says so plainly on its row', () => {
+  const held = [{ id: 'h1', message: { type: 'chat.send' as const, chatId: 'space', text: 'Look at this' }, names: ['shot.png'], lost: true as const }]
+  show(<QueuedMessages chat={view()} connected={false} send={() => {}} offline={{ offline: true, reason: 'os' }} held={held} unhold={() => {}} />)
+  expect(host.textContent).toContain(LOST_IN_RELOAD)
+  expect(host.textContent).toContain('shot.png')
+})
+
+test('a message sent offline that the window can’t keep through a reload tells the user', async () => {
+  onLine = false
+  // Full: the held message doesn't fit (and jsdom has no IndexedDB to park it in).
+  const setItem = Storage.prototype.setItem
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+    if (key === OUTBOX_KEY) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    setItem.call(this, key, value)
+  })
+  const notify = vi.fn()
+  show(
+    <Chat
+      chat={view()}
+      chats={[view()]}
+      engines={[{ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true }]}
+      connected
+      send={() => {}}
+      openSettings={() => {}}
+      sidebarOpen
+      toggleSidebar={() => {}}
+      contextOpen={false}
+      contextOverlay={false}
+      toggleContext={() => {}}
+      columnPx={720}
+      notify={notify}
+      workFolder={{ defaultPath: '/work', canSandbox: true }}
+    />,
+  )
+  typeAndSend('hello')
+  await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(NOT_KEPT))
+  expect(queueList()!.textContent).toContain('hello')
 })

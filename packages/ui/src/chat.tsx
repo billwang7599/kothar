@@ -47,7 +47,7 @@ import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Re
 import { useCardsInView } from './chat/cards-in-view.ts'
 import { ArchivedNote, EngineNote, OfflineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { isOnline, useOffline } from './online.ts'
-import { outbox, useHeld } from './chat/outbox.ts'
+import { NOT_KEPT, outbox, useHeld } from './chat/outbox.ts'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
 import { ANCHORS, settingAnchor } from './settings/search.ts'
@@ -1065,9 +1065,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // draft: a refused message comes back (chat.refused), so nothing typed is lost.
     const message = { type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }), draft: true } as const
     // The computer says it's offline: the window holds the message and shows it queued, rather than handing it to a
-    // socket that may not deliver it until the network's back (chat/outbox.ts). It goes once this window is back.
+    // socket that may not deliver it until the network's back (chat/outbox.ts). It goes once this window is back. One
+    // too big to keep through a reload says so, never lost without a word.
     const holding = !isOnline()
-    if (holding) outbox.hold(message, attachments.map((a) => a.name))
+    if (holding) void outbox.hold(message, attachments.map((a) => a.name)).then((kept) => kept || props.notify(NOT_KEPT))
     else send(message)
     // Sending goes back to the latest output: a window far back is let go of, and whatever had the view lets go of
     // it: the ↓ button's glide, a message a bookmark, search or quote brought into view (held or still on its way), and
