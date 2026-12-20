@@ -1,5 +1,5 @@
 // Whether this window has played the intro, and the setup step it was on: read at launch by setup-gate.ts, before the
-// setup screen's own code (setup-screen.tsx, which loads late) is in.
+// setup screen (setup-screen.tsx) draws.
 import type { SetupStep } from './setup-screen.tsx'
 
 // The intro plays once each time the app opens. Remembered for the window's session, so a reload or a hot reload in
