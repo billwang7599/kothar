@@ -9,7 +9,9 @@ import { CHAT_HIGHLIGHT_MAX_CHARS, Markdown } from './markdown.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-// The syntax highlighting parsers arrive only when the test lets them, however fast or slow the machine is.
+// The syntax highlighting parsers arrive only when the test lets them, however fast or slow the machine is. Once in,
+// they stay in for the rest of the file, so this file holds only the test that needs them out at its start; tests that
+// draw with them in are in markdown-streaming-highlight.test.tsx.
 const gate = vi.hoisted(() => {
   let open = () => {}
   const opened = new Promise<void>((done) => (open = done))
@@ -88,18 +90,4 @@ test('a code block in a reply draws plain, then gets syntax highlighting once th
   expect(huge.querySelector('pre')!.textContent!.length).toBeGreaterThan(CHAT_HIGHLIGHT_MAX_CHARS)
   // A streaming reply highlights blocks it has moved past.
   expect(blocks(streaming)[0]!.querySelector('.tok-keyword')?.textContent).toBe('const')
-})
-
-test('a streaming reply leaves the block still being typed plain, and highlights it once the reply moves past it', async () => {
-  gate.open()
-  await act(() => loadColours())
-  // Two lines in, so the block shows while still open (a fence waits until it's known to hold more than one).
-  const open = 'Here:\n\n```ts\nconst a = 1\nconst b = 2\n'
-  const { host, render } = draw(open, true)
-  expect(host.querySelector('pre')!.textContent).toBe('const a = 1\nconst b = 2\n')
-  expect(host.querySelector('[class*="tok-"]')).toBeNull()
-  render(`${open}\`\`\``)
-  expect(host.querySelector('[class*="tok-"]')).toBeNull()
-  render(`${open}\`\`\`\n\nDone.`)
-  expect(host.querySelector('.tok-keyword')?.textContent).toBe('const')
 })

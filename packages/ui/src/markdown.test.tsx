@@ -6,11 +6,13 @@ import { domAnimation, LazyMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { COPIED_MS } from './controls.tsx'
+import { loadColours } from './code-colours.ts'
 import { loadMath, Markdown } from './markdown.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
-// KaTeX loads on first need (markdown-late-math.test.tsx covers the wait); these tests draw math with it in.
-beforeAll(async () => void (await loadMath()))
+// KaTeX and syntax highlighting load on first need (markdown-late-math.test.tsx and markdown-syntax-highlighting.test.tsx
+// cover the wait); these tests draw with both in, so none depends on whether a load finished before it drew.
+beforeAll(async () => void (await Promise.all([loadMath(), loadColours()])))
 
 const markdown = (text: string) => (
   <LazyMotion features={domAnimation} strict>
@@ -24,7 +26,10 @@ const render = (text: string) => renderToStaticMarkup(markdown(text))
 test('renders emphasis, fenced code and GFM tables', () => {
   const html = render('Some **bold** text.\n\n```ts\nconst x = 1\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |')
   expect(html).toContain('<strong>bold</strong>')
-  expect(html).toMatch(/<pre[^>]*><code[^>]*>const x = 1\n<\/code><\/pre>/)
+  // The code's own text, in its block; highlighting only wraps runs of it in spans.
+  const code = html.match(/<pre[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>/)?.[1]
+  expect(code?.replace(/<[^>]+>/g, '')).toBe('const x = 1\n')
+  expect(code).toContain('tok-')
   expect(html).toMatch(/<table[ >]/)
 })
 

@@ -329,6 +329,11 @@ function useAskAnnouncement(asks: { key: string; text: string }[]) {
 }
 // The undo each chat's composer has taken in, by its nonce, so switching back to the chat doesn't take it again.
 const takenRestores = new Map<string, number>()
+/** Tests: forgets what the live region said and which undos were taken, as in a fresh window. */
+export function resetChatForTests() {
+  announced.clear()
+  takenRestores.clear()
+}
 /** What a message in the feed is called: whose it is. */
 const articleLabel = (item: Item) =>
   item.kind === 'user' ? 'Your message' : item.kind === 'report' ? `Report from ${item.name}` : 'Reply'

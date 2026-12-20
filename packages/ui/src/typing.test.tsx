@@ -6,6 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
 import { Chat } from './chat.tsx'
+import { clearParsedForTests } from './markdown.tsx'
 import type { ChatView, Item } from './state.ts'
 
 // Counts Markdown parses: the costly part of rendering a transcript.
@@ -21,6 +22,9 @@ let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
+  // Each test counts its own parses: none kept from a chat an earlier test drew, and the count from zero.
+  clearParsedForTests()
+  parses.count = 0
   localStorage.clear()
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   container = document.body.appendChild(document.createElement('div'))
