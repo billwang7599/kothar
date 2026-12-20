@@ -19,7 +19,7 @@ import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, moti
 import type { SettingsPage } from './settings.tsx'
 import { SettingsDialog } from './settings-dialog.tsx'
 import { SETTINGS_PAGE_LIST as SETTINGS_PAGES } from './settings/page-list.ts'
-import { aboutYouOf } from './context-panel.tsx'
+import { aboutYouOf } from './context-parts.tsx'
 import { searchSettings, settingPath, settingsIndex } from './settings/search.ts'
 import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
 import { appCommands } from './app-commands.ts'
