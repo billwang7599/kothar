@@ -6,6 +6,8 @@
 //   node bench/perf/check.ts --update            run (or --from), then lower every number that improved past its margin
 //   node bench/perf/check.ts --only bundle       one part only (bundle needs no browser; CI runs it on every PR)
 //   node bench/perf/check.ts --summary s.md      also write the comparison as a Markdown table (the PR check's summary)
+//   node bench/perf/check.ts --base ../base      judge the streaming frame counts against this built checkout of the
+//                                                base commit, run in the same job (paired.ts); the PR check does this
 //
 // Exit codes: 0 nothing worse, 1 a metric is worse than its baseline, 75 the machine stayed too busy to measure (not a
 // result: the PR check reports it as "not measured" rather than as a slowdown).
@@ -16,6 +18,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { execFileSync } from 'node:child_process'
+import { ALPHA, isPaired, pairedRows, type PairedRow } from './paired.ts'
 
 const BASELINE = new URL('./baseline.json', import.meta.url)
 const args = process.argv.slice(2)
@@ -70,13 +73,25 @@ export const allowed = (name: string, base: number) => {
 
 type Baseline = { recorded: Record<string, unknown>; metrics: Record<string, number> }
 
-export function compare(baseline: Record<string, number>, measured: Record<string, number>) {
+export type Paired = { head: Record<string, number>[]; baseRuns: Record<string, number>[] }
+
+/**
+ * Every metric against its baseline. The streaming frame counts (paired.ts) swing with a saturated main thread, not
+ * with the code, so they gate only against the base commit measured in the same job (`paired`): their row's base is
+ * that run's median and `p` its rank test. Without a same-job base they're shown against the fixed baseline as
+ * "noisy" and never fail on their own; their CPU-time neighbours (scriptMs, layoutMs, styleMs) still gate there.
+ */
+export function compare(baseline: Record<string, number>, measured: Record<string, number>, paired?: Paired) {
+  const same = new Map<string, PairedRow>(paired ? pairedRows(paired.head, paired.baseRuns, allowed).map((r) => [r.name, r]) : [])
   const rows = Object.keys({ ...baseline, ...measured }).sort().map((name) => {
     const base = baseline[name]
     const now = measured[name]
+    const pair = same.get(name)
+    if (pair) return { name, base: pair.base, now: pair.head, limit: pair.limit, p: pair.p, fixed: base, status: pair.worse ? ('worse' as const) : pair.head < pair.base ? ('better' as const) : ('same' as const) }
     if (base === undefined) return { name, base, now, limit: undefined, status: 'new' as const }
     if (now === undefined) return { name, base, now, limit: undefined, status: 'missing' as const }
     const limit = allowed(name, base)
+    if (isPaired(name) && now > limit) return { name, base, now, limit, status: 'noisy' as const }
     const status = now > limit ? ('worse' as const) : now < base ? ('better' as const) : ('same' as const)
     return { name, base, now, limit, status }
   })
@@ -98,9 +113,13 @@ export function ratchet(baseline: Record<string, number>, measured: Record<strin
   return next
 }
 
-function table(rows: ReturnType<typeof compare>['rows']) {
-  const fmt = (n: number | undefined) => (n === undefined ? '—' : String(n))
-  const lines = rows.map((r) => `${r.status === 'worse' || r.status === 'missing' ? '✗' : r.status === 'better' ? '↓' : r.status === 'new' ? '+' : ' '} ${r.name.padEnd(38)} ${fmt(r.base).padStart(9)} → ${fmt(r.now).padStart(9)}   (limit ${fmt(r.limit === undefined ? undefined : Math.round(r.limit * 10) / 10)})`)
+type Row = ReturnType<typeof compare>['rows'][number]
+const pOf = (r: Row) => ('p' in r ? r.p : undefined)
+const sameJob = (r: Row) => pOf(r) !== undefined
+
+function table(rows: Row[]) {
+  const fmt = (n: number | undefined) => (n === undefined ? '—' : String(Math.round(n * 10) / 10))
+  const lines = rows.map((r) => `${r.status === 'worse' || r.status === 'missing' ? '✗' : r.status === 'better' ? '↓' : r.status === 'new' ? '+' : r.status === 'noisy' ? '~' : ' '} ${r.name.padEnd(38)} ${fmt(r.base).padStart(9)} → ${fmt(r.now).padStart(9)}   (limit ${fmt(r.limit)}${sameJob(r) ? `, same-job base, p ${pOf(r)!.toFixed(3)}` : r.status === 'noisy' ? ', noisy: gates only against a same-job base' : ''})`)
   return ['  metric                                  baseline       now', ...lines].join('\n')
 }
 
@@ -109,13 +128,19 @@ export const BUSY_EXIT = 75
 const num = (n: number | undefined) => (n === undefined ? '—' : String(Math.round(n * 10) / 10))
 
 /** The comparison as Markdown for a PR check's summary: what failed first, then every metric against its baseline. */
-export function markdown(rows: ReturnType<typeof compare>['rows'], failed: ReturnType<typeof compare>['rows']) {
-  const mark = { worse: '❌ worse', missing: '❌ not measured', better: '⬇️ better', same: '✓', new: '➕ new' } as const
+export function markdown(rows: Row[], failed: Row[]) {
+  const mark = { worse: '❌ worse', missing: '❌ not measured', better: '⬇️ better', same: '✓', new: '➕ new', noisy: '〰️ noisy, not gated' } as const
+  const why = (r: Row) => (sameJob(r) ? `base commit's median this job ${num(r.base)}, rank test p ${pOf(r)!.toFixed(3)} ≤ ${ALPHA}` : `baseline ${num(r.base)}; ${marginOf(r.name).why}`)
   const head = failed.length
-    ? `### ❌ Slower than the baseline: ${failed.length} metric${failed.length === 1 ? '' : 's'}\n\n${failed.map((r) => `- \`${r.name}\`: ${num(r.now)} > limit ${num(r.limit ?? r.base)} (baseline ${num(r.base)}; ${marginOf(r.name).why})`).join('\n')}\n\nIf this cost is on purpose, raise that number in \`bench/perf/baseline.json\` in its own commit and say why in the PR.`
+    ? `### ❌ Slower than the baseline: ${failed.length} metric${failed.length === 1 ? '' : 's'}\n\n${failed.map((r) => `- \`${r.name}\`: ${num(r.now)} > limit ${num(r.limit ?? r.base)} (${why(r)})`).join('\n')}\n\nIf this cost is on purpose, raise that number in \`bench/perf/baseline.json\` in its own commit and say why in the PR.`
     : `### ✓ No metric worse than the baseline (${rows.filter((r) => r.status === 'better').length} better)`
-  const lines = rows.map((r) => `| \`${r.name}\` | ${num(r.base)} | ${num(r.now)} | ${num(r.limit)} | ${mark[r.status]} |`)
-  return `${head}\n\nLower is better. A metric fails when it's over its limit (baseline plus its noise margin).\n\n| Metric | Baseline | Now | Limit | |\n|---|--:|--:|--:|---|\n${lines.join('\n')}\n`
+  const lines = rows.map((r) => `| \`${r.name}\`${sameJob(r) ? ' †' : ''} | ${num(r.base)} | ${num(r.now)} | ${num(r.limit)} | ${mark[r.status]}${sameJob(r) ? ` (p ${pOf(r)!.toFixed(3)})` : ''} |`)
+  const paired = rows.some(sameJob)
+    ? `\n† Streaming frame counts swing with the machine, so they're compared with the base commit run in this same job, alternating, ${ALPHA * 100}% rank test (bench/perf/paired.ts): Baseline is the base's median here, and a row fails only when it's over its limit and the test says the PR's rounds really sit higher.\n`
+    : rows.some((r) => r.status === 'noisy')
+      ? `\n〰️ Streaming frame counts swing with the machine; they gate only against the base commit run in the same job (\`--base\`), so over the fixed baseline they're shown, not failed.\n`
+      : ''
+  return `${head}\n\nLower is better. A metric fails when it's over its limit (baseline plus its noise margin).\n\n| Metric | Baseline | Now | Limit | |\n|---|--:|--:|--:|---|\n${lines.join('\n')}\n${paired}`
 }
 
 export const busyMarkdown = (message: string) =>
@@ -129,7 +154,7 @@ async function main() {
   const only = (option('only') ?? '').split(',').filter(Boolean)
   let results
   try {
-    results = from ? JSON.parse(readFileSync(from, 'utf8')) : await (await import('./run.ts')).runSuite(Number(option('runs') ?? 3), only)
+    results = from ? JSON.parse(readFileSync(from, 'utf8')) : await (await import('./run.ts')).runSuite(Number(option('runs') ?? 3), only, option('base') ?? '')
   } catch (e) {
     if ((e as { code?: string })?.code !== 'PERF_MACHINE_BUSY') throw e
     console.log(`Not measured: ${(e as Error).message}`)
@@ -139,7 +164,7 @@ async function main() {
   const measured: Record<string, number> = results.metrics
   if (!Object.keys(measured).length) throw new Error('the suite measured nothing')
   const scope = only.length ? Object.fromEntries(Object.entries(baseline.metrics).filter(([name]) => only.some((o) => name.startsWith(`${o}.`) || (o === 'stream' && name.startsWith('scrollWhileStreaming.'))))) : baseline.metrics
-  const { rows, failed } = compare(scope, measured)
+  const { rows, failed } = compare(scope, measured, results.paired)
   console.log(table(rows))
   if (summary) writeFileSync(summary, markdown(rows, failed))
   if (flag('update')) {
@@ -158,7 +183,7 @@ async function main() {
     console.log(`\nbaseline.json: ${lowered} lowered, ${added} added, nothing raised.`)
   }
   if (failed.length) {
-    console.log(`\n${failed.length} metric(s) worse than baseline:\n${failed.map((r) => `  ${r.name}: ${r.now ?? 'not measured'} > ${r.limit === undefined ? r.base : Math.round(r.limit * 10) / 10} (baseline ${r.base}; ${marginOf(r.name).why})`).join('\n')}`)
+    console.log(`\n${failed.length} metric(s) worse than baseline:\n${failed.map((r) => `  ${r.name}: ${r.now ?? 'not measured'} > ${r.limit === undefined ? r.base : Math.round(r.limit * 10) / 10} (${sameJob(r) ? `same-job base ${r.base}, p ${pOf(r)!.toFixed(3)}` : `baseline ${r.base}; ${marginOf(r.name).why}`})`).join('\n')}`)
     process.exit(1)
   }
   console.log('\nNo metric worse than baseline.')

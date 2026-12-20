@@ -2,7 +2,10 @@
 // the fake engine (the windowless ones, such as extensions, need neither), and prints one JSON object of metrics (lower is always better). check.ts compares it with
 // baseline.json. Run on kothar-ci (CONTRIBUTING.md → Performance), never against a real engine or model.
 //
-//   node bench/perf/run.ts [--runs 3] [--out results.json] [--only scroll,typing]
+//   node bench/perf/run.ts [--runs 3] [--out results.json] [--only scroll,typing] [--base ../base-checkout]
+//
+// --base: a built checkout of the commit to compare with (the PR's base). The stream scenario then runs for it and for
+// this checkout alternately, PAIRED_ROUNDS each (paired.ts), and the result carries both sides' rounds under `paired`.
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -13,6 +16,7 @@ import { REPO, startKothar, type Running } from './core.ts'
 import { LONG } from './seed.ts'
 import { takeLock } from '../../scripts/ci-lock.mjs'
 import { extensionsScenario } from './extension-process.ts'
+import { pairedOrder, PAIRED_ROUNDS } from './paired.ts'
 
 type Page = any
 type Metrics = Record<string, number>
@@ -25,6 +29,7 @@ const option = (name: string, fallback: string) => {
 const RUNS = Number(option('runs', '5'))
 const OUT = option('out', '')
 const ONLY = option('only', '').split(',').filter(Boolean)
+const BASE = option('base', '')
 // Every timed scenario runs with the CPU slowed 4×: a fast machine hides slow frames, and a slowed one magnifies
 // changes so they rise above noise.
 const THROTTLE = 4
@@ -433,23 +438,63 @@ function flatten(name: string, m: Record<string, Metrics> | Metrics, into: Metri
   }
 }
 
-export async function runSuite(runs = RUNS, only = ONLY) {
+export async function runSuite(runs = RUNS, only = ONLY, base = BASE) {
   const perRun: Metrics[] = []
   const timed = [...Object.keys(scenarios), ...Object.keys(windowless)].filter((name) => !only.length || only.includes(name))
+  const baseRoot = base ? new URL(base.endsWith('/') ? base : `${base}/`, `file://${process.cwd()}/`) : undefined
   // The bundle alone needs no browser: it's a deterministic measure CI can check on any machine.
   if (!timed.length) return { metrics: Object.fromEntries(Object.entries(bundle()).map(([k, v]) => [`bundle.${k}`, v])), runs: [], browser: 'none', throttle: 0 }
   // Alone on the machine's browser lock (scripts/ci-lock.mjs): no other perf run or headless browser work runs beside
   // the timed scenarios. Can't get it in PERF_LOCK_WAIT minutes: PERF_MACHINE_BUSY, reported as "not measured".
   const lock = await takeLock('perf')
   try {
-    return await timedRuns(runs, timed, only, perRun)
+    // With a base: stream runs only in the paired rounds, both sides alternating; its other metrics come from this
+    // checkout's paired rounds, so the job takes about as long as before plus the base's rounds.
+    const pairs = baseRoot && timed.includes('stream') ? await pairedRuns(baseRoot) : undefined
+    const result = await timedRuns(runs, pairs ? timed.filter((t) => t !== 'stream') : timed, only, perRun)
+    if (!pairs) return result
+    for (const [k, v] of Object.entries(medians(pairs.head))) result.metrics[k] = v
+    return { ...result, paired: { base: base, rounds: pairs.head.length, head: pairs.head, baseRuns: pairs.base } }
   } finally {
     await lock.release()
   }
 }
 
+async function oneScenario(name: string, root?: URL) {
+  // A fresh main folder, core and browser for every scenario: the streaming one adds replies to the long chat, and one
+  // scenario's heap, caches and renderer mustn't carry into the next.
+  // Smooth scrolling off: a wheel event moves the view at once, so "scrolling stopped" is the last event, and drift
+  // measured from there is the app's own movement, not the tail of the browser's scroll animation.
+  const metrics: Metrics = {}
+  const kothar = await startKothar(root)
+  const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-smooth-scrolling', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] })
+  try {
+    flatten(name, await scenarios[name](browser, kothar), metrics)
+  } finally {
+    await browser.close()
+    await kothar.close()
+  }
+  return metrics
+}
+
+const medians = (runs: Metrics[]) => Object.fromEntries(Object.keys(runs[0] ?? {}).map((k) => [k, round(median(runs.map((r) => r[k])), 1)]))
+
+/** The stream scenario for the base checkout and this one, alternating (pairedOrder), PAIRED_ROUNDS each. */
+async function pairedRuns(baseRoot: URL) {
+  const out = { head: [] as Metrics[], base: [] as Metrics[] }
+  const order = pairedOrder(PAIRED_ROUNDS)
+  for (const [i, side] of order.entries()) {
+    await waitForQuiet()
+    const t = Date.now()
+    out[side].push(await oneScenario('stream', side === 'base' ? baseRoot : undefined))
+    const m = out[side].at(-1)!
+    console.error(`paired ${i + 1}/${order.length} stream ${side} ${((Date.now() - t) / 1000).toFixed(0)}s: dropped ${m['stream.droppedFrames']}, while scrolling ${m['scrollWhileStreaming.droppedFrames']}`)
+  }
+  return out
+}
+
 async function timedRuns(runs: number, timed: string[], only: string[], perRun: Metrics[]) {
-  for (let run = 0; run < runs; run++) {
+  for (let run = 0; run < runs && timed.length; run++) {
     const metrics: Metrics = {}
     for (const name of timed) {
       await waitForQuiet()
@@ -459,25 +504,12 @@ async function timedRuns(runs: number, timed: string[], only: string[], perRun: 
         console.error(`run ${run + 1}/${runs} ${name} ${((Date.now() - t) / 1000).toFixed(0)}s`)
         continue
       }
-      // A fresh main folder, core and browser for every scenario: the streaming one adds replies to the long chat, and
-      // one scenario's heap, caches and renderer mustn't carry into the next.
-      // Smooth scrolling off: a wheel event moves the view at once, so "scrolling stopped" is the last event, and
-      // drift measured from there is the app's own movement, not the tail of the browser's scroll animation.
-      const kothar = await startKothar()
-      const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-smooth-scrolling', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] })
-      try {
-        flatten(name, await scenarios[name](browser, kothar), metrics)
-      } finally {
-        await browser.close()
-        await kothar.close()
-      }
+      Object.assign(metrics, await oneScenario(name))
       console.error(`run ${run + 1}/${runs} ${name} ${((Date.now() - t) / 1000).toFixed(0)}s`)
     }
     perRun.push(metrics)
   }
-  const keys = Object.keys(perRun[0])
-  const result: Metrics = {}
-  for (const k of keys) result[k] = round(median(perRun.map((r) => r[k])), 1)
+  const result: Metrics = medians(perRun)
   if (!only.length || only.includes('bundle')) Object.assign(result, Object.fromEntries(Object.entries(bundle()).map(([k, v]) => [`bundle.${k}`, v])))
   return { metrics: result, runs: perRun, browser: chromium.name(), throttle: THROTTLE }
 }

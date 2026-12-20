@@ -39,9 +39,12 @@ const freePort = () =>
 
 export type Running = { url: string; token: string; garage: string; close: () => Promise<void> }
 
-export async function startKothar(): Promise<Running> {
+/** A core on the fake engine. `root` is the checkout whose core and built UI to run (default this one); the speed
+ *  check's same-job comparison passes a built checkout of the PR's base commit, so the harness stays the same and only
+ *  the app's code differs. */
+export async function startKothar(root: URL = REPO): Promise<Running> {
   const garage = seed(mkdtempSync(join(tmpdir(), 'kothar-perf-')))
-  const at = (path: string) => new URL(path, REPO).href
+  const at = (path: string) => new URL(path, root).href
   const { startCore } = await import(at('packages/core/src/main.ts'))
   const { createFakeAdapter } = await import(at('packages/core/src/adapters/fake.ts'))
   const { seedNewInstall } = await import(at('packages/core/src/chat-store.ts'))
@@ -64,7 +67,7 @@ export async function startKothar(): Promise<Running> {
   const kothar = await startCore({
     env,
     home: garage,
-    uiDir: new URL('packages/ui/dist', REPO).pathname,
+    uiDir: new URL('packages/ui/dist', root).pathname,
     adapters: [createFakeAdapter(streamedReply, 16)],
     startProfile: 'allow-all',
   })
