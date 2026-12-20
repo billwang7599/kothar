@@ -25,6 +25,8 @@ export async function fakeDevtools(dir: string, { version = 159 }: { version?: n
   const asking: ((allow: boolean) => void)[] = []
   let allowAll = false
   const origins: (string | undefined)[] = []
+  // Methods whose answers wait until the test lets them go.
+  const held = new Map<string, { reached: () => void; gate: Promise<void> }>()
   // The user's own tab, in their own window, before Kothar came.
   targets.set('USER', { targetId: 'USER', type: 'page', url: 'https://mail.example/', title: 'Mail', windowId: 1 })
 
@@ -119,6 +121,11 @@ export async function fakeDevtools(dir: string, { version = 159 }: { version?: n
     ws.on('message', async (data) => {
       const { id, method, params, sessionId } = JSON.parse(String(data))
       calls.push({ method, params, ...(sessionId && { sessionId }) })
+      const hold = sessionId ? undefined : held.get(method)
+      if (hold) {
+        hold.reached()
+        await hold.gate
+      }
       try {
         const result = handle(method, params ?? {}, sessionId)
         ws.send(JSON.stringify({ id, result: result ?? {}, ...(sessionId && { sessionId }) }))
@@ -163,6 +170,21 @@ export async function fakeDevtools(dir: string, { version = 159 }: { version?: n
     allowEveryone: () => {
       allowAll = true
       for (const answer of asking.splice(0)) answer(true)
+    },
+    // Holds the answers to this method: `reached` once Kothar called it, and `release` sends the answer.
+    hold: (method: string) => {
+      let reached!: () => void
+      let release!: () => void
+      const came = new Promise<void>((resolve) => (reached = resolve))
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      held.set(method, { reached, gate })
+      return {
+        reached: came,
+        release: () => {
+          held.delete(method)
+          release()
+        },
+      }
     },
     // The user drags a tab to another window.
     move: (targetId: string, windowId: number) => void (targets.get(targetId)!.windowId = windowId),

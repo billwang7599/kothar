@@ -263,7 +263,10 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
   const callMs = options.callMs ?? CALL_MS
 
   let chrome: Found | undefined = findChrome(installs)
+  // Chrome's connection, set only once setup is done (tabs and windows restored and saved): until then it's
+  // `pending`, and Kothar isn't 'connected', so nothing uses it half-set-up.
   let upstream: CdpClient | undefined
+  let pending: CdpClient | undefined
   let connecting: Promise<boolean> | undefined
   let asking = false
   let refused = false
@@ -339,8 +342,8 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
     return tab.attaching
   }
 
-  const windowOf = (targetId: string) =>
-    upstream!.send<{ windowId: number }>('Browser.getWindowForTarget', { targetId }, undefined, 5000).then(
+  const windowOf = (targetId: string, c: CdpClient = upstream!) =>
+    c.send<{ windowId: number }>('Browser.getWindowForTarget', { targetId }, undefined, 5000).then(
       ({ windowId }) => windowId,
       () => undefined,
     )
@@ -424,7 +427,8 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
           const opener = typeof info.openerId === 'string' ? tabs.get(info.openerId) : undefined
           if (!opener || info.type !== 'page' || tabs.has(info.targetId) || opening.has(opener.targetId)) return
           const tab = own(info.targetId, opener.space, info, true)
-          if ([...clients].some((cl) => cl.space === tab.space && cl.autoAttach)) void attach(tab).catch(() => {})
+          // While setup runs there's no upstream yet: the tab is attached when its space's client asks.
+          if (upstream && [...clients].some((cl) => cl.space === tab.space && cl.autoAttach)) void attach(tab).catch(() => {})
           return
         }
         case 'Target.targetInfoChanged': {
@@ -482,12 +486,13 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
       changed()
       return false
     }
-    asking = false
+    // Allowed: 'asking' lasts until setup is done, so the state never shows 'connected' before then.
     if (closed) {
+      asking = false
       c.close()
       return false
     }
-    upstream = c
+    pending = c
     wire(c)
     try {
       await c.send('Target.setDiscoverTargets', { discover: true })
@@ -502,11 +507,22 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
           popups.delete(targetId)
         }
       }
-      const open = new Set((await Promise.all([...tabs.keys()].map(windowOf))).filter((w): w is number => w !== undefined))
+      const open = new Set((await Promise.all([...tabs.keys()].map((t) => windowOf(t, c)))).filter((w): w is number => w !== undefined))
       for (const w of [...windows]) if (!open.has(w)) windows.delete(w)
     } catch {
-      // Chrome went as it connected: onClose says so.
+      // Chrome went as it connected: checked just below.
     }
+    pending = undefined
+    asking = false
+    // Chrome went while it was being set up, or Kothar is closing: not connected, and nothing left half-done.
+    if (c.closed || closed) {
+      c.close()
+      tabs.clear()
+      chrome = findChrome(installs)
+      changed()
+      return false
+    }
+    upstream = c
     everConnected = true
     refused = false
     settingUp = false
@@ -711,6 +727,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
         const c = upstream
         upstream = undefined
         c?.close()
+        pending?.close()
         for (const client of wss.clients) client.terminate()
         server.closeAllConnections()
         server.close(() => resolve())

@@ -89,11 +89,53 @@ it('Connect Chrome opens its switch, and connects by itself once the switch is o
   await chrome.switchOn()
   await until(() => direct.state === 'asking' && chrome.asking === 1)
   chrome.allow()
-  await until(() => direct.state === 'connected')
+  // The connect under way, not a poll of the state: it ends once setup is done.
+  expect(await direct.connection(3000)).toBe(true)
+  expect(direct.state).toBe('connected')
   expect(direct.everConnected).toBe(true)
   expect(JSON.parse(readFileSync(stateFile, 'utf8')).everConnected).toBe(true)
   // Chrome refuses a DevTools client that sends an Origin it wasn't told of: Kothar sends none.
   expect(chrome.origins).toEqual([undefined])
+})
+
+it("isn't connected until its tabs and windows are restored and saved", async () => {
+  const { chrome, start, stateFile } = await setup()
+  chrome.allowEveryone()
+  await chrome.switchOn()
+  const direct = await start()
+  const held = chrome.hold('Target.getTargets')
+  const connecting = direct.connection(3000)
+  await held.reached
+  // Allowed, but still setting up: it says so as it did while asking, never 'connected' yet.
+  expect(direct.state).toBe('asking')
+  expect(direct.connected).toBe(false)
+  expect(direct.everConnected).toBe(false)
+  expect(() => readFileSync(stateFile, 'utf8')).toThrow()
+  // A space's endpoint isn't there yet either: nothing uses Chrome half set up.
+  const early = await fetch(`${direct.cdpUrl('sales')}/json/version`)
+  expect(early.status).toBe(503)
+  held.release()
+  expect(await connecting).toBe(true)
+  expect(direct.state).toBe('connected')
+  expect(direct.everConnected).toBe(true)
+  expect(JSON.parse(readFileSync(stateFile, 'utf8')).everConnected).toBe(true)
+})
+
+it('a Chrome that goes while being set up leaves Kothar not connected, not stuck asking', async () => {
+  const { chrome, start, stateFile } = await setup()
+  chrome.allowEveryone()
+  await chrome.switchOn()
+  const direct = await start()
+  const held = chrome.hold('Target.getTargets')
+  const connecting = direct.connection(3000)
+  await held.reached
+  await chrome.quit()
+  held.release()
+  expect(await connecting).toBe(false)
+  expect(direct.connected).toBe(false)
+  expect(direct.state).toBe('notSetUp')
+  expect(direct.everConnected).toBe(false)
+  expect(() => readFileSync(stateFile, 'utf8')).toThrow()
 })
 
 it('stops at a No and asks again only when the user tries again', async () => {
