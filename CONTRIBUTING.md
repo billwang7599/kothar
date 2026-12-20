@@ -232,6 +232,13 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   `engine`, for a model id more than one engine lists), listing the models of engines that are on, installed and
   signed in (`subagentModels` in `models.ts`); the subagent then owns that pick as if chosen in its composer, over any
   `role`. An unknown model is a tool error naming the choices, never a fallback. Off, neither is in the schema.
+- **A finished subagent waits for its own subagents** (`finishWith`/`settleAwaiting` in `turn.ts`,
+  `Chat.awaitingChildren`). Agents are told not to wait on subagents, so a middle one ends its turn right after
+  starting one; removing it with its family then deleted the deeper one mid-work and nobody got its report. It now
+  stays idle until each child has reported: a report wakes it, as a lead is woken, and that reply goes to its own
+  lead, so the result travels up. Waking it beats handing the children to its lead, because the middle one knows why it
+  started them. Only a chat whose folder is gone (`lostChat`) hands them to its lead, since it can't run again. A Stop
+  (the user, `stop_chat`, an extension) still takes its subagents down with it.
 - **Git folders are edited in place** (`gitMode`, folder-modes.ts), as Claude Code does; worktrees are a setting,
   since a separate branch per space is a workflow some people want and others don't. Older installs moved once
   (`git-mode-migration.ts`, `gitModeVersion`), with a notice, because a space's panel showing a stale copy while the
