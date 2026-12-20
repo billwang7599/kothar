@@ -6,10 +6,9 @@ import { conversationIn, fallbackLine, fullMessage, isConversation, itemText, li
 // summary tree as an outline the user opens one node at a time. Read-only: nothing here writes or asks for summaries.
 // It reuses the view's own code (viewItems, rollingParts), so the map always matches what's sent.
 //
-// Sessions with the Kothar MCP server (zoom) get a slightly different view from those without (long messages cut,
-// "zoom it" notes); the map assumes zoom, as every built-in engine has it.
-
-export const ZOOMABLE = true
+// The rolling summary's view differs a little for a session without the Kothar MCP server (no zoom, so long
+// messages go whole and there are no "zoom them" notes); the map shows it with zoom, as every engine Kothar runs gets
+// it. The summary tree's view always has zoom.
 // A rough count for people, not a tokenizer's: about four characters a token for English and code.
 export const approxTokens = (chars: number) => Math.round(chars / 4)
 
@@ -80,7 +79,7 @@ const conversationChars = (messages: readonly MemoryMessage[], from: number, to:
 // full: the messages the next session gets in full (tree.ts nextFull), else the latest that fit TAIL_MAX_CHARS.
 export function treeMap(messages: MemoryMessage[], summaries: Summaries, full?: ReadonlySet<number>): MemoryMap {
   const parts: MapPart[] = []
-  const items = viewItems(messages, summaries, { zoom: ZOOMABLE, ...(full && { fullIds: full }) })
+  const items = viewItems(messages, summaries, full && { fullIds: full })
   for (const [i, item] of items.entries()) {
     const kind: PartKind = item.full
       ? 'full'
@@ -92,7 +91,7 @@ export function treeMap(messages: MemoryMessage[], summaries: Summaries, full?: 
     // Each run reaches to the next one, so the tool calls between (in no line) ride along and the runs touch.
     const from = i === 0 ? 0 : item.id
     const to = items[i + 1]?.id ?? messages.length
-    const sent = itemText(item, ZOOMABLE).length + 1
+    const sent = itemText(item).length + 1
     push(parts, { kind, from, to, count: conversationIn(messages, from, to), chars: conversationChars(messages, from, to), sent })
   }
   return mapOf('tree', messages, parts)
@@ -100,7 +99,7 @@ export function treeMap(messages: MemoryMessage[], summaries: Summaries, full?: 
 
 export function rollingMap(messages: MemoryMessage[], rolling: Rolling | undefined): MemoryMap {
   if (!messages.length) return mapOf('rolling', messages, [])
-  const { summary, from, omitted, start, gap } = rollingParts(messages, rolling, ZOOMABLE)
+  const { summary, from, omitted, start, gap } = rollingParts(messages, rolling, true)
   const parts: MapPart[] = []
   if (summary) push(parts, { kind: 'summary', from: 0, to: from, count: from, chars: charsOf(messages, 0, from), sent: rollingSummaryText(summary).length })
   if (omitted > from) push(parts, { kind: 'left out', from, to: omitted, count: omitted - from, chars: charsOf(messages, from, omitted), sent: 0 })
@@ -108,7 +107,7 @@ export function rollingMap(messages: MemoryMessage[], rolling: Rolling | undefin
     const sent = gap.reduce((sum, line) => sum + line.length + 1, 0)
     push(parts, { kind: 'lines', from: omitted, to: start, count: start - omitted, chars: charsOf(messages, omitted, start), sent })
   }
-  const tail = messages.slice(start).reduce((sum, message) => sum + fullMessage(message, ZOOMABLE).length + 2, 0)
+  const tail = messages.slice(start).reduce((sum, message) => sum + fullMessage(message, true).length + 2, 0)
   push(parts, { kind: 'full', from: start, to: messages.length, count: messages.length - start, chars: charsOf(messages, start, messages.length), sent: tail })
   return mapOf('rolling', messages, parts)
 }
@@ -148,7 +147,7 @@ export function treeOutline(messages: MemoryMessage[], summaries: Summaries, ope
       walk(id + n / 2, n / 2, depth + 1)
     }
   }
-  for (const item of viewItems(messages, summaries, { zoom: ZOOMABLE })) {
+  for (const item of viewItems(messages, summaries)) {
     if (item.full) {
       const message = messages[item.id]!
       rows.push({ key: keyOf(item.id, 1), id: item.id, n: 1, depth: 0, state: 'full', text: oneLine(`${message.kind}: ${message.text}`), open: false })

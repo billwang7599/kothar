@@ -82,7 +82,7 @@ describe('treeMap', () => {
     const summaries = fullTree(messages, (id, n) => n === 64 && id === 64)
     const map = treeMap(messages, summaries)
     // Each item is joined by one or two newlines; the map counts one per item and two per full message.
-    const view = memoryView(messages, summaries, { zoom: true })
+    const view = memoryView(messages, summaries)
     expect(Math.abs(map.sent - view.length)).toBeLessThan(map.parts.length * 4 + 40)
     expect(map.chars).toBe(messages.reduce((sum, m) => sum + m.text.length, 0))
   })

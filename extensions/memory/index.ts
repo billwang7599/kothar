@@ -588,7 +588,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       setOwnFull(host, chat.id, value)
       redraw(host, chat.id)
     },
-    nextFull: (context, chat, messages, full) => nextFull(messages, remember(context).chatStorage(chat.id), { zoom: true, full }),
+    nextFull: (context, chat, messages, full) => nextFull(messages, remember(context).chatStorage(chat.id), { full }),
     messages: (context, chatId) => messagesOf(remember(context), chatId) ?? [],
     tree: (context, chatId) => treeOf(remember(context), chatId),
     learned: (chat, context) => learnedSection.renderLearned(chat, context),
@@ -852,7 +852,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           checkRolling(host, chat.id, messages)
           return rollingView(messages, readRolling(host.chatStorage(chat.id), messages), tools)
         }
-        return splitView(messages, treeOf(host, chat.id), host.chatStorage(chat.id), { zoom: tools, full: fullOf(host, context.values, chat).value })
+        return splitView(messages, treeOf(host, chat.id), host.chatStorage(chat.id), { full: fullOf(host, context.values, chat).value })
       },
       instructions({ chat, tools }, context) {
         remember(context)

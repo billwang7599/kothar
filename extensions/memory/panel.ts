@@ -6,7 +6,6 @@ import {
   nodeOf,
   rollingMap,
   treeMap,
-  ZOOMABLE,
   type MapPart,
   type MemoryMap,
   type PartKind,
@@ -73,7 +72,7 @@ export const FULL_WARNINGS_TYPICAL: NumberWarning[] = [
 export function fullWarnings(messages: readonly MemoryMessage[], sent: number, value: number): NumberWarning[] {
   const tail = (full: number) => {
     let chars = 0
-    for (const text of tailOf(messages, { zoom: ZOOMABLE, full, tailMaxChars: STABLE_TAIL_CHARS }).full.values()) chars += text.length
+    for (const text of tailOf(messages, { full, tailMaxChars: STABLE_TAIL_CHARS }).full.values()) chars += text.length
     return chars
   }
   const rest = Math.max(0, sent - tail(value))
@@ -776,7 +775,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   })
 
   const rollingSide = (messages: MemoryMessage[], rolling: Rolling | undefined, picked: Picked): ExtensionView => {
-    const { summary, from, omitted, start } = rollingParts(messages, rolling, ZOOMABLE)
+    const { summary, from, omitted, start } = rollingParts(messages, rolling, true)
     const messageRow = (id: number, full: boolean): ExtensionListItem => ({
       key: `m${id}`,
       label: oneLine(`${KIND_LABEL[messages[id]!.kind]}: ${messages[id]!.text}`),
@@ -808,7 +807,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   }
 
   const rollingMain = (map: MemoryMap, messages: MemoryMessage[], rolling: Rolling | undefined, picked: Picked, counts: boolean): ExtensionView => {
-    const { summary, from, omitted, start } = rollingParts(messages, rolling, ZOOMABLE)
+    const { summary, from, omitted, start } = rollingParts(messages, rolling, true)
     if (picked === 'summary' && summary) {
       return {
         type: 'stack',
