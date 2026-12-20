@@ -392,7 +392,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
       {
         key: 'catalogUrl',
         label: 'Catalog address',
-        description: 'An https address of a catalog in the same JSON format as the built-in one, added to it. Leave blank for the built-in catalog only.',
+        description: "An https address of a catalog in the same JSON format as Kothar's, added to it. Leave blank for Kothar's catalog only.",
         type: 'text',
         default: '',
         rows: 1,
