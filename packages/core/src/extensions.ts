@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,7 +6,11 @@ import type { Extension, ExtensionHost, ExtensionManifest, ExtensionPanel, Exten
 import { type CommunityInstall, installedExtensions, EXTENSION_MAIN } from './marketplace.ts'
 import { approvalsFor, logHistory, reviewOf } from './approvals.ts'
 import { checkIcons, iconRef } from './icons.ts'
-import { extensionsOverRpc, inProcessExtension } from './extension-rpc.ts'
+import type { Described } from '@kothar/extension-api/protocol'
+import { extensionsOverRpc, inProcessExtension, processBlocker, rpcExtension } from './extension-rpc.ts'
+import { describeInProcess, processLaunch } from './extension-process.ts'
+import { localMachine } from './machine.ts'
+import type { Machine } from './shared.ts'
 import { EXTENSION_USES, type InstalledItem, type PanelTab, settingProblem, sortUses } from './shared.ts'
 
 const MISSING_PACKAGE = /^Cannot find (?:package|module) '((?:@[^/']+\/)?[^/'.:][^/':]*)(?:\/[^']*)?'/
@@ -500,7 +504,7 @@ export async function loadCommunityExtensions(
 // running, and returns the Extension the core uses: behind the extension protocol with KOTHAR_EXTENSION_RPC=1. Throws
 // why it can't run. loadCommunityExtensions calls it at startup; with the protocol on, the core also calls it to start
 // or update an extension without a restart (extension-hot-swap.ts). The caller checks the user turned these files on.
-export async function importCommunityExtension(garage: string, install: CommunityInstall): Promise<Extension> {
+export async function importCommunityExtension(garage: string, install: CommunityInstall, machine: Machine = localMachine): Promise<Extension> {
   const { manifest, dir } = install
   // Checked before import, so an extension that would break its list runs none of its code.
   const source = readFileSync(join(dir, EXTENSION_MAIN), 'utf8')
@@ -520,9 +524,46 @@ export async function importCommunityExtension(garage: string, install: Communit
   // Node keeps every module it imported, so a core restarted in the same process (npm run dev), or one starting an
   // update without a restart, would get the old main.mjs back; the file's time and contents ask for the one on disk now.
   const at = `${statSync(join(dir, EXTENSION_MAIN)).mtimeMs}-${createHash('sha256').update(source).digest('hex').slice(0, 16)}`
+  const storageDir = join(garage, 'extensions', manifest.id)
+  // With KOTHAR_EXTENSION_RPC=1, one whose hooks can all wait for an answer runs in a process of its own (step 4), and
+  // none of its code runs in Kothar's: what it is comes from its hello, heard once per version (describedOf).
+  if (extensionsOverRpc()) {
+    const wire = { id: manifest.id, version: manifest.version, api: 1 as const, uses: manifest.uses, ...((manifest as { background?: boolean }).background === true && { background: true }) }
+    const launchOf = () => processLaunch({ machine, id: manifest.id, main: join(dir, EXTENSION_MAIN), manifest: wire, cwd: storageDir })
+    const described = await describedOf(garage, manifest.id, at, () => {
+      mkdirSync(storageDir, { recursive: true })
+      return describeInProcess({ machine, id: manifest.id, main: join(dir, EXTENSION_MAIN), manifest: wire, cwd: storageDir })
+    })
+    if (!processBlocker(described)) {
+      checkLoaded(described as unknown as Extension, manifest)
+      mkdirSync(storageDir, { recursive: true })
+      return rpcExtension({
+        manifest,
+        allows: listedIn(manifest.uses),
+        described,
+        storageDir,
+        launch: launchOf,
+        refusal: (call, use) => refusalOf(manifest.name, call, use),
+      })
+    }
+  }
   const url = `${pathToFileURL(join(dir, EXTENSION_MAIN)).href}?at=${at}`
   const extension: Extension | undefined = (await import(url)).default
   if (!extension || typeof extension !== 'object') throw new Error('main.mjs has no default export')
+  checkLoaded(extension, manifest)
+  // Off by default: with KOTHAR_EXTENSION_RPC=1 it runs behind the extension protocol, in this process for now
+  // (docs/plans/out-of-process-extensions.md, step 2).
+  return extensionsOverRpc()
+    ? inProcessExtension(extension, manifest, {
+        allows: listedIn(manifest.uses),
+        storageDir,
+        refusal: (call, use) => refusalOf(manifest.name, call, use),
+      })
+    : extension
+}
+
+// The checks a loaded extension passes before it runs: on its default export, or on its hello's description of it.
+function checkLoaded(extension: Extension, manifest: ExtensionManifest) {
   if (extension.id !== manifest.id) throw new Error(`its id "${extension.id}" is not its manifest's "${manifest.id}"`)
   if (extension.settings?.some((s) => s.key === 'enabled')) throw new Error('"enabled" is not a setting key')
   checkIcons(extension)
@@ -530,15 +571,27 @@ export async function importCommunityExtension(garage: string, install: Communit
   if (unlisted.length) {
     throw new Error(`it uses ${unlisted.map((use) => `"${use}"`).join(', ')} without listing it in its manifest`)
   }
-  // Off by default: with KOTHAR_EXTENSION_RPC=1 it runs behind the extension protocol, in this process for now
-  // (docs/plans/out-of-process-extensions.md, step 2).
-  return extensionsOverRpc()
-    ? inProcessExtension(extension, manifest, {
-        allows: listedIn(manifest.uses),
-        storageDir: join(garage, 'extensions', manifest.id),
-        refusal: (call, use) => refusalOf(manifest.name, call, use),
-      })
-    : extension
+}
+
+// What an installed version of an extension is, from its hello: kept in <garage>/extension-hellos/<id>.json by its
+// files' time and contents, so Kothar starts no process at launch just to know it. Heard again when the files change.
+const HELLOS_DIR = 'extension-hellos'
+export async function describedOf(garage: string, id: string, at: string, hear: () => Promise<{ extension: Described<Extension> }>): Promise<Described<Extension>> {
+  const file = join(garage, HELLOS_DIR, `${id}.json`)
+  try {
+    const kept = JSON.parse(readFileSync(file, 'utf8')) as { at?: string; extension?: Described<Extension> }
+    if (kept.at === at && kept.extension && typeof kept.extension === 'object') return kept.extension
+  } catch {
+    // Not heard yet, or unreadable: hear it again.
+  }
+  const { extension } = await hear()
+  try {
+    mkdirSync(join(garage, HELLOS_DIR), { recursive: true })
+    writeFileSync(file, `${JSON.stringify({ at, extension })}\n`)
+  } catch (error) {
+    console.error(`Couldn't keep what ${id} is: ${error instanceof Error ? error.message : error}`)
+  }
+  return extension
 }
 
 /** The name of one of an extension's hooks: any of its members that's a function. */

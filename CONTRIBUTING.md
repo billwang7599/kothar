@@ -283,6 +283,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   `migrateSettings` or `background`) starts, updates and stops without a restart** (`extension-hot-swap.ts`, off unless
   `KOTHAR_EXTENSION_RPC=1`): swapping one that hears turns could drop or double an event; those keep the restart notice
   until each runs in its own process.
+- **A community extension's synchronous host reads block its own process's thread** (`@kothar/extension-api/node-runner`,
+  up to 5 s, then a clear error) instead of a wider snapshot: one rule answers every read, never stale, with no copy of
+  chats to keep fresh; only the extension's own process waits, never Kothar's.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google

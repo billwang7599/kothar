@@ -21,7 +21,7 @@ import { windowView } from './memory.ts'
 import { type Fetch, openMarketplace } from './marketplace.ts'
 import { readApprovals } from './approvals.ts'
 import { type CommunityExtension, type ExtensionHook, valuesOf } from './extensions.ts'
-import { extensionsOverRpc } from './extension-rpc.ts'
+import { connectionOf, extensionsOverRpc, whenAnswered } from './extension-rpc.ts'
 import { gatherExtensions } from './community-load.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import {
@@ -1397,6 +1397,14 @@ function assembleCore(options: {
   })
 
   const mcp = openKotharMcp({
+    // Extensions in processes of their own answer later: ask them once for this chat's tools, then wait (up to
+    // SESSION_HOOK_TIMEOUT_MS) only for what had no answer yet. Nothing to wait for with KOTHAR_EXTENSION_RPC off.
+    extensionsReady: async (_chatId, ask) => {
+      const behind = extensions.filter((extension) => isOn(extension) && connectionOf(extension))
+      if (!behind.length) return
+      ask()
+      await Promise.all(behind.map((extension) => whenAnswered(extension, undefined, true)))
+    },
     frameMade: (chatId, call, input, result) => toolFrames.made(chatId, call, input, result),
     chats: () => shownChats().map(state),
     seesAll,
@@ -1792,6 +1800,8 @@ function assembleCore(options: {
     async close(force = false) {
       quitting = true
       for (const extension of extensions) stopExtension(extension)
+      // Extensions in processes of their own end with Kothar, whether or not they have a stop step.
+      const extensionProcesses = Promise.all(extensions.map((extension) => connectionOf(extension)?.close()))
       for (const chat of chats.values()) {
         if (chat.status === 'idle') stopSession(chat)
         else interrupt(chat, force)
@@ -1804,6 +1814,7 @@ function assembleCore(options: {
       }
       // One last try at what couldn't be saved; whatever still can't be is lost with this run, as the user was told.
       for (const chat of chats.values()) saveBehind(chat)
+      await extensionProcesses
       await machine.stopAll()
     },
   }

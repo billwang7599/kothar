@@ -219,19 +219,27 @@ describe('with the extension protocol on', () => {
   it('replaces the running code at once when the same approved files are installed again', async () => {
     vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
     const t = await start(tempDir())
-    const folder = folderWith('again', '1.0.0', panelOnly('again', '1.0.0'))
+    // Each load of its code notes a mark of its own, so the test sees which load answers.
+    const main = sourceOf(
+      'again',
+      '1.0.0',
+      `commands: [{ id: 'go', label: 'Go', run(chat, { host }) { host.note(chat.id, 'again ran ' + mark) } }]`,
+    ).replace('export default', `const mark = Math.random().toString(36).slice(2)\nexport default`)
+    const folder = folderWith('again', '1.0.0', main)
     t.handle({ type: 'market.installLocal', path: folder })
     t.handle({ type: 'extension.setEnabled', extensionId: 'again', enabled: true })
     await t.core.extensionSwapsDone()
-    const imports = loaded().filter((one) => one === 'again@1.0.0').length
+    const ran = () => t.notes().filter((note) => note.startsWith('again ran '))
+    t.handle({ type: 'extension.command', chatId: t.chatId, extension: 'again', command: 'go' })
+    await until(() => ran().length === 1)
     t.handle({ type: 'market.installLocal', path: folder })
     await t.core.extensionSwapsDone()
     expect(t.info('again')).toMatchObject({ enabled: true, community: { running: '1.0.0' } })
     expect(t.core.restart().changes).toEqual([])
-    // Copied in again, they're imported again (the old instance stopped), and the new one answers.
-    expect(loaded().filter((one) => one === 'again@1.0.0')).toHaveLength(imports + 1)
+    // Copied in again, they're loaded again (the old instance stopped), and the new one answers.
     t.handle({ type: 'extension.command', chatId: t.chatId, extension: 'again', command: 'go' })
-    await until(() => t.notes().includes('again ran 1.0.0'))
+    await until(() => ran().length === 2)
+    expect(ran()[1]).not.toBe(ran()[0])
     expect(t.notices()).toEqual([])
   })
 

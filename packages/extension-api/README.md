@@ -7,8 +7,10 @@ only, with no runtime code, and MIT licensed ([LICENSE](LICENSE)) so your extens
 [`protocol.ts`](protocol.ts) (`@kothar/extension-api/protocol`) is the wire protocol for extensions that will run in a
 process of their own: message types, the host and hook tables and a small validator, with no imports.
 [`rpc.ts`](rpc.ts) (`/rpc`) is one end of a connection over any line transport, and [`runner.ts`](runner.ts)
-(`/runner`) serves an extension's default export over it, with a `host` of the same shape. Kothar uses them only when
-`KOTHAR_EXTENSION_RPC=1`, in its own process for now; see [docs/extension-protocol.md](../../docs/extension-protocol.md).
+(`/runner`) serves an extension's default export over it, with a `host` of the same shape.
+[`node-runner.ts`](node-runner.ts) (`/node-runner`, the one file here that uses Node's APIs) is an extension's own
+process: it loads its main.mjs and serves it on the local socket Kothar made for it. Kothar uses them only when
+`KOTHAR_EXTENSION_RPC=1`; see [docs/extension-protocol.md](../../docs/extension-protocol.md).
 
 Every built-in extension in [`extensions/`](../../extensions/README.md) is written against this file alone, and so is
 every community extension.
