@@ -8,14 +8,14 @@ import {
   type InstalledItem,
   type MarketEntry,
   type MarketKind,
-  type ExtensionInfo,
   type RestartState,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, Tags, type ConfirmRequest } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
-import { asksFor, BACKGROUND_TAG, extensionTags, installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, useTag, type ItemView, type MarketItem } from './market-item.tsx'
+import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, type ItemView, type MarketItem } from './market-item.tsx'
+import { askedPick, clearAskedPick, extensionStatus, turnOnExtension, uninstallQuestion, UsesList, type MarketKindFilter } from './market-shared.tsx'
 import { checkLocal } from './local-install.ts'
 import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -26,7 +26,20 @@ import { WithMore } from './settings/rows.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
-import { marketplaceName, runShortcut } from './shortcuts.ts'
+import { marketplaceName } from './shortcuts.ts'
+
+// Kept importable from here too (tests, and code that already has the Marketplace).
+export {
+  changesSinceApproved,
+  extensionStatus,
+  EXTENSION_WARNING,
+  showInMarketplace,
+  turnOnExtension,
+  turnOnQuestion,
+  uninstallQuestion,
+  UsesList,
+  type MarketKindFilter,
+} from './market-shared.tsx'
 
 export type Market = Pick<State, 'catalog' | 'themes' | 'installed' | 'marketFailures'> &
   Partial<Pick<State, 'extensions' | 'localInstall' | 'communityExtensions' | 'marketViews'>>
@@ -125,19 +138,6 @@ function rowsOf({ catalog, themes = [], installed = [], extensions = [] }: Marke
 }
 
 // Beside Update: GitHub's compare view from the installed release to the latest, with the latest's notes on hover.
-/** What Uninstall asks: what goes and what stays. Nothing installed can be put back without installing it again. */
-export function uninstallQuestion({ kind, name, local, inUse }: { kind: CatalogKind; name: string; local?: boolean; inUse?: boolean }) {
-  const again = local ? 'Reinstalling copies it from its folder again.' : 'Installing it again downloads it afresh.'
-  const body =
-    kind === 'extension'
-      ? `It's turned off, and its panels, tools and commands go. Its files are deleted; its settings and saved data stay. ${again}`
-      : kind === 'tool'
-        ? 'Chats stop getting its tools from their next message. Its settings and saved keys are deleted.'
-        : kind === 'skill'
-          ? 'Agents stop seeing it. Its folder and everything in it are deleted.'
-          : `${inUse ? 'It’s the theme in use, so the window goes back to Default. ' : ''}Its files are deleted. ${again}`
-  return { text: `Uninstall ${name}?`, body, ok: 'Uninstall', danger: true }
-}
 
 // GitHub's generated "**Full Changelog**: https://github.com/…/compare/v1...v2" line: a link, not a note. A release whose
 // notes are only that has none to show.
@@ -285,57 +285,7 @@ function useThenApply(market: Market) {
   return (key: string, before: string) => setWaiting((was) => ({ ...was, [key]: { failures: marketFailures[key]?.count ?? 0, before } }))
 }
 
-// What a community extension says it uses through the extension API, as tags; the ones reaching past Kothar in amber.
-// background: it keeps running while it's on, its tag after the uses.
-export function UsesList({ name, uses, background }: { name: string; uses: readonly ExtensionUse[]; background?: boolean }) {
-  if (!uses.length && !background) return <span className="text-sm text-muted">Asks for nothing through the extension API</span>
-  return <Tags label={asksFor(name)} tags={extensionTags({ uses: [...uses], ...(background && { background: true }) })} />
-}
 
-// communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
-export function extensionStatus(info: ExtensionInfo | undefined, communityExtensions: boolean) {
-  if (!info?.community) return undefined
-  const { version, running, starting, held } = info.community
-  const stays = running ? ' Its code stays loaded until Kothar restarts.' : ''
-  if (!info.enabled && held) return `Off: ${held}. Turn it on again to run ${version}.`
-  if (!info.enabled) return `Off.${stays}`
-  if (!communityExtensions) return `Off while community extensions are off.${stays}`
-  if (info.loadError) return undefined
-  if (starting) return 'Starting…'
-  if (!running) return 'Starts when Kothar restarts.'
-  if (running !== version) return `Running ${running}. Restart Kothar to run ${version}.`
-  return undefined
-}
-
-// What changed since the version the user last turned on, for the popup that turns it on again: a few words, and the
-// uses it adds (its tags get a dot). Undefined when it's the same version or was never on.
-export function changesSinceApproved(info: ExtensionInfo): { text: string; added: ExtensionUse[]; backgroundAdded?: true } | undefined {
-  const { version, uses, approved, repo, tag, held, background } = info.community ?? {}
-  if (!approved || !version || !uses) return undefined
-  if (approved.version === version && !held) return undefined
-  const added = uses.filter((use) => !approved.uses.includes(use))
-  const dropped = approved.uses.filter((use) => !uses.includes(use))
-  // Runs in background counts as an ask here: the version turned on stopped when idle, this one keeps running.
-  const backgroundAdded = !!background && !approved.background
-  const lines = [
-    approved.version === version
-      ? `Its files changed since you turned on ${version}.`
-      : `Changed since you turned it on: ${approved.version} → ${version}.`,
-  ]
-  const addedWords = [...added.map((use) => useTag(use).label), ...(backgroundAdded ? [BACKGROUND_TAG.label] : [])]
-  const droppedWords = [...dropped.map((use) => useTag(use).label), ...(!background && approved.background ? [BACKGROUND_TAG.label] : [])]
-  if (addedWords.length) lines.push(`It now also asks for ${listWords(addedWords)} (marked with a dot).`)
-  if (droppedWords.length) lines.push(`It no longer asks for ${listWords(droppedWords)}.`)
-  if (!addedWords.length && !droppedWords.length) lines.push('It asks for the same as before.')
-  if (repo && approved.tag && tag && approved.tag !== tag) {
-    const compare = `${encodeURIComponent(approved.tag)}...${encodeURIComponent(tag)}`
-    lines.push(`Read the changes:\nhttps://github.com/${repo}/compare/${compare}`)
-  }
-  return { text: lines.join('\n\n'), added, ...(backgroundAdded && { backgroundAdded: true as const }) }
-}
-
-// "Network", "Network and Panels", "Network, Panels and Commands", by their tags' words.
-const listWords = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
 
 // The Marketplace pane's one quiet line about trust, and the rest of it behind its ⓘ. Muted, not amber: reading about
 // an extension needs nothing of the user; the uses that do reach far (REACHING) are amber in the tags above it.
@@ -378,43 +328,6 @@ function ChangelogLink({ href }: { href: string }) {
   )
 }
 
-export const EXTENSION_WARNING =
-  'A community extension runs code on your computer with your permissions. Kothar holds it to what it lists, but it could ' +
-  'still read your files or reach the network on its own. Turn on only extensions you trust.'
-
-/**
- * The one confirm that turns a community extension on, from the Marketplace or its switch in Settings: where it's from,
- * what it says it uses (as tags) and what changed, and, while community extensions are off, that it turns them on too.
- */
-export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean): ConfirmRequest {
-  const { version, uses, repo, path, background } = info.community!
-  const changes = changesSinceApproved(info)
-  const body = [
-    `From ${repo ? `github.com/${repo}` : (path ?? 'a folder on this computer')}. It runs code on your computer with your permissions.`,
-    changes?.text,
-  ]
-  const after = [
-    uses.length ? undefined : 'It asks for nothing through the extension API.',
-    'Kothar runs exactly these files. Any update turns it off again until you turn it on.',
-    communityExtensions
-      ? undefined
-      : "Community extensions are off, so this turns them on too. Kothar doesn't review community extensions, and " +
-        'each one still stays off until you turn it on.',
-    'It starts when Kothar restarts.',
-  ]
-  const tags = [
-    ...uses.map((use) => ({ ...useTag(use), ...(changes?.added.includes(use) && { added: true }) })),
-    // Last, as it isn't an ask of the extension API; a dot when the version turned on before stopped when idle.
-    ...(background ? [{ ...BACKGROUND_TAG, ...(changes?.backgroundAdded && { added: true }) }] : []),
-  ]
-  return {
-    text: `Turn on ${info.name} ${version}?`,
-    body: body.filter(Boolean).join('\n\n'),
-    ...(tags.length > 0 && { tags: { label: asksFor(info.name), items: tags } }),
-    after: after.filter(Boolean).join('\n\n'),
-    ok: 'Turn on',
-  }
-}
 
 /**
  * The Marketplace's install confirmation for an extension: the shared one (installConfirm), plus one line on how it
@@ -429,13 +342,6 @@ export function installQuestion(
   return installConfirm({ type: 'extension', name: item.name, author: item.author, uses: item.uses ? [...item.uses] : [], ...background }, runs)
 }
 
-/** Asks with turnOnQuestion, then turns on what's off: community extensions, and the extension itself. */
-export async function turnOnExtension(info: ExtensionInfo, communityExtensions: boolean, send: (m: ClientMessage) => void) {
-  if (!(await confirm(turnOnQuestion(info, communityExtensions)))) return false
-  if (!communityExtensions) send({ type: 'communityExtensions.setEnabled', enabled: true })
-  if (!info.enabled) send({ type: 'extension.setEnabled', extensionId: info.id, enabled: true })
-  return true
-}
 
 const LOCAL_HINT =
   'Installs an extension (a folder with manifest.json and a built main.mjs) or themes (<id>.json files) from this computer, ' +
@@ -592,8 +498,6 @@ function InstallFromFolder({ market, connected, local, typing, close }: {
   )
 }
 
-// The Marketplace has no All: it's split by category, and a search looks through every one of them.
-export type MarketKindFilter = CatalogKind
 type ShowFilter = 'all' | 'installed' | 'updates'
 
 const KINDS: CatalogKind[] = ['extension', 'tool', 'theme', 'skill']
@@ -624,14 +528,6 @@ function saveKind(kind: MarketKindFilter) {
   }
 }
 
-// An entry the Marketplace opens on, set by showInMarketplace and read as it opens; dropped once it closes.
-let nextPick: { kind: MarketKindFilter; id: string } | undefined
-
-/** Opens the Marketplace on one entry (Home's suggested extensions), picked in its category, as ⌘⇧X opens it. */
-export function showInMarketplace(kind: MarketKindFilter, id: string) {
-  nextPick = { kind, id }
-  runShortcut('marketplace')
-}
 
 /** The categories shown: all four, or with the Marketplace's switch off only those built-in extensions fill. */
 const kindsShown = (catalogOn: boolean) => KINDS.filter((k) => catalogOn || isSectionKind(k))
@@ -854,7 +750,8 @@ export function MarketplaceDialog(props: DialogProps) {
   if (open !== wasOpen) {
     setWasOpen(open)
     // An entry asked for (showInMarketplace) opens in its category, picked; read only here, so a re-render reads it again.
-    const pick = nextPick && kinds.includes(nextPick.kind) ? nextPick : undefined
+    const asked = askedPick()
+    const pick = asked && kinds.includes(asked.kind) ? asked : undefined
     if (open) {
       setKind(pick?.kind ?? startKind)
       setShow('all')
@@ -862,7 +759,7 @@ export function MarketplaceDialog(props: DialogProps) {
       setPicked(pick && marketKey(pick.kind, pick.id))
       setFolder(null)
       local.clear()
-    } else nextPick = undefined
+    } else clearAskedPick()
   }
   // What Install from folder installed is picked, so its Turn on… is the next thing in view.
   const [installedShown, setInstalledShown] = useState(local.shown)
