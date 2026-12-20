@@ -328,6 +328,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **`background` lives in the extension's manifest, never in the Marketplace catalog** (`ExtensionManifest.background`):
   the listing reads it from the release's `manifest.json`, as it does `uses`, so the catalog stays pointers and older
   Kothars, whose catalog check refuses unknown fields, keep reading it. An older Kothar refuses a manifest that sets it.
+- **A space that messages another always hears back** (`space-messages.ts` `UNANSWERED`): if the other space is
+  deleted or archived with the message still queued, the user removes it from the queue, Spaces can see each other goes
+  off, or Kothar quits mid-answer, the sender gets a reply saying why. Turned off mid-answer, the answer itself stays in
+  its space and only the reason goes back, since off means spaces no longer see each other.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google
