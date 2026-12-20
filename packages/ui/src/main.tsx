@@ -1,5 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-view.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
@@ -32,8 +32,8 @@ import { useSetupGate } from './setup-gate.ts'
 import { ImportSetupDialog, SetupScreen } from './setup-views.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
-import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
-import { LeftSidebar } from './left-sidebar.tsx'
+import { NameDialog, type NameRequest } from './sidebar.tsx'
+import { Sidebar } from './app-sidebar.tsx'
 import type { Side } from './panel-sides.ts'
 import { nthSpace, stepSpace } from './nav.ts'
 import { collapsedGroups } from './collapsed-groups.ts'
@@ -73,7 +73,7 @@ import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
 import { GitModeNotice } from './git-mode-notice.tsx'
 import { MovedOutNotice } from './moved-out-notice.tsx'
-import { quietWhileClosed, sameChatsButDrafts, useQuiet } from './quiet.ts'
+import { quietWhileClosed, sameChatsButDrafts, sameChatsForChrome, useQuiet } from './quiet.ts'
 import { useOffline } from './online.ts'
 import './styles.css'
 
@@ -94,46 +94,9 @@ const Commands = quietWhileClosed(CommandPalette, (p) => p.open)
 const Naming = quietWhileClosed(NameDialog, (p) => !!p.request)
 const ImportSetup = quietWhileClosed(ImportSetupDialog, (p) => p.open)
 const WorkFolder = quietWhileClosed(WorkFolderDialog, (p) => p.open)
+// ⌘K, drawn while closed for its shortcut: given the chat as the sidebar has it, it skips a streaming reply's frames.
+const QuietChatActions = memo(ChatActions)
 
-type SidebarProps = {
-  hide?: () => void
-  panels: PanelTab[]
-  nav: Omit<ComponentProps<typeof ChatNav>, 'launchers'>
-  settingsKeys: ComponentProps<typeof SidebarFooter>['settingsKeys']
-  openSettings: (page?: SettingsPage) => void
-  body: ComponentProps<typeof LeftSidebar>['body']
-}
-
-/**
- * The left sidebar, memoized: given chats that change only when more than a streaming reply's words do (quiet.ts),
- * it doesn't draw again for each frame of a reply.
- */
-const Sidebar = memo(function Sidebar({ hide, panels, nav, settingsKeys, openSettings, body }: SidebarProps) {
-  return (
-    <LeftSidebar
-      hide={hide}
-      panels={panels}
-      nav={(launchers) => <ChatNav {...nav} launchers={launchers} />}
-      footer={<SidebarFooter settingsKeys={settingsKeys} openSettings={() => openSettings()} />}
-      body={body}
-    />
-  )
-}, sameSidebar)
-
-/** Props compared one level into `nav` and `body`, which are built fresh each draw from values that mostly aren't. */
-function sameSidebar(a: SidebarProps, b: SidebarProps) {
-  const shallow = (x: object | false | undefined, y: object | false | undefined) =>
-    x === y ||
-    (!!x && !!y && Object.keys(x).length === Object.keys(y).length && Object.entries(x).every(([k, v]) => (y as Record<string, unknown>)[k] === v))
-  return (
-    a.hide === b.hide &&
-    a.panels === b.panels &&
-    a.settingsKeys === b.settingsKeys &&
-    a.openSettings === b.openSettings &&
-    shallow(a.nav, b.nav) &&
-    shallow(a.body, b.body)
-  )
-}
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
 const HINT_DELAY_MS = 600
 
@@ -184,6 +147,9 @@ function App() {
   }))
   // The chats for everything but the open chat's transcript: the same list while only a streaming reply's words change.
   const listed = useQuiet(state.chats, sameChatsButDrafts)
+  // The chats for the sidebar, the Inbox and ⌘K, which never draw messages: the same list while a reply's thinking,
+  // text and tools come in, so a streaming reply doesn't redraw every row (quiet.ts).
+  const chrome = useQuiet(listed, sameChatsForChrome)
   // Notifications see each message with what the user saw before it (notifications.ts).
   const seenRef = useRef({ chats: state.chats, selectedId: state.selectedId })
   // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
@@ -279,10 +245,10 @@ function App() {
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
     if (!state.loaded) return
-    pruneDrafts(listed.map((c) => c.id))
-    pruneSpaceTabs(listed.filter((c) => c.parentId === undefined).map((c) => c.id))
-    letGo(prunePending(listed.map((c) => c.id)), true)
-  }, [state.loaded, listed])
+    pruneDrafts(chrome.map((c) => c.id))
+    pruneSpaceTabs(chrome.filter((c) => c.parentId === undefined).map((c) => c.id))
+    letGo(prunePending(chrome.map((c) => c.id)), true)
+  }, [state.loaded, chrome])
   const [nameRequest, setNameRequest] = useState<NameRequest | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('general')
@@ -470,11 +436,11 @@ function App() {
   useEffect(() => {
     if (!state.loaded) return
     const known = knownChats.current
-    knownChats.current = new Set(listed.map((c) => c.id))
+    knownChats.current = new Set(chrome.map((c) => c.id))
     if (!known && state.selectedId) wantComposerFocus(state.selectedId)
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
-  }, [state.loaded, listed, state.selectedId, select])
+  }, [state.loaded, chrome, state.selectedId, select])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
   // Import from your setup: projects, MCP servers, skills and instructions from other agent apps (import-projects.tsx).
   const [importing, setImporting] = useState(false)
@@ -536,7 +502,7 @@ function App() {
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
-  const waiting = useMemo(() => inboxEntries(listed).length, [listed])
+  const waiting = useMemo(() => inboxEntries(chrome).length, [chrome])
   useEffect(() => {
     setWaiting(waiting)
     window.kothar?.setBadge?.(waiting)
@@ -619,7 +585,7 @@ function App() {
                     hide={sidebarDocks ? undefined : closeOverlay}
                     panels={panels}
                     nav={{
-                      chats: listed,
+                      chats: chrome,
                       selectedId: state.selectedId,
                       looking,
                       connected,
@@ -637,7 +603,7 @@ function App() {
                         chatId: selected.id,
                         items: state.context?.chatId === selected.id ? state.context.items : undefined,
                         itemsStale: state.context?.stale,
-                        chats: listed,
+                        chats: chrome,
                         workFolder: state.workFolder,
                         readOnly: selected.archived,
                         connected,
@@ -743,7 +709,8 @@ function App() {
                 key={selected.id}
                 unload={unload}
                 chat={selected}
-                chats={listed}
+                // Its header, right sidebar and worker cards draw other chats' names, status and waits, never their messages.
+                chats={chrome}
                 folder={folderOf(state.chats, selected)}
                 workFolder={state.workFolder}
                 engines={state.engines}
@@ -783,7 +750,7 @@ function App() {
           <Toasts toasts={state.toasts} dismiss={dismissToast} />
           {/* ⌘K in the open chat: its Actions under its name (chat/chat-actions.tsx). */}
           {selected && !settingsOpen && !marketplace && (
-            <ChatActions chat={selected} chats={listed} groups={state.groups} connected={connected} send={send} commands={(state.extensionUi?.chatId === selected.id && state.extensionUi.commands) || NO_COMMANDS} />
+            <QuietChatActions chat={chrome.find((c) => c.id === selected.id) ?? selected} chats={chrome} groups={state.groups} connected={connected} send={send} commands={(state.extensionUi?.chatId === selected.id && state.extensionUi.commands) || NO_COMMANDS} />
           )}
           <Setup
             key={setupAgain}
@@ -829,7 +796,7 @@ function App() {
               send={send}
             />
           )}
-          <InboxPopup chats={listed} selectedId={state.selectedId} connected={connected} send={send} select={select} />
+          <InboxPopup chats={chrome} selectedId={state.selectedId} connected={connected} send={send} select={select} />
           <Search
             open={searching}
             close={() => setSearching(false)}
