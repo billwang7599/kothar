@@ -1,11 +1,11 @@
 // Whether the setup screen opens as the window does, and on which step. The intro plays once per launch (per window
-// session, setup-screen.tsx introPlayed), and setup opens whenever the main folder isn't set up for the workspace
+// session, setup-session.ts introPlayed), and setup opens whenever the main folder isn't set up for the workspace
 // (opensWorkspace), whatever this window has played: a reload in the middle of setup comes back to setup, not Home. A
 // returning user whose engine is signed out opens into the workspace, where the engine's banner signs it in.
 import { useState } from 'react'
 import type { ChatInfo, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
 import { opensWorkspace } from './setup-parts.tsx'
-import { introPlayed, savedSetupStep } from './setup-screen.tsx'
+import { introPlayed, savedSetupStep } from './setup-session.ts'
 
 /** What the main folder says, from the core's first snapshot on. loaded: that snapshot has come. */
 export type SetupKnown = {
