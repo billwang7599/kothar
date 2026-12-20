@@ -64,7 +64,8 @@ test('lists the profiles; the default is picked at first and shows what it allow
   show(asking, [])
   const text = container.textContent!
   for (const name of ['Always ask', 'Read only', 'Allow within space', 'Allow all']) expect(text).toContain(name)
-  expect(text.match(/Built in/g)!.length).toBeGreaterThanOrEqual(4)
+  expect(text.match(/Preset/g)!.length).toBeGreaterThanOrEqual(4)
+  expect(text).not.toContain('Built in')
   const order = [...container.querySelectorAll<HTMLElement>('[data-profile]')].map((e) => e.dataset.profile)
   expect(order).toEqual(['always-ask', 'read-only', 'allow-within-space', 'allow-all'])
   // No default picked: Settings' switches are all off, which is Always ask.

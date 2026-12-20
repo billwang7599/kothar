@@ -70,7 +70,7 @@ extensions.
   page.
 - **Detail column:** one short value: a count, a time or a status (`detail`). Not two.
 - **Badges:** only for state that changes what the user does (Needs sign-in, Failed, Read-only). Not for kind or
-  provenance shown elsewhere ("MCP server" on every row of the MCP servers tab, "Built in" on four of five profiles, "Official").
+  provenance shown elsewhere ("MCP server" on every row of the MCP servers tab, "Preset" on four of five profiles, "Official").
 - Don't: show "0 runs", "No notes" or another zero value on a row; drop the row or the value.
 
 ## Toggle rows
