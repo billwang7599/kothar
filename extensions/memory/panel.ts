@@ -14,6 +14,7 @@ import { MEMORY_NAME } from './name.ts'
 import { rollingParts, type Rolling } from './rolling.ts'
 import { conversationIn, FULL_MESSAGES, FULL_MESSAGES_MAX, FULL_MESSAGES_MIN, isConversation, lineReader, oneLine, STABLE_TAIL_CHARS, tailOf, type Summaries } from './tree.ts'
 import type { NumberWarning } from '@kothar/extension-api'
+import { plural } from './words.ts'
 
 // The Memory panels: a short tab in the right sidebar (what the next session sees, in sizes) and a popup map (the
 // chat's history to explore, explore.ts, or the rolling summary and the messages after it). Read-only. What the user
@@ -202,7 +203,6 @@ export const labelKinds = (text: string) =>
     kind === kind.toLowerCase() ? `${before}${INLINE_KIND[kind as MemoryMessage['kind']]}: ` : match,
   )
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 export const formatChars = (chars: number) =>
   chars < 1000 ? `${chars}` : chars < 1_000_000 ? `${(chars / 1000).toFixed(chars < 10_000 ? 1 : 0)}k` : `${(chars / 1_000_000).toFixed(1)}M`
 // Show token counts (Settings → Appearance), off by default: the host gives an estimate for any text while it's on and
