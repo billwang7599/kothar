@@ -8,7 +8,7 @@ import { engineName, listNameOf, type ChatView, type State, type WorkerRequest }
 import type { SettingsPage } from '../settings.tsx'
 import { PaperclipIcon } from './attachments.tsx'
 import { FORCE_STOP_HINT } from './composer.tsx'
-import type { Held } from './outbox.ts'
+import { LOST_IN_RELOAD, type Held } from './outbox.ts'
 import { PermissionPrompt } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
@@ -134,12 +134,14 @@ export function QueuedMessages({ chat, connected, send, offline, held = [], unho
       text: h.message.text,
       ...(h.names?.length && { attachments: h.names.map((name) => ({ name })) }),
       held: true as const,
+      ...(h.lost && { lost: true as const }),
       remove: () => unhold?.(h.id),
       canRemove: !!unhold,
     })),
   ] as (Pick<QueuedMessage, 'id' | 'text' | 'report' | 'steering' | 'takeBack'> & {
     attachments?: { name: string }[]
     held?: true
+    lost?: true
     remove: () => void
     canRemove: boolean
   })[]
@@ -156,6 +158,8 @@ export function QueuedMessages({ chat, connected, send, offline, held = [], unho
                       <span className="flex min-w-0 flex-1 items-center gap-6">
                         {q.steering && <span className="shrink-0 text-faint">Steering in at the next step:</span>}
                         {q.report && <span className="shrink-0 text-faint">Subagent {q.report.name} reported:</span>}
+                        {/* Its pasted files were gone after a reload: it won't send, and the row says why (outbox.ts). */}
+                        {q.lost && <span className="shrink-0 text-amber">{LOST_IN_RELOAD}</span>}
                         {q.text && <span className="truncate">{q.text}</span>}
                         {q.attachments && (
                           <span className="flex min-w-0 shrink-0 items-center gap-4 text-faint last:shrink">
