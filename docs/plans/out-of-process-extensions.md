@@ -2,7 +2,8 @@
 
 **Status: approved. Step 1 (the protocol spec and schema) is [extension-protocol.md](../extension-protocol.md). Step 2
 (the runner and the core's side, in-process, behind `KOTHAR_EXTENSION_RPC=1`, off by default) is built; see "Decided
-for step 2" below.** This turns Bill's idea — the core as a local server that
+for step 2" below. Step 3 (no restart for panel-only extensions, behind the same setting) is built; see "What step 3
+built".** This turns Bill's idea — the core as a local server that
 extensions call, a permission handshake on enable, and no app restart on install/update/toggle — into a decided,
 phased plan. It builds on [core-architecture.md](core-architecture.md) (why we don't rewrite the core in Rust, and the
 high-level case for out-of-process extensions) and does not repeat it.
@@ -283,6 +284,32 @@ What step 2 built (`packages/extension-api/rpc.ts`, `runner.ts`; `packages/core/
   made by someone else during one of its hooks shows from its next call.
 - Gate: the full suite passes with `KOTHAR_EXTENSION_RPC=1` (every community extension the tests load runs behind the
   protocol). A hook plus one host call costs ~5–8 µs in a burst; the first call of a burst with 300 chats, ~140 µs.
+
+## What step 3 built
+
+`packages/core/src/extension-hot-swap.ts`, wired into `extension-switches.ts`; only with `KOTHAR_EXTENSION_RPC=1`.
+
+- **Which extensions qualify** (`swapBlocker` in `extension-rpc.ts`): from the described extension (the hello's
+  `extension`) and the manifest. Its hooks may only be those under the `panels`, `commands`, `tools`, `settings` and
+  `setup` uses, plus `onStart`/`onStop`. Not: any `events` hook (`onDependencyChanged` included), `readChats`,
+  `permissions`, `transforms`, `instructions`, `mcpServers` or `memory` hooks, `migrateSettings` (it runs as Kothar
+  loads), chats of its own, or `background: true`. Every other extension keeps the restart notice, as before.
+- **Turning one on** imports its approved `main.mjs` (by file time and content hash, so new files are new code) behind
+  the protocol and puts it in place of the stub. Until it's in, its Settings row says "Starting…" and the restart
+  notice leaves it out. If the import fails it shows the load error; if it turns out not to qualify, it waits for a
+  restart as before.
+- **An update** still turns it off until the user turns the new files on (approvals are unchanged; step 6 makes a
+  code-only update silent). Turning it on then stops the old instance (its stop step, spawned processes, what it
+  provided, its runner), starts the new one, and draws its open panels, cards and settings view again from it. A
+  reinstall of files the approval still covers replaces the running code at once.
+- **Turning one off** (or the Community extensions switch) stops it and closes its runner; it no longer counts as
+  loaded, so no restart waits to stop it. On again with the same version runs the code already loaded.
+- **Left for later:** Node keeps every imported module, so an old version's code stays in memory (not running) until
+  Kothar quits; step 4's own process ends that. The snapshot gap step 2 named isn't needed here (in-process, every
+  synchronous read is answered at once); it stays a step 4 prerequisite.
+- Gate: `extension-hot-swap.test.ts` turns on, updates, toggles and uninstalls a panel extension live, sees its open
+  panel draw the new version, and checks no restart notice ever names anything and another extension isn't imported
+  again.
 
 ## Open questions (small, for during the build)
 

@@ -279,6 +279,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   writes that return nothing without waiting, and a stopped-for-idle extension gets `onStop` and then `onStart` when
   woken** (`extension-rpc.ts`, `@kothar/extension-api/runner`; off unless `KOTHAR_EXTENSION_RPC=1`): no API 2 with
   async reads, and a failed write is a background error (Debug mode only) rather than a wait on every write.
+- **Only a community extension with panels, commands, tools and settings (no events, turn or session hooks, chats,
+  `migrateSettings` or `background`) starts, updates and stops without a restart** (`extension-hot-swap.ts`, off unless
+  `KOTHAR_EXTENSION_RPC=1`): swapping one that hears turns could drop or double an event; those keep the restart notice
+  until each runs in its own process.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google

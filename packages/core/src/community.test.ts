@@ -18,6 +18,7 @@ let dirs: string[] = []
 let cores: Core[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   await Promise.all(cores.map((core) => core.close(true)))
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
   dirs = []
@@ -448,6 +449,8 @@ describe('the core', () => {
   })
 
   it('turns an extension off when an update uses more than the version the user turned on, and says why', async () => {
+    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
+    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
     const garage = tempGarage()
     install(garage, 'counter')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { counter: { enabled: true } } }))
@@ -473,6 +476,8 @@ describe('the core', () => {
   })
 
   it('turns off any update, even one that uses no more, until the user turns it on again', async () => {
+    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
+    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
     const garage = tempGarage()
     install(garage, 'counter')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { counter: { enabled: true } } }))
@@ -551,6 +556,8 @@ describe('the core', () => {
   })
 
   it('stops a loaded extension at once when the master switch goes off, until it goes on again', async () => {
+    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
+    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
     const garage = tempGarage()
     const command = `, commands: [{ id: 'go', label: 'Go', run(chat, { host }) { host.note(chat.id, 'went') } }]`
     install(garage, 'runner', source('runner', command))
@@ -569,6 +576,8 @@ describe('the core', () => {
   })
 
   it('says what waits for a restart, comparing what this run loaded with the settings', async () => {
+    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
+    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
     const garage = tempGarage()
     install(garage, 'loaded')
     install(garage, 'fresh')

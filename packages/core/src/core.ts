@@ -21,6 +21,7 @@ import { windowView } from './memory.ts'
 import { type Fetch, openMarketplace } from './marketplace.ts'
 import { readApprovals } from './approvals.ts'
 import { type CommunityExtension, type ExtensionHook, valuesOf } from './extensions.ts'
+import { extensionsOverRpc } from './extension-rpc.ts'
 import { gatherExtensions } from './community-load.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import {
@@ -1191,7 +1192,7 @@ function assembleCore(options: {
     updateChat: (chat, change) => updateChat(chat as Chat, change),
   })
 
-  const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, communityChanged, uninstallExtension, approvalOf } =
+  const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, communityChanged, uninstallExtension, approvalOf, swapsDone } =
     openExtensionSwitches({
       garage,
       now,
@@ -1224,6 +1225,8 @@ function assembleCore(options: {
       needs: neededBy,
       callExtension,
       contextOf,
+      swapLive: extensionsOverRpc(),
+      refreshExtension: (extension) => refreshExtension(extension),
     })
 
   const setModel = (chat: Chat, engine?: string, model?: string, thinking?: string) => {
@@ -1732,6 +1735,8 @@ function assembleCore(options: {
     communityExtensions: communityOn,
     marketplace: marketplaceOn,
     restart: restartState,
+    /** Resolves once community extensions starting without a restart (KOTHAR_EXTENSION_RPC=1) have loaded. */
+    extensionSwapsDone: swapsDone,
     accounts: accounts.list,
     refreshAccounts: accounts.refresh,
     onMessage: (listener: (message: CoreMessage) => void) => listeners.push(listener),
