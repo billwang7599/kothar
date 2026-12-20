@@ -24,6 +24,7 @@ import {
   type TidyPreview,
 } from './learned.ts'
 import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type SortOption } from './list-sort.ts'
+import { plural } from './words.ts'
 
 // What Learned is, on screen at the top of its section rather than on hover.
 export const LEARNED_ABOUT = 'Rules the agent noted itself. Every session of this chat gets them.'
@@ -70,8 +71,6 @@ export const TIDY_LONG = 'Learned is getting long. Tidy merges repeats within ea
 export const TIDY_UNSORTED = 'Some rules have no topic yet. Tidy sorts them, and you check the result first.'
 export const TIDY_COVERED = 'Some rules are already in your instructions. Tidy clears them out, and you check the result first.'
 const TIDY_LINE = { long: TIDY_LONG, unsorted: TIDY_UNSORTED, covered: TIDY_COVERED } as const
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
-
 // The setting (Settings → Memory) for whether Learned starts unfolded in a chat that hasn't folded it itself.
 export const LEARNED_OPEN_KEY = 'learnedOpen'
 
