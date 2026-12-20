@@ -87,6 +87,7 @@ npm ci && (cd bench && npm ci)   # bench/ installs Playwright 1.65.2; kothar-ci 
 npm run perf:check               # builds the UI, runs 5 rounds (~6 min), compares medians, exits 1 on a regression
 npm run perf:update              # the same, then lowers each number that improved past its margin; never raises one
 cd bench && node perf/check.ts --only scroll,open   # some scenarios only
+cd bench && node perf/check.ts --base ~/kothar-base # streaming frame counts against a built checkout of the base, as CI does
 ```
 
 Run it on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Timings
@@ -96,12 +97,22 @@ regression. The timed run also holds kothar-ci's browser lock alone (`scripts/ci
 waits while it runs, so wrap any audit or screenshot run there in `node scripts/ci-lock.mjs browser -- <command>`
 (the repo's browser scripts take it themselves). Each metric
 may be over its baseline by a margin sized from the spread of repeated runs there (`MARGINS` in `bench/perf/check.ts`,
-each with its reason). When a change improves a number, run `perf:update` and commit the new baseline with the change.
+each with its reason).
+
+The streaming frame counts are the exception (`stream.*` and `scrollWhileStreaming.*` dropped frames, long frames and
+frame p95; `bench/perf/paired.ts`). While a reply streams the window's main thread is saturated, so these swing with
+the machine, not the code: one job's rounds of the same code read 53 to 212 dropped frames. With `--base <dir>` (a
+built checkout of the commit to compare with) the stream scenario runs for that base and for your code alternately,
+6 rounds each, and one of these metrics fails only when your median is over the base's median by its margin **and** a
+rank test puts your rounds above the base's (p ≤ 0.01). Without `--base` they're shown against `baseline.json` as
+"noisy" and don't fail. The CPU time behind them (`scriptMs`, `layoutMs`, `styleMs`, steady within a few percent) keeps
+its fixed baseline, so slow creep across many changes still fails there. When a change improves a number, run `perf:update` and commit the new baseline with the change.
 If a change truly has to cost something, raise that one number by hand in `baseline.json`, in its own commit, and say
 why in the PR.
 
 **On every PR.** The **Perf / perf-timing** check runs the suite (5 rounds) on kothar-ci through a self-hosted runner
-labelled `kothar-perf`, one PR at a time; others queue. Its summary has a table of every number against its baseline
+labelled `kothar-perf`, one PR at a time; others queue. It also builds the PR's base commit in a worktree beside it and
+passes it as `--base`, which adds about 7 minutes. Its summary has a table of every number against its baseline
 and limit. It fails on a slowdown; it passes without measuring when only docs changed; and when the machine stays too
 busy for 20 minutes it passes with a "Perf not measured" warning, since that isn't a slowdown: re-run the job later.
 It runs only for branches in this repo, never for forks. If kothar-ci is down it never blocks: a small job on GitHub's
@@ -178,6 +189,9 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
 
+- **Streaming frame counts gate against the base commit run in the same job, not a fixed number** (`bench/perf/paired.ts`):
+  on a saturated main thread they swing 4× on unchanged code, so a fixed limit failed good PRs at random. Don't move
+  them back to `baseline.json`; their CPU time (`scriptMs`, `layoutMs`, `styleMs`) still has a fixed baseline for creep.
 - **The speed check skips, never blocks, when kothar-ci is down** (`bench/perf/gate.ts`): a down or dropped test
   server says nothing about speed, so the check passes as skipped; only a measured slowdown fails.
 - **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about

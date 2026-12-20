@@ -44,9 +44,10 @@ jobs:
     needs: perf-gate
     if: needs.perf-gate.outputs.run == 'true'
     runs-on: kothar-perf
-    # 5 rounds take ~6 min; the quiet-machine wait can add up to 20. The suite holds kothar-ci's browser lock alone
-    # (scripts/ci-lock.mjs) while it runs; can't get it in 20 min: "not measured" (exit 75), like a busy machine.
-    timeout-minutes: 45
+    # 5 rounds take ~6 min, building the base and its 6 stream rounds ~7 more; the quiet-machine wait can add up to 20.
+    # The suite holds kothar-ci's browser lock alone (scripts/ci-lock.mjs) while it runs; can't get it in 20 min: "not
+    # measured" (exit 75), like a busy machine.
+    timeout-minutes: 60
     outputs:
       measured: ${{ steps.changed.outputs.docs == 'true' && 'docs' || steps.timed.outputs.measured }}
     steps:
@@ -66,13 +67,22 @@ jobs:
           fi
       - if: steps.changed.outputs.app == 'true'
         run: npm ci && npm ci --prefix bench && npm run build -w @kothar/ui
+      # The streaming frame counts swing with the machine, so they're judged against the PR's base commit run in this
+      # same job, alternating with the PR (bench/perf/paired.ts): check it out beside the PR and build it the same way.
+      - if: steps.changed.outputs.app == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git worktree prune
+          git worktree add --detach "$RUNNER_TEMP/perf-base" "$BASE"
+          cd "$RUNNER_TEMP/perf-base" && npm ci && npm run build -w @kothar/ui
       # measured=ok|slower|busy tells perf-timing this run got a verdict; empty means it never got this far.
       - id: timed
         if: steps.changed.outputs.app == 'true'
         working-directory: bench
         run: |
           set +e
-          node perf/check.ts --runs 5 --summary "$RUNNER_TEMP/perf.md"
+          node perf/check.ts --runs 5 --base "$RUNNER_TEMP/perf-base" --summary "$RUNNER_TEMP/perf.md"
           code=$?
           set -e
           if [ -f "$RUNNER_TEMP/perf.md" ]; then cat "$RUNNER_TEMP/perf.md" >> "$GITHUB_STEP_SUMMARY"; fi
@@ -83,6 +93,8 @@ jobs:
           fi
           if [ "$code" = 1 ]; then echo "::error title=Slower than the baseline::See the job summary for which numbers got worse."; fi
           exit "$code"
+      - if: always() && steps.changed.outputs.app == 'true'
+        run: git worktree remove --force "$RUNNER_TEMP/perf-base" || true
   perf-timing:
     # The PR's required check (same name as before). Runs whatever happened above, so it always reports.
     needs: [perf-gate, perf-run]
