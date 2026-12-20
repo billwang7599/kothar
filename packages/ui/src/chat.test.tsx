@@ -6,7 +6,7 @@ import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, resetChatForTests, roomBelow } from './chat.tsx'
 import { RECONNECTING_PLACEHOLDER, WAITS_ON_YOU_WORDS } from './chat/composer.tsx'
 import { ConfirmDialog, JUMP_LANE_PX, resetControlsForTests, setToastSink, type ToastRequest } from './controls.tsx'
@@ -49,6 +49,7 @@ import {
   type WorkFolder,
 } from '@kothar/core/shared'
 import type { ChatView, Item } from './state.ts'
+import { FoldersPanelBody } from './chat/space-folders.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -83,6 +84,9 @@ const sizes = {
 let layoutChanged: () => Promise<void>
 let root: Root
 let container: HTMLElement
+
+// The folders panel's body loads late (late.ts); in before any test opens the panel.
+beforeAll(async () => void (await FoldersPanelBody.late.start()))
 
 beforeEach(() => {
   page.scrollHeight = 2000

@@ -1,30 +1,17 @@
 // A space's folders and files, where agents edit each, its work folder and its install command: a small panel opened
 // from the folder button in the chat's top bar. It replaced the Context tab's Folders section. Folders and files dropped
 // on the button or the panel are added to the space. Core messages are the Context tab's (context.add and the rest).
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Popover } from 'radix-ui'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
 import { Button, Hint, MOTION, showToast } from '../controls.tsx'
-import {
-  AddRow,
-  distinctNames,
-  DropFailed,
-  dropFailureText,
-  FolderIcon,
-  NO_PATHS,
-  OWN_SOURCE,
-  PathRow,
-  SetupScriptRow,
-  useDropPaths,
-  WorkFolderRow,
-  type DropFailure,
-  type droppedPaths,
-  type Pickers,
-} from '../context-panel.tsx'
+import { dropFailureText, FolderIcon, useDropPaths, type DropFailure, type droppedPaths, type Pickers } from '../context-parts.tsx'
+import { lateView } from '../late.ts'
 import { ask } from '../context-saves.ts'
 import { usePathsShown } from '../paths.ts'
 import { folderName, lineOf, type ChatView, type State } from '../state.ts'
+import type { FoldersBody as Body } from './folders-body.tsx'
 import { HEADER_GIVES_WAY } from './header-gives-way.ts'
 
 export const FOLDERS_TITLE = 'Folders and files'
@@ -47,7 +34,21 @@ const NO_GAP = '@max-[560px]/header:-ml-6'
 /** The button's words for a space with no folder yet. */
 export const NO_FOLDER_LABEL = 'Add a folder'
 
-type Props = {
+/**
+ * The panel's body (folders-body.tsx, with the folder rows of context-panel.tsx), loaded late (late.ts): fetched once
+ * the window is idle, so the panel opens with it already in; opened sooner, it fills in the moment its file has loaded.
+ */
+export const FoldersPanelBody = lateView<ComponentProps<typeof Body>>(() => import('./folders-body.tsx').then(({ FoldersBody }) => FoldersBody), {
+  idle: true,
+  // Only if it's opened before then: the panel's heading, so it never opens blank.
+  fallback: () => (
+    <div className="flex flex-col gap-12 py-12 pl-12">
+      <h2 className="px-8 pr-12 text-ui font-semibold">{FOLDERS_TITLE}</h2>
+    </div>
+  ),
+})
+
+export type SpaceFoldersProps = {
   chat: ChatView
   chats: ChatView[]
   // The chat's context items (chat.context), undefined until they arrive; only its folders and files are shown.
@@ -66,7 +67,7 @@ type Props = {
  * The folder button in a space's top bar, and its panel. It names the space's first folder (+N for more), or says Add
  * a folder; a subagent's shows its space's. A drop on it or its panel adds what's dropped.
  */
-export function SpaceFolders(props: Props) {
+export function SpaceFolders(props: SpaceFoldersProps) {
   const { chat, chats, items, readOnly, connected, send, pickers } = props
   const [open, setOpen] = useState(false)
   const asked = useSyncExternalStore(subscribeOpen, openAsked, openAsked)
@@ -116,71 +117,11 @@ export function SpaceFolders(props: Props) {
           {/* A menu-like thing: an 80 ms fade, no rise (DESIGN.md, Motion). */}
           <m.div className="relative flex min-h-0 flex-col overflow-y-auto" {...MOTION.menu}>
             {drop.overlay}
-            <FoldersBody {...props} failures={drop.failures} dismiss={drop.dismiss} />
+            <FoldersPanelBody {...props} failures={drop.failures} dismiss={drop.dismiss} />
           </m.div>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
-  )
-}
-
-/** The panel's body: the folders and files, the Add row, then the work folder and install command as quiet rows. */
-export function FoldersBody(props: Props & { failures?: DropFailure[]; dismiss?: (path: string) => void }) {
-  const { chat, chats, items, readOnly, connected, send, pickers, failures = [], dismiss = () => {} } = props
-  const locked = readOnly || !connected
-  const line = lineOf(chats, chat)
-  const space = line.at(-1) ?? chat
-  // The space's work folder, once its first message has picked one.
-  const workDir = space.workDir
-  const ownLabel = OWN_SOURCE[chat.parentId ? 'subagent' : 'space']
-  const pathItems = (items ?? []).filter((item) => item.section !== 'agents')
-  const missing = pathItems.filter((item) => item.missing).length
-  const nameOf = (id: string) => chats.find((c) => c.id === id)?.name ?? id
-  return (
-    // 12 px between the heading, the list and the quiet rows.
-    <div className="flex flex-col gap-12 py-12 pl-12" data-folders-body>
-      <h2 className="px-8 pr-12 text-ui font-semibold">
-        {FOLDERS_TITLE}
-        {missing > 0 && <span className="font-normal text-amber"> · {missing} not found</span>}
-      </h2>
-      {failures.map((failure) => (
-        <DropFailed key={failure.path} failure={failure} dismiss={() => dismiss(failure.path)} />
-      ))}
-      <div className="flex flex-col pr-12">
-        {(['folders', 'files'] as const).map((section) => {
-          const listed = pathItems.filter((item) => item.section === section)
-          const names = distinctNames(listed.map((i) => i.path))
-          return (
-            <div key={section} className="flex flex-col" data-path-list={section}>
-              {listed.map((item) => (
-                <PathRow
-                  key={item.path}
-                  item={item}
-                  chatId={chat.id}
-                  source={nameOf(item.from)}
-                  ownLabel={ownLabel}
-                  readOnly={locked}
-                  send={send}
-                  worktree={item.git ? chats.find((c) => c.id === item.from)?.worktrees?.[item.path] : undefined}
-                  terminalErrors={props.terminalErrors}
-                  connected={connected}
-                  place={listed.filter((i) => i.from === chat.id).indexOf(item)}
-                  name={names.get(item.path)}
-                />
-              ))}
-            </div>
-          )
-        })}
-        {items && !pathItems.length && <p className="px-8 text-sm text-faint">{NO_PATHS}</p>}
-        <AddRow chatId={chat.id} disabled={locked} send={send} pickers={pickers} />
-      </div>
-      {(workDir || !chat.parentId) && (
-        <div className="flex flex-col gap-2 pr-12">
-          {workDir && <WorkFolderRow chatId={chat.id} path={workDir} disabled={!connected} send={send} errors={props.terminalErrors} />}
-          {!chat.parentId && <SetupScriptRow chatId={chat.id} script={chat.setupScript ?? ''} disabled={locked} send={send} />}
-        </div>
-      )}
-    </div>
   )
 }
 
