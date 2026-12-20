@@ -5,7 +5,7 @@ import { MarketplaceLinkContext, SettingsLinkContext } from './extension-view.ts
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
 import { findReplied } from './chat/find.tsx'
 import { changesDiffed } from './chat/changes-line.tsx'
-import { AnimatePresence, LazyMotion, m, MotionConfig, useReducedMotion, type FeatureBundle, type LazyFeatureBundle } from 'motion/react'
+import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
 import { ChatActions } from './chat/chat-actions.tsx'
@@ -893,17 +893,10 @@ startAppearance()
 startFonts()
 // LazyMotion sits out here, where nothing re-renders it: it hands its context a new object each time it renders, which
 // makes every motion element in the app render again, memoized or not. Inside App that was every streamed chunk.
-const root = createRoot(document.getElementById('root')!)
-const draw = (features: FeatureBundle | LazyFeatureBundle) =>
-  root.render(
-    <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
-      <LazyMotion features={features} strict>
-        <App />
-      </LazyMotion>
-    </Tooltip.Provider>,
-  )
-// Motion's animation engine is a file of its own (motion-features.ts), fetched now and handed to LazyMotion once it's
-// in, so it's there from the first frame and nothing animates differently. If it fails to load, the window still draws:
-// Motion then fetches its engine itself.
-const motionFeatures = () => import('./motion-features.ts').then(({ default: features }) => features)
-motionFeatures().then(draw, () => draw(motionFeatures))
+createRoot(document.getElementById('root')!).render(
+  <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
+    <LazyMotion features={domAnimation} strict>
+      <App />
+    </LazyMotion>
+  </Tooltip.Provider>,
+)
