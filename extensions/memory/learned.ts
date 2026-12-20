@@ -6,6 +6,7 @@
 import type { ChatEntry, CompletionRequest, ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
 import { parseLooseJson } from './json.ts'
 import { offlineFor, openJobQueue, sleptThrough, type JobOutcome, type Timers } from './queue.ts'
+import { clip, oneLine } from './tree.ts'
 
 export const LEARNED_FILE = 'learned-items.md'
 // The cursor (the first message not read yet), the lines the user deleted, and the chat's own switch.
@@ -215,9 +216,6 @@ export const redact = (text: string) => SECRET_PATTERNS.reduce((out, pattern) =>
 
 // For telling two lines apart: case, punctuation and spacing don't count.
 export const normalized = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-
-const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
 // A line's source: "(from 12, 40)", the agent's, or "(you pinned 12)", a message the user pinned.
 const SOURCE = /\s*\((from|you pinned) ((?:\d+)(?:,\s*\d+)*)\)$/
