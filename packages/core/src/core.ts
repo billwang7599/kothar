@@ -59,7 +59,7 @@ import { openContext } from './context.ts'
 import type { Chat } from './chat.ts'
 import { pageOf } from './history.ts'
 import { reaches } from './reach.ts'
-import { openSpaceMessages } from './space-messages.ts'
+import { openSpaceMessages, UNANSWERED } from './space-messages.ts'
 import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
 import { watchedCall } from './machine.ts'
@@ -912,7 +912,9 @@ function assembleCore(options: {
       const chat = chats.get(chatId)
       return chat && shown(chat) ? chat : undefined
     },
+    chats: () => chats.values(),
     enqueue: (chat, message) => enqueue(chat, message),
+    setQueue: (chat, queue) => setQueue(chat, queue),
   })
 
   const { instructionPartsOf } = openInstructionParts({
@@ -1152,11 +1154,16 @@ function assembleCore(options: {
     },
     removeWorkDir: (chat) => removeWorkDir(chat),
     queueMessage: (chat, message) => setQueue(chat, [...chat.queue, { id: randomUUID().slice(0, 8), ...message }]),
+    spaceGoes: (chat, why) => spaceMessages.unanswered(chat, UNANSWERED[why], chat.queue, why === 'archived'),
     hasGroup: spaceGroups.has,
     ownCheckouts: () => workers.ownCheckouts(),
     newSpacePermissions: () => profiles.forNewSpace(),
   })
   loadAll()
+  // A space Kothar quit on before its reply to another space went back: the reply (or why none comes) is queued now.
+  for (const chat of [...chats.values()]) {
+    spaceMessages.restarted(chat, (to, message) => setQueue(to, [...to.queue, { id: randomUUID().slice(0, 8), ...message }]))
+  }
   const groupActions = openGroupActions({
     groups: spaceGroups,
     chats,
@@ -1628,7 +1635,12 @@ function assembleCore(options: {
     deleteMessage,
     editMessage,
     undoMessage,
-    setQueue,
+    // Only Remove on a queued message (protocol.ts chat.unqueue): one from another space tells its sender no answer comes.
+    setQueue: (chat, queue) => {
+      const removed = chat.queue.filter((q) => !queue.includes(q))
+      setQueue(chat, queue)
+      spaceMessages.unanswered(chat, UNANSWERED.removed, removed)
+    },
     interrupt,
     respond,
     answer,
@@ -1721,7 +1733,11 @@ function assembleCore(options: {
     setAttachmentLimit,
     setShowTokens,
     setDebugMode,
-    setSpacesSeeEachOther,
+    setSpacesSeeEachOther: (on) => {
+      const was = spacesSeeEachOther()
+      setSpacesSeeEachOther(on)
+      if (was && !spacesSeeEachOther()) spaceMessages.turnedOff()
+    },
     noteSetup,
   })
 

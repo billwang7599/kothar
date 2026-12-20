@@ -88,6 +88,9 @@ export type ChatLifecycleDeps = {
   removeWorkDir: (chat: Chat) => Promise<void>
   // Adds a message to a chat's queue without sending it (it runs once the core resumes, turn.ts resumeQueues).
   queueMessage: (chat: Chat, message: Omit<QueuedMessage, 'id'>) => void
+  // A space is deleted or archived with messages from other spaces still in its queue: their senders hear that no
+  // answer comes (space-messages.ts). take: they're taken out of its queue too.
+  spaceGoes?: (chat: Chat, why: 'deleted' | 'archived') => void
   // Whether a sidebar group with this id exists (groups.ts).
   hasGroup: (id: string | undefined) => boolean
   // Settings → Agents › Subagents: whether a new worker gets worktrees of its own by default.
@@ -403,6 +406,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (!archived && parent?.info.archived) throw new Error(`Unarchive "${parent.info.name}" first`)
     const family = deps.familyOf(chat)
     family.forEach(checkRemovable(chat))
+    if (archived && !chat.info.parentId) deps.spaceGoes?.(chat, 'archived')
     family.forEach((c) => deps.updateChat(c, { archived }))
     for (const c of family) {
       deps.callExtensions('onChatArchived', (extension, context) => extension.onChatArchived!(deps.detailOf(c), archived, context))
@@ -472,7 +476,10 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     for (const c of family) {
       deps.stopSession(c)
       const detail = deps.detailOf(c)
-      if (!c.info.parentId && !c.info.extension) spaces.push(deps.spaceOf(c))
+      if (!c.info.parentId && !c.info.extension) {
+        spaces.push(deps.spaceOf(c))
+        deps.spaceGoes?.(c, 'deleted')
+      }
       chats.delete(c.info.id)
       deps.forgetChat(c.info.id)
       rmSync(c.dir, { recursive: true, force: true })

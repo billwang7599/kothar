@@ -526,7 +526,8 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
       {/* Why it ended early on its own line, whole: it's what the user needs to read, so it never shares the heading's cut. */}
       {item.error && (
         <div className="text-sm text-muted" data-report-error>
-          {item.from === undefined ? 'Ended early' : 'Failed'}: {item.error}
+          {/* A space's reply with nothing said: why no answer came, which reads on its own. */}
+          {item.space?.reply && !item.text ? 'No reply' : item.from === undefined ? 'Ended early' : 'Failed'}: {item.error}
         </div>
       )}
       {review}

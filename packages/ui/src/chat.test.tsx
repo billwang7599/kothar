@@ -1547,6 +1547,16 @@ test("a message from another space is its own block, From and the space's name, 
   expect(openSpaceItem(undefined)).toMatchObject({ label: 'Open space', disabledReason: SPACE_GONE })
 })
 
+test("a space's reply that never came says why on its own line, as No reply, not as a turn that ended early", () => {
+  const gone = 'That space was deleted before it answered.'
+  render({ items: [USER, { kind: 'report', chatId: 'p2', name: 'Payments', text: '', error: gone, space: { reply: true }, entry: 1 }] })
+  const reply = container.querySelector('[aria-label="Reply from space Payments"]')!
+  expect(reply.querySelector('[data-report-error]')!.textContent).toBe(`No reply: ${gone}`)
+  // One that said something before it stopped still reads as ended early.
+  render({ items: [USER, { kind: 'report', chatId: 'p2', name: 'Payments', text: 'Port 43', error: 'Interrupted', space: { reply: true }, entry: 1 }] })
+  expect(container.querySelector('[aria-label="Reply from space Payments"] [data-report-error]')!.textContent).toBe('Ended early: Interrupted')
+})
+
 // jsdom has no layout, so these check the classes that keep the transcript from scrolling sideways at a narrow width.
 test('the transcript never scrolls sideways, and a long report heading is cut on one line instead of widening it', () => {
   const long = 'Claude Code exited with code 143 while running a very long command'

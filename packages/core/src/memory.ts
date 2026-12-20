@@ -20,6 +20,8 @@ export const CHANGES_WAITING =
 
 export function reportText({ text, report: { chatId, name, error, from, changes, space } }: Report) {
   if (space?.reply) {
+    // No answer is coming (space-messages.ts UNANSWERED), or the turn ended before it said anything: just why.
+    if (!text && error) return `No reply from the space "${name}" (${chatId}) to your message: ${error}`
     const early = error ? `\n\n(Its turn ended early: ${error})` : ''
     return `Reply from the space "${name}" (${chatId}) to your message:\n\n${text || '(No reply)'}${early}`
   }
