@@ -346,6 +346,26 @@ What step 2 built (`packages/extension-api/rpc.ts`, `runner.ts`; `packages/core/
 - **Left for later:** idle shutdown doesn't yet wait for an open panel (step 5); logs go to Kothar's log, not yet the
   Activity view; no sandbox for the process yet; the perf gate doesn't run the measure yet (step 5).
 
+## What step 5 built
+
+- **An open panel keeps its extension awake** (`packages/core/src/panel-holds.ts`, `keepAwake` on the connection). A
+  window holds a panel when it asks for its view (`extension.panel.get`) and lets go with `extension.panel.close`: the
+  right sidebar's tab, a dock, a popup and a header popover send it as they close or show something else. Held per
+  window, by its socket: one that closes, crashes or loses its connection lets go of everything at once, and a removed
+  chat's panels are let go too. While any window shows any of its panels the idle stop doesn't run; once none does, a
+  whole idle time (60 s) starts from then. Holding starts nothing: drawing the panel does. A swapped-in version hears
+  what's shown on its redraw. With `KOTHAR_EXTENSION_RPC` off the window still says when it closes a panel, and nothing
+  else changes.
+- **The speed check measures extension processes** (`extensions` in `bench/perf/run.ts`, from
+  `bench/perf/extension-process.ts`; no browser, so it adds ~5 s a round). Baseline on kothar-ci under the perf lock,
+  median of three 5-round runs: first use 38.8 ms; an idle running extension 61.2 MB resident, 19.9 MB its own, 0 ms
+  CPU per second; a call 52.5 µs, 70.9 µs with an instant read; of three used once, 0 still running after their idle
+  time. Each has a margin in `MARGINS` (`bench/perf/check.ts`); one left running fails at once.
+- **Not yet:** the "Runs in background" tag in the install and turn-on confirms (the flag isn't in the Marketplace's
+  catalog or the installed-extension info yet); an open settings view (`extension.settingsView.get`) doesn't keep its
+  extension awake yet; a Python runner for the cold-start number in another language
+  (step 8).
+
 ## Open questions (small, for during the build)
 
 - The exact idle timeout (start at **60 s**; tune from the Phase 5 numbers).

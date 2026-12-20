@@ -1,5 +1,5 @@
 name: Perf
-# The perf ratchet's timed part (scroll, streaming, typing, startup, popups, idle; CONTRIBUTING.md → Performance), on
+# The perf ratchet's timed part (scroll, streaming, typing, startup, popups, idle, extensions; CONTRIBUTING.md → Performance), on
 # every PR. Its baseline was recorded on kothar-ci, so it runs there, on a self-hosted runner labelled only
 # `kothar-perf` that no other job uses. One runner means one perf job at a time; jobs queue for it. (A workflow-wide
 # concurrency group would cancel all but the newest waiting PR, and a cancelled required check blocks the PR.)

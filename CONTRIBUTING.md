@@ -77,6 +77,7 @@ engine or model. Every metric is lower-is-better, and `bench/perf/baseline.json`
 | `open` | Key to paint for ⌘O, ⌘K, Settings, and moving to the next space and back |
 | `idle` | Main-thread work per second with nothing happening (CPU not slowed), heap after GC, elements on the page |
 | `bundle` | The window's launch JS and CSS, raw and gzipped (no browser) |
+| `extensions` | An extension in a process of its own (no browser, CPU not slowed): first use, its idle process's size (resident and its own) and CPU, a call with and without an instant read, and how many of three used once are still running after their idle time (must be 0) |
 
 ```sh
 npm ci && (cd bench && npm ci)   # bench/ installs Playwright 1.65.2; kothar-ci has its Chromium
@@ -286,6 +287,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A community extension's synchronous host reads block its own process's thread** (`@kothar/extension-api/node-runner`,
   up to 5 s, then a clear error) instead of a wider snapshot: one rule answers every read, never stale, with no copy of
   chats to keep fresh; only the extension's own process waits, never Kothar's.
+- **An open panel keeps its extension's process awake, per window** (`panel-holds.ts`): asking for a panel's view holds
+  it, `extension.panel.close` or the window's socket closing lets go, so a window that vanishes can't leak a hold. A
+  dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google

@@ -136,6 +136,8 @@ export type ProtocolDeps = {
   extensionFor: (id: string) => Extension
   extensionsOf: (chat: Chat) => Extract<CoreMessage, { type: 'chat.extensions' }>
   openPanel: (chat: Chat, extensionId: unknown, panelId: unknown, opened?: boolean) => void | Promise<void>
+  /** A window shows a panel, or stopped showing it (panel-holds.ts), keyed by its socket's reply. */
+  panelShown?: (client: Reply, chatId: string, extensionId: string, panelId: string, shown: boolean) => void
   openFileIn: (chat: Chat, file: ExtensionFileSpot) => Promise<{ extension: string; panel: string } | undefined>
   panelOf: (chat: Chat, extensionId: unknown, panelId: unknown) => unknown
   panelAction: (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => Promise<void>
@@ -450,7 +452,16 @@ export function openProtocol(deps: ProtocolDeps) {
       }),
 
     // Extensions in a chat
-    'extension.panel.get': (message) => deps.openPanel(chatFor(message.chatId), message.extension, message.panel, message.opened === true),
+    'extension.panel.get': (message, reply) => {
+      const drawn = deps.openPanel(chatFor(message.chatId), message.extension, message.panel, message.opened === true)
+      // Asked for and there: this window shows it until it says it closed it, or goes away.
+      deps.panelShown?.(reply, String(message.chatId), String(message.extension), String(message.panel), true)
+      return drawn
+    },
+    'extension.panel.close': (message, reply) => {
+      if (typeof message.chatId !== 'string' || typeof message.extension !== 'string' || typeof message.panel !== 'string') return
+      deps.panelShown?.(reply, message.chatId, message.extension, message.panel, false)
+    },
     'extension.panel.action': (message) => {
       const chat = chatFor(message.chatId)
       deps.panelOf(chat, message.extension, message.panel)

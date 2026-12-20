@@ -110,7 +110,7 @@ const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t
 const button = (name: string) =>
   [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(name)) as HTMLButtonElement
 
-test("an extension's panel is a tab in the right sidebar, and asks the core for its view when opened", () => {
+test("an extension's panel is a tab in the right sidebar, asks the core for its view when opened, and says when it's left", () => {
   render()
   expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))).toEqual(['Memory', 'Changes'])
   // The first tab shows out of the box, and asks for its view.
@@ -118,7 +118,11 @@ test("an extension's panel is a tab in the right sidebar, and asks the core for 
   sent = []
   act(() => tab('Changes').click())
   expect(tab('Changes').getAttribute('aria-selected')).toBe('true')
-  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'git', panel: 'changes' }])
+  // The tab it left isn't shown any more, so its extension may idle again.
+  expect(sent).toEqual([
+    { type: 'extension.panel.close', chatId: 'space', extension: 'memory', panel: 'memory' },
+    { type: 'extension.panel.get', chatId: 'space', extension: 'git', panel: 'changes' },
+  ])
   expect(host.querySelector('[role="tabpanel"]')!.textContent).toContain('Loading…')
 })
 
