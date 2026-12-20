@@ -46,7 +46,7 @@ export function openHotSwap(deps: HotSwapDeps) {
   for (const extension of extensions) {
     const entry = community.get(extension.id)
     const connection = connectionOf(extension)
-    if (entry?.running && connection && !swapBlocker(connection.described, entry.manifest as { background?: boolean })) swappable.set(extension, entry.running)
+    if (entry?.running && connection && !swapBlocker(connection.described, entry.manifest)) swappable.set(extension, entry.running)
   }
 
   const current = (id: string) => extensions.find((extension) => extension.id === id)
@@ -150,7 +150,7 @@ export function openHotSwap(deps: HotSwapDeps) {
       return false
     }
     const connection = connectionOf(fresh)
-    const blocker = connection && swapBlocker(connection.described, install.manifest as { background?: boolean })
+    const blocker = connection && swapBlocker(connection.described, install.manifest)
     // Loaded, but it hears turns or runs in the background: it waits for a restart, as before. Its code ran on import,
     // which turning it on allowed; nothing calls it.
     if (!connection || blocker) {

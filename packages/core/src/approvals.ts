@@ -10,6 +10,9 @@ export type Approval = {
   version: string
   sha256: Record<string, string>
   uses: ExtensionUse[]
+  // The version turned on keeps running while it's on (ExtensionManifest.background); an update that starts asking for
+  // it shows the tag as new when it's turned on again. Absent in approvals kept before Kothar knew the field.
+  background?: true
   approvedAt: string
   source: 'marketplace' | 'local' | 'legacy'
   repo?: string
@@ -27,6 +30,7 @@ export type HistoryEntry = {
   version?: string
   sha256?: Record<string, string>
   uses?: ExtensionUse[]
+  background?: true
   repo?: string
   tag?: string
   path?: string
@@ -98,6 +102,7 @@ export function reviewOf(approval: Approval | undefined, install: CommunityInsta
 const aboutOf = ({ manifest, item }: CommunityInstall) => ({
   version: manifest.version,
   uses: manifest.uses,
+  ...(manifest.background === true && { background: true as const }),
   source: item.source,
   ...(item.repo && { repo: item.repo }),
   ...(item.tag && { tag: item.tag }),

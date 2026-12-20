@@ -361,10 +361,28 @@ What step 2 built (`packages/extension-api/rpc.ts`, `runner.ts`; `packages/core/
   median of three 5-round runs: first use 38.8 ms; an idle running extension 61.2 MB resident, 19.9 MB its own, 0 ms
   CPU per second; a call 52.5 µs, 70.9 µs with an instant read; of three used once, 0 still running after their idle
   time. Each has a margin in `MARGINS` (`bench/perf/check.ts`); one left running fails at once.
-- **Not yet:** the "Runs in background" tag in the install and turn-on confirms (the flag isn't in the Marketplace's
-  catalog or the installed-extension info yet); an open settings view (`extension.settingsView.get`) doesn't keep its
-  extension awake yet; a Python runner for the cold-start number in another language
-  (step 8).
+- **Not yet:** a Python runner for the cold-start number in another language (step 8). The two items left out here were
+  built next (below).
+
+## What step 5 finished
+
+- **`background` is a manifest field** (`ExtensionManifest.background`, checked by `checkExtensionManifest`; only `true`
+  is kept). Before this a manifest with it was refused as having an unknown field, so no installed extension could set
+  it. It travels as `uses` do: the Marketplace listing reads it from the latest release's `manifest.json`
+  (`MarketEntry.latest.background`), never from the catalog, whose entries stay pointers (and whose strict check in
+  every released Kothar would refuse a new field); Install from folder's check carries it; the installed extension's
+  info has it (`community.background`), and so does what the user approved (`Approval.background`).
+- **The "Runs in background" tag** (`BACKGROUND_TAG`) shows last, after the uses, in the install confirm, Install from
+  folder, the turn-on confirm, the Marketplace's detail pane and the extension's Settings page; with the accent dot when
+  the version turned on before didn't have it, and "It no longer asks for Runs in background" when an update drops it.
+  It shows whenever the flag is known, whatever `KOTHAR_EXTENSION_RPC` says. While the latest release can't be read
+  (offline, GitHub down, no longer listed) the Marketplace falls back to the installed manifest for an installed one.
+- **An open settings view keeps its extension awake**, the same way an open panel does: `extension.settingsView.get`
+  holds it for the asking window and `extension.settingsView.close` lets go; a window that closes, crashes or drops lets
+  go of everything. Held per place (`place: 'market'` for a Marketplace tab the extension fills, else its Settings
+  page), so closing the Marketplace over the Settings page leaves the page's hold. Only a page that shows the
+  extension's own `settingsView` holds: plain settings are Kothar's to draw and save, and call nothing in its process.
+  With `KOTHAR_EXTENSION_RPC` off the window still sends the close, and nothing else changes.
 
 ## Open questions (small, for during the build)
 

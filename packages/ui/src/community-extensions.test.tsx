@@ -471,3 +471,92 @@ test('the Marketplace’s switch row holds only its switch; Browse… has a row 
   expect(switchRow.contains(browse)).toBe(false)
   expect(browse.closest('#section-marketplace')).not.toBeNull()
 })
+
+// Runs in background (ExtensionManifest.background): a tag after its uses, in the install and the turn-on confirms, the
+// Marketplace pane and its Settings page; its tooltip says what it means without repeating it.
+test('an extension that runs in the background says so with a tag in the install confirm, last, after its uses', async () => {
+  market({ catalog: { entries: [{ ...entry, latest: { ...entry.latest!, background: true } }] } })
+  const row = detail('Counter')
+  expect(tagsOf(row, 'What Counter asks for')).toEqual(['Programs', 'Panels', 'Runs in background'])
+  await act(async () => buttons('Install')[0]!.click())
+  const confirmTags = tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')
+  expect(confirmTags).toEqual(['Programs', 'Panels', 'Runs in background'])
+  // A muted tag like most uses, focusable for its tooltip.
+  const tag = [...document.querySelectorAll('[data-confirm] [data-tag]')].find((t) => t.textContent === 'Runs in background')!
+  expect(tag.getAttribute('data-tag')).toBe('')
+  expect(tag.getAttribute('tabindex')).toBe('0')
+  await answer(false)
+})
+
+test('one that keeps running but asks for nothing else still says it asks for nothing through the extension API', async () => {
+  market({ catalog: { entries: [{ ...entry, latest: { ...entry.latest!, uses: [], background: true } }] } })
+  detail('Counter')
+  await act(async () => buttons('Install')[0]!.click())
+  expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Runs in background'])
+  expect(confirmText()).toContain('Asks for nothing through the extension API.')
+  await answer(false)
+})
+
+test('no tag for an extension that stops when idle', async () => {
+  market({ catalog: { entries: [entry] } })
+  detail('Counter')
+  await act(async () => buttons('Install')[0]!.click())
+  expect(confirmText()).not.toContain('Runs in background')
+  await answer(false)
+})
+
+test('the turn-on confirm and its Settings page show the tag from the installed manifest', async () => {
+  const sent: ClientMessage[] = []
+  settings([counter({}, { background: true })], sent, { communityExtensions: true }, 'extension:counter' as SettingsPage)
+  expect(tagsOf(document.body, 'What Counter asks for')).toEqual(['Programs', 'Panels', 'Runs in background'])
+  act(() => extensionSwitch().click())
+  expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Programs', 'Panels', 'Runs in background'])
+  await answer(false)
+})
+
+test('an update that starts running in the background marks the tag as new when it’s turned on again', async () => {
+  const updated = counter({}, { version: '2.0.0', background: true, approved: { version: '1.0.0', uses: ['run', 'panels'] } })
+  settings([updated], [], { communityExtensions: true }, 'extension:counter' as SettingsPage)
+  act(() => extensionSwitch().click())
+  const dialog = document.querySelector('[data-confirm]')!
+  const tag = [...dialog.querySelectorAll('[data-tag]')].find((t) => t.textContent?.startsWith('Runs in background'))!
+  expect(tag.querySelector('[data-tag-added]')).not.toBeNull()
+  expect(confirmText()).toContain('It now also asks for Runs in background (marked with a dot).')
+  await answer(false)
+  // And one that stops running in the background says so.
+  const calmer = counter({}, { version: '2.0.0', approved: { version: '1.0.0', uses: ['run', 'panels'], background: true } })
+  settings([calmer], [], { communityExtensions: true }, 'extension:counter' as SettingsPage)
+  act(() => extensionSwitch().click())
+  expect(confirmText()).toContain('It no longer asks for Runs in background.')
+  await answer(false)
+})
+
+test('while the latest release can’t be read, the Marketplace falls back to the installed manifest for the tag', () => {
+  market({
+    catalog: { entries: [{ ...entry, latest: undefined, problem: 'GitHub answered 503' }] },
+    installed: [installed],
+    extensions: [counter({}, { background: true })],
+  })
+  const fallen = detail('Counter')
+  expect(fallen.textContent).toContain('GitHub answered 503')
+  expect(tagsOf(fallen, 'What Counter asks for')).toEqual(['Programs', 'Panels', 'Runs in background'])
+  // Not listed at all (offline): the installed one's row still knows.
+  market({ catalog: { entries: [] }, installed: [installed], extensions: [counter({}, { background: true })] })
+  expect(tagsOf(detail('Counter'), 'What Counter asks for')).toEqual(['Programs', 'Panels', 'Runs in background'])
+  // A listed release that doesn't say it keeps running wins over the installed one: that's what an update installs.
+  market({ catalog: { entries: [entry] }, installed: [installed], extensions: [counter({}, { background: true })] })
+  expect(tagsOf(detail('Counter'), 'What Counter asks for')).toEqual(['Programs', 'Panels'])
+})
+
+test('an open settings view says when it closes, so its extension may idle again', () => {
+  const sent: ClientMessage[] = []
+  const withView = counter({ enabled: true, settingsView: { view: { type: 'text', text: 'Using 2 MB' } } }, { running: '1.0.0' })
+  settings([withView], sent, { communityExtensions: true }, 'extension:counter' as SettingsPage)
+  expect(sent.filter((m) => m.type.startsWith('extension.settingsView'))).toEqual([{ type: 'extension.settingsView.get', extensionId: 'counter' }])
+  act(() => root.unmount())
+  root = createRoot(container)
+  expect(sent.filter((m) => m.type.startsWith('extension.settingsView'))).toEqual([
+    { type: 'extension.settingsView.get', extensionId: 'counter' },
+    { type: 'extension.settingsView.close', extensionId: 'counter' },
+  ])
+})

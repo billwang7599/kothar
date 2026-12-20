@@ -289,7 +289,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   chats to keep fresh; only the extension's own process waits, never Kothar's.
 - **An open panel keeps its extension's process awake, per window** (`panel-holds.ts`): asking for a panel's view holds
   it, `extension.panel.close` or the window's socket closing lets go, so a window that vanishes can't leak a hold. A
-  dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once.
+  dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once. An open
+  settings view holds it the same way (`extension.settingsView.close`), per place (its Settings page, a Marketplace tab
+  it fills); a page with only plain settings holds nothing, as drawing and saving them calls nothing in its process.
+- **`background` lives in the extension's manifest, never in the Marketplace catalog** (`ExtensionManifest.background`):
+  the listing reads it from the release's `manifest.json`, as it does `uses`, so the catalog stays pointers and older
+  Kothars, whose catalog check refuses unknown fields, keep reading it. An older Kothar refuses a manifest that sets it.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google

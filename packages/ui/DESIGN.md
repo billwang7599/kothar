@@ -873,7 +873,12 @@ it brightens from `--muted` to `--text` over a `--wash` fill (`--fast`, `--ease`
 with an amber hairline; a use new since the version the user turned on gets a small accent dot before its words, and
 "new" for a screen reader. The row is a list named "What {name} asks for". Tags come from the manifest's use ids
 (`EXTENSION_USE_TAGS` in core `shared.ts`, with `EXTENSION_USES` as the tooltips), so a maker writes no words for them;
-an id this Kothar doesn't know yet reads as its words ("webSearch" → "Web search"), never the raw id.
+an id this Kothar doesn't know yet reads as its words ("webSearch" → "Web search"), never the raw id. An extension whose
+manifest sets `background: true` gets one more tag, last, **Runs in background** (`BACKGROUND_TAG` in `market-item.tsx`),
+muted like most uses, its tooltip saying what it means ("Kothar keeps it going while it's on, even with nothing open"):
+every other extension stops a minute after its last use, so this is the one that costs something while nothing shows.
+It isn't an API ask, so one with no other uses still says it asks for nothing through the extension API. It gets the
+dot when the version turned on before stopped when idle.
 
 ### The detail pane
 

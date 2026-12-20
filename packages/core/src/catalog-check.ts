@@ -81,12 +81,19 @@ export function checkTheme(value: unknown): ThemeFile {
 // Throws, saying why, unless value is a community extension's manifest.json with exactly the known fields.
 export function checkExtensionManifest(value: unknown): ExtensionManifest {
   const fields = ['id', 'name', 'version', 'author', 'description', 'api', 'uses']
-  const manifest = onlyKeys(value, 'manifest.json', fields)
+  const manifest = onlyKeys(value, 'manifest.json', fields, ['background'])
   if (manifest.api !== EXTENSION_API_VERSION) throw new Error(`manifest.json is for extension API ${String(manifest.api)}, not ${EXTENSION_API_VERSION}`)
   if (!Array.isArray(manifest.uses)) throw new Error('manifest.json uses must be a list')
   const unknown = manifest.uses.find((use) => !isExtensionUse(use))
   if (unknown !== undefined) throw new Error(`manifest.json uses "${String(unknown)}", which Kothar doesn't know`)
-  return { ...checkedFields(manifest, 'manifest.json'), api: EXTENSION_API_VERSION, uses: sortUses(manifest.uses as ExtensionUse[]) }
+  if (manifest.background !== undefined && typeof manifest.background !== 'boolean') throw new Error('manifest.json background must be true or false')
+  return {
+    ...checkedFields(manifest, 'manifest.json'),
+    api: EXTENSION_API_VERSION,
+    uses: sortUses(manifest.uses as ExtensionUse[]),
+    // Only true is kept, so "false" and leaving it out read the same everywhere.
+    ...(manifest.background === true && { background: true }),
+  }
 }
 
 export const isRepo = (repo: unknown): repo is string => typeof repo === 'string' && REPO.test(repo) && !repo.includes('..')

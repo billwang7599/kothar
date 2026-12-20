@@ -528,7 +528,7 @@ export async function importCommunityExtension(garage: string, install: Communit
   // With KOTHAR_EXTENSION_RPC=1, one whose hooks can all wait for an answer runs in a process of its own (step 4), and
   // none of its code runs in Kothar's: what it is comes from its hello, heard once per version (describedOf).
   if (extensionsOverRpc()) {
-    const wire = { id: manifest.id, version: manifest.version, api: 1 as const, uses: manifest.uses, ...((manifest as { background?: boolean }).background === true && { background: true }) }
+    const wire = { id: manifest.id, version: manifest.version, api: 1 as const, uses: manifest.uses, ...(manifest.background === true && { background: true }) }
     const launchOf = () => processLaunch({ machine, id: manifest.id, main: join(dir, EXTENSION_MAIN), manifest: wire, cwd: storageDir })
     const described = await describedOf(garage, manifest.id, at, () => {
       mkdirSync(storageDir, { recursive: true })
