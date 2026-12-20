@@ -5,6 +5,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import { ExtensionViewer } from './extension-view.tsx'
+import { usePassed } from './elapsed.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -87,4 +88,20 @@ test('it pauses while the window is hidden and catches up when shown', () => {
   expect(text()).toBe('10s')
   expect(vi.getTimerCount()).toBe(1)
   visibility.mockRestore()
+})
+
+function Passed({ at }: { at: number }) {
+  return <>{usePassed(at) ? 'passed' : 'ahead'}</>
+}
+
+test('a time part way through a second still counts as passed once the clock stops for it', () => {
+  // Ticks land at .500 past each second; the time passes at 5.300 s, so the tick that sees it is still in that second.
+  vi.setSystemTime(START + 500)
+  act(() => root.render(<Passed at={START + 5300} />))
+  expect(text()).toBe('ahead')
+  advance(5000)
+  expect(text()).toBe('passed')
+  expect(vi.getTimerCount()).toBe(0)
+  advance(5000)
+  expect(text()).toBe('passed')
 })

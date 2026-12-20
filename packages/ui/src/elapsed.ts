@@ -76,7 +76,9 @@ const until = (at: number) => (listener: () => void) => {
 
 /** Whether the time `at` (ms) has passed, NaN counting as passed: redraws once, as it passes. */
 export function usePassed(at: number) {
-  return useSyncExternalStore(useMemo(() => until(at), [at]), () => !(nowSnapshot() < at))
+  // The last tick counts too: the one that saw `at` pass stops the clock, and the stopped clock's time is to the second,
+  // which may still be before `at`.
+  return useSyncExternalStore(useMemo(() => until(at), [at]), () => !(Math.max(now, nowSnapshot()) < at))
 }
 
 /**
