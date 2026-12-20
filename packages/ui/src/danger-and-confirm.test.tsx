@@ -8,7 +8,7 @@ import type { ChatWait, ClientMessage } from '@kothar/core/shared'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { Waits } from './chat/above-composer.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
-import { ConfirmDialog, escapeClaimed } from './controls.tsx'
+import { ConfirmDialog, escapeClaimed, resetControlsForTests } from './controls.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import type { ChatView, Permission } from './state.ts'
 
@@ -23,6 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  act(() => resetControlsForTests())
 })
 
 const chat: ChatView = {

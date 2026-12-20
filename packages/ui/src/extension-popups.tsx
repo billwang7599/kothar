@@ -32,6 +32,12 @@ export function takeUserOpened(id: string) {
   return userOpened.delete(id)
 }
 
+/** Tests: forgets every "just opened" mark and closes the popup, so the next test's first view request starts clean. */
+export function resetPopupsForTests() {
+  userOpened.clear()
+  openPopup(null)
+}
+
 /** What opening a panel does, by where it shows: a popup opens, a dock slides in beside the chat, a tab shows. */
 function opener(panel: PanelTab, showTab: (side: Side) => void, toggle: boolean) {
   const id = extensionTabId(panel.extension, panel.id)

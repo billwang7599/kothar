@@ -1318,9 +1318,14 @@ export function confirm(request: string | ConfirmRequest) {
   return new Promise<boolean>((resolve) => settleConfirm(false, { ...asked, resolve }))
 }
 
+// When the last ConfirmDialog goes, nothing is left to answer its question: it's answered no, so whatever asked moves
+// on and a dialog drawn later doesn't open with an old question.
 const subscribeConfirm = (listener: () => void) => {
   confirmListeners.add(listener)
-  return () => confirmListeners.delete(listener)
+  return () => {
+    confirmListeners.delete(listener)
+    if (!confirmListeners.size && pendingConfirm) settleConfirm(false)
+  }
 }
 
 export function ConfirmDialog() {
@@ -1459,4 +1464,23 @@ export function escapeClaimed(event: KeyboardEvent) {
 export function unsavedChanges(within?: HTMLElement | null): string | undefined {
   const claim = [...escClaims].find((c) => c.dirty() && (!within || within.contains(c.node())))
   return claim && ((typeof claim.ask === 'string' ? claim.ask : claim.ask?.text) ?? 'Discard your changes?')
+}
+
+/**
+ * Tests: this module's shared state back to a fresh window's, so no test leans on what an earlier one left: an open
+ * question answered no, no form claiming Esc, and no key held down (a keydown with no keyup leaves hints opening on
+ * focus, so the next test's first Esc closes a tooltip rather than its popup), and no tooltip still counted as open (a
+ * tooltip unmounted while showing leaves its closer behind, and the next Esc inside a popup is then held for a frame
+ * while that "tooltip" closes, so a test checking right after the key sees the popup still open).
+ */
+export function resetControlsForTests() {
+  settleConfirm(false)
+  escClaims.clear()
+  typing = false
+  navigating = false
+  bubbles.closers.clear()
+  bubbles.open = 0
+  bubbles.last = null
+  bubbles.pressedAt = -Infinity
+  dropGhost()
 }

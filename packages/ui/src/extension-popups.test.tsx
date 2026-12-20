@@ -9,8 +9,8 @@ import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { RightSidebar } from './right-sidebar.tsx'
 import { ExtensionViewer, SEARCH_VIEW_MS } from './extension-view.tsx'
-import { ConfirmDialog } from './controls.tsx'
-import { ExtensionPopup, panelDefaultKeys, sideEntries, usePanelShortcuts } from './extension-popups.tsx'
+import { ConfirmDialog, resetControlsForTests } from './controls.tsx'
+import { ExtensionPopup, panelDefaultKeys, resetPopupsForTests, sideEntries, usePanelShortcuts } from './extension-popups.tsx'
 import { sideItems } from './panel-sides.ts'
 import { currentPopup, openPopup, usePanelTab } from './panel-tab.ts'
 import { reloadPopupSizes } from './popup-size.ts'
@@ -39,9 +39,12 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  act(() => openPopup(null))
+  act(() => resetPopupsForTests())
   act(() => root.unmount())
   host.remove()
+  // What a test put in the page outside its root (an opener button) goes too, with focus back on the body.
+  document.body.innerHTML = ''
+  act(() => resetControlsForTests())
   vi.useRealTimers()
 })
 

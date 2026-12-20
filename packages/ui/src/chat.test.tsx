@@ -7,13 +7,24 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
+import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, resetChatForTests, roomBelow } from './chat.tsx'
 import { RECONNECTING_PLACEHOLDER, WAITS_ON_YOU_WORDS } from './chat/composer.tsx'
-import { ConfirmDialog, JUMP_LANE_PX, setToastSink, type ToastRequest } from './controls.tsx'
+import { ConfirmDialog, JUMP_LANE_PX, resetControlsForTests, setToastSink, type ToastRequest } from './controls.tsx'
 import { inboxEntries } from './inbox.ts'
 import { PERMISSIONS } from './context-panel.tsx'
 import { NO_TABS } from './right-sidebar.tsx'
-import { DRAFT_SAVE_MS } from './drafts.ts'
+import { DRAFT_SAVE_MS, resetDraftsForTests } from './drafts.ts'
+import { reloadCollapsed } from './collapsed-groups.ts'
+import { resetClockForTests } from './elapsed.ts'
+import { resetPopupsForTests } from './extension-popups.tsx'
+import { reloadFolded } from './folded.ts'
+import { reloadColumnPx } from './layout.ts'
+import { clearParsedForTests } from './markdown.tsx'
+import { reloadPanelWidths } from './panel-width.tsx'
+import { reloadTokenCounts } from './token-counts.ts'
+import { resetCardsInView } from './chat/cards-in-view.ts'
+import { resetChangesLine } from './chat/changes-line.tsx'
+import { forgetHeights } from './chat/row-heights.ts'
 import { prunePending } from './pending-attachments.ts'
 import { forgetFolds } from './chat/folds.ts'
 import { currentDock, currentPopup, openDock, openPopup, panelOverDock, resetDocks, rightColumn, widenDock } from './panel-tab.ts'
@@ -88,6 +99,28 @@ afterEach(() => {
   container.remove()
   forgetFolds()
   prunePending([])
+  // Each test starts as a fresh window would: no draft typed into c1 by an earlier test (a draft changes the box's
+  // placeholder, its shimmer and what Shift+Tab does), nothing saved, and every store that caches what it saved reread.
+  resetDraftsForTests()
+  localStorage.clear()
+  act(() => {
+    reloadSteps()
+    reloadCollapsed()
+    reloadFolded()
+    reloadColumnPx()
+    reloadPanelWidths()
+    reloadTokenCounts()
+    resetDocks()
+    resetPopupsForTests()
+    resetControlsForTests()
+  })
+  resetChatForTests()
+  resetCardsInView()
+  resetChangesLine()
+  forgetHeights()
+  clearParsedForTests()
+  resetClockForTests()
+  setToastSink()
   vi.unstubAllGlobals()
   delete (navigator as unknown as Record<string, unknown>).clipboard
   for (const key of [...Object.keys(sizes), 'scrollTo']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
@@ -2595,7 +2628,9 @@ describe('the message box when the connection to Kothar drops or a turn waits fo
   test('waiting out a network error says so, in one line, and never asks for an approval or badges the Inbox', () => {
     const chat = { status: 'waiting' as const, items: [USER, REPLY], waits: [RECONNECT_WAIT] }
     render(chat, () => {}, { connectivity: { offline: true, reason: 'errors' } })
-    expect(box().placeholder).toBe('Waiting for the connection… Enter sends it now')
+    // An empty box: the turn still counts as working, so the words ride the shimmer (aria-placeholder), not the
+    // placeholder. This passed before only because an earlier test's draft was still in the box.
+    expect(box().getAttribute('aria-placeholder')).toBe('Waiting for the connection… Enter sends it now')
     expect(container.textContent).not.toContain('approval')
     expect(container.textContent).not.toContain("Can't reach the internet")
     expect(container.querySelectorAll('[aria-label="Waiting for you"] li')).toHaveLength(1)

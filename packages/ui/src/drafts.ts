@@ -215,3 +215,13 @@ export function offerDraft(chatId: string, text: string) {
 export function useDraftOffers(chatId: string) {
   return useSyncExternalStore(subscribeOffers, () => offers.get(chatId) ?? 0)
 }
+
+/** Tests: drops every draft, quote, stash and offer, kept or still waiting on its timer, so no test sees another's text. */
+export function resetDraftsForTests() {
+  clearTimeout(timer)
+  timer = undefined
+  unsaved.clear()
+  offers.clear()
+  stashInBox = undefined
+  for (const key of [KEY, QUOTES_KEY, STASH_KEY]) localStorage.removeItem(key)
+}

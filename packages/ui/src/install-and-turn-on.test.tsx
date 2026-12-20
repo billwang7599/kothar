@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, InstalledItem, MarketEntry, RestartState } from '@kothar/core/shared'
-import { ConfirmDialog } from './controls.tsx'
+import { ConfirmDialog, resetControlsForTests } from './controls.tsx'
 import { localChecked } from './local-install.ts'
 import { MarketplaceDialog, turnOnQuestion, type Market } from './marketplace.tsx'
 import { asksForMarketplace, SearchPalette } from './search.tsx'
@@ -32,6 +32,7 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   document.body.innerHTML = ''
+  act(() => resetControlsForTests())
   vi.unstubAllGlobals()
 })
 
