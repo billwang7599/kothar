@@ -320,7 +320,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   chats to keep fresh; only the extension's own process waits, never Kothar's.
 - **An open panel keeps its extension's process awake, per window** (`panel-holds.ts`): asking for a panel's view holds
   it, `extension.panel.close` or the window's socket closing lets go, so a window that vanishes can't leak a hold. A
-  dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once. An open
+  dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once. Held per place
+  in the window (`place`: right or left sidebar, dock, popup, header), since a dock panel is a sidebar tab too and can
+  show in both; closing one place leaves the other's hold. An open
   settings view holds it the same way (`extension.settingsView.close`), per place (its Settings page, a Marketplace tab
   it fills); a page with only plain settings holds nothing, as drawing and saving them calls nothing in its process.
 - **`background` lives in the extension's manifest, never in the Marketplace catalog** (`ExtensionManifest.background`):

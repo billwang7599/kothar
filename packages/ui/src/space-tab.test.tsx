@@ -106,7 +106,7 @@ test("switching spaces draws the new space's tab at once, never the old one firs
   render('research')
   expect(selected()).toBe('Memory')
   // Had Changes shown for research even for one draw, its panel would have asked for its view.
-  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'research', extension: 'memory', panel: 'memory' }])
+  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'research', extension: 'memory', panel: 'memory', place: 'right' }])
 })
 
 test("a subagent's chat shows and saves its space's tab, never one of its own", () => {
@@ -126,7 +126,7 @@ test("a space whose saved tab's extension is off shows the first tab, and gets i
   chooseSideTab('right', GIT, 'code')
   render('code', { chatId: 'code', panels: panels.slice(0, 1), commands: [] })
   // Memory, the only tab left, shows (with one tab there's no tab bar).
-  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'code', extension: 'memory', panel: 'memory' }])
+  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'code', extension: 'memory', panel: 'memory', place: 'right' }])
   expect(JSON.parse(localStorage.getItem(SPACE_KEY)!).code.right).toBe(GIT)
   render('code')
   expect(selected()).toBe('Changes')

@@ -147,9 +147,9 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   const content = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!connected || !extension || !id) return
-    send({ type: 'extension.panel.get', chatId, extension, panel: id, ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
+    send({ type: 'extension.panel.get', chatId, extension, panel: id, place: 'popup', ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
     // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
-    return () => send({ type: 'extension.panel.close', chatId, extension, panel: id })
+    return () => send({ type: 'extension.panel.close', chatId, extension, panel: id, place: 'popup' })
   }, [chatId, connected, extension, id, send])
   const shown = panel && panelViews?.[panelKey(chatId, panel.extension, panel.id)]
   const view = shown?.view
@@ -172,7 +172,7 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
               view={view}
               error={shown?.error}
               name={panel.title}
-              retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id })}
+              retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id, place: 'popup' })}
               act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
               set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
               reveal={(path) => send({ type: 'reveal', path })}

@@ -1277,6 +1277,10 @@ export type { TimeWords, TimeWordsWhen } from './time-words.ts'
 
 // A file sent with a message: its contents inline (base64), or the id of a file already streamed to the core
 // (uploadId, uploads.ts) with its size.
+/** Where in a window an extension panel shows: the right or left sidebar's tab, the dock, a popup, or a header button. */
+export const PANEL_PLACES = ['right', 'left', 'dock', 'popup', 'header'] as const
+export type PanelPlace = (typeof PANEL_PLACES)[number]
+
 export type Upload = { name: string; mimeType: string; base64: string } | { name: string; mimeType: string; uploadId: string; size: number }
 
 // A worker's final reply to its lead: which worker, and why its turn ended early, if it did. from: an extension's
@@ -1503,11 +1507,12 @@ export type ClientMessage =
   | { type: 'question.respond'; chatId: string; requestId: string; answers?: Answers }
   // Replies with chat.context and chat.extensions.
   | { type: 'context.get'; chatId: string }
-  // opened: the user just opened it from its launcher or keys (ExtensionPanel.onOpen).
-  | { type: 'extension.panel.get'; chatId: string; extension: string; panel: string; opened?: true }
-  // The window stopped showing a panel it asked for (closed it, moved to another chat or tab): an extension in a process
-  // of its own may be stopped for idling again once no window shows any of its panels.
-  | { type: 'extension.panel.close'; chatId: string; extension: string; panel: string }
+  // opened: the user just opened it from its launcher or keys (ExtensionPanel.onOpen). place: where in the window it
+  // shows (PanelPlace), as one panel can show in two at once: a dock panel is a sidebar tab too.
+  | { type: 'extension.panel.get'; chatId: string; extension: string; panel: string; opened?: true; place?: PanelPlace }
+  // The window stopped showing a panel it asked for (closed it, moved to another chat or tab) in that place: an
+  // extension in a process of its own may be stopped for idling again once no window shows any of its panels anywhere.
+  | { type: 'extension.panel.close'; chatId: string; extension: string; panel: string; place?: PanelPlace }
   | { type: 'extension.panel.action'; chatId: string; extension: string; panel: string; action: ExtensionAction }
   | { type: 'extension.space.set'; chatId: string; extension: string; key: string; value: string | number | boolean }
   | { type: 'extension.command'; chatId: string; extension: string; command: string }
