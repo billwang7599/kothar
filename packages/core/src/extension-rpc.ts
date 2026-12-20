@@ -191,6 +191,8 @@ function connect(options: RpcExtensionOptions) {
   // Set when the hello was answered and the work that follows it hasn't run yet.
   let helloAccepted = false
   let idleTimer: ReturnType<typeof setTimeout> | undefined
+  // Set while a window shows one of its panels: it isn't stopped for idling then (keepAwake).
+  let shown = false
   // The extension's host, from the last context the core passed: what host calls run on.
   let host: ExtensionHost | undefined
   let values: ExtensionValues = {}
@@ -490,7 +492,7 @@ function connect(options: RpcExtensionOptions) {
   // Arms the idle timer once nothing is in flight either way and nothing is held.
   const settled = () => {
     clearIdle()
-    if (state !== 'running' || background || held.length || (peer?.busy ?? 0) > 0) return
+    if (state !== 'running' || background || shown || held.length || (peer?.busy ?? 0) > 0) return
     idleTimer = setTimeout(() => void stop('idle'), idleMs)
     ;(idleTimer as { unref?: () => void }).unref?.()
   }
@@ -680,6 +682,17 @@ function connect(options: RpcExtensionOptions) {
     // What the extension is, as data: from its hello once it has started.
     get described() {
       return described
+    },
+    // Whether a window shows one of its panels: while it does, it isn't stopped for idling; once none does, its idle
+    // time starts again from then. Starts nothing: opening the panel draws it, and that starts it.
+    keepAwake(on: boolean) {
+      if (shown === on) return
+      shown = on
+      if (on) clearIdle()
+      else settled()
+    },
+    get keptAwake(): boolean {
+      return shown
     },
     // Stops the runner now, as after idling.
     stopIdle: () => stop('idle'),

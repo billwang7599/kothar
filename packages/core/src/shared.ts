@@ -1503,6 +1503,9 @@ export type ClientMessage =
   | { type: 'context.get'; chatId: string }
   // opened: the user just opened it from its launcher or keys (ExtensionPanel.onOpen).
   | { type: 'extension.panel.get'; chatId: string; extension: string; panel: string; opened?: true }
+  // The window stopped showing a panel it asked for (closed it, moved to another chat or tab): an extension in a process
+  // of its own may be stopped for idling again once no window shows any of its panels.
+  | { type: 'extension.panel.close'; chatId: string; extension: string; panel: string }
   | { type: 'extension.panel.action'; chatId: string; extension: string; panel: string; action: ExtensionAction }
   | { type: 'extension.space.set'; chatId: string; extension: string; key: string; value: string | number | boolean }
   | { type: 'extension.command'; chatId: string; extension: string; command: string }

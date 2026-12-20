@@ -74,7 +74,7 @@ test('a popup panel opens over the chat on request, asks for its view, and sends
   expect(sent.at(-1)).toEqual({ type: 'extension.panel.action', chatId: 'space', extension: 'notes', panel: 'notes', action: { name: 'new' } })
 })
 
-test('Esc closes the popup', () => {
+test('Esc closes the popup, and Kothar hears it closed', () => {
   renderPopup()
   act(() => openPopup('extension:notes/notes'))
   expect(dialog()).not.toBeNull()
@@ -82,6 +82,10 @@ test('Esc closes the popup', () => {
     document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   })
   expect(currentPopup()).toBeNull()
+  expect(sent).toEqual([
+    { type: 'extension.panel.get', chatId: 'space', extension: 'notes', panel: 'notes' },
+    { type: 'extension.panel.close', chatId: 'space', extension: 'notes', panel: 'notes' },
+  ])
 })
 
 test("a chat without the panel shows no popup, and a tab panel never opens as one", () => {

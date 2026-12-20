@@ -127,7 +127,10 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean })
   const tabExtension = extensionTab?.extension
   const tabPanel = extensionTab?.id
   useEffect(() => {
-    if (connected && tabExtension && tabPanel) send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel })
+    if (!connected || !tabExtension || !tabPanel) return
+    send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel })
+    // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
+    return () => send({ type: 'extension.panel.close', chatId, extension: tabExtension, panel: tabPanel })
   }, [chatId, connected, tabExtension, tabPanel, send])
   // Over the chat (a window too narrow to dock it, where hide is given), the sidebar closes on any jump to a message, so
   // the message shows: its own quotes, and a jump the core asks for (a bookmark's row runs host.openChat, which reaches

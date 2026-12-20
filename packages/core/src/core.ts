@@ -51,6 +51,7 @@ import { openPrompts } from './prompts.ts'
 import { sentTurnOf } from './sent.ts'
 import type { SentInput } from './turn.ts'
 import { openPanels } from './panels.ts'
+import { openPanelHolds } from './panel-holds.ts'
 import { openAppSettings } from './settings.ts'
 import { openProfiles } from './profiles.ts'
 import { parseCarryover } from './carryover.ts'
@@ -1112,6 +1113,10 @@ function assembleCore(options: {
       updateChat: (chat, change) => updateChat(chat, change),
     })
 
+  // Which panels each window shows: an extension in a process of its own isn't stopped for idling while one of its
+  // panels is on screen.
+  const panelHolds = openPanelHolds({ extensionWithId: (id) => extensions.find((extension) => extension.id === id) })
+
   const { loadAll, awayChats, startupProblems, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
@@ -1142,6 +1147,7 @@ function assembleCore(options: {
     forgetChat: (chatId) => {
       keepAwake.set(`chat:${chatId}`, false)
       forgetChat(chatId)
+      panelHolds.chatGone(chatId)
     },
     removeWorkDir: (chat) => removeWorkDir(chat),
     queueMessage: (chat, message) => setQueue(chat, [...chat.queue, { id: randomUUID().slice(0, 8), ...message }]),
@@ -1226,7 +1232,11 @@ function assembleCore(options: {
       callExtension,
       contextOf,
       swapLive: extensionsOverRpc(),
-      refreshExtension: (extension) => refreshExtension(extension),
+      // A swapped-in extension's new connection hears whether a window shows its panels.
+      refreshExtension: (extension) => {
+        panelHolds.sync(extension)
+        refreshExtension(extension)
+      },
     })
 
   const setModel = (chat: Chat, engine?: string, model?: string, thinking?: string) => {
@@ -1647,6 +1657,8 @@ function assembleCore(options: {
     extensionFor,
     extensionsOf,
     openPanel,
+    panelShown: (client, chatId, extensionId, panelId, shown) =>
+      shown ? panelHolds.shown(client, chatId, extensionId, panelId) : panelHolds.closed(client, chatId, extensionId, panelId),
     openFileIn,
     panelOf,
     panelAction,
@@ -1791,7 +1803,10 @@ function assembleCore(options: {
     // What couldn't be loaded at start (a damaged chat), shown to each window that connects until it's fixed.
     startupProblems,
     // A window's socket closed: its online report goes with it.
-    windowClosed: (client: object) => connectivity.forget(client),
+    windowClosed: (client: object) => {
+      connectivity.forget(client)
+      panelHolds.windowGone(client)
+    },
     serveMcp(url: string) {
       mcpUrl = url
       return mcp.handle

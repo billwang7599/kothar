@@ -39,6 +39,12 @@ export const MARGINS: { test: RegExp; fraction: number; floor: number; why: stri
   // Today these are bimodal (a run now and then never shows them, the rest show 40-odd blank frames), the known
   // pause-and-load bug. Half again of the baseline while it's high; at 0 the floor allows 2 frames of clock slack.
   { test: /(blankFrames|pausedDotsFrames)$/, fraction: 0.5, floor: 2, why: 'bimodal today; 2 frames of slack once at 0' },
+  // Extensions in processes of their own (extension-process.ts), no browser, not slowed. Idle ones must all be stopped.
+  { test: /^extensions\.leftRunning$/, fraction: 0, floor: 0, why: 'an idle extension left running is a leak; must stay 0' },
+  { test: /^extensions\.idleBusyMsPerS$/, fraction: 0, floor: 7, why: 'it sleeps on its socket; CPU is read in 10 ms ticks over 3 s, so two ticks of slack' },
+  { test: /^extensions\.idle\w*MB$/, fraction: 0.1, floor: 3, why: 'a fresh Node process: resident size moves a few MB between runs' },
+  { test: /^extensions\.firstUseMs$/, fraction: 0.35, floor: 10, why: 'starting a process on a shared machine; medians seen within ~15%' },
+  { test: /^extensions\.call\w*Us$/, fraction: 0.4, floor: 15, why: 'a socket round trip on a shared machine; medians seen within ~25%' },
   // Frame times at 60 Hz move in whole frames (16.7 ms) when the machine is busy.
   { test: /frameP50$/, fraction: 0.1, floor: 2, why: 'p50 sits on the 16.7 ms frame; small jitter only' },
   { test: /frameP95$/, fraction: 0.25, floor: 17, why: 'one frame of slack: p95 jumps a whole frame on a busy machine' },

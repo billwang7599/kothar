@@ -1,5 +1,5 @@
 // The perf suite: runs every scenario against the built UI in headless Chromium, with Kothar's core in this process on
-// the fake engine, and prints one JSON object of metrics (lower is always better). check.ts compares it with
+// the fake engine (the windowless ones, such as extensions, need neither), and prints one JSON object of metrics (lower is always better). check.ts compares it with
 // baseline.json. Run on kothar-ci (CONTRIBUTING.md → Performance), never against a real engine or model.
 //
 //   node bench/perf/run.ts [--runs 3] [--out results.json] [--only scroll,typing]
@@ -12,6 +12,7 @@ import { gzipSync } from 'node:zlib'
 import { REPO, startKothar, type Running } from './core.ts'
 import { LONG } from './seed.ts'
 import { takeLock } from '../../scripts/ci-lock.mjs'
+import { extensionsScenario } from './extension-process.ts'
 
 type Page = any
 type Metrics = Record<string, number>
@@ -416,6 +417,13 @@ const scenarios: Record<string, (browser: any, kothar: Running) => Promise<Recor
   idle: idleScenario,
 }
 
+// Scenarios with no window: they need no browser or core of their own, only the quiet machine and the lock.
+// extensions: an extension in a process of its own (extension-process.ts): first use, idle size and CPU, per call, and
+// that idle ones are stopped.
+const windowless: Record<string, () => Promise<Metrics>> = {
+  extensions: extensionsScenario,
+}
+
 function flatten(name: string, m: Record<string, Metrics> | Metrics, into: Metrics) {
   for (const [k, v] of Object.entries(m)) {
     // A scripted scenario's wall time is mostly the script's own pacing, not the app's; only the intro reports it.
@@ -427,7 +435,7 @@ function flatten(name: string, m: Record<string, Metrics> | Metrics, into: Metri
 
 export async function runSuite(runs = RUNS, only = ONLY) {
   const perRun: Metrics[] = []
-  const timed = Object.keys(scenarios).filter((name) => !only.length || only.includes(name))
+  const timed = [...Object.keys(scenarios), ...Object.keys(windowless)].filter((name) => !only.length || only.includes(name))
   // The bundle alone needs no browser: it's a deterministic measure CI can check on any machine.
   if (!timed.length) return { metrics: Object.fromEntries(Object.entries(bundle()).map(([k, v]) => [`bundle.${k}`, v])), runs: [], browser: 'none', throttle: 0 }
   // Alone on the machine's browser lock (scripts/ci-lock.mjs): no other perf run or headless browser work runs beside
@@ -446,6 +454,11 @@ async function timedRuns(runs: number, timed: string[], only: string[], perRun: 
     for (const name of timed) {
       await waitForQuiet()
       const t = Date.now()
+      if (windowless[name]) {
+        flatten(name, await windowless[name](), metrics)
+        console.error(`run ${run + 1}/${runs} ${name} ${((Date.now() - t) / 1000).toFixed(0)}s`)
+        continue
+      }
       // A fresh main folder, core and browser for every scenario: the streaming one adds replies to the long chat, and
       // one scenario's heap, caches and renderer mustn't carry into the next.
       // Smooth scrolling off: a wheel event moves the view at once, so "scrolling stopped" is the last event, and

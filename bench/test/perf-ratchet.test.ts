@@ -52,3 +52,13 @@ test('every metric in baseline.json has a margin rule of its own, not the defaul
   const unmatched = Object.keys(metrics).filter((name) => !MARGINS.some((m) => m.test.test(name)))
   assert.deepEqual(unmatched, [])
 })
+
+test('extension processes: an idle one left running fails at once; first use, size and calls get their margins', () => {
+  assert.equal(allowed('extensions.leftRunning', 0), 0)
+  assert.equal(compare({ 'extensions.leftRunning': 0 }, { 'extensions.leftRunning': 1 }).failed.length, 1)
+  assert.equal(compare({ 'extensions.idleBusyMsPerS': 0 }, { 'extensions.idleBusyMsPerS': 6.7 }).failed.length, 0)
+  assert.equal(compare({ 'extensions.idleBusyMsPerS': 0 }, { 'extensions.idleBusyMsPerS': 10 }).failed.length, 1)
+  assert.ok(allowed('extensions.firstUseMs', 38.8) < 60)
+  assert.ok(allowed('extensions.idleProcessMB', 61.2) < 70)
+  assert.ok(allowed('extensions.callUs', 52.5) < 1000)
+})
