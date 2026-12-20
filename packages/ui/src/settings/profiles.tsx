@@ -33,7 +33,7 @@ const CURRENT_ABOUT = 'Your current switches, which match no profile. Changes ap
 export const PROFILES_HINT = 'Pick a profile to see what it allows.'
 const PROFILES_MORE =
   `A ${CHAT_NOUN.one} picks its own from the shield in its message box; editing a profile updates every ${CHAT_NOUN.one} on it.`
-export const BUILT_IN_HINT = 'Built in, so it never changes: changing a switch saves a copy named Custom and picks that.'
+export const BUILT_IN_HINT = 'A preset, so it never changes: changing a switch saves a copy named Custom and picks that.'
 const DEFAULT_HINT = `New ${CHAT_NOUN.many} start on it, and every ${CHAT_NOUN.one} and subagent without switches of its own follows it.`
 
 type Props = { workFolder: WorkFolder; connected: boolean; send: (m: ClientMessage) => void }
@@ -191,7 +191,7 @@ export function ProfilesSection({ workFolder, connected, send }: Props) {
 
 type RowProps = { entry: Entry; picked: boolean; isDefault: boolean; pick: () => void }
 
-/** One profile in the list: its name, Built in or Default, and what it allows in a line. Search and links reveal it picked. */
+/** One profile in the list: its name, Preset or Default, and what it allows in a line. Search and links reveal it picked. */
 function ProfileRow({ entry, picked, isDefault, pick }: RowProps) {
   const ref = useRef<HTMLButtonElement>(null)
   const latest = useRef(pick)
@@ -220,7 +220,7 @@ function ProfileRow({ entry, picked, isDefault, pick }: RowProps) {
       <span className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="flex flex-wrap items-center gap-8">
           <span className={entry.switches.allowAll ? 'text-amber' : ''}>{entry.name}</span>
-          {entry.builtIn && <span className={PILL}>Built in</span>}
+          {entry.builtIn && <span className={PILL}>Preset</span>}
           {isDefault && <span className={`${PILL} border-accent text-accent`}>Default</span>}
         </span>
         <span className="text-sm text-muted">{entry.about}</span>
@@ -255,7 +255,7 @@ function ProfileDetail({ entry, custom, isDefault, connected, setSwitch, setHost
       {entry.builtIn && (
         <Hint text={BUILT_IN_HINT}>
           <span className={`${PILL} font-sans tracking-normal normal-case`} tabIndex={0}>
-            Built in
+            Preset
           </span>
         </Hint>
       )}
