@@ -5,7 +5,7 @@ import { MarketplaceLinkContext, SettingsLinkContext } from './extension-view.ts
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
 import { findReplied } from './chat/find.tsx'
 import { changesDiffed } from './chat/changes-line.tsx'
-import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedMotion } from 'motion/react'
+import { AnimatePresence, LazyMotion, m, MotionConfig, useReducedMotion, type FeatureBundle, type LazyFeatureBundle } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
 import { ChatActions } from './chat/chat-actions.tsx'
@@ -894,15 +894,20 @@ startFonts()
 // LazyMotion sits out here, where nothing re-renders it: it hands its context a new object each time it renders, which
 // makes every motion element in the app render again, memoized or not. Inside App that was every streamed chunk.
 const root = createRoot(document.getElementById('root')!)
-const draw = () =>
+const draw = (features: FeatureBundle | LazyFeatureBundle) =>
   root.render(
     <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
-      <LazyMotion features={domAnimation} strict>
+      <LazyMotion features={features} strict>
         <App />
       </LazyMotion>
     </Tooltip.Provider>,
   )
-// A window that opens on the intro draws nothing until the setup screen's code is in (setup-views.tsx), so the intro
-// is its first frame rather than a flash of the workspace; a failed load still draws the window.
-if (introDue()) SetupScreen.late.start().then(draw, draw)
-else draw()
+// Motion's animation engine is a file of its own (motion-features.ts), fetched now and handed to LazyMotion once it's
+// in, so it's there from the first frame and nothing animates differently. A window that opens on the intro also waits
+// for the setup screen's code (setup-views.tsx), so the intro is its first frame rather than a flash of the workspace.
+// If either fails to load, the window still draws: Motion then fetches its engine itself.
+const motionFeatures = () => import('./motion-features.ts').then(({ default: features }) => features)
+Promise.all([motionFeatures(), introDue() ? SetupScreen.late.start() : undefined]).then(
+  ([features]) => draw(features),
+  () => draw(motionFeatures),
+)
