@@ -652,7 +652,7 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
   2 px accent edge on its left; a hovered row gets only a flat wash, half `--raised`, with no accent, and hovering the
   open row leaves it as it is. The two go opposite ways from the panel (paper above it, a shade into it): a full
   `--raised` fill was only 4 shades past the hover wash in the light theme, and nothing darker keeps `--faint` at
-  4.5:1. The sidebar's launcher and tab rows use the same two states. Keyboard focus
+  4.5:1. The sidebar's launcher and tab rows, and Settings' nav (its current page), use the same two states. Keyboard focus
   keeps the accent outline from styles.css, so open, hovered and focused never look alike.
 - **Long menus** (`Select`'s `search`, used by the model menus): capped at about ten rows (360 px with the box,
   never taller than the room beside the trigger), scrolling under sticky group headings. Past `SEARCH_AFTER` (8)

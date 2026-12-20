@@ -5,7 +5,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EngineInfo, ExtensionInfo, WorkersSettings, WorkFolder } from '@kothar/core/shared'
-import { MOVED_PAGES, pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
+import { ROW_SELECTED } from './row-states.ts'
+import { ACTIVE_PAGE, MOVED_PAGES, pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
 import { shortcutActions, useShortcuts } from './shortcuts.ts'
 import type { ChatView } from './state.ts'
@@ -120,6 +121,20 @@ test('the nav has the eight pages, then each installed extension by name under I
   for (const name of ['Extensions', 'Usage limits', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
   const installed = dialog().querySelector('[data-settings-group="settings-group-installed"]')!
   expect([...installed.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Marketplace', 'Git', 'Pins', 'Viewer'])
+})
+
+// The current page looks like the sidebar's open row (lifted, accent edge), not like the grey hover wash that glides
+// under the rows, so the user keeps their place while the pointer moves down the list.
+test('the current page takes the open-row look, and the hover wash stays the flat half grey', () => {
+  const selected = ROW_SELECTED.split(' ').filter((c) => !c.startsWith('text-'))
+  expect(ACTIVE_PAGE.split(' ')).toEqual(selected.map((c) => `data-[state=active]:${c}`))
+  render('engines')
+  const current = dialog().querySelector('[role="tab"][data-state="active"]')!
+  for (const c of ACTIVE_PAGE.split(' ')) expect(current.classList).toContain(c)
+  expect(current.className).not.toContain('data-[state=active]:bg-raised')
+  const wash = dialog().querySelector('[role="tablist"] > span')!
+  expect(wash.classList).toContain('bg-raised/50')
+  expect(wash.classList).not.toContain('bg-raised')
 })
 
 test('clicking an installed row opens that extension’s page, off ones and ones with nothing to set too, with no ‹ back', async () => {

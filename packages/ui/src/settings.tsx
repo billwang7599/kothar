@@ -291,7 +291,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                         aria-label="Settings"
                         className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pr-0 pb-12 pl-8"
                       >
-                        <HoverGlide className="bg-raised" />
+                        <HoverGlide />
                         {groups.map((group, i) => (
                           // A group is a heading and its pages; the heading is a label, not a tab, so arrows skip it.
                           // The sidebar's group label (SECTION_LABEL), 12 above a group (DESIGN.md → Spacing scale: between
@@ -336,7 +336,13 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
 
 // Muted while it can't run (off, or community extensions are off), and its icon follows; a waiting update adds a dot, and
 // one that's on but failed to start a red one.
-const ROW = 'flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left transition-colors data-[state=active]:bg-raised data-pointer:outline-none'
+// The current page looks like every open row (row-states.ts): lifted, with the accent down its left edge, while the
+// hover wash that glides under the rows stays a flat half --raised. With the same grey for both, the current page was lost
+// while the pointer moved down the list. Spelled out, since Tailwind only builds classes it finds whole in the source;
+// row-states.test.tsx keeps it equal to ROW_SELECTED. Its text colour comes from LIVE_ROW or QUIET_ROW.
+export const ACTIVE_PAGE =
+  'data-[state=active]:bg-elevated data-[state=active]:shadow-[inset_2px_0_0_var(--accent),var(--shadow-raised)]'
+const ROW = `flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left transition-[background-color,color,box-shadow] ${ACTIVE_PAGE} data-pointer:outline-none`
 const LIVE_ROW = 'text-muted hover:text-text data-[state=active]:text-text'
 const QUIET_ROW = 'text-faint hover:text-muted data-[state=active]:text-muted'
 
