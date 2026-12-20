@@ -104,7 +104,12 @@ why in the PR.
 labelled `kothar-perf`, one PR at a time; others queue. Its summary has a table of every number against its baseline
 and limit. It fails on a slowdown; it passes without measuring when only docs changed; and when the machine stays too
 busy for 20 minutes it passes with a "Perf not measured" warning, since that isn't a slowdown: re-run the job later.
-It runs only for branches in this repo, never for forks. If kothar-ci is down the check waits in the queue.
+It runs only for branches in this repo, never for forks. If kothar-ci is down it never blocks: a small job on GitHub's
+runners first asks whether the `kothar-perf` runner is online (20 s cap) and, when it isn't, the check passes with
+"speed check skipped: test server down" in its summary. A run that loses kothar-ci mid-way passes the same way ("test
+server dropped mid-run"); only a measured slowdown, or a step that broke with the server still up, fails. Seeing the
+runner needs the `PERF_RUNNER_TOKEN` secret (a fine-grained token with Administration: read on this repo); without it
+the check runs as before and waits in the queue while kothar-ci is down. Re-run the workflow once it's back.
 
 ## Repo map
 
@@ -173,6 +178,8 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
 
+- **The speed check skips, never blocks, when kothar-ci is down** (`bench/perf/gate.ts`): a down or dropped test
+  server says nothing about speed, so the check passes as skipped; only a measured slowdown fails.
 - **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
   99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the
@@ -481,7 +488,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   (no sudo, can't read other homes), label `kothar-perf` only, one runner so one perf job at a time (no workflow-wide
   concurrency group: it would cancel queued PRs' required check). It never runs fork code: the job skips PRs from
   forks, and the repo requires approval before any outside contributor's workflow runs, so a fork can't aim its own
-  workflow at the runner. "Machine too busy" (exit 75) passes with a warning instead of failing.
+  workflow at the runner. "Machine too busy" (exit 75) passes with a warning instead of failing. The runner job sits
+  between two GitHub-hosted jobs (`perf-gate`, `perf-timing`, the required check), so an offline runner is skipped,
+  not queued for a day.
 - **One flock lock for browser work on kothar-ci** (`scripts/ci-lock.mjs`, in `/run/lock/kothar-ci`, which both
   `kothar` and `gha-perf` can reach): the timed run takes it alone, browser runs share it, and a gate stops browser work
   slipping in ahead of a waiting perf run. Busy CPUs made single scroll runs read 20 to 93 dropped frames; the limits
