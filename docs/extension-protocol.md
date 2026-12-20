@@ -1,9 +1,11 @@
 # Extension protocol: core ↔ extension process
 
-**Status: step 2 of [plans/out-of-process-extensions.md](plans/out-of-process-extensions.md).** With
-`KOTHAR_EXTENSION_RPC=1` (off by default) Kothar runs each community extension behind this protocol, still inside
-Kothar's own process, over an in-memory pipe (`@kothar/extension-api/runner`, `packages/core/src/extension-rpc.ts`).
-Without it, nothing changes. This page is what steps 3–8 build to.
+**Status: step 4 of [plans/out-of-process-extensions.md](plans/out-of-process-extensions.md).** With
+`KOTHAR_EXTENSION_RPC=1` (off by default) Kothar runs each community extension behind this protocol: one that only adds
+panels, commands, tools and settings (or runs in the background) in a process of its own over a local socket
+(`@kothar/extension-api/node-runner`, `packages/core/src/extension-process.ts`), and the rest still inside Kothar's own
+process, over an in-memory pipe (`@kothar/extension-api/runner`, `packages/core/src/extension-rpc.ts`). Without it,
+nothing changes. This page is what steps 5–8 build to.
 
 The source of truth is [`packages/extension-api/protocol.ts`](../packages/extension-api/protocol.ts), imported as
 `@kothar/extension-api/protocol`. It holds the message types, the method tables and a small validator, imports nothing
@@ -13,11 +15,13 @@ can use it without the core. Where this page and the file disagree, the file win
 ## 1. Transport
 
 - **One process per extension**, started by the core through the `Machine` (design rule 6), on demand.
-- **A local socket.** The core listens on a Unix domain socket (a named pipe on Windows) made for that one process and
-  passes its path as `KOTHAR_EXTENSION_SOCKET`; the process connects to it. Without that variable the process speaks
-  on its **stdin/stdout** instead (development, and runners that can't open sockets). Either way, stderr is the
-  process's log: the core captures it, tagged with the extension's id, for the Activity and Debug views. With stdio,
-  nothing but protocol lines may go to stdout.
+- **A local socket.** The core listens on a Unix domain socket (a named pipe on Windows) made for that one process, in
+  a folder only the user can open, and passes its path as `KOTHAR_EXTENSION_SOCKET`; the process connects to it, and
+  the core takes no other connection. It also passes `KOTHAR_EXTENSION_MAIN` (the extension's main file) and
+  `KOTHAR_EXTENSION_MANIFEST` (the approved manifest's `id`, `version`, `api`, `uses` and `background`, as JSON).
+  stdout and stderr are the process's log: the core logs them tagged with the extension's id. An extension that can't
+  load ends its stderr with `KOTHAR_LOAD_ERROR {"message", "code"?}`, which Settings shows as its load error. (A
+  stdin/stdout transport for runners that can't open sockets is planned, not built.)
 - **Framing: newline-delimited JSON.** One JSON-RPC message per line, UTF-8, ending in `\n`. `encodeMessage` escapes
   U+2028 and U+2029 (which `JSON.stringify` leaves raw), so every line is one line to every reader; readers still use
   `onJsonLines`. A line longer than `MAX_LINE_LENGTH` (32 Mi code units) is a ParseError and the connection carries on.
@@ -189,8 +193,13 @@ How each side bridges them (decided for step 2):
   fields that changed, each only with its use: `chats` with `readChats`, `globalInstructions` with `memory`, `home`
   with `files`): after the hello, before any call into the extension when something changed (checked at most once per
   turn of the core's event loop), and after the extension's own writes. The runner answers those reads from it. Any
-  other synchronous read is a request that must be answered at once, which the in-process pipe does; over a socket the
-  runner throws until step 4 widens the snapshot. `now()` falls back to the hello's clock offset.
+  other synchronous read is a request that must be answered before it returns: at once over the in-process pipe, and in
+  the Node runner's own process (`@kothar/extension-api/node-runner`) by **blocking**: a thread of its own does the
+  socket's work, and the extension's thread waits (`Atomics.wait`) for the answer, up to `SYNC_ANSWER_MS` (5 s). No
+  other line runs during the wait; what arrives meanwhile is delivered after it, in order. If no answer comes in time
+  the read throws a clear error ("Kothar didn't answer host.chat in time"), never hangs, and a late answer is handled
+  as an ordinary line. A runner in another language may block the same way, or answer only from the snapshot and throw
+  for the rest. `now()` falls back to the hello's clock offset.
 - **Host writes.** The synchronous calls that return nothing (`ONE_WAY_HOST_METHODS`: `send`, `note`, `refresh`, …)
   go as **notifications** and are never waited on. One that fails is reported by the core as a background error
   (`host.error` with `retrying`): Debug mode only, unless it needs the user.

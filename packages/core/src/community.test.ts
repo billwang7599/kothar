@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
+import { extensionsOverRpc } from './extension-rpc.ts'
 import { communityDir, openMarketplace, type Fetch } from './marketplace.ts'
 import { FREE_HOST_CALLS, guardHost, hostCallsOf, hostUsesOf, HOST_USES, loadCommunityExtensions, nodeUsesOf, usesOf } from './extensions.ts'
 import { approvalsFile, historyFile } from './approvals.ts'
@@ -13,6 +14,7 @@ import { checkExtensionManifest } from './catalog-check.ts'
 import type { CatalogEntry, CoreMessage } from './shared.ts'
 import { CATALOG_URL, fakeGitHub } from './test-github.ts'
 import { runRestartable, savedOn, savedSwitch } from './main.ts'
+import { until } from './test-wait.ts'
 
 let dirs: string[] = []
 let cores: Core[] = []
@@ -240,7 +242,8 @@ describe('loading community extensions', () => {
       ['loaded-off', undefined],
       ['loaded-on', 'loaded-on'],
     ])
-    expect(loadedIds()).toContain('loaded-on')
+    // With KOTHAR_EXTENSION_RPC=1 it's imported in a process of its own, not Kothar's.
+    if (!extensionsOverRpc()) expect(loadedIds()).toContain('loaded-on')
     expect(loadedIds()).not.toContain('loaded-off')
   })
 
@@ -264,7 +267,7 @@ describe('loading community extensions', () => {
     const errors = Object.fromEntries(found.map((m) => [m.manifest.id, m.loadError]))
     expect(loadedIds()).not.toContain('phones-home')
     expect(loadedIds()).not.toContain('reader')
-    expect(loadedIds()).toContain('listed-net')
+    if (!extensionsOverRpc()) expect(loadedIds()).toContain('listed-net')
     expect(errors).toEqual({
       'listed-net': undefined,
       'phones-home': `its main.mjs uses Node's own APIs for "network" (reaches the internet) without listing it in its manifest`,
@@ -354,6 +357,8 @@ describe('the core', () => {
     const added = t.messages.findLast((m) => m.type === 'chat.added')
     const id = added?.type === 'chat.added' ? added.chat.id : ''
     t.handle({ type: 'extension.command', chatId: id, extension: 'runner', command: 'go' })
+    // At once in Kothar's process; a moment later from a process of its own (KOTHAR_EXTENSION_RPC=1).
+    await until(() => t.messages.some((m) => m.type === 'error'), { what: 'the refusal' })
     expect(t.messages).toContainEqual({
       type: 'error',
       message: `Extension runner: Extension runner needs an update: it runs programs on your computer without asking to. Update it in Settings (host.run needs "run" in its manifest's uses)`,
@@ -571,6 +576,8 @@ describe('the core', () => {
     expect(t.core.restart().changes).toEqual([{ id: 'runner', name: 'Extension runner', change: 'stop' }])
     t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
     t.handle({ type: 'extension.command', chatId: id, extension: 'runner', command: 'go' })
+    // At once in Kothar's process; a moment later from a process of its own (KOTHAR_EXTENSION_RPC=1).
+    await until(() => t.messages.some((m) => m.type === 'chat.entry' && m.chatId === id && 'text' in m.entry && m.entry.text === 'went'), { what: 'the note' })
     expect(t.messages).toContainEqual({ type: 'chat.entry', chatId: id, entry: expect.objectContaining({ text: 'went' }) })
     expect(t.core.restart().changes).toEqual([])
   })

@@ -72,6 +72,13 @@ export function hooksOf(described: Described<Extension>): string[] {
 // commands, tools and settings, doesn't run in the background, and declares no chats of its own.
 export function swapBlocker(described: Described<Extension>, manifest: { background?: boolean }): string | undefined {
   if (manifest.background === true) return 'it runs in the background'
+  return processBlocker(described)
+}
+
+// Why an extension can't run in a process of its own yet (step 4), or undefined when it can: the same hooks as
+// swapBlocker, whose answers can come a moment later (a panel draws again when its answer lands), but one that runs in
+// the background may too. The rest (hooks on every turn, event or session) stay in Kothar's process until step 7.
+export function processBlocker(described: Described<Extension>): string | undefined {
   const chats = (described as { chats?: unknown[] }).chats
   if (Array.isArray(chats) && chats.length) return 'it has chats of its own'
   for (const hook of hooksOf(described)) {
@@ -82,8 +89,22 @@ export function swapBlocker(described: Described<Extension>, manifest: { backgro
   return undefined
 }
 
-// A started runner: the core's end of its connection, run to start it once the core listens, and stop to end it.
-export type Launch = { transport: LineTransport; run(): void; stop(): void }
+// A started runner: the core's end of its connection, run to start it once the core listens, and stop to end it. pid:
+// its process, when it has one of its own (extension-process.ts).
+export type Launch = { transport: LineTransport; run(): void; stop(): void; readonly pid?: number | undefined }
+
+// How long stopping waits for an extension's stop step and its shutdown answer before ending it anyway.
+export const STOP_GRACE_MS = 2_000
+const within = (promise: Promise<unknown>, ms = STOP_GRACE_MS) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
+}
+
+// Crashes in this window, this many times, stop the restarts: the next call fails with why, until the user turns the
+// extension off and on (or Kothar starts again).
+export const CRASH_LIMIT = 3
+export const CRASH_WINDOW_MS = 60_000
 
 export type RpcExtensionOptions = {
   // The manifest the user approved. The hello must match its id and version and ask for no use it doesn't grant.
@@ -116,8 +137,8 @@ export const connectionOf = (extension: Extension): RpcConnection | undefined =>
 // Resolves once every synchronous hook the extension's runner couldn't answer at once has its answer, or after timeoutMs:
 // the session-start path awaits it before reading toolsFor, instructions and the like. At once for an extension that
 // isn't behind the protocol.
-export const whenAnswered = (extension: Extension, timeoutMs = SESSION_HOOK_TIMEOUT_MS): Promise<void> =>
-  connectionOf(extension)?.whenAnswered(timeoutMs) ?? Promise.resolve()
+export const whenAnswered = (extension: Extension, timeoutMs = SESSION_HOOK_TIMEOUT_MS, firstsOnly = false): Promise<void> =>
+  connectionOf(extension)?.whenAnswered(timeoutMs, firstsOnly) ?? Promise.resolve()
 
 export type RpcConnection = ReturnType<typeof connect>
 
@@ -181,6 +202,11 @@ function connect(options: RpcExtensionOptions) {
   // Synchronous hooks' last answers, and the requests asking again.
   const kept = new Map<string, unknown>()
   const refreshing = new Set<Promise<unknown>>()
+  // The ones asking for something that had no answer yet: the session-start path waits only for these.
+  const firsts = new Set<Promise<unknown>>()
+  // When it stopped without being asked to, lately; and, once that's too often, why it isn't started again.
+  let crashes: number[] = []
+  let broken: string | undefined
 
   // ---------------------------------------------------------------------------------------------------------------
   // Host calls from the runner
@@ -400,12 +426,21 @@ function connect(options: RpcExtensionOptions) {
         onBadLine: (error) => console.error(`${name()}: ${error.message}`),
         onClose: () => {
           if (launch !== own) return
-          // Closed without a shutdown: a crash. Calls in flight were failed by the peer; the next call starts it again.
+          // Closed without a shutdown: a crash. Calls in flight were failed by the peer; the next call starts it again,
+          // unless it has crashed CRASH_LIMIT times in CRASH_WINDOW_MS.
+          clearIdle()
           state = 'stopped'
           peer = undefined
           launch = undefined
+          own.stop()
           for (const proc of processes.values()) proc.stop()
           processes.clear()
+          const at = Date.now()
+          crashes = [...crashes.filter((one) => at - one < CRASH_WINDOW_MS), at]
+          if (crashes.length >= CRASH_LIMIT) {
+            broken = `${name()} keeps stopping unexpectedly, so Kothar stopped starting it. Turn it off and on in Settings to try again`
+            console.error(broken)
+          }
           for (const call of held.splice(0)) call.reject(new Error(`${name()} stopped before it could answer`))
         },
       },
@@ -418,12 +453,23 @@ function connect(options: RpcExtensionOptions) {
 
   const stop = async (why: 'idle' | 'off') => {
     clearIdle()
+    // Still starting (Kothar quits, or it's turned off, before its hello): it just ends, and what waited fails.
+    if (state === 'starting' && launch && why === 'off') {
+      const ended = launch
+      launch = undefined
+      peer = undefined
+      state = 'stopped'
+      ended.stop()
+      for (const call of held.splice(0)) call.reject(new Error(`${name()} was stopped before it could answer`))
+      return
+    }
     if (state !== 'running' || !peer) return
     state = 'stopping'
     const own = peer
-    // An extension stopped for idling gets its stop step, as one turned off does.
-    if (why === 'idle' && hasHook('onStop')) await own.request('extension.onStop', { context: { values } }).catch(reportFailed('onStop'))
-    await own.request(PROTOCOL_METHODS.shutdown).catch(() => {})
+    // An extension stopped for idling gets its stop step, as one turned off does. Neither waits past STOP_GRACE_MS:
+    // one that doesn't answer is ended anyway.
+    if (why === 'idle' && hasHook('onStop')) await within(own.request('extension.onStop', { context: { values } }).catch(reportFailed('onStop')))
+    await within(own.request(PROTOCOL_METHODS.shutdown).catch(() => {}))
     const ended = launch
     launch = undefined
     peer = undefined
@@ -490,6 +536,11 @@ function connect(options: RpcExtensionOptions) {
 
   // A call that may be answered at once: the answer, or a promise of it.
   const callNow = (method: string, params: RpcParams, onProgress?: (value: unknown) => void): { now: true; value: unknown } | { now: false; promise: Promise<unknown> } => {
+    if (broken && state === 'stopped') {
+      const promise = Promise.reject(new Error(broken))
+      promise.catch(() => {})
+      return { now: false, promise }
+    }
     clearIdle()
     ensureStarted()
     if (state !== 'running' || !peer) {
@@ -515,6 +566,7 @@ function connect(options: RpcExtensionOptions) {
     if (answer.now) return answer.value
     const { context: _context, call: _call, ...rest } = params
     const key = `${method} ${JSON.stringify(rest)}`
+    const first = !kept.has(key)
     const tracked = answer.promise.then(
       (value) => {
         const before = kept.get(key)
@@ -526,7 +578,11 @@ function connect(options: RpcExtensionOptions) {
       () => {},
     )
     refreshing.add(tracked)
-    void tracked.finally(() => refreshing.delete(tracked))
+    if (first) firsts.add(tracked)
+    void tracked.finally(() => {
+      refreshing.delete(tracked)
+      firsts.delete(tracked)
+    })
     return kept.get(key)
   }
 
@@ -556,6 +612,9 @@ function connect(options: RpcExtensionOptions) {
       })
       // The core's own start and stop: at launch, and the user's switch.
       if (method === 'extension.onStart') {
+        // Turned on again: a fresh try after crashing.
+        broken = undefined
+        crashes = []
         if (state === 'stopped') {
           start()
           return Promise.resolve()
@@ -597,11 +656,26 @@ function connect(options: RpcExtensionOptions) {
     get state() {
       return state
     },
-    whenAnswered(timeoutMs: number): Promise<void> {
-      if (!refreshing.size) return Promise.resolve()
+    // firstsOnly: only the hooks asked for something that had no answer yet, so a slow extension costs a wait once,
+    // not on every call (the session-start path).
+    whenAnswered(timeoutMs: number, firstsOnly = false): Promise<void> {
+      const waiting = firstsOnly ? firsts : refreshing
+      if (!waiting.size) return Promise.resolve()
       let timer: ReturnType<typeof setTimeout> | undefined
       const timeout = new Promise<void>((resolve) => (timer = setTimeout(resolve, timeoutMs)))
-      return Promise.race([Promise.all([...refreshing]).then(() => {}), timeout]).finally(() => clearTimeout(timer))
+      return Promise.race([Promise.all([...waiting]).then(() => {}), timeout]).finally(() => clearTimeout(timer))
+    },
+    // Whether it's waiting out its idle time, to be stopped at the end of it (never with background: true).
+    get idling(): boolean {
+      return idleTimer !== undefined
+    },
+    // Its process, while it has one of its own.
+    get pid(): number | undefined {
+      return launch?.pid
+    },
+    // Why it isn't started again after crashing, if so.
+    get broken() {
+      return broken
     },
     // What the extension is, as data: from its hello once it has started.
     get described() {

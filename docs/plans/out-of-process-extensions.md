@@ -3,6 +3,7 @@
 **Status: approved. Step 1 (the protocol spec and schema) is [extension-protocol.md](../extension-protocol.md). Step 2
 (the runner and the core's side, in-process, behind `KOTHAR_EXTENSION_RPC=1`, off by default) is built; see "Decided
 for step 2" below. Step 3 (no restart for panel-only extensions, behind the same setting) is built; see "What step 3
+built". Step 4 (those extensions in processes of their own, behind the same setting) is built; see "What step 4
 built".** This turns Bill's idea — the core as a local server that
 extensions call, a permission handshake on enable, and no app restart on install/update/toggle — into a decided,
 phased plan. It builds on [core-architecture.md](core-architecture.md) (why we don't rewrite the core in Rust, and the
@@ -310,6 +311,40 @@ What step 2 built (`packages/extension-api/rpc.ts`, `runner.ts`; `packages/core/
 - Gate: `extension-hot-swap.test.ts` turns on, updates, toggles and uninstalls a panel extension live, sees its open
   panel draw the new version, and checks no restart notice ever names anything and another extension isn't imported
   again.
+
+## What step 4 built
+
+`packages/core/src/extension-process.ts` and `@kothar/extension-api/node-runner`; only with `KOTHAR_EXTENSION_RPC=1`.
+
+- **Which extensions:** the ones step 3 swaps (panels, commands, tools, settings, setup, start and stop steps), plus
+  those with `background: true` (`processBlocker` in `extension-rpc.ts`). The rest (hooks on every turn, event or
+  session) stay in Kothar's process behind the in-memory pipe, as in step 2, until step 7: their synchronous hooks
+  would get a stale answer.
+- **What it is, without running it in Kothar:** the first time a version loads, Kothar starts its process only to hear
+  its hello, checks it as it checked an import (id, settings, icons, uses), and keeps the described extension in
+  `<garage>/extension-hellos/<id>.json` by its files' time and contents. Later launches start nothing until something
+  calls it. A load error comes back from the runner's stderr (`KOTHAR_LOAD_ERROR`), with its code, so a missing package
+  still reads as one.
+- **A process per start,** through the `Machine` (`process.execPath`, Electron's as Node in the desktop app): a fresh
+  socket in a private folder (a named pipe on Windows), one connection only, the runner's files stripped to plain
+  JavaScript once per version of the runner, in a private temp folder (TypeScript would load Node's type stripper in
+  every process, ~10 MB more). It
+  starts on the first call, held until the hello; stops after 60 s idle unless `background: true`; and an update, turning
+  it off, or Kothar quitting (`core.close`) ends the process, so an old version's memory goes with it. A process that
+  doesn't say hello within 15 s, or a stop step or shutdown that takes over 2 s, is ended anyway.
+- **The instant-read gap is closed:** synchronous host reads block the extension's own thread (a second thread does the
+  socket) until Kothar answers, up to 5 s, then throw a clear error. The snapshot stays as a fast path. On Kothar's
+  side, a synchronous hook still gets its last answer and is asked again; an MCP request waits (up to
+  `SESSION_HOOK_TIMEOUT_MS`) only for tool lists asked for the first time, so a session's first tool list has the
+  extension's tools and later ones never wait.
+- **Crashes:** a process that dies fails the calls in flight and starts again on the next call; three crashes in a
+  minute stop that, and calls say why until the user turns it off and on.
+- **Measured** (`node bench/perf/extension-process.ts`, kothar-ci, Linux x64, Node 26, three runs, the machine busy
+  with other jobs): first use ~40 ms (34–52); one idle running extension ~62 MB resident, ~19 MB of its own (Node
+  itself is ~45 MB resident, ~10 MB its own); a warm call ~50–70 µs, ~75–85 µs with a synchronous read, against ~5 µs
+  and ~9–10 µs in Kothar's process. All well inside the < 1 ms per call budget.
+- **Left for later:** idle shutdown doesn't yet wait for an open panel (step 5); logs go to Kothar's log, not yet the
+  Activity view; no sandbox for the process yet; the perf gate doesn't run the measure yet (step 5).
 
 ## Open questions (small, for during the build)
 

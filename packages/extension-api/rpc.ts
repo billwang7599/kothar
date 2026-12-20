@@ -29,7 +29,15 @@ export type LineTransport = {
   onLine(listener: (line: string) => void): void
   onClose(listener: () => void): void
   close(): void
+  // Sends a request's line and blocks until the answer to id comes back, then returns that answer's line; undefined if
+  // none came within timeoutMs or the connection closed. Only a transport that can block has it (an extension's own
+  // process: node-runner.ts, with a thread doing the socket's work). Other lines that arrive meanwhile are delivered
+  // through onLine afterwards, in order, never inside the wait.
+  exchange?(line: string, id: RpcId, timeoutMs: number): string | undefined
 }
+
+// How long a synchronous host call over a blocking transport waits for the core before it's an error.
+export const SYNC_ANSWER_MS = 5_000
 
 // Two connected ends in this process. sync (the default): a line sent reaches the other end before send returns, so a
 // request whose handler answers at once is answered before request returns. sync: false delivers on a later microtask,
@@ -130,7 +138,8 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
 
 // One end of a connection. ids are this end's own: prefix keeps them apart from the other end's in logs ('c' for the
 // core, numbers for the runner).
-export function rpcPeer(transport: LineTransport, handlers: PeerHandlers, options: { prefix?: string } = {}) {
+// syncTimeoutMs: how long requestSync blocks on a transport that can (exchange); SYNC_ANSWER_MS by default.
+export function rpcPeer(transport: LineTransport, handlers: PeerHandlers, options: { prefix?: string; syncTimeoutMs?: number } = {}) {
   const waiting = new Map<RpcId, Waiting>()
   // Requests from the other side still being handled, so a $/cancelRequest can answer them Cancelled.
   const handling = new Map<RpcId, { cancelled: boolean; answered: boolean }>()
@@ -196,7 +205,7 @@ export function rpcPeer(transport: LineTransport, handlers: PeerHandlers, option
     return true
   }
 
-  transport.onLine((line) => {
+  const receive = (line: string) => {
     let message: RpcMessage
     try {
       message = parseLine(line)
@@ -231,7 +240,8 @@ export function rpcPeer(transport: LineTransport, handlers: PeerHandlers, option
     if (message.id === null || !settle(message.id, answered)) {
       handlers.onBadLine?.(new ProtocolError(RPC_ERRORS.InvalidRequest, `An answer to no request (${String(message.id)})`), line)
     }
-  })
+  }
+  transport.onLine(receive)
 
   transport.onClose(() => {
     if (closed) return
@@ -242,7 +252,13 @@ export function rpcPeer(transport: LineTransport, handlers: PeerHandlers, option
     handlers.onClose?.()
   })
 
-  const send = (method: string, params: RpcParams | undefined, onProgress?: (value: unknown) => void, onAnswer?: (outcome: Outcome) => void) => {
+  const send = (
+    method: string,
+    params: RpcParams | undefined,
+    onProgress?: (value: unknown) => void,
+    onAnswer?: (outcome: Outcome) => void,
+    blocking = false,
+  ) => {
     const id = nextId()
     if (closed) {
       const error = new RemoteError({ code: RPC_ERRORS.InternalError, message: 'The connection closed' })
@@ -255,7 +271,12 @@ export function rpcPeer(transport: LineTransport, handlers: PeerHandlers, option
       entry = { resolve, reject, ...(onProgress && { onProgress }), ...(onAnswer && { onAnswer }) }
       waiting.set(id, entry)
     })
-    write({ jsonrpc: '2.0', id, method, ...(params && { params }) })
+    const message: RpcMessage = { jsonrpc: '2.0', id, method, ...(params && { params }) }
+    // A transport that can block waits here for the answer, which settles the entry before this returns.
+    if (blocking && transport.exchange) {
+      const answer = transport.exchange(encodeMessage(message), id, options.syncTimeoutMs ?? SYNC_ANSWER_MS)
+      if (answer !== undefined) receive(answer)
+    } else write(message)
     return { id, promise, entry }
   }
 
@@ -269,11 +290,12 @@ export function rpcPeer(transport: LineTransport, handlers: PeerHandlers, option
       const { id, promise } = send(method, params, options.onProgress)
       return { id, promise }
     },
-    // A request answered before this returns when the other side answers at once over a synchronous transport;
-    // otherwise its promise. A synchronous error answer throws its RemoteError.
+    // A request answered before this returns when the other side answers at once over a synchronous transport, or
+    // within syncTimeoutMs over one that can block (exchange); otherwise its promise. A synchronous error answer throws
+    // its RemoteError.
     // onAnswer runs as the answer arrives, before the next line is read: for what must be in place before it (the hello).
     requestSync(method: string, params?: RpcParams, onAnswer?: (outcome: Outcome) => void): SyncAnswer {
-      const { promise, entry } = send(method, params, undefined, onAnswer)
+      const { promise, entry } = send(method, params, undefined, onAnswer, true)
       const outcome = entry.outcome
       if (!outcome) return { answered: false, promise }
       // Settled already: its rejection is thrown here, so the promise's own is handled.
@@ -299,6 +321,10 @@ export function rpcPeer(transport: LineTransport, handlers: PeerHandlers, option
     },
     get closed(): boolean {
       return closed
+    },
+    // Whether requestSync can block for an answer: the transport has exchange.
+    get blocks(): boolean {
+      return !!transport.exchange
     },
     close() {
       transport.close()

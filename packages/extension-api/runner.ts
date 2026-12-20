@@ -6,8 +6,9 @@
 // Synchronous host calls (decided for step 2):
 // - reads the core keeps a snapshot of (chats, globalInstructions, home) are answered from it;
 // - writes that return nothing (ONE_WAY_HOST_METHODS) go as notifications, never waited on;
-// - any other synchronous read is asked for and must be answered at once, which the in-process pipe does. Over a
-//   transport that can't, it throws a clear error (step 4 widens the snapshot before any extension moves out);
+// - any other synchronous read is asked for and answered before it returns: at once over the in-process pipe, and in
+//   an extension's own process (node-runner.ts) by blocking until the core answers, up to SYNC_ANSWER_MS. If no answer
+//   comes in that time, or over a transport that can neither, it throws a clear error and never hangs;
 // - now() follows the core's clock from the hello's offset when the core can't answer at once.
 
 import type { Extension, ExtensionHost, ExtensionProcess, ExtensionStorage, ExtensionValues } from './index.ts'
@@ -85,6 +86,8 @@ export type RunnerOptions = {
   runtime?: HelloParams['runtime']
   // The runner's clock; tests give their own.
   clock?: () => number
+  // How long a synchronous host call waits for the core over a transport that can block (rpc.ts SYNC_ANSWER_MS).
+  syncTimeoutMs?: number
 }
 
 export type Runner = {
@@ -106,7 +109,9 @@ export function serveExtension(extension: Extension, options: RunnerOptions): Ru
   const processes = new Map<string, { output: ((chunk: string) => void)[]; exit: ((code: number | null, tail: string) => void)[] }>()
   let shuttingDown = false
 
-  const peer: Peer = rpcPeer(options.transport, {
+  const peer: Peer = rpcPeer(
+    options.transport,
+    {
     onRequest: (method, params, request) => {
       if (!hello || shuttingDown) throw new ProtocolError(RPC_ERRORS.NotReady, 'Not ready')
       if (method === PROTOCOL_METHODS.shutdown) {
@@ -131,7 +136,9 @@ export function serveExtension(extension: Extension, options: RunnerOptions): Ru
         for (const listener of found?.exit ?? []) listener((params.code as number | null) ?? null, String(params.stderrTail ?? ''))
       }
     },
-  })
+    },
+    options.syncTimeoutMs !== undefined ? { syncTimeoutMs: options.syncTimeoutMs } : {},
+  )
 
   // A host call the grant doesn't cover throws at once, as the in-process guard does: the core is asked, so its words
   // (and its refusal) come back when it can answer at once; otherwise the runner says so itself. The core refuses it
@@ -151,6 +158,7 @@ export function serveExtension(extension: Extension, options: RunnerOptions): Ru
     const answer = peer.requestSync(method, params)
     if (answer.answered) return answer.result
     answer.promise.catch(() => {})
+    if (peer.blocks) throw new Error(`Kothar didn't answer ${method} in time (${extension.name} asked for it synchronously)`)
     throw new Error(`${method} needs an answer at once, which this connection can't give yet`)
   }
 
