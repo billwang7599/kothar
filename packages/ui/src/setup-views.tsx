@@ -1,24 +1,13 @@
 import type { ComponentProps } from 'react'
 import { lateView } from './late.ts'
 import type { ImportSetupDialog as ImportDialog } from './import-projects.tsx'
-import type { SetupScreen as Screen } from './setup-screen.tsx'
-import { introPlayed, savedSetupStep } from './setup-session.ts'
 
 /**
- * The setup screen (setup-screen.tsx, with the intro's field), loaded late (late.ts): a set-up window that has played
- * the intro draws none of it. When it's next, it's fetched at once (introDue, below, and main.tsx waits for it before
- * the first frame, so the intro is there from the start); otherwise once the window is idle, like Settings.
+ * The setup screen stays in launch code: it holds the intro, which plays on every launch (a new window's session),
+ * so it's needed before the first frame almost every time. Fetching it as a file of its own made the window wait for
+ * it and added a long task to the intro (bench/perf intro.longTaskMs, 288 → ~420 ms).
  */
-export const SetupScreen = lateView<ComponentProps<typeof Screen>>(() => import('./setup-screen.tsx').then(({ SetupScreen }) => SetupScreen), {
-  needed: ({ open }) => open,
-  idle: true,
-})
-
-/** Whether this window opens on the intro: the setup screen's code must be in before its first frame. */
-export const introDue = () => !introPlayed()
-
-// A reload partway through setup comes back to it as soon as the core answers: fetched now, not at idle.
-if (introDue() || savedSetupStep()) void SetupScreen.late.start().catch(() => {})
+export { SetupScreen } from './setup-screen.tsx'
 
 /** Import from your setup (import-projects.tsx, carryover.tsx), loaded late: it opens only on demand. */
 export const ImportSetupDialog = lateView<ComponentProps<typeof ImportDialog>>(

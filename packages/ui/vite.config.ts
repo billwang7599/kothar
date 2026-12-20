@@ -18,8 +18,11 @@ export default defineConfig({
         // (src/late.ts), so they stay out of what the window reads at launch; React is named so it's one stable file.
         codeSplitting: {
           groups: [
-            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
-            { name: 'katex', test: /node_modules[\\/]katex[\\/]/ },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 1 },
+            { name: 'katex', test: /node_modules[\\/]katex[\\/]/, priority: 1 },
+            // Everything the window reads at launch stays one file. Without this, code shared by launch and a late view
+            // (the Marketplace, setup…) went into seven small files of its own, each loaded at launch, ~5 KB more in all.
+            { name: 'app', tags: ['$initial'] },
           ],
         },
       },

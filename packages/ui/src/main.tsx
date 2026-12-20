@@ -29,7 +29,7 @@ import type { MarketKindFilter } from './market-shared.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { extensionsSetUp, retireSetupKeys, setUpDone } from './setup-parts.tsx'
 import { useSetupGate } from './setup-gate.ts'
-import { ImportSetupDialog, introDue, SetupScreen } from './setup-views.tsx'
+import { ImportSetupDialog, SetupScreen } from './setup-views.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
@@ -903,11 +903,7 @@ const draw = (features: FeatureBundle | LazyFeatureBundle) =>
     </Tooltip.Provider>,
   )
 // Motion's animation engine is a file of its own (motion-features.ts), fetched now and handed to LazyMotion once it's
-// in, so it's there from the first frame and nothing animates differently. A window that opens on the intro also waits
-// for the setup screen's code (setup-views.tsx), so the intro is its first frame rather than a flash of the workspace.
-// If either fails to load, the window still draws: Motion then fetches its engine itself.
+// in, so it's there from the first frame and nothing animates differently. If it fails to load, the window still draws:
+// Motion then fetches its engine itself.
 const motionFeatures = () => import('./motion-features.ts').then(({ default: features }) => features)
-Promise.all([motionFeatures(), introDue() ? SetupScreen.late.start() : undefined]).then(
-  ([features]) => draw(features),
-  () => draw(motionFeatures),
-)
+motionFeatures().then(draw, () => draw(motionFeatures))

@@ -95,11 +95,11 @@ Short records of why things are the way they are. One line each; link to a plan 
   (CodeMirror) and Settings load once the window is idle after launch, or on first need (`late.ts`). Not React.lazy
   with Suspense: a lazy view suspends on its first draw even when its file is in, and React holds Suspense content
   back up to 300 ms after a fallback, so a late view draws at once when its code is in and shows no spinner before.
-  React has a file of its own (`vite.config.ts`). The Marketplace, setup (with the intro), Import from your setup, the
-  work-folder dialog and the folders panel's rows load the same way; what the launch path needs from them lives in
-  small files beside them (`market-shared.tsx`, `setup-store.ts`, `setup-session.ts`, `context-parts.tsx`), so import
-  from those, never the late file, or it comes back into launch code. A window opening on the intro waits for setup's
-  code before its first frame. Motion's engine (`motion-features.ts`) is fetched before the first frame and handed to
+  React has a file of its own (`vite.config.ts`). The Marketplace, Import from your setup, the work-folder dialog and
+  the folders panel's rows load the same way; what the launch path needs from them lives in small files beside them
+  (`market-shared.tsx`, `setup-store.ts`, `setup-session.ts`, `context-parts.tsx`), so import from those, never the
+  late file, or it comes back into launch code. The setup screen stays in launch code: it holds the intro, which plays
+  on every launch, and loading it as its own file added a long task to the intro. Motion's engine (`motion-features.ts`) is fetched before the first frame and handed to
   `LazyMotion` already loaded, not as Motion's async form, which lets an early animation jump.
 - **Syntax highlighting loads late too.** The Lezer parsers behind code and diff views (`highlight.ts`, ~260 kB) load once the
   window is idle after launch, or at once when a code view first needs them (`code-colours.ts`, which also holds the
