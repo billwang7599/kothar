@@ -335,6 +335,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A community extension's synchronous host reads block its own process's thread** (`@kothar/extension-api/node-runner`,
   up to 5 s, then a clear error) instead of a wider snapshot: one rule answers every read, never stale, with no copy of
   chats to keep fresh; only the extension's own process waits, never Kothar's.
+- **The runner's plain-JavaScript folder in /tmp is named per user, and the speed check refuses to measure the
+  TypeScript fallback** (`extension-process.ts` `makeRunnerScript`, `bench/perf/extension-process.ts`): with one
+  name per runner version, whoever ran Kothar first on a machine owned it and every other user silently started
+  extensions from TypeScript (+28 MB, +33 ms each). That's how the perf runner's user (gha-perf) read 89.6 MB against
+  kothar-ci's 61.2 MB baseline. One baseline still serves both, so don't add a per-machine baseline or loosen the
+  extension margins for this.
 - **An open panel keeps its extension's process awake, per window** (`panel-holds.ts`): asking for a panel's view holds
   it, `extension.panel.close` or the window's socket closing lets go, so a window that vanishes can't leak a hold. A
   dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once. Held per place

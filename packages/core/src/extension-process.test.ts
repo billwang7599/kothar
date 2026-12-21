@@ -2,11 +2,11 @@
 // processes through a real local Machine, each over its own local socket. Waits are on the thing itself (the process
 // gone, the state changed), never a fixed time.
 import { createServer } from 'node:net'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatSummary, Extension, ExtensionHost, ExtensionManifest, ExtensionUse } from '@kothar/extension-api'
-import { socketTransport } from '@kothar/extension-api/node-runner'
+import { RUNNER_FILE, socketTransport } from '@kothar/extension-api/node-runner'
 import type { HelloParams } from '@kothar/extension-api/protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
@@ -14,7 +14,7 @@ import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
 import type { CoreMessage } from './shared.ts'
 import { connectionOf, CRASH_LIMIT, rpcExtension } from './extension-rpc.ts'
-import { describeInProcess, processLaunch } from './extension-process.ts'
+import { describeInProcess, makeRunnerScript, processLaunch, runnerUser } from './extension-process.ts'
 import { describedOf, loadCommunityExtensions } from './extensions.ts'
 import { createLocalMachine } from './machine.ts'
 import { communityDir } from './marketplace.ts'
@@ -298,5 +298,34 @@ describe('community extensions with KOTHAR_EXTENSION_RPC=1', () => {
     await core.close(true)
     closed = true
     await until(() => !alive(pid), { what: 'its process to end', timeoutMs: 10_000 })
+  })
+})
+
+describe('the runner as plain JavaScript', () => {
+  it("is made in a folder named for this user, so another user's folder for the same version never blocks it", () => {
+    const base = folder()
+    // Another user ran this version first: their folder (here, one we can't use: open to others) is left as it was.
+    mkdirSync(join(base, 'kothar-runner-someone-else'), { mode: 0o755 })
+    const script = makeRunnerScript(base)
+    expect(script).not.toBe(RUNNER_FILE)
+    expect(script.endsWith('node-runner.mjs')).toBe(true)
+    const mine = readdirSync(base).filter((name) => name.startsWith(`kothar-runner-${runnerUser()}-`))
+    expect(mine).toHaveLength(1)
+    expect(script.startsWith(join(base, mine[0]!))).toBe(true)
+  })
+
+  // Windows has no Unix modes to open the folder with.
+  it.skipIf(process.platform === 'win32')("falls back to the TypeScript runner when this user's folder is open to others", () => {
+    const base = folder()
+    const made = makeRunnerScript(base)
+    const dir = join(made, '..')
+    chmodSync(dir, 0o755)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(makeRunnerScript(base)).toBe(RUNNER_FILE)
+      expect(String(errors.mock.calls[0]?.[0])).toContain("isn't a folder only this user can open")
+    } finally {
+      errors.mockRestore()
+    }
   })
 })
