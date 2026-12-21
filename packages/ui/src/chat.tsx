@@ -60,7 +60,7 @@ import { Composer, lostText } from './chat/composer.tsx'
 import { FindInChat } from './chat/find.tsx'
 import { onRowsResized, ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
 import { note, recordScroll, recording, stopRecording } from './chat/scroll-recorder.ts'
-import { glide, glideFrom, GLIDE_VIEWS } from './chat/glide.ts'
+import { glide, glideFrom, GLIDE_VIEWS, SEND_GLIDE } from './chat/glide.ts'
 import { ownView } from './chat/view-owner.ts'
 import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
 import { EmptyChat } from './chat/empty-chat.tsx'
@@ -564,8 +564,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
   // Your latest message, held near the top while its reply grows under it: users counts the messages before it
   // (node is found once it shows), or in a chat with a log, after is the log entry it comes back as; to is its scroll
-  // spot, landed is set once the scroll there ends, and held stays true until you scroll.
-  const pin = useRef<{ users: number; after?: number; node?: HTMLElement; to?: number; landed?: boolean; held: boolean } | null>(null)
+  // spot, glide stops the glide there while it runs, landed is set once it's there, and held stays true until you scroll.
+  const pin = useRef<{ users: number; after?: number; node?: HTMLElement; to?: number; glide?: () => void; landed?: boolean; held: boolean } | null>(null)
   const roomRef = useRef<HTMLDivElement>(null)
   // The transcript's newest waiting card once it has been brought into view (or left for a user reading above).
   const shownCard = useRef<HTMLElement | null>(null)
@@ -676,6 +676,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const stopped = lastItem?.kind === 'error' && errorReason(lastItem.text, lastItem.errorKind) === 'interrupted'
   /** Lets go of the held message: with nothing held there's no room under the transcript. */
   const unpin = () => {
+    pin.current?.glide?.()
     pin.current = null
     if (roomRef.current) roomRef.current.style.height = '0px'
   }
@@ -718,11 +719,19 @@ export const Chat = memo(function Chat(props: ChatProps) {
     room.style.transition = ''
     room.style.height = `${roomBelow(list.clientHeight, below)}px`
     held.to = top - PIN_TOP_PX
-    // Not once the user has taken the view, even before the message showed.
-    // The browser's own smooth scroll: its steps are told from the user's by where it lands (held.landed, scrolled).
+    // Not once the user has taken the view, even before the message showed. It shows at once however far up the view
+    // was: a jump to half a screen from it, then a short glide (chat/glide.ts SEND_GLIDE), aimed each frame at where
+    // it is now, as rows on the way change size. Its steps are Kothar's (put); it has landed once it's there.
     if (fresh && held.held) {
       note('heldScroll', { to: held.to, from: list.scrollTop, smooth: !reducedMotion() })
-      list.scrollTo({ top: held.to, behavior: reducedMotion() ? 'auto' : 'smooth' })
+      if (reducedMotion()) put(held.to, 'held')
+      else {
+        const to = () => held.to ?? list.scrollTop
+        held.glide = glide({ top: () => list.scrollTop, setTop: (top) => put(top, 'held'), bottom: to, height: () => list.clientHeight, timing: SEND_GLIDE }, () => {
+          held.glide = undefined
+          held.landed = true
+        })
+      }
     }
     // Reading the layout above can clamp the scroll while the room is still short; put it back.
     else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) put(held.to, 'held')
@@ -848,16 +857,15 @@ export const Chat = memo(function Chat(props: ChatProps) {
     seeEye()
   }
   /**
-   * The user took the view: the held message is let go of, and if the smooth scroll that brings it to the top is still
-   * on its way, it stops where it is (setting scrollTop ends it), so it can't carry the view past where they move it.
+   * The user took the view: the held message is let go of, and if the glide that brings it to the top is still on its
+   * way, it stops where it is, so it can't carry the view past where they move it.
    */
   const letGo = () => {
     const held = pin.current
     if (!held?.held) return
     held.held = false
-    const list = listRef.current
-    if (!list || held.landed) return
-    put(list.scrollTop, 'letGo')
+    held.glide?.()
+    held.glide = undefined
   }
   const userScrolls = (deltaY = 0) => {
     stopGlide()
@@ -1145,6 +1153,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       gliding.current = null
       shown.current?.glide?.()
       shown.current = null
+      pin.current?.glide?.()
       resized.disconnect()
       rows.disconnect()
       listRef.current = null

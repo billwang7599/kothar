@@ -496,7 +496,9 @@ test('sending scrolls your message to the top once, and it stays there while the
   page.scrollHeight += 100
   render({ items: asked })
   await layoutChanged()
-  expect(list().scrollTo).toHaveBeenCalledWith({ top: 1200 - PIN_TOP_PX, behavior: 'smooth' })
+  // A short glide there (chat/glide.ts SEND_GLIDE), not the browser's smooth scroll.
+  await vi.waitFor(() => expect(list().scrollTop).toBe(1200 - PIN_TOP_PX), { interval: 5 })
+  expect(list().scrollTo).not.toHaveBeenCalled()
   scrollTo(1200 - PIN_TOP_PX)
   page.scrollHeight += 600
   render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }], draft: 'A long reply' })
