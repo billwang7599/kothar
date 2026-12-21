@@ -41,6 +41,8 @@ let markFrame = 0
 function markRows() {
   markFrame = 0
   for (const [node, px] of toMark) {
+    // Debug mode's scroll recorder: a row marked again and again is a loop moving what's below it.
+    if (recording()) note('mark', { key: watched.get(node)?.key, px, was: node.style.getPropertyValue(ROW_PX) || undefined })
     node.setAttribute(MEASURED, '')
     node.style.setProperty(ROW_PX, `${px}px`)
   }

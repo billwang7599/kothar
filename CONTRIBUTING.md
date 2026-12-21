@@ -555,8 +555,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Scroll bugs only a real trackpad shows are read from Debug mode's scroll recorder** (chat/scroll-recorder.ts,
   core's scroll-debug.ts), not guessed at: a Mac's momentum and its fingers at rest can't be made on Linux or through
   Chrome's synthetic input. In Debug mode the transcript keeps its wheel and scroll events, every move Kothar makes with
-  why (`put`'s reason), the row being read and rows resizing in `chats/<id>/scroll-debug.jsonl`. Off, a note is one
-  flag check and nothing is sent.
+  why (`put`'s reason), the row being read, rows resizing and their kept heights marked, and Chrome's layout shifts (what
+  moved, by how much) in `chats/<id>/scroll-debug.jsonl`. Off, a note is one flag check and nothing is sent. Try a page
+  zoom that isn't 100% (⌘+) too: at 110% the browser rounds lengths a whole-pixel screen doesn't, and a 1px shake
+  seen only there came from Kothar keeping a rounded height and the browser rounding it again.
 
 ## Pull requests
 
