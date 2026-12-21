@@ -559,13 +559,20 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   session: the list grew from about 4,400 to 5,600 characters (Playwright MCP's is about 21,000, a tool per action).
   Keep new browser abilities inside these.
 - **A partial snapshot never sets what `changes` counts from, and never forgets refs** (`render`'s sweep runs on
-  whole reads only): a scoped read sees too little to say what's gone. "On screen" is DOMSnapshot's layout boxes for
-  the tab's own document (one call, about 8 ms on a long article); an element with no box, or in a frame of its own,
-  is kept rather than guessed at.
+  whole reads only): a scoped read sees too little to say what's gone. "On screen" is DOMSnapshot's layout boxes: one
+  call for the tab's document and its same-site frames (about 8 ms on a long article), and one more per cross-site
+  frame on screen, through its own session. A frame's part on screen is where its `<iframe>` and the screen overlap,
+  moved into the frame's own document by its scroll; an `<iframe>` off screen drops all in it. An element with no box,
+  or in a frame that can't be placed, is kept rather than guessed at.
+- **A cross-site frame is found by its `<iframe>`** (`readFrames` in `snapshot.ts`): Chrome leaves it out of its
+  parent's frame tree, so each attached frame session not in that tree is placed with `DOM.getFrameOwner`, as
+  Puppeteer does.
 - **Waits watch in the page, not from Kothar** (`WAIT` in `tools.ts`): one `Runtime.evaluate` that resolves on a
   `MutationObserver`, with a 250 ms beat for what changes without a mutation (a style animating in), so a wait answers
   within a few milliseconds of the text showing and costs one round trip. A navigation mid-wait is waited through and
-  the new page watched.
+  the new page watched. The same watch runs in every frame at once (same-site ones in an isolated world, cross-site
+  ones in their own session): shown means in any frame, gone means from all. A frame added after the wait starts
+  isn't watched.
 - **Scrolling is script, not wheel events** (`SCROLL`): it lands at once with smooth scrolling off for it, says where
   it got to, and finds the box that scrolls when the page itself doesn't. Drags with `draggable="true"` get HTML drag
   events in the page; any other drag uses the mouse with `Input.setInterceptDrags` on, since Chrome's own drag would
@@ -595,6 +602,8 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   Tailwind skips `*.test.ts(x)`, so class names only tests mention make no CSS. The Notes editor's own styles
   (`markdown-editor.css`) load with it the same way. **No Motion `animate()` in the window**: it brings ~18 kB of
   timeline code into the launch code; a one-off spring is the browser's `el.animate()` with `springCss()`.
+  **Never pass a Radix namespace as a value** (`kit={DropdownMenu}`): it keeps every part of that library in the app.
+  menu.tsx passes the four parts its rows use, by name, which cut ~9.8 KB from the launch code.
 - **A popover names itself** (`aria-label` on Radix `Popover.Content`, menu.tsx, actions-list.tsx): Radix gives it
   `role="dialog"`, and an unnamed dialog is read as just "dialog". A listbox holds only options: its headings and
   empty lines are `role="presentation"`, and Settings' groups aren't `role="group"` inside the tablist (each tab names
