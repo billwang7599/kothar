@@ -481,6 +481,11 @@ function Problem({ a, k, node, act, at }: { a: ExtensionDiffAnnotation; k: numbe
 // The way N last left a diff, so the next file's diff starts on its first problem (or Shift+N's on its last).
 let jumping: { by: 1 | -1; until: number } | undefined
 
+/** Tests: forgets how N last left a diff, so the next test's diff doesn't start on a problem. */
+export function resetDiffViewForTests() {
+  jumping = undefined
+}
+
 const COMMENT_HINT = 'Comment on this line (C). Shift-click another, or Shift+↑/↓, to take the lines between.'
 const openHint = (line: number) => `Open line ${line} in your editor (O)`
 
