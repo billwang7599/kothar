@@ -26,13 +26,15 @@ const isSent = (el: HTMLElement) => el.dataset.itemKind === 'user' && !!el.textC
 const isLast = (el: HTMLElement) => !!el.parentElement?.getAttribute('role') && el === el.parentElement.lastElementChild
 /** How much the reply grew past END, in the tests that stream more of it. */
 let grown = 0
+/** Where the sent message sits (SENT_TOP, unless a row above it changed size). */
+let sentTop = SENT_TOP
 const layout = {
   scrollHeight: { configurable: true, get: () => CONTENT_PX + grown + roomPx() },
   clientHeight: { configurable: true, get: () => VIEW_PX },
   offsetTop: {
     configurable: true,
     get(this: HTMLElement) {
-      return isSent(this) ? SENT_TOP : isLast(this) ? END + grown - 50 : 0
+      return isSent(this) ? sentTop : isLast(this) ? END + grown - 50 : 0
     },
   },
   offsetHeight: {
@@ -57,14 +59,18 @@ const layout = {
 /** A smooth scrollTo still on its way (only with smoothly on): where it goes. */
 let smooth: { el: HTMLElement; top: number } | null = null
 let smoothly = false
-/** The smooth scroll arrives, if nothing ended it. */
-function smoothEnds() {
-  const going = smooth
-  if (!going) return
-  act(() => {
-    going.el.scrollTop = going.top
-    going.el.dispatchEvent(new Event('scroll'))
-  })
+/** Animation frames asked for and not run yet, and the clock they run on (performance.now). */
+const frames = new Map<number, FrameRequestCallback>()
+let frameId = 0
+let now = 0
+/** Runs animation frames 16 ms apart, `times` of them or until none is asked for (a glide landed). */
+function runFrames(times = 60) {
+  for (let i = 0; i < times && frames.size; i++) {
+    now += 16
+    const due = [...frames.values()]
+    frames.clear()
+    act(() => due.forEach((run) => run(now)))
+  }
 }
 
 let layoutChanged: () => Promise<void>
@@ -76,6 +82,12 @@ beforeEach(() => {
   smooth = null
   smoothly = false
   grown = 0
+  sentTop = SENT_TOP
+  frames.clear()
+  now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => (frames.set(++frameId, run), frameId))
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
   HTMLElement.prototype.scrollTo = vi.fn(function (this: HTMLElement, options?: ScrollToOptions | number) {
     if (typeof options !== 'object' || options.top === undefined) return
     if (smoothly && options.behavior === 'smooth') smooth = { el: this, top: options.top }
@@ -90,6 +102,7 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   for (const key of [...Object.keys(layout), 'scrollTo']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
 })
 
@@ -160,9 +173,42 @@ async function sendWhileIdle() {
   await render({ items: [USER, REPLY] })
   await type('Next')
   await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  runFrames()
   expect(roomPx()).toBe(ROOM_PX)
   expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
 }
+
+test('sending from far up shows the message at once and lands on it within 0.2 s, not a slow browser smooth scroll', async () => {
+  // The browser's smooth scroll took longer the farther it went (1.4 s from 7,000 px up), slow at first: here it never
+  // arrives by itself, as one still on its way.
+  smoothly = true
+  await render({ items: [USER, REPLY] })
+  scrollBy(-list().scrollTop, true)
+  expect(list().scrollTop).toBe(0)
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  const to = SENT_TOP - PIN_TOP_PX
+  // The first frame: within half a screen of it, so the message is in view.
+  runFrames(1)
+  expect(to - list().scrollTop).toBeLessThanOrEqual(VIEW_PX / 2)
+  // Twelve frames, 192 ms: there.
+  runFrames(11)
+  expect(list().scrollTop).toBe(to)
+  expect(smooth).toBeNull()
+})
+
+test("the glide to the sent message re-aims as rows on the way change size, landing where the message is now", async () => {
+  await render({ items: [USER, REPLY] })
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  runFrames(2)
+  // A row above it drew 40px taller on the way: the message, and where it's held, moved down 40px.
+  sentTop = SENT_TOP + 40
+  grown += 40
+  await layoutChanged()
+  runFrames()
+  expect(list().scrollTop).toBe(SENT_TOP + 40 - PIN_TOP_PX)
+})
 
 test('a message queued while the reply runs takes the room away, so the view ends at the transcript', async () => {
   await sendWhileIdle()
@@ -219,21 +265,18 @@ test('a scroll up with no wheel or key (a dragged scrollbar) lets go of the held
   }
 })
 
-test('a small step up while sending still scrolls to the message stops that scroll, and nothing pulls the view down', async () => {
-  smoothly = true
+test('a small step up while sending still glides to the message stops that glide, and nothing pulls the view down', async () => {
   await render({ items: [USER, REPLY] })
-  const from = list().scrollTop
   await type('Next')
   await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
-  // On its way: a frame of it went down a little, then the user's trackpad steps up.
-  expect(smooth).toEqual({ el: list(), top: SENT_TOP - PIN_TOP_PX })
-  act(() => {
-    tops.set(list(), from + 40)
-    list().dispatchEvent(new Event('scroll'))
-  })
+  // On its way: a few frames of it went down, then the user's trackpad steps up.
+  runFrames(3)
+  const at = list().scrollTop
+  expect(at).toBeLessThan(SENT_TOP - PIN_TOP_PX)
+  act(() => list().dispatchEvent(new Event('scroll')))
   scrollBy(-8, true)
-  smoothEnds()
-  const top = from + 32
+  runFrames()
+  const top = at - 8
   expect(list().scrollTop).toBe(top)
   for (const text of ['Short and', 'Short and growing']) {
     grown += 40

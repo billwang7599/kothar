@@ -50,12 +50,31 @@ const layout = {
   },
 }
 
+/** Animation frames asked for and not run yet, and the clock they run on (performance.now). */
+const frames = new Map<number, FrameRequestCallback>()
+let frameId = 0
+let now = 0
+/** Runs animation frames 16 ms apart until none is asked for (the glide to the sent message landed). */
+function runFrames(times = 60) {
+  for (let i = 0; i < times && frames.size; i++) {
+    now += 16
+    const due = [...frames.values()]
+    frames.clear()
+    act(() => due.forEach((run) => run(now)))
+  }
+}
+
 let layoutChanged: () => Promise<void>
 let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
   END = 1300
+  frames.clear()
+  now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => (frames.set(++frameId, run), frameId))
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
   Object.defineProperties(HTMLElement.prototype, layout)
   HTMLElement.prototype.scrollTo = vi.fn(function (this: HTMLElement, options?: ScrollToOptions | number) {
     if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top
@@ -69,6 +88,7 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   for (const key of [...Object.keys(layout), 'scrollTo']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
 })
 
@@ -145,6 +165,7 @@ async function sendWhileIdle() {
   await render({ items: [USER, REPLY] })
   await type('Next')
   await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  runFrames()
   expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
 }
 
