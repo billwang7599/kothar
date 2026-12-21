@@ -212,7 +212,8 @@ export function NavRow({ id, openId, name, meta, summary, status, open, children
 
 type SectionProps = {
   id?: string
-  title: ReactNode
+  /** None for a page's first section that would only repeat the page's own title (Engines on Engines). */
+  title?: ReactNode
   /** One short line under the title. */
   hint?: ReactNode
   /** The rest of the explanation, behind a small ⓘ after the hint. */
@@ -229,11 +230,13 @@ export function Section({ id, title, hint, more, action, plain, children }: Sect
   return (
     <section id={id} aria-label={!plain && typeof title === 'string' ? title : undefined} className="flex scroll-mt-12 flex-col rounded pt-20 transition-colors first:pt-0">
       {/* As tall as a button (h-control), so a heading with an action and one without sit the same height above. */}
-      <div className={`flex min-h-control flex-wrap items-center gap-8 ${hint || more ? 'pb-4' : 'pb-8'}`}>
-        {/* A mono kicker, like the website's section labels. */}
-        <h3 className="min-w-0 flex-1 label-k text-muted">{title}</h3>
-        {action}
-      </div>
+      {(title || action) && (
+        <div className={`flex min-h-control flex-wrap items-center gap-8 ${hint || more ? 'pb-4' : 'pb-8'}`}>
+          {/* A mono kicker, like the website's section labels. */}
+          <h3 className="min-w-0 flex-1 label-k text-muted">{title}</h3>
+          {action}
+        </div>
+      )}
       {(hint || more) && (
         <p className="pb-8 text-sm text-muted">
           {hint ? (

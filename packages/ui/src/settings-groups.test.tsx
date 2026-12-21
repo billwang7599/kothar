@@ -76,6 +76,25 @@ test('a page no group names goes in the last group, and a group with no pages go
   ])
 })
 
+test('Installed has a heading only once an extension is installed: the Marketplace row alone is not an installed extension', () => {
+  const heading = (ids: string[]) => groupPages(ids.map((id) => ({ id }))).map((g) => [g.title, g.heading])
+  expect(heading(['general', 'marketplace'])).toEqual([['App', true], ['Installed', false]])
+  expect(heading(['general', 'marketplace', 'extension:counter'])).toEqual([['App', true], ['Installed', true]])
+})
+
+test('with nothing installed the nav shows no Installed heading, and the Marketplace row stays last, apart from Features', () => {
+  render()
+  const list = dialog().querySelector('[role="tablist"]')!
+  expect(document.getElementById('settings-group-installed')).toBeNull()
+  expect(list.textContent).not.toContain('Installed')
+  const last = list.querySelector('[data-settings-group="settings-group-installed"]')!
+  expect(last.className).toContain('mt-12')
+  const marketplace = last.querySelector('[role="tab"]')!
+  expect(marketplace.textContent).toBe('Marketplace')
+  // No heading to name, so no description pointing at one that isn't there.
+  expect(marketplace.hasAttribute('aria-describedby')).toBe(false)
+})
+
 test('the tablist holds only tabs, so screen readers find them; each tab names its group as its description', () => {
   render()
   const list = dialog().querySelector('[role="tablist"]')!
@@ -88,7 +107,8 @@ test('the list shows each group under a small heading, each page with a quiet ic
   render()
   const list = dialog().querySelector('[role="tablist"]')!
   const groups = [...list.querySelectorAll('[data-settings-group]')]
-  expect(groups.map((g) => document.getElementById(g.getAttribute('data-settings-group')!)!.textContent)).toEqual(SETTINGS_GROUPS.map((g) => g.title))
+  // Installed has no heading here: nothing is installed, so its only row is the Marketplace.
+  expect(groups.map((g) => document.getElementById(g.getAttribute('data-settings-group')!)?.textContent)).toEqual([...SETTINGS_GROUPS.slice(0, -1).map((g) => g.title), undefined])
   expect(groups.map((g) => [...g.querySelectorAll('[role="tab"]')].map((t) => t.textContent))).toEqual([
     ['General', 'Appearance', 'Shortcuts'],
     ['Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context'],

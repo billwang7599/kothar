@@ -100,3 +100,16 @@ test('Add ACP agent is the engine card’s last row, a + row like Add a file typ
   act(() => add.click())
   expect(card.querySelector('form[aria-label="Add ACP agent"]')).not.toBeNull()
 })
+
+test('the Engines page has no "Engines" heading under its own title, and "active account" stays lowercase mid-sentence', () => {
+  render()
+  const headings = [...container.querySelectorAll('h3')].map((h) => h.textContent)
+  expect(headings).not.toContain('Engines')
+  expect(headings).toEqual(expect.arrayContaining(['Accounts', 'Models']))
+  // The engines list keeps its place for search and links, its hint first.
+  const section = container.querySelector('section')!
+  expect(section.querySelector('h3')).toBeNull()
+  expect(section.textContent).toContain('Kothar only starts the engines you turn on here.')
+  expect(container.textContent).toContain('Each engine runs as its active account.')
+  expect(container.textContent).not.toContain('Active account')
+})
