@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
 import { ExtensionViewer } from './extension-view.tsx'
-import { ROW_GLIDE, ROW_HOVER, ROW_PRESSABLE, ROW_SELECTED } from './row-states.ts'
+import { ROW_ARIA_SELECTED, ROW_GLIDE, ROW_HOVER, ROW_PRESSABLE, ROW_SELECTED } from './row-states.ts'
 import { OPEN_TAB } from './sidebar-nav.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -73,4 +73,9 @@ test('the open row is lifted like a card, so it never reads as the flat hover wa
 
 test("the sidebar's open tab row takes the same open look as every open row", () => {
   expect(classes(OPEN_TAB)).toEqual(classes(ROW_SELECTED).map((c) => `aria-selected:${c}`))
+})
+
+test('the aria-selected open row (the Marketplace list) is exactly the open row, spelled out for Tailwind', () => {
+  expect(classes(ROW_ARIA_SELECTED).map((c) => c.replace(/^aria-selected:/, ''))).toEqual(classes(ROW_SELECTED))
+  expect(classes(ROW_ARIA_SELECTED).every((c) => c.startsWith('aria-selected:'))).toBe(true)
 })

@@ -12,6 +12,7 @@ import {
   type ThemePreview,
 } from '@kothar/core/shared'
 import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, type ConfirmRequest } from './controls.tsx'
+import { HoverGlide } from './hover-glide.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
 import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, type ItemView, type MarketItem } from './market-item.tsx'
@@ -983,7 +984,7 @@ export function MarketplaceDialog(props: DialogProps) {
                       // The grid keeps the standard 12 px gap from the bar above it; the list's own focus shows on the picked
                       // card (group/list), or on the picked row (styles.css, [role='listbox']), never as a ring round the
                       // whole list unless nothing is picked yet.
-                      className={`group/list min-h-0 flex-1 scroll-inset overflow-y-auto outline-none ${view === 'grid' ? 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-12 p-12' : 'py-6 pl-6'}`}
+                      className={`group/list min-h-0 flex-1 scroll-inset overflow-y-auto outline-none ${view === 'grid' ? 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-12 p-12' : 'relative isolate py-6 pl-6'}`}
                       id={MARKET_LIST_ID}
                       role="listbox"
                       aria-label="Marketplace"
@@ -995,6 +996,9 @@ export function MarketplaceDialog(props: DialogProps) {
                       tabIndex={0}
                       onKeyDown={move}
                     >
+                      {/* List and compact rows: one grey wash glides under the hovered row, as in Settings; the picked
+                          row is lifted with the accent edge (market-item.tsx). A grid card lifts on its own. */}
+                      {view !== 'grid' && <HoverGlide key={view} />}
                       {groups
                         ? (rows.length > 0 || !searching) &&
                           groups.map((group) =>

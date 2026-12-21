@@ -13,8 +13,10 @@ import type { ClientMessage, ExtensionInfo, MarketEntry } from '@kothar/core/sha
 import { ConfirmDialog } from './controls.tsx'
 import { cardText, hueOf, installConfirm, ITEM_TYPES, localInstallConfirm, monogramOf, useTag } from './market-item.tsx'
 import { changelogOf, MarketplaceDialog, releaseNotes, type Market } from './marketplace.tsx'
+import { ROW_SELECTED } from './row-states.ts'
 
 // The tags in a list named label, by their words.
+const classes = (s: string) => s.split(/\s+/).filter(Boolean)
 const tagsOf = (root: Element, label: string) => [...root.querySelectorAll(`ul[aria-label="${label}"] > li`)].map((li) => li.textContent)
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -146,6 +148,38 @@ test('every type is drawn by the one card, which says its type only in data, in 
   }
   // A type's own parts are all in one table.
   expect(Object.keys(ITEM_TYPES).sort()).toEqual(['extension', 'skill', 'theme', 'tool'])
+})
+
+// Picked and hovered used to share one grey fill (hover:bg-raised aria-selected:bg-raised), so the picked item was lost
+// as the pointer moved down the list. Now picked is every open row's look (lifted, accent edge) and hover is the list's
+// one gliding wash, as in Settings.
+test('a picked list or compact row looks open, not hovered: the accent edge, with hover left to one gliding wash', () => {
+  const selected = classes(ROW_SELECTED)
+  // The view is read as the Marketplace opens, so each one opens it afresh.
+  const reopen = (view: string) => {
+    act(() => root.render(null))
+    localStorage.setItem('kothar.marketplaceView', view)
+    show()
+  }
+  for (const view of ['list', 'compact']) {
+    reopen(view)
+    expect(document.querySelector('[role="listbox"]')!.getAttribute('data-view'), view).toBe(view)
+    pick('Pomodoro')
+    const row = option('Pomodoro')
+    expect(row.getAttribute('aria-selected'), view).toBe('true')
+    const own = classes(row.className)
+    expect(own.filter((c) => c.startsWith('aria-selected:')).map((c) => c.slice('aria-selected:'.length)), view).toEqual(selected)
+    expect(own.some((c) => c.startsWith('hover:')), view).toBe(false)
+    expect(row.hasAttribute('data-glide-row'), view).toBe(true)
+    // The wash lives once in the list, under the rows.
+    expect(document.querySelectorAll('[role="listbox"] > [data-glide-to], [role="listbox"] > span[aria-hidden="true"]').length, view).toBe(1)
+  }
+  // A grid card keeps its own two states: the accent border picked, the lift on hover; no wash.
+  reopen('grid')
+  pick('Pomodoro')
+  expect(option('Pomodoro').className).toContain('aria-selected:border-accent')
+  expect(option('Pomodoro').hasAttribute('data-glide-row')).toBe(false)
+  expect(document.querySelectorAll('[role="listbox"] > span[aria-hidden="true"]').length).toBe(0)
 })
 
 test('an extension asks first with its name, type, publisher and uses; Cancel installs nothing', async () => {

@@ -652,7 +652,9 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
   2 px accent edge on its left; a hovered row gets only a flat wash, half `--raised`, with no accent, and hovering the
   open row leaves it as it is. The two go opposite ways from the panel (paper above it, a shade into it): a full
   `--raised` fill was only 4 shades past the hover wash in the light theme, and nothing darker keeps `--faint` at
-  4.5:1. The sidebar's launcher and tab rows, and Settings' nav (its current page), use the same two states. Keyboard focus
+  4.5:1. The sidebar's launcher and tab rows, Settings' nav (its current page) and the Marketplace's list and compact rows (the
+  picked item, `ROW_ARIA_SELECTED`, under one gliding wash) use the same two states; a Marketplace grid card keeps its
+  own: the accent border picked, the lift on hover. Keyboard focus
   keeps the accent outline from styles.css, so open, hovered and focused never look alike.
 - **Long menus** (`Select`'s `search`, used by the model menus): capped at about ten rows (360 px with the box,
   never taller than the room beside the trigger), scrolling under sticky group headings. Past `SEARCH_AFTER` (8)
@@ -702,7 +704,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | Rows when a list's order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, a group moved, another window) | Each row slides from where it was to its new place (`SPRING.layout`), at most `REORDER_TRAVEL` (120 px); further, it slides in that far and fades in. Never a snap, never a row flying the length of the list | ✓ the sidebar's spaces and groups (`ReorderSlide`, reorder.ts) |
 | The find bar (⌘F) | Like ⌘O: `MOTION.menu`'s 80 ms fade in, no rise or scale; closing is instant | ✓ `chat/find.tsx` |
 | Selection moving between rows (keyboard ↑↓ in ⌘O, Actions, popup lists) | The highlight glides to the new row with a spring without bounce | ✓ ⌘O, ⌘P, Actions, selects |
-| Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | ✓ sidebar, launchers, Settings nav, selects, ⌘O, every menu and ⋯ list; extension lists still per row |
+| Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | ✓ sidebar, launchers, Settings nav, the Marketplace's list and compact rows, selects, ⌘O, every menu and ⋯ list; extension lists still per row |
 | The open item's marker (row accent edge, tab underline) | Slides to the newly opened item (`layoutId`, default spring) | Switches in place |
 | Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
 | Loading dots for a short wait (a page of older messages) | Out of sight for 500 ms, then a 150 ms fade in (`.loading-later`); the row keeps its room meanwhile, so nothing moves when they appear. A wait shorter than that, such as a pause at the loaded edge, shows nothing | ✓ the transcript's "Loading earlier messages" |
