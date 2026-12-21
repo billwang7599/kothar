@@ -826,6 +826,24 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
 - **Success is quiet.** No toast, no tool list, no explanation of where the token is kept.
 - **Moving between states** rises the new notice in by 4 px over `--base`; with Reduce Motion it just changes.
 
+## A part that didn't load
+
+**Decision (2026-12-20, *ours*).** Settings, the Marketplace, the work-folder dialog, Import, the folders panel and the
+Notes editor load their code after launch (`late.ts`). If the window's build was replaced while it was open (switching
+builds does it), those files are gone and the load fails. It used to show nothing at all. Now:
+
+- **One quiet retry first.** A failed load is tried again once after 600 ms (`LATE_RETRY_MS`), with nothing shown.
+- **Then one error notice, with Try again.** "This part of Kothar didn't load." in plain words, never the exception (it
+  goes to the log). **Try again** is the one primary button. It reads "Trying…" while it loads and is never disabled,
+  so focus and its tooltip stay. The tooltip says what Try again can't fix: "New build? ⌘R reloads the window".
+- **In its own place, or as a small sheet.** A view with a place on screen (the panel's body, the editor) shows a
+  `Callout` (error) there. A dialog has no place until it opens, so it shows as a small sheet like a confirm: 420 px,
+  lifted, `MOTION.pop`, its title after the red dot, with ghost **Close** and **Try again** focused. Close and Esc
+  close the dialog it stands in for, and opening that dialog again starts a fresh load.
+- **A fetch ahead of need never shows a failure.** The idle fetch after launch fails silently, and the next open tries
+  again.
+- Component: `LateFailed` (late-failed.tsx).
+
 ## Marketplace cards
 
 Every Marketplace item, whatever its type (extension, MCP server, theme, skill, and any type added later), is one model

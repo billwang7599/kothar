@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { act } from 'react'
+import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, test } from 'vitest'
-import { lateView } from './late.ts'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { LATE_FAILED_TEXT } from './late-failed.tsx'
+import { LATE_RETRY_MS, lateView } from './late.ts'
 import { SETTINGS_PAGES } from './settings.tsx'
 import { SETTINGS_PAGE_LIST } from './settings/page-list.ts'
 
@@ -80,4 +82,112 @@ test('a late view draws its fallback, then the view once its code is in; a close
   expect(host.textContent).toBe('drawn: again')
   expect(loads).toBe(1)
   act(() => root.unmount())
+})
+
+// As in the window (main.tsx), so the failure's Try again can carry its tooltip.
+const inApp = (children: ReactNode) => <Tooltip.Provider>{children}</Tooltip.Provider>
+const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)))
+
+describe('a late view whose code fails to load', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  // Loads that fail for the first `fails` calls, then give a view drawing its name.
+  const flaky = (fails: number) => {
+    const calls = { n: 0 }
+    const load = () => (++calls.n <= fails ? Promise.reject(new Error('Failed to fetch dynamically imported module')) : Promise.resolve(({ name }: { name: string }) => `drawn: ${name}`))
+    return { calls, load }
+  }
+
+  test('a load that fails once is tried again by itself after a short wait, and the view draws', async () => {
+    const { calls, load } = flaky(1)
+    const View = lateView<{ open: boolean; name: string }>(load, { needed: ({ open }) => open })
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(inApp(<View open name="settings" />)))
+    await settle()
+    expect(calls.n).toBe(1)
+    expect(host.textContent).toBe('')
+    await act(async () => void (await vi.advanceTimersByTimeAsync(LATE_RETRY_MS)))
+    expect(calls.n).toBe(2)
+    expect(host.textContent).toBe('drawn: settings')
+    act(() => root.unmount())
+  })
+
+  test('a dialog whose code fails twice shows a sheet with Try again, which loads it; Close closes the dialog', async () => {
+    const { calls, load } = flaky(2)
+    let closes = 0
+    const close = () => closes++
+    const View = lateView<{ open: boolean; name: string; close: () => void }>(load, { needed: ({ open }) => open })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    act(() => root.render(inApp(<View open name="settings" close={close} />)))
+    await settle()
+    await act(async () => void (await vi.advanceTimersByTimeAsync(LATE_RETRY_MS)))
+    expect(calls.n).toBe(2)
+    const sheet = document.querySelector('[data-late-failed]')
+    expect(sheet?.textContent).toContain(LATE_FAILED_TEXT)
+    // Close leaves through the dialog's own close, and forgets the failure, so opening again starts afresh.
+    act(() => (Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Close') as HTMLButtonElement).click())
+    expect(closes).toBe(1)
+    act(() => root.render(inApp(<View open={false} name="settings" close={close} />)))
+    expect(document.querySelector('[data-late-failed]')).toBeNull()
+    act(() => root.render(inApp(<View open name="settings" close={close} />)))
+    await settle()
+    expect(calls.n).toBe(3)
+    expect(host.textContent).toBe('drawn: settings')
+    act(() => root.unmount())
+  })
+
+  test('Try again loads the code again, keeping the notice (as trying) until it arrives', async () => {
+    const { calls, load } = flaky(2)
+    const View = lateView<{ name: string }>(load, { fallback: () => 'waiting' })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    act(() => root.render(inApp(<View name="folders" />)))
+    await settle()
+    await act(async () => void (await vi.advanceTimersByTimeAsync(LATE_RETRY_MS)))
+    // A view with a place of its own says so there, not in a sheet.
+    expect(host.querySelector('[data-late-failed] [role="alert"]')?.textContent).toContain(LATE_FAILED_TEXT)
+    // Drawing again doesn't load again by itself: only Try again does.
+    act(() => root.render(inApp(<View name="folders" />)))
+    await settle()
+    expect(calls.n).toBe(2)
+    const button = host.querySelector('button')!
+    expect(button.textContent).toBe('Try again')
+    act(() => button.click())
+    expect(host.querySelector('button')?.textContent).toBe('Trying…')
+    await settle()
+    expect(calls.n).toBe(3)
+    expect(host.textContent).toBe('drawn: folders')
+    act(() => root.unmount())
+  })
+
+  test('a fetch ahead of need (the idle one) that fails never shows a failure; opening tries again', async () => {
+    const { calls, load } = flaky(2)
+    const View = lateView<{ open: boolean; name: string }>(load, { needed: ({ open }) => open })
+    await act(async () => {
+      const done = View.late.start(true).catch(() => 'failed')
+      await vi.advanceTimersByTimeAsync(LATE_RETRY_MS)
+      expect(await done).toBe('failed')
+    })
+    expect(View.late.state().failed).toBe(false)
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    act(() => root.render(inApp(<View open name="settings" />)))
+    await settle()
+    expect(calls.n).toBe(3)
+    expect(host.textContent).toBe('drawn: settings')
+    act(() => root.unmount())
+  })
 })
