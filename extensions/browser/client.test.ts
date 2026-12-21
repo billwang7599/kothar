@@ -339,6 +339,16 @@ describe('readFrames', () => {
     expect(refs.get('e1')).toEqual({ session: 'S1', backendNodeId: 5 })
     expect(refs.get('e2')).toEqual({ session: 'F1', backendNodeId: 5 })
   })
+
+  it("finds a cross-site frame Chrome leaves out of the page's frame tree by its <iframe>", async () => {
+    const left = async (method: string, params: any = {}, session?: string) =>
+      method === 'Page.getFrameTree' && session !== 'F1' ? { frameTree: { frame: { id: 'MAIN' }, childFrames: [{ frame: { id: 'AD' } }, { frame: { id: 'GONE' } }] } } : send(method, params, session)
+    const lines = format(render(await readFrames(left, 'S1', new Map([['PAY', 'F1']])), { refs: new Refs() }))
+    expect(lines).toContain('- iframe "Pay"')
+    expect(lines).toContain('  - button "Pay now" [e2]')
+    // One whose <iframe> can't be found isn't read.
+    expect(format(render(await readFrames(left, 'S1', new Map([['LOST', 'F2']])), { refs: new Refs() }))).toContain('- iframe "Pay" (not loaded)')
+  })
 })
 
 describe('paginate and changes', () => {
