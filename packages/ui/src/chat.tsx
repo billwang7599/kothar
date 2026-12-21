@@ -59,6 +59,7 @@ import { engineCommands } from './chat/slash-skills.tsx'
 import { Composer, lostText } from './chat/composer.tsx'
 import { FindInChat } from './chat/find.tsx'
 import { onRowsResized, ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
+import { note, recordScroll, recording, stopRecording } from './chat/scroll-recorder.ts'
 import { glide, glideFrom, GLIDE_VIEWS } from './chat/glide.ts'
 import { ownView } from './chat/view-owner.ts'
 import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
@@ -454,7 +455,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (!list) return
     const top = glideFrom(list.scrollTop, list.scrollHeight - list.clientHeight, list.clientHeight)
     if (top === list.scrollTop) return
-    put(top)
+    put(top, 'glideNear')
   }
   /** Stops the glide where it is: the user took over. */
   const stopGlide = () => {
@@ -486,7 +487,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (!at.node.isConnected || performance.now() > at.until) return void (shown.current = null)
     const top = topIn(list, at.node) - at.offset
     if (Math.abs(top - list.scrollTop) < 1) return
-    put(top)
+    put(top, 'shown')
   }
   /**
    * Brings a revealed message into view: centred, gliding there (at once with reduced motion), unless it all shows
@@ -508,7 +509,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       shown.current = { ...landed, until: performance.now() + FLASH_MS }
       return keepShown()
     }
-    const setTop = put
+    const setTop = (top: number) => put(top, 'reveal')
     const hold = () => {
       if (shown.current?.node !== row) return
       shown.current = { node: row, until: performance.now() + FLASH_MS, offset: topIn(list, row) - list.scrollTop }
@@ -545,9 +546,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     following.current = false
     const end = () => Math.round(Math.max(0, Math.min(to(), list.scrollHeight - list.clientHeight)))
     if (Math.abs(end() - list.scrollTop) < 1) return
-    if (!smooth || reduceMotion) return put(end())
+    if (!smooth || reduceMotion) return put(end(), 'owner')
     shown.current = { node, until: Infinity }
-    shown.current.glide = glide({ top: () => list.scrollTop, setTop: put, bottom: end, height: () => list.clientHeight }, () => {
+    shown.current.glide = glide({ top: () => list.scrollTop, setTop: (top) => put(top, 'owner'), bottom: end, height: () => list.clientHeight }, () => {
       if (shown.current?.node === node) shown.current = null
       measure()
     })
@@ -632,15 +633,17 @@ export const Chat = memo(function Chat(props: ChatProps) {
    * Kothar's, not the user's. Who may move it is holder()'s to say; keys, Find and cards elsewhere move it through
    * chat/view-owner.ts, which lands here too.
    */
-  const put = (top: number) => {
+  const put = (top: number, why: string) => {
     const list = listRef.current
     if (!list) return
+    const before = list.scrollTop
     list.scrollTop = top
     lastTop.current = list.scrollTop
+    if (recording()) note('put', { why, before, to: top, after: list.scrollTop })
   }
   const toBottom = () => {
     const list = listRef.current
-    if (list) put(list.scrollHeight)
+    if (list) put(list.scrollHeight, 'bottom')
   }
   /**
    * Who holds the view now, so every place that would move it asks the same thing: the ↓ button's jump or glide, a
@@ -717,9 +720,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
     held.to = top - PIN_TOP_PX
     // Not once the user has taken the view, even before the message showed.
     // The browser's own smooth scroll: its steps are told from the user's by where it lands (held.landed, scrolled).
-    if (fresh && held.held) list.scrollTo({ top: held.to, behavior: reducedMotion() ? 'auto' : 'smooth' })
+    if (fresh && held.held) {
+      note('heldScroll', { to: held.to, from: list.scrollTop, smooth: !reducedMotion() })
+      list.scrollTo({ top: held.to, behavior: reducedMotion() ? 'auto' : 'smooth' })
+    }
     // Reading the layout above can clamp the scroll while the room is still short; put it back.
-    else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) put(held.to)
+    else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) put(held.to, 'held')
   }
   /** Brings a newly waiting card's buttons into view, letting go of the held message, unless the user scrolled away. */
   const showCard = () => {
@@ -744,6 +750,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const scrolled = () => {
     const list = listRef.current
     if (!list) return
+    recordScroll(workFolder.debugMode === true, chat.id, send)
     const top = list.scrollTop
     const end = list.scrollHeight - list.clientHeight
     // At the bottom means at the end of what scrolls, the room under a held message included: in the room the view
@@ -775,6 +782,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       // back with no resize left to report. Put back now, before this frame is drawn, not a line low for a frame.
       if (following.current && ours && end - top > 1) toBottom()
     }
+    if (recording()) note('scroll', { top, end, ours, wentUp, holder: holder(), following: following.current })
     measure()
     keepWindowSoon(false)
     seeEye()
@@ -824,10 +832,14 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const list = listRef.current
     const at = eye.current
     const ours = holder() === 'reader'
+    if (recording() && list && at?.node.isConnected) {
+      const moved = topIn(list, at.node) - at.top - at.y
+      if (moved) note('eye', { moved, holder: holder(), top: list.scrollTop, seenAt: at.top })
+    }
     if (list && at?.node.isConnected && ours && Math.abs(list.scrollTop - at.top) <= 0.5) {
       const moved = topIn(list, at.node) - at.top - at.y
       if (Math.abs(moved) >= 1) {
-        put(list.scrollTop + moved)
+        put(list.scrollTop + moved, 'eye')
         // A page going in above keeps its row in place by how far that row moved since: this is put back already.
         const kept = anchor.current
         if (kept?.node.isConnected) kept.top = kept.node.offsetTop
@@ -845,7 +857,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     held.held = false
     const list = listRef.current
     if (!list || held.landed) return
-    put(list.scrollTop)
+    put(list.scrollTop, 'letGo')
   }
   const userScrolls = (deltaY = 0) => {
     stopGlide()
@@ -1018,14 +1030,14 @@ export const Chat = memo(function Chat(props: ChatProps) {
       landing.current = null
       anchor.current = null
       if (centred) shown.current = { node: row, until: performance.now() + FLASH_MS, offset: centreOffset(list, row) }
-      put(centred ? centreTop(list, row) : Math.max(0, topIn(list, row) - PIN_TOP_PX))
+      put(centred ? centreTop(list, row) : Math.max(0, topIn(list, row) - PIN_TOP_PX), 'landing')
     } else if (list && shown.current?.offset !== undefined && !shown.current.glide) {
       // A revealed message: rows drawn or let go of around it don't move it.
       anchor.current = null
       keepShown()
     } else if (list && kept?.node.isConnected) {
       const moved = kept.node.offsetTop - kept.top
-      if (Math.abs(moved) >= 1) put(list.scrollTop + moved)
+      if (Math.abs(moved) >= 1) put(list.scrollTop + moved, 'anchor')
       // A page that went in front: about this tall, once all its rows are drawn.
       if (!loadingOlder) pageMoved.current += Math.max(0, moved)
       if (!loadingOlder && !held) {
@@ -1108,6 +1120,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const content = contentRef.current
     if (!list || !content) return
     const resized = new ResizeObserver(() => {
+      if (recording()) note('resize', { top: list.scrollTop, height: list.scrollHeight, view: list.clientHeight })
       latest.current.follow()
       // A page too short to scroll can't be scrolled up to load more.
       if (list.scrollHeight <= list.clientHeight) latest.current.loadOlder()
@@ -1125,6 +1138,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       to: (top, smooth) => latest.current.takeTo(list, () => top, smooth),
     })
     return () => {
+      stopRecording()
       stopOwning()
       stopRows()
       gliding.current?.()
@@ -1426,7 +1440,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
           style={jumpShown ? ({ '--jump-lane': `${JUMP_LANE_PX}px` } as CSSProperties) : undefined}
           ref={watchList}
           onScroll={scrolled}
-          onWheel={(event) => userScrolls(event.deltaY)}
+          onWheel={(event) => {
+            recordScroll(workFolder.debugMode === true, chat.id, send)
+            if (recording()) note('wheel', { dy: event.deltaY, mode: event.deltaMode })
+            userScrolls(event.deltaY)
+          }}
           onTouchStart={() => userScrolls()}
           onKeyDown={() => userScrolls()}
           // A press on the scrollbar (or anywhere in the transcript) takes over from the ↓ button's glide and the held
@@ -1545,7 +1563,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                       gliding.current = glide(
                         {
                           top: () => list.scrollTop,
-                          setTop: put,
+                          setTop: (top) => put(top, 'glide'),
                           bottom: () => list.scrollHeight - list.clientHeight,
                           height: () => list.clientHeight,
                           ...(far && { ready: () => !contentRef.current?.querySelector('[data-gone="gap"]') }),

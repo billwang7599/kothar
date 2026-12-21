@@ -13,6 +13,8 @@ import type { ChatView, Item } from './state.ts'
 import { forgetHeights } from './chat/row-heights.ts'
 import { stubResizeObserver } from './test-layout.ts'
 import { showNearest } from './chat/view-owner.ts'
+import { stopRecording } from './chat/scroll-recorder.ts'
+import type { ClientMessage } from '@kothar/core/shared'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -92,7 +94,7 @@ const items: Item[] = Array.from({ length: 12 }, (_, n): Item[] => [
   { kind: 'text', text: `answer ${n}` },
 ]).flat()
 
-async function render(status: ChatView['status'] = 'idle') {
+async function render(status: ChatView['status'] = 'idle', send: (m: ClientMessage) => void = () => {}, debugMode?: true) {
   const view: ChatView = {
     id: 'c1',
     name: 'demo',
@@ -116,7 +118,7 @@ async function render(status: ChatView['status'] = 'idle') {
               chats={[view]}
               engines={[{ id: 'fake', enabled: true, installed: true, signedIn: true }]}
               connected
-              send={() => {}}
+              send={send}
               openSettings={() => {}}
               sidebarOpen
               toggleSidebar={() => {}}
@@ -125,7 +127,7 @@ async function render(status: ChatView['status'] = 'idle') {
               toggleContext={() => {}}
               columnPx={720}
               notify={() => {}}
-              workFolder={{ defaultPath: '/work', canSandbox: true }}
+              workFolder={{ defaultPath: '/work', canSandbox: true, ...(debugMode && { debugMode }) }}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -238,4 +240,34 @@ test('outside a transcript, showNearest is the browser\'s scrollIntoView', () =>
 test("the transcript doesn't bounce at its ends, so a push past the bottom leaves the newest reply still", async () => {
   await render()
   expect(list().className.split(' ')).toContain('overscroll-y-none')
+})
+
+// Debug mode's scroll recorder (chat/scroll-recorder.ts): what moved the view, for a bug only a real trackpad shows.
+const recorded = (sent: ClientMessage[]) =>
+  sent.flatMap((m) => (m.type === 'debug.scroll' ? m.lines.map((line) => JSON.parse(line) as Record<string, unknown>) : []))
+
+test('Debug mode on: the wheel, the scroll and the view Kothar put back, with why, go to the core', async () => {
+  const sent: ClientMessage[] = []
+  await render('idle', (m) => void sent.push(m), true)
+  scrollBy(-2000)
+  const at = firstInView()
+  heights.set(texts()[at - 2]!, ROW_PX - 26)
+  await layoutChanged()
+  stopRecording()
+  const lines = recorded(sent)
+  expect(lines.map((l) => l.k)).toEqual(expect.arrayContaining(['start', 'wheel', 'scroll', 'eye', 'put']))
+  expect(lines.find((l) => l.k === 'wheel')).toMatchObject({ dy: -2000 })
+  expect(lines.find((l) => l.k === 'scroll')).toMatchObject({ holder: 'reader', following: false })
+  expect(lines.find((l) => l.k === 'put')).toMatchObject({ why: 'eye' })
+  expect(sent.every((m) => m.type !== 'debug.scroll' || m.chatId === 'c1')).toBe(true)
+})
+
+test('Debug mode off: nothing about scrolling is sent', async () => {
+  const sent: ClientMessage[] = []
+  await render('idle', (m) => void sent.push(m))
+  scrollBy(-2000)
+  heights.set(texts()[firstInView() - 2]!, ROW_PX - 26)
+  await layoutChanged()
+  stopRecording()
+  expect(sent.filter((m) => m.type === 'debug.scroll')).toEqual([])
 })

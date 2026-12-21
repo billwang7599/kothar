@@ -552,6 +552,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A finished turn is said once, never streamed** (chat/turn-announcement.ts): the live region says "Reply finished",
   the error, or the extension's wait ("Paused for usage limit · resumes at …"), only for a turn this window saw
   running. Reading streamed text as it arrives would talk over everything.
+- **Scroll bugs only a real trackpad shows are read from Debug mode's scroll recorder** (chat/scroll-recorder.ts,
+  core's scroll-debug.ts), not guessed at: a Mac's momentum and its fingers at rest can't be made on Linux or through
+  Chrome's synthetic input. In Debug mode the transcript keeps its wheel and scroll events, every move Kothar makes with
+  why (`put`'s reason), the row being read and rows resizing in `chats/<id>/scroll-debug.jsonl`. Off, a note is one
+  flag check and nothing is sent.
 
 ## Pull requests
 
