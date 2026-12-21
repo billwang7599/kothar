@@ -8,7 +8,7 @@ import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
 import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
 import { createQuiet, type Quiet } from './quiet.ts'
 import { checkCdp } from './safety.ts'
-import { changes, format, paginate, readFrames, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
+import { changes, format, interactive, paginate, readFrames, type RefTarget, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
 
 // What the tools need from the extension.
 export type ToolsOptions = {
@@ -47,7 +47,13 @@ const FULL_PAGE_MAX = 8_000
 // (paged), kept until the tab goes to a new page or an agent acts on it, so later parts are cut from the same read
 // rather than a new one: quick on a long page, and nothing shifts between parts on a page that keeps changing.
 // console and network: what browser_console and browser_network show, kept from the first time an agent asks on the tab.
-type Tab = { refs: Refs; last?: string[]; paged?: { lines: string[]; head: string }; console?: ConsoleLog; network?: NetworkLog }
+// paged.key: which part of the page it read (a scope, on screen only, controls only), so a cursor goes on with the same.
+type Tab = { refs: Refs; last?: string[]; paged?: { lines: string[]; head: string; key: string }; console?: ConsoleLog; network?: NetworkLog }
+
+// Which part of the page a read takes: one element and what's in it (scope, named by label in the reply), only what's on
+// screen (viewport), and only what can be acted on (interactive). None of them: the whole page.
+type View = { scope?: RefTarget; label?: string; viewport?: boolean; interactive?: boolean }
+const keyOf = (view: View) => (view.scope ? `${view.scope.session}:${view.scope.backendNodeId}` : '') + (view.viewport ? ':v' : '') + (view.interactive ? ':i' : '')
 
 // The events browser_console and browser_network need passed on, beyond those every tab passes on (agent.js WATCHABLE).
 const CONSOLE_EVENTS = ['Runtime.consoleAPICalled', 'Runtime.exceptionThrown', 'Log.entryAdded']
@@ -114,6 +120,136 @@ const COVERED = `function (x, y) {
   const text = (el.getAttribute('aria-label') || el.innerText || '').replace(/\\s+/g, ' ').trim()
   return '<' + el.tagName.toLowerCase() + id + cls + '>' + (text ? ' "' + (text.length > 60 ? text.slice(0, 59) + '…' : text) + '"' : '')
 }`
+
+// browser_act's actions.
+const ACTIONS = ['click', 'hover', 'check', 'uncheck', 'select', 'type', 'drag', 'upload', 'press', 'scroll', 'wait', 'accept', 'dismiss']
+// The most steps one browser_act call runs.
+const STEPS_MAX = 20
+// How long a wait waits unless told, and the most it may; and the quiet that counts as an idle network (as Playwright's
+// networkidle).
+const WAIT_DEFAULT_MS = 10_000
+const WAIT_MAX_MS = 60_000
+const IDLE_QUIET_MS = 500
+// The longest browser_eval's script may run.
+const EVAL_MAX_MS = 30_000
+// How many moves a pointer drag makes between where it starts and where it ends.
+const DRAG_STEPS = 8
+
+/** A summary's one line, short. */
+const clip = (text: string, max = 80) => {
+  const one = text.replace(/\s+/g, ' ').trim()
+  return one.length > max ? `${one.slice(0, max - 1)}…` : one
+}
+
+// Async, so await may be used in a script.
+const AsyncFunction = (async () => {}).constructor as new (body: string) => unknown
+
+/** Whether script parses as one expression (else it's taken as a function body). */
+export function isExpression(script: string) {
+  try {
+    // Parsed only, never run: the page runs it.
+    new AsyncFunction(`return (${script}\n)`)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Run on an element (this) or alone (the page): scrolls by direction (down, up, left, right: most of a screen; top,
+// bottom; or pixels, down if positive) or brings the element into view, and says where it got to.
+const SCROLL = `function (how) {
+  const el = this instanceof Element ? this : null
+  if (el && how === 'into view') {
+    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+    return 'Brought the element into view.'
+  }
+  const scrolls = (e) => {
+    const s = getComputedStyle(e)
+    return (/(auto|scroll|overlay)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) || (/(auto|scroll|overlay)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1)
+  }
+  const doc = document.scrollingElement || document.documentElement
+  let box = null
+  for (let at = el; at && at !== document.body && at !== document.documentElement; at = at.parentElement) if (scrolls(at)) { box = at; break }
+  if (!box && !el && doc.scrollHeight <= doc.clientHeight + 1 && doc.scrollWidth <= doc.clientWidth + 1) {
+    let best = 0
+    for (const e of document.querySelectorAll('*')) {
+      if (!scrolls(e)) continue
+      const r = e.getBoundingClientRect()
+      const area = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0))
+      if (area > best) { best = area; box = e }
+    }
+  }
+  const t = box || doc
+  const page = t === doc
+  const w = page ? innerWidth : t.clientWidth
+  const h = page ? innerHeight : t.clientHeight
+  const before = [t.scrollLeft, t.scrollTop]
+  const px = Number(how)
+  if (how === 'top') t.scrollTo({ top: 0, behavior: 'instant' })
+  else if (how === 'bottom') t.scrollTo({ top: t.scrollHeight, behavior: 'instant' })
+  else if (Number.isFinite(px) && String(how).trim() !== '') t.scrollBy({ top: px, behavior: 'instant' })
+  else {
+    const by = { down: [0, 0.8 * h], up: [0, -0.8 * h], right: [0.8 * w, 0], left: [-0.8 * w, 0] }[how]
+    if (!by) throw new Error('Scroll by down, up, left, right, top, bottom or a number of pixels')
+    t.scrollBy({ left: by[0], top: by[1], behavior: 'instant' })
+  }
+  const what = page ? 'the page' : el && t === el ? 'the element' : el ? 'the box the element is in' : 'the box that scrolls'
+  const n = (v) => Math.round(v).toLocaleString('en-US')
+  const moved = t.scrollTop !== before[1] || t.scrollLeft !== before[0]
+  const across = t.scrollWidth > t.clientWidth + 1 ? ', ' + n(t.scrollLeft) + ' px across' : ''
+  const at = n(t.scrollTop) + '–' + n(t.scrollTop + h) + ' px of ' + n(t.scrollHeight) + across
+  return moved ? 'Scrolled ' + what + ': now ' + at + '.' : 'Did not scroll ' + what + ': it is at ' + at + ' already.'
+}`
+
+// Run on the dragged element with the one to drop on: HTML drag and drop's events, as the browser fires them, sharing one
+// DataTransfer; the drop goes to what's under the drop point when it's in the target. Says whether the page took it.
+const HTML_DRAG = `function (to, [x1, y1, x2, y2]) {
+  const data = new DataTransfer()
+  const fire = (el, type, x, y) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, dataTransfer: data, clientX: x, clientY: y }))
+  const under = document.elementFromPoint(x2, y2)
+  const over = under && to.contains(under) ? under : to
+  fire(this, 'dragstart', x1, y1)
+  fire(this, 'drag', x1, y1)
+  fire(over, 'dragenter', x2, y2)
+  fire(over, 'dragover', x2, y2)
+  const taken = !fire(over, 'drop', x2, y2)
+  fire(this, 'dragend', x2, y2)
+  return taken
+}`
+
+// Run in the page: resolves true once text shows in it (case and spacing aside) or an element matching selector is
+// visible, or with gone once it doesn't; false after ms. Woken by the page changing, and a slow check for what changes
+// without a mutation (a style animating in).
+const WAIT = `(text, selector, gone, ms) => new Promise((resolve) => {
+  const norm = (s) => s.replace(/\\s+/g, ' ').toLowerCase()
+  const want = text === null ? null : norm(text)
+  const shows = (e) => (e.offsetWidth || e.offsetHeight || e.getClientRects().length) && getComputedStyle(e).visibility !== 'hidden'
+  const has = () => want !== null ? norm(document.body ? document.body.innerText : '').includes(want) : [...document.querySelectorAll(selector)].some(shows)
+  const met = () => (gone ? !has() : !!has())
+  if (met()) return resolve(true)
+  let last = 0
+  let pending
+  const check = () => {
+    pending = undefined
+    last = Date.now()
+    if (met()) finish(true)
+  }
+  const observer = new MutationObserver(() => {
+    if (pending) return
+    if (Date.now() - last >= 50) check()
+    else pending = setTimeout(check, 50)
+  })
+  const beat = setInterval(check, 250)
+  const timer = setTimeout(() => finish(false), ms)
+  const finish = (value) => {
+    observer.disconnect()
+    clearInterval(beat)
+    clearTimeout(timer)
+    clearTimeout(pending)
+    resolve(value)
+  }
+  observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
+})`
 
 export function createBrowserTools(options: ToolsOptions) {
   const connections = new Map<string, Promise<Connection>>()
@@ -230,13 +366,49 @@ export function createBrowserTools(options: ToolsOptions) {
     return { connection, page: await pageFor(chatId, connection, create) }
   }
 
-  // The tab's snapshot as lines, refs kept from earlier ones.
-  const lines = async (connection: Connection, page: Page) => {
+  // The tab's snapshot as lines, refs kept from earlier ones; with a view, only that part of it.
+  const lines = async (connection: Connection, page: Page, view: View = {}) => {
     const send = (method: string, params?: object, sessionId?: string) => connection.client.send(method, params, sessionId)
-    return format(render(await readFrames(send, page.sessionId, page.children), { refs: tabOf(connection, page).refs }))
+    const [frames, screen] = await Promise.all([readFrames(send, page.sessionId, page.children), view.viewport ? onScreen(connection.client, page) : undefined])
+    const rendered = render(frames, { refs: tabOf(connection, page).refs, ...(view.scope && { scope: view.scope }), ...(screen && { inView: screen.inView }) })
+    return { lines: format(view.interactive ? interactive(rendered) : rendered), where: screen?.where }
   }
   // The page's lines and its header, read at once (each is a round trip to Chrome).
-  const read = (connection: Connection, page: Page) => Promise.all([lines(connection, page), header(connection, page)])
+  const read = async (connection: Connection, page: Page, view: View = {}): Promise<[string[], string]> => {
+    const [{ lines: all, where }, head] = await Promise.all([lines(connection, page, view), header(connection, page)])
+    const parts = [view.label && `Only ${view.label} and what's in it.`, where, view.interactive && 'Only what can be acted on, under its headings and landmarks.'].filter(Boolean)
+    return [all, parts.length ? `${head}\n${parts.join(' ')}` : head]
+  }
+
+  // Where each element of the tab's own document is (DOMSnapshot's layout boxes, one call), against what's on screen
+  // now. An element with no box (display: contents, or in a frame of its own) isn't known, so a read keeps it.
+  const onScreen = async (client: CdpClient, page: Page) => {
+    type Snapshot = { documents: { nodes: { backendNodeId?: number[] }; layout: { nodeIndex: number[]; bounds: number[][] } }[] }
+    type Metrics = { cssLayoutViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number }; cssContentSize: { height: number } }
+    const [snapshot, metrics] = await Promise.all([
+      client.send<Snapshot>('DOMSnapshot.captureSnapshot', { computedStyles: [] }, page.sessionId),
+      client.send<Metrics>('Page.getLayoutMetrics', {}, page.sessionId),
+    ])
+    const doc = snapshot.documents[0]
+    const boxes = new Map<number, number[]>()
+    const ids = doc?.nodes.backendNodeId ?? []
+    doc?.layout.nodeIndex.forEach((node, i) => {
+      const id = ids[node]
+      const box = doc.layout.bounds[i]
+      if (id !== undefined && box && (box[2]! > 0 || box[3]! > 0)) boxes.set(id, box)
+    })
+    const v = metrics.cssLayoutViewport
+    const inView = (session: string, backendNodeId: number) => {
+      if (session !== page.sessionId) return undefined
+      const box = boxes.get(backendNodeId)
+      if (!box) return undefined
+      const [x, y, w, h] = box as [number, number, number, number]
+      return x < v.pageX + v.clientWidth && x + w > v.pageX && y < v.pageY + v.clientHeight && y + h > v.pageY
+    }
+    const height = Math.round(metrics.cssContentSize.height)
+    const where = `Only what's on screen: ${Math.round(v.pageY).toLocaleString()}–${Math.round(v.pageY + v.clientHeight).toLocaleString()} px of the page's ${height.toLocaleString()}.`
+    return { inView, where }
+  }
 
   const header = async (connection: Connection, page: Page) => {
     const { url, title } = await connection.pages.describe(page)
@@ -255,22 +427,25 @@ export function createBrowserTools(options: ToolsOptions) {
     )
   }
 
-  // A full snapshot, or a page of one, with the cursor for the rest.
-  const snapshotText = async (connection: Connection, page: Page, cursor = 0, maxChars = SNAPSHOT_CHARS) => {
+  // A full snapshot, or a page of one, with the cursor for the rest; with a view, only that part of the page. Only a
+  // whole read is what the next changes are counted from.
+  const snapshotText = async (connection: Connection, page: Page, cursor = 0, view: View = {}, maxChars = SNAPSHOT_CHARS) => {
     if (page.dialog) return dialogText(page)
     const tab = tabOf(connection, page)
-    const kept = cursor > 0 ? tab.paged : undefined
-    const [all, head] = kept ? [kept.lines, kept.head] : await read(connection, page)
+    const key = keyOf(view)
+    const kept = cursor > 0 && tab.paged?.key === key ? tab.paged : undefined
+    const [all, head] = kept ? [kept.lines, kept.head] : await read(connection, page, view)
     if (!kept) {
-      tab.last = all
-      tab.paged = { lines: all, head }
+      if (!key) tab.last = all
+      tab.paged = { lines: all, head, key }
     }
     const part = paginate(all, { cursor, maxChars })
     const more =
       part.next !== undefined
-        ? `\n[${(part.total - part.next).toLocaleString()} more lines: browser_snapshot with cursor ${part.next}]`
+        ? `\n[${(part.total - part.next).toLocaleString()} more lines: browser_snapshot with cursor ${part.next}${key ? ' and the same ref, selector, viewport and interactive' : ''}]`
         : ''
-    return `${head}\n${part.lines.join('\n') || '(nothing on the page)'}${more}`
+    const none = `(nothing${view.interactive ? ' to act on' : ''} ${view.scope ? 'in it' : view.viewport ? 'on screen' : 'on the page'})`
+    return `${head}\n${part.lines.join('\n') || none}${more}`
   }
 
   // What changed since the chat's last snapshot of the tab; a whole snapshot if it has none, or the page is new.
@@ -281,7 +456,7 @@ export function createBrowserTools(options: ToolsOptions) {
     const before = tab.last
     const [after, head] = await read(connection, page)
     tab.last = after
-    tab.paged = { lines: after, head }
+    tab.paged = { lines: after, head, key: '' }
     const diff = changes(before, after)
     if (!diff.added && !diff.removed) return `${head}\nNothing on the page changed.`
     const part = paginate(diff.lines)
@@ -329,9 +504,33 @@ export function createBrowserTools(options: ToolsOptions) {
     return found
   }
 
+  // The first element on the tab's page (its own document, not its frames') that matches a CSS selector.
+  const bySelector = async (client: CdpClient, page: Page, selector: string): Promise<RefTarget> => {
+    const { result, exceptionDetails } = await client.send<{ result: { objectId?: string; subtype?: string }; exceptionDetails?: unknown }>(
+      'Runtime.evaluate',
+      { expression: `document.querySelector(${JSON.stringify(selector)})` },
+      page.sessionId,
+    )
+    if (exceptionDetails) throw new Error(`${JSON.stringify(selector)} is not a CSS selector`)
+    if (!result.objectId) throw new Error(`Nothing on the page matches ${JSON.stringify(selector)}`)
+    try {
+      const { node } = await client.send<{ node: { backendNodeId: number } }>('DOM.describeNode', { objectId: result.objectId }, page.sessionId)
+      return { session: page.sessionId, backendNodeId: node.backendNodeId }
+    } finally {
+      void client.send('Runtime.releaseObject', { objectId: result.objectId }, page.sessionId).catch(() => {})
+    }
+  }
+
+  // An element named by a ref (e12) or, failing that, a CSS selector.
+  const element = async (connection: Connection, page: Page, ref: unknown, selector: unknown): Promise<RefTarget & { name: string }> => {
+    if (typeof ref === 'string' && ref.trim()) return { ...target(connection, page, ref), name: ref.trim() }
+    if (typeof selector === 'string' && selector.trim()) return { ...(await bySelector(connection.client, page, selector.trim())), name: JSON.stringify(selector.trim()) }
+    throw new Error('Give the ref of an element from the snapshot (e12), or a CSS selector')
+  }
+
   // The element's middle on the screen, scrolled into view first.
-  const pointOf = async (client: CdpClient, session: string, backendNodeId: number) => {
-    await client.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }, session).catch(() => {})
+  const pointOf = async (client: CdpClient, session: string, backendNodeId: number, scroll = true) => {
+    if (scroll) await client.send('DOM.scrollIntoViewIfNeeded', { backendNodeId }, session).catch(() => {})
     const { quads } = await client.send<{ quads: number[][] }>('DOM.getContentQuads', { backendNodeId }, session)
     const quad = quads.find((q) => q.length === 8)
     if (!quad) throw new Error('That element is not visible on the page')
@@ -445,6 +644,8 @@ export function createBrowserTools(options: ToolsOptions) {
   }
 
   const REF = { type: 'string', description: 'An element ref from the snapshot, e.g. e12' }
+  const STR = { type: 'string' }
+  const BOOL = { type: 'boolean' }
   const LIMIT = { type: 'integer', minimum: 1, maximum: LOG_MAX, description: `How many of the newest to show; default ${LIST_DEFAULT}` }
   const limitOf = (input: Record<string, any>) => Math.max(1, Math.min(LOG_MAX, Math.floor(Number(input.limit)) || LIST_DEFAULT))
 
@@ -518,6 +719,262 @@ export function createBrowserTools(options: ToolsOptions) {
     return `${head}\n${total} line${total === 1 ? '' : 's'} with ${JSON.stringify(text.trim())}:\n${found.join('\n')}${more}`
   }
 
+  // Types into the focused element: what's in it is selected and replaced, unless append; submit presses Enter after.
+  const typeInto = async (client: CdpClient, at: RefTarget, text: string, append: boolean, submit: boolean) => {
+    await client.send('DOM.focus', { backendNodeId: at.backendNodeId }, at.session)
+    if (!append) {
+      await onElement(
+        client,
+        at.session,
+        at.backendNodeId,
+        `function () {
+          if ('value' in this && typeof this.select === 'function') this.select()
+          else if (this.isContentEditable) { const range = document.createRange(); range.selectNodeContents(this); const s = getSelection(); s.removeAllRanges(); s.addRange(range) }
+        }`,
+      )
+      await Promise.all([
+        client.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }, at.session),
+        client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }, at.session),
+        client.send('Input.insertText', { text }, at.session),
+      ])
+    } else await client.send('Input.insertText', { text }, at.session)
+    if (submit) await press(client, at.session, 'Enter')
+  }
+
+  // Scrolls the page, or the box an element sits in, and says where it got to. With an element and no direction, it's
+  // brought into view. Script, not wheel events: it lands at once (smooth scrolling off for it), and a page that
+  // doesn't scroll itself (an app with its own scroller) scrolls its biggest box on screen.
+  const scroll = async (client: CdpClient, page: Page, at: (RefTarget & { name: string }) | undefined, value: string) => {
+    const fn = SCROLL
+    const args = [value]
+    const said = at
+      ? await onElement<string>(client, at.session, at.backendNodeId, fn, args)
+      : await evaluate<string>(client, page.sessionId, `(${fn}).apply(null, ${JSON.stringify(args)})`)
+    return at ? said.replace('the element', at.name) : said
+  }
+
+  // Runs script in the tab's page, its result by value; the page's own error, short, if it threw.
+  const evaluate = async <T>(client: CdpClient, session: string, expression: string, timeoutMs?: number) => {
+    const { result, exceptionDetails } = await client.send<{ result: { value?: T; type?: string; description?: string }; exceptionDetails?: { text?: string; exception?: { description?: string } } }>(
+      'Runtime.evaluate',
+      { expression, returnByValue: true, awaitPromise: true },
+      session,
+      timeoutMs,
+    )
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split('\n')[0] ?? exceptionDetails.text ?? 'The page threw')
+    return result.value as T
+  }
+
+  // Drags one element onto another. A source marked draggable (HTML drag and drop) gets the drag events in the page
+  // with one DataTransfer between them: Chrome's own drag would be the computer's, under the user's pointer. Anything
+  // else (sortable lists, sliders, canvases that follow the pointer) gets the mouse pressed on it, moved over in steps
+  // and let go on the other, with Chrome told to keep any drag it starts to itself.
+  const drag = async (client: CdpClient, from: RefTarget & { name: string }, to: RefTarget & { name: string }) => {
+    if (from.session !== to.session) throw new Error(`${from.name} and ${to.name} are in different frames: drag within one`)
+    const start = await pointOf(client, from.session, from.backendNodeId)
+    const end = await pointOf(client, to.session, to.backendNodeId, false).catch(() => undefined)
+    if (!end) throw new Error(`${to.name} isn't on screen with ${from.name}: scroll so both show, then drag`)
+    const html = await onElement<boolean>(client, from.session, from.backendNodeId, `function () { return !!this.closest('[draggable=true]') }`)
+    if (html) {
+      const { object } = await client.send<{ object: { objectId: string } }>('DOM.resolveNode', { backendNodeId: to.backendNodeId }, to.session)
+      const source = await client.send<{ object: { objectId: string } }>('DOM.resolveNode', { backendNodeId: from.backendNodeId }, from.session)
+      try {
+        const { exceptionDetails } = await client.send<{ exceptionDetails?: { exception?: { description?: string } } }>(
+          'Runtime.callFunctionOn',
+          { objectId: source.object.objectId, functionDeclaration: HTML_DRAG, arguments: [{ objectId: object.objectId }, { value: [start.x, start.y, end.x, end.y] }], returnByValue: true },
+          from.session,
+        )
+        if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split('\n')[0] ?? 'The page threw')
+      } finally {
+        for (const id of [object.objectId, source.object.objectId]) void client.send('Runtime.releaseObject', { objectId: id }, from.session).catch(() => {})
+      }
+      return
+    }
+    await client.send('Input.setInterceptDrags', { enabled: true }, from.session).catch(() => {})
+    try {
+      const mouse = (type: string, { x, y }: { x: number; y: number }, extra: object = {}) =>
+        client.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', ...extra }, from.session)
+      await mouse('mouseMoved', start, { button: 'none' })
+      await mouse('mousePressed', start, { clickCount: 1, buttons: 1 })
+      // In steps, each answered before the next, so a list that starts dragging after a few pixels sees it start.
+      for (let i = 1; i <= DRAG_STEPS; i++) {
+        await mouse('mouseMoved', { x: start.x + ((end.x - start.x) * i) / DRAG_STEPS, y: start.y + ((end.y - start.y) * i) / DRAG_STEPS }, { buttons: 1 })
+      }
+      await mouse('mouseReleased', end, { clickCount: 1, buttons: 0 })
+    } finally {
+      void client.send('Input.setInterceptDrags', { enabled: false }, from.session).catch(() => {})
+    }
+  }
+
+  // Waits until text shows on the tab's page (or, with gone, stops showing), an element matching a selector shows (or
+  // goes), or the network goes quiet; at most timeoutMs. Watched in the page, which answers when it happens: no polling
+  // from here. A navigation meanwhile is waited through, and the new page watched. Says how long it took.
+  const waitFor = async (connection: Connection, page: Page, input: Record<string, any>) => {
+    const client = connection.client
+    const timeoutMs = Math.max(0, Math.min(WAIT_MAX_MS, Number(input.timeout) || WAIT_DEFAULT_MS))
+    const text = typeof input.text === 'string' && input.text.trim() ? input.text.replace(/\s+/g, ' ').trim() : undefined
+    const selector = typeof input.selector === 'string' && input.selector.trim() ? input.selector.trim() : undefined
+    const gone = input.gone === true
+    const began = Date.now()
+    const took = () => `${((Date.now() - began) / 1000).toFixed(1)} s`
+    const secs = `${(timeoutMs / 1000).toLocaleString()} s`
+    if (!text && !selector) {
+      if (!input.idle) throw new Error('Say what to wait for: text, selector (either with gone: true to wait for it to go), or idle: true')
+      const how = await settle(client, page, { timeoutMs, quietMs: IDLE_QUIET_MS })
+      if (how !== 'settled') throw new Error(`The network was still busy after ${secs}`)
+      return `The network went quiet after ${took()}.`
+    }
+    const what = text ? JSON.stringify(text) : `An element matching ${JSON.stringify(selector)}`
+    for (;;) {
+      const left = timeoutMs - (Date.now() - began)
+      try {
+        const met = await evaluate<boolean>(client, page.sessionId, `(${WAIT})(${JSON.stringify(text ?? null)}, ${JSON.stringify(selector ?? null)}, ${gone}, ${Math.max(0, left)})`, left + 2000)
+        if (met) return `${what} ${gone ? 'went' : 'showed'} after ${took()}.`
+        throw new Error(`${what} ${gone ? 'was still on the page' : "didn't show"} after ${secs}`)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        // The page went away under the watch: watch the next one once it's ready.
+        if (!/context was destroyed|navigated or closed|Cannot find context/i.test(message) || Date.now() - began >= timeoutMs) {
+          if (/SyntaxError|not a valid selector/i.test(message)) throw new Error(`${JSON.stringify(selector)} is not a CSS selector`)
+          throw error
+        }
+        await nextReady(client, page, Math.max(1, timeoutMs - (Date.now() - began)), readyCapMs).catch(() => {})
+      }
+    }
+  }
+
+  // One action on the chat's tab (browser_act's input, or a step of its steps). Says whether the tab went to a new page
+  // (or 'dialog': one opened), and anything worth saying beyond what changed (where a scroll got to, how long a wait
+  // took).
+  const actOnce = async (connection: Connection, page: Page, input: Record<string, any>, chatId: string, host: ExtensionHost): Promise<{ navigated: boolean | 'dialog'; note?: string }> => {
+    const client = connection.client
+    const action = String(input.action ?? '')
+    if (action === 'accept' || action === 'dismiss') {
+      const dialog = page.dialog
+      if (!dialog) throw new Error('No dialog is open on your tab')
+      // Answered: the page runs again, and what it does next (a navigation, another dialog) is waited for as usual.
+      page.dialog = undefined
+      const answer = { accept: action === 'accept', ...(input.value !== undefined && { promptText: String(input.value) }) }
+      const navigated = await afterAction(connection, page, () =>
+        client.send('Page.handleJavaScriptDialog', answer, page.sessionId).catch((error) => {
+          page.dialog ??= dialog
+          throw error
+        }),
+      )
+      return { navigated }
+    }
+    if (page.dialog) return { navigated: 'dialog' }
+    if (action === 'wait') {
+      const url = page.url
+      tabOf(connection, page).paged = undefined
+      const note = await waitFor(connection, page, input)
+      return { navigated: page.url !== url, note }
+    }
+    let note: string | undefined
+    const navigated = await afterAction(connection, page, async () => {
+      if (action === 'press') {
+        if (input.ref || input.selector) {
+          const at = await element(connection, page, input.ref, input.selector)
+          await client.send('DOM.focus', { backendNodeId: at.backendNodeId }, at.session)
+        }
+        return press(client, page.sessionId, String(input.value ?? ''))
+      }
+      if (action === 'scroll') {
+        const at = input.ref || input.selector ? await element(connection, page, input.ref, input.selector) : undefined
+        note = await scroll(client, page, at, String(input.value ?? (at ? 'into view' : 'down')))
+        return
+      }
+      const at = await element(connection, page, input.ref, input.selector)
+      if (action === 'click') return click(client, at.session, at.backendNodeId, at.name)
+      if (action === 'type') return typeInto(client, at, String(input.text ?? input.value ?? ''), input.append === true, input.submit === true)
+      if (action === 'drag') {
+        const to = String(input.to ?? '').trim()
+        if (!to) throw new Error('Give to: the ref (or CSS selector) of the element to drop on')
+        return drag(client, at, /^\[?e\d+\]?$/.test(to) ? await element(connection, page, to, undefined) : await element(connection, page, undefined, to))
+      }
+      if (action === 'hover') {
+        const { x, y } = await pointOf(client, at.session, at.backendNodeId)
+        return client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, at.session)
+      }
+      if (action === 'check' || action === 'uncheck') {
+        const checked = await onElement<boolean>(client, at.session, at.backendNodeId, 'function () { return this.checked ?? this.getAttribute("aria-checked") === "true" }')
+        if (checked !== (action === 'check')) await click(client, at.session, at.backendNodeId, at.name)
+        return
+      }
+      if (action === 'select') {
+        const wanted = String(input.value ?? '')
+        const picked = await onElement<string | null>(
+          client,
+          at.session,
+          at.backendNodeId,
+          `function (wanted) {
+            if (!(this instanceof HTMLSelectElement)) throw new Error('Not a <select>: click it and the option instead')
+            const option = [...this.options].find((o) => o.label === wanted || o.value === wanted || o.text.trim() === wanted)
+            if (!option) return null
+            option.selected = true
+            this.dispatchEvent(new Event('input', { bubbles: true }))
+            this.dispatchEvent(new Event('change', { bubbles: true }))
+            return option.label
+          }`,
+          [wanted],
+        )
+        if (picked === null) throw new Error(`No option ${JSON.stringify(wanted)} in that list`)
+        return
+      }
+      if (action === 'upload') {
+        const files = Array.isArray(input.files) ? input.files.map(String) : []
+        if (!files.length || files.some((f) => !f.startsWith('/'))) throw new Error('Give files as absolute paths')
+        // A file leaves the computer for the site: the user says yes to each upload.
+        const answer = await host.requestPermission(chatId, { name: 'browser_upload', summary: `Browser: upload ${files.join(', ')} to ${page.url}`, kind: 'other', input: { files, page: page.url } })
+        if (!answer.allow) throw new Error(answer.message ?? 'The user said no to the upload')
+        return client.send('DOM.setFileInputFiles', { files, backendNodeId: at.backendNodeId }, at.session)
+      }
+      throw new Error(`Unknown action ${action}`)
+    })
+    return { navigated, ...(note && { note }) }
+  }
+
+  // A step as the Activity and a failure name it: "click e12", "wait "Saved"".
+  const stepName = (input: Record<string, any>) =>
+    [input.action, input.ref ?? (input.selector && JSON.stringify(input.selector)), input.to && `onto ${input.to}`, input.text !== undefined && JSON.stringify(String(input.text)), input.value !== undefined && input.action !== 'type' && String(input.value)]
+      .filter(Boolean)
+      .join(' ')
+
+  // What an agent hears after acting: the new page whole if the tab went to one, else what changed, after any notes.
+  const afterText = async (connection: Connection, page: Page, navigated: boolean | 'dialog', notes: string[]) => {
+    const text = navigated ? await snapshotText(connection, page) : await changesText(connection, page)
+    return notes.length ? `${notes.join('\n')}\n${text}` : text
+  }
+
+  // browser_act's steps, one after another, each waiting for what it set off as a single action does. The first that
+  // fails stops the rest; either way the agent hears once, at the end, what changed in all.
+  const runSteps = async (connection: Connection, page: Page, steps: unknown[], chatId: string, host: ExtensionHost) => {
+    if (steps.length > STEPS_MAX) throw new Error(`At most ${STEPS_MAX} steps in one call`)
+    const notes: string[] = []
+    let navigated: boolean | 'dialog' = false
+    for (const [i, raw] of steps.entries()) {
+      const step = raw && typeof raw === 'object' ? (raw as Record<string, any>) : {}
+      const label = `Step ${i + 1} of ${steps.length} (${stepName(step) || 'steps'})`
+      try {
+        if ('steps' in step) throw new Error('A step has no steps of its own')
+        const done = await actOnce(connection, page, step, chatId, host)
+        if (done.note) notes.push(`${label}: ${done.note}`)
+        if (done.navigated === 'dialog') {
+          if (i < steps.length - 1) notes.push(`${label} opened a dialog, so the steps after it didn't run.`)
+          navigated = 'dialog'
+          break
+        }
+        navigated ||= done.navigated
+      } catch (error) {
+        const message = error instanceof CdpError ? `${error.method}: ${error.message}` : error instanceof Error ? error.message : String(error)
+        notes.push(`${label} failed: ${message}${i < steps.length - 1 ? '. The steps after it didn\'t run.' : ''}`)
+        return afterText(connection, page, navigated, notes)
+      }
+    }
+    notes.unshift(`Did all ${steps.length} steps.`)
+    return afterText(connection, page, navigated, notes)
+  }
+
   const tools: ExtensionTool[] = [
     tool(
       'browser_open',
@@ -565,14 +1022,16 @@ export function createBrowserTools(options: ToolsOptions) {
     ),
     tool(
       'browser_snapshot',
-      "Your tab's page as text: one line per thing, with refs (e12) for the elements to act on. A long page comes in parts: pass the cursor it gives. changes: only what changed since your last snapshot.",
-      { cursor: { type: 'integer', minimum: 0 }, changes: { type: 'boolean' } },
+      "Your tab's page as text: one line per thing, with refs (e12) to act on. A long page comes in parts: pass the cursor it gives. Read less with ref or selector (one element), viewport (on screen only) or interactive (controls only). changes: only what changed since your last snapshot.",
+      { cursor: { type: 'integer', minimum: 0 }, changes: { type: 'boolean' }, ref: STR, selector: STR, viewport: { type: 'boolean' }, interactive: { type: 'boolean' } },
       [],
-      (input) => (input.changes ? 'changes' : input.cursor ? `from line ${input.cursor}` : ''),
+      (input) => [input.changes && 'changes', input.ref, input.selector && JSON.stringify(input.selector), input.viewport && 'on screen', input.interactive && 'controls', input.cursor && `from line ${input.cursor}`].filter(Boolean).join(' '),
       async (input, { caller }) => {
         const { connection, page } = await open(caller.id, false)
         if (input.changes) return changesText(connection, page)
-        return snapshotText(connection, page, Number(input.cursor) || 0)
+        const at = input.ref || input.selector ? await element(connection, page, input.ref, input.selector) : undefined
+        const view: View = { ...(at && { scope: { session: at.session, backendNodeId: at.backendNodeId }, label: at.name }), viewport: input.viewport === true, interactive: input.interactive === true }
+        return snapshotText(connection, page, Number(input.cursor) || 0, view)
       },
       true,
     ),
@@ -590,83 +1049,30 @@ export function createBrowserTools(options: ToolsOptions) {
     ),
     tool(
       'browser_act',
-      'Acts on an element by its ref: click, hover, check, uncheck, select (value: the option), upload (files: absolute paths) or press (value: a key such as Enter or Control+a; ref optional). accept or dismiss answers an open dialog (value: text for a prompt). Returns what changed.',
+      'Acts on an element by ref (e12) or CSS selector: click, hover, check, uncheck, select (value: option), type (text; append, submit), drag (to: ref or selector), upload (files: absolute paths), press (value: key, e.g. Enter, Control+a), scroll (value: down, up, left, right, top, bottom or px; element: its box, or bring it into view), wait (until text or selector shows; gone: goes; idle: quiet network; timeout ms, 10000). accept/dismiss: answer a dialog. steps: several actions in one call, in order, stopping at a failure. Returns what changed.',
       {
         ref: REF,
-        action: { type: 'string', enum: ['click', 'hover', 'check', 'uncheck', 'select', 'upload', 'press', 'accept', 'dismiss'] },
-        value: { type: 'string' },
-        files: { type: 'array', items: { type: 'string' } },
+        selector: STR,
+        action: { type: 'string', enum: ACTIONS },
+        value: STR,
+        text: STR,
+        to: STR,
+        files: { type: 'array', items: STR },
+        append: BOOL,
+        submit: BOOL,
+        gone: BOOL,
+        idle: BOOL,
+        timeout: { type: 'integer' },
+        steps: { type: 'array', items: { type: 'object' } },
       },
-      ['action'],
-      (input) => `${input.action}${input.ref ? ` ${input.ref}` : ''}${input.value ? ` ${input.value}` : ''}`,
+      [],
+      (input) => (Array.isArray(input.steps) ? `${input.steps.length} steps` : stepName(input)),
       async (input, { caller, host }) => {
         const { connection, page } = await open(caller.id, false)
-        const client = connection.client
-        const action = String(input.action)
-        if (action === 'accept' || action === 'dismiss') {
-          const dialog = page.dialog
-          if (!dialog) throw new Error('No dialog is open on your tab')
-          // Answered: the page runs again, and what it does next (a navigation, another dialog) is waited for as usual.
-          page.dialog = undefined
-          const answer = { accept: action === 'accept', ...(input.value !== undefined && { promptText: String(input.value) }) }
-          const navigated = await afterAction(connection, page, () =>
-            client.send('Page.handleJavaScriptDialog', answer, page.sessionId).catch((error) => {
-              page.dialog ??= dialog
-              throw error
-            }),
-          )
-          return navigated ? snapshotText(connection, page) : changesText(connection, page)
-        }
-        const navigated = await afterAction(connection, page, async () => {
-          if (action === 'press') {
-            if (input.ref) {
-              const at = target(connection, page, input.ref)
-              await client.send('DOM.focus', { backendNodeId: at.backendNodeId }, at.session)
-            }
-            return press(client, page.sessionId, String(input.value ?? ''))
-          }
-          const at = target(connection, page, input.ref)
-          if (action === 'click') return click(client, at.session, at.backendNodeId, String(input.ref).trim())
-          if (action === 'hover') {
-            const { x, y } = await pointOf(client, at.session, at.backendNodeId)
-            return client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, at.session)
-          }
-          if (action === 'check' || action === 'uncheck') {
-            const checked = await onElement<boolean>(client, at.session, at.backendNodeId, 'function () { return this.checked ?? this.getAttribute("aria-checked") === "true" }')
-            if (checked !== (action === 'check')) await click(client, at.session, at.backendNodeId, String(input.ref).trim())
-            return
-          }
-          if (action === 'select') {
-            const wanted = String(input.value ?? '')
-            const picked = await onElement<string | null>(
-              client,
-              at.session,
-              at.backendNodeId,
-              `function (wanted) {
-                if (!(this instanceof HTMLSelectElement)) throw new Error('Not a <select>: click it and the option instead')
-                const option = [...this.options].find((o) => o.label === wanted || o.value === wanted || o.text.trim() === wanted)
-                if (!option) return null
-                option.selected = true
-                this.dispatchEvent(new Event('input', { bubbles: true }))
-                this.dispatchEvent(new Event('change', { bubbles: true }))
-                return option.label
-              }`,
-              [wanted],
-            )
-            if (picked === null) throw new Error(`No option ${JSON.stringify(wanted)} in that list`)
-            return
-          }
-          if (action === 'upload') {
-            const files = Array.isArray(input.files) ? input.files.map(String) : []
-            if (!files.length || files.some((f) => !f.startsWith('/'))) throw new Error('Give files as absolute paths')
-            // A file leaves the computer for the site: the user says yes to each upload.
-            const answer = await host.requestPermission(caller.id, { name: 'browser_upload', summary: `Browser: upload ${files.join(', ')} to ${page.url}`, kind: 'other', input: { files, page: page.url } })
-            if (!answer.allow) throw new Error(answer.message ?? 'The user said no to the upload')
-            return client.send('DOM.setFileInputFiles', { files, backendNodeId: at.backendNodeId }, at.session)
-          }
-          throw new Error(`Unknown action ${action}`)
-        })
-        return navigated ? snapshotText(connection, page) : changesText(connection, page)
+        if (Array.isArray(input.steps)) return runSteps(connection, page, input.steps, caller.id, host)
+        if (!input.action) throw new Error('Give an action, or steps')
+        const done = await actOnce(connection, page, input, caller.id, host)
+        return afterText(connection, page, done.navigated, done.note ? [done.note] : [])
       },
     ),
     tool(
@@ -677,29 +1083,35 @@ export function createBrowserTools(options: ToolsOptions) {
       (input) => `${input.ref}${input.submit ? ' and submit' : ''}`,
       async (input, { caller }) => {
         const { connection, page } = await open(caller.id, false)
-        const client = connection.client
         const at = target(connection, page, input.ref)
-        const navigated = await afterAction(connection, page, async () => {
-          await client.send('DOM.focus', { backendNodeId: at.backendNodeId }, at.session)
-          if (!input.append) {
-            await onElement(
-              client,
-              at.session,
-              at.backendNodeId,
-              `function () {
-                if ('value' in this && typeof this.select === 'function') this.select()
-                else if (this.isContentEditable) { const range = document.createRange(); range.selectNodeContents(this); const s = getSelection(); s.removeAllRanges(); s.addRange(range) }
-              }`,
-            )
-            await Promise.all([
-              client.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }, at.session),
-              client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 }, at.session),
-              client.send('Input.insertText', { text: String(input.text ?? '') }, at.session),
-            ])
-          } else await client.send('Input.insertText', { text: String(input.text ?? '') }, at.session)
-          if (input.submit) await press(client, at.session, 'Enter')
-        })
+        const navigated = await afterAction(connection, page, () => typeInto(connection.client, at, String(input.text ?? ''), input.append === true, input.submit === true))
         return navigated ? snapshotText(connection, page) : changesText(connection, page)
+      },
+    ),
+    tool(
+      'browser_eval',
+      "Runs JavaScript in your tab's page (an expression, or a body that returns) and gives its result as JSON; awaits promises. With ref or selector, el is that element.",
+      { script: STR, ref: REF, selector: STR },
+      ['script'],
+      (input) => clip(String(input.script ?? '')),
+      async (input, { caller }) => {
+        const script = String(input.script ?? '').trim()
+        if (!script) throw new Error('Give the script to run')
+        const { connection, page } = await open(caller.id, false)
+        if (page.dialog) throw new Error(dialogText(page))
+        const client = connection.client
+        // An expression, unless it only parses as a function body (statements, a return).
+        const body = isExpression(script) ? `return (${script}\n)` : script
+        const fn = `async function () { const el = this === globalThis ? undefined : this; ${body}\n}`
+        tabOf(connection, page).paged = undefined
+        const value = await unlessDialog(client, page, async () => {
+          if (!input.ref && !input.selector) return evaluate<unknown>(client, page.sessionId, `(${fn}).call(globalThis)`, EVAL_MAX_MS)
+          const at = await element(connection, page, input.ref, input.selector)
+          return onElement<unknown>(client, at.session, at.backendNodeId, fn)
+        })
+        if (value === 'dialog' && page.dialog) return dialogText(page)
+        await connection.quiet.settled(page.sessionId)
+        return value === undefined ? 'undefined' : trimmed(JSON.stringify(value) ?? String(value))
       },
     ),
     tool(
@@ -950,6 +1362,7 @@ export const BROWSER_TOOL_NAMES = [
   'browser_find',
   'browser_act',
   'browser_type',
+  'browser_eval',
   'browser_tabs',
   'browser_screenshot',
   'browser_console',

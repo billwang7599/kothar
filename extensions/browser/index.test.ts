@@ -162,9 +162,9 @@ it('offers the browser tools in a space and its subagents only once Chrome has c
     expect(t.offered(detail('nowhere'))).toBe(false)
   }
   expect(instructions()).toContain('browser_open')
-  // The tool list stays short: about 1,000 tokens.
+  // The tool list stays short: about 1,600 tokens (Playwright MCP's: about 5,900).
   const listed = JSON.stringify(extension.tools!.filter((t) => BROWSER_TOOL_NAMES.includes(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
-  expect(listed.length).toBeLessThan(4_500)
+  expect(listed.length).toBeLessThan(5_700)
 })
 
 it('is part of Kothar, off until the user turns it on, and its page says to turn it on and connect Chrome', () => {

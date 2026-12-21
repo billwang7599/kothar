@@ -7,7 +7,7 @@ import { checkCdp } from './safety.ts'
 import type { AXNode } from './snapshot.ts'
 import { until } from '@kothar/core/test-wait'
 import { fakeBrowser, type Peer } from './test-cdp.ts'
-import { addressOf, CDP_RESULT_CHARS, createBrowserTools, trimmed } from './tools.ts'
+import { addressOf, CDP_RESULT_CHARS, createBrowserTools, isExpression, trimmed } from './tools.ts'
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
@@ -38,7 +38,7 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string } = {}) {
-  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string } }
+  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
@@ -79,6 +79,25 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
       case 'Runtime.evaluate':
         // The page's own timing list, for the requests from before browser_network first asked.
         if (String(params.expression).includes('performance.getEntriesByType')) return { result: { value: state.earlier } }
+        if (String(params.expression).startsWith('document.querySelector(')) {
+          const selector = JSON.parse(String(params.expression).slice('document.querySelector('.length, -1))
+          if (selector === '##') return { result: {}, exceptionDetails: { text: 'SyntaxError' } }
+          return { result: state.selectors[selector] ? { objectId: `sel-${state.selectors[selector]}` } : { subtype: 'null' } }
+        }
+        if (String(params.expression).includes('MutationObserver')) {
+          const next = state.waits.shift() ?? false
+          if (next instanceof Error) {
+            // The page went away under the watch, and the next one loads.
+            setTimeout(() => peer.emit('Page.loadEventFired', {}, sessionId), 1)
+            throw next
+          }
+          return { result: { value: next } }
+        }
+        if (String(params.expression).includes('scrollBy')) return { result: { value: state.scrolled } }
+        if (String(params.expression).includes('const el = this === globalThis')) {
+          if (state.evalThrows) return { result: {}, exceptionDetails: { exception: { description: `${state.evalThrows}\n    at <anonymous>` } } }
+          return { result: { value: state.evalResult } }
+        }
         return { result: { value: { url: state.url, title: state.title } } }
       case 'Runtime.enable':
       case 'Log.enable':
@@ -94,7 +113,17 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         return { quads: [[10, 20, 30, 20, 30, 40, 10, 40]] }
       case 'DOM.resolveNode':
         return { object: { objectId: `obj-${params.backendNodeId}` } }
+      case 'DOM.describeNode':
+        return { node: { backendNodeId: Number(String(params.objectId).split('-')[1]) } }
+      case 'DOMSnapshot.captureSnapshot': {
+        const ids = Object.keys(state.boxes).map(Number)
+        return { documents: [{ nodes: { backendNodeId: [0, ...ids] }, layout: { nodeIndex: ids.map((_, i) => i + 1), bounds: ids.map((id) => state.boxes[id]) } }] }
+      }
       case 'Runtime.callFunctionOn':
+        if (String(params.functionDeclaration).includes("closest('[draggable=true]')")) return { result: { value: state.draggable } }
+        if (String(params.functionDeclaration).includes('new DataTransfer')) return { result: { value: true } }
+        if (String(params.functionDeclaration).includes('scrollBy')) return { result: { value: params.arguments?.[0]?.value === 'into view' ? 'Brought the element into view.' : 'Scrolled the element: now 80–180 px of 1,000.' } }
+        if (String(params.functionDeclaration).includes('const el = this === globalThis')) return { result: { value: state.evalResult } }
         if (String(params.functionDeclaration).includes('elementFromPoint')) return { result: { value: state.cover } }
         if (String(params.functionDeclaration).includes('this.checked')) return { result: { value: state.checked } }
         return { result: { value: state.callResult } }
@@ -127,6 +156,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         return {
           cssContentSize: { width: 800, height: state.pageHeight },
           cssVisualViewport: { pageX: 0, pageY: 100, clientWidth: 800, clientHeight: 600 },
+          cssLayoutViewport: { pageX: 0, pageY: 100, clientWidth: 800, clientHeight: 600 },
           visualViewport: { clientWidth: 800 * state.dpr },
         }
       case 'DOM.getBoxModel':
@@ -642,8 +672,181 @@ describe('browser tools', () => {
   it('keeps the tool list short', () => {
     const { tools } = { tools: createBrowserTools({ host: () => undefined, spaceIdOf: () => 's', endpointOf: async () => '', activity: () => {}, ready: () => true }).tools }
     const listed = JSON.stringify(tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
-    // About 1,000 tokens at 3.57 characters a token.
-    expect(listed.length).toBeLessThan(4_500)
+    // About 1,600 tokens at 3.57 characters a token (Playwright MCP's: about 5,900).
+    expect(listed.length).toBeLessThan(5_700)
+  })
+})
+
+describe('reading part of a page', () => {
+  it("reads one element by ref or selector, only what's on screen, or only the controls", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    expect(await t.call('browser_snapshot', { ref: 'e2' })).toBe(['Tab: Shop — https://shop.test', "Only e2 and what's in it.", '- textbox "Search" [e2]'].join('\n'))
+    t.state.selectors['#go'] = 6
+    expect(await t.call('browser_snapshot', { selector: '#go' })).toBe(['Tab: Shop — https://shop.test', 'Only "#go" and what\'s in it.', '- button "Go" [e4]'].join('\n'))
+    await expect(t.call('browser_snapshot', { selector: '#gone' })).rejects.toThrow('Nothing on the page matches "#gone"')
+    await expect(t.call('browser_snapshot', { selector: '##' })).rejects.toThrow('"##" is not a CSS selector')
+    // The view is 100–700 px down: the heading is above it and the field below; the rest is in it.
+    t.state.boxes = { 2: [0, 0, 800, 50], 3: [0, 150, 100, 20], 4: [0, 900, 100, 20], 5: [0, 300, 100, 20], 6: [0, 690, 100, 40] }
+    expect(await t.call('browser_snapshot', { viewport: true })).toBe(
+      [
+        'Tab: Shop — https://shop.test',
+        "Only what's on screen: 100–700 px of the page's 3,000.",
+        '- link "Docs" [e1] /docs',
+        '- checkbox "Remember me" [e3]',
+        '- button "Go" [e4]',
+      ].join('\n'),
+    )
+    expect(t.activity.at(-1)).toBe('browser_snapshot: on screen')
+    // Off screen, one with no box (it can't be placed) stays.
+    t.state.boxes = { 2: [0, 0, 800, 50] }
+    expect(String(await t.call('browser_snapshot', { viewport: true, interactive: true }))).toBe(
+      [
+        'Tab: Shop — https://shop.test',
+        "Only what's on screen: 100–700 px of the page's 3,000. Only what can be acted on, under its headings and landmarks.",
+        '- link "Docs" [e1] /docs',
+        '- textbox "Search" [e2]',
+        '- checkbox "Remember me" [e3]',
+        '- button "Go" [e4]',
+      ].join('\n'),
+    )
+  })
+
+  it('pages a partial read with the same view, and counts changes from the last whole read', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.tree = pageTree('Shop', 600)
+    const first = String(await t.call('browser_snapshot', { interactive: true }))
+    const cursor = Number(/cursor (\d+) and the same ref, selector, viewport and interactive\]$/.exec(first)?.[1])
+    expect(cursor).toBeGreaterThan(0)
+    const reads = t.sent('Accessibility.getFullAXTree').length
+    expect(String(await t.call('browser_snapshot', { interactive: true, cursor }))).toContain('More ')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(reads)
+    // A cursor for another view reads the page again.
+    await t.call('browser_snapshot', { cursor })
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(reads + 1)
+    // Changes count from the last whole read (the one just taken), not the partial ones.
+    await t.call('browser_snapshot', { ref: 'e2' })
+    expect(await t.call('browser_snapshot', { changes: true })).toBe('Tab: Shop — https://shop.test\nNothing on the page changed.')
+  })
+})
+
+describe('browser_act steps, waits, scrolling and dragging', () => {
+  it('runs several steps in one call and says once what changed', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    const text = String(
+      await t.call('browser_act', {
+        steps: [
+          { action: 'type', ref: 'e2', text: 'socks' },
+          { action: 'check', ref: 'e3' },
+          { action: 'click', ref: 'e4' },
+        ],
+      }),
+    )
+    expect(text).toBe(['Did all 3 steps.', 'Tab: Shop — https://shop.test', 'Changed (+ new lines, 1 gone):', '+- checkbox "Remember me" [checked] [e3]'].join('\n'))
+    expect(t.sent('Input.insertText').map((c) => c.params.text)).toEqual(['socks'])
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mouseReleased')).toHaveLength(2)
+    expect(t.activity.at(-1)).toBe('browser_act: 3 steps')
+  })
+
+  it('stops at the first step that fails and says which, with what changed before it', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    const text = String(await t.call('browser_act', { steps: [{ action: 'click', ref: 'e3' }, { action: 'click', ref: 'e99' }, { action: 'click', ref: 'e4' }] }))
+    expect(text).toBe(
+      [
+        "Step 2 of 3 (click e99) failed: No element e99 on this page: take a browser_snapshot for current refs. The steps after it didn't run.",
+        'Tab: Shop — https://shop.test',
+        'Changed (+ new lines, 1 gone):',
+        '+- checkbox "Remember me" [checked] [e3]',
+      ].join('\n'),
+    )
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mouseReleased')).toHaveLength(1)
+    expect(String(await t.call('browser_act', { steps: [{ steps: [] }] }))).toContain('Step 1 of 1 (steps) failed: A step has no steps of its own')
+    await expect(t.call('browser_act', { steps: Array.from({ length: 21 }, () => ({ action: 'press', value: 'Tab' })) })).rejects.toThrow('At most 20 steps')
+    await expect(t.call('browser_act', {})).rejects.toThrow('Give an action, or steps')
+  })
+
+  it('stops the steps when one opens a dialog, and says the page is paused', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.dialog = { type: 'confirm', message: 'Delete?' }
+    const text = String(await t.call('browser_act', { steps: [{ action: 'click', ref: 'e4' }, { action: 'click', ref: 'e1' }] }))
+    expect(text).toContain("Step 1 of 2 (click e4) opened a dialog, so the steps after it didn't run.")
+    expect(text).toContain('The page opened a confirm dialog: "Delete?"')
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mouseReleased')).toHaveLength(1)
+  })
+
+  it('waits in the page for text or an element to show or go, or for a quiet network, and through a navigation', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.waits = [true]
+    expect(String(await t.call('browser_act', { action: 'wait', text: '  Saved   to cart ' }))).toMatch(/^"Saved to cart" showed after \d+\.\d s\.\nTab: Shop/)
+    const asked = String(t.sent('Runtime.evaluate').filter((c) => String(c.params.expression).includes('MutationObserver')).at(-1)!.params.expression)
+    expect(asked).toContain('("Saved to cart", null, false, ')
+    t.state.waits = [false]
+    await expect(t.call('browser_act', { action: 'wait', selector: '.spinner', gone: true, timeout: 200 })).rejects.toThrow('An element matching ".spinner" was still on the page after 0.2 s')
+    // The page navigates mid-wait: the new one is watched once it's ready.
+    t.state.waits = [new Error('Execution context was destroyed.'), true]
+    expect(String(await t.call('browser_act', { action: 'wait', text: 'Welcome' }))).toMatch(/^"Welcome" showed after/)
+    expect(String(await t.call('browser_act', { action: 'wait', idle: true }))).toMatch(/^The network went quiet after/)
+    await expect(t.call('browser_act', { action: 'wait' })).rejects.toThrow('Say what to wait for')
+  })
+
+  it('scrolls the page or the box an element is in, and brings an element into view, saying where it got to', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    expect(String(await t.call('browser_act', { action: 'scroll', value: 'down' }))).toBe('Scrolled the page: now 580–1,180 px of 3,000.\nTab: Shop — https://shop.test\nNothing on the page changed.')
+    expect(t.sent('Runtime.evaluate').map((c) => String(c.params.expression)).find((e) => e.includes('scrollBy'))).toMatch(/\.apply\(null, \["down"\]\)$/)
+    expect(String(await t.call('browser_act', { action: 'scroll', ref: 'e2' }))).toMatch(/^Brought e2 into view\./)
+    expect(String(await t.call('browser_act', { action: 'scroll', ref: 'e2', value: 'down' }))).toMatch(/^Scrolled e2: now 80–180 px of 1,000\./)
+  })
+
+  it('drags HTML drag-and-drop elements in the page, and the rest with the mouse, keeping any drag in Chrome', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.selectors['#bin'] = 6
+    t.state.draggable = true
+    await t.call('browser_act', { action: 'drag', ref: 'e1', to: '#bin' })
+    const html = t.sent('Runtime.callFunctionOn').find((c) => String(c.params.functionDeclaration).includes('new DataTransfer'))!
+    expect(html.params.objectId).toBe('obj-3')
+    expect(html.params.arguments[0]).toEqual({ objectId: 'obj-6' })
+    expect(t.sent('Input.dispatchMouseEvent')).toEqual([])
+    t.state.draggable = false
+    await t.call('browser_act', { action: 'drag', ref: 'e1', to: 'e4' })
+    expect(t.sent('Input.setInterceptDrags').map((c) => c.params.enabled)).toEqual([true, false])
+    expect(t.sent('Input.dispatchMouseEvent').map((c) => c.params.type)).toEqual(['mouseMoved', 'mousePressed', ...Array(8).fill('mouseMoved'), 'mouseReleased'])
+    await expect(t.call('browser_act', { action: 'drag', ref: 'e1' })).rejects.toThrow('Give to')
+  })
+})
+
+describe('browser_eval', () => {
+  it('runs an expression or a function body in the page, on an element if named, and gives the result as JSON', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.evalResult = { title: 'Shop', n: 2 }
+    expect(await t.call('browser_eval', { script: 'document.title' })).toBe('{"title":"Shop","n":2}')
+    const evals = () => t.sent('Runtime.evaluate').map((c) => String(c.params.expression)).filter((e) => e.includes('const el = this'))
+    expect(evals().at(-1)).toContain('return (document.title\n)')
+    await t.call('browser_eval', { script: 'const n = 2; return n' })
+    expect(evals().at(-1)).toContain('; const n = 2; return n\n}')
+    t.state.evalResult = 'Search'
+    expect(await t.call('browser_eval', { script: 'el.ariaLabel', ref: 'e2' })).toBe('"Search"')
+    expect(t.sent('Runtime.callFunctionOn').at(-1)!.params.objectId).toBe('obj-4')
+    t.state.evalResult = undefined
+    expect(await t.call('browser_eval', { script: 'void 0' })).toBe('undefined')
+    t.state.evalThrows = 'ReferenceError: nope is not defined'
+    await expect(t.call('browser_eval', { script: 'nope.x' })).rejects.toThrow('ReferenceError: nope is not defined')
+    await expect(t.call('browser_eval', { script: ' ' })).rejects.toThrow('Give the script')
+  })
+
+  it('tells an expression from a function body', () => {
+    expect(isExpression('document.title')).toBe(true)
+    expect(isExpression('await fetch("/x").then((r) => r.status)')).toBe(true)
+    expect(isExpression('({ a: 1 })')).toBe(true)
+    expect(isExpression('const a = 1; return a')).toBe(false)
+    expect(isExpression('for (const x of []) {}')).toBe(false)
   })
 })
 
