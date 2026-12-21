@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type AXNode, format, Refs, render, shortUrl } from './snapshot.ts'
+import { type AXNode, format, interactive, Refs, render, shortUrl } from './snapshot.ts'
 
 // A tiny accessibility tree, as Accessibility.getFullAXTree gives one: [id, parent, role, name, props, backend id].
 type Spec = [string, string | undefined, string, string?, Record<string, unknown>?, number?, { ignored?: boolean; value?: string }?]
@@ -177,5 +177,60 @@ describe('shortUrl', () => {
     expect(shortUrl('https://a.test/x?y=1#z', 'https://a.test/page')).toBe('/x?y=1#z')
     expect(shortUrl('https://b.test/x', 'https://a.test/page')).toBe('https://b.test/x')
     expect(shortUrl('not a url', 'https://a.test/')).toBe('not a url')
+  })
+})
+
+describe('part of a page', () => {
+  const frame = { session: 'S', nodes: tree(page) }
+
+  it('reads one element and what is in it, and nothing when it is not on the page', () => {
+    expect(format(render(frame, { refs: new Refs(), scope: { session: 'S', backendNodeId: 3 } }))).toEqual([
+      '- navigation "Main"',
+      '  - listitem: link "Home" [e1] /',
+    ])
+    expect(render(frame, { refs: new Refs(), scope: { session: 'S', backendNodeId: 999 } })).toEqual([])
+    expect(render(frame, { refs: new Refs(), scope: { session: 'other', backendNodeId: 3 } })).toEqual([])
+  })
+
+  it('reads an element inside a frame of its own, by that frame\'s session', () => {
+    const inner = { session: 'F', nodes: tree([['1', undefined, 'RootWebArea', 'Pay', {}, 1], ['2', '1', 'form', 'Card', {}, 2], ['3', '2', 'textbox', 'Number', { focusable: true }, 3]]) }
+    const outer = { ...frame, children: new Map([[24, inner]]) }
+    expect(format(render(outer, { refs: new Refs(), scope: { session: 'F', backendNodeId: 2 } }))).toEqual(['- form "Card"', '  - textbox "Number" [e1]'])
+  })
+
+  it("leaves out what's off screen with everything in it, and keeps what it can't place", () => {
+    // The navigation and the coupon field are off screen; the rest has no box, so it stays.
+    const off = new Set([3, 16])
+    const lines = format(render(frame, { refs: new Refs(), inView: (session, id) => (session === 'S' && off.has(id) ? false : undefined) }))
+    expect(lines.join('\n')).not.toContain('Home')
+    expect(lines.join('\n')).not.toContain('Coupon')
+    expect(lines).toContain('  - heading 1 "Your cart"')
+    expect(lines).toContain('  - checkbox "Gift wrap" [checked] [e1]')
+  })
+
+  it("a partial read doesn't forget refs it didn't give out", () => {
+    const refs = new Refs()
+    render(frame, { refs })
+    const home = refs.get('e1')
+    // Two reads of only the main part: the navigation's link would be swept by two whole reads that missed it.
+    render(frame, { refs, scope: { session: 'S', backendNodeId: 10 } })
+    render(frame, { refs, scope: { session: 'S', backendNodeId: 10 } })
+    expect(refs.get('e1')).toEqual(home)
+  })
+
+  it('keeps only what can be acted on, under its headings and landmarks', () => {
+    const lines = render(frame, { refs: new Refs() })
+    expect(format(interactive(lines))).toEqual([
+      '- navigation "Main"',
+      '  - listitem: link "Home" [e1] /',
+      '- main',
+      '  - heading 1 "Your cart"',
+      '  - textbox "Coupon" = "SAVE10" [required] [e2]',
+      '  - checkbox "Gift wrap" [checked] [e3]',
+      '  - link "3 comments" [e4] https://elsewhere.test/c',
+      '  - button "Expand" [collapsed] [disabled] [e5]',
+    ])
+    // A landmark with nothing to act on in it goes; a heading stays, as a signpost.
+    expect(format(interactive([{ depth: 0, text: 'navigation "Empty"' }, { depth: 1, text: 'text "Hi"' }, { depth: 0, text: 'heading 2 "Alone"' }]))).toEqual(['- heading 2 "Alone"'])
   })
 })

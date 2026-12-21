@@ -126,21 +126,42 @@ export function shortUrl(url: string, base?: string) {
   }
 }
 
-export type RenderOptions = { refs: Refs }
+// scope: only the element (by its frame's session and backendDOMNodeId) and what's in it. inView: whether an element is
+// on screen (false: left out with everything in it; undefined: not known, so kept). A read that's only part of the
+// page (scope or inView) doesn't forget refs it didn't give out: the rest of the page is still there.
+export type RenderOptions = { refs: Refs; scope?: RefTarget; inView?: (session: string, backendNodeId: number) => boolean | undefined }
 
-// The lines of a frame's tree (and the frames in it), from its root's children down.
+// The lines of a frame's tree (and the frames in it), from its root's children down; with scope, from that element
+// down, or none when it isn't in the tree.
 export function render(frame: FrameTree, options: RenderOptions): Line[] {
   const lines: Line[] = []
-  walkFrame(frame, 0, options, lines)
-  options.refs.sweep()
+  if (options.scope) {
+    const found = frameOf(frame, options.scope)
+    if (found) walkFrame(found.frame, 0, options, lines, found.node)
+  } else walkFrame(frame, 0, options, lines)
+  if (!options.scope && !options.inView) options.refs.sweep()
   return lines
 }
 
-function walkFrame(frame: FrameTree, depth: number, options: RenderOptions, lines: Line[]) {
+// The frame that holds the element, and its node there.
+function frameOf(frame: FrameTree, target: RefTarget): { frame: FrameTree; node: AXNode } | undefined {
+  if (frame.session === target.session) {
+    const node = frame.nodes.find((n) => n.backendDOMNodeId === target.backendNodeId)
+    if (node) return { frame, node }
+  }
+  for (const child of frame.children?.values() ?? []) {
+    const found = frameOf(child, target)
+    if (found) return found
+  }
+  return undefined
+}
+
+function walkFrame(frame: FrameTree, depth: number, options: RenderOptions, lines: Line[], start?: AXNode) {
   const byId = new Map(frame.nodes.map((n) => [n.nodeId, n]))
   const root = frame.nodes.find((n) => !n.parentId || !byId.has(n.parentId))
   if (!root) return
   const base = str(prop(root, 'url'))
+  const inView = options.inView
   let lastText: { line: Line; parent: string | undefined; whole: string } | undefined
   const controlNames = new Set(frame.nodes.filter((n) => CONTROLS.has(str(n.role?.value))).map((n) => str(n.name?.value).trim()))
   // The text under a node, all of it run together without spaces, to tell a name made of its contents (a table cell's,
@@ -160,6 +181,7 @@ function walkFrame(frame: FrameTree, depth: number, options: RenderOptions, line
   const visit = (node: AXNode, depth: number, parentName: string) => {
     const role = str(node.role?.value)
     if (DROPPED.has(role)) return
+    if (inView && node.backendDOMNodeId !== undefined && inView(frame.session, node.backendDOMNodeId) === false) return
     const children = () => (node.childIds ?? []).map((id) => byId.get(id)).filter((n): n is AXNode => !!n)
     let name = str(node.name?.value).trim()
     if (role === 'StaticText') {
@@ -249,10 +271,36 @@ function walkFrame(frame: FrameTree, depth: number, options: RenderOptions, line
       lines.pop()
     }
   }
+  if (start) return visit(start, depth, '')
   for (const child of (root.childIds ?? []).map((id) => byId.get(id)).filter((n): n is AXNode => !!n)) visit(child, depth, '')
 }
 
 export const format = (lines: Line[]) => lines.map((l) => `${'  '.repeat(l.depth)}- ${l.text}`)
+
+// Lines that name what sits around the controls (a heading, a landmark, a dialog), kept in an interactive read.
+const SIGNPOSTS = /^(heading( \d)?|navigation|main|banner|contentinfo|complementary|dialog|alertdialog|form|search|menu|menubar|tablist|toolbar|table|grid|iframe)\b/
+
+// Only what can be acted on (lines with a ref), with the headings, landmarks and dialogs they sit under, so a page's
+// controls come without its prose. Each kept line moves up to sit under its nearest kept parent.
+export function interactive(lines: Line[]): Line[] {
+  const kept: Line[] = []
+  // The kept lines above, by their depth in the full read, nearest last.
+  const stack: { depth: number; at: number }[] = []
+  for (const line of lines) {
+    while (stack.length && stack.at(-1)!.depth >= line.depth) stack.pop()
+    if (!/\[e\d+\]/.test(line.text) && !SIGNPOSTS.test(line.text)) continue
+    kept.push({ depth: stack.length, text: line.text })
+    stack.push({ depth: line.depth, at: kept.length - 1 })
+  }
+  // A signpost with nothing kept under it says nothing about the controls, unless it's a heading; dropping one can
+  // leave the one it sat in empty too.
+  let shown = kept
+  for (let before = -1; before !== shown.length; ) {
+    before = shown.length
+    shown = shown.filter((line, i) => /\[e\d+\]/.test(line.text) || line.text.startsWith('heading') || (shown[i + 1]?.depth ?? -1) > line.depth)
+  }
+  return shown
+}
 
 // A CDP call, as CdpClient.send makes it; a parameter so the frame reading below can be tested with a fake.
 export type Send = (method: string, params?: object, sessionId?: string) => Promise<any>
