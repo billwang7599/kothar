@@ -78,8 +78,11 @@ const ROW = 'relative flex min-h-26 cursor-default gap-8 rounded-sm px-8 py-4 te
 const HEADING = 'flex min-h-22 items-center justify-between gap-12 px-8 text-xs text-faint'
 const SEPARATOR = 'mx-4 my-4 h-px shrink-0 bg-border'
 
-// The parts both Radix menus share, so one renderer draws a dropdown's rows and a right-click menu's.
-type Kit = typeof DropdownMenu | typeof ContextPrimitive
+// The parts both Radix menus share, so one renderer draws a dropdown's rows and a right-click menu's. Only these four,
+// each named: passing a whole Radix namespace keeps every part of it in the app (submenus, radio items, arrows).
+type Kit = Pick<typeof DropdownMenu, 'Separator' | 'Label' | 'Item' | 'CheckboxItem'> | Pick<typeof ContextPrimitive, 'Separator' | 'Label' | 'Item' | 'CheckboxItem'>
+const DROPDOWN_KIT: Kit = { Separator: DropdownMenu.Separator, Label: DropdownMenu.Label, Item: DropdownMenu.Item, CheckboxItem: DropdownMenu.CheckboxItem }
+const CONTEXT_KIT: Kit = { Separator: ContextPrimitive.Separator, Label: ContextPrimitive.Label, Item: ContextPrimitive.Item, CheckboxItem: ContextPrimitive.CheckboxItem }
 
 /** A binding's keys as the menu shows them, or none if it doesn't parse. */
 function KeysOf({ keys, className = '' }: { keys: string; className?: string }) {
@@ -214,7 +217,7 @@ export function Menu({ children, items, hint, disabled, open, onOpenChange, wide
           data-menu
         >
           <HoverGlide follow="[data-highlighted]" className={WASH} />
-          <Rows kit={DropdownMenu} entries={typeof items === 'function' ? items() : items} pick={focus.pick} />
+          <Rows kit={DROPDOWN_KIT} entries={typeof items === 'function' ? items() : items} pick={focus.pick} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -251,7 +254,7 @@ export function ContextMenu({ children, items, disabled, label, data }: ContextP
           {...data}
         >
           <HoverGlide follow="[data-highlighted]" className={WASH} />
-          <Rows kit={ContextPrimitive} entries={typeof items === 'function' ? items() : items} pick={focus.pick} />
+          <Rows kit={CONTEXT_KIT} entries={typeof items === 'function' ? items() : items} pick={focus.pick} />
         </ContextPrimitive.Content>
       </ContextPrimitive.Portal>
     </ContextPrimitive.Root>
