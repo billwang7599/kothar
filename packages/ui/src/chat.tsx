@@ -736,6 +736,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     }
     measure()
     keepWindowSoon(false)
+    seeEye()
   }
   /**
    * Back to the end if a row's size, reported after layout, left the view short of it while following, where Kothar
@@ -747,6 +748,52 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (!list || !following.current || jumping.current || gliding.current || shown.current || pin.current?.held) return
     const top = list.scrollTop
     if (list.scrollHeight - list.clientHeight - top > 1 && Math.abs(top - lastTop.current) <= 0.5) toBottom()
+  }
+  /**
+   * The row the reader's eye is on (the first reaching into the view), how far below the view's top its top was, and
+   * where the view was then. Kept there when a row above it changes size with nothing else moving the view (keepEye).
+   */
+  const eye = useRef<{ node: HTMLElement; y: number; top: number } | null>(null)
+  const seeEye = () => {
+    const list = listRef.current
+    const rows = contentRef.current?.children
+    if (!list || !rows) return
+    // Rows are in order down the page: the first whose bottom is below the view's top, in a few reads however long.
+    const top = list.scrollTop
+    let node: HTMLElement | null = null
+    for (let lo = 0, hi = rows.length - 1; lo <= hi; ) {
+      const mid = (lo + hi) >> 1
+      const el = rows[mid] as HTMLElement
+      if (topIn(list, el) + el.offsetHeight > top) {
+        node = el
+        hi = mid - 1
+      } else lo = mid + 1
+    }
+    eye.current = node ? { node, y: topIn(list, node) - top, top } : null
+  }
+  /**
+   * Back to the row the reader's eye is on, if a row above it changed size while nothing moved the view (the list
+   * doesn't anchor its scroll, [overflow-anchor:none]). A row skipping drawing off screen takes its kept height
+   * (chat/row-heights.ts); one drawn again as it nears the view at a different height (drawn at another width since,
+   * say) moved everything below it, and on a flick up the view went down a row's difference at a time, against the
+   * flick. Put back before the frame is drawn. Not while Kothar holds the view (following, a glide, a jump, a message
+   * held or shown): those place it themselves.
+   */
+  const keepEye = () => {
+    const list = listRef.current
+    const at = eye.current
+    const ours = !following.current && !jumping.current && !gliding.current && !shown.current && !pin.current?.held
+    if (list && at?.node.isConnected && ours && Math.abs(list.scrollTop - at.top) <= 0.5) {
+      const moved = topIn(list, at.node) - at.top - at.y
+      if (Math.abs(moved) >= 1) {
+        list.scrollTop += moved
+        lastTop.current = list.scrollTop
+        // A page going in above keeps its row in place by how far that row moved since: this is put back already.
+        const kept = anchor.current
+        if (kept?.node.isConnected) kept.top = kept.node.offsetTop
+      }
+    }
+    seeEye()
   }
   /**
    * The user took the view: the held message is let go of, and if the smooth scroll that brings it to the top is still
@@ -913,9 +960,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     keepWindow()
   }
   // For effects and observers that run on fewer changes than these do.
-  const latest = useRef({ loadOlder, entries: chat.entries, follow, stick, jumpTo, window: windowPart, keepWindow })
+  const latest = useRef({ loadOlder, entries: chat.entries, follow, stick, keepEye, jumpTo, window: windowPart, keepWindow })
   // oxlint-disable-next-line react/refs -- the latest values, for the effects and observers below
-  latest.current = { loadOlder, entries: chat.entries, follow, stick, jumpTo, window: windowPart, keepWindow }
+  latest.current = { loadOlder, entries: chat.entries, follow, stick, keepEye, jumpTo, window: windowPart, keepWindow }
 
   // The loading row, a page or letting go of what's far above changed what's above the view: scroll by what it moved
   // the row in view. A jump far back that landed goes to its message instead. Then the next step, if one is due (each
@@ -1035,7 +1082,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
     resized.observe(content)
     const rows = new MutationObserver(() => latest.current.follow())
     rows.observe(content, { childList: true })
-    const stopRows = onRowsResized(() => latest.current.stick())
+    const stopRows = onRowsResized(() => {
+      latest.current.keepEye()
+      latest.current.stick()
+    })
     return () => {
       stopRows()
       gliding.current?.()
