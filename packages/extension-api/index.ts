@@ -1504,7 +1504,8 @@ export type ExtensionView =
   | { type: 'divider' }
   // Text fields the user fills in, such as a note to save. The UI keeps what's typed until submit, which sends the
   // action named submit.action with value { [field name]: text }; cancel sends its action as a button does. value is a
-  // field's starting text; rows above 1 make it a multi-line box. A form with a new key (or new starting values) starts
+  // field's starting text; rows above 1 make it a multi-line box, where Enter adds a line and ⌘Enter (Ctrl+Enter off a
+  // Mac) submits, as Enter does in a one-line field; say so in its hint, such as "⌘Enter saves". A form with a new key (or new starting values) starts
   // over. cancel.confirm asks first, as a button view's confirm does, but only once a field differs from its starting
   // value: with nothing typed, cancel acts at once. Esc on the form asks the same. A field's autofocus puts the cursor in
   // it when the form first shows, such as the question of a form the user just asked for; set it on one field at most.

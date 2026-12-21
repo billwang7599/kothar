@@ -1102,6 +1102,13 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   }, [opener, ref])
   // Outside a dialog nothing else hears Esc for the form, so it claims the key itself, before the dock's own Esc.
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    // In a multi-line box Enter adds a line, so ⌘Enter (Ctrl+Enter off a Mac) submits, as the diff's comment box does.
+    // A one-line field already submits on Enter, the browser's own way.
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && e.target instanceof HTMLTextAreaElement) {
+      e.preventDefault()
+      e.currentTarget.requestSubmit()
+      return
+    }
     if (e.key !== 'Escape' || !cancel || e.defaultPrevented || e.nativeEvent.isComposing) return
     if (escapeClaimed(e.nativeEvent)) {
       e.preventDefault()

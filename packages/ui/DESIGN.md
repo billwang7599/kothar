@@ -1153,7 +1153,9 @@ An extension's own `hint` fields render as tooltips and follow the same rules: a
 (`extensions/short-hints.test.ts` holds them to 10), and the renderer drops any that only repeat the control's own label
 or text, so a labelled button, switch, badge or menu item never echoes its name on hover; an icon-only button keeps its
 name. A switch beside a row's or section's name shows only a hint of its own. A form field's `hint` is the exception:
-it's a line under the field. A summary card's hint sits on its title alone, for a name the title shortens (a subagent's
+it's a line under the field. **⌘Enter sends a multi-line box.** In any multi-line box (an extension form's, the
+diff's comment box) Enter adds a line and ⌘Enter (Ctrl+Enter off a Mac) submits, as Enter does in a one-line field;
+the field's hint names the key ("⌘Enter commits what's staged"), since a box's keys aren't otherwise shown. A summary card's hint sits on its title alone, for a name the title shortens (a subagent's
 whole name), never over the card. What a hint used to explain at length goes on screen as a short muted line instead:
 Learned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
 subagent's work, the import screen's group lines.
