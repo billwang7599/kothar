@@ -16,8 +16,8 @@ export const partOf = (extensions: ExtensionInfo[], page: OwnPage) =>
  * says how it behaves, without repeating it or its Your Chrome section (connect Chrome once, then every space).
  */
 export const BROWSER_MORE =
-  'Tabs open in the background. When a page needs you, such as a sign-in or payment, its tab comes forward: you do ' +
-  'it yourself and click Done.'
+  'Agents work in the background: Chrome never comes forward or asks you anything on its own. When a page needs ' +
+  'you, such as a sign-in, you get one notice and open the tab when you choose.'
 const MORE: Partial<Record<OwnPage, string>> = { browser: BROWSER_MORE }
 /** Browser is off until the user connects Chrome once: turning it on is that first step, so it's a button that says so. */
 export const BROWSER_TURN_ON = 'Connect Chrome'

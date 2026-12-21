@@ -528,11 +528,31 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **⌘K is one key for Actions: the popup's or dock's where focus is, else the open chat's** (`chat/chat-actions.tsx`).
   The chat's list is its sidebar row's entries (`space-menu.ts`) plus its own, so the two never disagree. Don't give
   the chat a second key, or the sidebar row its own copy of the entries.
-- **Browser reaches Chrome with no extension by default** (`extensions/browser/direct.ts`): Chrome 144's Remote
-  debugging switch on `chrome://inspect`, found through its `DevToolsActivePort` file, one connection Kothar holds (one
-  Allow per Chrome start), tabs in a Kothar window since only an extension can make a tab group. The Kothar Chrome
-  extension stays as the fallback and upgrade; a Chrome that paired it before keeps it. Kothar connects only when the
+- **The Kothar Chrome extension is Browser's main way in; no extension is the fallback** (`extensions/browser/index.ts`
+  `savedRoute`). The extension is set up once and Chrome never asks again; Chrome 144's Remote debugging switch
+  (`direct.ts`, found through its `DevToolsActivePort` file, one connection Kothar holds) asks Allow at every Chrome
+  start, so it can't be one-time. New installs start on the extension; one that connected straight before stays
+  straight, and its Settings page offers the extension open. Straight to Chrome, an agent waits 15 s for the Allow,
+  then hears why and gets on, with one notice only if Chrome is still asking after 1.5 s. Kothar connects only when the
   user clicks Connect Chrome or an agent needs Chrome, never in the background.
+- **Agents never bring Chrome forward** (measured on Chrome 159, macOS, with another app in front): no
+  `Target.activateTarget` or `Page.bringToFront` for an agent (browser_tabs switch only changes the chat's tab;
+  browser_cdp refuses `bringToFront`; both relays refuse `activateTarget`), and a hand-off puts one notice in Kothar
+  and brings the tab forward only when the user clicks **Show tab**. Straight to Chrome, each tab gets a background
+  window of its own (`Target.createTarget` with `newWindow`, `background`, `focus: false`): opening a tab from a Kothar
+  tab's page (`window.open`, even a command-click) made Chrome the front app, and CDP can't name the window a plain
+  new tab goes to. Don't go back to one shared window without measuring focus.
+- **A tab is kept quiet on its own session, never browser-wide** (`extensions/browser/quiet.ts`). The browser is the
+  user's own Chrome, so `Browser.grantPermissions` or `Browser.setDownloadBehavior` (Playwright's way, in a browser of
+  its own) would grant their own tabs too and send their own downloads to a space. Instead each agent tab gets focus
+  emulation, the file chooser intercepted, a script at document start that turns down notifications, location,
+  camera, microphone and clipboard reads and never lets a page ask "Leave site?", and `Fetch` on Document responses
+  only, so a navigation that's a download is saved off its response into the space's `downloads` folder (the page's
+  own files, `<a download>` and blob: links, come through the script). The one setting, **Allow downloads
+  automatically**, is on by default: files land in the space's folder, never the user's, and prompts never show
+  either way. The page script's binding is added again on each new page (Chrome drops it) rather than turning on the
+  tab's whole Runtime domain, which would stream its console. The extension passes the events on from 1.6.0; an older
+  copy gets no Fetch, since a paused download it can't pass on would hang the tab.
 - **The Kothar Chrome extension gets its pairing code through native messaging** (`extensions/browser/native.ts`):
   the host is a `/bin/cat` of a message Kothar writes, so it needs no Node and answers while Kothar is closed. Only
   the extension's id may call it. Paste stays as the fallback (Windows, or no browser folder found); Unpair in the
