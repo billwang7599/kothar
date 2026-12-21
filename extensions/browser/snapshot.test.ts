@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type AXNode, format, interactive, Refs, render, shortUrl } from './snapshot.ts'
+import { AXCache, type AXNode, format, interactive, Refs, render, shortUrl } from './snapshot.ts'
 
 // A tiny accessibility tree, as Accessibility.getFullAXTree gives one: [id, parent, role, name, props, backend id].
 type Spec = [string, string | undefined, string, string?, Record<string, unknown>?, number?, { ignored?: boolean; value?: string }?]
@@ -232,5 +232,74 @@ describe('part of a page', () => {
     ])
     // A landmark with nothing to act on in it goes; a heading stays, as a signpost.
     expect(format(interactive([{ depth: 0, text: 'navigation "Empty"' }, { depth: 1, text: 'text "Hi"' }, { depth: 0, text: 'heading 2 "Alone"' }]))).toEqual(['- heading 2 "Alone"'])
+  })
+})
+
+describe('AXCache: a kept tree with only what changed read again', () => {
+  // A node named by its contents, as Chrome says so; and one named by a <label> (element 30).
+  const byContents = (node: AXNode): AXNode => ({ ...node, name: { ...node.name, sources: [{ type: 'contents', value: node.name?.value }] } as AXNode['name'] })
+  const byLabel = (node: AXNode, label: number): AXNode => ({ ...node, name: { ...node.name, sources: [{ type: 'relatedElement', value: node.name?.value, nativeSourceValue: { relatedNodes: [{ backendDOMNodeId: label }] } }] } as AXNode['name'] })
+  const kept = () => {
+    const nodes = tree([
+      ['1', undefined, 'RootWebArea', 'Shop', {}, 1],
+      ['2', '1', 'main', '', {}, 2],
+      ['3', '2', 'link', 'Cart (1)', { focusable: true }, 3],
+      ['4', '3', 'generic', '', {}, 4],
+      ['5', '4', 'StaticText', 'Cart (1)', {}, 5],
+      ['30', '2', 'LabelText', '', {}, 30],
+      ['31', '30', 'StaticText', 'Email', {}, 31],
+      ['32', '2', 'textbox', 'Email', { focusable: true }, 32],
+      ['40', '2', 'list', '', {}, 40],
+      ['41', '40', 'listitem', '', {}, 41],
+      ['42', '41', 'StaticText', 'Socks', {}, 42],
+    ])
+    return new AXCache(nodes.map((n) => (n.nodeId === '3' ? byContents(n) : n.nodeId === '32' ? byLabel(n, 30) : n)))
+  }
+
+  it("reads again what's around a change that its name comes from: the link named by its text, the field its label names", () => {
+    const cache = kept()
+    expect(cache.plan({ deep: ['5'], shallow: [], own: [] })).toEqual({ deep: ['5'], shallow: [], own: ['3'] })
+    expect(cache.plan({ deep: ['31'], shallow: [], own: [] })).toEqual({ deep: ['31'], shallow: [], own: ['32'] })
+    // Inside a part read whole: not read again on its own.
+    expect(cache.plan({ deep: ['3', '5'], shallow: ['4'], own: ['5'] })).toEqual({ deep: ['3'], shallow: [], own: [] })
+  })
+
+  it('reads the whole tree instead for the root, a node it never had, or most of the page', () => {
+    const cache = kept()
+    expect(cache.plan({ deep: ['1'], shallow: [], own: [] })).toBeUndefined()
+    expect(cache.plan({ deep: [], shallow: ['99'], own: [] })).toBeUndefined()
+    expect(cache.plan({ deep: ['2'], shallow: [], own: [] })).toBeUndefined()
+    expect(cache.plan({ deep: [], shallow: ['1'], own: [] })).toEqual({ deep: [], shallow: ['1'], own: [] })
+  })
+
+  it('puts in what was read again, drops what no longer hangs from the root, and gives a moved node its new parent', () => {
+    const cache = kept()
+    const [list, item] = cache.list().filter((n) => n.nodeId === '40' || n.nodeId === '41')
+    // The list lost Socks and got Hats; the link's text moved into the list.
+    const fresh: AXNode[] = [
+      { ...list!, childIds: ['43', '5'] },
+      { nodeId: '43', parentId: '40', role: { value: 'listitem' }, childIds: ['44'], backendDOMNodeId: 43 },
+      { nodeId: '44', parentId: '43', role: { value: 'StaticText' }, name: { value: 'Hats' }, childIds: [], backendDOMNodeId: 44 },
+      { ...cache.node('4')!, childIds: [] },
+    ]
+    expect(item!.nodeId).toBe('41')
+    expect(cache.apply(fresh)).toBe(true)
+    expect(cache.node('41')).toBeUndefined()
+    expect(cache.node('42')).toBeUndefined()
+    expect(cache.node('5')!.parentId).toBe('40')
+    expect(cache.idOf(44)).toBe('44')
+    expect(format(render({ session: '', nodes: cache.list() }, { refs: new Refs() }))).toEqual([
+      '- main',
+      '  - link "Cart (1)" [e1]',
+      '  - textbox "Email" [e2]',
+      '  - listitem: text "Hats"',
+      '  - text "Cart (1)"',
+    ])
+  })
+
+  it("won't put in a node that's still somewhere else, so the page is read whole", () => {
+    const cache = kept()
+    // The list says it has the link's text, but the link wasn't read again and still has it.
+    expect(cache.apply([{ ...cache.node('40')!, childIds: ['41', '5'] }])).toBe(false)
   })
 })

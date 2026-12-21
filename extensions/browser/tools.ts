@@ -3,12 +3,12 @@
 // own tab, for the rest. All of them drive the space's tabs in the user's Chrome over Kothar's own CDP client
 // (client.ts), through the Kothar Chrome extension's relay (relay.ts).
 import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } from '@kothar/extension-api'
-import { CdpClient, CdpError, LOADED_QUIET_MS, nextReady, type Page, Pages, READY_CAP_MS, settle, unlessDialog } from './client.ts'
+import { CdpClient, CdpError, nextReady, type Page, Pages, READY_CAP_MS, settle, unlessDialog } from './client.ts'
 import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
 import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
 import { createQuiet, type Quiet } from './quiet.ts'
 import { checkCdp } from './safety.ts'
-import { changes, format, interactive, paginate, type FrameNode, type FrameTree, readFrames, type RefTarget, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
+import { AXCache, type AXNode, changes, type Parts, format, interactive, paginate, type FrameNode, type FrameTree, readFrames, type RefTarget, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
 
 // What the tools need from the extension.
 export type ToolsOptions = {
@@ -34,8 +34,121 @@ export type ToolsOptions = {
 
 // Once a page is ready, the most to wait for its network to go quiet: a page that keeps fetching is read as it is then.
 const QUIET_CAP_MS = 1500
-// After an action, how long nothing may start before it's taken to have set nothing off.
-const ACTION_QUIET_MS = 120
+// The most the page is asked to stay busy for (IDLE): a page that never stops (an animation in script, a ticker) is
+// read as it is then.
+const IDLE_CAP_MS = 100
+// When the page can't be asked (its isolated world went with a navigation), the quiet that stands in for its answer.
+const IDLE_FALLBACK_MS = 60
+// A tree this big or bigger is kept between reads so the next re-reads only what changed (AXCache); a smaller one is
+// as quick to read whole. And the most changed nodes a read takes one by one before it reads the whole tree instead.
+const KEEP_NODES = 1500
+const PARTS_MAX = 200
+
+// Run in the page (Kothar's isolated world, so the page never sees it): what changed since it last looked, to re-read
+// only those parts of the tree (AXCache). 'start' (with a whole read, just before it) begins watching: the DOM's
+// changes, and as it is now each element shown or not, each field's state, what has focus, what's modal and the page's
+// text. 'take' gives each node to read again with how (READ_DEEP: it and all in it; READ_SHALLOW: it, and its children
+// that are new; READ_OWN: it alone, though new children are read too), as [node, how, node, how, …], and starts again
+// from now; or 'whole' when that can't be told (nothing watched, a modal dialog came or went, the text changed with
+// nothing to show for it, too much changed), or false: the page has shadow DOM, which the DOM's changes don't reach,
+// so it's always read whole. Children added or removed: their parent, shallow. Text changed: the text, deep. An
+// attribute: the element, deep, unless it's only class, style or data-*, which change the element's tree only through
+// style; what style shows or hides (a :hover menu, a class on an ancestor) is found by looking at every element
+// (checkVisibility): it, deep, and its parent, shallow. A field's value or check, and focus: the element alone (a
+// <select>, deep, for its options). The <head> never counts, nor focus on the page itself.
+// Put in Kothar's world once per document (makeWorld), so each use sends only its name.
+const HELPERS = () => `globalThis.kothar = { idle: ${IDLE}, track: ${TRACK} }`
+const READ_DEEP = 0
+const READ_SHALLOW = 1
+const READ_OWN = 2
+const TRACK = `(mode) => {
+  const k = (globalThis.kotharWatch ??= {})
+  const doc = document
+  const shown = (el) => el.checkVisibility({ visibilityProperty: true })
+  const state = (el) => el.value + '|' + el.checked + el.indeterminate + el.selectedIndex
+  const style = /^(class|style|data-.*)$/
+  const note = (records) => {
+    for (const r of records) {
+      const t = r.target
+      if (doc.head && doc.head.contains(t)) continue
+      const how = r.type === 'childList' ? ${READ_SHALLOW} : r.type === 'attributes' && style.test(r.attributeName) ? ${READ_OWN} : ${READ_DEEP}
+      k.changed.set(t, Math.min(k.changed.get(t) ?? 9, how))
+    }
+  }
+  const rest = () => {
+    k.forms = new Map()
+    for (const el of doc.querySelectorAll('input, textarea, select')) k.forms.set(el, state(el))
+    k.active = doc.activeElement
+    k.modal = doc.querySelector(':modal')
+    k.text = doc.body ? doc.body.innerText : ''
+    k.changed = new Map()
+  }
+  const all = doc.getElementsByTagName('*')
+  if (mode === 'start') {
+    if (k.watch) k.watch.disconnect()
+    k.watch = undefined
+    for (const el of all) if (el.shadowRoot) return false
+    k.shown = new WeakMap()
+    for (const el of all) k.shown.set(el, shown(el))
+    rest()
+    k.watch = new MutationObserver(note)
+    k.watch.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true })
+    return true
+  }
+  if (!k.watch) return 'whole'
+  note(k.watch.takeRecords())
+  const found = k.changed
+  const add = (node, how) => node && found.set(node, Math.min(found.get(node) ?? 9, how))
+  for (const el of all) {
+    if (el.shadowRoot) return k.watch.disconnect(), (k.watch = undefined), 'whole'
+    const now = shown(el)
+    const was = k.shown.get(el)
+    if (was !== undefined && was !== now) add(el, ${READ_DEEP}), add(el.parentElement, ${READ_SHALLOW})
+    k.shown.set(el, now)
+  }
+  for (const [el, was] of k.forms) if (el.isConnected && state(el) !== was) add(el, el.tagName === 'SELECT' ? ${READ_DEEP} : ${READ_OWN})
+  if (doc.activeElement !== k.active) for (const el of [k.active, doc.activeElement]) if (el && el !== doc.body && el !== doc.documentElement) add(el, ${READ_OWN})
+  const modal = doc.querySelector(':modal') !== k.modal
+  const text = (doc.body ? doc.body.innerText : '') !== k.text
+  rest()
+  if (modal || (text && !found.size) || found.size > ${PARTS_MAX}) return 'whole'
+  const out = []
+  for (const [node, how] of found) {
+    if (node === doc || node === doc.documentElement || node === doc.body) {
+      if (how === ${READ_DEEP}) return 'whole'
+    }
+    if (node.isConnected && node !== doc) out.push(node, how)
+  }
+  return out
+}`
+
+// Run in the page (Kothar's own isolated world): resolves once its main thread is free and its DOM is still, so what
+// an action or a load set going (a framework's render, a response's handler, a fetch started a moment later) has
+// happened: two turns in a row of the page's own task queue that each came round at once (nothing else ran between)
+// with no change to the DOM. Turns are MessageChannel messages, not timers, which Chrome slows to once a second in a
+// background tab; capMs is the most it waits. A request the page starts meanwhile reaches Kothar before this answers.
+const IDLE = `(capMs) => new Promise((resolve) => {
+  const until = performance.now() + capMs
+  let changed = 0
+  let seen = 0
+  let calm = 0
+  let last = performance.now()
+  const watch = new MutationObserver((records) => { changed += records.length })
+  watch.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+  const { port1, port2 } = new MessageChannel()
+  port1.onmessage = () => {
+    const now = performance.now()
+    calm = now - last < 4 && changed === seen ? calm + 1 : 0
+    seen = changed
+    last = now
+    if (calm < 2 && now < until) return port2.postMessage(0)
+    watch.disconnect()
+    port1.close()
+    resolve(changed)
+  }
+  port2.postMessage(0)
+})`
+
 
 // The longest a browser_cdp answer or its events may be, in characters.
 export const CDP_RESULT_CHARS = 8_000
@@ -48,7 +161,21 @@ const FULL_PAGE_MAX = 8_000
 // rather than a new one: quick on a long page, and nothing shifts between parts on a page that keeps changing.
 // console and network: what browser_console and browser_network show, kept from the first time an agent asks on the tab.
 // paged.key: which part of the page it read (a scope, on screen only, controls only), so a cursor goes on with the same.
-type Tab = { refs: Refs; last?: string[]; paged?: { lines: string[]; head: string; key: string }; console?: ConsoleLog; network?: NetworkLog }
+// world: the execution context of Kothar's isolated world in its document (IDLE and TRACK run there), made once per
+// document. tree: its document's last tree, while TRACK watches what changes in it; small: its last whole read was
+// too small to keep. reading: the read going on, so the next waits for it (two at once would each take what changed
+// from the other).
+type Tab = {
+  refs: Refs
+  last?: string[]
+  paged?: { lines: string[]; head: string; key: string }
+  console?: ConsoleLog
+  network?: NetworkLog
+  world?: Promise<number | undefined>
+  tree?: AXCache
+  small?: boolean
+  reading?: Promise<unknown>
+}
 
 // Which part of the page a read takes: one element and what's in it (scope, named by label in the reply), only what's on
 // screen (viewport), and only what can be acted on (interactive). None of them: the whole page.
@@ -112,6 +239,7 @@ const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|[\w-]+(?
 // Schemes a URL may be given with that have no //: everything else needs it, so localhost:3000 isn't read as one.
 const NO_SLASH_SCHEMES = /^(about|data|blob|javascript|mailto|chrome|view-source):/i
 
+/** The address browser_open goes to: as given with a scheme, http:// for a local host, else https://. */
 /** The address browser_open goes to: as given with a scheme, http:// for a local host, else https://. */
 export function addressOf(url: string) {
   if (/^[a-z][\w+.-]*:\/\//i.test(url) || NO_SLASH_SCHEMES.test(url)) return url
@@ -330,6 +458,10 @@ export function createBrowserTools(options: ToolsOptions) {
           tab.refs.clear()
           tab.last = undefined
           tab.paged = undefined
+          tab.tree = undefined
+          tab.small = undefined
+          // Made now, while the new document loads, so it's there when the page is next asked anything.
+          tab.world = makeWorld(client, page!)
           // As DevTools' panels do: the console starts over, and the requests keep the new document's own.
           tab.console?.clear()
           tab.network?.newDocument(params.frame?.loaderId)
@@ -410,12 +542,132 @@ export function createBrowserTools(options: ToolsOptions) {
 
   // The tab's snapshot as lines, refs kept from earlier ones; with a view, only that part of it.
   const lines = async (connection: Connection, page: Page, view: View = {}) => {
-    const send = (method: string, params?: object, sessionId?: string) => connection.client.send(method, params, sessionId)
-    const [frames, screen] = await Promise.all([readFrames(send, page.sessionId, page.children), view.viewport ? onScreen(connection.client, page) : undefined])
+    const [frames, screen] = await Promise.all([framesOf(connection, page), view.viewport ? onScreen(connection.client, page) : undefined])
     await screen?.across(frames)
     const rendered = render(frames, { refs: tabOf(connection, page).refs, ...(view.scope && { scope: view.scope }), ...(screen && { inView: screen.inView }) })
     return { lines: format(view.interactive ? interactive(rendered) : rendered), where: screen?.where }
   }
+  // The tab's tree and its frames': its own document's from the last read with only what changed since read again
+  // (TRACK, AXCache), when that was kept; else read whole, watching what changes from now on if it's big.
+  const framesOf = async (connection: Connection, page: Page): Promise<FrameTree> => {
+    const tab = tabOf(connection, page)
+    const before = tab.reading
+    const reading = (async () => {
+      await before?.catch(() => {})
+      const send = (method: string, params?: object, sessionId?: string) => connection.client.send(method, params, sessionId)
+      const kept = tab.tree
+      tab.tree = undefined
+      const top = kept && (await changed(connection, page, kept).catch(() => undefined))
+      if (top) {
+        tab.tree = kept
+        return readFrames(send, page.sessionId, page.children, top)
+      }
+      // Watching starts in the page just before the tree is read: Chrome runs a tab's calls in order, so a change
+      // between the two is seen by both. Not on a page too small to keep (read whole as quickly).
+      const contextId = tab.small ? undefined : await worldOf(connection, page)
+      const watching = contextId === undefined ? Promise.resolve(false) : evaluate<unknown>(connection.client, page.sessionId, `kothar.track('start')`, 5000, contextId).catch(() => false)
+      const frames = await readFrames(send, page.sessionId, page.children)
+      tab.small = frames.nodes.length < KEEP_NODES
+      if ((await watching) === true && !tab.small) tab.tree = new AXCache(frames.nodes)
+      return frames
+    })()
+    tab.reading = reading
+    try {
+      return await reading
+    } finally {
+      if (tab.reading === reading) tab.reading = undefined
+    }
+  }
+
+  // The tab's own document's tree now: the kept one with each part the page says changed (TRACK) read again on its own
+  // and put in its place (AXCache). Undefined when it should be read whole instead.
+  const changed = async (connection: Connection, page: Page, tree: AXCache): Promise<AXNode[] | undefined> => {
+    const client = connection.client
+    const session = page.sessionId
+    const contextId = await worldOf(connection, page)
+    if (contextId === undefined || page.dialog) return undefined
+    const group = 'kothar-track'
+    try {
+      const { result, exceptionDetails } = await client.send<{ result: { objectId?: string; subtype?: string }; exceptionDetails?: unknown }>(
+        'Runtime.evaluate',
+        { expression: `kothar.track('take')`, contextId, objectGroup: group },
+        session,
+        5000,
+      )
+      if (exceptionDetails || result.subtype !== 'array' || !result.objectId) return undefined
+      type Property = { name: string; value?: { objectId?: string; value?: unknown } }
+      const { result: properties } = await client.send<{ result: Property[] }>('Runtime.getProperties', { objectId: result.objectId, ownProperties: true }, session)
+      const items = properties.filter((p) => /^\d+$/.test(p.name)).sort((a, b) => Number(a.name) - Number(b.name))
+      if (!items.length) return tree.list()
+      const pairs: [string, number][] = []
+      for (let i = 0; i + 1 < items.length; i += 2) {
+        const objectId = items[i]!.value?.objectId
+        const how = items[i + 1]!.value?.value
+        if (!objectId || typeof how !== 'number') return undefined
+        pairs.push([objectId, how])
+      }
+      const backends = await Promise.all(pairs.map(([objectId]) => client.send<{ node: { backendNodeId: number } }>('DOM.describeNode', { objectId }, session).then((r) => r.node.backendNodeId)))
+      const parts: Parts = { deep: [], shallow: [], own: [] }
+      for (const [i, backendNodeId] of backends.entries()) {
+        const how = pairs[i]![1]
+        let id = tree.idOf(backendNodeId)
+        // A node the tree doesn't have (it wasn't in it, being hidden): its nearest one that is, whose children it now
+        // joins, shallow.
+        if (id === undefined) {
+          id = await nearestKept(client, session, tree, backendNodeId)
+          if (id === undefined) return undefined
+          parts.shallow.push(id)
+        } else (how === READ_DEEP ? parts.deep : how === READ_SHALLOW ? parts.shallow : parts.own).push(id)
+      }
+      const plan = tree.plan(parts)
+      if (!plan) return undefined
+      const backendOf = (id: string) => tree.node(id)!.backendDOMNodeId
+      const alone = [...plan.shallow, ...plan.own]
+      const [whole, single] = await Promise.all([
+        Promise.all(plan.deep.map((id) => client.send<{ nodes: AXNode[] }>('Accessibility.queryAXTree', { backendNodeId: backendOf(id) }, session).then((r) => r.nodes))),
+        Promise.all(alone.map((id) => client.send<{ nodes: AXNode[] }>('Accessibility.getPartialAXTree', { backendNodeId: backendOf(id), fetchRelatives: false }, session).then((r) => r.nodes.find((n) => n.nodeId === id)))),
+      ])
+      const fresh: AXNode[] = []
+      const read = new Set<string>()
+      for (const [i, nodes] of whole.entries()) {
+        const id = plan.deep[i]!
+        // Gone from the tree (hidden): fine when its parent is read again, which then no longer has it.
+        if (!nodes.length) {
+          if (!alone.includes(tree.node(id)!.parentId ?? '')) return undefined
+          continue
+        }
+        if (nodes[0]!.nodeId !== id) return undefined
+        for (const node of nodes) {
+          fresh.push(node)
+          read.add(node.nodeId)
+        }
+      }
+      for (const node of single) {
+        if (!node) return undefined
+        fresh.push(node)
+        read.add(node.nodeId)
+      }
+      // Children new to the tree, read whole. Chrome's node id for an element is its backendDOMNodeId.
+      const added = single.flatMap((node) => node!.childIds ?? []).filter((id) => !tree.node(id) && !read.has(id))
+      if (added.some((id) => !/^\d+$/.test(id))) return undefined
+      const parts2 = await Promise.all(added.map((id) => client.send<{ nodes: AXNode[] }>('Accessibility.queryAXTree', { backendNodeId: Number(id) }, session).then((r) => r.nodes)))
+      for (const nodes of parts2) fresh.push(...nodes)
+      return tree.apply(fresh) ? tree.list() : undefined
+    } finally {
+      void client.send('Runtime.releaseObjectGroup', { objectGroup: group }, session).catch(() => {})
+    }
+  }
+
+  // The nearest node the tree has around an element it doesn't (one that wasn't shown, say): its ancestors, as Chrome
+  // gives them with it.
+  const nearestKept = async (client: CdpClient, session: string, tree: AXCache, backendNodeId: number) => {
+    const { nodes } = await client.send<{ nodes: AXNode[] }>('Accessibility.getPartialAXTree', { backendNodeId, fetchRelatives: true }, session)
+    const byId = new Map(nodes.map((n) => [n.nodeId, n]))
+    let at = nodes.find((n) => n.backendDOMNodeId === backendNodeId)
+    for (; at; at = at.parentId === undefined ? undefined : byId.get(at.parentId)) if (tree.node(at.nodeId) && at.backendDOMNodeId !== undefined) return at.nodeId
+    return undefined
+  }
+
   // The page's lines and its header, read at once (each is a round trip to Chrome).
   const read = async (connection: Connection, page: Page, view: View = {}): Promise<[string[], string]> => {
     const [{ lines: all, where }, head] = await Promise.all([lines(connection, page, view), header(connection, page)])
@@ -531,9 +783,9 @@ export function createBrowserTools(options: ToolsOptions) {
   }
 
   // Waits for what an action set off, and no longer: the requests it started, or a new page to be ready, then a quiet
-  // network, up to QUIET_CAP_MS. An action that sets nothing off is done once ACTION_QUIET_MS pass with nothing
-  // starting. Says whether the tab went to a new page, or 'dialog' when the action opened a JavaScript dialog, which
-  // pauses the page until it's answered.
+  // network (up to QUIET_CAP_MS), and the page itself done with it (IDLE). An action that sets nothing off is done as soon
+  // as the page says so, a few milliseconds. Says whether the tab went to a new page, or 'dialog' when the action opened
+  // a JavaScript dialog, which pauses the page until it's answered.
   const afterAction = async (connection: Connection, page: Page, run: () => Promise<unknown>): Promise<boolean | 'dialog'> => {
     const client = connection.client
     const url = page.url
@@ -545,21 +797,57 @@ export function createBrowserTools(options: ToolsOptions) {
       if (sessionId === page.sessionId && params.frameId === page.targetId) ready ??= nextReady(client, page, 10_000, readyCapMs)
     }
     const offs = [client.on('Page.frameRequestedNavigation', started), client.on('Page.frameStartedLoading', started)]
+    const idle = idleOf(connection, page)
     try {
       const how = await unlessDialog(client, page, async () => {
         await run()
-        await settle(client, page, { since: Date.now(), timeoutMs: QUIET_CAP_MS, quietMs: Math.min(settleMs, ACTION_QUIET_MS), loadedQuietMs: LOADED_QUIET_MS })
+        // Going to a new page: its own wait below.
+        await settle(client, page, { timeoutMs: QUIET_CAP_MS, quietMs: 0, idle: () => (ready ? Promise.resolve() : idle()) })
       })
       if (how === 'dialog') return how
     } finally {
       for (const off of offs) off()
     }
-    if (ready && (await unlessDialog(client, page, () => settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS, loadedQuietMs: LOADED_QUIET_MS }))) === 'dialog') {
+    if (ready && (await unlessDialog(client, page, () => settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS, loadedQuietMs: 0, idle: idleOf(connection, page) }))) === 'dialog') {
       return 'dialog'
     }
     // A download it set off: saved before the agent hears what changed, so its note comes with this result.
     await connection.quiet.settled(page.sessionId)
     return ready !== undefined || page.url !== url
+  }
+
+  // Kothar's isolated world in the tab's document: its execution context, made once per document.
+  // With Kothar's helpers in it (IDLE, TRACK); undefined when it can't be made.
+  const makeWorld = async (client: CdpClient, page: Page) => {
+    try {
+      const { executionContextId } = await client.send<{ executionContextId?: number }>('Page.createIsolatedWorld', { frameId: page.targetId, worldName: 'kothar' }, page.sessionId)
+      if (executionContextId === undefined) return undefined
+      await evaluate(client, page.sessionId, HELPERS(), 5000, executionContextId)
+      return executionContextId
+    } catch {
+      return undefined
+    }
+  }
+  const worldOf = (connection: Connection, page: Page) => {
+    const tab = tabOf(connection, page)
+    tab.world ??= makeWorld(connection.client, page)
+    return tab.world
+  }
+
+  // Asks the tab's page whether it's done (IDLE), in Kothar's isolated world in it (made once per document, so the page
+  // never sees it and can't change what it uses). If the page can't be asked, a short quiet stands in.
+  const idleOf = (connection: Connection, page: Page) => async () => {
+    const client = connection.client
+    const tab = tabOf(connection, page)
+    const contextId = await worldOf(connection, page)
+    const world = tab.world
+    try {
+      await evaluate(client, page.sessionId, `kothar.idle(${IDLE_CAP_MS})`, IDLE_CAP_MS + 5000, contextId)
+    } catch {
+      // Its document went (a navigation), or the page couldn't run it: make the world again next time.
+      if (tab.world === world) tab.world = undefined
+      await new Promise((resolve) => setTimeout(resolve, IDLE_FALLBACK_MS))
+    }
   }
 
   const target = (connection: Connection, page: Page, ref: unknown) => {
@@ -1111,7 +1399,7 @@ export function createBrowserTools(options: ToolsOptions) {
             if (!loaderId) load = undefined
           }
           // Read once the document is ready and its network quiet, not when every picture has loaded.
-          return settle(client, at, { ...(load && { load }), timeoutMs: 30_000, quietMs: settleMs, capMs: QUIET_CAP_MS, loadedQuietMs: LOADED_QUIET_MS })
+          return settle(client, at, { ...(load && { load }), timeoutMs: 30_000, quietMs: settleMs, capMs: QUIET_CAP_MS, loadedQuietMs: 0, idle: idleOf(connection, at) })
         }
         // Leaving a page can open a "leave this page?" dialog, and the new one an alert: either pauses the page.
         const how = await unlessDialog(client, page, go)

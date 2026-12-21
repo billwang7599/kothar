@@ -60,7 +60,7 @@ async function frameIn(t: Awaited<ReturnType<typeof setup>>, frame: Partial<Fram
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string } = {}) {
-  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame }
+  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][] }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
@@ -109,7 +109,19 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         return { frameTree: { frame: { id: 'T1' } } }
       case 'Accessibility.getFullAXTree':
         return { nodes: state.tree }
+      case 'Page.createIsolatedWorld':
+        return { executionContextId: 7 }
       case 'Runtime.evaluate':
+        // Kothar's own world (IDLE and TRACK): the page is done at once with what an action set going, and isn't
+        // watched, so it's always read whole.
+        if (params.contextId === 7) {
+          const expression = String(params.expression)
+          if (expression.startsWith('kothar.idle(')) state.idleChecks++
+          // Watched only when a test says what changes (state.changed): then what changed is a list of [node, how].
+          if (expression === "kothar.track('start')") return { result: { value: state.changed !== undefined } }
+          if (expression === "kothar.track('take')" && state.changed) return { result: { type: 'object', subtype: 'array', objectId: 'changed' } }
+          return { result: { value: false } }
+        }
         // The page's own timing list, for the requests from before browser_network first asked.
         if (String(params.expression).includes('performance.getEntriesByType')) return { result: { value: state.earlier } }
         if (String(params.expression).startsWith('document.querySelector(')) {
@@ -132,6 +144,16 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
           return { result: { value: state.evalResult } }
         }
         return { result: { value: { url: state.url, title: state.title } } }
+      case 'Runtime.getProperties':
+        if (params.objectId !== 'changed') return { result: [] }
+        return { result: (state.changed ?? []).flatMap(([backend, how], i) => [{ name: String(2 * i), value: { objectId: `node-${backend}` } }, { name: String(2 * i + 1), value: { type: 'number', value: how } }]) }
+      case 'Accessibility.getPartialAXTree':
+        return { nodes: state.tree.filter((n) => n.backendDOMNodeId === params.backendNodeId) }
+      case 'Accessibility.queryAXTree': {
+        const root = state.tree.find((n) => n.backendDOMNodeId === params.backendNodeId)
+        const under = (node: AXNode): AXNode[] => [node, ...(node.childIds ?? []).flatMap((id) => under(state.tree.find((n) => n.nodeId === id)!))]
+        return { nodes: root ? under(root) : [] }
+      }
       case 'Runtime.enable':
       case 'Log.enable':
         // What the page logged before: Chrome hands it over when the domain is turned on, before it answers.
@@ -168,9 +190,14 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         if (params.type === 'mouseReleased' && state.download) {
           // A link to a file: Chrome pauses its response for Kothar, as Fetch.enable asked.
           const { name } = state.download
+          // As in Chrome, the click's request is told of first; it ends once Kothar takes the file off it.
+          peer.emit('Network.requestWillBeSent', { requestId: 'D1', type: 'Document' }, sessionId)
           setTimeout(() => peer.emit('Fetch.requestPaused', { requestId: 'D1', request: { url: `https://shop.test/files/${name}?sig=x` }, resourceType: 'Document', responseStatusCode: 200, responseHeaders: [{ name: 'Content-Disposition', value: `attachment; filename="${name}"` }] }, sessionId), 1)
         }
         if (params.type === 'mouseReleased' && state.checked === false) state.tree = pageTree('Shop', 0, true)
+        return {}
+      case 'Fetch.failRequest':
+        peer.emit('Network.loadingFailed', { requestId: params.requestId }, sessionId)
         return {}
       case 'Fetch.getResponseBody':
         return { body: Buffer.from(state.download?.body ?? '').toString('base64'), base64Encoded: true }
@@ -419,6 +446,32 @@ describe('browser tools', () => {
     t.state.noLoad = true
     expect(String(await t.call('browser_open', { url: 'https://shop.test/#reviews' }))).toContain('Tab: Shop')
     expect(Date.now() - began).toBeLessThan(5000)
+  })
+
+  it('on a big page, reads again only the parts the page says changed, not the whole tree', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    // A page big enough to keep (1,506 nodes). It was too small to watch when last read whole, so it's watched from
+    // the whole read after the one that finds it big.
+    t.state.tree = pageTree('Shop', 1500)
+    t.state.changed = []
+    await t.call('browser_snapshot')
+    await t.call('browser_snapshot')
+    const whole = t.sent('Accessibility.getFullAXTree').length
+    // Nothing changed: the kept tree, with no tree from Chrome at all.
+    expect(String(await t.call('browser_snapshot', { changes: true }))).toContain('Nothing on the page changed.')
+    // The checkbox (element 5) was ticked: only its own node is read again (how 2, alone).
+    t.state.tree = pageTree('Shop', 1500, true)
+    t.state.changed = [[5, 2]]
+    const changed = String(await t.call('browser_snapshot', { changes: true }))
+    expect(changed).toContain('+- checkbox "Remember me" [checked] [e3]')
+    expect(changed).toContain('1 gone')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole)
+    expect(t.sent('Accessibility.getPartialAXTree').map((c) => c.params.backendNodeId)).toEqual([5])
+    // A node the kept tree never had: read whole again.
+    t.state.changed = [[99999, 0]]
+    await t.call('browser_snapshot')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 1)
   })
 
   it('pages a long snapshot with a cursor, and gives only what changed when asked', async () => {
@@ -858,7 +911,7 @@ describe('browser_act steps, waits, scrolling and dragging', () => {
     await t.call('browser_open', { url: 'shop.test' })
     t.state.waits = [true]
     expect(String(await t.call('browser_act', { action: 'wait', text: '  Saved   to cart ' }))).toMatch(/^"Saved to cart" showed after \d+\.\d s\.\nTab: Shop/)
-    const asked = String(t.sent('Runtime.evaluate').filter((c) => String(c.params.expression).includes('MutationObserver')).at(-1)!.params.expression)
+    const asked = String(t.sent('Runtime.evaluate').filter((c) => String(c.params.expression).includes('const want = text === null')).at(-1)!.params.expression)
     expect(asked).toContain('("Saved to cart", null, false, ')
     t.state.waits = [false]
     await expect(t.call('browser_act', { action: 'wait', selector: '.spinner', gone: true, timeout: 200 })).rejects.toThrow('An element matching ".spinner" was still on the page after 0.2 s')

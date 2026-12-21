@@ -254,6 +254,46 @@ describe('Pages', () => {
     }
   })
 
+  it('once the network is quiet, asks the page whether it is done, and waits for a request it starts meanwhile', async () => {
+    const { client, pages, peer } = await browser()
+    const tab = pages.get('T1')!
+    let asked = 0
+    const idle = async () => {
+      // The first time, the page starts a request while it's asked (a fetch a moment after a click).
+      if (++asked === 1) {
+        peer.emit('Network.requestWillBeSent', { requestId: 'late', type: 'Fetch' }, 'S1')
+        await until(() => tab.inflight.size === 1)
+      }
+    }
+    let how: string | undefined
+    void settle(client, tab, { timeoutMs: 2000, quietMs: 0, idle }).then((h) => (how = h))
+    await until(() => asked === 1 && tab.inflight.size === 1)
+    expect(how).toBeUndefined()
+    peer.emit('Network.loadingFinished', { requestId: 'late' }, 'S1')
+    await until(() => how !== undefined)
+    expect(how).toBe('settled')
+    expect(asked).toBe(2)
+  })
+
+  it('with nothing going and the page done, an action is read at once, with no quiet timer', async () => {
+    vi.useFakeTimers()
+    try {
+      const client = { closed: false, on: () => () => {}, onClose: () => () => {} } as unknown as CdpClient
+      const tab: Page = { targetId: 'T1', sessionId: 'S1', url: '', title: '', children: new Map(), inflight: new Map(), activeAt: Date.now(), loaded: true }
+      let how: string | undefined
+      void settle(client, tab, { timeoutMs: 1500, quietMs: 0, idle: async () => {} }).then((h) => (how = h))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(how).toBe('settled')
+      // A loaded page after a navigation: no 200 ms, nor the 60 ms there was, once the page says it's done.
+      let opened: string | undefined
+      void settle(client, { ...tab, activeAt: Date.now() }, { timeoutMs: 1500, quietMs: 200, loadedQuietMs: 0, idle: async () => {} }).then((h) => (opened = h))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(opened).toBe('settled')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a page is loaded once its load event fires, and not once a new document comes', async () => {
     const { pages, peer } = await browser()
     const tab = pages.get('T1')!

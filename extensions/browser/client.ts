@@ -179,8 +179,10 @@ export type Page = {
   // network is quiet; and when one last started or ended.
   inflight: Map<string, number>
   activeAt: number
+  // How many such requests it has started, to tell whether one started while the page was checked for idle.
+  started?: number
   // Whether its document's load event has fired: everything it loads at the start (pictures too) has come, so a
-  // shorter quiet will do (settle's loadedQuietMs).
+  // shorter quiet will do (settle's loadedQuietMs) before the page itself is asked whether it's done (settle's idle).
   loaded?: boolean
   prepared?: Promise<void>
   // A JavaScript dialog (alert, confirm, prompt, or "leave this page?") open on the tab. While one is, the page runs
@@ -199,10 +201,6 @@ export const LONG_REQUEST_MS = 500
 // The most a page that has arrived waits to count as ready: a document that streams in and never finishes (so never
 // fires DOMContentLoaded) is read this long after it arrived, as it is then, not when the load times out.
 export const READY_CAP_MS = 3000
-// The quiet that will do after a page's load event (settle's loadedQuietMs), against the usual 200 ms before it. A
-// script that fetches on load starts its request within a few milliseconds; this leaves room for one that waits a
-// frame or two first.
-export const LOADED_QUIET_MS = 60
 // What nextReady gives when READY_CAP_MS ran out before the page said it was ready.
 export const STREAMING = 'streaming'
 
@@ -276,6 +274,7 @@ export class Pages {
         if (!page || (params.type !== undefined && !WAITED_TYPES.has(params.type))) return
         page.inflight.set(params.requestId, Date.now())
         page.activeAt = Date.now()
+        page.started = (page.started ?? 0) + 1
       }),
       c.on('Page.javascriptDialogOpening', (params, sessionId) => {
         const page = sessionId && this.bySession(sessionId)
@@ -392,10 +391,11 @@ export class Pages {
 // (none of the requests it waits on going, none started or ended, and none since `since`), all within timeoutMs.
 // Requests going longer than LONG_REQUEST_MS don't count. capMs: the most to wait for quiet once ready; a page that
 // keeps fetching (analytics, polling) is read as it is then ('busy'). Says how it ended rather than throwing: a page
-// that never settles is still worth a look. loadedQuietMs: the quiet that will do once the page's load event has fired
-// (LOADED_QUIET_MS): by then all it loads at the start has come, and what its scripts fetch next starts at once, so a
-// long quiet only adds wait. Wakes on the page's network and load events and on a timer for the moment the answer can
-// next change, never on a fixed beat.
+// that never settles is still worth a look. loadedQuietMs: the quiet that will do once the page's load event has fired:
+// by then all it loads at the start has come. idle: once the network is quiet, asks the page itself whether it's done
+// (tools.ts IDLE: its main thread free and its DOM still), which is the real signal a quiet timer only guesses at: a
+// request it starts meanwhile goes back to waiting on the network. Wakes on the page's network and load events and on a
+// timer for the moment the answer can next change, never on a fixed beat.
 export async function settle(
   client: CdpClient,
   page: Page,
@@ -406,7 +406,8 @@ export async function settle(
     capMs,
     since = 0,
     loadedQuietMs,
-  }: { load?: Promise<unknown>; timeoutMs?: number; quietMs?: number; capMs?: number; since?: number; loadedQuietMs?: number } = {},
+    idle,
+  }: { load?: Promise<unknown>; timeoutMs?: number; quietMs?: number; capMs?: number; since?: number; loadedQuietMs?: number; idle?: () => Promise<unknown> } = {},
 ): Promise<'settled' | 'busy' | 'timeout'> {
   const start = Date.now()
   if (load) {
@@ -419,7 +420,22 @@ export async function settle(
   }
   const end = Math.min(start + timeoutMs, capMs === undefined ? Infinity : Date.now() + capMs)
   const outOfTime = capMs !== undefined && start + timeoutMs > end ? 'busy' : 'timeout'
-  return new Promise((resolve) => {
+  for (;;) {
+    const how = await quietNetwork(client, page, end, outOfTime, quietMs, since, loadedQuietMs)
+    if (how !== 'settled' || !idle) return how
+    const started = page.started ?? 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([idle().catch(() => {}), new Promise((resolve) => (timer = setTimeout(resolve, Math.max(0, end - Date.now()))))])
+    clearTimeout(timer)
+    // Nothing started while the page was asked: it's done.
+    if ((page.started ?? 0) === started) return 'settled'
+    if (Date.now() >= end || client.closed) return client.closed ? 'timeout' : outOfTime
+  }
+}
+
+// settle's wait for the network: none of the requests the page waits on going and quiet long enough, or out of time.
+function quietNetwork(client: CdpClient, page: Page, end: number, outOfTime: 'busy' | 'timeout', quietMs: number, since: number, loadedQuietMs?: number) {
+  return new Promise<'settled' | 'busy' | 'timeout'>((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const offs: (() => void)[] = []
     const done = (how: 'settled' | 'busy' | 'timeout') => {
