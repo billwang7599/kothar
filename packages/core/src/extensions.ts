@@ -157,6 +157,7 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   chat: 'readChats',
   read: 'readChats',
   space: 'readChats',
+  reviewSubagent: 'reviewSubagents',
   messages: 'readChats',
   message: 'readChats',
   usage: 'readChats',

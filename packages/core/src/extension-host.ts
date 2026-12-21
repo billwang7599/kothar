@@ -25,6 +25,8 @@ import type {
   ExtensionWait,
   PermissionRequest,
   SpaceDetail,
+  SubagentReviewAction,
+  SubagentReviewResult,
 } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
 import { isLive, modeKey, toggleOf, withOnly } from './composer-toggles.ts'
@@ -37,7 +39,11 @@ import { messageAt } from './message-actions.ts'
 import type { Answers, ChangeItem, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
 import { accountName, estimateTokens, formatTokens } from './shared.ts'
 import { timeWords } from './time-words.ts'
-import { within, writeFileAtomic } from './util.ts'
+import { messageOf, within, writeFileAtomic } from './util.ts'
+
+// host.reviewSubagent's actions, and how its Activity row words each.
+const REVIEW_ACTIONS: readonly unknown[] = ['merge', 'squash', 'keep', 'discard', 'done'] satisfies SubagentReviewAction[]
+const REVIEW_VERBS: Record<SubagentReviewAction, string> = { merge: 'Merged', squash: 'Squashed', keep: 'Kept', discard: 'Discarded', done: 'Finished with' }
 
 // A note in the transcript (host.note) and its card, cut to what a line shows; its action is kept to what a click
 // would send.
@@ -205,6 +211,11 @@ export type HostDeps<C extends HostChat> = {
   createChild: (parentId: string, spec: Omit<CreateSpec, 'parentId' | 'task' | 'name'> & { name: string }) => ChatInfo
   enqueue: (chat: C, message: { text: string; report?: WorkerReport; from?: string }) => void
   interrupt: (chat: C) => void
+  /**
+   * Decides on a finished subagent's changes in the chat's space, as the buttons under its report do (subagent-review.ts):
+   * the note's text, or a throw with the plain-words reason nothing was done.
+   */
+  reviewSubagent: (chat: C, subagentId: string, action: SubagentReviewAction) => Promise<string>
   retry: (chat: C) => void
   continueTurn: (chat: C, text: string) => void
   append: (chat: C, entry: ChatEntry) => void
@@ -435,6 +446,23 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           .filter((chat) => deps.reachable(String(callerId), chat))
           .map(deps.detailOf),
       interrupt: (chatId) => deps.interrupt(chatFor(chatId)),
+      async reviewSubagent(chatId, subagentId, action): Promise<SubagentReviewResult> {
+        const chat = deps.chat(String(chatId))
+        if (!chat || !deps.shown(chat)) return { ok: false, reason: `There's no chat "${String(chatId)}"` }
+        if (!REVIEW_ACTIONS.includes(action)) return { ok: false, reason: 'Merge, squash, keep, discard or done' }
+        try {
+          const text = await deps.reviewSubagent(chat, String(subagentId), action)
+          deps.activity.emit(deps.spaceOf(chat).id, () => ({
+            kind: 'worker',
+            by: extension,
+            title: `${REVIEW_VERBS[action]} a subagent's changes`,
+            sections: [{ label: 'What happened', text }],
+          }))
+          return { ok: true, text }
+        } catch (error) {
+          return { ok: false, reason: messageOf(error) }
+        }
+      },
       accounts(engine) {
         const found = deps.accounts.list().find((state) => state.engine === engine)
         if (!found) return undefined
