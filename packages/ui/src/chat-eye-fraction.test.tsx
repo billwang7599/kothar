@@ -29,6 +29,8 @@ let layoutChanged: () => Promise<void>
 const list = () => container.querySelector<HTMLElement>('main .overflow-y-auto')!
 const content = () => list().querySelector<HTMLElement>('[role="feed"]')!
 const heightOf = (el: Element) => {
+  // A reply's text that hasn't typed itself in yet takes no room.
+  if (!el.textContent) return 0
   const key = [...heights.keys()].find((k) => el.textContent?.includes(k))
   return key === undefined ? ROW_PX : heights.get(key)!
 }
@@ -94,7 +96,7 @@ const items: Item[] = Array.from({ length: 12 }, (_, n): Item[] => [
   { kind: 'text', text: `answer ${n}` },
 ]).flat()
 
-async function render() {
+async function render(status: ChatView['status'] = 'idle', shown: Item[] = items) {
   const view: ChatView = {
     id: 'c1',
     name: 'demo',
@@ -103,8 +105,8 @@ async function render() {
     engine: 'fake',
     archived: false,
     createdAt: '2026-01-01T00:00:00.000Z',
-    status: 'idle',
-    items,
+    status,
+    items: shown,
     draft: '',
     queue: [],
   }
@@ -187,4 +189,28 @@ test('a row above changing by less than a pixel, as at 175% zoom on a Retina scr
     // This fake scroll snaps to 1.1 device pixels, so within half of one of those.
     expect(Math.abs(onScreen(eye) - seen)).toBeLessThanOrEqual(0.5 / DPR + 1e-9)
   }
+})
+
+// The end of the scroll at 90%-110% zoom isn't on a device pixel: setting the scroll puts the view on the device pixel
+// nearest the end, while the browser's own scrolling (a wheel push at the bottom) clamps it to the one below. Kothar put
+// it back on every streamed line, so pushing down at the bottom while a reply streamed shook the text a pixel up and down.
+test('at the bottom, a push that leaves the view a device pixel short of the end is left there as lines come in', async () => {
+  // An end that setting the scroll rounds up to the next device pixel.
+  heights.set('Working', 200.6)
+  await render('running')
+  const end = () => total() - VIEW_PX
+  expect(Math.round(end() * DPR)).toBe(Math.floor(end() * DPR) + 1)
+  // The browser's own clamp of a wheel push at the bottom: a device pixel under where setting the scroll put it.
+  act(() => {
+    list().dispatchEvent(new WheelEvent('wheel', { deltaY: 60, bubbles: true }))
+    tops.set(list(), Math.floor(end() * DPR) / DPR)
+    list().dispatchEvent(new Event('scroll'))
+  })
+  const pushed = list().scrollTop
+  expect(end() - pushed).toBeGreaterThan(0)
+  expect(end() - pushed).toBeLessThan(1)
+  // A step of the reply goes in with no height yet (its text types itself in after): the transcript follows the bottom
+  // again, with nothing below grown.
+  await render('running', [...items, { kind: 'text', text: 'step 0' }])
+  expect(list().scrollTop).toBe(pushed)
 })

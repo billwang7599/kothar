@@ -648,6 +648,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
 
   // Where the view was last seen or put, so a scroll event knows which way the user moved it.
   const lastTop = useRef(0)
+  // Where the browser's own scrolling (not Kothar's) left the view at the end, if it's there: see put.
+  const browserEnd = useRef<number | null>(null)
   /**
    * The one place the transcript's view is moved: every move of Kothar's, noted in lastTop so its scroll event reads as
    * Kothar's, not the user's. Who may move it is holder()'s to say; keys, Find and cards elsewhere move it through
@@ -657,8 +659,19 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const list = listRef.current
     if (!list) return
     const before = list.scrollTop
+    // At the end where the browser's own scrolling left it: left there. At a page zoom like 90% or 110% the end isn't
+    // on a device pixel, and the browser has two ends a device pixel apart: where setting the scroll puts it, and where
+    // its own scrolling (a wheel or trackpad push at the bottom) clamps it. Putting it back on each streamed line while
+    // the user pushed down shook the text a pixel up and down, line after line. Less than a device pixel from it is there.
+    const end = list.scrollHeight - list.clientHeight
+    if (before === browserEnd.current && Math.abs(Math.min(top, end) - before) < 1 / (globalThis.devicePixelRatio || 1)) {
+      lastTop.current = before
+      if (recording()) note('put', { why, before, to: top, after: before, atEnd: true })
+      return
+    }
     list.scrollTop = top
     lastTop.current = list.scrollTop
+    browserEnd.current = null
     if (recording()) note('put', { why, before, to: top, after: list.scrollTop })
   }
   const toBottom = () => {
@@ -800,6 +813,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // so output that went in since (a plan card, a subagent's report) can sit far below it already. That's not the user
     // leaving the bottom; the layout about to be reported follows it down.
     const ours = Math.abs(top - lastTop.current) <= 0.5
+    if (!ours) browserEnd.current = Math.abs(end - top) <= 1 ? top : null
     lastTop.current = top
     if (atBottom) jumping.current = false
     if (held?.held && !held.landed && held.to !== undefined && Math.abs(top - held.to) <= 1) held.landed = true
