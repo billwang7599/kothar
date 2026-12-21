@@ -3,7 +3,8 @@
 // through the Kothar extension (relay.cdpUrl, which answers /json/version as a browser's DevTools endpoint does and
 // speaks enough of the protocol for this), and works on any Chrome's own endpoint too (the tests and the browser bench
 // use one). So it only uses what the relay has: Target.setAutoAttach to learn the tabs (no Target.getTargets or
-// attachToTarget), Target.createTarget, closeTarget and activateTarget, and calls on a tab's session.
+// attachToTarget), Target.createTarget and closeTarget, and calls on a tab's session. It never brings a tab or Chrome
+// forward (no activateTarget): agents work in the background, and only the user's own ask shows a tab (index.ts).
 
 export type TargetInfo = { targetId: string; type: string; url: string; title: string; [key: string]: unknown }
 type Listener = (params: any, sessionId: string | undefined) => void
@@ -212,8 +213,11 @@ export class Pages {
   private started?: Promise<void>
 
   readonly client: CdpClient
-  constructor(client: CdpClient) {
+  // More to set up on each tab, once, with the rest (quiet.ts).
+  private readonly setUp?: (page: Page) => Promise<unknown>
+  constructor(client: CdpClient, setUp?: (page: Page) => Promise<unknown>) {
     this.client = client
+    if (setUp) this.setUp = setUp
   }
 
   start(): Promise<void> {
@@ -322,6 +326,7 @@ export class Pages {
         // Chrome keeps response bodies for Network.getResponseBody; in the user's own Chrome, not without bound.
         this.client.send('Network.enable', { maxTotalBufferSize: 20_000_000, maxResourceBufferSize: 5_000_000 }, s).catch(() => {}),
         this.client.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, s).catch(() => {}),
+        this.setUp?.(page),
       ])
     })().catch((error) => {
       page.prepared = undefined
@@ -358,10 +363,6 @@ export class Pages {
   async close(targetId: string) {
     await this.client.send('Target.closeTarget', { targetId })
     this.pages.delete(targetId)
-  }
-
-  async activate(targetId: string) {
-    await this.client.send('Target.activateTarget', { targetId })
   }
 
   // The tab's address and title as it says now, read from the page itself (the relay doesn't tell of changes).

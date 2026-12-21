@@ -393,14 +393,15 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
           const tab = await attach(spaceId, tabId)
           return { targetId: tab.targetInfo.targetId }
         }
-        case 'Target.closeTarget':
-        case 'Target.activateTarget': {
+        case 'Target.closeTarget': {
           const tab = [...space.tabs.values()].find((t) => t.targetInfo.targetId === params?.targetId)
           if (!tab) throw new Error('No such tab in this space')
-          if (method === 'Target.activateTarget') return await call('focus', { space: spaceId, tabId: tab.tabId })
           await call('close', { space: spaceId, tabId: tab.tabId })
           return { success: true }
         }
+        case 'Target.activateTarget':
+          // Only the user brings a tab forward (show_browser, Show tab): never an agent's call.
+          throw new Error("Agents' tabs stay behind the user's work: show_browser shows one when the user asks")
       }
       // Browser-wide, through any of the space's tabs.
       const any = space.tabs.values().next().value

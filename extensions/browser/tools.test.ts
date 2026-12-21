@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ExtensionHost, ExtensionPermissionRequest, ExtensionTool } from '@kothar/extension-api'
 import { checkCdp } from './safety.ts'
@@ -34,8 +37,8 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
 }
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
-async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number } = {}) {
-  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null }
+async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string } = {}) {
+  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string } }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
@@ -102,8 +105,15 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
           peer.emit('Page.javascriptDialogOpening', { ...state.dialog, url: state.url, hasBrowserHandler: true }, sessionId)
           return 'never'
         }
+        if (params.type === 'mouseReleased' && state.download) {
+          // A link to a file: Chrome pauses its response for Kothar, as Fetch.enable asked.
+          const { name } = state.download
+          setTimeout(() => peer.emit('Fetch.requestPaused', { requestId: 'D1', request: { url: `https://shop.test/files/${name}?sig=x` }, resourceType: 'Document', responseStatusCode: 200, responseHeaders: [{ name: 'Content-Disposition', value: `attachment; filename="${name}"` }] }, sessionId), 1)
+        }
         if (params.type === 'mouseReleased' && state.checked === false) state.tree = pageTree('Shop', 0, true)
         return {}
+      case 'Fetch.getResponseBody':
+        return { body: Buffer.from(state.download?.body ?? '').toString('base64'), base64Encoded: true }
       case 'Page.handleJavaScriptDialog':
         if (!state.dialogOpen) throw new Error('No dialog is showing')
         state.dialogOpen = false
@@ -145,6 +155,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
     ready: () => true,
     settleMs: 10,
     ...(more.readyCapMs !== undefined && { readyCapMs: more.readyCapMs }),
+    downloadsDir: () => more.downloads,
   })
   cleanups.push(made.stop)
   const values = { askEachAction: false, ...more.values }
@@ -509,11 +520,30 @@ describe('browser tools', () => {
     expect(list.split('\n')[1]).toMatch(/^t2: \(another chat's\) /)
     await t.call('browser_open', { url: 'https://third.test/', newTab: true })
     expect(String(await t.call('browser_tabs', { action: 'list' })).split('\n')[2]).toMatch(/^t3: \(yours\) /)
+    // Switching makes t1 this chat's tab and nothing more: it isn't brought forward in the user's Chrome.
     await t.call('browser_tabs', { action: 'switch', tab: 't1' })
-    expect(t.sent('Target.activateTarget')[0]!.params).toEqual({ targetId: 'T1' })
+    expect(t.sent('Target.activateTarget')).toHaveLength(0)
+    expect(String(await t.call('browser_tabs', { action: 'list' })).split('\n')[0]).toMatch(/^t1: \(yours\) /)
     await t.call('browser_tabs', { action: 'close', tab: 't3' })
     expect(t.sent('Target.closeTarget')[0]!.params).toEqual({ targetId: 'T3' })
     await expect(t.call('browser_tabs', { action: 'switch', tab: 't7' })).rejects.toThrow('No tab t7')
+  })
+
+  it("a click that downloads a file saves it in the space's downloads folder and says where, with nothing brought forward", async () => {
+    const downloads = join(realpathSync(mkdtempSync(join(tmpdir(), 'kothar-tools-dl-'))), 'downloads')
+    cleanups.push(() => rmSync(dirname(downloads), { recursive: true, force: true }))
+    const t = await setup({ downloads })
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    // Every tab is set up quiet on its own session.
+    expect(t.sent('Emulation.setFocusEmulationEnabled')[0]).toMatchObject({ params: { enabled: true }, sessionId: 'S1' })
+    expect(t.sent('Fetch.enable')[0]).toMatchObject({ sessionId: 'S1' })
+    t.state.download = { name: 'report.pdf', body: '%PDF-1' }
+    const text = String(await t.call('browser_act', { ref: 'e1', action: 'click' }))
+    expect(readFileSync(join(downloads, 'report.pdf'), 'utf8')).toBe('%PDF-1')
+    expect(text).toContain(`Downloaded report.pdf from https://shop.test/files/report.pdf: saved to ${join(downloads, 'report.pdf')} (6 bytes).`)
+    expect(t.sent('Fetch.failRequest')).toHaveLength(1)
+    expect(t.sent('Target.activateTarget')).toHaveLength(0)
+    expect(t.sent('Page.bringToFront')).toHaveLength(0)
   })
 
   it("names tabs by ids that stay put when another chat's tab closes ahead of them", async () => {
@@ -665,7 +695,7 @@ describe('browser_cdp', () => {
     await t.call('browser_cdp', { method: 'Fetch.enable', params: { patterns: ['ok'] } })
     expect(t.asked[0]).toMatchObject({ name: 'browser_cdp', summary: 'Browser: DevTools Fetch.enable', input: { method: 'Fetch.enable', params: { patterns: ['ok'] } } })
     await expect(t.call('browser_cdp', { method: 'Security.setIgnoreCertificateErrors', params: { ignore: true } })).rejects.toThrow('said no')
-    expect(t.sent('Fetch.enable')).toHaveLength(1)
+    expect(t.sent('Fetch.enable').filter((c) => JSON.stringify(c.params).includes('ok'))).toHaveLength(1)
     expect(t.sent('Security.setIgnoreCertificateErrors')).toEqual([])
   })
 })
@@ -679,7 +709,7 @@ describe('checkCdp', () => {
         'Browser.setDownloadBehavior', 'Page.setDownloadBehavior', 'Target.getTargets', 'Target.closeTarget', 'SystemInfo.getProcessInfo',
         'Browser.getVersion', 'DOM.getDocument', 'Runtime.evaluate', 'Input.dispatchKeyEvent', 'Page.navigate', 'Page.captureScreenshot',
         'Network.getResponseBody', 'DOMStorage.getDOMStorageItems', 'Fetch.enable', 'Security.setIgnoreCertificateErrors',
-        'DOMStorage.setDOMStorageItem', 'ServiceWorker.unregister', 'Network.setExtraHTTPHeaders', 'Made.up',
+        'DOMStorage.setDOMStorageItem', 'ServiceWorker.unregister', 'Network.setExtraHTTPHeaders', 'Made.up', 'Page.bringToFront',
       ].map((m) => [m, checkCdp(m).verdict]),
     )
     expect(verdicts).toEqual({
@@ -692,6 +722,8 @@ describe('checkCdp', () => {
       'Page.navigate': 'allow', 'Page.captureScreenshot': 'allow', 'Network.getResponseBody': 'allow', 'DOMStorage.getDOMStorageItems': 'allow',
       'Fetch.enable': 'ask', 'Security.setIgnoreCertificateErrors': 'ask', 'DOMStorage.setDOMStorageItem': 'ask',
       'ServiceWorker.unregister': 'ask', 'Network.setExtraHTTPHeaders': 'ask', 'Made.up': 'ask',
+      // Bringing Chrome in front of the user is show_browser's, which the user asks for.
+      'Page.bringToFront': 'refuse',
     })
   })
 

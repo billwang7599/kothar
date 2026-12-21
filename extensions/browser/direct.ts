@@ -6,9 +6,10 @@
 //
 // Kothar holds one connection to Chrome (one "Allow?" per Chrome start), and offers each space the same local DevTools
 // endpoint the extension's relay does (relay.ts): http://127.0.0.1:<port>/<token>/<space>, whose WebSocket speaks
-// enough of the protocol for Kothar's own client (client.ts) and shows a space only its own tabs. Those tabs open in a
-// "Kothar" window of their own, since only an extension can make a tab group. A tab is the space's while it stays in a
-// Kothar window (or is a pop-up one of its tabs opened); dragged to another window, it's the user's again.
+// enough of the protocol for Kothar's own client (client.ts) and shows a space only its own tabs. Each of those tabs
+// opens in a "Kothar" window of its own, behind the user's work, since only an extension can make a tab group and only
+// a new background window keeps Chrome from coming forward. A tab is the space's while it stays in a Kothar window (or
+// is a pop-up one of its tabs opened); dragged to another window, it's the user's again.
 //
 // Kothar never connects in the background: only when the user clicks Connect Chrome, or an agent needs the browser.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
@@ -276,8 +277,6 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
   // Live tabs Kothar owns, by target id.
   const tabs = new Map<string, Tab>()
   const clients = new Set<Client>()
-  // Tabs opening a new tab for Kothar (createTab's window.open): theirs isn't a pop-up of their space.
-  const opening = new Set<string>()
 
   const changed = () => options.onChange?.()
   const save = () => {
@@ -361,45 +360,26 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
 
   const spaceTabs = (space: string) => [...tabs.values()].filter((t) => t.space === space)
 
-  // A tab for the space in a Kothar window: beside Kothar's other tabs when there's a window, else a new window that
-  // doesn't take focus. CDP can't name the window a new tab opens in, so a tab in Kothar's window opens it with
-  // window.open, cut loose from its opener at once.
+  // A tab for the space, in a Kothar window of its own, opened behind the user's work. CDP can't name the window a new
+  // tab opens in (it picks the one the user last used), and every way of adding a tab to Kothar's window from its page
+  // (window.open, a command-click) brings Chrome to the front on macOS, measured on Chrome 159: only a new window made
+  // in the background stays behind. So each tab gets one; it closes with its tab.
   const createTab = async (space: string, url: string): Promise<Tab> => {
     const c = upstream!
-    const host = [...tabs.values()].find((t) => !t.popup && t.sessionId && t.info.type === 'page')
-    let targetId: string | undefined
-    if (host && windows.size) {
-      const at = await windowOf(host.targetId)
-      if (at !== undefined && windows.has(at)) {
-        opening.add(host.targetId)
-        const opened = c.waitFor<{ targetInfo: TargetInfo }>('Target.targetCreated', (p) => p.targetInfo?.openerId === host.targetId && p.targetInfo.type === 'page', 5000)
-        const ran = await c
-          .send('Runtime.evaluate', { expression: 'void window.open("about:blank", "_blank")', userGesture: true }, host.sessionId, 3000)
-          .then(() => true, () => false)
-        const made = ran ? await opened : undefined
-        opening.delete(host.targetId)
-        targetId = made?.targetInfo.targetId
-      }
-    }
-    if (!targetId) {
-      ;({ targetId } = await c.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank', newWindow: true, background: true }, undefined, callMs))
-      const at = await windowOf(targetId)
-      if (at !== undefined) windows.add(at)
-    }
+    const { targetId } = await c.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank', newWindow: true, background: true, focus: false }, undefined, callMs)
+    const at = await windowOf(targetId)
+    if (at !== undefined) windows.add(at)
     const info = (await c.send<{ targetInfo: TargetInfo }>('Target.getTargetInfo', { targetId }).catch(() => undefined))?.targetInfo ?? {
       targetId,
       type: 'page',
       url: 'about:blank',
       title: '',
     }
-    // Made by an opener's window.open, its tab wouldn't count as a pop-up: it's in Kothar's window.
-    popups.delete(targetId)
     const tab = tabs.get(targetId) ?? own(targetId, space, info)
     tab.space = space
     owners.set(targetId, space)
     save()
     const sessionId = await attach(tab)
-    await c.send('Runtime.evaluate', { expression: 'window.opener = null' }, sessionId, 3000).catch(() => {})
     if (url && url !== 'about:blank') await c.send('Page.navigate', { url }, sessionId).catch(() => {})
     return tab
   }
@@ -425,7 +405,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
           // A tab or pop-up one of Kothar's tabs opened is its space's too, as with the extension's group.
           const info = params.targetInfo as TargetInfo
           const opener = typeof info.openerId === 'string' ? tabs.get(info.openerId) : undefined
-          if (!opener || info.type !== 'page' || tabs.has(info.targetId) || opening.has(opener.targetId)) return
+          if (!opener || info.type !== 'page' || tabs.has(info.targetId)) return
           const tab = own(info.targetId, opener.space, info, true)
           // While setup runs there's no upstream yet: the tab is attached when its space's client asks.
           if (upstream && [...clients].some((cl) => cl.space === tab.space && cl.autoAttach)) void attach(tab).catch(() => {})
@@ -581,14 +561,15 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
           const tab = await createTab(space, typeof params?.url === 'string' ? params.url : 'about:blank')
           return { targetId: tab.targetId }
         }
-        case 'Target.closeTarget':
-        case 'Target.activateTarget': {
+        case 'Target.closeTarget': {
           const tab = tabs.get(String(params?.targetId ?? ''))
           if (!tab || tab.space !== space) throw new Error('No such tab in this space')
-          if (method === 'Target.activateTarget') return await c.send('Target.activateTarget', { targetId: tab.targetId })
           await c.send('Target.closeTarget', { targetId: tab.targetId })
           return { success: true }
         }
+        case 'Target.activateTarget':
+          // Only the user brings a tab forward (show_browser, Show tab): never an agent's call.
+          throw new Error("Agents' tabs stay behind the user's work: show_browser shows one when the user asks")
       }
       throw new Error(`${method} isn't allowed in your own Chrome`)
     }
