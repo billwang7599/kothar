@@ -152,6 +152,21 @@ describe('transcript rows off screen', () => {
     expect(node.style.getPropertyValue('--row-px')).toBe('372.6875px')
   })
 
+  test('take a new drawn height at once once marked, before the browser can skip them at the old one', () => {
+    // A row of a page just loaded starts at its kept height, which can be stale (an image's row drawn at another size
+    // since), and is drawn once in full. Left for next frame, the browser skipped it off screen at the old height later
+    // in the same frame, after the observers had run: what's below moved by the difference for one frame, and keeping
+    // the row being read in place for the growth it had just heard of jumped the text in view by as much, then back.
+    const node = document.createElement('div')
+    keepHeight(node, 'c6', 'tool:0', 65.390625)
+    nextFrame()
+    expect(node.hasAttribute('data-measured')).toBe(true)
+    keepHeight(node, 'c6', 'tool:0', 98)
+    expect(node.style.getPropertyValue('--row-px')).toBe('98px')
+    expect(frames.length).toBe(0)
+    expect(rowHeight('c6', 'tool:0')).toBe(98)
+  })
+
   test('start at their known height when they come back', async () => {
     render(chat())
     await layout()

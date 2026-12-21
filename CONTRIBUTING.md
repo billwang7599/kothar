@@ -205,6 +205,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   `scrollIntoView` on the transcript directly: a move the follower didn't know of read as the user's, and following
   cut a smooth one short. The list doesn't anchor its scroll (`overflow-anchor: none`); `keepEye` keeps the row being
   read in place when a row above it changes size instead.
+- **A row already marked takes a new height at once** (`keepHeight` in `chat/row-heights.ts`); only a row's first
+  mark waits for the next frame. Left for the next frame, the browser skipped a row off screen at its old height after
+  the observers had run, and the text in view jumped for one frame on a flick into a page that was loading.
 - **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
   99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the
