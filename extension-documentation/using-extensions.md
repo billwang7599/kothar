@@ -349,10 +349,14 @@ if you're away from Kothar). Sign in there yourself, as you always would; agents
 Click **Done** and the agent carries on, signed in. One chat at a time per space asks you; the next waits its turn.
 **Show browser**, in the command palette (⌘K), brings the space's group forward at any time.
 
-**What agents get.** Ten tools of Kothar's own, about 4,400 characters (roughly 1,200 tokens) in each session that
+**What agents get.** Eleven tools of Kothar's own, about 5,600 characters (roughly 1,600 tokens) in each session that
 has the browser: `browser_open` (a URL, or back, forward, reload), `browser_snapshot` (the page as short lines with
-refs such as `e12`, in parts of about 12,000 characters, or only what changed), `browser_find` (the lines that hold
-some text, with their refs), `browser_act` (click, hover, check, select, upload, press a key), `browser_type`,
+refs such as `e12`, in parts of about 12,000 characters, or only what changed; or less of it: one element by ref or
+CSS selector, only what's on screen, or only what can be acted on), `browser_find` (the lines that hold some text,
+with their refs), `browser_act` (click, hover, check, select, type, drag, upload, press a key, scroll the page or a
+box, or wait until some text or an element shows or goes, or the network is quiet; by ref or CSS selector, and several
+of these as `steps` in one call, which stops at the first that fails and says once what changed), `browser_type`,
+`browser_eval` (JavaScript run in the agent's own tab, its result as JSON),
 `browser_tabs`, `browser_screenshot`, `browser_console` (the tab's console since its page loaded),
 `browser_network` (its requests, or one in full with its response body), and `browser_cdp`, which sends a raw Chrome
 DevTools Protocol command to the agent's own tab for what the others can't do. The console and requests are recorded
