@@ -10,6 +10,13 @@
 // hold says so and the user is told (NOT_KEPT): the message still goes while the window stays open. A parked file gone
 // by the time it's read back (storage cleared) leaves its message held and marked lost, never sent without it, and its
 // row says so (LOST_IN_RELOAD) until the user takes it back.
+//
+// Duplicating a tab copies its sessionStorage (MDN, Window.sessionStorage), so the copy would restore the same held
+// messages and both tabs would send them. What a window holds is saved with a random id of its own (OUTBOX_TAB_KEY).
+// A window that restores held messages first asks the window's other tabs (a BroadcastChannel) whether one still holds
+// that id; the tab it was copied from answers, and the copy lets them go (never their parked files, which are shared)
+// and takes an id of its own. A reload finds nobody to answer and keeps them. Two tabs restoring the same id at once
+// (both reopened) answer each other, and the one with the lower load id keeps it. Nothing is sent until that's settled.
 import { useMemo, useSyncExternalStore } from 'react'
 import type { ClientMessage, Upload } from '@kothar/core/shared'
 
@@ -31,6 +38,14 @@ export type Parked = {
 }
 
 export const OUTBOX_KEY = 'kothar.outbox'
+/** The id of what this tab holds, saved beside it, so a duplicated tab's copy can be told from a reload. */
+export const OUTBOX_TAB_KEY = 'kothar.outbox.tab'
+/** How long a restoring window waits for another tab to say it holds the same messages. */
+export const CLAIM_MS = 150
+
+/** The window's other tabs on the same origin (a BroadcastChannel). */
+export type Tabs = { postMessage(message: unknown): void; addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void }
+type Claim = { kind: 'ask'; tab: string; from: string } | { kind: 'have'; tab: string; to: string }
 /** Told when a message sent offline can't be kept if the window reloads (no room for it). */
 export const NOT_KEPT = "This message is too big to keep if the window reloads. Keep it open, and it sends when you're back online."
 /** On a held message's row whose files were lost in a reload. */
@@ -41,8 +56,17 @@ const browserStorage = (): Storage | undefined => (typeof sessionStorage === 'un
 
 const inline = (h: Held) => h.message.attachments?.some((a) => 'base64' in a) === true
 
-export function createOutbox(storage: () => Storage | undefined = browserStorage, parked: Parked | undefined = browserParked()) {
+// Not crypto.randomUUID: made as the window loads, and that's missing outside a secure context (a page over plain http).
+const fresh = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+
+/** tabs: the window's other tabs, to tell a duplicated tab's copy of held messages from a reload (none: not checked). */
+export function createOutbox(storage: () => Storage | undefined = browserStorage, parked: Parked | undefined = browserParked(), tabs?: Tabs) {
   let held: Held[] | undefined
+  // This window load, and the id of what it holds (inherited from storage while its restored messages are claimed).
+  const load = fresh()
+  let tab = fresh()
+  // Restored messages still being claimed: whether another tab said it holds them (this one is its copy).
+  let claiming: { copy: boolean } | undefined
   // Held messages whose inline files are parked: saved without them.
   const parkedIds = new Set<string>()
   // Reading back the files parked before a reload; nothing is sent until it's done.
@@ -61,9 +85,34 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
     }
     const waiting = held!.filter((h) => h.parked && !h.lost)
     for (const h of held!) if (h.parked) parkedIds.add(h.id)
-    if (waiting.length) restoring = restore(waiting)
+    if (held!.length && tabs) restoring = claim(held!, waiting)
+    else if (waiting.length) restoring = restore(waiting)
     return held!
   }
+  // Asks the other tabs whether one holds what this window restored; if one does, this is a duplicated tab's copy,
+  // which lets those messages go (anything held since stays) and takes an id of its own.
+  const claim = async (restored: Held[], waiting: Held[]) => {
+    tab = storage()?.getItem(OUTBOX_TAB_KEY) ?? tab
+    const asking = (claiming = { copy: false })
+    tabs!.postMessage({ kind: 'ask', tab, from: load } satisfies Claim)
+    await new Promise((done) => setTimeout(done, CLAIM_MS))
+    claiming = undefined
+    if (!asking.copy) return waiting.length ? restore(waiting) : void (restoring = undefined)
+    restoring = undefined
+    const copied = new Set(restored.map((h) => h.id))
+    // Their parked files are the other tab's too (IndexedDB is shared): forgotten here, never dropped.
+    for (const id of copied) parkedIds.delete(id)
+    tab = fresh()
+    write(read().filter((h) => !copied.has(h.id)))
+  }
+  tabs?.addEventListener('message', ({ data }) => {
+    const claim = data as Claim
+    if (claim?.kind === 'have' && claim.to === load && claiming) claiming.copy = true
+    // Holding that id: answer, unless this tab is restoring it too and the asker's load id is lower.
+    if (claim?.kind === 'ask' && claim.from !== load && claim.tab === tab && held?.length && !(claiming && claim.from < load)) {
+      tabs.postMessage({ kind: 'have', tab, to: claim.from } satisfies Claim)
+    }
+  })
   const restore = async (waiting: Held[]) => {
     const found = await Promise.all(waiting.map((h) => (parked ? parked.get(h.id).catch(() => undefined) : undefined)))
     const back = new Map(waiting.map((h, i) => [h.id, found[i]]))
@@ -86,8 +135,13 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
   // Saves what's held; false if it didn't fit.
   const save = (next: Held[]) => {
     try {
-      if (next.length) storage()?.setItem(OUTBOX_KEY, JSON.stringify(next.map(stored)))
-      else storage()?.removeItem(OUTBOX_KEY)
+      if (next.length) {
+        storage()?.setItem(OUTBOX_KEY, JSON.stringify(next.map(stored)))
+        storage()?.setItem(OUTBOX_TAB_KEY, tab)
+      } else {
+        storage()?.removeItem(OUTBOX_KEY)
+        storage()?.removeItem(OUTBOX_TAB_KEY)
+      }
       return true
     } catch {
       return false
@@ -203,7 +257,11 @@ function browserParked(): Parked | undefined {
   }
 }
 
-export const outbox = createOutbox()
+/** The window's other tabs, where the browser has BroadcastChannel. */
+const browserTabs = (): Tabs | undefined =>
+  typeof window === 'undefined' || typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('kothar.outbox')
+
+export const outbox = createOutbox(browserStorage, browserParked(), browserTabs())
 
 /** The messages this window holds for one chat, kept current. */
 export function useHeld(chatId: string, box: Outbox = outbox): Held[] {
