@@ -8,6 +8,7 @@
 // attached; that bar is Chrome's and stays.
 
 // 2: one Kothar group for every space, its tabs each a space's (1: a group per space). 3: the watch command.
+// (1.6.0 passes on what quiet.ts needs: Fetch.requestPaused, Runtime.bindingCalled, Page.fileChooserOpened.)
 export const PROTOCOL = 3
 const KEEPALIVE_MS = 20_000
 export const GROUP_TITLE = 'Kothar'
@@ -50,6 +51,10 @@ export const FORWARDED = new Set([
   'Network.loadingFailed',
   'Inspector.detached',
   'Inspector.targetCrashed',
+  // Kothar keeping the tab quiet (quiet.ts): a download taken off its response, the page's own reports, a file picker.
+  'Fetch.requestPaused',
+  'Runtime.bindingCalled',
+  'Page.fileChooserOpened',
 ])
 
 // Events a tab passes on only once Kothar asks to watch them (the watch command): its console, and what the network
@@ -202,7 +207,8 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
 
   // A new tab for the space, in the one Kothar group. The group starts in the window the user last used, as a background
   // tab: no window opens, nothing takes focus and the user's own tab stays in front. With no window open, one opens
-  // unfocused. Later tabs open wherever the group is now, in the background too, unless the window holds only Kothar's.
+  // unfocused. Later tabs open wherever the group is now, always in the background: even in a window of only Kothar's
+  // tabs, the user may be looking at one of them.
   async function createTab({ space, url }) {
     const target = url || 'about:blank'
     const found = await theGroup()
@@ -219,9 +225,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       group = await chrome.tabs.group({ tabIds: [tab.id], createProperties: { windowId: tab.windowId } })
       await chrome.tabGroups.update(group, { title: GROUP_TITLE, color: 'blue' })
     } else {
-      const inWindow = await chrome.tabs.query({ windowId: found.windowId })
-      const onlyOurs = inWindow.every((t) => t.groupId === found.id)
-      tab = await chrome.tabs.create({ windowId: found.windowId, url: target, active: onlyOurs })
+      tab = await chrome.tabs.create({ windowId: found.windowId, url: target, active: false })
       members.set(tab.id, space)
       await chrome.tabs.group({ groupId: found.id, tabIds: [tab.id] })
     }

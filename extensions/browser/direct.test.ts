@@ -169,7 +169,7 @@ it('says a Chrome older than 144 is too old, with the extension as the way', asy
   expect(directWhyNot('tooOld')).toMatch(/update Chrome, or set up the Kothar extension/)
 })
 
-it("opens a space's tabs in a Kothar window of their own, in the background, and its next tab beside them", async () => {
+it("opens each of a space's tabs in a Kothar window of its own, in the background, and never brings one forward", async () => {
   const { chrome, start } = await setup()
   chrome.allowEveryone()
   await chrome.switchOn()
@@ -178,14 +178,22 @@ it("opens a space's tabs in a Kothar window of their own, in the background, and
   const { pages, client } = await spaceClient(direct, 'sales')
   const first = await pages.create('about:blank')
   const made = chrome.calls.find((c) => c.method === 'Target.createTarget')!
-  expect(made.params).toMatchObject({ newWindow: true, background: true })
+  expect(made.params).toMatchObject({ newWindow: true, background: true, focus: false })
   const kotharWindow = chrome.targets.get(first.targetId)!.windowId
   expect(kotharWindow).not.toBe(1)
-  // The second opens from the first, in the same window, cut loose from its opener; no second window.
+  // The second gets a background window of its own too: adding a tab from the first one's page (window.open) brings
+  // Chrome to the front on macOS.
   const second = await pages.create('about:blank')
-  expect(chrome.targets.get(second.targetId)!.windowId).toBe(kotharWindow)
-  expect(chrome.calls.filter((c) => c.method === 'Target.createTarget')).toHaveLength(1)
-  expect(chrome.calls.some((c) => c.method === 'Runtime.evaluate' && c.params.expression === 'window.opener = null')).toBe(true)
+  const secondWindow = chrome.targets.get(second.targetId)!.windowId
+  expect(secondWindow).not.toBe(1)
+  expect(secondWindow).not.toBe(kotharWindow)
+  const creates = chrome.calls.filter((c) => c.method === 'Target.createTarget')
+  expect(creates).toHaveLength(2)
+  for (const create of creates) expect(create.params).toMatchObject({ newWindow: true, background: true, focus: false })
+  expect(chrome.calls.some((c) => c.method === 'Runtime.evaluate' && String(c.params.expression).includes('window.open'))).toBe(false)
+  // An agent can't bring its tab forward; only the user's own ask does (focus).
+  await expect(client.send('Target.activateTarget', { targetId: second.targetId })).rejects.toThrow('show_browser')
+  expect(chrome.calls.some((c) => c.method === 'Target.activateTarget')).toBe(false)
   // Calls on its tabs reach Chrome on their sessions.
   await client.send('Page.enable', {}, second.sessionId)
   expect(chrome.calls.at(-1)).toMatchObject({ method: 'Page.enable', sessionId: second.sessionId })
@@ -287,7 +295,8 @@ it('turning Browser on is Connect Chrome: its page asks for the one switch, then
   chrome.allow()
   await until(() => view().includes('"Connected"'))
   expect(view()).toContain('Kothar window')
-  expect(view()).toContain('Use the Kothar extension instead')
+  // The extension, which stops Chrome asking at each start, is offered right there.
+  expect(view()).toContain('Stop Chrome asking: use the Kothar extension')
   expect(extension.needs!({ values, host })).toBeUndefined()
 })
 
@@ -319,9 +328,45 @@ it('an agent that needs Chrome after it restarted connects again, telling the us
   await chrome.switchOn()
   const url = cdpUrl('sales')
   await until(() => chrome.asking === 1)
-  expect(notified).toEqual([{ title: 'Chrome asks to allow Kothar', body: 'Click Allow in Chrome so agents can use it.' }])
+  // One notice, once Chrome has been asking a moment: an Allow at once needs none.
+  expect(notified).toEqual([])
+  await until(() => notified.length === 1)
+  expect(notified).toEqual([{ title: 'Chrome asks to allow Kothar', body: 'Click Allow in Chrome so agents can use it. Chrome asks once each time it starts.' }])
   chrome.allow()
   expect(await url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/.+\/sales$/)
+})
+
+it('a Chrome that lets Kothar in at once shows no Allow notice', async () => {
+  const { chrome, opened } = await setup()
+  const storage = tempDir()
+  writeFileSync(join(storage, 'chrome-direct.json'), JSON.stringify({ everConnected: true }))
+  const { cdpUrl, notified } = await browserOn(chrome.install.dir, chrome.install, opened, storage)
+  chrome.allowEveryone()
+  await chrome.switchOn()
+  await cdpUrl('sales')
+  await new Promise((resolve) => setTimeout(resolve, 1700)) // real-time: the notice would come 1.5 s into an ask
+  expect(notified).toEqual([])
+})
+
+it('a new install connects through the Kothar extension; one that connected straight before stays straight', async () => {
+  const fresh = tempDir()
+  const { extension } = createBrowserExtension({ relay: { port: 0 } })
+  const host = { storage: { dir: fresh }, refresh: () => {} } as unknown as ExtensionHost
+  await extension.onStart!({ values: {}, host })
+  cleanups.push(() => extension.onStop!({ values: {}, host }))
+  const view = JSON.stringify(extension.settingsView!.render({ values: {}, host }))
+  expect(view).toContain('Load unpacked')
+  expect(view).toContain('Use Chrome without the extension')
+  expect(view).toContain('asks Allow each time it starts')
+
+  const before = tempDir()
+  writeFileSync(join(before, 'chrome-direct.json'), JSON.stringify({ everConnected: true }))
+  const { chrome, opened } = await setup()
+  const straight = createBrowserExtension({ relay: { port: 0 }, direct: { installs: [chrome.install], open: (i) => void opened.push(i) } }).extension
+  const host2 = { storage: { dir: before }, refresh: () => {} } as unknown as ExtensionHost
+  await straight.onStart!({ values: {}, host: host2 })
+  cleanups.push(() => straight.onStop!({ values: {}, host: host2 }))
+  expect(JSON.stringify(straight.settingsView!.render({ values: {}, host: host2 }))).toContain('Stop Chrome asking: use the Kothar extension')
 })
 
 it('a Chrome that paired the extension before keeps it; the user can move between the two', async () => {
@@ -335,5 +380,5 @@ it('a Chrome that paired the extension before keeps it; the user can move betwee
   expect(view()).toContain('Use Chrome without the extension')
   await extension.settingsView!.onAction!({ name: 'useDirect' }, { values: {}, host })
   expect(JSON.parse(readFileSync(join(storage, 'route.json'), 'utf8'))).toEqual({ route: 'direct' })
-  expect(view()).toContain('Use the Kothar extension instead')
+  expect(view()).toContain('Stop Chrome asking: use the Kothar extension')
 })

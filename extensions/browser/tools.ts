@@ -6,6 +6,7 @@ import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } fro
 import { CdpClient, CdpError, LOADED_QUIET_MS, nextReady, type Page, Pages, READY_CAP_MS, settle, unlessDialog } from './client.ts'
 import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
 import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
+import { createQuiet, type Quiet } from './quiet.ts'
 import { checkCdp } from './safety.ts'
 import { changes, format, paginate, readFrames, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
 
@@ -23,6 +24,12 @@ export type ToolsOptions = {
   settleMs?: number
   // The most a page that arrived waits to count as ready, still streaming in (tests: shorter).
   readyCapMs?: number
+  // Where the space's downloads go, and whether they're saved now (the setting); none: downloads are turned down.
+  downloadsDir?: (spaceId: string) => string | undefined
+  allowDownloads?: (spaceId: string) => boolean
+  // Whether the space's connection passes Fetch's events on, so a navigation's download can be taken off its response
+  // (an older Kothar Chrome extension doesn't).
+  intercept?: (spaceId: string) => boolean
 }
 
 // Once a page is ready, the most to wait for its network to go quiet: a page that keeps fetching is read as it is then.
@@ -50,7 +57,7 @@ const LIST_DEFAULT = 50
 const FIND_MAX = 50
 // ids: each tab's short id (t3) by its target id, for browser_tabs. A tab keeps its id while it's open and no id is
 // given twice, so another chat opening or closing a tab never makes an agent's id point somewhere else.
-type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number }
+type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number; quiet: Quiet }
 
 // Addresses on this computer or the local network: dev servers, mostly, which speak plain http.
 const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|[\w-]+(?:\.[\w-]+)*\.(?:local|localhost))(:\d+)?(?:[/?#]|$)/i
@@ -126,7 +133,15 @@ export function createBrowserTools(options: ToolsOptions) {
     known?.client.close()
     const made = (async () => {
       const client = await CdpClient.connect(endpoint)
-      const pages = new Pages(client)
+      // Every tab kept out of the user's way: no prompts, pickers or download bubbles; downloads to the space's folder.
+      const quiet = createQuiet({
+        client,
+        folder: () => options.downloadsDir?.(spaceId),
+        allowDownloads: () => options.allowDownloads?.(spaceId) ?? true,
+        intercept: options.intercept?.(spaceId) ?? true,
+      })
+      client.onClose(() => quiet.stop())
+      const pages = new Pages(client, (page) => quiet.prepare(page.sessionId))
       const tabs = new Map<string, Tab>()
       // A new document in a tab: its elements are all new, so its refs and last snapshot go.
       client.on('Page.frameNavigated', (params, sessionId) => {
@@ -169,7 +184,7 @@ export function createBrowserTools(options: ToolsOptions) {
       onNetwork('Network.webSocketCreated', (log, params) => log.socketOpened(params))
       onNetwork('Network.webSocketClosed', (log, params) => log.socketClosed(params))
       await pages.start()
-      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1 }
+      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1, quiet }
     })()
     connections.set(spaceId, made)
     made.catch(() => connections.delete(spaceId))
@@ -302,6 +317,8 @@ export function createBrowserTools(options: ToolsOptions) {
     if (ready && (await unlessDialog(client, page, () => settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS, loadedQuietMs: LOADED_QUIET_MS }))) === 'dialog') {
       return 'dialog'
     }
+    // A download it set off: saved before the agent hears what changed, so its note comes with this result.
+    await connection.quiet.settled(page.sessionId)
     return ready !== undefined || page.url !== url
   }
 
@@ -403,13 +420,29 @@ export function createBrowserTools(options: ToolsOptions) {
       options.activity(call.caller.id, `${name}${said ? `: ${said}` : ''}`)
       await allowed(call.host, call.caller.id, call.values, name, `Browser: ${name}${said ? ` ${said}` : ''}`, input, !reads)
       try {
-        return await run(input, call)
+        return withNotes(await run(input, call), await notesOf(call.caller.id))
       } catch (error) {
         if (error instanceof CdpError) throw new Error(`${error.method}: ${error.message}`)
         throw error
       }
     },
   })
+
+  // What happened on the chat's tab that the agent should hear (downloads, prompts turned down): told once.
+  const notesOf = async (chatId: string): Promise<string[]> => {
+    const spaceId = options.spaceIdOf(chatId)
+    const connection = spaceId ? await connections.get(spaceId)?.catch(() => undefined) : undefined
+    const page = connection?.pages.get(current.get(chatId) ?? '')
+    return connection && page ? connection.quiet.notes(page.sessionId) : []
+  }
+  const withNotes = (result: unknown, notes: string[]): unknown => {
+    if (!notes.length) return result
+    const text = notes.join('\n')
+    if (typeof result === 'string') return `${result}\n${text}`
+    const mcp = result as McpToolResult | undefined
+    if (mcp && Array.isArray(mcp.content)) return { ...mcp, content: [...mcp.content, { type: 'text' as const, text }] }
+    return result
+  }
 
   const REF = { type: 'string', description: 'An element ref from the snapshot, e.g. e12' }
   const LIMIT = { type: 'integer', minimum: 1, maximum: LOG_MAX, description: `How many of the newest to show; default ${LIST_DEFAULT}` }
@@ -525,6 +558,7 @@ export function createBrowserTools(options: ToolsOptions) {
         }
         // Leaving a page can open a "leave this page?" dialog, and the new one an alert: either pauses the page.
         const how = await unlessDialog(client, page, go)
+        await connection.quiet.settled(page.sessionId)
         const text = await snapshotText(connection, page)
         return how === 'timeout' ? `(The page was still loading after 30s.)\n${text}` : text
       },
@@ -696,9 +730,9 @@ export function createBrowserTools(options: ToolsOptions) {
           // Taken from the other chat: its next call gets a free tab or a new one, so two chats never drive one tab.
           for (const chat of holders) current.delete(chat)
           if (action === 'switch') {
+            // Only which tab is this chat's changes: nothing comes forward in the user's Chrome.
             current.set(caller.id, page.targetId)
             await connection.pages.prepare(page)
-            await connection.pages.activate(page.targetId).catch(() => {})
             return snapshotText(connection, page)
           }
           if (action === 'close') {
@@ -855,6 +889,8 @@ export function createBrowserTools(options: ToolsOptions) {
         const { connection, page } = await open(caller.id, false)
         if (page.dialog && method !== 'Page.handleJavaScriptDialog') throw new Error(dialogText(page))
         const session = input.sessionId ? String(input.sessionId) : page.sessionId
+        // Its own request interception replaces Kothar's download one on the tab, and its paused requests are its own.
+        if (method.startsWith('Fetch.')) connection.quiet.release(session)
         // Only this chat's tab and its own frames.
         if (session !== page.sessionId && ![...page.children.values()].includes(session)) {
           throw new Error("That session isn't your tab's or one of its frames'")

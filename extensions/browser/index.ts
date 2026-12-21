@@ -5,19 +5,21 @@ import type { ChatDetail, Extension, ExtensionHost, ExtensionSetting, ExtensionT
 import { chromeExtensionDir, EXTENSION_DIR, extensionId, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
 import { type NativeHost, type NativeHostOptions, registerNativeHost, unregisterNativeHost } from './native.ts'
 import { type Direct, type DirectOptions, directWhyNot, INSPECT_URL, MIN_CHROME, startDirect } from './direct.ts'
+import { AUTO_SETTING } from './quiet.ts'
 import { createBrowserTools } from './tools.ts'
 
 // Part of Kothar, off until the user turns it on and connects their Chrome once (Settings → Browser);
 // from then on it works in every space. Agents browse in the user's own Chrome, one of two ways:
-// - Straight to Chrome (direct.ts), the default: Chrome's own Remote debugging switch, with no extension. The tabs
-//   open in a "Kothar" window of their own.
-// - Through the Kothar Chrome extension (relay.ts): every space's tabs are in one blue "Kothar" tab group in the window
-//   the user last used, opened in the background. Users who paired it before keep it. It pairs by itself: Kothar
-//   registers a native messaging host with Chrome (native.ts) that hands it the pairing code.
+// - Through the Kothar Chrome extension (relay.ts), the main way: set up once, and Chrome never asks again. Every
+//   space's tabs are in one blue "Kothar" tab group in the window the user last used, opened in the background. It
+//   pairs by itself: Kothar registers a native messaging host with Chrome (native.ts) that hands it the pairing code.
+// - Straight to Chrome (direct.ts), the fallback: Chrome's own Remote debugging switch, with no extension, but Chrome
+//   asks "Allow?" each time it starts. Each tab opens in a background "Kothar" window of its own.
 // Each tab is its space's, and each chat has a tab of its own there. Agents drive their tabs with Kothar's own browser
 // tools (tools.ts), over CDP through a local endpoint per space that both ways offer.
-// When a page needs the user (a sign-in, CAPTCHA, payment), ask_user_in_browser brings the chat's tab to the front in
-// their Chrome; they do it there, with their own logins, and click Done in the chat. Kothar runs no browser of its own.
+// Agents never bring Chrome forward (quiet.ts keeps their tabs from prompting too). When a page needs the user (a
+// sign-in, CAPTCHA, payment), ask_user_in_browser puts one notice in Kothar; the tab comes forward only when they click
+// Show tab, they do it there, with their own logins, and click Done. Kothar runs no browser of its own.
 
 export const HAND_OFF_TOOL = 'ask_user_in_browser'
 
@@ -38,7 +40,9 @@ export const BROWSER_INSTRUCTIONS =
   'screenshot only when how it looks matters. browser_console and browser_network show the page\'s console and ' +
   "requests. browser_cdp sends a DevTools command to your tab for what the other tools can't do. You get a tab of your " +
   "own; other chats in this space have theirs, so leave tabs browser_tabs marks as another chat's alone. Close the " +
-  'tabs you opened when you are done with them. Your tabs stay open between messages. When a page needs the user (a ' +
+  'tabs you opened when you are done with them. Your tabs stay open between messages. Downloads are saved in the ' +
+  "space's downloads folder; the result of the call that set one off says where. Sites never show the user a prompt: " +
+  'asks for notifications, location, camera, microphone or the clipboard are turned down. When a page needs the user (a ' +
   `sign-in, CAPTCHA, 2FA, payment, or anything you shouldn't do for them), call ${HAND_OFF_TOOL}: they do it ` +
   'themselves in their own Chrome. Never ask them for passwords or codes, in the chat or anywhere else. To show them ' +
   `something on a page, call ${SHOW_TOOL}.`
@@ -49,15 +53,17 @@ export const YOUR_CHROME_INSTRUCTIONS =
   `there themselves through ${HAND_OFF_TOOL}, and you carry on signed in.`
 
 export const HAND_OFF_DESCRIPTION =
-  "Brings your tab to the front in the user's own Chrome, for what only they can or should do: sign in, solve a " +
-  'CAPTCHA, enter a 2FA code, pay, confirm. They do it there, with their own logins, and this call waits until they ' +
-  'click Done (or send you a message). Never ask for passwords or codes yourself. Then this returns the open tabs; ' +
+  "Asks the user to take over your tab in their own Chrome, for what only they can or should do: sign in, solve a " +
+  'CAPTCHA, enter a 2FA code, pay, confirm. They get one notice and open the tab when they choose, do it there with ' +
+  'their own logins, and this call waits until they click Done (or send you a message). Never ask for passwords or ' +
+  'codes yourself. Then this returns the open tabs; ' +
   'take a browser_snapshot before acting again, as the page may have changed. If another chat in this space is ' +
   'waiting on the user, this waits its turn.'
 
 export const SHOW_DESCRIPTION =
-  "Brings your tab to the front in the user's own Chrome so they can look at something: a page, a result, a problem " +
-  'you want them to see. This call waits until they click Done (or send you a message), then returns the open tabs. ' +
+  "Asks the user to look at your tab in their own Chrome: a page, a result, a problem you want them to see. They get " +
+  'one notice and open the tab when they choose. This call waits until they click Done (or send you a message), then ' +
+  'returns the open tabs. ' +
   `For something they must do (sign in, pay, confirm), use ${HAND_OFF_TOOL} instead.`
 
 export const BASE_SETTINGS: ExtensionSetting[] = [
@@ -69,15 +75,25 @@ export const BASE_SETTINGS: ExtensionSetting[] = [
     type: 'boolean',
     default: false,
   },
+  {
+    // On by default: files land in the space's own folder, never the user's Downloads, and the agent is told where.
+    // Nothing here can reach the user's devices or screen: prompts for those are turned down either way (quiet.ts).
+    key: AUTO_SETTING,
+    label: 'Allow downloads automatically',
+    description:
+      "Files an agent downloads are saved in the space's downloads folder. Off, downloads are turned down. Either way sites never show you a prompt: notifications, location, camera, microphone and clipboard reads are turned down.",
+    type: 'boolean',
+    default: true,
+  },
 ]
 
 // What Kothar's own profile mode kept in the extension's folder: a profile per space for each browser it ran on, and
 // copies of the user's profiles before that. Logins and cookies, so they go when the extension starts.
 export const OLD_PROFILE_FOLDERS = ['chrome-profiles', 'edge-profiles', 'brave-profiles', 'arc-profiles', 'chromium-profiles', 'profiles', 'mirrors']
 
-// How Kothar reaches Chrome: straight, through Chrome's Remote debugging switch (the default), or through the Kothar
-// Chrome extension. Kept in Browser's folder (ROUTE_FILE); with none saved, a Chrome that paired the extension before
-// keeps it.
+// How Kothar reaches Chrome: through the Kothar Chrome extension (the main way: it pairs once and Chrome never asks
+// again), or straight, through Chrome's Remote debugging switch (the fallback: Chrome asks "Allow?" each time it
+// starts). Kept in Browser's folder (ROUTE_FILE); with none saved, one that connected straight before keeps that.
 export type Route = 'direct' | 'extension'
 const ROUTE_FILE = 'route.json'
 // Kept once turning Browser on has opened Chrome's switch by itself, so it happens on the first turn-on only.
@@ -101,8 +117,19 @@ export type BrowserExtensionOptions = {
   native?: Pick<NativeHostOptions, 'home' | 'platform'>
 }
 
-// Straight to Chrome, a browser call after Chrome started waits this long for the user to click Allow there.
-const ALLOW_WAIT_MS = 60_000
+// Straight to Chrome, a browser call after Chrome started waits this long for the user to click Allow there, then
+// says so and lets the agent get on (the connection keeps waiting for Allow).
+const ALLOW_WAIT_MS = 15_000
+// Chrome asking "Allow?" for this long is worth one notice: a connection Chrome lets in at once never shows one.
+const ALLOW_NOTICE_MS = 1500
+// The first Kothar Chrome extension that passes on what quiet.ts needs (Fetch.requestPaused and the rest). An older
+// copy would leave a paused download waiting forever, so a tab it drives isn't intercepted until it reloads itself.
+const QUIET_EXTENSION = [1, 6, 0]
+export function passesQuietEvents(version: string | undefined): boolean {
+  const have = (version ?? '0').split('.').map((n) => Number(n) || 0)
+  for (let i = 0; i < QUIET_EXTENSION.length; i++) if ((have[i] ?? 0) !== QUIET_EXTENSION[i]) return (have[i] ?? 0) > QUIET_EXTENSION[i]!
+  return true
+}
 
 // The Chrome extension tries again within a second or so of Kothar starting, then every few seconds.
 const RECONNECT_WAIT_MS = 6000
@@ -187,21 +214,32 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   // Browser calls waiting for Chrome to connect, and whether the user was told to click Allow for this ask.
   let callsWaiting = 0
   let toldToAllow = false
+  let allowTimer: ReturnType<typeof setTimeout> | undefined
   const startTheDirect = async () => {
     if (!host) return
     directStarting ??= startDirect({
       stateFile: join(host.storage.dir, 'chrome-direct.json'),
       nameOf: (spaceId) => host?.space(spaceId)?.name,
       onChange: () => {
-        // Chrome is asking "Allow?" for an agent's call: the user may be in Kothar, not looking at Chrome. Once a time.
+        // Chrome is asking "Allow?" for an agent's call: the user may be in Kothar, not looking at Chrome. One calm
+        // notice, once per ask, and only if Chrome is still asking a moment later (a quick Allow needs none).
         const asking = direct?.state === 'asking'
-        if (asking && callsWaiting > 0 && !toldToAllow) {
-          toldToAllow = true
-          try {
-            host?.notify?.({ title: 'Chrome asks to allow Kothar', body: 'Click Allow in Chrome so agents can use it.' })
-          } catch {}
+        if (asking && callsWaiting > 0 && !toldToAllow && !allowTimer) {
+          allowTimer = setTimeout(() => {
+            allowTimer = undefined
+            if (direct?.state !== 'asking' || toldToAllow) return
+            toldToAllow = true
+            try {
+              host?.notify?.({ title: 'Chrome asks to allow Kothar', body: 'Click Allow in Chrome so agents can use it. Chrome asks once each time it starts.' })
+            } catch {}
+          }, ALLOW_NOTICE_MS)
+          allowTimer.unref?.()
         }
-        if (!asking) toldToAllow = false
+        if (!asking) {
+          toldToAllow = false
+          clearTimeout(allowTimer)
+          allowTimer = undefined
+        }
         host?.refresh?.()
       },
       ...options.direct,
@@ -227,7 +265,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     await (await closing)?.close()
   }
 
-  // The route saved in Browser's folder, else the extension for a Chrome that paired it before, else direct.
+  // The route saved in Browser's folder, else direct for a Chrome that connected straight before, else the extension.
   const savedRoute = (dir: string): Route => {
     try {
       const { route: saved } = JSON.parse(readFileSync(join(dir, ROUTE_FILE), 'utf8')) as { route?: unknown }
@@ -237,7 +275,11 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       const relayState = JSON.parse(readFileSync(join(dir, 'chrome-extension.json'), 'utf8')) as { everPaired?: unknown; paired?: unknown }
       if (relayState.everPaired === true || relayState.paired === true) return 'extension'
     } catch {}
-    return 'direct'
+    try {
+      const directState = JSON.parse(readFileSync(join(dir, 'chrome-direct.json'), 'utf8')) as { everConnected?: unknown }
+      if (directState.everConnected === true) return 'direct'
+    } catch {}
+    return 'extension'
   }
   // Moves to the other route: the old one's connection closes, its tools' connections with it.
   const useRoute = async (next: Route) => {
@@ -294,6 +336,26 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     activity: (chatId, title, detail) => activityOf(chatId, title, detail),
     // Agents get the browser once Chrome has connected at least once: before that they'd only pay for tools that fail.
     ready: () => everConnected(),
+    // Downloads go to the space's work folder (where its agents read files), else its own folder in Kothar's.
+    downloadsDir: (spaceId) => {
+      const space = host?.space(spaceId)
+      if (space?.workDir) return join(space.workDir, 'downloads')
+      try {
+        const dir = host?.chatStorage?.(spaceId)?.dir
+        return dir ? join(dir, 'downloads') : undefined
+      } catch {
+        return undefined
+      }
+    },
+    allowDownloads: (spaceId) => {
+      try {
+        return host?.spaceValues?.(spaceId)?.[AUTO_SETTING] !== false
+      } catch {
+        return true
+      }
+    },
+    // Straight to Chrome every event comes; through the extension, only from the version that passes Fetch's on.
+    intercept: () => route === 'direct' || passesQuietEvents(relay?.version),
     ...(options.settleMs !== undefined && { settleMs: options.settleMs }),
   })
 
@@ -341,7 +403,8 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     if (tool === HAND_OFF_TOOL && browserTools.tabOf(chatId) === undefined) {
       throw new Error('You have no tab of your own yet: open the page with browser_open, or take its tab with browser_tabs switch, then call this again')
     }
-    if (!(await focus(spaceId, chatId))) {
+    // Nothing comes forward yet: one notice in Kothar, and the tab shows when the user clicks Show tab.
+    if (!(await spaceTabs(spaceId))?.length) {
       throw new Error("This space has no tabs in the user's Chrome yet; open the page first, then call this again")
     }
     const ended = new Promise<HowEnded>((resolve) => chromeWaits.set(chatId, resolve))
@@ -352,11 +415,11 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     host?.wait(chatId, {
       text: `Chrome: ${reason}`,
       buttons: [
-        { id: 'open', label: 'Show tab' },
-        { id: 'done', label: 'Done', primary: true, closes: true, hint: 'The agent carries on' },
+        { id: 'open', label: 'Show tab', primary: true, hint: 'Brings the tab forward in Chrome' },
+        { id: 'done', label: 'Done', closes: true, hint: 'The agent carries on' },
       ],
     })
-    activityOf(chatId, tool === SHOW_TOOL ? 'Showed you its tab in Chrome' : 'Asked you to take over in Chrome', `Why: ${reason}`)
+    activityOf(chatId, tool === SHOW_TOOL ? 'Asked you to look at its tab in Chrome' : 'Asked you to take over in Chrome', `Why: ${reason}`)
     const how = await ended
     chromeWaits.delete(chatId)
     try {
@@ -458,16 +521,17 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   const stack = (children: ExtensionView[]): ExtensionView => ({ type: 'stack', gap: 'tight', children })
   const heading: ExtensionView = { type: 'heading', text: 'Your Chrome' }
   const button = (label: string, name: string, primary = false): ExtensionView => ({ type: 'button', label, action: { name }, ...(primary && { primary }) })
-  // The other route, folded away: the extension brings back the tab group; without it, there's nothing to install.
+  // The other route. Straight to Chrome, the extension is offered open: it's the main way, since Chrome then never asks
+  // again. Through the extension, connecting without it is folded away as the fallback.
   const otherRoute = (): ExtensionView =>
     route === 'direct'
       ? {
           type: 'section',
-          title: 'Use the Kothar extension instead',
-          open: false,
+          title: 'Stop Chrome asking: use the Kothar extension',
+          open: true,
           children: [
-            { type: 'text', text: 'Puts agents’ tabs in a Kothar tab group in your own window, and Chrome stops asking Allow. It takes a few more steps.', small: true, tone: 'muted' },
-            { type: 'row', children: [button('Use the extension', 'useExtension')] },
+            { type: 'text', text: 'Set it up once and Chrome never asks Allow again, even after it restarts. Agents’ tabs then sit in a Kothar tab group in your window.', small: true, tone: 'muted' },
+            { type: 'row', children: [button('Use the extension', 'useExtension', true)] },
           ],
         }
       : {
@@ -475,7 +539,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
           title: 'Use Chrome without the extension',
           open: false,
           children: [
-            { type: 'text', text: `Chrome ${MIN_CHROME} and later can let Kothar in with one switch. Agents’ tabs then open in a Kothar window.`, small: true, tone: 'muted' },
+            { type: 'text', text: `Chrome ${MIN_CHROME} and later can let Kothar in with one switch, but Chrome then asks Allow each time it starts. Agents’ tabs open in Kothar windows.`, small: true, tone: 'muted' },
             { type: 'row', children: [button('Switch', 'useDirect')] },
           ],
         }
