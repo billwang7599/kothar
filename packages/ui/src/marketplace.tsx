@@ -337,7 +337,8 @@ export function installQuestion(
   item: { name: string; author?: string; uses?: readonly ExtensionUse[]; background?: boolean },
   communityExtensions: boolean,
 ): ConfirmRequest {
-  const runs = `Runs with your permissions and starts when Kothar restarts.${communityExtensions ? '' : ' Turns community extensions on too.'}`
+  // No word on when it starts: it never asks for a restart; if this run can't start it, its status says so after.
+  const runs = `Runs with your permissions.${communityExtensions ? '' : ' Turns community extensions on too.'}`
   const background = item.background === true && { background: true as const }
   return installConfirm({ type: 'extension', name: item.name, author: item.author, uses: item.uses ? [...item.uses] : [], ...background }, runs)
 }

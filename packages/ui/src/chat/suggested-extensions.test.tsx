@@ -134,6 +134,7 @@ test('turning one on asks once, then installs and turns it on; Cancel sends noth
   expect(confirmText()).toContain('Turn on Git?')
   expect(confirmText()).toContain('github.com/billwang7599/kothar-git')
   expect(confirmText()).toContain('Community extensions are off, so this turns them on too.')
+  expect(confirmText()).not.toMatch(/restart/i)
   await answer(false)
   expect(sent).toEqual([])
   await flip('Git')
