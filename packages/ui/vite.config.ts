@@ -12,6 +12,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), frameLibraries()],
   server: { port: Number(process.env.KOTHAR_UI_PORT ?? 4318), strictPort: true },
   build: {
+    // Electron's Chromium, and every browser the app opens in, preloads modules itself: Vite's stand-in is dead code.
+    modulePreload: { polyfill: false },
     rolldownOptions: {
       output: {
         // Big libraries in files of their own. KaTeX and CodeMirror load only when math or a note first needs them
