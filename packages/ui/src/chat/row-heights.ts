@@ -70,7 +70,19 @@ export function keepHeight(node: HTMLElement, chatId: string, key: string, repor
   rows.set(key, px)
   while (rows.size > KEPT_ROWS) rows.delete(rows.keys().next().value!)
   // Its height exactly as drawn: rounded, an off-screen row skipped at up to half a pixel off, the transcript with it.
-  if (node.getAttribute(MEASURED) === '' && node.style.getPropertyValue(ROW_PX) === `${px}px`) return void toMark.delete(node)
+  if (node.getAttribute(MEASURED) === '') {
+    toMark.delete(node)
+    if (node.style.getPropertyValue(ROW_PX) === `${px}px`) return
+    // A row marked already takes its new height now, not next frame. Its kept height only sizes it while it skips
+    // drawing, and a row skipping reports that height, so a new one means it's drawn: setting it moves nothing. Left
+    // for next frame, a row drawn at a new height off screen (a page just in, drawn once in full) was skipped by the
+    // browser at its old height later in the same frame, after the observers had run: what's below it moved for a
+    // frame by the difference, and keeping the row being read in place (keepEye) for the growth it had just heard of
+    // jumped the text in view by as much, then back.
+    if (recording()) note('mark', { key: watched.get(node)?.key, px, was: node.style.getPropertyValue(ROW_PX) || undefined, now: true })
+    node.style.setProperty(ROW_PX, `${px}px`)
+    return
+  }
   toMark.set(node, px)
   markFrame ||= rowFrames.request(markRows)
 }
