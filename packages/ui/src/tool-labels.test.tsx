@@ -58,6 +58,11 @@ describe('toolLabel', () => {
     expect(toolLabel('mcp__kothar__send_message', { chatId: 'gone', text: 'hi' }, chatName)?.label).toBe('Sent message to gone')
     expect(toolLabel('mcp__kothar__search_notes', { query: 'market' })).toEqual({ label: 'Searched notes', detail: '"market"' })
     expect(toolLabel('mcp__kothar__browser_open', { url: 'https://kothar.sh' })).toEqual({ label: 'Opened', detail: 'https://kothar.sh' })
+    expect(toolLabel('mcp__kothar__browser_act', { steps: [{}, {}] })).toEqual({ label: 'Did 2 steps on the page' })
+    expect(toolLabel('mcp__kothar__browser_act', { action: 'wait', text: 'Saved' })).toEqual({ label: 'Waited on the page', detail: '"Saved"' })
+    expect(toolLabel('mcp__kothar__browser_act', { action: 'scroll' })).toEqual({ label: 'Scrolled the page' })
+    expect(toolLabel('mcp__kothar__browser_act', { action: 'click', ref: 'e1' })).toEqual({ label: 'Clicked on the page' })
+    expect(toolLabel('mcp__kothar__browser_eval', { script: '1' })).toEqual({ label: 'Ran a script on the page' })
     expect(toolLabel('mcp__kothar__start_process', { command: 'npm run dev', name: 'web' })).toEqual({
       label: 'Started process web',
       detail: 'npm run dev',

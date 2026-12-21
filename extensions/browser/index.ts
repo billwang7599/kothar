@@ -35,10 +35,12 @@ const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: str
 
 export const BROWSER_INSTRUCTIONS =
   'Browser (the browser_* tools): open a page with browser_open and read it from the snapshot it returns; act on it ' +
-  'with browser_act and browser_type by the refs in the snapshot (e12), and each returns only what changed. A long ' +
-  'page comes in parts: call browser_snapshot with the cursor it gives, or browser_find to find text on it. Take a ' +
+  'with browser_act and browser_type by the refs in the snapshot (e12), and each returns only what changed. Do several ' +
+  "actions in one browser_act call with steps, and wait for what's slow with its wait action rather than taking " +
+  'snapshots until it shows. A long page comes in parts: call browser_snapshot with the cursor it gives, read less ' +
+  'of it (one element, what is on screen, or only the controls), or find text on it with browser_find. Take a ' +
   'screenshot only when how it looks matters. browser_console and browser_network show the page\'s console and ' +
-  "requests. browser_cdp sends a DevTools command to your tab for what the other tools can't do. You get a tab of your " +
+  "requests. browser_eval runs JavaScript in your tab, and browser_cdp sends it a DevTools command, for what the other tools can't do. You get a tab of your " +
   "own; other chats in this space have theirs, so leave tabs browser_tabs marks as another chat's alone. Close the " +
   'tabs you opened when you are done with them. Your tabs stay open between messages. Downloads are saved in the ' +
   "space's downloads folder; the result of the call that set one off says where. Sites never show the user a prompt: " +

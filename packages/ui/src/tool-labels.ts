@@ -86,11 +86,23 @@ const LABELS: Record<string, Labeler> = {
   browser_find: (a) => labeled('Searched the page for', quoted(a.text)),
   browser_console: () => labeled('Read the console'),
   browser_network: (a) => labeled('Read network requests', text(a.request) || text(a.filter)),
-  browser_act: () => labeled('Clicked on the page'),
+  browser_act: (a) =>
+    Array.isArray(a.steps)
+      ? labeled(`Did ${a.steps.length} step${a.steps.length === 1 ? '' : 's'} on the page`)
+      : a.action === 'type'
+        ? labeled('Typed on the page', quoted(a.text))
+        : a.action === 'scroll'
+          ? labeled('Scrolled the page')
+          : a.action === 'wait'
+            ? labeled('Waited on the page', quoted(a.text) || text(a.selector))
+            : a.action === 'drag'
+              ? labeled('Dragged on the page')
+              : labeled('Clicked on the page'),
   browser_type: (a) => labeled('Typed on the page', quoted(a.text)),
   browser_screenshot: () => labeled('Took a screenshot'),
   browser_tabs: () => labeled('Checked browser tabs'),
   browser_upload: () => labeled('Uploaded a file'),
+  browser_eval: () => labeled('Ran a script on the page'),
   browser_cdp: (a) => labeled('Sent a DevTools command', text(a.method)),
   ask_user_in_browser: () => labeled('Asked you in the browser'),
   show_browser: () => labeled('Showed the browser'),
