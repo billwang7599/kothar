@@ -291,6 +291,19 @@ describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
     expect(fold()!.getAttribute('aria-expanded')).toBe('true')
   })
 
+  test("far back, a reply in the window part keeps its end's room, so it's as tall as it was in the latest part", async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    for (let step = 0; step < 60 && !chat().window; step++) await scrollTo(Math.max(0, list().scrollTop - 1.5 * VIEW_PX))
+    expect(chat().window).toBeDefined()
+    const answers = rows().filter((r) => r.dataset.part === 'window' && r.textContent?.includes('answer'))
+    expect(answers.length).toBeGreaterThan(0)
+    // Without it, each was drawn 26 px shorter than the height it was kept at, and shrank above the view as it neared.
+    // Its Copy and ⋯ aren't drawn there (row-facts.ts): that doubled a long scroll up's style work.
+    for (const answer of answers) expect(answer.querySelector('[data-reply-end]')).not.toBeNull()
+  })
+
   test('the jump button, far back, lets go of the window and goes to the latest output', async () => {
     render()
     await layoutChanged()

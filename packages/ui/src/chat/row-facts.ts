@@ -84,8 +84,9 @@ function replyTailsOf(items: readonly Item[], idle: boolean): Map<Item, Text | u
  * The whole reply's text that item ends: each text from the input before it up to item, joined in order, without tool
  * calls. Read as Copy is pressed, from the chat as it is then.
  */
-export function replyText(chat: Pick<ChatView, 'items'>, item: Extract<Item, { kind: 'text' }>): string {
-  const { items } = chat
+export function replyText(chat: Pick<ChatView, 'items' | 'window'>, item: Extract<Item, { kind: 'text' }>): string {
+  // A reply far back is in the window part, loaded apart from the latest one.
+  const items = chat.window?.items.includes(item) ? chat.window.items : chat.items
   const entry = item.entry
   let at = items.findLastIndex((i) => i === item || (entry !== undefined && i.kind === 'text' && i.entry === entry))
   if (at < 0) return item.text
@@ -136,8 +137,15 @@ export function liveFacts(chat: ChatView): Facts {
     ...(chat.status === 'idle' && reply >= 0 && !items.slice(reply + 1).some((i) => i.kind === 'user') && { latestReply: items[reply] }),
     lastUser: items.findLast((i): i is Extract<Item, { kind: 'user' }> => i.kind === 'user' && i.entry !== undefined)?.entry,
     runningFrom: runningFrom(chat),
-    replyTails: replyTailsOf(items, chat.status === 'idle'),
-    repeats: repeatsOf(items),
+    // The window part's rows too (a reply far back, chat.tsx): each of its replies is finished, since the window ends
+    // where a turn starts. Left out, a reply's last row lost its foot as it moved into the window, 26 px shorter than
+    // its kept height (chat/row-heights.ts), and shrank just above the view as it scrolled up, pulling the view down.
+    // They keep the foot's room but not its Copy and ⋯ (no text): drawing those in every reply far back doubled the
+    // style work of a long scroll up (bench scroll.styleMs 1,852 → 3,186 ms, dropped frames 25 → 57).
+    replyTails: chat.window
+      ? new Map([...[...replyTailsOf(chat.window.items, true).keys()].map((tail) => [tail, undefined] as const), ...replyTailsOf(items, chat.status === 'idle')])
+      : replyTailsOf(items, chat.status === 'idle'),
+    repeats: chat.window ? new Set([...repeatsOf(chat.window.items), ...repeatsOf(items)]) : repeatsOf(items),
   }
   facts.set(chat, found)
   return found
