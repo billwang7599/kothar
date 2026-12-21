@@ -2087,6 +2087,16 @@ describe('the mode picker', () => {
     expect(trigger()!.className).toContain('text-accent')
   })
 
+  test("Attach's tooltip opens to its left, outside the box, so it never covers the placeholder or what's typed", () => {
+    show([research])
+    const attach = container.querySelector<HTMLButtonElement>('button[aria-label="Attach files"]')!
+    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
+    act(() => attach.focus())
+    const tip = document.querySelector('[role="tooltip"]')!
+    expect(tip.textContent).toBe('Attach files')
+    expect(tip.closest('[data-side]')!.getAttribute('data-side')).toBe('left')
+  })
+
   test('in a narrow composer, it and Attach move into one ⋯ menu that lists the modes', () => {
     const sent: ClientMessage[] = []
     show([research, plan], (m) => sent.push(m))

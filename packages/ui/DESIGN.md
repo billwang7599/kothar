@@ -1154,6 +1154,9 @@ whole name), never over the card. What a hint used to explain at length goes on 
 Learned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
 subagent's work, the import screen's group lines.
 
+**A tooltip never covers what's typed.** Attach, at the left end of the composer's row, opens its tooltip to its left,
+outside the box: above it, the tooltip hid the placeholder and the first words of a message.
+
 **Esc goes through a tooltip.** A tooltip shown by keyboard focus never takes the Esc meant for the popup, menu or
 dialog under it: `Hint` closes and the popup gets the key. Never stop an Esc in a tooltip's own handlers.
 

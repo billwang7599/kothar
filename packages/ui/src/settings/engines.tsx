@@ -15,8 +15,8 @@ import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
-const ACCOUNTS_HINT = 'Each engine runs as its Active account. Accounts show while their engine is on.'
-const ACCOUNTS_MORE = 'The Active account is one saved here, or whoever the engine itself is signed in as.'
+const ACCOUNTS_HINT = 'Each engine runs as its active account. Accounts show while their engine is on.'
+const ACCOUNTS_MORE = 'The active account is one saved here, or whoever the engine itself is signed in as.'
 const MODELS_HINT = 'Each list runs its first model that can run, on any engine.'
 const MODELS_MORE =
   `If that engine is off or stops offering it, the next one runs. A ${CHAT_NOUN.one}'s own pick in its message box comes first.`
@@ -40,7 +40,8 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
         </div>
       )}
       {engineTools && !engineTools.enabled && <p className="pt-12 text-sm text-amber">{ENGINE_TOOLS_OFF} Turn them back on in Tools and context.</p>}
-      <Section id={ANCHORS.engines} title="Engines" hint="Kothar only starts the engines you turn on here." plain>
+      {/* No "Engines" heading: it would only repeat the page title right above. */}
+      <Section id={ANCHORS.engines} hint="Kothar only starts the engines you turn on here." plain>
         <div className={GROUP}>
           {engines.map((engine) => (
             <EngineRow
