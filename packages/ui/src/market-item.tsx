@@ -4,6 +4,8 @@
 import type { ExtensionTone, ExtensionUse } from '@kothar/extension-api'
 import { type CatalogKind, type InstalledItem, type ThemeFile, type ThemePreview } from '@kothar/core/shared'
 import { CARD_LIFT, Hint, type ConfirmRequest, type Tag } from './controls.tsx'
+import { GLIDE_ROW } from './hover-glide.tsx'
+import { ROW_ARIA_SELECTED } from './row-states.ts'
 import { drawsIcon, Icon as Glyph, useExtensionIcon } from './panel-icons.tsx'
 import { asksFor, BACKGROUND_TAG, extensionTags } from './market-tags.ts'
 
@@ -237,16 +239,19 @@ export function ItemCard({ item, view, selected, busy, pick, id }: CardProps) {
       </div>
     )
   }
+  // A list or compact row picked looks like every open row (row-states.ts): lifted, with the accent down its left edge.
+  // Hover is the list's one grey wash gliding under the rows (HoverGlide in marketplace.tsx), so the picked row never
+  // reads like the one under the pointer. A grid card keeps its own: the accent border picked, the lift on hover.
   if (view === 'compact') {
     return (
-      <div {...option} className="flex cursor-default items-baseline gap-8 rounded px-8 py-4 transition-colors duration-(--fast) hover:bg-raised aria-selected:bg-raised">
+      <div {...option} {...GLIDE_ROW} className={`flex cursor-default items-baseline gap-8 rounded px-8 py-4 transition-[background-color,box-shadow] duration-(--fast) ${ROW_ARIA_SELECTED}`}>
         <span className="min-w-0 truncate">{item.name}</span>
         <span className="ml-auto shrink-0">{state}</span>
       </div>
     )
   }
   return (
-    <div {...option} className="flex cursor-default flex-col gap-2 rounded px-8 py-8 transition-colors duration-(--fast) hover:bg-raised aria-selected:bg-raised">
+    <div {...option} {...GLIDE_ROW} className={`flex cursor-default flex-col gap-2 rounded px-8 py-8 transition-[background-color,box-shadow] duration-(--fast) ${ROW_ARIA_SELECTED}`}>
       <span className="flex items-baseline gap-8">
         <span className="min-w-0 truncate">{item.name}</span>
         <span className="ml-auto shrink-0">{state}</span>

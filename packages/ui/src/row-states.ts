@@ -15,6 +15,13 @@ export const ROW_HOVER = 'hover:bg-raised/50 has-data-[state=open]:bg-raised/50 
  */
 export const ROW_GLIDE = 'has-data-[state=open]:bg-raised/50 has-data-[state=open]:text-text'
 /**
+ * The open row for list options marked with aria-selected (the Marketplace's list and compact rows), whose hover is a
+ * HoverGlide wash: the same lift and accent edge as ROW_SELECTED. Spelled out, since Tailwind only builds classes it
+ * finds whole in the source; row-states.test.tsx keeps it equal to ROW_SELECTED.
+ */
+export const ROW_ARIA_SELECTED =
+  'aria-selected:bg-elevated aria-selected:text-text aria-selected:shadow-[inset_2px_0_0_var(--accent),var(--shadow-raised)]'
+/**
  * The same two states for a row button marked open with aria-pressed: the wash only on rows that aren't open, so
  * hovering the open row leaves it looking open.
  */
