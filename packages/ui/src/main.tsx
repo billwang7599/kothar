@@ -577,7 +577,9 @@ function App() {
               />
             )}
           </AnimatePresence>
-          <AnimatePresence initial={false}>
+          {/* presenceAffectsLayout off: on, every draw of App (about 50 a second while a reply streams) handed the
+              sidebar a new presence value, redrawing every row; nothing beside it uses Motion's layout animations. */}
+          <AnimatePresence initial={false} presenceAffectsLayout={false}>
             {sidebarShown && (
               <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
                 <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }} data-hairline="right">
