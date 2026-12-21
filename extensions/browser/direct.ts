@@ -250,7 +250,13 @@ type Tab = { targetId: string; space: string; sessionId?: string; attaching?: Pr
 type Client = { ws: WebSocket; space: string; autoAttach: boolean }
 
 // ws's WebSocket, as client.ts takes one: it sends no Origin, which Chrome requires of a DevTools client it wasn't told of.
-const NoOriginSocket = WebSocket as unknown as new (url: string) => globalThis.WebSocket
+// No compression: the connection never leaves the computer, and Chrome deflating a heavy page's 12-15 MB tree cost
+// 60-90 ms a read (bench/browser, kothar-ci) to save bytes nobody pays for.
+const NoOriginSocket = class extends WebSocket {
+  constructor(url: string) {
+    super(url, { perMessageDeflate: false })
+  }
+} as unknown as new (url: string) => globalThis.WebSocket
 
 export async function startDirect(options: DirectOptions): Promise<Direct> {
   const installs = options.installs ?? chromeInstalls()
