@@ -194,6 +194,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   them back to `baseline.json`; their CPU time (`scriptMs`, `layoutMs`, `styleMs`) still has a fixed baseline for creep.
 - **The speed check skips, never blocks, when kothar-ci is down** (`bench/perf/gate.ts`): a down or dropped test
   server says nothing about speed, so the check passes as skipped; only a measured slowdown fails.
+- **Where a space's reply went is kept in its folder** (`space-replies.json`, `space-messages.ts`): a restart hands a
+  reply only to senders it never reached, so one the user removed from the queue or deleted from the log stays gone.
+  Don't go back to guessing from the sender's log and queue; that guess is kept only for spaces from before the file.
+- **A reply to an archived space waits in its queue and runs once it's unarchived**, never dropped and never run while
+  archived (`space-messages.ts` `hold`, core.ts `archiveChat`), the same at once and after a restart.
 - **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
   99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the

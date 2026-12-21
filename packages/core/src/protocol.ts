@@ -456,9 +456,13 @@ export function openProtocol(deps: ProtocolDeps) {
 
     // Extensions in a chat
     'extension.panel.get': (message, reply) => {
-      const drawn = deps.openPanel(chatFor(message.chatId), message.extension, message.panel, message.opened === true)
-      // Asked for and there: this window shows it until it says it closed it, or goes away.
-      deps.panelShown?.(reply, String(message.chatId), String(message.extension), String(message.panel), placeOf(message.place), true)
+      const chat = chatFor(message.chatId)
+      const drawn = deps.openPanel(chat, message.extension, message.panel, message.opened === true)
+      // Asked for and there: this window shows it until it says it closed it, or goes away. Held under the same strings
+      // extension.panel.close takes, so a close can always let go of it.
+      if (typeof message.extension === 'string' && typeof message.panel === 'string') {
+        deps.panelShown?.(reply, chat.info.id, message.extension, message.panel, placeOf(message.place), true)
+      }
       return drawn
     },
     'extension.panel.close': (message, reply) => {
