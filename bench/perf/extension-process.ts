@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Extension, ExtensionHost } from '@kothar/extension-api'
 import { connectionOf, inProcessExtension, rpcExtension } from '../../packages/core/src/extension-rpc.ts'
-import { describeInProcess, processLaunch } from '../../packages/core/src/extension-process.ts'
+import { describeInProcess, processLaunch, runnerEntry, NODE_RUNNER } from '../../packages/core/src/extension-process.ts'
 import { createLocalMachine } from '../../packages/core/src/machine.ts'
 
 const SOURCE = `
@@ -84,6 +84,10 @@ export type ExtensionMeasure = {
 }
 
 export async function measureExtensionProcess({ runs = 9, calls = 2000, compare = false } = {}): Promise<ExtensionMeasure> {
+  // Kothar runs extensions from the runner as plain JavaScript; when it can't make that, it falls back to the TypeScript
+  // runner, which loads Node's type stripper (~28 MB and ~33 ms more each). Numbers from the fallback measure the
+  // machine's /tmp, not the code, so say why instead of reporting them as a slowdown.
+  if (runnerEntry() === NODE_RUNNER) throw new Error('extensions: the runner fell back to TypeScript (see "Extensions start from TypeScript" above), so its size and start time would not compare with the baseline')
   const dir = mkdtempSync(join(tmpdir(), 'kothar-xp-bench-'))
   const main = join(dir, 'main.mjs')
   writeFileSync(main, SOURCE)
