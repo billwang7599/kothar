@@ -147,6 +147,47 @@ test('a form keeps what is typed and sends every field on submit; cancel sends i
   expect(acted).toEqual([{ name: 'save', value: { name: 'Tests', body: 'npm test' } }, { name: 'cancel' }])
 })
 
+test('in a multi-line box Enter adds a line and ⌘Enter or Ctrl+Enter submits what is typed', () => {
+  const acted: unknown[] = []
+  const view: ExtensionView = {
+    type: 'form',
+    key: 'commit',
+    fields: [{ name: 'message', label: 'Message', rows: 3 }],
+    submit: { label: 'Commit', action: 'commit' },
+  }
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <ExtensionViewer view={view} act={(action) => acted.push(action)} />
+      </Tooltip.Provider>,
+    ),
+  )
+  const box = host.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+  act(() => {
+    setter.call(box, 'Fix it\n\nWhy')
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const press = (keys: KeyboardEventInit) => {
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...keys })
+    act(() => void box.dispatchEvent(e))
+    return e
+  }
+  // Plain Enter and Shift+Enter are the box's own: a new line, nothing sent.
+  expect(press({}).defaultPrevented).toBe(false)
+  expect(press({ shiftKey: true }).defaultPrevented).toBe(false)
+  expect(acted).toEqual([])
+  expect(press({ metaKey: true }).defaultPrevented).toBe(true)
+  expect(press({ ctrlKey: true }).defaultPrevented).toBe(true)
+  expect(acted).toEqual([
+    { name: 'commit', value: { message: 'Fix it\n\nWhy' } },
+    { name: 'commit', value: { message: 'Fix it\n\nWhy' } },
+  ])
+  // Not while an input method is still composing the word.
+  press({ metaKey: true, isComposing: true })
+  expect(acted).toHaveLength(2)
+})
+
 test('a form field marked autofocus takes the cursor when the form first shows, and not again as it draws', () => {
   const form = (placeholder: string): ExtensionView => ({
     type: 'form',
