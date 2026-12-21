@@ -7,7 +7,7 @@ import { checkCdp } from './safety.ts'
 import type { AXNode } from './snapshot.ts'
 import { until } from '@kothar/core/test-wait'
 import { fakeBrowser, type Peer } from './test-cdp.ts'
-import { addressOf, CDP_RESULT_CHARS, createBrowserTools, isExpression, trimmed } from './tools.ts'
+import { addressOf, CDP_RESULT_CHARS, createBrowserTools, framePart, isExpression, layoutOf, trimmed } from './tools.ts'
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
@@ -36,13 +36,46 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
   }))
 }
 
+// A cross-site iframe on the page (element 50, a frame of its own Chrome leaves out of the page's frame tree): its
+// tree, its elements' boxes in its own document, how far it's scrolled, and what waits in it find.
+type Frame = { tree: AXNode[]; boxes: Record<number, number[]>; scroll: number; waits: boolean[] }
+
+// DOMSnapshot's layout of one document: each element's box, by backend node id.
+const snapshotOf = (boxes: Record<number, number[]>, scroll = 0) => {
+  const ids = Object.keys(boxes).map(Number)
+  return { documents: [{ nodes: { backendNodeId: [0, ...ids] }, layout: { nodeIndex: ids.map((_, i) => i + 1), bounds: ids.map((id) => boxes[id]) }, scrollOffsetY: scroll }] }
+}
+
+// Puts a cross-site iframe ("Pay": a Pay now and a Cancel button) on the tab's page and attaches its session, as Chrome
+// does.
+async function frameIn(t: Awaited<ReturnType<typeof setup>>, frame: Partial<Frame> = {}) {
+  const [root, ...rest] = t.state.tree
+  t.state.tree = [{ ...root!, childIds: [...(root!.childIds ?? []), 'f'] }, ...rest, { nodeId: 'f', parentId: '1', role: { value: 'Iframe' }, name: { value: 'Pay' }, properties: [], childIds: [], backendDOMNodeId: 50 }]
+  const node = (nodeId: string, name: string, backend: number): AXNode => ({ nodeId, parentId: '1', role: { value: 'button' }, name: { value: name }, properties: [{ name: 'focusable', value: { value: true } }], childIds: [], backendDOMNodeId: backend })
+  const tree = [{ nodeId: '1', role: { value: 'RootWebArea' }, name: { value: 'Pay' }, properties: [], childIds: ['2', '3'], backendDOMNodeId: 1 }, node('2', 'Pay now', 5), node('3', 'Cancel', 6)]
+  t.state.frame = { tree, boxes: {}, scroll: 0, waits: [], ...frame }
+  t.peer.emit('Target.attachedToTarget', { sessionId: 'C1', targetInfo: { targetId: 'FR', type: 'iframe', url: 'https://pay.test/', title: '' } }, 'S1')
+  await until(async () => !String(await t.call('browser_snapshot')).includes('(not loaded)'))
+}
+
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string } = {}) {
-  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined }
+  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
+    // A cross-site iframe's own session (attached by frameIn): its own tree, layout and waits.
+    const frame = state.frame
+    if (frame && sessionId === 'C1') {
+      if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'FR' } } }
+      if (method === 'Accessibility.getFullAXTree') return { nodes: frame.tree }
+      if (method === 'DOMSnapshot.captureSnapshot') return snapshotOf(frame.boxes, frame.scroll)
+      if (method === 'Runtime.evaluate' && String(params.expression).includes('MutationObserver')) return { result: { value: frame.waits.shift() ?? false } }
+      return {}
+    }
     switch (method) {
+      case 'DOM.getFrameOwner':
+        return { backendNodeId: 50 }
       case 'Target.setAutoAttach':
         if (!sessionId) peer.emit('Target.attachedToTarget', { sessionId: 'S1', targetInfo: { targetId: 'T1', type: 'page', url: 'about:blank', title: '' } })
         return {}
@@ -115,10 +148,8 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         return { object: { objectId: `obj-${params.backendNodeId}` } }
       case 'DOM.describeNode':
         return { node: { backendNodeId: Number(String(params.objectId).split('-')[1]) } }
-      case 'DOMSnapshot.captureSnapshot': {
-        const ids = Object.keys(state.boxes).map(Number)
-        return { documents: [{ nodes: { backendNodeId: [0, ...ids] }, layout: { nodeIndex: ids.map((_, i) => i + 1), bounds: ids.map((id) => state.boxes[id]) } }] }
-      }
+      case 'DOMSnapshot.captureSnapshot':
+        return snapshotOf(state.boxes)
       case 'Runtime.callFunctionOn':
         if (String(params.functionDeclaration).includes("closest('[draggable=true]')")) return { result: { value: state.draggable } }
         if (String(params.functionDeclaration).includes('new DataTransfer')) return { result: { value: true } }
@@ -715,6 +746,47 @@ describe('reading part of a page', () => {
     )
   })
 
+  it("reads only what's on screen inside a cross-site frame, by where its <iframe> is and how far it's scrolled", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    // The view is 100–700 px down; the frame is 500–700 of it, so its document's top 200 px show.
+    t.state.boxes = { 2: [0, 0, 800, 50], 50: [0, 500, 400, 300] }
+    await frameIn(t, { boxes: { 5: [0, 10, 100, 20], 6: [0, 400, 100, 20] } })
+    const read = () => t.call('browser_snapshot', { viewport: true, interactive: true })
+    expect(String(await read())).toContain('- iframe "Pay"\n  - button "Pay now" [e5]')
+    expect(String(await read())).not.toContain('Cancel')
+    // Scrolled 300 px down in the frame: Cancel shows and Pay now doesn't.
+    t.state.frame!.scroll = 300
+    expect(String(await read())).toMatch(/- iframe "Pay"\n {2}- button "Cancel" \[e\d+\]$/)
+    // An <iframe> off screen is left out with all in it.
+    t.state.boxes = { 2: [0, 0, 800, 50], 50: [0, 900, 400, 300] }
+    expect(String(await read())).not.toContain('Pay')
+  })
+
+  it("places each frame's document in the same layout by its <iframe> and its scroll", () => {
+    // The page (document 0) scrolled 100 px, with an <iframe> (7) at 400–600 holding document 1, scrolled 80 px.
+    const layout = layoutOf({
+      documents: [
+        { nodes: { backendNodeId: [1, 7], contentDocumentIndex: { index: [1], value: [1] } }, layout: { nodeIndex: [0, 1], bounds: [[0, 0, 800, 3000], [0, 400, 400, 200]] }, scrollOffsetY: 100 },
+        { nodes: { backendNodeId: [10, 11, 12] }, layout: { nodeIndex: [0, 1, 2], bounds: [[0, 0, 0, 0], [0, 40, 80, 18], [0, 120, 80, 18]] }, scrollOffsetY: 80 },
+      ],
+    })
+    expect(layout.frames).toEqual([[7, 1]])
+    expect(layout.scrolls).toEqual([[0, 100], [0, 80]])
+    // A box with no size isn't placed.
+    expect(layout.boxes.has(10)).toBe(false)
+    expect(layout.boxes.get(12)).toEqual({ doc: 1, box: [0, 120, 80, 18] })
+    // On screen: 100–500 of the page, so the frame's top 100 px, which is 80–180 of its document.
+    const part = framePart(layout.boxes.get(7)!.box, { x: 0, y: 100, w: 800, h: 400 }, layout.scrolls[1]!)
+    expect(part).toEqual({ x: 0, y: 80, w: 400, h: 100 })
+    expect(framePart([0, 40, 80, 18], part, [0, 0])).toBeNull()
+    expect(framePart([0, 120, 80, 18], part, [0, 0])).not.toBeNull()
+    // Touching the edge isn't on screen; a line within it is.
+    expect(framePart([0, 180, 80, 18], part, [0, 0])).toBeNull()
+    expect(framePart([10, 100, 0, 20], part, [0, 0])).not.toBeNull()
+    expect(framePart([0, 0, 1, 1], null, [0, 0])).toBeNull()
+  })
+
   it('pages a partial read with the same view, and counts changes from the last whole read', async () => {
     const t = await setup()
     await t.call('browser_open', { url: 'shop.test' })
@@ -795,6 +867,21 @@ describe('browser_act steps, waits, scrolling and dragging', () => {
     expect(String(await t.call('browser_act', { action: 'wait', text: 'Welcome' }))).toMatch(/^"Welcome" showed after/)
     expect(String(await t.call('browser_act', { action: 'wait', idle: true }))).toMatch(/^The network went quiet after/)
     await expect(t.call('browser_act', { action: 'wait' })).rejects.toThrow('Say what to wait for')
+  })
+
+  it('waits for text or an element in a cross-site frame too: shown in any frame, gone from all', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    await frameIn(t, { waits: [true] })
+    t.state.waits = [false]
+    expect(String(await t.call('browser_act', { action: 'wait', text: 'Paid' }))).toMatch(/^"Paid" showed after/)
+    // Gone from the page, but still in the frame.
+    t.state.waits = [true]
+    t.state.frame!.waits = [false]
+    await expect(t.call('browser_act', { action: 'wait', text: 'Paying', gone: true, timeout: 200 })).rejects.toThrow('"Paying" was still on the page')
+    t.state.waits = [true]
+    t.state.frame!.waits = [true]
+    expect(String(await t.call('browser_act', { action: 'wait', text: 'Paying', gone: true }))).toMatch(/^"Paying" went after/)
   })
 
   it('scrolls the page or the box an element is in, and brings an element into view, saying where it got to', async () => {
