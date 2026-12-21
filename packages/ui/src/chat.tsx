@@ -1416,8 +1416,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
         <div
           // Chrome's scroll anchoring would otherwise drag the view along with output added near the bottom. The
           // transcript never scrolls sideways (code blocks and tables scroll on their own), and a gutter on both
-          // edges keeps the column centred under a visible scrollbar, in line with the composer below.
-          className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
+          // edges keeps the column centred under a visible scrollbar, in line with the composer below. No bounce at its
+          // ends (overscroll-y-none): Chrome now gives inner scrollers the Mac's elastic overscroll, and at the bottom
+          // each trackpad push stretched the transcript and sprang it back, a stutter while you read the newest reply.
+          className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-none p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
           data-transcript-scroller=""
           // While the ↓ button shows, the transcript fades out under its lane rather than running behind it (styles.css).
           data-jump-lane={jumpShown || undefined}
