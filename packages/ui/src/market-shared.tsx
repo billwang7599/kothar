@@ -99,7 +99,8 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
       ? undefined
       : "Community extensions are off, so this turns them on too. Kothar doesn't review community extensions, and " +
         'each one still stays off until you turn it on.',
-    'It starts when Kothar restarts.',
+    // Nothing about when it starts: no restart is asked for here, and if this run can't start it, its status and the
+    // restart notice say so from what actually happened.
   ]
   const tags = [
     ...uses.map((use) => ({ ...useTag(use), ...(changes?.added.includes(use) && { added: true }) })),

@@ -43,7 +43,7 @@ export function installOnQuestion(s: Suggested, communityExtensions: boolean): C
   const paragraphs = [
     `From github.com/${s.repo}. Like every community extension, it runs code on your computer with your permissions.`,
     communityExtensions ? undefined : 'Community extensions are off, so this turns them on too.',
-    'Kothar installs it from the Marketplace now. It starts when Kothar restarts.',
+    'Kothar installs it from the Marketplace now.',
   ]
   return { text: `Turn on ${s.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install and turn on' }
 }
@@ -132,7 +132,7 @@ export function SuggestedExtensions(props: SuggestedExtensionsProps) {
             const installing = !info && sent[s.id] !== undefined && failures === sent[s.id]
             const failed = !info && sent[s.id] !== undefined && failures > sent[s.id]!
             const on = installing || !!info?.enabled
-            // Once it's on, what's left to know (it starts when Kothar restarts) takes the line's place.
+            // Once it's on, what's left to know (such as a restart this run still needs) takes the line's place.
             const status = installing ? 'Installing…' : info?.enabled ? extensionStatus(info, communityExtensions) : undefined
             return (
               <li key={s.id} className="flex items-center gap-12 border-t py-10" data-suggested={s.id}>

@@ -875,8 +875,9 @@ of its own.
 Installing anything (an extension, a theme, an MCP server, a skill) first shows one short confirmation
 (`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then what it asks for as **tags** (below), with
 **Install** and **Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
-runs (with your permissions, from the next restart, and that community extensions turn on with it when they're off),
-because Install turns it on too. A section's item (an MCP server, a skill) names the action in its pane that installs
+runs (with your permissions, and that community extensions turn on with it when they're off), because Install turns
+it on too. It never says it starts on a restart: installing asks for none, and if this run can't start it, its status
+says so afterwards from what really happened. A section's item (an MCP server, a skill) names the action in its pane that installs
 it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
 
 ### What it asks for: tags
@@ -934,7 +935,7 @@ The group (`SuggestedExtensions`): its first row the **Community extensions** ma
 same confirm as Settings), then each suggestion as a name over one short line, with only its switch turning it on or
 off; a click on the name opens the Marketplace. Turning one on asks once (where it's from, that it runs code, what else
 turns on), then installs and turns it on in one go, the switch held on with **Installing…** as its line, then the
-extension's status (Starts when Kothar restarts). A failure is an error line under it, the switch back off. Under the
+extension's status (nothing once it runs; a restart line only if this run can't start it). The confirm itself never mentions a restart. A failure is an error line under it, the switch back off. Under the
 group, one faint line: "Find more in the Marketplace, in Settings or with ⌘⇧X", the keys from the live keymap. Offline,
 that line says so and only installed ones can be switched.
 
