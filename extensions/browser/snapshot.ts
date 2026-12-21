@@ -305,14 +305,16 @@ export function interactive(lines: Line[]): Line[] {
 // A CDP call, as CdpClient.send makes it; a parameter so the frame reading below can be tested with a fake.
 export type Send = (method: string, params?: object, sessionId?: string) => Promise<any>
 
-type FrameNode = { frame: { id: string; url?: string }; childFrames?: FrameNode[] }
+export type FrameNode = { frame: { id: string; url?: string }; childFrames?: FrameNode[] }
 
 // Frames inside frames are read this deep, no deeper.
 const MAX_FRAME_DEPTH = 6
 
 // Reads a tab's tree and every frame's in it: a same-site iframe through the tab's own session (by its frame id), a
 // cross-site one through the session its own target was attached on (children: frame id → session). An iframe whose
-// tree can't be read is left out, and shows as not loaded.
+// tree can't be read is left out, and shows as not loaded. Chrome leaves a cross-site frame out of its parent's frame
+// tree, so one that isn't in it is found by its <iframe> (DOM.getFrameOwner), as Puppeteer finds it, and read beside
+// the rest rather than after.
 export async function readFrames(send: Send, sessionId: string, children: Map<string, string> = new Map()): Promise<FrameTree> {
   const readFrame = async (node: FrameNode, session: string, own: boolean, depth: number): Promise<FrameTree> => {
     // A frame with a session of its own is that session's root: its tree is read without a frame id.
@@ -338,7 +340,28 @@ export async function readFrames(send: Send, sessionId: string, children: Map<st
     return tree
   }
   const { frameTree } = await send('Page.getFrameTree', {}, sessionId)
-  return readFrame(frameTree, sessionId, true, 0)
+  const listed = new Set<string>()
+  const list = (node: FrameNode): void => void (listed.add(node.frame.id), node.childFrames?.forEach(list))
+  list(frameTree)
+  const unlisted = [...children].filter(([id]) => !listed.has(id))
+  const [top, ...found] = await Promise.all([
+    readFrame(frameTree, sessionId, true, 0),
+    ...unlisted.map(async ([frameId, childSession]) => {
+      try {
+        const [{ backendNodeId }, { frameTree: own }] = await Promise.all([send('DOM.getFrameOwner', { frameId }, sessionId), send('Page.getFrameTree', {}, childSession)])
+        return [backendNodeId as number, await readFrame(own, childSession, true, 1)] as const
+      } catch {
+        return undefined
+      }
+    }),
+  ])
+  // Under the frame whose tree has its <iframe>: the tab's own document, or a same-site frame in it.
+  const holder = (tree: FrameTree, owner: number): FrameTree | undefined =>
+    tree.session === sessionId && tree.nodes.some((n) => n.backendDOMNodeId === owner)
+      ? tree
+      : [...(tree.children?.values() ?? [])].map((child) => holder(child, owner)).find(Boolean)
+  for (const each of found) if (each) (holder(top!, each[0]) ?? top!).children!.set(each[0], each[1])
+  return top!
 }
 
 // The default size of one snapshot, in characters (about 3,400 tokens); a longer page goes on with a cursor.
