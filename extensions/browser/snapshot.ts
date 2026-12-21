@@ -302,6 +302,143 @@ export function interactive(lines: Line[]): Line[] {
   return shown
 }
 
+// A tab's last whole tree (its own document's, not its frames'), kept so the next read can re-read only the parts of
+// the page that changed (tools.ts TRACK says which elements) and put them in, rather than the whole tree again: on a
+// heavy page the whole tree is 12-15 MB from Chrome and most of a read. Node ids are Chrome's, the same in every read
+// of a document, so a part read on its own fits where the old one was. A changed part is read one of three ways: whole
+// (deep: what's in it changed), its node with only its new children whole (shallow: children came or went), or its
+// node alone (own: its focus, value or name changed).
+export type Parts = { deep: string[]; shallow: string[]; own: string[] }
+
+export class AXCache {
+  private nodes: Map<string, AXNode>
+  // Each element's node, by backendDOMNodeId; and the nodes each element names (a <label>, an aria-labelledby target).
+  private byBackend = new Map<number, string>()
+  private labels = new Map<number, Set<string>>()
+  constructor(nodes: AXNode[]) {
+    this.nodes = new Map(nodes.map((n) => [n.nodeId, n]))
+    this.index()
+  }
+  get size() {
+    return this.nodes.size
+  }
+  list(): AXNode[] {
+    return [...this.nodes.values()]
+  }
+  node(id: string) {
+    return this.nodes.get(id)
+  }
+  idOf(backendNodeId: number) {
+    return this.byBackend.get(backendNodeId)
+  }
+  private index() {
+    this.byBackend = new Map()
+    this.labels = new Map()
+    for (const node of this.nodes.values()) {
+      if (node.backendDOMNodeId !== undefined) this.byBackend.set(node.backendDOMNodeId, node.nodeId)
+      for (const by of namedBy(node)) {
+        let named = this.labels.get(by)
+        if (!named) this.labels.set(by, (named = new Set()))
+        named.add(node.nodeId)
+      }
+    }
+  }
+  // The node and everything under it.
+  subtree(id: string): AXNode[] {
+    const out: AXNode[] = []
+    const stack = [id]
+    while (stack.length) {
+      const node = this.nodes.get(stack.pop()!)
+      if (!node) continue
+      out.push(node)
+      for (const child of node.childIds ?? []) stack.push(child)
+    }
+    return out
+  }
+  private ancestors(id: string): string[] {
+    const out: string[] = []
+    for (let up = this.nodes.get(id)?.parentId; up !== undefined && this.nodes.has(up); up = this.nodes.get(up)?.parentId) out.push(up)
+    return out
+  }
+  // What to read for these changed nodes: none read twice, and with them each node named by its contents around them
+  // (a link, a cell, a heading: text changed inside changes its name) and each a changed element names (a field its
+  // <label> names), their own nodes alone. Undefined when it should be read whole: a node it doesn't have, the page's
+  // root to read whole, or more than maxShare of the tree.
+  plan(changed: Parts, maxShare = 0.5): Parts | undefined {
+    const all = [...changed.deep, ...changed.shallow, ...changed.own]
+    if (all.some((id) => !this.nodes.has(id))) return undefined
+    const deep = new Set(changed.deep)
+    const inDeep = (id: string, strict = false) => (!strict && deep.has(id)) || this.ancestors(id).some((up) => deep.has(up))
+    const deepRoots = [...deep].filter((id) => !inDeep(id, true))
+    if (deepRoots.some((id) => !this.nodes.get(id)!.parentId)) return undefined
+    let size = 0
+    for (const id of deepRoots) size += this.subtree(id).length
+    if (size > this.nodes.size * maxShare) return undefined
+    const shallow = new Set(changed.shallow.filter((id) => !inDeep(id)))
+    const own = new Set<string>()
+    const named = (node: AXNode | undefined) => {
+      if (node?.backendDOMNodeId !== undefined) for (const id of this.labels.get(node.backendDOMNodeId) ?? []) own.add(id)
+    }
+    for (const id of changed.own) own.add(id)
+    for (const id of all) {
+      for (const up of this.ancestors(id)) {
+        if (contentsNamed(this.nodes.get(up)!)) own.add(up)
+        named(this.nodes.get(up))
+      }
+      named(this.nodes.get(id))
+    }
+    for (const id of deepRoots) for (const node of this.subtree(id)) named(node)
+    return {
+      deep: deepRoots,
+      shallow: [...shallow],
+      own: [...own].filter((id) => !shallow.has(id) && !inDeep(id)),
+    }
+  }
+  // Puts in the nodes read again: each read whole part, each node read alone, and the new children read whole. What
+  // no longer hangs from the root goes, and a node that moved takes its new parent. False when the result doesn't
+  // hold together (a node reached twice, no root): the tree is then left as it may be, to be read whole.
+  apply(fresh: AXNode[]): boolean {
+    for (const node of fresh) this.nodes.set(node.nodeId, node)
+    const root = [...this.nodes.values()].find((n) => !n.parentId || !this.nodes.has(n.parentId))
+    if (!root || root.parentId) return false
+    const kept = new Map<string, AXNode>([[root.nodeId, root]])
+    const stack = [root]
+    while (stack.length) {
+      const node = stack.pop()!
+      for (const id of node.childIds ?? []) {
+        let child = this.nodes.get(id)
+        if (!child) continue
+        if (kept.has(id)) return false
+        if (child.parentId !== node.nodeId) child = { ...child, parentId: node.nodeId }
+        kept.set(id, child)
+        stack.push(child)
+      }
+    }
+    this.nodes = kept
+    this.index()
+    return true
+  }
+}
+
+// The elements a node's name comes from (a <label>, aria-labelledby), by backendDOMNodeId.
+function namedBy(node: AXNode): number[] {
+  const out: number[] = []
+  for (const source of (node.name as { sources?: { superseded?: boolean; nativeSourceValue?: { relatedNodes?: { backendDOMNodeId?: number }[] }; attributeValue?: { relatedNodes?: { backendDOMNodeId?: number }[] } }[] } | undefined)?.sources ?? []) {
+    if (source.superseded) continue
+    for (const related of [...(source.nativeSourceValue?.relatedNodes ?? []), ...(source.attributeValue?.relatedNodes ?? [])]) {
+      if (related.backendDOMNodeId !== undefined) out.push(related.backendDOMNodeId)
+    }
+  }
+  return out
+}
+
+// Whether a node's name is made of what's in it.
+function contentsNamed(node: AXNode) {
+  const role = str(node.role?.value)
+  if (role === 'StaticText' || role === 'InlineTextBox' || role === 'RootWebArea') return false
+  return !!(node.name as { sources?: { type?: string; superseded?: boolean; value?: unknown }[] } | undefined)?.sources?.some((s) => s.type === 'contents' && !s.superseded && s.value)
+}
+
 // A CDP call, as CdpClient.send makes it; a parameter so the frame reading below can be tested with a fake.
 export type Send = (method: string, params?: object, sessionId?: string) => Promise<any>
 
@@ -315,10 +452,11 @@ const MAX_FRAME_DEPTH = 6
 // tree can't be read is left out, and shows as not loaded. Chrome leaves a cross-site frame out of its parent's frame
 // tree, so one that isn't in it is found by its <iframe> (DOM.getFrameOwner), as Puppeteer finds it, and read beside
 // the rest rather than after.
-export async function readFrames(send: Send, sessionId: string, children: Map<string, string> = new Map()): Promise<FrameTree> {
+// known: the tab's own document's tree, already in hand (AXCache): only its frames are read.
+export async function readFrames(send: Send, sessionId: string, children: Map<string, string> = new Map(), known?: AXNode[]): Promise<FrameTree> {
   const readFrame = async (node: FrameNode, session: string, own: boolean, depth: number): Promise<FrameTree> => {
     // A frame with a session of its own is that session's root: its tree is read without a frame id.
-    const { nodes } = await send('Accessibility.getFullAXTree', own ? {} : { frameId: node.frame.id }, session)
+    const { nodes } = depth === 0 && session === sessionId ? top : await send('Accessibility.getFullAXTree', own ? {} : { frameId: node.frame.id }, session)
     const tree: FrameTree = { session, nodes, children: new Map() }
     if (depth >= MAX_FRAME_DEPTH) return tree
     // Every frame at once: a page with many iframes (ads, embeds) costs one round trip per level, not one per frame.
@@ -339,12 +477,13 @@ export async function readFrames(send: Send, sessionId: string, children: Map<st
     for (const found of await Promise.all((node.childFrames ?? []).map(read))) if (found) tree.children!.set(found[0], found[1])
     return tree
   }
-  const { frameTree } = await send('Page.getFrameTree', {}, sessionId)
+  // The frames and the tab's own tree at once: the tree doesn't wait on the frames.
+  const [{ frameTree }, top] = await Promise.all([send('Page.getFrameTree', {}, sessionId), known ? { nodes: known } : send('Accessibility.getFullAXTree', {}, sessionId)])
   const listed = new Set<string>()
   const list = (node: FrameNode): void => void (listed.add(node.frame.id), node.childFrames?.forEach(list))
   list(frameTree)
   const unlisted = [...children].filter(([id]) => !listed.has(id))
-  const [top, ...found] = await Promise.all([
+  const [tree, ...found] = await Promise.all([
     readFrame(frameTree, sessionId, true, 0),
     ...unlisted.map(async ([frameId, childSession]) => {
       try {
@@ -360,8 +499,8 @@ export async function readFrames(send: Send, sessionId: string, children: Map<st
     tree.session === sessionId && tree.nodes.some((n) => n.backendDOMNodeId === owner)
       ? tree
       : [...(tree.children?.values() ?? [])].map((child) => holder(child, owner)).find(Boolean)
-  for (const each of found) if (each) (holder(top!, each[0]) ?? top!).children!.set(each[0], each[1])
-  return top!
+  for (const each of found) if (each) (holder(tree!, each[0]) ?? tree!).children!.set(each[0], each[1])
+  return tree!
 }
 
 // The default size of one snapshot, in characters (about 3,400 tokens); a longer page goes on with a cursor.
