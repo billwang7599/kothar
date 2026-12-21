@@ -311,13 +311,25 @@ export function interactive(lines: Line[]): Line[] {
 export type Parts = { deep: string[]; shallow: string[]; own: string[] }
 
 export class AXCache {
-  private nodes: Map<string, AXNode>
+  // Built on first use, not when the tree is read: a page opened and never read again pays nothing for it.
+  private given?: AXNode[]
+  private built?: Map<string, AXNode>
   // Each element's node, by backendDOMNodeId; and the nodes each element names (a <label>, an aria-labelledby target).
   private byBackend = new Map<number, string>()
   private labels = new Map<number, Set<string>>()
   constructor(nodes: AXNode[]) {
-    this.nodes = new Map(nodes.map((n) => [n.nodeId, n]))
-    this.index()
+    this.given = nodes
+  }
+  private get nodes(): Map<string, AXNode> {
+    if (!this.built) {
+      this.built = new Map(this.given!.map((n) => [n.nodeId, n]))
+      this.given = undefined
+      this.index()
+    }
+    return this.built
+  }
+  private set nodes(nodes: Map<string, AXNode>) {
+    this.built = nodes
   }
   get size() {
     return this.nodes.size

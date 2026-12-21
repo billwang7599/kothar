@@ -118,7 +118,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
           const expression = String(params.expression)
           if (expression.startsWith('kothar.idle(')) state.idleChecks++
           // Watched only when a test says what changes (state.changed): then what changed is a list of [node, how].
-          if (expression === "kothar.track('start')") return { result: { value: state.changed !== undefined } }
+          if (expression === "kothar.track('start')" || expression === "kothar.track('base')") return { result: { value: state.changed !== undefined } }
           if (expression === "kothar.track('take')" && state.changed) return { result: { type: 'object', subtype: 'array', objectId: 'changed' } }
           return { result: { value: false } }
         }

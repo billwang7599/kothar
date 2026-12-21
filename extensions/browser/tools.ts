@@ -45,9 +45,11 @@ const KEEP_NODES = 1500
 const PARTS_MAX = 200
 
 // Run in the page (Kothar's isolated world, so the page never sees it): what changed since it last looked, to re-read
-// only those parts of the tree (AXCache). 'start' (with a whole read, just before it) begins watching: the DOM's
-// changes, and as it is now each element shown or not, each field's state, what has focus, what's modal and the page's
-// text. 'take' gives each node to read again with how (READ_DEEP: it and all in it; READ_SHALLOW: it, and its children
+// only those parts of the tree (AXCache). 'start' (just before a whole read) begins watching the DOM's changes, and
+// notes each field's state, what has focus and what's modal; 'base' (just after it: the tab's calls run in order, and
+// this one runs in the page while Kothar is still taking in the tree) notes each element shown or not and the page's
+// text, and if the DOM changed in between, the next 'take' is 'whole', as what the change showed or hid elsewhere
+// could have been noted as it is after rather than as the tree has it. 'take' gives each node to read again with how (READ_DEEP: it and all in it; READ_SHALLOW: it, and its children
 // that are new; READ_OWN: it alone, though new children are read too), as [node, how, node, how, …], and starts again
 // from now; or 'whole' when that can't be told (nothing watched, a modal dialog came or went, the text changed with
 // nothing to show for it, too much changed), or false: the page has shadow DOM, which the DOM's changes don't reach,
@@ -80,22 +82,36 @@ const TRACK = `(mode) => {
     for (const el of doc.querySelectorAll('input, textarea, select')) k.forms.set(el, state(el))
     k.active = doc.activeElement
     k.modal = doc.querySelector(':modal')
-    k.text = doc.body ? doc.body.innerText : ''
     k.changed = new Map()
   }
   const all = doc.getElementsByTagName('*')
   if (mode === 'start') {
     if (k.watch) k.watch.disconnect()
-    k.watch = undefined
-    for (const el of all) if (el.shadowRoot) return false
-    k.shown = new WeakMap()
-    for (const el of all) k.shown.set(el, shown(el))
     rest()
     k.watch = new MutationObserver(note)
     k.watch.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true })
+    k.based = false
     return true
   }
-  if (!k.watch) return 'whole'
+  if (mode === 'base') {
+    if (!k.watch) return false
+    note(k.watch.takeRecords())
+    k.moved = k.changed.size > 0
+    k.shown = new WeakMap()
+    for (const el of all) {
+      if (el.shadowRoot) return k.watch.disconnect(), (k.watch = undefined), false
+      k.shown.set(el, shown(el))
+    }
+    k.text = doc.body ? doc.body.innerText : ''
+    k.based = true
+    return true
+  }
+  if (!k.watch || !k.based) return 'whole'
+  if (k.moved) {
+    k.watch.disconnect()
+    k.watch = undefined
+    return 'whole'
+  }
   note(k.watch.takeRecords())
   const found = k.changed
   const add = (node, how) => node && found.set(node, Math.min(found.get(node) ?? 9, how))
@@ -109,7 +125,9 @@ const TRACK = `(mode) => {
   for (const [el, was] of k.forms) if (el.isConnected && state(el) !== was) add(el, el.tagName === 'SELECT' ? ${READ_DEEP} : ${READ_OWN})
   if (doc.activeElement !== k.active) for (const el of [k.active, doc.activeElement]) if (el && el !== doc.body && el !== doc.documentElement) add(el, ${READ_OWN})
   const modal = doc.querySelector(':modal') !== k.modal
-  const text = (doc.body ? doc.body.innerText : '') !== k.text
+  const now = doc.body ? doc.body.innerText : ''
+  const text = now !== k.text
+  k.text = now
   rest()
   if (modal || (text && !found.size) || found.size > ${PARTS_MAX}) return 'whole'
   const out = []
@@ -560,22 +578,34 @@ export function createBrowserTools(options: ToolsOptions) {
       const top = kept && (await changed(connection, page, kept).catch(() => undefined))
       if (top) {
         tab.tree = kept
-        return readFrames(send, page.sessionId, page.children, top)
+        return { frames: await readFrames(send, page.sessionId, page.children, top), keep: undefined }
       }
-      // Watching starts in the page just before the tree is read: Chrome runs a tab's calls in order, so a change
-      // between the two is seen by both. Not on a page too small to keep (read whole as quickly).
+      // Watching starts in the page around the tree's read (TRACK 'start' and 'base'): Chrome runs a tab's calls in
+      // order. Not on a page too small to keep (read whole as quickly).
       const contextId = tab.small ? undefined : await worldOf(connection, page)
-      const watching = contextId === undefined ? Promise.resolve(false) : evaluate<unknown>(connection.client, page.sessionId, `kothar.track('start')`, 5000, contextId).catch(() => false)
-      const frames = await readFrames(send, page.sessionId, page.children)
+      const track = (mode: string) =>
+        contextId === undefined ? Promise.resolve(false) : evaluate<unknown>(connection.client, page.sessionId, `kothar.track('${mode}')`, 5000, contextId).catch(() => false)
+      const watching = track('start')
+      const reading = readFrames(send, page.sessionId, page.children)
+      const based = track('base')
+      const frames = await reading
       tab.small = frames.nodes.length < KEEP_NODES
-      if ((await watching) === true && !tab.small) tab.tree = new AXCache(frames.nodes)
-      return frames
+      // Kept once 'base' is back, off the read's own path: the tree is returned at once, and the next read waits for
+      // this. Not if the tab got a new document meanwhile (its world changes with it).
+      const world = tab.world
+      const keep = Promise.all([watching, based]).then(([on, base]) => {
+        if (on === true && base === true && !tab.small && tab.world === world) tab.tree = new AXCache(frames.nodes)
+      })
+      return { frames, keep }
     })()
-    tab.reading = reading
+    const done = reading.then((r) => r.keep)
+    tab.reading = done
     try {
-      return await reading
+      return (await reading).frames
     } finally {
-      if (tab.reading === reading) tab.reading = undefined
+      void done.finally(() => {
+        if (tab.reading === done) tab.reading = undefined
+      }).catch(() => {})
     }
   }
 
