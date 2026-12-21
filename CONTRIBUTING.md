@@ -208,6 +208,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A row already marked takes a new height at once** (`keepHeight` in `chat/row-heights.ts`); only a row's first
   mark waits for the next frame. Left for the next frame, the browser skipped a row off screen at its old height after
   the observers had run, and the text in view jumped for one frame on a flick into a page that was loading.
+- **Let-go ranges never join** (`withGone` in `chat/transcript-window.ts`): each keeps its own measured height. Joined,
+  their heights were averaged, so letting go of turns below the view changed the space above it and the text jumped
+  hundreds of pixels against a fast flick back as a window formed.
 - **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
   99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the

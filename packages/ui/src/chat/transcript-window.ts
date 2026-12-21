@@ -34,7 +34,14 @@ export const pxIn = (gone: readonly Gone[], from: number, to: number) =>
 export const unmeasured = (gone: readonly Gone[], from: number, to: number) =>
   Math.max(0, to - from - gone.reduce((n, r) => n + overlap(r, from, to), 0))
 
-/** The gone ranges with a new one in, in place of any part of the old ones it covers, and touching ones joined. */
+/**
+ * The gone ranges with a new one in, in place of any part of the old ones it covers. Touching ranges stay apart, each
+ * with its own height: a part of one is counted at that range's own height an entry (pxIn), and joined, turns 50px an
+ * entry let go of above the view were counted at the average with turns 10px an entry around them. The space above
+ * then came out shorter than what was let go of, and letting go of turns below the view (which keeps nothing in place,
+ * as nothing above it changes) shifted the average again: on a fast flick back the text jumped hundreds of pixels
+ * against the flick as a window formed.
+ */
 export function withGone(gone: readonly Gone[], added: Gone): Gone[] {
   if (added.to <= added.from) return [...gone]
   const kept = gone.flatMap((r) => {
@@ -44,13 +51,7 @@ export function withGone(gone: readonly Gone[], added: Gone): Gone[] {
     if (r.to > added.to) parts.push({ from: Math.max(r.from, added.to), to: r.to, px: per * (r.to - Math.max(r.from, added.to)) })
     return parts
   })
-  const sorted = [...kept, { ...added, px: Math.max(0, added.px) }].sort((a, b) => a.from - b.from)
-  return sorted.reduce<Gone[]>((all, r) => {
-    const last = all.at(-1)
-    if (last && last.to === r.from) all[all.length - 1] = { from: last.from, to: r.to, px: last.px + r.px }
-    else all.push(r)
-    return all
-  }, [])
+  return [...kept, { ...added, px: Math.max(0, added.px) }].sort((a, b) => a.from - b.from)
 }
 
 /** A row as plan() sees it: where it is (its top, bottom and margin box's top, in the list's scrolled content). */
