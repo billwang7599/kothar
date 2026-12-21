@@ -53,6 +53,7 @@ import type { SentInput } from './turn.ts'
 import { openPanels } from './panels.ts'
 import { openPanelHolds } from './panel-holds.ts'
 import { openAppSettings } from './settings.ts'
+import { openScrollDebug } from './scroll-debug.ts'
 import { openProfiles } from './profiles.ts'
 import { parseCarryover } from './carryover.ts'
 import { openContext } from './context.ts'
@@ -1717,6 +1718,7 @@ function assembleCore(options: {
     setCommunityExtensions,
     marketplaceOn,
     debugMode: () => settings.debugMode === true,
+    scrollDebug: openScrollDebug({ chatsDir, has: (id) => chats.has(id), debugMode: () => settings.debugMode === true }),
     // Turning the switch on or off changes what Skills and Tools list (the catalog's entries or none), so they list again.
     setMarketplace: (enabled) => {
       setMarketplace(enabled)

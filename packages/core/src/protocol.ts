@@ -171,6 +171,8 @@ export type ProtocolDeps = {
   marketplaceOn: () => boolean
   // Settings → General → Advanced → Debug mode: the Marketplace lists its developer examples too.
   debugMode: () => boolean
+  /** Debug mode's scroll recorder: keeps a chat's batch of lines in its folder (scroll-debug.ts). */
+  scrollDebug: (chatId: unknown, lines: unknown) => void
   setMarketplace: (enabled: boolean) => void
 
   // Marketplace
@@ -552,6 +554,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
     'debugMode.set': (message) => deps.setDebugMode(message.on),
+    'debug.scroll': (message) => deps.scrollDebug(message.chatId, message.lines),
     'spacesSeeEachOther.set': (message) => deps.setSpacesSeeEachOther(message.on),
     'setup.note': (message) => deps.noteSetup(message.what),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
