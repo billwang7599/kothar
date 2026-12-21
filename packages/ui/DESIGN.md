@@ -879,7 +879,8 @@ Installing anything (an extension, a theme, an MCP server, a skill) first shows 
 **Install** and **Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
 runs (with your permissions, and that community extensions turn on with it when they're off), because Install turns
 it on too. It never says it starts on a restart: installing asks for none, and if this run can't start it, its status
-says so afterwards from what really happened. A section's item (an MCP server, a skill) names the action in its pane that installs
+says so afterwards from what really happened. Release notes in the pane show only the change lines: GitHub's "What's
+Changed" and "New Contributors" boilerplate, @handles and pull-request links are dropped (`releaseNotes`). A section's item (an MCP server, a skill) names the action in its pane that installs
 it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
 
 ### What it asks for: tags

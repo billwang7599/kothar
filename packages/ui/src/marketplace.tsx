@@ -171,9 +171,45 @@ function changelogLines(notes: string) {
   return { kept: kept.join('\n').trim(), url }
 }
 
-/** A release's notes without GitHub's Full Changelog line; undefined when that's all they were. */
+// The rest of what GitHub generates around a release's changes, which says nothing to someone choosing an extension:
+// the "What's Changed" heading, the "New Contributors" section (its heading and lines, up to the next heading), the
+// "by @someone in https://github.com/…/pull/12" tail on each change, and any other @handle.
+const WHATS_CHANGED = /^\s*#{1,6}\s*what['’]?s\s+changed\s*:?\s*$/i
+const NEW_CONTRIBUTORS = /^\s*#{1,6}\s*new\s+contributors?\s*:?\s*$/i
+const HEADING = /^\s*#{1,6}\s/
+const PULL_LINK = String.raw`<?https:\/\/github\.com\/[^\s>]+\/pull\/\d+>?`
+const HANDLE = String.raw`@[a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?`
+// "by @a, @b in <pull>", "by @a in <pull>", "by @a", "in <pull>", or a bare "(<pull>)" at a change's end.
+const CHANGE_TAIL = new RegExp(String.raw`\s+(?:by\s+${HANDLE}(?:\s*(?:,|and)\s*${HANDLE})*(?:\s+in\s+${PULL_LINK})?|in\s+${PULL_LINK}|\(${PULL_LINK}\))\s*$`, 'i')
+// A handle on its own: after a space or bracket, ending at a space or punctuation (never an email or @scope/package).
+const LONE_HANDLE = new RegExp(String.raw`(^|[\s(])${HANDLE}(?=$|[\s,;:!?)]|\.(?:\s|$))`, 'gi')
+
+function changesOnly(notes: string) {
+  const kept: string[] = []
+  let contributors = false
+  for (const line of notes.split(/\r?\n/)) {
+    if (NEW_CONTRIBUTORS.test(line)) {
+      contributors = true
+      continue
+    }
+    if (contributors && !HEADING.test(line)) continue
+    contributors = false
+    if (WHATS_CHANGED.test(line)) continue
+    kept.push(line.replace(CHANGE_TAIL, '').replace(LONE_HANDLE, '$1').replace(/[ \t]+$/, ''))
+  }
+  return kept
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/**
+ * A release's notes as the change lines only: without GitHub's Full Changelog line (the pane links it), its "What's
+ * Changed" and "New Contributors" sections' boilerplate, @handles and pull-request links. Undefined when that's all
+ * they were.
+ */
 export function releaseNotes(notes: string | undefined): string | undefined {
-  return (notes && changelogLines(notes).kept) || undefined
+  return (notes && changesOnly(changelogLines(notes).kept)) || undefined
 }
 
 /** The address of a release's Full Changelog line, which the pane shows as a short "Full changelog ↗" link. */
