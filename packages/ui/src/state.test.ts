@@ -1037,6 +1037,41 @@ describe('foldSteps', () => {
     expect(shown([user('a'), tool('t1'), text('Done')])).toEqual(['a', 't1', 'Done'])
     expect(shown([user('a'), text('Hi')])).toEqual(['a', 'Hi'])
   })
+
+  describe("a plan's card stands for its submit_plan call", () => {
+    const submit = (toolId: string, state: 'done' | 'error' | 'running' = 'done'): Item => ({
+      kind: 'tool',
+      toolId,
+      name: 'mcp__kothar__submit_plan',
+      summary: '',
+      state,
+      output: '',
+    })
+    const card = (key: string): Item => ({ kind: 'note', text: `Plan ${key}`, extension: 'plan', view: { id: 'plan-card', key } })
+
+    it('shows only the card, live or folded', () => {
+      const items = [user('a'), text('I will plan this first.'), submit('p1'), card('k1'), text('Handed in.')]
+      const want = ['a', 'I will plan this first.', 'Plan k1', 'Handed in.']
+      expect(shown(items)).toEqual(want)
+      expect(shown(items, true)).toEqual(want)
+      // Among other steps it doesn't count as one of them either.
+      expect(shown([user('a'), tool('t1'), submit('p1'), tool('t2'), card('k1'), text('Done')])).toEqual(['a', '2 steps', 'Plan k1', 'Done'])
+    })
+
+    it('keeps the row of a call with no card: failed, still running, or for another view', () => {
+      expect(shown([user('a'), submit('p1', 'error'), text('Oops')])).toEqual(['a', 'p1', 'Oops'])
+      expect(shown([user('a'), submit('p1', 'running')], true)).toEqual(['a', 'p1'])
+      const other: Item = { kind: 'note', text: 'Other', extension: 'plan', view: { id: 'something-else', key: 'x' } }
+      expect(shown([user('a'), submit('p1'), other, text('Done')])).toEqual(['a', 'p1', 'Other', 'Done'])
+      // A card from an earlier turn doesn't take a later turn's call.
+      expect(shown([user('a'), submit('p1'), card('k1'), user('b'), submit('p2'), text('Done')])).toEqual(['a', 'Plan k1', 'b', 'p2', 'Done'])
+    })
+
+    it('pairs each card with one call when a plan is handed in again', () => {
+      expect(shown([user('a'), submit('p1', 'error'), submit('p2'), card('k2'), submit('p3'), card('k3'), text('Done')]))
+        .toEqual(['a', 'p1', 'Plan k2', 'Plan k3', 'Done'])
+    })
+  })
 })
 
 describe('chat tree', () => {
