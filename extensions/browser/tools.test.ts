@@ -685,6 +685,9 @@ describe('reading part of a page', () => {
     t.state.selectors['#go'] = 6
     expect(await t.call('browser_snapshot', { selector: '#go' })).toBe(['Tab: Shop — https://shop.test', 'Only "#go" and what\'s in it.', '- button "Go" [e4]'].join('\n'))
     await expect(t.call('browser_snapshot', { selector: '#gone' })).rejects.toThrow('Nothing on the page matches "#gone"')
+    // An element the page has but doesn't show (empty, or hidden) is said to be.
+    t.state.selectors['#empty'] = 77
+    expect(await t.call('browser_snapshot', { selector: '#empty' })).toBe(['Tab: Shop — https://shop.test', 'Only "#empty" and what\'s in it.', "(nothing in it: it's empty or hidden)"].join('\n'))
     await expect(t.call('browser_snapshot', { selector: '##' })).rejects.toThrow('"##" is not a CSS selector')
     // The view is 100–700 px down: the heading is above it and the field below; the rest is in it.
     t.state.boxes = { 2: [0, 0, 800, 50], 3: [0, 150, 100, 20], 4: [0, 900, 100, 20], 5: [0, 300, 100, 20], 6: [0, 690, 100, 40] }

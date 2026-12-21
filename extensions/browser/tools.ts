@@ -444,7 +444,7 @@ export function createBrowserTools(options: ToolsOptions) {
       part.next !== undefined
         ? `\n[${(part.total - part.next).toLocaleString()} more lines: browser_snapshot with cursor ${part.next}${key ? ' and the same ref, selector, viewport and interactive' : ''}]`
         : ''
-    const none = `(nothing${view.interactive ? ' to act on' : ''} ${view.scope ? 'in it' : view.viewport ? 'on screen' : 'on the page'})`
+    const none = `(nothing${view.interactive ? ' to act on' : ''} ${view.scope ? "in it: it's empty or hidden" : view.viewport ? 'on screen' : 'on the page'})`
     return `${head}\n${part.lines.join('\n') || none}${more}`
   }
 
