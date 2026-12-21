@@ -112,6 +112,18 @@ describe('the manifest', () => {
     expect(host.note).toHaveBeenCalled()
   })
 
+  it("needs reviewSubagents to decide on a subagent's changes; reading the space isn't enough", () => {
+    const host = () => ({ reviewSubagent: vi.fn(), space: vi.fn() }) as unknown as ExtensionHost
+    const reader = guardHost(host(), { name: 'Git' }, ['readChats'])
+    reader.space('s1')
+    expect(() => reader.reviewSubagent!('s1', 'w1', 'merge')).toThrow(
+      `Git needs an update: it merges or discards subagents' changes for you without asking to. Update it in Settings (host.reviewSubagent needs "reviewSubagents" in its manifest's uses)`,
+    )
+    const reviewer = host()
+    guardHost(reviewer, { name: 'Git' }, ['readChats', 'reviewSubagents']).reviewSubagent!('s1', 'w1', 'keep')
+    expect(reviewer.reviewSubagent).toHaveBeenCalledWith('s1', 'w1', 'keep')
+  })
+
   it('gives chat files their own use, so keeping files with a space needs no say over memory', () => {
     const host = () => ({ chatStorage: vi.fn(), everyChatStorage: vi.fn(), globalInstructions: vi.fn() }) as unknown as ExtensionHost
     const files = guardHost(host(), { name: 'Reader' }, ['chatFiles'])

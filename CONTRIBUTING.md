@@ -345,6 +345,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **`background` lives in the extension's manifest, never in the Marketplace catalog** (`ExtensionManifest.background`):
   the listing reads it from the release's `manifest.json`, as it does `uses`, so the catalog stays pointers and older
   Kothars, whose catalog check refuses unknown fields, keep reading it. An older Kothar refuses a manifest that sets it.
+- **An extension decides on a subagent's changes through `host.reviewSubagent`, behind a use of its own,
+  `reviewSubagents`** (`extension-host.ts`), not `sendMessages` or `run`: it changes the user's branches, so it's a tag
+  of its own, amber. It calls the same core review as the buttons under the report, with the same guards and note, and
+  shows no card, since it follows the user's click as those buttons do; the lead's `review_subagent` keeps its card.
 - **A space that messages another always hears back** (`space-messages.ts` `UNANSWERED`): if the other space is
   deleted or archived with the message still queued, the user removes it from the queue, Spaces can see each other goes
   off, or Kothar quits mid-answer, the sender gets a reply saying why. Turned off mid-answer, the answer itself stays in

@@ -363,7 +363,8 @@ test('the install confirmation shows what an extension asks for as tags, never a
 test('each use has a short tag, its sentence as the tooltip; a use Kothar doesn’t know still reads as words', () => {
   expect(useTag('network')).toEqual({ label: 'Network', hint: 'Reaches the internet' })
   expect(useTag('sendMessages')).toMatchObject({ label: 'Sends as you', warning: true })
-  for (const use of ['run', 'network', 'files', 'setup', 'mcpServers', 'permissions', 'sendMessages', 'accounts', 'models', 'memory', 'chatFiles', 'readChats', 'transforms', 'instructions', 'tools', 'events', 'chats', 'panels', 'commands', 'settings']) {
+  expect(useTag('reviewSubagents')).toMatchObject({ label: 'Subagent changes', warning: true })
+  for (const use of ['run', 'network', 'files', 'setup', 'mcpServers', 'permissions', 'sendMessages', 'reviewSubagents', 'accounts', 'models', 'memory', 'chatFiles', 'readChats', 'transforms', 'instructions', 'tools', 'events', 'chats', 'panels', 'commands', 'settings']) {
     const { label, hint } = useTag(use)
     expect(label.split(' ').length, use).toBeLessThanOrEqual(3)
     expect(hint, use).not.toBe(label)
