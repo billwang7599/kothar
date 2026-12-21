@@ -8,7 +8,7 @@ import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
 import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
 import { createQuiet, type Quiet } from './quiet.ts'
 import { checkCdp } from './safety.ts'
-import { changes, format, interactive, paginate, readFrames, type RefTarget, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
+import { changes, format, interactive, paginate, type FrameNode, type FrameTree, readFrames, type RefTarget, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
 
 // What the tools need from the extension.
 export type ToolsOptions = {
@@ -54,6 +54,48 @@ type Tab = { refs: Refs; last?: string[]; paged?: { lines: string[]; head: strin
 // screen (viewport), and only what can be acted on (interactive). None of them: the whole page.
 type View = { scope?: RefTarget; label?: string; viewport?: boolean; interactive?: boolean }
 const keyOf = (view: View) => (view.scope ? `${view.scope.session}:${view.scope.backendNodeId}` : '') + (view.viewport ? ':v' : '') + (view.interactive ? ':i' : '')
+
+// A box as x, y, width, height; what DOMSnapshot gives of a document's layout (each document's boxes are in its own
+// coordinates, from its top); and that layout by element: its box and document, each <iframe> (backend node id) with
+// the document in it, and how far each document is scrolled.
+type Rect = { x: number; y: number; w: number; h: number }
+type Snapshot = {
+  documents: {
+    nodes: { backendNodeId?: number[]; contentDocumentIndex?: { index: number[]; value: number[] } }
+    layout: { nodeIndex: number[]; bounds: number[][] }
+    scrollOffsetX?: number
+    scrollOffsetY?: number
+  }[]
+}
+type Layout = { boxes: Map<number, { doc: number; box: number[] }>; frames: [number, number][]; scrolls: [number, number][] }
+
+export const layoutOf = (snapshot: Snapshot): Layout => {
+  const layout: Layout = { boxes: new Map(), frames: [], scrolls: [] }
+  snapshot.documents.forEach((d, doc) => {
+    const ids = d.nodes.backendNodeId ?? []
+    layout.scrolls[doc] = [d.scrollOffsetX ?? 0, d.scrollOffsetY ?? 0]
+    d.layout.nodeIndex.forEach((node, i) => {
+      const id = ids[node]
+      const box = d.layout.bounds[i]
+      if (id !== undefined && box && (box[2]! > 0 || box[3]! > 0)) layout.boxes.set(id, { doc, box })
+    })
+    const owners = d.nodes.contentDocumentIndex
+    owners?.index.forEach((node, i) => ids[node] !== undefined && layout.frames.push([ids[node]!, owners.value[i]!]))
+  })
+  return layout
+}
+
+// Where a box and the part of its document on screen overlap, in the coordinates of the document inside the box (an
+// <iframe>'s, scrolled by scroll): null, when they don't.
+export const framePart = (box: number[], shown: Rect | null, [sx, sy]: [number, number]): Rect | null => {
+  if (!shown) return null
+  const [bx, by, bw, bh] = box as [number, number, number, number]
+  // Strictly inside, so a box only touching the edge isn't on screen, but a line (no width or height) within it is.
+  if (!(bx < shown.x + shown.w && bx + bw > shown.x && by < shown.y + shown.h && by + bh > shown.y)) return null
+  const x = Math.max(bx, shown.x)
+  const y = Math.max(by, shown.y)
+  return { x: x - bx + sx, y: y - by + sy, w: Math.min(bx + bw, shown.x + shown.w) - x, h: Math.min(by + bh, shown.y + shown.h) - y }
+}
 
 // The events browser_console and browser_network need passed on, beyond those every tab passes on (agent.js WATCHABLE).
 const CONSOLE_EVENTS = ['Runtime.consoleAPICalled', 'Runtime.exceptionThrown', 'Log.entryAdded']
@@ -370,6 +412,7 @@ export function createBrowserTools(options: ToolsOptions) {
   const lines = async (connection: Connection, page: Page, view: View = {}) => {
     const send = (method: string, params?: object, sessionId?: string) => connection.client.send(method, params, sessionId)
     const [frames, screen] = await Promise.all([readFrames(send, page.sessionId, page.children), view.viewport ? onScreen(connection.client, page) : undefined])
+    await screen?.across(frames)
     const rendered = render(frames, { refs: tabOf(connection, page).refs, ...(view.scope && { scope: view.scope }), ...(screen && { inView: screen.inView }) })
     return { lines: format(view.interactive ? interactive(rendered) : rendered), where: screen?.where }
   }
@@ -380,34 +423,56 @@ export function createBrowserTools(options: ToolsOptions) {
     return [all, parts.length ? `${head}\n${parts.join(' ')}` : head]
   }
 
-  // Where each element of the tab's own document is (DOMSnapshot's layout boxes, one call), against what's on screen
-  // now. An element with no box (display: contents, or in a frame of its own) isn't known, so a read keeps it.
+  // Where each element is (DOMSnapshot's layout boxes), against what's on screen now: the tab's own document and its
+  // same-site frames in one call, then each cross-site frame on screen through its own session, once the frames are
+  // read (across). A frame's part on screen is where its <iframe> and the screen overlap, in the frame's own document
+  // (each document's boxes are its own, from its top, and it may be scrolled). An element with no box (display:
+  // contents), or in a frame that can't be placed, isn't known, so a read keeps it.
   const onScreen = async (client: CdpClient, page: Page) => {
-    type Snapshot = { documents: { nodes: { backendNodeId?: number[] }; layout: { nodeIndex: number[]; bounds: number[][] } }[] }
     type Metrics = { cssLayoutViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number }; cssContentSize: { height: number } }
-    const [snapshot, metrics] = await Promise.all([
-      client.send<Snapshot>('DOMSnapshot.captureSnapshot', { computedStyles: [] }, page.sessionId),
-      client.send<Metrics>('Page.getLayoutMetrics', {}, page.sessionId),
-    ])
-    const doc = snapshot.documents[0]
-    const boxes = new Map<number, number[]>()
-    const ids = doc?.nodes.backendNodeId ?? []
-    doc?.layout.nodeIndex.forEach((node, i) => {
-      const id = ids[node]
-      const box = doc.layout.bounds[i]
-      if (id !== undefined && box && (box[2]! > 0 || box[3]! > 0)) boxes.set(id, box)
-    })
+    const capture = (session: string) => client.send<Snapshot>('DOMSnapshot.captureSnapshot', { computedStyles: [] }, session)
+    const [snapshot, metrics] = await Promise.all([capture(page.sessionId), client.send<Metrics>('Page.getLayoutMetrics', {}, page.sessionId)])
     const v = metrics.cssLayoutViewport
+    // Each session's layout, and the part of each of its documents on screen (null: none of it).
+    const layouts = new Map<string, Layout>()
+    const shown = new Map<string, Map<number, Rect | null>>()
+    const place = (session: string, layout: Layout, doc: number, rect: Rect | null) => {
+      layouts.set(session, layout)
+      const docs = shown.get(session) ?? new Map<number, Rect | null>()
+      shown.set(session, docs)
+      docs.set(doc, rect)
+      for (const [owner, child] of layout.frames) {
+        const at = layout.boxes.get(owner)
+        if (at?.doc === doc) place(session, layout, child, framePart(at.box, rect, layout.scrolls[child]!))
+      }
+    }
+    place(page.sessionId, layoutOf(snapshot), 0, { x: v.pageX, y: v.pageY, w: v.clientWidth, h: v.clientHeight })
+    const across = async (tree: FrameTree): Promise<void> => {
+      await Promise.all(
+        [...(tree.children ?? [])].map(async ([owner, child]) => {
+          if (child.session !== tree.session) {
+            const at = layouts.get(tree.session)?.boxes.get(owner)
+            const part = at && shown.get(tree.session)?.get(at.doc)
+            // Off screen, its <iframe> is left out with all in it; not placed, it's kept whole.
+            if (!at || !part || !framePart(at.box, part, [0, 0])) return
+            const own = await capture(child.session).catch(() => undefined)
+            if (!own) return
+            const layout = layoutOf(own)
+            place(child.session, layout, 0, framePart(at.box, part, layout.scrolls[0] ?? [0, 0]))
+          }
+          await across(child)
+        }),
+      )
+    }
     const inView = (session: string, backendNodeId: number) => {
-      if (session !== page.sessionId) return undefined
-      const box = boxes.get(backendNodeId)
-      if (!box) return undefined
-      const [x, y, w, h] = box as [number, number, number, number]
-      return x < v.pageX + v.clientWidth && x + w > v.pageX && y < v.pageY + v.clientHeight && y + h > v.pageY
+      const at = layouts.get(session)?.boxes.get(backendNodeId)
+      const part = at && shown.get(session)?.get(at.doc)
+      if (!at || part === undefined) return undefined
+      return !!part && framePart(at.box, part, [0, 0]) !== null
     }
     const height = Math.round(metrics.cssContentSize.height)
     const where = `Only what's on screen: ${Math.round(v.pageY).toLocaleString()}–${Math.round(v.pageY + v.clientHeight).toLocaleString()} px of the page's ${height.toLocaleString()}.`
-    return { inView, where }
+    return { inView, where, across }
   }
 
   const header = async (connection: Connection, page: Page) => {
@@ -754,10 +819,10 @@ export function createBrowserTools(options: ToolsOptions) {
   }
 
   // Runs script in the tab's page, its result by value; the page's own error, short, if it threw.
-  const evaluate = async <T>(client: CdpClient, session: string, expression: string, timeoutMs?: number) => {
+  const evaluate = async <T>(client: CdpClient, session: string, expression: string, timeoutMs?: number, contextId?: number) => {
     const { result, exceptionDetails } = await client.send<{ result: { value?: T; type?: string; description?: string }; exceptionDetails?: { text?: string; exception?: { description?: string } } }>(
       'Runtime.evaluate',
-      { expression, returnByValue: true, awaitPromise: true },
+      { expression, returnByValue: true, awaitPromise: true, ...(contextId && { contextId }) },
       session,
       timeoutMs,
     )
@@ -809,6 +874,28 @@ export function createBrowserTools(options: ToolsOptions) {
   // Waits until text shows on the tab's page (or, with gone, stops showing), an element matching a selector shows (or
   // goes), or the network goes quiet; at most timeoutMs. Watched in the page, which answers when it happens: no polling
   // from here. A navigation meanwhile is waited through, and the new page watched. Says how long it took.
+  // The documents of a tab's frames, as [session, execution context]: same-site ones in an isolated world of their
+  // own (it sees the same page, whatever its origin), and cross-site ones through their own sessions, theirs too. A
+  // frame that can't be reached is left out.
+  const frameDocs = async (client: CdpClient, page: Page) => {
+    const docs: [string, number | undefined][] = []
+    const add = async (session: string, own: boolean) => {
+      if (own) docs.push([session, undefined])
+      const { frameTree } = await client.send<{ frameTree: FrameNode }>('Page.getFrameTree', {}, session)
+      const ids: string[] = []
+      const walk = (node: FrameNode): void => node.childFrames?.forEach((child) => void (ids.push(child.frame.id), walk(child)))
+      walk(frameTree)
+      await Promise.all(
+        ids.map(async (frameId) => {
+          const world = await client.send<{ executionContextId: number }>('Page.createIsolatedWorld', { frameId, worldName: 'kothar' }, session).catch(() => undefined)
+          if (world?.executionContextId) docs.push([session, world.executionContextId])
+        }),
+      )
+    }
+    await Promise.all([add(page.sessionId, false), ...[...page.children.values()].map((session) => add(session, true))].map((p) => p.catch(() => {})))
+    return docs
+  }
+
   const waitFor = async (connection: Connection, page: Page, input: Record<string, any>) => {
     const client = connection.client
     const timeoutMs = Math.max(0, Math.min(WAIT_MAX_MS, Number(input.timeout) || WAIT_DEFAULT_MS))
@@ -828,7 +915,20 @@ export function createBrowserTools(options: ToolsOptions) {
     for (;;) {
       const left = timeoutMs - (Date.now() - began)
       try {
-        const met = await evaluate<boolean>(client, page.sessionId, `(${WAIT})(${JSON.stringify(text ?? null)}, ${JSON.stringify(selector ?? null)}, ${gone}, ${Math.max(0, left)})`, left + 2000)
+        const watch = `(${WAIT})(${JSON.stringify(text ?? null)}, ${JSON.stringify(selector ?? null)}, ${gone}, ${Math.max(0, left)})`
+        // The tab's document, and each frame's in it: one that goes away counts as without it.
+        const tab = evaluate<boolean>(client, page.sessionId, watch, left + 2000)
+        // Its failure is taken below; meanwhile, while the frames are found, it isn't an unhandled one.
+        tab.catch(() => {})
+        const each = [
+          tab,
+          ...(await frameDocs(client, page)).map(([session, contextId]) => evaluate<boolean>(client, session, watch, left + 2000, contextId).catch(() => gone)),
+        ]
+        // Shown in any of them, or gone from all.
+        const met = gone ? (await Promise.all(each)).every(Boolean) : await new Promise<boolean>((resolve, reject) => {
+          let open = each.length
+          for (const one of each) one.then((yes) => (yes ? resolve(true) : --open || resolve(false)), reject)
+        })
         if (met) return `${what} ${gone ? 'went' : 'showed'} after ${took()}.`
         throw new Error(`${what} ${gone ? 'was still on the page' : "didn't show"} after ${secs}`)
       } catch (error) {
