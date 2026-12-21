@@ -170,3 +170,21 @@ test('a row above changing by a fraction-sized amount leaves the row in view wit
   }
   expect(Math.max(...worst)).toBeLessThanOrEqual(0.5 / DPR + 1e-9)
 })
+
+test('a row above changing by less than a pixel, as at 175% zoom on a Retina screen, is made up for too', async () => {
+  // 175% on a 2x screen: 3.5 device pixels to the CSS pixel.
+  vi.stubGlobal('devicePixelRatio', 3.5)
+  await render()
+  scrollBy(-2000)
+  for (const change of [0.6, -0.7, 0.9]) {
+    scrollBy(-3.3)
+    const at = firstInView()
+    const eye = texts()[at]!
+    const seen = onScreen(eye)
+    const above = texts()[at - 1]!
+    heights.set(above, (heights.get(above) ?? ROW_PX) + change)
+    await layoutChanged()
+    // This fake scroll snaps to 1.1 device pixels, so within half of one of those.
+    expect(Math.abs(onScreen(eye) - seen)).toBeLessThanOrEqual(0.5 / DPR + 1e-9)
+  }
+})

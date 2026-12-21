@@ -170,6 +170,12 @@ function exactTopIn(list: HTMLElement, el: HTMLElement) {
   const exact = box.top - list.getBoundingClientRect().top - list.clientTop + list.scrollTop
   return Math.abs(exact - y) < 1 ? exact : y
 }
+/**
+ * The least a row in view may move and be put back: half a device pixel. The scroll only goes to whole device pixels,
+ * so less can't be put back, and at 175% zoom on a Retina screen a whole CSS pixel is 3.5 device pixels: a row above
+ * changing by 0.6px, left alone, moved the text by two of them.
+ */
+const halfDevicePx = () => 0.5 / (globalThis.devicePixelRatio || 1)
 /** Within this of the bottom, the view follows new output down. */
 export const FOLLOW_PX = 16
 
@@ -861,7 +867,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     }
     if (list && at?.node.isConnected && ours && Math.abs(list.scrollTop - at.top) <= 0.5) {
       const moved = exactTopIn(list, at.node) - at.top - at.y
-      if (Math.abs(moved) >= 1) {
+      if (Math.abs(moved) >= halfDevicePx()) {
         put(list.scrollTop + moved, 'eye')
         // A page going in above keeps its row in place by how far that row moved since: this is put back already.
         const kept = anchor.current
@@ -1059,7 +1065,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       keepShown()
     } else if (list && kept?.node.isConnected) {
       const moved = exactTopIn(list, kept.node) - kept.top
-      if (Math.abs(moved) >= 1) put(list.scrollTop + moved, 'anchor')
+      if (Math.abs(moved) >= halfDevicePx()) put(list.scrollTop + moved, 'anchor')
       // A page that went in front: about this tall, once all its rows are drawn.
       if (!loadingOlder) pageMoved.current += Math.max(0, moved)
       if (!loadingOlder && !held) {
