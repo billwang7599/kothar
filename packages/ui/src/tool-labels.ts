@@ -45,6 +45,9 @@ const reviewed: Labeler = (a, name) => {
   return labeled(`${verb ?? 'Reviewed'} subagent ${name(String(a.workerId ?? ''))}`)
 }
 
+// What browser_act did, by its action; any other action is a click.
+const ACTED: Record<string, string> = { type: 'Typed on', scroll: 'Scrolled', wait: 'Waited on', drag: 'Dragged on' }
+
 const LABELS: Record<string, Labeler> = {
   // Workers and other chats
   spawn_subagent: (a) => labeled('Started subagent', text(a.task)),
@@ -89,15 +92,7 @@ const LABELS: Record<string, Labeler> = {
   browser_act: (a) =>
     Array.isArray(a.steps)
       ? labeled(`Did ${a.steps.length} step${a.steps.length === 1 ? '' : 's'} on the page`)
-      : a.action === 'type'
-        ? labeled('Typed on the page', quoted(a.text))
-        : a.action === 'scroll'
-          ? labeled('Scrolled the page')
-          : a.action === 'wait'
-            ? labeled('Waited on the page', quoted(a.text) || text(a.selector))
-            : a.action === 'drag'
-              ? labeled('Dragged on the page')
-              : labeled('Clicked on the page'),
+      : labeled(`${ACTED[a.action as string] ?? 'Clicked on'} the page`, a.action === 'type' ? quoted(a.text) : a.action === 'wait' ? quoted(a.text) || text(a.selector) : undefined),
   browser_type: (a) => labeled('Typed on the page', quoted(a.text)),
   browser_screenshot: () => labeled('Took a screenshot'),
   browser_tabs: () => labeled('Checked browser tabs'),
