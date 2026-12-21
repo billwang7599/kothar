@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig } from 'motion/react'
 import { Dialog, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type EngineInfo, type SpaceGroup } from '@kothar/core/shared'
@@ -237,16 +237,24 @@ function ChatRow(props: RowProps) {
 
 /**
  * A row's outer box, the one part that knows whether the row is leaving (useIsPresent). Its children are drawn by
- * ChatRow, so when only the row's presence changes React keeps them as they are.
+ * ChatRow, so when only the row's presence changes React keeps them as they are. What the right-click's trigger hands
+ * its child (ref, handlers, data-state, style) goes on the box, as it did when the box was the trigger's child itself.
  */
-type ShellProps = { className: string; animate: boolean; reorder?: Reorder; peeking?: boolean; children: ReactNode }
-function RowShell({ className, animate, reorder, peeking, children }: ShellProps) {
+type ShellProps = Omit<ComponentProps<typeof m.div>, 'className' | 'children'> & {
+  className: string
+  animate: boolean
+  reorder?: Reorder
+  peeking?: boolean
+  children: ReactNode
+}
+function RowShell({ className, animate, reorder, peeking, children, style, ...trigger }: ShellProps) {
   const present = useIsPresent()
   const left = !present && !!reorder && reorder.mover.dragging === reorder.space
   const landed = !!reorder && reorder.mover.landed === reorder.space
   const moved = reorder?.mover.row(reorder.space)
   return (
     <m.div
+      {...trigger}
       className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-[background-color,color,box-shadow] ${className}`}
       {...GLIDE_ROW}
       {...MOTION.collapse}
@@ -255,7 +263,7 @@ function RowShell({ className, animate, reorder, peeking, children }: ShellProps
       data-reorder-row={reorder?.space}
       data-peeking={peeking || undefined}
       {...moved}
-      style={left ? { display: 'none' } : moved?.style}
+      style={{ ...style, ...(left ? { display: 'none' } : moved?.style) }}
     >
       {children}
     </m.div>
