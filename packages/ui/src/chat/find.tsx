@@ -10,6 +10,7 @@ import { Button, Hint, MOTION } from '../controls.tsx'
 import { Icon } from '../panel-icons.tsx'
 import { revealLater } from '../search.tsx'
 import { formatBinding, useShortcuts } from '../shortcuts.ts'
+import { viewTo } from './view-owner.ts'
 
 type Results = Omit<Extract<CoreMessage, { type: 'find.results' }>, 'type' | 'id'>
 
@@ -192,7 +193,7 @@ export function FindInChat({ chatId, connected, send, listRef, contentRef }: Pro
     const view = list.getBoundingClientRect()
     if (box.top >= view.top + 8 && box.bottom <= view.bottom - 8) return true
     const top = list.scrollTop + box.top - view.top - list.clientHeight / 2 + box.height / 2
-    list.scrollTo({ top: Math.max(0, top), behavior: smooth && !reduceMotion ? 'smooth' : 'auto' })
+    viewTo(list, Math.max(0, top), smooth && !reduceMotion)
     return true
   }
 

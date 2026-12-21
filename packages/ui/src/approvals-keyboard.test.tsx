@@ -4,6 +4,20 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+// What the transcript's view owner was asked to bring into view (chat/view-owner.ts): a card in the transcript moves
+// the view through it, not by the browser's scrollIntoView.
+const shown = vi.hoisted(() => [] as { target: HTMLElement; smooth: boolean }[])
+vi.mock('./chat/view-owner.ts', async (original) => {
+  const mod = await original<typeof import('./chat/view-owner.ts')>()
+  return {
+    ...mod,
+    showNearest: (target: HTMLElement, smooth = false) => {
+      shown.push({ target, smooth })
+      return mod.showNearest(target, smooth)
+    },
+  }
+})
 import { Chat } from './chat.tsx'
 import { askText, askWords, waitingCardKeys } from './chat/waiting-card.ts'
 import { currentPopup, openPopup } from './panel-tab.ts'
@@ -15,7 +29,6 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 let root: Root
 let container: HTMLElement
-let scrolls: ScrollIntoViewOptions[]
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -25,11 +38,9 @@ beforeEach(() => {
       disconnect() {}
     },
   )
-  scrolls = []
+  shown.length = 0
   HTMLElement.prototype.scrollTo = vi.fn()
-  HTMLElement.prototype.scrollIntoView = vi.fn((options?: ScrollIntoViewOptions | boolean) => {
-    if (typeof options === 'object') scrolls.push(options)
-  })
+  HTMLElement.prototype.scrollIntoView = vi.fn()
   localStorage.clear()
   reloadShortcuts()
   container = document.body.appendChild(document.createElement('div'))
@@ -116,7 +127,8 @@ test('the key focuses the open chat’s waiting card on its primary button, and 
   pressKey(box())
   expect(focused()).toBe('Approve')
   expect(document.activeElement?.closest('[data-chat-pane]')).not.toBeNull()
-  expect(scrolls).toContainEqual(expect.objectContaining({ block: 'nearest' }))
+  expect(shown.map((s) => s.target.closest('[data-transcript-scroller]'))).toContainEqual(expect.any(HTMLElement))
+  expect(shown.at(-1)!.target.contains(document.activeElement)).toBe(true)
 })
 
 test('on a red ask the key lands on the safe button', () => {

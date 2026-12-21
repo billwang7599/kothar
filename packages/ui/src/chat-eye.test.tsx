@@ -12,6 +12,7 @@ import { Chat } from './chat.tsx'
 import type { ChatView, Item } from './state.ts'
 import { forgetHeights } from './chat/row-heights.ts'
 import { stubResizeObserver } from './test-layout.ts'
+import { showNearest } from './chat/view-owner.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -198,4 +199,38 @@ test("a row in view changing size doesn't move the view", async () => {
   heights.set(text, ROW_PX + 50)
   await layoutChanged()
   expect(list().scrollTop).toBe(top)
+})
+
+// The view has one owner (chat/view-owner.ts): code elsewhere that brings a row into view (the message keys, a waiting
+// card's key, Find) moves it through the transcript. A browser smooth scroll it didn't know of was cut short by following
+// the bottom on the next streamed line, the view snapping back down.
+test('a smooth move asked through the view owner while a reply streams lands on the row and stays there', async () => {
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  await render('running')
+  expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX)
+  act(() => showNearest(row('answer 6'), true))
+  for (let i = 1; i <= 40; i++) {
+    // A streamed line, its layout, then the next frame and the scroll event it brings.
+    heights.set('answer 11', ROW_PX + 20 * i)
+    await layoutChanged()
+    now += 16
+    act(() => {
+      for (const frame of frames.splice(0)) frame(now)
+      list().dispatchEvent(new Event('scroll'))
+    })
+  }
+  // It was above the view, so it lands at the view's top, and the stream below doesn't take the view back.
+  expect(onScreen('answer 6')).toBe(0)
+})
+
+test('outside a transcript, showNearest is the browser\'s scrollIntoView', () => {
+  const el = document.body.appendChild(document.createElement('div'))
+  el.scrollIntoView = vi.fn()
+  showNearest(el, true)
+  expect(el.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' })
+  el.remove()
 })
