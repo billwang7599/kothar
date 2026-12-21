@@ -234,3 +234,8 @@ test('outside a transcript, showNearest is the browser\'s scrollIntoView', () =>
   expect(el.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' })
   el.remove()
 })
+
+test("the transcript doesn't bounce at its ends, so a push past the bottom leaves the newest reply still", async () => {
+  await render()
+  expect(list().className.split(' ')).toContain('overscroll-y-none')
+})
