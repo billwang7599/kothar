@@ -7,6 +7,7 @@
 // drawn size from then on). Rows never measured are never skipped, so nothing above the view changes size as it scrolls
 // into view.
 import type { CSSProperties } from 'react'
+import { note, recording } from './scroll-recorder.ts'
 
 /** Heights kept per chat, oldest dropped first past this, so the store stays small however long a chat is. */
 export const KEPT_ROWS = 3000
@@ -98,11 +99,29 @@ function observe() {
       if (!row) continue
       any = true
       const px = entry.borderBoxSize?.[0]?.blockSize ?? (entry.target as HTMLElement).offsetHeight
+      if (recording()) noteRow(entry.target as HTMLElement, row.key, px)
       keepHeight(entry.target as HTMLElement, row.chatId, row.key, px)
     }
     if (any) for (const run of resizedRuns) run()
   })
   return observer
+}
+
+/**
+ * Debug mode's scroll recorder (scroll-recorder.ts): a row's new size against the one it was kept at, where it sits
+ * from the view's top, and whether it's skipping drawing (off screen, content-visibility).
+ */
+function noteRow(node: HTMLElement, key: string, px: number) {
+  const list = node.closest('[data-transcript-scroller]')
+  const kept = node.style.getPropertyValue(ROW_PX)
+  note('row', {
+    key,
+    kind: node.dataset.itemKind,
+    px,
+    kept: kept ? parseFloat(kept) : undefined,
+    y: list ? Math.round((node.getBoundingClientRect().top - list.getBoundingClientRect().top) * 10) / 10 : undefined,
+    skipped: node.checkVisibility ? !node.checkVisibility({ contentVisibilityAuto: true }) : undefined,
+  })
 }
 
 /** A ref callback for a row: measures it while it's in the page. */
