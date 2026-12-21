@@ -59,7 +59,7 @@ import { openContext } from './context.ts'
 import type { Chat } from './chat.ts'
 import { pageOf } from './history.ts'
 import { reaches } from './reach.ts'
-import { openSpaceMessages, UNANSWERED } from './space-messages.ts'
+import { openSpaceMessages, readReplied, saveReplied, UNANSWERED } from './space-messages.ts'
 import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
 import { watchedCall } from './machine.ts'
@@ -915,6 +915,8 @@ function assembleCore(options: {
     chats: () => chats.values(),
     enqueue: (chat, message) => enqueue(chat, message),
     setQueue: (chat, queue) => setQueue(chat, queue),
+    replied: (chat) => readReplied(chat.dir),
+    setReplied: (chat, replied) => saveReplied(chat.dir, replied),
   })
 
   const { instructionPartsOf } = openInstructionParts({
@@ -1614,7 +1616,11 @@ function assembleCore(options: {
     shownChats,
     createChat,
     renameChat,
-    archiveChat,
+    // Unarchived, a chat runs what waited in its queue meanwhile, such as another space's reply (space-messages.ts).
+    archiveChat: (chat, archived) => {
+      archiveChat(chat, archived)
+      if (!archived && !quitting) resumeQueues()
+    },
     moveChat,
     groups: spaceGroups,
     groupActions,
