@@ -390,7 +390,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   against a fresh whole read after 29 tricky changes (hover menus, focus-within, radios, labels, moved nodes, a modal).
   It reads whole when it can't be sure: the first read, a page under 1,500 nodes, shadow DOM (the DOM's changes don't
   reach in), a modal dialog, the text changing with nothing to show for it, half the page changing, or a result that
-  doesn't hold together. Don't drop a fallback without a page that shows it's safe.
+  doesn't hold together. Don't drop a fallback without a page that shows it's safe. Watching costs the first read
+  nothing: what's shown and the page's text are noted just after the tree is read (TRACK 'base'; a DOM change in
+  between makes the next read whole), and the kept tree is indexed when first used, not on the open.
 - **The direct route's connection to Chrome isn't compressed** (`NoOriginSocket`, `direct.ts`). It never leaves the
   computer, and Chrome deflating a heavy page's tree cost 60-90 ms a whole read.
 - **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome
