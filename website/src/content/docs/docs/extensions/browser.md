@@ -1,22 +1,28 @@
 ---
 title: Browser
-description: Agents browse in your own Chrome, with your logins, and hand a tab to you when a page needs you.
+description: Agents browse in your own Chrome, with your logins, in the background, and hand a tab to you when a page needs you.
 ---
 
-**Browser** is part of Kothar. Agents browse in your own Chrome, with your logins, with no extension to install.
-It's off until you turn it on in **Settings → Browser** and connect Chrome once. Then it works in every space, with
-nothing to set up per space.
+**Browser** is part of Kothar. Agents browse in your own Chrome, with your logins. It's off until you turn it on in
+**Settings → Browser** and connect Chrome once. Then it works in every space, with nothing to set up per space.
 
 ## How it works
 
-- Agents' tabs open in a **Kothar** window of their own, each tab its space's: a space's agents use only their own,
-  and never see or touch your other tabs. Drag a tab to another window to take it back.
-- Kothar holds one connection to Chrome. Chrome asks you **Allow?** once each time it starts, when an agent first
-  needs it, and shows a bar while Kothar is connected.
+- Agents work **in the background**. Chrome never comes to the front, takes your keyboard or switches the tab you're
+  on because of them.
+- Agents' tabs sit in one blue **Kothar** tab group (or, without the Kothar extension, in **Kothar** windows behind
+  your work), each tab its space's: a space's agents use only their own, and never see or touch your other tabs. Drag
+  a tab out to take it back.
+- Sites never show you a prompt for an agent's tab. Asks for notifications, your location, camera, microphone or
+  clipboard are turned down, a file picker never opens (agents fill a file field directly, and ask you first), and a
+  page never asks **Leave site?**. The agent is told what was turned down.
+- **Downloads** go to the space's `downloads` folder, never your own Downloads, and the agent is told where each file
+  is and how big it is.
+- When a page needs you, such as a sign-in, a CAPTCHA or a payment, or the agent wants to show you something, you get
+  **one notice** in Kothar. Click **Show tab** when you're ready; the tab comes forward then. Do it there and click
+  **Done**, and the agent carries on.
 - A pop-up window that an agent's page opens, such as **Sign in with Google**, stays that agent's too, until it
-  closes.
-- When a page needs you, such as a sign-in, a CAPTCHA or a payment, or the agent wants to show you something, its tab
-  comes to the front. You do it there and click **Done**, and the agent carries on.
+  closes. It's the site's own window, so Chrome may bring it forward.
 - Agents never ask you for passwords or codes. You type them yourself, in Chrome.
 
 ## What agents can do
@@ -46,46 +52,19 @@ streaming in is read 3 seconds after it arrived.
 
 ## Connect Chrome
 
-You need Chrome 144 or later.
-
-1. Click **Connect Chrome** in **Settings → Browser**. Kothar opens `chrome://inspect/#remote-debugging` in Chrome.
-2. Turn on **Allow remote debugging** there. Kothar finds it on its own.
-3. Click **Allow** when Chrome asks. **Settings → Browser** turns **Connected**.
-
-You do this once. Agents get the browser tools from then on, in every space. If Chrome didn't open the page, paste
-`chrome://inspect/#remote-debugging` into its address bar.
-
-On a Mac, Kothar reads a small file in Chrome's folder to find it. If macOS asks, allow Kothar to read other apps'
-data, or allow it under **Files & Folders** in the Mac's **Privacy & Security** settings.
-
-## When Chrome isn't there
-
-**Settings → Browser** says what's going on, and agents hear the same:
-
-- **Not open:** Chrome is closed, or its switch is off. Kothar connects again when an agent needs Chrome, and Chrome
-  asks you **Allow?** once.
-- **Click Allow in Chrome:** Chrome is waiting for you to let Kothar in. You also get a notification when an agent is
-  waiting on it.
-- **Chrome didn't let Kothar in:** you clicked **Don't allow**, or closed the prompt. Click **Try again**.
-- **Too old:** this Chrome has no Remote debugging switch. Update Chrome, or use the Kothar extension.
-
-## The Kothar extension
-
-The Kothar Chrome extension is the other way in, under **Use the Kothar extension instead** in **Settings →
-Browser**. It puts agents' tabs in one blue **Kothar** tab group in the window you used last, and Chrome stops asking
-**Allow?**. It takes two more steps:
+You set this up once. After that Chrome stays connected through Kothar restarts, Chrome restarts and reboots, and
+never asks again.
 
 1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and pick the folder **Settings → Browser** shows. Chrome's folder picker hides it: press
    **⌘⇧G** in the picker and paste the path, or click **Show in Finder** first.
 
-That's it: the extension pairs with Kothar by itself and the page turns **Connected**. Kothar lets Chrome ask it for
-the pairing code (a native messaging host that only the Kothar extension can reach), so there's nothing to paste. On
-Windows, or if Chrome doesn't connect within a few seconds, open **Pair by hand**, click the Kothar extension's icon
-in Chrome and paste the code shown there.
+That's it: the Kothar extension pairs with Kothar by itself and the page turns **Connected**. Kothar lets Chrome ask
+it for the pairing code (a native messaging host that only the Kothar extension can reach), so there's nothing to
+paste. On Windows, or if Chrome doesn't connect within a few seconds, open **Pair by hand**, click the Kothar
+extension's icon in Chrome and paste the code shown there.
 
-If you paired the extension before, Kothar keeps using it. **Use Chrome without the extension** moves you to the
-switch. With the extension:
+**Settings → Browser** says what's going on, and agents hear the same:
 
 - **Waiting for Chrome:** Chrome is closed, or the Kothar extension in it is off. Open Chrome and it reconnects on
   its own.
@@ -96,6 +75,29 @@ switch. With the extension:
 - **The Kothar extension in Chrome is an older copy:** Kothar updated it, but Chrome hasn't loaded it. Open
   `chrome://extensions` and click Kothar's reload button. Newer copies reload themselves.
 
+## Without the extension
+
+Chrome 144 and later can let Kothar in with no extension, under **Use Chrome without the extension** in **Settings →
+Browser**. The catch: Chrome asks **Allow?** once **each time it starts**, so it isn't set up once for good.
+
+1. Click **Connect Chrome**. Kothar opens `chrome://inspect/#remote-debugging` in Chrome.
+2. Turn on **Allow remote debugging** there. Kothar finds it on its own.
+3. Click **Allow** when Chrome asks. **Settings → Browser** turns **Connected**.
+
+Each agent tab then opens in a **Kothar** window of its own, behind your work. After Chrome restarts, the first agent
+that needs it waits a few seconds for your **Allow**, and you get one notice if Chrome is still asking; then the
+agent carries on with other work and tries again later.
+
+On a Mac, Kothar reads a small file in Chrome's folder to find it. If macOS asks, allow Kothar to read other apps'
+data, or allow it under **Files & Folders** in the Mac's **Privacy & Security** settings.
+
+- **Not open:** Chrome is closed, or its switch is off. Kothar connects again when an agent needs Chrome.
+- **Click Allow in Chrome:** Chrome is waiting for you to let Kothar in.
+- **Chrome didn't let Kothar in:** you clicked **Don't allow**, or closed the prompt. Click **Try again**.
+- **Too old:** this Chrome has no Remote debugging switch. Update Chrome, or use the Kothar extension.
+
+**Stop Chrome asking: use the Kothar extension** on that page moves you to the extension.
+
 If you installed Browser from the Marketplace while it was a community extension, Kothar's own takes over with your
 settings, and the Chrome extension you loaded keeps working: same folder, same pairing code.
 
@@ -104,3 +106,5 @@ settings, and the Chrome extension you loaded keeps working: same folder, same p
 **Settings → Browser**:
 
 - **Ask before each browser action:** each browser tool call waits for your approval. Off by default.
+- **Allow downloads automatically:** files agents download are saved in the space's `downloads` folder. On by
+  default; off, downloads are turned down and the agent is told so. Either way, sites never show you a prompt.
