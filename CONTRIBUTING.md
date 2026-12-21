@@ -553,6 +553,23 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   either way. The page script's binding is added again on each new page (Chrome drops it) rather than turning on the
   tab's whole Runtime domain, which would stream its console. The extension passes the events on from 1.6.0; an older
   copy gets no Fetch, since a paused download it can't pass on would hang the tab.
+- **Browser's new abilities are options of its tools, not tools of their own** (`extensions/browser/tools.ts`):
+  scoped reads are `browser_snapshot`'s `ref`, `selector`, `viewport` and `interactive`; batches, waits, scrolling and
+  dragging are `browser_act` actions and `steps`; only `browser_eval` is new. Every tool's schema is sent in every
+  session: the list grew from about 4,400 to 5,600 characters (Playwright MCP's is about 21,000, a tool per action).
+  Keep new browser abilities inside these.
+- **A partial snapshot never sets what `changes` counts from, and never forgets refs** (`render`'s sweep runs on
+  whole reads only): a scoped read sees too little to say what's gone. "On screen" is DOMSnapshot's layout boxes for
+  the tab's own document (one call, about 8 ms on a long article); an element with no box, or in a frame of its own,
+  is kept rather than guessed at.
+- **Waits watch in the page, not from Kothar** (`WAIT` in `tools.ts`): one `Runtime.evaluate` that resolves on a
+  `MutationObserver`, with a 250 ms beat for what changes without a mutation (a style animating in), so a wait answers
+  within a few milliseconds of the text showing and costs one round trip. A navigation mid-wait is waited through and
+  the new page watched.
+- **Scrolling is script, not wheel events** (`SCROLL`): it lands at once with smooth scrolling off for it, says where
+  it got to, and finds the box that scrolls when the page itself doesn't. Drags with `draggable="true"` get HTML drag
+  events in the page; any other drag uses the mouse with `Input.setInterceptDrags` on, since Chrome's own drag would
+  be the computer's, under the user's pointer.
 - **The Kothar Chrome extension gets its pairing code through native messaging** (`extensions/browser/native.ts`):
   the host is a `/bin/cat` of a message Kothar writes, so it needs no Node and answers while Kothar is closed. Only
   the extension's id may call it. Paste stays as the fallback (Windows, or no browser folder found); Unpair in the
