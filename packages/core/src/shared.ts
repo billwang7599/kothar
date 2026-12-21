@@ -1659,6 +1659,8 @@ export type ClientMessage =
   // Settings → Appearance → Show token counts.
   | { type: 'tokens.show'; shown: boolean }
   | { type: 'debugMode.set'; on: boolean }
+  // Debug mode's scroll recorder: a batch of JSON lines about what moved a chat's view (chats/<id>/scroll-debug.jsonl).
+  | { type: 'debug.scroll'; chatId: string; lines: string[] }
   | { type: 'spacesSeeEachOther.set'; on: boolean }
   // First-run setup: gone through to the end, or what the user did with community extensions there.
   | { type: 'setup.note'; what: SetupNote }
