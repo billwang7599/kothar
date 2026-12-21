@@ -372,11 +372,27 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   (`LONG_REQUEST_MS` 500, was 1,000). A document still streaming in is read 3 s after it arrived (`READY_CAP_MS`), not
   at the 30 s timeout. Chosen on 18 December 2026 for pages with long polls and streams; the cost is that an API call
   slower than half a second can land after the snapshot. The 200 ms quiet window stays, so normal pages aren't slower.
-- **Once a page's load event has fired, 60 ms of quiet will do, not 200** (`LOADED_QUIET_MS`, `client.ts`). By then
-  all it loads at the start has come, and a script that fetches on load starts at once. Opening a plain page went from
-  about 209 ms to 68 ms on the bench (`extensions/browser/bench/speed.ts`), a click that fetches from 278 to 217 ms. After
-  an action the full 120 ms still runs from the click, for what it sets off a moment later. Undo only with a page the
-  shorter quiet reads too early.
+- **After an action, and once a loaded page's network is quiet, the page itself says when it's done; no fixed quiet**
+  (`IDLE` in `tools.ts`, settle's `idle` in `client.ts`). It answers once two turns of its own task queue in a row came
+  round at once with no change to the DOM, so a framework's render or a response's handler has run, and a request it
+  starts meanwhile goes back to waiting on the network. This replaced 120 ms of quiet after every action and 60 ms after
+  a load: on `extensions/browser/bench/speed.ts` a click went from 124 to 12 ms, typing 125 to 16, opening a plain page
+  68 to 13; in `bench/browser` every action's effect still showed (7/7) with no extra reads. Its turns are MessageChannel
+  messages, not timers: Chrome runs a background tab's timers once a second. Before the load event the 200 ms quiet
+  stays. Undo only with a page it reads too early; what a page starts on a timer later (a debounced search) was never
+  waited for, by either.
+- **A heavy page's tree is kept between reads, and only what changed is read again** (`AXCache` in `snapshot.ts`,
+  `TRACK` in `tools.ts`). Chrome's whole tree is 12-15 MB on a long thread or docs page and most of every read and every
+  action's "what changed". A watcher in Kothar's isolated world says which nodes changed (the DOM's changes, every
+  element's checkVisibility for what style shows or hides, fields' values, focus) and how to read each (whole, its node
+  and new children, or its node alone, plus whatever its name comes from); the rest is reused. On kothar-ci Hacker News
+  went from 569 to 45 ms a re-read and typing there from 694 to 79 ms, with 4 KB crossing instead of 930 KB; checked
+  against a fresh whole read after 29 tricky changes (hover menus, focus-within, radios, labels, moved nodes, a modal).
+  It reads whole when it can't be sure: the first read, a page under 1,500 nodes, shadow DOM (the DOM's changes don't
+  reach in), a modal dialog, the text changing with nothing to show for it, half the page changing, or a result that
+  doesn't hold together. Don't drop a fallback without a page that shows it's safe.
+- **The direct route's connection to Chrome isn't compressed** (`NoOriginSocket`, `direct.ts`). It never leaves the
+  computer, and Chrome deflating a heavy page's tree cost 60-90 ms a whole read.
 - **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome
   hands over the console so far, the page's timing list gives the earlier requests (no method or body), and the extra
   events are passed on for that tab only (`Kothar.watchEvents`). Don't record every tab from the start: busy pages send
