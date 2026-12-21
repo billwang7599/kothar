@@ -199,6 +199,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   Don't go back to guessing from the sender's log and queue; that guess is kept only for spaces from before the file.
 - **A reply to an archived space waits in its queue and runs once it's unarchived**, never dropped and never run while
   archived (`space-messages.ts` `hold`, core.ts `archiveChat`), the same at once and after a restart.
+- **The chat's view has one owner** (`put` and `holder()` in chat.tsx, `chat/view-owner.ts` for code elsewhere):
+  every move of the transcript's scroll goes through it, and `holder()` alone says who holds the view (a jump, a glide,
+  a revealed row, the sent message, following the bottom, or the reader). Don't call `scrollTop`, `scrollTo` or
+  `scrollIntoView` on the transcript directly: a move the follower didn't know of read as the user's, and following
+  cut a smooth one short. The list doesn't anchor its scroll (`overflow-anchor: none`); `keepEye` keeps the row being
+  read in place when a row above it changes size instead.
 - **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
   99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the

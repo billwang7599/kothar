@@ -38,6 +38,7 @@ import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
 import { DiffCounts, EditDiffs } from './edit-diff.tsx'
 import { showInMarketplace } from '../market-shared.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding } from './row-facts.ts'
+import { showNearest } from './view-owner.ts'
 
 const INTERRUPTED = 'Interrupted'
 
@@ -640,7 +641,7 @@ function NewestMessageKey() {
       if (!row) return
       if (!row.hasAttribute('tabindex')) row.tabIndex = -1
       row.focus({ preventScroll: true, focusVisible: true })
-      row.scrollIntoView({ block: 'nearest' })
+      showNearest(row)
     },
   })
   return <span ref={mark} hidden data-newest-message />
