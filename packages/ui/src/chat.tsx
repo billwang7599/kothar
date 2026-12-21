@@ -156,6 +156,20 @@ function topIn(list: HTMLElement, el: HTMLElement) {
     at = parent
   }
 }
+/**
+ * Where el sits in list's scrolled content to a fraction of a pixel. offsetTop counts whole pixels while rows are
+ * fractions of one tall at any page zoom (28.046875px at 110%), so a row above changing by 41.36px read as 41 or 42, and
+ * keeping the row being read in place moved it by the difference: with the browser's own rounding of the scroll, text
+ * jumped up to 1.7px when older messages loaded. Its layout box gives the fraction; anything more than rounding apart
+ * (a row's slide in, which moves its box but not its layout) and it's topIn's whole pixels.
+ */
+function exactTopIn(list: HTMLElement, el: HTMLElement) {
+  const y = topIn(list, el)
+  const box = el.getBoundingClientRect()
+  if (!box.height) return y
+  const exact = box.top - list.getBoundingClientRect().top - list.clientTop + list.scrollTop
+  return Math.abs(exact - y) < 1 ? exact : y
+}
 /** Within this of the bottom, the view follows new output down. */
 export const FOLLOW_PX = 16
 
@@ -177,11 +191,11 @@ type TranscriptRowProps = Omit<ComponentProps<typeof TurnSteps>, 'steps'> & {
  */
 const FeedSize = createContext(-1)
 
-/** A row kept in place while what's above it changes: its element, its offsetTop then, and the log entry it shows. */
+/** A row kept in place while what's above it changes: its element, where it was then, and the log entry it shows. */
 type Anchor = { node: HTMLElement; top: number; entry?: string; first?: string }
-const anchorAt = (node: HTMLElement): Anchor => ({
+const anchorAt = (list: HTMLElement, node: HTMLElement): Anchor => ({
   node,
-  top: node.offsetTop,
+  top: exactTopIn(list, node),
   ...(node.dataset.entry !== undefined && { entry: node.dataset.entry }),
   ...(node.dataset.entryFirst !== undefined && { first: node.dataset.entryFirst }),
 })
@@ -827,7 +841,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
         hi = mid - 1
       } else lo = mid + 1
     }
-    eye.current = node ? { node, y: topIn(list, node) - top, top } : null
+    eye.current = node ? { node, y: exactTopIn(list, node) - top, top } : null
   }
   /**
    * Back to the row the reader's eye is on, if a row above it changed size while nothing moved the view (the list
@@ -842,16 +856,16 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const at = eye.current
     const ours = holder() === 'reader'
     if (recording() && list && at?.node.isConnected) {
-      const moved = topIn(list, at.node) - at.top - at.y
+      const moved = exactTopIn(list, at.node) - at.top - at.y
       if (moved) note('eye', { moved, holder: holder(), top: list.scrollTop, seenAt: at.top })
     }
     if (list && at?.node.isConnected && ours && Math.abs(list.scrollTop - at.top) <= 0.5) {
-      const moved = topIn(list, at.node) - at.top - at.y
+      const moved = exactTopIn(list, at.node) - at.top - at.y
       if (Math.abs(moved) >= 1) {
         put(list.scrollTop + moved, 'eye')
         // A page going in above keeps its row in place by how far that row moved since: this is put back already.
         const kept = anchor.current
-        if (kept?.node.isConnected) kept.top = kept.node.offsetTop
+        if (kept?.node.isConnected) kept.top = exactTopIn(list, kept.node)
       }
     }
     seeEye()
@@ -919,7 +933,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const node =
       list?.querySelector<HTMLElement>('[data-item-kind="user"],[data-item-kind="report"]') ??
       list?.querySelector<HTMLElement>('[data-item-kind]')
-    anchor.current = node ? anchorAt(node) : null
+    anchor.current = node && list ? anchorAt(list, node) : null
     setAskedBefore(firstFrom)
     send({ type: 'chat.history', chatId: chat.id, before: firstFrom })
   }
@@ -949,7 +963,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   /** The first row in view, kept in place while what's above it changes. */
   const viewAnchor = (list: HTMLElement, rows: HTMLElement[]) => {
     const node = rows.find((row) => topIn(list, row) + row.offsetHeight > list.scrollTop)
-    anchor.current = node ? anchorAt(node) : null
+    anchor.current = node && list ? anchorAt(list, node) : null
   }
   /** Loads what's near the view and lets go of what's far from it, as plan() says, one step at a time. */
   const keepWindow = () => {
@@ -1044,7 +1058,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       anchor.current = null
       keepShown()
     } else if (list && kept?.node.isConnected) {
-      const moved = kept.node.offsetTop - kept.top
+      const moved = exactTopIn(list, kept.node) - kept.top
       if (Math.abs(moved) >= 1) put(list.scrollTop + moved, 'anchor')
       // A page that went in front: about this tall, once all its rows are drawn.
       if (!loadingOlder) pageMoved.current += Math.max(0, moved)
@@ -1052,7 +1066,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
         if (pageMoved.current > list.clientHeight) pagePx.current = pageMoved.current
         pageMoved.current = 0
       }
-      kept.top = kept.node.offsetTop
+      kept.top = exactTopIn(list, kept.node)
       // Kept while a page's rows are still being drawn in above it.
       if (!loadingOlder && !held) anchor.current = null
     }
