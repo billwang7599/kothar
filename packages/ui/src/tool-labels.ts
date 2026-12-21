@@ -14,6 +14,15 @@ export function kotharToolName(name: string): string | undefined {
   return KOTHAR_TOOL.exec(name)?.[1]
 }
 
+/**
+ * Kothar tools whose call puts a live card in the chat (an extension's note view), which then stands for the call:
+ * the call's own row doesn't show beside it (state.ts, foldSteps). Without the card (the call failed, or is still
+ * running) the row shows as any other.
+ */
+export const CARD_OF_TOOL: Readonly<Record<string, { extension: string; view: string }>> = {
+  submit_plan: { extension: 'plan', view: 'plan-card' },
+}
+
 type Args = Record<string, unknown>
 type Labeler = (args: Args, chatName: (chatId: string) => string) => ToolLabel
 
@@ -91,7 +100,7 @@ const LABELS: Record<string, Labeler> = {
   list_artifacts: () => labeled('Listed artifacts'),
   read_artifact: (a) => labeled('Read artifact', text(a.artifact)),
   // Plan
-  // The goal is the plan card's first line, just under this row, so the row gives the step count instead.
+  // Shows only when no plan card follows the call (it failed, or is still running): see CARD_OF_TOOL.
   submit_plan: (a) => {
     const steps = Array.isArray(a.steps) ? a.steps.length : 0
     return labeled(steps ? `Submitted plan · ${steps} step${steps === 1 ? '' : 's'}` : 'Submitted plan')

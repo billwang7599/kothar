@@ -1,5 +1,5 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
-import { kotharToolName } from './tool-labels.ts'
+import { CARD_OF_TOOL, kotharToolName } from './tool-labels.ts'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind, LimitsReport } from '@kothar/extension-api'
 import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, refusedForSandbox, ROLE_NAMES, subagentName } from '@kothar/core/shared'
 import { allowAllAction } from './chat/allow-all-request.ts'
@@ -717,6 +717,29 @@ export const failedStep = (item: Item) => item.kind === 'tool' && item.state ===
 /** The key a live transcript card's view is kept under in state.detailViews (beside message details'). */
 export const noteViewKey = (chatId: string, extension: string, view: string, key: string) => `${chatId}/note/${extension}/${view}/${key}`
 
+/**
+ * The tool calls a card later in the same turn stands for (CARD_OF_TOOL: submit_plan and the plan's card), by index:
+ * the card says all the row would, so the row doesn't show too. Each card takes the earliest call of its kind before
+ * it that finished; a call that failed, still runs, or has no card after it (yet) keeps its row.
+ */
+function carriedByCards(items: readonly Item[]): Set<number> {
+  const hidden = new Set<number>()
+  let calls: number[] = []
+  items.forEach((item, at) => {
+    if (item.kind === 'user' || item.kind === 'report') calls = []
+    else if (item.kind === 'tool' && item.state === 'done' && CARD_OF_TOOL[kotharToolName(item.name) ?? '']) calls.push(at)
+    else if (item.kind === 'note' && item.extension && item.view) {
+      const { extension, view } = item
+      const i = calls.findIndex((c) => {
+        const card = CARD_OF_TOOL[kotharToolName((items[c] as Extract<Item, { kind: 'tool' }>).name) ?? '']
+        return card?.extension === extension && card.view === view.id
+      })
+      if (i >= 0) hidden.add(calls.splice(i, 1)[0]!)
+    }
+  })
+  return hidden
+}
+
 // Folds each run of steps in a turn into one row. A turn's text stays in view as a reply wherever it falls: only the
 // tool calls, thinking and notes between two texts fold, and a run of one step shows as it is. A note in place of an
 // error (notice) and a card answering the user's command (answer, such as /usage) stay in view too, between the steps
@@ -754,7 +777,9 @@ export function foldSteps(items: Item[], unfoldLast: boolean, live = false): Tra
     rows.push(...turn.slice(end))
     turn = []
   }
+  const hidden = carriedByCards(items)
   items.forEach((item, at) => {
+    if (hidden.has(at)) return
     if (item.kind !== 'user' && item.kind !== 'report') turn.push({ at, item })
     else {
       endTurn(false)
