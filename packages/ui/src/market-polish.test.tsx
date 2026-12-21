@@ -103,7 +103,8 @@ test("hides release notes that are only GitHub's Full Changelog link, and keeps 
   const changelog = '**Full Changelog**: https://github.com/someone/git/compare/v1.0.0...v1.0.1'
   expect(releaseNotes(changelog)).toBeUndefined()
   expect(releaseNotes(`Full Changelog: https://github.com/someone/git/compare/v1.0.0...v1.0.1\n`)).toBeUndefined()
-  expect(releaseNotes(`## What's changed\n- Faster diffs\n\n${changelog}`)).toBe("## What's changed\n- Faster diffs")
+  // GitHub's own "What's changed" heading goes with the rest of its boilerplate; the change stays.
+  expect(releaseNotes(`## What's changed\n- Faster diffs\n\n${changelog}`)).toBe('- Faster diffs')
   show({ catalog: { entries: [extension('git', 'Git', changelog)] } })
   const pane = document.querySelector('article[aria-label="Git"]')!
   expect(pane.textContent).not.toContain('Release notes')
@@ -113,4 +114,47 @@ test("hides release notes that are only GitHub's Full Changelog link, and keeps 
   expect(link.textContent).toBe('Full changelog ↗')
   expect(link.getAttribute('href')).toBe('https://github.com/someone/git/compare/v1.0.0...v1.0.1')
   expect(pane.textContent).not.toContain('https://')
+})
+
+// A release body as GitHub generates it (Generate release notes), with a hand-written line on top.
+const GENERATED = [
+  'Adds a word count to the panel.',
+  '',
+  "## What's Changed",
+  '* Word count in the panel footer by @billwang7599 in https://github.com/billwang7599/kothar-notes/pull/12',
+  '* Fix: saving twice lost the title by @someone-else, @dependabot[bot] in https://github.com/billwang7599/kothar-notes/pull/14',
+  '* Uses @kothar/extension-api 1.2 (https://github.com/billwang7599/kothar-notes/pull/15)',
+  '* Mail me at dev@example.com about the sync',
+  '',
+  '## New Contributors',
+  '* @someone-else made their first contribution in https://github.com/billwang7599/kothar-notes/pull/14',
+  '',
+  '**Full Changelog**: https://github.com/billwang7599/kothar-notes/compare/v1.0.0...v1.1.0',
+// GitHub's API sends a release body with Windows line ends.
+].join('\r\n')
+
+test("release notes keep the change lines and drop GitHub's generated boilerplate", () => {
+  expect(releaseNotes(GENERATED)).toBe(
+    [
+      'Adds a word count to the panel.',
+      '',
+      '* Word count in the panel footer',
+      '* Fix: saving twice lost the title',
+      '* Uses @kothar/extension-api 1.2',
+      '* Mail me at dev@example.com about the sync',
+    ].join('\n'),
+  )
+  // Nothing but boilerplate: no notes at all.
+  expect(releaseNotes("## What's Changed\n\n## New Contributors\n* @a made their first contribution in https://github.com/o/r/pull/1")).toBeUndefined()
+  // A heading of the author's own after New Contributors ends that section.
+  expect(releaseNotes('## New Contributors\n* @a made their first contribution in https://github.com/o/r/pull/1\n\n## Known issues\n- Slow on huge notes')).toBe(
+    '## Known issues\n- Slow on huge notes',
+  )
+
+  show({ catalog: { entries: [extension('notes', 'Notes', GENERATED)] } })
+  const pane = document.querySelector('article[aria-label="Notes"]')!
+  expect(pane.textContent).toContain('Word count in the panel footer')
+  for (const gone of ["What's Changed", 'New Contributors', '@billwang7599', '@someone-else', 'first contribution', '/pull/']) {
+    expect(pane.textContent).not.toContain(gone)
+  }
 })
