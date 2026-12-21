@@ -47,10 +47,23 @@ function markRows() {
   toMark.clear()
 }
 
+/**
+ * How far a reported height may be from the kept one and still be the same height. A row skipping drawing is as tall
+ * as its kept height, which the browser lays out in its own units: at a page zoom like 110% (or any device scale that
+ * isn't whole), 28.046875px comes back as 28.03125px. Kept again, that came back smaller again, every frame, so rows
+ * off screen shrank a 64th of a pixel a frame, the text in view crept up a fraction of a pixel and keeping the row
+ * being read in place pulled it back a pixel: text shaking up and down by a pixel, while scrolling and at rest. A
+ * height that really changed (a line more, a picture in) moves by far more than this.
+ */
+export const SAME_PX = 0.05
+
 /** Keeps a row's height and lets it skip drawing while off screen, from the next frame on. */
-export function keepHeight(node: HTMLElement, chatId: string, key: string, px: number) {
-  if (!(px > 0)) return
+export function keepHeight(node: HTMLElement, chatId: string, key: string, reported: number) {
+  if (!(reported > 0)) return
   const rows = heightsOf(chatId)
+  const was = rows.get(key)
+  // The browser's rounding of the kept height isn't a new height: keep the one it came from.
+  const px = was !== undefined && Math.abs(reported - was) < SAME_PX ? was : reported
   rows.delete(key)
   rows.set(key, px)
   while (rows.size > KEPT_ROWS) rows.delete(rows.keys().next().value!)
