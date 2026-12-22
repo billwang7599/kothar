@@ -54,6 +54,10 @@ export const YOUR_CHROME_INSTRUCTIONS =
   "with the user's logins, and you can't see or touch their other tabs. If a site wants a sign-in, the user signs in " +
   `there themselves through ${HAND_OFF_TOOL}, and you carry on signed in.`
 
+// All an agent gets while Browser is on but Chrome has never connected: no tools yet, just why, kept to one line.
+export const NOT_CONNECTED_NOTE =
+  "Browser is on but Chrome isn't connected yet. If a task needs a browser, ask the user to connect Chrome in Settings → Browser."
+
 export const HAND_OFF_DESCRIPTION =
   "Asks the user to take over your tab in their own Chrome, for what only they can or should do: sign in, solve a " +
   'CAPTCHA, enter a 2FA code, pay, confirm. They get one notice and open the tab when they choose, do it there with ' +
@@ -781,9 +785,11 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       },
     },
 
-    // Sessions that take MCP servers get the browser once Chrome has connected, so they get this too.
+    // Sessions that take MCP servers get the browser once Chrome has connected, so they get this too. Before that, one
+    // line, so the agent can tell the user why it has no browser instead of saying nothing.
     instructions: ({ tools }, { host: h }) => {
-      if (!tools || !everConnected()) return undefined
+      if (!tools) return undefined
+      if (!everConnected()) return NOT_CONNECTED_NOTE
       return `${promptOf(h, 'browser', BROWSER_INSTRUCTIONS)} ${promptOf(h, 'your-chrome', YOUR_CHROME_INSTRUCTIONS)}`
     },
 
