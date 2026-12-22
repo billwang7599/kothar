@@ -32,6 +32,19 @@ describe('edit diffs from what engines report', () => {
     expect([diff.added, diff.removed]).toEqual([2, 2])
   })
 
+  it('keeps the numbers and context of one change deep in a long file, and of changes at its very start and end', () => {
+    const before = numbered(20_000)
+    const deep = diffOfTexts('/p/a.txt', before, before.replace('line 15000\n', 'line X\n'), { numbered: true })
+    expect(deep).toEqual({
+      path: '/p/a.txt',
+      hunks: [{ oldStart: 14997, newStart: 14997, lines: [' line 14997', ' line 14998', ' line 14999', '-line 15000', '+line X', ' line 15001', ' line 15002', ' line 15003'] }],
+      added: 1,
+      removed: 1,
+    })
+    const ends = diffOfTexts('/p/a.txt', 'a\nb\nc\nd\ne', 'A\nb\nc\nd\nE', { numbered: true })
+    expect(ends.hunks).toEqual([{ oldStart: 1, newStart: 1, lines: ['-a', '+A', ' b', ' c', ' d', '-e', '+E'] }])
+  })
+
   it("reads a unified patch's hunks with their numbers and skips its headers", () => {
     const patch = 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -10,3 +10,4 @@ function f() {\n a\n-b\n+B\n+C\n c\n'
     expect(diffOfPatch('/p/x', patch)).toEqual({
