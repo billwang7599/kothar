@@ -397,11 +397,28 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   and new children, or its node alone, plus whatever its name comes from); the rest is reused. On kothar-ci Hacker News
   went from 569 to 45 ms a re-read and typing there from 694 to 79 ms, with 4 KB crossing instead of 930 KB; checked
   against a fresh whole read after 29 tricky changes (hover menus, focus-within, radios, labels, moved nodes, a modal).
-  It reads whole when it can't be sure: the first read, a page under 1,500 nodes, shadow DOM (the DOM's changes don't
-  reach in), a modal dialog, the text changing with nothing to show for it, half the page changing, or a result that
-  doesn't hold together. Don't drop a fallback without a page that shows it's safe. Watching costs the first read
+  It reads whole when it can't be sure: the first read, a page under 1,500 nodes, a modal dialog, the text changing
+  with nothing to show for it, half the page changing, or a result that doesn't hold together. Don't drop a fallback
+  without a page that shows it's safe. Each frame's document (same-site or cross-site) is kept and watched the same
+  way, from its second read (most frames are small ads, and a world made in each on the first read would hold it up).
+  Open shadow roots are watched like the document; a change to a host's children, a slot or a shadow tree's own
+  children reads the host whole, since slots decide where children show. Closed shadow roots can't be watched from
+  Kothar's world and aren't. `extensions/browser/bench/reads.ts` checks every re-read against a whole read on pages
+  with frames and shadow roots: run it after changing `TRACK` (`track.ts`) or `AXCache`. Watching costs the first read
   nothing: what's shown and the page's text are noted just after the tree is read (TRACK 'base'; a DOM change in
   between makes the next read whole), and the kept tree is indexed when first used, not on the open.
+- **A re-read never waits long on `Accessibility.queryAXTree`** (`QUERY_MS`, `tools.ts`). Chrome answers it only once it
+  next draws the document, which it doesn't for a tab behind another, a window out of sight or a cross-site frame off
+  screen (on kothar-ci those waited the call's full 30 s). After 200 ms the document is read whole, and parts that need
+  the query are read whole at once until Chrome answers the one it held. `getPartialAXTree` and `getFullAXTree`
+  answer at once, so parts read alone still are. No cheap call makes Chrome answer sooner (partial and depth-1 trees,
+  layout metrics: tried).
+- **The Chrome extension trims Kothar's own tree reads before sending them** (`trimTree` in `agent.js`, asked for with
+  `kotharTrim`). A heavy page's tree is 12-15 MB from Chrome, most of it name sources, Chrome's internal roles and
+  the InlineTextBoxes under every text, none of which Kothar reads; trimmed it's about a third (14.6 to 5.1 MB on a
+  37,000-node thread). It builds new objects rather than deleting from Chrome's, which made the trim cost more than it
+  saved. An agent's own browser_cdp call never sends the parameter and gets Chrome's answer as it is. Anything
+  `render` or `AXCache` starts reading must be kept by `trimTree` too; the snapshot test compares the two.
 - **The direct route's connection to Chrome isn't compressed** (`NoOriginSocket`, `direct.ts`). It never leaves the
   computer, and Chrome deflating a heavy page's tree cost 60-90 ms a whole read.
 - **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome

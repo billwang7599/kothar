@@ -265,6 +265,11 @@ describe('AXCache: a kept tree with only what changed read again', () => {
     expect(cache.plan({ deep: ['3', '5'], shallow: ['4'], own: ['5'] })).toEqual({ deep: ['3'], shallow: [], own: [] })
   })
 
+  it("finds an element's node in a tree just kept, before anything else has used it (it's indexed on first use)", () => {
+    expect(kept().idOf(41)).toBe('41')
+    expect(kept().idOf(999)).toBeUndefined()
+  })
+
   it('reads the whole tree instead for the root, a node it never had, or most of the page', () => {
     const cache = kept()
     expect(cache.plan({ deep: ['1'], shallow: [], own: [] })).toBeUndefined()
