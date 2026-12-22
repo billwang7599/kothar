@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { appendEntry, openSettings, quitMidTurn, readChat, saveChatFile, seedNewInstall, storedChatIds } from './chat-store.ts'
+import { appendEntry, openSettings, quitMidTurn, readChat, readLog, rewriteLog, saveChatFile, seedNewInstall, storedChatIds } from './chat-store.ts'
 import { DEFAULT_WORKER_LIMIT, NEW_INSTALL_WORKER_LIMIT, openWorkers } from './workers.ts'
 import type { ChatEntry, ChatInfo } from './shared.ts'
 
@@ -80,6 +82,49 @@ describe('old log entries', () => {
       { at: 'x', type: 'worker.report', chatId: 'c2', name: 'Sub', text: 'Done' },
       { at: 'x', type: 'extension.note', extension: 'git', text: 'hi' },
     ])
+  })
+})
+
+describe('a long log in memory', () => {
+  // A tool step's summary is often its command, and a permission request repeats both: read, each text is held once.
+  const steps = (count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const command = `printf '${String(i).padStart(6, '0')}' && ${'echo long command text; '.repeat(800)}`
+      return [
+        { at, type: 'tool.started', toolId: `t${i}`, name: 'Bash', kind: 'shell', summary: command, input: { command, description: 'Runs it' } },
+        { at, type: 'permission.requested', requestId: `r${i}`, toolId: `t${i}`, name: 'Bash', summary: command, command, input: { command } },
+        { at, type: 'tool.completed', toolId: `t${i}`, output: `done ${i}`, isError: false },
+      ]
+    }).flat()
+
+  it('reads back exactly what was written, and writes it again byte for byte', () => {
+    const dir = tempDir()
+    const lines = [...steps(3), { at, type: 'user.message', text: 'hi', attachments: [{ path: '/a/b.png', name: 'b.png' }] }]
+    const text = lines.map((line) => JSON.stringify(line) + '\n').join('')
+    writeFileSync(join(dir, 'log.jsonl'), text)
+    const entries = readLog(join(dir, 'log.jsonl'))
+    expect(entries).toEqual(lines)
+    rewriteLog(dir, entries)
+    expect(readFileSync(join(dir, 'log.jsonl'), 'utf8')).toBe(text)
+  })
+
+  it('holds a repeated command once rather than five times', () => {
+    setFlagsFromString('--expose-gc')
+    const gc = () => {
+      for (let i = 0; i < 4; i++) (runInNewContext('gc') as () => void)()
+    }
+    const dir = tempDir()
+    // 400 steps of ~20 KB commands: 8 MB of text, held five times over (about 37 MB) unless shared. Written from a
+    // function of its own, so none of what was written is still held when the reading is measured.
+    const write = () => writeFileSync(join(dir, 'log.jsonl'), steps(400).map((line) => JSON.stringify(line) + '\n').join(''))
+    write()
+    gc()
+    const before = process.memoryUsage().heapUsed
+    const entries = readLog(join(dir, 'log.jsonl'))
+    gc()
+    const held = process.memoryUsage().heapUsed - before
+    expect(entries).toHaveLength(1200)
+    expect(held).toBeLessThan(16 * 1024 * 1024)
   })
 })
 

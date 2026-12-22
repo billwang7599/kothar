@@ -234,7 +234,7 @@ export function readLog(file: string): ChatEntry[] {
       log = mended
     })
   }
-  if (!tail) return entries
+  if (!tail) return shareStrings(entries)
   let whole: ChatEntry
   try {
     whole = renameEntry(JSON.parse(tail))
@@ -243,10 +243,74 @@ export function readLog(file: string): ChatEntry[] {
       writeFileSync(`${file}.torn-${new Date().toISOString().replace(/[:.]/g, '-')}`, tail)
       truncateSync(file, Buffer.byteLength(log) - Buffer.byteLength(tail))
     })
-    return entries
+    return shareStrings(entries)
   }
   entries.push(whole)
   mend(() => appendFileSync(file, '\n'))
+  return shareStrings(entries)
+}
+
+// Strings up to this long are shared by value across a log as it's read (types, tool names, paths, ids).
+const SHARED_CHARS = 64
+
+/**
+ * Makes equal strings in freshly read entries one string, so a long log held in memory keeps each text once: every
+ * short one (an entry's type, a tool's name, a file path), and the longer texts an entry repeats, such as a tool step's
+ * summary that is its command, or a permission request's command and input that are its tool step's. Only which string
+ * object holds the text changes, never the text, so the entries read and save exactly as before. Longer texts are
+ * compared only within those pairs, never hashed, so reading a log stays about as fast.
+ */
+export function shareStrings<T extends object>(entries: T[]): T[] {
+  const short = new Map<string, string>()
+  const walk = (value: Record<string, unknown>) => {
+    for (const key in value) {
+      const item = value[key]
+      if (typeof item === 'string') {
+        if (item.length > SHARED_CHARS || key === 'at') continue
+        const kept = short.get(item)
+        if (kept === undefined) short.set(item, item)
+        else value[key] = kept
+      } else if (item !== null && typeof item === 'object') walk(item as Record<string, unknown>)
+    }
+  }
+  // A tool step's longer texts: its own and its input's, one level down.
+  const longOf = (entry: Record<string, unknown>, out: string[]) => {
+    for (const key in entry) {
+      const item = entry[key]
+      if (typeof item === 'string' && item.length > SHARED_CHARS) out.push(item)
+    }
+    const input = entry.input
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) return out
+    for (const key in input) {
+      const item = (input as Record<string, unknown>)[key]
+      if (typeof item === 'string' && item.length > SHARED_CHARS) out.push(item)
+    }
+    return out
+  }
+  const shareLong = (target: Record<string, unknown>, pool: string[]) => {
+    const swap = (holder: Record<string, unknown>, key: string) => {
+      const item = holder[key]
+      if (typeof item !== 'string' || item.length <= SHARED_CHARS) return
+      const kept = pool.find((text) => text.length === item.length && text === item)
+      if (kept === undefined) pool.push(item)
+      else holder[key] = kept
+    }
+    for (const key in target) swap(target, key)
+    const input = target.input
+    if (input !== null && typeof input === 'object' && !Array.isArray(input)) for (const key in input) swap(input as Record<string, unknown>, key)
+  }
+  const started = new Map<string, Record<string, unknown>>()
+  for (const entry of entries as unknown as Record<string, unknown>[]) {
+    walk(entry)
+    if (typeof entry.toolId !== 'string') continue
+    if (entry.type === 'tool.started') {
+      started.set(entry.toolId, entry)
+      shareLong(entry, [])
+    } else if (entry.type === 'permission.requested') {
+      const step = started.get(entry.toolId)
+      shareLong(entry, step ? longOf(step, []) : [])
+    }
+  }
   return entries
 }
 
