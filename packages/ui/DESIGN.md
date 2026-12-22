@@ -164,7 +164,7 @@ Default theme (`THEMES.default` in `themes.tsx`):
 |---|---|---|---|
 | `--bg` | `#0e1016` (site `--ink`) | `#f4f3ee` | The chat pane and inputs |
 | `--panel` | `#13161d` | `#ebeae3` (≈ site `--paper`) | Sidebar, side panel, cards, dialogs, menus |
-| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, inline code, buttons, half of it for a hovered row |
+| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, buttons, half of it for a hovered row |
 | `--hover` | `#232731` | `#d9d7ce` | Hover on raised things |
 | `--border` | `#2c2f38` (Wiki dark hairline) | `#cfcdc4` (Wiki light hairline) | Every hairline |
 | `--text` | `#edece6` (site `--paper`) | `#0e1016` (site `--ink`) | Text |
@@ -439,6 +439,8 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Inline code | 0.88em mono | 400 | |
 | Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`). One line: 6 / 12, one row |
 
+- **Inline code** (`.markdown code`) is a chip of the ink wash at 10% (`color-mix(in srgb, var(--text) 10%,
+  transparent)`), never `--raised`, so it shows on `--bg`, `--raised` and `--elevated` alike.
 - **No raw marks while a reply streams.** The paragraph being typed hides a mark it opened and hasn't closed yet (a
   trailing `**`, an inline code tick, a `*` or `_` starting emphasis at a word): the words after it show plain, and the
   mark comes back as bold or code once its closer arrives (`withoutOpenMarks`, markdown-blocks.ts). Code and math
