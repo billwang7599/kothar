@@ -94,6 +94,14 @@ const keyOf = (id: number, n: number) => `${id}+${n}`
 
 export function openSummaries(file: SummaryFile) {
   const records = new Map<string, Summary>()
+  // Per change (an add or a drop), the lowest end (id + n) of the blocks it touched, in order: a cache of lines for the
+  // messages before some point (openPendingScan) tells from it whether a change reached in.
+  const changes: number[] = []
+  const lowestEnd = (summaries: Iterable<Summary>) => {
+    let low = Infinity
+    for (const { id, n } of summaries) low = Math.min(low, id + n)
+    return low
+  }
   for (const line of (file.read() ?? '').split('\n')) {
     try {
       const { id, n, text, at } = JSON.parse(line)
@@ -104,10 +112,18 @@ export function openSummaries(file: SummaryFile) {
     get: (id: number, n: number) => records.get(keyOf(id, n)),
     // Every summary kept, in no set order (search reads them all).
     all: () => records.values(),
+    // How many changes so far, and the lowest end of a block changed since then (Infinity when none).
+    version: () => changes.length,
+    changedSince(version: number) {
+      let low = Infinity
+      for (let i = version; i < changes.length; i++) low = Math.min(low, changes[i]!)
+      return low
+    },
     add(summaries: Summary[]) {
       if (!summaries.length) return
       file.append(summaries.map((summary) => JSON.stringify(summary) + '\n').join(''))
       for (const summary of summaries) records.set(keyOf(summary.id, summary.n), summary)
+      changes.push(lowestEnd(summaries))
     },
     // Forgets the summaries `stale` picks and writes the file again without them, so their text leaves the disk too.
     // Returns how many went.
@@ -115,6 +131,7 @@ export function openSummaries(file: SummaryFile) {
       const gone = [...records].filter(([, summary]) => stale(summary))
       if (!gone.length) return 0
       for (const [key] of gone) records.delete(key)
+      changes.push(lowestEnd(gone.map(([, summary]) => summary)))
       file.write?.([...records.values()].map((summary) => JSON.stringify(summary) + '\n').join(''))
       return gone.length
     },
@@ -188,8 +205,9 @@ export function toolsOf(messages: readonly MemoryMessage[], id: number): MemoryM
 const floorPow2 = (x: number) => 2 ** (31 - Math.clz32(x))
 export const escapeTag = (text: string, tag: string) => text.replace(new RegExp(`</(${tag})`, 'gi'), '<\\/$1')
 
-export function lineReader(messages: MemoryMessage[], summaries: Summaries): LineOf {
-  const memo = new Map<string, string | undefined>()
+// known: lines already worked out for some blocks, by key (openPendingScan's settled blocks), taken as they are.
+export function lineReader(messages: MemoryMessage[], summaries: Summaries, known?: ReadonlyMap<string, string>): LineOf {
+  const memo = new Map<string, string | undefined>(known)
   const lineOf: LineOf = (id, n) => {
     if (id + n > messages.length) return undefined
     // Nothing but tool calls: no line, '' (an empty spot, never undefined, so nothing waits on it).
@@ -561,11 +579,12 @@ function toolsText(messages: MemoryMessage[], id: number) {
 
 export const dateOf = (messages: MemoryMessage[], id: number) => checkId(messages, id).at
 
-export function pendingOf(messages: MemoryMessage[], summaries: Summaries): Block[] {
-  const lineOf = lineReader(messages, summaries)
+// The blocks ready to summarize: no line yet, and both halves have one (or a single message). from: blocks that end at
+// or before it are left out (openPendingScan knows they all have lines), with lineOf knowing those blocks' lines.
+export function pendingOf(messages: MemoryMessage[], summaries: Summaries, from = 0, lineOf = lineReader(messages, summaries)): Block[] {
   const pending: Block[] = []
   for (let n = 1; n <= messages.length; n *= 2) {
-    for (let id = 0; id + n <= messages.length; id += n) {
+    for (let id = Math.floor(from / n) * n; id + n <= messages.length; id += n) {
       if (lineOf(id, n) !== undefined) continue
       if (n === 1 || (lineOf(id, n / 2) !== undefined && lineOf(id + n / 2, n / 2) !== undefined)) {
         pending.push({ id, n })
@@ -573,6 +592,54 @@ export function pendingOf(messages: MemoryMessage[], summaries: Summaries): Bloc
     }
   }
   return pending.sort((a, b) => b.id + b.n - (a.id + a.n) || a.n - b.n)
+}
+
+// The aligned blocks that make up messages 0 to upTo - 1, biggest (oldest) first: one per bit of upTo.
+function blocksBefore(upTo: number): Block[] {
+  const blocks: Block[] = []
+  for (let n = floorPow2(Math.max(1, upTo)), id = 0; n >= 1 && id < upTo; n /= 2) {
+    if (upTo & n) {
+      blocks.push({ id, n })
+      id += n
+    }
+  }
+  return blocks
+}
+
+// pendingOf for a chat that grows, without reading the whole chat each time. The messages before a point whose blocks
+// all have lines (settled: every block inside them has a line, so none is pending) are kept with the lines of the few
+// blocks that make them up (blocksBefore); the next scan starts there and reads those lines from the cache. A block's
+// line depends only on its own messages and the summaries inside it, so the cache holds while the message it ends on is
+// the same one (its time) and no summary inside it was added or dropped (Summaries.changedSince); otherwise, or for
+// other Summaries, it scans the whole chat again. The result is always pendingOf's.
+export function openPendingScan() {
+  type Settled = { summaries: Summaries; version: number; upTo: number; at?: string; lines: Map<string, string> }
+  const settled = new Map<string, Settled>()
+  return {
+    pending(chatId: string, messages: MemoryMessage[], summaries: Summaries): Block[] {
+      let known = settled.get(chatId)
+      const holds =
+        known &&
+        known.summaries === summaries &&
+        known.upTo <= messages.length &&
+        (known.upTo === 0 || messages[known.upTo - 1]!.at === known.at) &&
+        summaries.changedSince(known.version) > known.upTo
+      if (!holds) known = undefined
+      const version = summaries.version()
+      const lineOf = lineReader(messages, summaries, known?.lines)
+      const pending = pendingOf(messages, summaries, known?.upTo ?? 0, lineOf)
+      // Settled up to just before the earliest end of a pending block: every block before it has a line.
+      let upTo = messages.length
+      for (const { id, n } of pending) upTo = Math.min(upTo, id + n - 1)
+      const lines = new Map<string, string>()
+      for (const { id, n } of blocksBefore(upTo)) lines.set(keyOf(id, n), lineOf(id, n)!)
+      settled.set(chatId, { summaries, version, upTo, at: messages[upTo - 1]?.at, lines })
+      return pending
+    },
+    forget(chatId: string) {
+      settled.delete(chatId)
+    },
+  }
 }
 
 function itemInput(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block) {
@@ -654,8 +721,20 @@ export function openCompactor(options: {
   // never waits on another ready one (pendingOf lists a block only once both its halves are written), so calls on
   // disjoint items can run at once; their commits each add to the same Summaries, one after the other.
   const inFlight = new Map<string, Set<string>>()
+  // Each chat's pending blocks, scanned only past what's already summarized; and its conversation's size so far, the
+  // count kept up to the last message read (its time, to tell a chat that changed under it, which is counted again).
+  const scan = openPendingScan()
+  const sizes = new Map<string, { upTo: number; at?: string; chars: number }>()
+  const charsOf = (chatId: string, messages: readonly MemoryMessage[]) => {
+    let size = sizes.get(chatId)
+    if (!size || size.upTo > messages.length || (size.upTo > 0 && messages[size.upTo - 1]!.at !== size.at)) size = { upTo: 0, chars: 0 }
+    let chars = size.chars
+    for (let id = size.upTo; id < messages.length; id++) if (isConversation(messages[id]!.kind)) chars += messages[id]!.text.length
+    sizes.set(chatId, { upTo: messages.length, at: messages.at(-1)?.at, chars })
+    return chars
+  }
 
-  return openJobQueue({
+  const queue = openJobQueue({
     onFailure: options.onFailure,
     whenOnline: options.whenOnline,
     limit: options.limit,
@@ -668,8 +747,8 @@ export function openCompactor(options: {
     find(chatId) {
       const chat = options.chat(chatId)
       // Only the conversation is ever summarized or sent, so only it counts toward the size that starts summaries.
-      const chars = chat?.messages.reduce((sum, m) => sum + (isConversation(m.kind) ? m.text.length : 0), 0) ?? 0
-      const pending = chat && chars > minChars ? pendingOf(chat.messages, chat.summaries) : []
+      const chars = chat ? charsOf(chatId, chat.messages) : 0
+      const pending = chat && chars > minChars ? scan.pending(chatId, chat.messages, chat.summaries) : []
       const failedAlone = (block: Block) => items.get(`${chatId}:${keyOf(block.id, block.n)}`)?.alone === true
       const sent = inFlight.get(chatId)
       // A chat whose calls are failing takes one at a time, while its batches shrink. A batch split for running out of
@@ -787,4 +866,13 @@ export function openCompactor(options: {
       }
     },
   })
+  return {
+    ...queue,
+    // A removed chat's caches go with it.
+    forget(chatId: string) {
+      scan.forget(chatId)
+      sizes.delete(chatId)
+      queue.forget(chatId)
+    },
+  }
 }
