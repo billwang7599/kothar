@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
-import { ExtensionViewer } from './extension-view.tsx'
+import { ExtensionViewer, Icicle } from './extension-view.tsx'
+
+// The chart's code loads late (extension-view.tsx): in before these draw it, as the idle fetch has it in the app.
+beforeAll(async () => {
+  await Icicle.late.start()
+})
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
