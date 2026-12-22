@@ -4,6 +4,8 @@ export declare const GROUP_TITLE: string
 export declare const NATIVE_HOST: string
 export declare const FORWARDED: Set<string>
 export declare const WATCHABLE: Set<string>
+export declare const TRIM_PARAM: string
+export declare function trimTree<T>(result: T): T
 export declare function parseCode(code: unknown): { port: number; token: string } | undefined
 export declare function errorText(error: unknown): string
 export type Agent = {
