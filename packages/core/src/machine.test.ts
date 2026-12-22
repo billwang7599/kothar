@@ -23,9 +23,37 @@ import { until } from './test-wait.ts'
 const cwd = process.cwd()
 const node = process.execPath
 const TEST_KILL_GRACE_MS = 100
+
+// Keeps a fixture process running, but only while this test file's process is there. The machine starts each one in
+// its own process group and many ignore SIGTERM, so a test worker that's killed (a run cut short, a hung test) used to
+// leave them running for good. Only a gone process counts: a sandboxed one may not be allowed to signal it (EPERM).
+const STAY = `setInterval(() => { try { process.kill(${process.pid}, 0) } catch (e) { if (e.code === 'ESRCH') process.exit() } }, 500)`
+
+// Every process group a machine here started, force-killed after the file in case a failed test left one running.
+const groups = new Set<number>()
+const localMachine = (options: Parameters<typeof createLocalMachine>[0]) => {
+  const machine = createLocalMachine(options)
+  const spawn = machine.spawn
+  machine.spawn = (...args) => {
+    const proc = spawn(...args)
+    if (proc.pid !== undefined) groups.add(proc.pid)
+    return proc
+  }
+  return machine
+}
+afterAll(() => {
+  for (const pgid of groups) {
+    try {
+      process.kill(-pgid, 'SIGKILL')
+    } catch {
+      // Already gone.
+    }
+  }
+})
+
 // A run's timer starts at spawn, and under load node can take longer than a short timeout just to start, so runs that
 // aren't about timing out get plenty of time; tests of the timeout pass a short one.
-const fast = createLocalMachine({ killGraceMs: TEST_KILL_GRACE_MS, runTimeoutMs: 10_000 })
+const fast = localMachine({ killGraceMs: TEST_KILL_GRACE_MS, runTimeoutMs: 10_000 })
 
 // kill(pid, 0) still succeeds on a process that has exited (Z) or is exiting (E) until its new parent reaps it.
 const alive = (pid: number) => {
@@ -96,7 +124,7 @@ describe('localMachine', () => {
   it('waits the kill grace for a process that ignores SIGTERM, then sends SIGKILL', async () => {
     const proc = fast.spawn(
       node,
-      ['-e', `process.on('SIGTERM', () => console.log('term')); console.log('ready'); setInterval(() => {}, 1000)`],
+      ['-e', `process.on('SIGTERM', () => console.log('term')); console.log('ready'); ${STAY}`],
       { cwd },
     )
     const lines: string[] = []
@@ -116,8 +144,8 @@ describe('localMachine', () => {
 
   it('keeps the first kill grace when killed again', async () => {
     fakeTimeouts()
-    const machine = createLocalMachine({ killGraceMs: 300 })
-    const stubborn = `process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)`
+    const machine = localMachine({ killGraceMs: 300 })
+    const stubborn = `process.on('SIGTERM', () => {}); console.log('ready'); ${STAY}`
     const proc = machine.spawn(node, ['-e', stubborn], { cwd })
     await outputHas(proc.onStdout, 'ready')
     const exited = new Promise<number | null>((resolve) => proc.onExit(resolve))
@@ -132,8 +160,8 @@ describe('localMachine', () => {
 
   it('kills the processes an engine started', async (context) => {
     needs(context, cantPs)
-    const grandchild = spawnGrandchild('setInterval(() => {}, 1000)')
-    const parent = `const c = ${grandchild}; console.log(c.pid); setInterval(() => {}, 1000)`
+    const grandchild = spawnGrandchild(STAY)
+    const parent = `const c = ${grandchild}; console.log(c.pid); ${STAY}`
     const proc = fast.spawn(node, ['-e', parent], { cwd })
     const pid = await new Promise<number>((resolve) => proc.onStdout((chunk) => resolve(Number(chunk.trim()))))
     leftovers.push(pid)
@@ -145,11 +173,11 @@ describe('localMachine', () => {
   it('force-kills a started process that ignores SIGTERM after the engine has exited', async (context) => {
     needs(context, cantPs)
     // A grace long enough that the engine's exit is seen before the SIGKILL lands, however slow the machine is.
-    const machine = createLocalMachine({ killGraceMs: 1000 })
+    const machine = localMachine({ killGraceMs: 1000 })
     // The grandchild says when its SIGTERM handler is set; killed before then, it would die of the SIGTERM.
-    const stubborn = `process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)`
+    const stubborn = `process.on('SIGTERM', () => {}); console.log('ready'); ${STAY}`
     const grandchild = spawnGrandchild(stubborn, `{ stdio: ['ignore', 'pipe', 'ignore'] }`)
-    const parent = `const c = ${grandchild}; c.stdout.once('data', () => console.log(c.pid)); setInterval(() => {}, 1000)`
+    const parent = `const c = ${grandchild}; c.stdout.once('data', () => console.log(c.pid)); ${STAY}`
     const proc = machine.spawn(node, ['-e', parent], { cwd })
     const pid = await new Promise<number>((resolve) => proc.onStdout((chunk) => resolve(Number(chunk.trim()))))
     leftovers.push(pid)
@@ -163,8 +191,8 @@ describe('localMachine', () => {
   it('sends SIGTERM to a run that times out and SIGKILL only after the kill grace', async () => {
     // Time moves only once the child says its handler is set: a SIGTERM before then would kill it outright.
     fakeTimeouts()
-    const machine = createLocalMachine({ killGraceMs: 200, runTimeoutMs: 1000 })
-    const hang = `process.on('SIGTERM', () => console.log('term')); console.log('ready'); setInterval(() => {}, 1000)`
+    const machine = localMachine({ killGraceMs: 200, runTimeoutMs: 1000 })
+    const hang = `process.on('SIGTERM', () => console.log('term')); console.log('ready'); ${STAY}`
     let output = ''
     const outputs: (() => void)[] = []
     const onStdout = (chunk: string) => ((output += chunk), outputs.splice(0).forEach((wake) => wake()))
@@ -188,7 +216,7 @@ describe('localMachine', () => {
   it('lets one run take longer than the default timeout', async () => {
     // The run's clock is fake and already past the default when the child finishes, however slowly it starts.
     fakeTimeouts()
-    const short = createLocalMachine({ runTimeoutMs: 300 })
+    const short = localMachine({ runTimeoutMs: 300 })
     const running = short.run(node, ['-e', 'setTimeout(() => console.log("done"), 500)'], { cwd, timeoutMs: 2000 })
     vi.advanceTimersByTime(1999)
     const result = await running
@@ -198,7 +226,7 @@ describe('localMachine', () => {
   it('gives up on a run that takes too long', async (context) => {
     needs(context, cantPs)
     const start = performance.now()
-    const hang = `process.on('SIGTERM', () => {}); console.log(process.pid); setInterval(() => {}, 1000)`
+    const hang = `process.on('SIGTERM', () => {}); console.log(process.pid); ${STAY}`
     const result = await fast.run(node, ['-e', hang], { cwd, timeoutMs: 300 })
     expect(result.code).toBeNull()
     expect(result.stderr).toMatch(/timed out after 300ms/)
@@ -217,7 +245,7 @@ describe('localMachine', () => {
   it('hands a run its output as it comes, and stops it when its signal aborts', async () => {
     const chunks: string[] = []
     const controller = new AbortController()
-    const tick = `console.log('one'); setTimeout(() => console.log('two'), 50); setInterval(() => {}, 1000)`
+    const tick = `console.log('one'); setTimeout(() => console.log('two'), 50); ${STAY}`
     const running = fast.run(node, ['-e', tick], {
       cwd,
       timeoutMs: 5000,
@@ -246,8 +274,8 @@ describe('localMachine', () => {
   it('says a run that timed out while the computer slept slept, and one that timed out awake not', async () => {
     let jump = 0
     const sleepClock: SleepClock = { wall: () => performance.now() + jump, awake: () => performance.now(), every: () => () => {} }
-    const machine = createLocalMachine({ runTimeoutMs: 100, sleepClock })
-    const hang = `setInterval(() => {}, 1000)`
+    const machine = localMachine({ runTimeoutMs: 100, sleepClock })
+    const hang = STAY
     const awake = await machine.run(node, ['-e', hang], { cwd })
     expect(awake.slept).toBeUndefined()
     expect(awake.stderr).toMatch(/timed out after 100ms$/)
@@ -260,8 +288,8 @@ describe('localMachine', () => {
 
   it('stopAll waits for an engine that ignores SIGTERM until it is force-killed', async (context) => {
     needs(context, cantPs)
-    const machine = createLocalMachine({ killGraceMs: 200 })
-    const stubborn = `process.on('SIGTERM', () => {}); console.log(process.pid); setInterval(() => {}, 1000)`
+    const machine = localMachine({ killGraceMs: 200 })
+    const stubborn = `process.on('SIGTERM', () => {}); console.log(process.pid); ${STAY}`
     const proc = machine.spawn(node, ['-e', stubborn], { cwd })
     const pid = await new Promise<number>((resolve) => proc.onStdout((chunk) => resolve(Number(chunk.trim()))))
     leftovers.push(pid)
@@ -275,10 +303,10 @@ describe('localMachine', () => {
     needs(context, cantPs)
     // The grace's SIGKILL is on a fake clock that never moves, so stopAll can only return by seeing the exits.
     fakeTimeouts()
-    const machine = createLocalMachine({ killGraceMs: 5000 })
-    const slowToStop = `process.on('SIGTERM', () => setTimeout(() => process.exit(), 300)); console.log('ready'); setInterval(() => {}, 1000)`
+    const machine = localMachine({ killGraceMs: 5000 })
+    const slowToStop = `process.on('SIGTERM', () => setTimeout(() => process.exit(), 300)); console.log('ready'); ${STAY}`
     const grandchild = spawnGrandchild(slowToStop, `{ stdio: ['ignore', 'pipe', 'ignore'] }`)
-    const parent = `const c = ${grandchild}; c.stdout.once('data', () => console.log(c.pid)); setInterval(() => {}, 1000)`
+    const parent = `const c = ${grandchild}; c.stdout.once('data', () => console.log(c.pid)); ${STAY}`
     const proc = machine.spawn(node, ['-e', parent], { cwd })
     const pid = await new Promise<number>((resolve) => proc.onStdout((chunk) => resolve(Number(chunk.trim()))))
     leftovers.push(pid)
@@ -287,12 +315,12 @@ describe('localMachine', () => {
   })
 
   it('says whether it can sandbox: only on macOS so far', () => {
-    expect(createLocalMachine({ platform: 'darwin' }).canSandbox).toBe(true)
-    expect(createLocalMachine({ platform: 'linux' }).canSandbox).toBe(false)
+    expect(localMachine({ platform: 'darwin' }).canSandbox).toBe(true)
+    expect(localMachine({ platform: 'linux' }).canSandbox).toBe(false)
   })
 
   it('refuses to start a sandboxed process where it has no sandbox, rather than run it unsandboxed', async () => {
-    const linux = createLocalMachine({ platform: 'linux' })
+    const linux = localMachine({ platform: 'linux' })
     const options = { cwd, sandbox: { writable: [cwd] } }
     expect(() => linux.spawn(node, ['-e', ''], options)).toThrow(/can't sandbox engines on linux/)
     await expect(linux.run(node, ['-e', ''], options)).rejects.toThrow(/can't sandbox engines on linux/)
@@ -547,8 +575,8 @@ describe.skipIf(process.platform !== 'darwin')('a sandboxed process', () => {
 
   it('is still stopped with the processes it started', async (context) => {
     needs(context, cantPs)
-    const grandchild = spawnGrandchild('setInterval(() => {}, 1000)')
-    const parent = `const c = ${grandchild}; console.log(c.pid); setInterval(() => {}, 1000)`
+    const grandchild = spawnGrandchild(STAY)
+    const parent = `const c = ${grandchild}; console.log(c.pid); ${STAY}`
     const proc = fast.spawn(node, ['-e', parent], { cwd, sandbox: { writable: [] } })
     const pid = await new Promise<number>((resolve) => proc.onStdout((chunk) => resolve(Number(chunk.trim()))))
     leftovers.push(pid)
@@ -560,12 +588,12 @@ describe.skipIf(process.platform !== 'darwin')('a sandboxed process', () => {
 describe('when the core dies', () => {
   const machineUrl = new URL('./machine.ts', import.meta.url).href
   const runCore = async (death: string) => {
-    const engine = `process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)`
+    const engine = `process.on('SIGTERM', () => {}); ${STAY}`
     const script = `
       import { localMachine } from ${JSON.stringify(machineUrl)}
       const proc = localMachine.spawn(process.execPath, ['-e', ${JSON.stringify(`console.log(process.pid); ${engine}`)}], { cwd: process.cwd() })
       proc.onStdout((chunk) => { console.log(chunk.trim()); ${death} })
-      setInterval(() => {}, 1000)`
+      ${STAY}`
     const core = spawn(node, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'ignore'] })
     const pid = await new Promise<number>((resolve) => core.stdout.on('data', (chunk) => resolve(Number(String(chunk).trim()))))
     leftovers.push(pid)
