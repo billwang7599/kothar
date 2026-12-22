@@ -292,7 +292,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     if (data.startsWith('{"id":')) {
       const id = Number(data.slice(6, data.indexOf(',', 6)))
       const call = pending.get(id)
-      const text = call?.raw && resultText(data, id)
+      const text = call?.raw ? resultText(data, id) : undefined
       if (text !== undefined && call) {
         pending.delete(id)
         clearTimeout(call.timer)

@@ -42,7 +42,10 @@ export class CdpError extends Error {
 // hand a space's client unchanged. A heavy page's tree is 12-15 MB of it, and parsing it only to write it out again
 // for the client (which parses it itself) cost a relay ~120 ms and ~85 MB of short-lived memory a read.
 export class RawResult {
-  constructor(readonly json: string) {}
+  readonly json: string
+  constructor(json: string) {
+    this.json = json
+  }
 }
 
 // The result's JSON text in a reply to call id, cut straight out of the message when it's laid out as Chrome and the
@@ -106,7 +109,7 @@ export class CdpClient {
     if (data.startsWith('{"id":')) {
       const id = Number(data.slice(6, data.indexOf(',', 6)))
       const call = this.calls.get(id)
-      const text = call?.raw && resultText(data, id, call.raw.sessionId)
+      const text = call?.raw ? resultText(data, id, call.raw.sessionId) : undefined
       if (text !== undefined && call) {
         this.calls.delete(id)
         call.resolve(new RawResult(text))
