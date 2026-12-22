@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
-import { Button, ErrorText, GROUP, Hint, Meter, Select, showToast, Switch } from '../controls.tsx'
+import { Button, Chevron, ErrorText, GROUP, Hint, Meter, Select, showToast, Switch } from '../controls.tsx'
 import { UsesList } from '../market-shared.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, SettingRow, WithMore } from './rows.tsx'
@@ -382,14 +382,22 @@ function BelongingTo({ extension, setting, disabled, save, savePrompt }: Belongi
       {checks.length > 0 && checks.every((check) => extension.values[check.key] !== true) && (
         <span className="text-sm text-amber">Nothing is ticked, so nothing is noticed.</span>
       )}
+      {/* The prompt is plumbing few people change: one quiet "Edit …" line opens it (search opens it too, as a fold). */}
       {prompts.map((prompt) => (
-        <PromptRow
-          key={prompt.id}
-          prompt={prompt}
-          anchor={promptAnchor(extension.id, prompt.id)}
-          disabled={disabled}
-          save={(text) => savePrompt(prompt.id, text)}
-        />
+        <details key={prompt.id} className="group" data-prompt-fold={prompt.id}>
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-6 py-2 text-sm text-muted hover:text-text">
+            <Chevron />
+            Edit {prompt.label.charAt(0).toLowerCase() + prompt.label.slice(1)}…
+            {prompt.edited && <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>}
+          </summary>
+          <PromptRow
+            prompt={prompt}
+            anchor={promptAnchor(extension.id, prompt.id)}
+            disabled={disabled}
+            save={(text) => savePrompt(prompt.id, text)}
+            titled={false}
+          />
+        </details>
       ))}
     </div>
   )
@@ -430,7 +438,11 @@ function PromptsSection({ extension, connected, send }: SetupProps) {
 
 export const promptAnchor = (extension: string, prompt: string) => `prompt-${extension}-${prompt.replace(/[^a-z0-9-]/gi, '-')}`
 
-export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptInfo; anchor: string; disabled: boolean; save: (text?: string) => void }) {
+// titled false: drawn inside a fold whose line already names it and shows Edited (a prompt under its setting), so
+// only Updated default and Reset stay on top. Where the prompt goes is a one-line hint under the title: its
+// description when it has one, as that already says where it's sent; else the place (WHERE).
+type PromptRowProps = { prompt: PromptInfo; anchor: string; disabled: boolean; save: (text?: string) => void; titled?: boolean }
+export function PromptRow({ prompt, anchor, disabled, save, titled = true }: PromptRowProps) {
   const [draft, setDraft] = useState(prompt.text)
   const [was, setWas] = useState(prompt.text)
   if (prompt.text !== was) {
@@ -450,28 +462,31 @@ export function PromptRow({ prompt, anchor, disabled, save }: { prompt: PromptIn
       else setDraft(prompt.default)
     } else if (draft !== prompt.text) save(draft)
   }
+  const resettable = prompt.edited || draft !== prompt.default
   return (
-    <div id={anchor} className="flex scroll-mt-12 flex-col gap-6 py-12">
-      <div className="flex items-center gap-8">
-        <span className="text-sm font-medium">{prompt.label}</span>
-        {prompt.edited && <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>}
-        {prompt.updatedDefault && (
-          <span className="rounded-full bg-amber/14 px-6 py-1 text-xs text-amber">
-            Updated default
-          </span>
-        )}
-        <span className="ml-auto text-xs text-faint">{WHERE[prompt.where]}</span>
-        {(prompt.edited || draft !== prompt.default) && (
-          <Button
-            size="small"
-            disabled={disabled}
-            onClick={() => reset(draft.trim() ? draft : prompt.text)}
-          >
-            Reset to default
-          </Button>
-        )}
-      </div>
-      {prompt.description && <span className="text-sm text-muted">{linked(prompt.description)}</span>}
+    <div id={anchor} className={`flex scroll-mt-12 flex-col gap-6 ${titled ? 'py-12' : 'pt-6 pb-4'}`}>
+      {(titled || prompt.updatedDefault || resettable) && (
+        <div className="flex items-center gap-8">
+          {titled && <span className="text-sm font-medium">{prompt.label}</span>}
+          {titled && prompt.edited && <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>}
+          {prompt.updatedDefault && (
+            <span className="rounded-full bg-amber/14 px-6 py-1 text-xs text-amber">
+              Updated default
+            </span>
+          )}
+          {resettable && (
+            <Button
+              className="ml-auto"
+              size="small"
+              disabled={disabled}
+              onClick={() => reset(draft.trim() ? draft : prompt.text)}
+            >
+              Reset to default
+            </Button>
+          )}
+        </div>
+      )}
+      <span className="text-sm text-muted">{prompt.description ? linked(prompt.description) : WHERE[prompt.where]}</span>
       <textarea
         className="block w-full resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent disabled:text-muted"
         aria-label={prompt.label}
