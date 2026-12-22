@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { appendEntry, openSettings, quitMidTurn, readChat, readLog, rewriteLog, saveChatFile, seedNewInstall, storedChatIds } from './chat-store.ts'
+import { appendEntry, openSettings, quitMidTurn, readChat, readLog, rewriteLog, saveChatFile, shareWithStep, seedNewInstall, storedChatIds } from './chat-store.ts'
 import { DEFAULT_WORKER_LIMIT, NEW_INSTALL_WORKER_LIMIT, openWorkers } from './workers.ts'
 import type { ChatEntry, ChatInfo } from './shared.ts'
 
@@ -124,6 +124,27 @@ describe('a long log in memory', () => {
     gc()
     const held = process.memoryUsage().heapUsed - before
     expect(entries).toHaveLength(1200)
+    expect(held).toBeLessThan(16 * 1024 * 1024)
+  })
+
+  it('holds the repeated command once for entries added while Kothar runs', () => {
+    setFlagsFromString('--expose-gc')
+    const gc = () => {
+      for (let i = 0; i < 4; i++) (runInNewContext('gc') as () => void)()
+    }
+    // Each entry parsed on its own, as when it arrives from the engine, so equal texts start as separate strings.
+    const lines = steps(400).map((line) => JSON.stringify(line))
+    gc()
+    const before = process.memoryUsage().heapUsed
+    const entries: object[] = []
+    for (const line of lines) {
+      const entry = JSON.parse(line) as object
+      shareWithStep(entries, entry)
+      entries.push(entry)
+    }
+    gc()
+    const held = process.memoryUsage().heapUsed - before
+    expect(entries.map((entry) => JSON.stringify(entry))).toEqual(lines)
     expect(held).toBeLessThan(16 * 1024 * 1024)
   })
 })

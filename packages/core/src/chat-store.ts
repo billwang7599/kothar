@@ -252,6 +252,40 @@ export function readLog(file: string): ChatEntry[] {
 
 // Strings up to this long are shared by value across a log as it's read (types, tool names, paths, ids).
 const SHARED_CHARS = 64
+// How far back a permission request added while Kothar runs looks for its tool step.
+const STEP_LOOKBACK = 50
+
+type Fields = Record<string, unknown>
+const inputOf = (entry: Fields) => {
+  const input = entry.input
+  return input !== null && typeof input === 'object' && !Array.isArray(input) ? (input as Fields) : undefined
+}
+
+// A tool step's longer texts: its own and its input's, one level down.
+const longOf = (entry: Fields) => {
+  const out: string[] = []
+  for (const holder of [entry, inputOf(entry) ?? {}]) {
+    for (const key in holder) {
+      const item = holder[key]
+      if (typeof item === 'string' && item.length > SHARED_CHARS) out.push(item)
+    }
+  }
+  return out
+}
+
+// Makes each longer text of the entry and its input the same string as an equal one in pool (or one before it in the
+// entry), adding the rest to pool. Equal texts are found by length, then compared; nothing is hashed.
+const shareLong = (entry: Fields, pool: string[]) => {
+  for (const holder of [entry, inputOf(entry) ?? {}]) {
+    for (const key in holder) {
+      const item = holder[key]
+      if (typeof item !== 'string' || item.length <= SHARED_CHARS) continue
+      const kept = pool.find((text) => text.length === item.length && text === item)
+      if (kept === undefined) pool.push(item)
+      else holder[key] = kept
+    }
+  }
+}
 
 /**
  * Makes equal strings in freshly read entries one string, so a long log held in memory keeps each text once: every
@@ -262,45 +296,20 @@ const SHARED_CHARS = 64
  */
 export function shareStrings<T extends object>(entries: T[]): T[] {
   const short = new Map<string, string>()
-  const walk = (value: Record<string, unknown>) => {
+  const walk = (value: Fields) => {
     for (const key in value) {
       const item = value[key]
       if (typeof item === 'string') {
+        // A time is nearly always its entry's own.
         if (item.length > SHARED_CHARS || key === 'at') continue
         const kept = short.get(item)
         if (kept === undefined) short.set(item, item)
         else value[key] = kept
-      } else if (item !== null && typeof item === 'object') walk(item as Record<string, unknown>)
+      } else if (item !== null && typeof item === 'object') walk(item as Fields)
     }
   }
-  // A tool step's longer texts: its own and its input's, one level down.
-  const longOf = (entry: Record<string, unknown>, out: string[]) => {
-    for (const key in entry) {
-      const item = entry[key]
-      if (typeof item === 'string' && item.length > SHARED_CHARS) out.push(item)
-    }
-    const input = entry.input
-    if (input === null || typeof input !== 'object' || Array.isArray(input)) return out
-    for (const key in input) {
-      const item = (input as Record<string, unknown>)[key]
-      if (typeof item === 'string' && item.length > SHARED_CHARS) out.push(item)
-    }
-    return out
-  }
-  const shareLong = (target: Record<string, unknown>, pool: string[]) => {
-    const swap = (holder: Record<string, unknown>, key: string) => {
-      const item = holder[key]
-      if (typeof item !== 'string' || item.length <= SHARED_CHARS) return
-      const kept = pool.find((text) => text.length === item.length && text === item)
-      if (kept === undefined) pool.push(item)
-      else holder[key] = kept
-    }
-    for (const key in target) swap(target, key)
-    const input = target.input
-    if (input !== null && typeof input === 'object' && !Array.isArray(input)) for (const key in input) swap(input as Record<string, unknown>, key)
-  }
-  const started = new Map<string, Record<string, unknown>>()
-  for (const entry of entries as unknown as Record<string, unknown>[]) {
+  const started = new Map<string, Fields>()
+  for (const entry of entries as unknown as Fields[]) {
     walk(entry)
     if (typeof entry.toolId !== 'string') continue
     if (entry.type === 'tool.started') {
@@ -308,10 +317,25 @@ export function shareStrings<T extends object>(entries: T[]): T[] {
       shareLong(entry, [])
     } else if (entry.type === 'permission.requested') {
       const step = started.get(entry.toolId)
-      shareLong(entry, step ? longOf(step, []) : [])
+      shareLong(entry, step ? longOf(step) : [])
     }
   }
   return entries
+}
+
+/**
+ * The same for one entry about to be added to a chat's log while Kothar runs (entries, oldest first): a tool step's
+ * summary and command, and a permission request's texts that its tool step, among the last few entries, already holds.
+ */
+export function shareWithStep(entries: readonly object[], entry: object) {
+  const fields = entry as Fields
+  if (typeof fields.toolId !== 'string') return
+  if (fields.type === 'tool.started') return shareLong(fields, [])
+  if (fields.type !== 'permission.requested') return
+  for (let i = entries.length - 1; i >= 0 && i >= entries.length - STEP_LOOKBACK; i--) {
+    const step = entries[i] as Fields
+    if (step.type === 'tool.started' && step.toolId === fields.toolId) return shareLong(fields, longOf(step))
+  }
 }
 
 const mend = (write: () => void) => {

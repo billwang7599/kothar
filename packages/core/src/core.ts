@@ -79,7 +79,7 @@ import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
-import { appendEntries, openSettings, saveChatFile } from './chat-store.ts'
+import { appendEntries, openSettings, saveChatFile, shareWithStep } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
 import { HELD_FILE } from './held-store.ts'
@@ -587,6 +587,7 @@ function assembleCore(options: {
     }
   }
   const append = (chat: Chat, entry: ChatEntry) => {
+    shareWithStep(chat.entries, entry)
     chat.entries.push(entry)
     writeLog(chat, entry)
     if (chat.infoUnsaved) saveChat(chat)
