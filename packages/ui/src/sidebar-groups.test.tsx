@@ -112,8 +112,8 @@ test('groups list their spaces in the groups’ order, above the ungrouped space
   expect(names(groupEl('Play'))).toEqual(['d'])
   expect(names(ungrouped())).toEqual(['c'])
   expect(groupEl('Work')!.compareDocumentPosition(groupEl('Play')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(rowOf('a').className).toContain('pl-22')
-  expect(rowOf('w').className).toContain('pl-36')
+  expect(rowOf('a').className).toContain('pl-28')
+  expect(rowOf('w').className).toContain('pl-52')
   expect(rowOf('c').className).toContain('pl-8')
   // A group whose id is gone from groups.json counts as no group.
   render([C, chat({ id: 'x', name: 'Lost', group: 'gone' })])

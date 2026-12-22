@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { Hint } from './controls.tsx'
 import { useDrag } from './panel-drag.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
@@ -63,6 +63,37 @@ export function useNavStyle(side: Side): NavStyle {
   )
 }
 
+/**
+ * The left sidebar's list as one Tab stop (UI-09, Apple and Raycast lists): its rows (launchers, Home, groups, spaces,
+ * New space) each take tabIndex -1 but one, the stop, which Tab lands on; ↑/↓, Home and End move between them
+ * (ChatNav's keys). `stop` is the row last focused, or the open chat's when none is; `focus` makes a row the stop, and
+ * `lost` lets go of a row that left the list, so the stop never points at nothing.
+ */
+export type Roving = { stop: string; focus: (key: string) => void; lost: (key: string) => void }
+export const RovingContext = createContext<Roving | null>(null)
+
+/**
+ * A row's part in the one-stop list: its tabIndex and focus handler for the row's button, and the ref that frees the stop
+ * when the row goes. Put the ref on an element inside the button, never on a button wrapped in a hint: the hint's trigger
+ * composes refs anew on each render, so their cleanup would run every time.
+ */
+export function useRoving(key: string | undefined) {
+  const roving = useContext(RovingContext)
+  // One ref callback per key for the row's life, so React runs its cleanup only when the row leaves (not each render).
+  const [refs] = useState(() => new Map<string, (el: HTMLElement | null) => () => void>())
+  if (!roving || !key) return undefined
+  let ref = refs.get(key)
+  if (!ref) {
+    const { lost } = roving
+    ref = () => () => lost(key)
+    refs.set(key, ref)
+  }
+  return {
+    props: { tabIndex: roving.stop === key ? 0 : -1, onFocus: () => roving.focus(key), 'data-roving': key },
+    ref,
+  }
+}
+
 type SidebarNavProps = {
   side: Side
   entries: TabEntry[]
@@ -98,13 +129,25 @@ export function NavRows({ side, entries, active, choose, move }: Required<Pick<S
   move?: (id: string, side: Side, index: number) => void
 }) {
   const tabs = entries.some((e) => !e.open)
+  // In the left sidebar's list the rows are part of its one Tab stop, and its keys move between them (ChatNav).
+  const roving = useContext(RovingContext)
+  // One ref callback per launcher for its life: it frees the list's Tab stop if that launcher is hidden or goes.
+  const [refs] = useState(() => new Map<string, (el: HTMLElement | null) => () => void>())
+  const launcherRef = (key: string) => {
+    let ref = refs.get(key)
+    if (!ref) {
+      ref = () => () => roving?.lost(key)
+      refs.set(key, ref)
+    }
+    return ref
+  }
   const rows: ReorderItem[] = move ? entries.filter((e) => e.movable).map((e) => ({ id: e.id, label: e.label, group: e.open ? 'launcher' : 'tab' })) : []
   const mover = useReorderRows(rows, (id, to) => {
     const index = placeAmong(rows, id, to.index)
     if (index !== null) move?.(id, side, index)
   })
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.altKey || e.metaKey || e.ctrlKey) return
+    if (roving || e.altKey || e.metaKey || e.ctrlKey) return
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
     if (!step) return
     const els = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-nav-row]')]
@@ -129,6 +172,7 @@ export function NavRows({ side, entries, active, choose, move }: Required<Pick<S
         const launcher = !!entry.open
         const selected = !launcher && entry.id === active
         const movable = rows.some((r) => r.id === entry.id)
+        const key = `launch:${entry.id}`
         const row = (
           // Under the row's end, inside the sidebar: to its right, the top rows' keys covered the chat's title.
           <Hint key={entry.id} text={entry.keys && <Keys binding={entry.keys} />} side="bottom" align="end">
@@ -149,9 +193,16 @@ export function NavRows({ side, entries, active, choose, move }: Required<Pick<S
               className={`flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-[background-color,color,box-shadow] select-none hover:text-text ${OPEN_TAB} data-dragging:cursor-grabbing data-dragging:text-text`}
               onClick={() => (entry.open ? entry.open() : choose(entry.id))}
               {...(movable && { ...mover.handlers(entry.id), onKeyDown: mover.onKeyDown(entry.id) })}
+              {...(roving && {
+                tabIndex: roving.stop === key ? 0 : -1,
+                onFocus: () => roving.focus(key),
+                'data-roving': key,
+              })}
             >
               <PanelIcon icon={entry.icon} title={entry.label} />
-              <span className="min-w-0 flex-1 truncate" data-launcher-name>
+              {/* The stop's ref sits on the name, not the button: the hint's trigger composes the button's ref anew on
+                  each render, which would run its cleanup (and free the stop) every time. */}
+              <span ref={roving ? launcherRef(key) : undefined} className="min-w-0 flex-1 truncate" data-launcher-name>
                 {entry.label}
               </span>
               {!!entry.badge && (
