@@ -14,7 +14,7 @@ export const RESIZE_STEP_PX = 16
 
 const listeners = new Set<() => void>()
 
-export function clampWidth(panel: Panel, px: number) {
+function clampWidth(panel: Panel, px: number) {
   const { min, max } = PANEL_LIMITS[panel]
   return Math.min(Math.max(Math.round(px), min), max)
 }
@@ -27,7 +27,7 @@ function stored(panel: Panel) {
 const read = () => ({ sidebar: stored('sidebar'), context: stored('context'), dock: stored('dock') })
 let current = read()
 
-export function setPanelWidth(panel: Panel, px: number) {
+function setPanelWidth(panel: Panel, px: number) {
   const width = clampWidth(panel, px)
   if (width === current[panel]) return
   current = { ...current, [panel]: width }

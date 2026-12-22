@@ -35,7 +35,7 @@ export function quoteBlock(selected: string) {
 export type Quote = { text: string; entry?: number }
 
 /** The quote's text as it is sent and compared: what quoteBlock keeps, without the `> ` marks. */
-export const quoteText = (selected: string) =>
+const quoteText = (selected: string) =>
   quoteBlock(selected)
     .replace(/\n\n$/, '')
     .split('\n')
@@ -279,7 +279,7 @@ export function placeQuote(
   return { x, y, below }
 }
 
-export function QuoteIcon() {
+function QuoteIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
       <path d="M3 9.2C3 6.6 4.4 4.6 6.6 3.8l.5 1c-1.3.6-2 1.6-2.2 2.9H6.7V12H3zm6.3 0c0-2.6 1.4-4.6 3.6-5.4l.5 1c-1.3.6-2 1.6-2.2 2.9H13V12H9.3z" />

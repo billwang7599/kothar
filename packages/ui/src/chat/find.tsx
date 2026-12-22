@@ -43,7 +43,7 @@ export function matchAt(hits: readonly FindHit[], n: number): { hit: FindHit; k:
   }
   return undefined
 }
-export const totalOf = (hits: readonly FindHit[]) => hits.reduce((sum, hit) => sum + hit.count, 0)
+const totalOf = (hits: readonly FindHit[]) => hits.reduce((sum, hit) => sum + hit.count, 0)
 
 /** The index of the first match in the message at hitIndex. */
 const firstOf = (hits: readonly FindHit[], hitIndex: number) => hits.slice(0, hitIndex).reduce((sum, hit) => sum + hit.count, 0)
@@ -103,7 +103,7 @@ export function rangesIn(root: Element, query: string): Range[] {
 }
 
 /** Every match drawn in the transcript, in order. */
-export const matchesIn = (content: Element, query: string) => [...content.querySelectorAll(FINDABLE)].flatMap((el) => rangesIn(el, query))
+const matchesIn = (content: Element, query: string) => [...content.querySelectorAll(FINDABLE)].flatMap((el) => rangesIn(el, query))
 
 /** The row that draws the message at entry: its own, or the folded steps it's in. Undefined while it isn't drawn. */
 export function rowOf(content: Element, entry: number): HTMLElement | undefined {
@@ -142,7 +142,7 @@ const laidOut = (rect: DOMRect) => rect.width > 0 || rect.height > 0
 type Painted = { query: string; found?: Found; active: number }
 
 /** Marks every match drawn, the current one stronger, and returns the current one's range if it's drawn. */
-export function paintMatches(content: HTMLElement | null, { query, found, active }: Painted): Range | undefined {
+function paintMatches(content: HTMLElement | null, { query, found, active }: Painted): Range | undefined {
   if (!content || !found || found.query !== query.trim()) return void clearMarks()
   const all = matchesIn(content, query)
   const at = matchAt(found.hits, active)

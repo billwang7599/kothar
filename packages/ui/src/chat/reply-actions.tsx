@@ -25,7 +25,7 @@ export const OUTCOME_MS = 2500
 /** Marks Run buttons and open tasks, which the reply-actions key moves focus to. */
 export const REPLY_ACTION = 'data-reply-action'
 
-export const ReplyActionsContext = createContext<ReplyActions>({})
+const ReplyActionsContext = createContext<ReplyActions>({})
 export const useReplyActions = () => useContext(ReplyActionsContext)
 
 /** The command a shell block runs: a console transcript keeps only its `$ ` lines, without the prompt; else all of it. */
@@ -57,7 +57,7 @@ export const replyMessage = (chat: ReplyChat, text: string) => ({
 export const replyOutcome = (chat: ReplyChat): ReplyOutcome => (chat.status === 'idle' ? 'Sent' : steersNow(chat) ? 'Steered' : 'Queued')
 
 /** The newest reply's first Run button or open task in the open chat, for the reply-actions key. */
-export function replyActionTarget(root: ParentNode = document): HTMLElement | undefined {
+function replyActionTarget(root: ParentNode = document): HTMLElement | undefined {
   const all = root.querySelectorAll<HTMLElement>(`[data-chat-pane] [${REPLY_ACTION}]`)
   const last = all[all.length - 1]
   const reply = last?.closest('[data-reply-actions]')

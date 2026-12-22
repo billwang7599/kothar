@@ -15,7 +15,7 @@ export const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.5 ? 4 * t * 
 export type GlideTiming = { minMs: number; maxMs: number; views: number }
 
 /** The ↓ button's glide to the bottom. */
-export const GLIDE: GlideTiming = { minMs: GLIDE_MIN_MS, maxMs: GLIDE_MAX_MS, views: GLIDE_VIEWS }
+const GLIDE: GlideTiming = { minMs: GLIDE_MIN_MS, maxMs: GLIDE_MAX_MS, views: GLIDE_VIEWS }
 
 /**
  * Sending's glide to the message just sent: it shows within a fifth of a second however far up the view was. The

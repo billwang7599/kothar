@@ -7,7 +7,7 @@ declare const __KOTHAR_VERSION__: string | undefined
 export type IssueKind = 'bug' | 'feature'
 
 /** What the issue form gets filled in with. Only these three, so nothing from the user's chats or Mac leaks. */
-export type IssueFacts = { version?: string; macos?: string; engine?: string }
+type IssueFacts = { version?: string; macos?: string; engine?: string }
 
 const NEW_ISSUE = 'https://github.com/billwang7599/kothar/issues/new'
 const MAX_FIELD = 60

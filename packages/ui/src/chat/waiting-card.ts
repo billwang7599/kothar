@@ -26,7 +26,7 @@ export function focusCard(card: HTMLElement) {
 }
 
 /** The key's action: the open chat's waiting card, else the Inbox when something waits elsewhere. */
-export function goToWaitingCard(chats: ChatView[]) {
+function goToWaitingCard(chats: ChatView[]) {
   const card = waitingCard()
   if (card) return focusCard(card)
   if (inboxEntries(chats).length) openInbox()
@@ -37,7 +37,7 @@ export const waitingCardKeys = (covered: boolean, chats: ChatView[]): ShortcutHa
   covered ? {} : { waitingCard: () => goToWaitingCard(chats) }
 
 /** A card's lead line: what it asks to do, its subject (shown as code) and where; and why it asks. */
-export type AskWords = { what: string; code?: string; where?: string; reason?: string }
+type AskWords = { what: string; code?: string; where?: string; reason?: string }
 
 const base = (path: string) => path.replace(/\/+$/, '').split('/').at(-1) || path
 

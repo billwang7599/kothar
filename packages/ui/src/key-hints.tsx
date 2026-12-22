@@ -22,7 +22,7 @@ const SHORTCUTS_HINT: KeyHint = { id: 'shortcuts', label: 'All shortcuts', hint:
  * The hints to show for these bindings: the core actions, then the full list, four at most (two rows of two at most).
  * Extension panels' keys are left to the full list and the palette. Actions without keys are dropped.
  */
-export function keyHints(keys: Record<string, string | null>): (KeyHint & { keys: string })[] {
+function keyHints(keys: Record<string, string | null>): (KeyHint & { keys: string })[] {
   return [...CORE_HINTS, SHORTCUTS_HINT].flatMap((h) => {
     const binding = keys[h.id]
     return binding ? [{ ...h, keys: formatBinding(binding) }] : []

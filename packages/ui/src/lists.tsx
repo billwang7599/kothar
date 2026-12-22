@@ -28,7 +28,7 @@ type Block = { kind: 'text'; text: string } | { kind: 'list'; list: List }
 const width = (indent: string) => [...indent].reduce((n, c) => n + (c === '\t' ? 4 : 1), 0)
 
 /** Splits a message into runs of plain text and lists. */
-export function blocksOf(text: string): Block[] {
+function blocksOf(text: string): Block[] {
   const blocks: Block[] = []
   let lines: string[] = []
   // The open lists, outermost first, each with the indent of its items and its latest item.
@@ -128,7 +128,7 @@ export const UserText = memo(function UserText({ text }: { text: string }) {
 /* Editing lists in the message box. Each returns the edit to make, or null to leave the key alone. */
 
 /** Replace `[from, to)` of the text with `insert`, then select `[selStart, selEnd]`. */
-export type ListEdit = { from: number; to: number; insert: string; selStart: number; selEnd: number }
+type ListEdit = { from: number; to: number; insert: string; selStart: number; selEnd: number }
 
 const lineStart = (text: string, at: number) => text.lastIndexOf('\n', at - 1) + 1
 const lineEnd = (text: string, at: number) => {

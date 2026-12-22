@@ -4,7 +4,7 @@
 import { offerDraft } from '../drafts.ts'
 import { wantComposerFocus } from '../composer-focus.ts'
 
-export type Starter = { label: string; prompt: string }
+type Starter = { label: string; prompt: string }
 
 /**
  * For Home, Kothar's own assistant and help: what a new user asks first, each a whole question that's sent as it's
@@ -17,7 +17,7 @@ export const HOME_STARTERS: Starter[] = [
 ]
 
 /** Puts a starter's prompt in the chat's box and focuses it. */
-export function pickStarter(chatId: string, prompt: string) {
+function pickStarter(chatId: string, prompt: string) {
   offerDraft(chatId, prompt)
   wantComposerFocus(chatId)
 }

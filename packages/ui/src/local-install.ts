@@ -2,7 +2,7 @@
 // nothing), the user sees the same short confirmation an item from the catalog gets, and only then is it copied.
 import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
 
-export type LocalChecked = Extract<CoreMessage, { type: 'market.localChecked' }>
+type LocalChecked = Extract<CoreMessage, { type: 'market.localChecked' }>
 
 const waiting = new Map<string, (answer: LocalChecked) => void>()
 

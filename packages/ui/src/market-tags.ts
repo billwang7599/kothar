@@ -21,7 +21,7 @@ export function useTag(use: string): Tag {
   return { label: words ? words[0]!.toUpperCase() + words.slice(1) : 'Something new', hint: 'A use this version of Kothar doesn’t know yet' }
 }
 
-export const usesTags = (uses: readonly string[]) => uses.map(useTag)
+const usesTags = (uses: readonly string[]) => uses.map(useTag)
 
 /**
  * The tag an extension that keeps running while it's on gets after its uses (ExtensionManifest.background). Every other

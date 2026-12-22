@@ -9,7 +9,7 @@ export const changesText = (changes: readonly RestartChange[]) =>
   changes.map(({ name, change }) => `${name} ${VERBS[change]}`).join(', ')
 
 // Asks first if chats are running, since a restart stops them as quitting does.
-export async function restartKothar(running: number, send: (m: ClientMessage) => void) {
+async function restartKothar(running: number, send: (m: ClientMessage) => void) {
   if (running > 0) {
     const ok = await confirm({
       text: 'Restart Kothar?',

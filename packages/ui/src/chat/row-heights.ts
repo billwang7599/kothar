@@ -12,7 +12,7 @@ import { note, recording } from './scroll-recorder.ts'
 /** Heights kept per chat, oldest dropped first past this, so the store stays small however long a chat is. */
 export const KEPT_ROWS = 3000
 /** Chats whose heights are kept, the least recently drawn dropped first. */
-export const KEPT_CHATS = 20
+const KEPT_CHATS = 20
 
 const heights = new Map<string, Map<string, number>>()
 const watched = new WeakMap<Element, { chatId: string; key: string }>()
@@ -57,7 +57,7 @@ function markRows() {
  * being read in place pulled it back a pixel: text shaking up and down by a pixel, while scrolling and at rest. A
  * height that really changed (a line more, a picture in) moves by far more than this.
  */
-export const SAME_PX = 0.05
+const SAME_PX = 0.05
 
 /** Keeps a row's height and lets it skip drawing while off screen, from the next frame on. */
 export function keepHeight(node: HTMLElement, chatId: string, key: string, reported: number) {

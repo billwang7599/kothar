@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
  * Where file paths can show: at the top of a space, and in its folders panel (saved as 'context', where it was once the
  * Context panel). Each is off by default and turned on in Settings → Appearance.
  */
-export type PathPlace = 'header' | 'context'
+type PathPlace = 'header' | 'context'
 
 const KEY = 'kothar.showPaths'
 const listeners = new Set<() => void>()

@@ -18,10 +18,10 @@ import { panelKey, type State } from './state.ts'
  */
 
 // The transcript keeps at least this much beside a dock; under it the dock fills the pane.
-export const DOCK_CHAT_MIN_PX = 360
+const DOCK_CHAT_MIN_PX = 360
 const DOCK_MIN_PX = 320
 
-export const isDock = (panel: PanelTab) => panel.placement === 'dock'
+const isDock = (panel: PanelTab) => panel.placement === 'dock'
 
 type DockProps = {
   chatId: string

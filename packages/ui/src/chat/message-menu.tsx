@@ -11,11 +11,11 @@ export type MessageMenuItem = { label: string; run: () => void; danger?: boolean
 
 // Why an item that needs Kothar is greyed out while the window has lost it. The ⋯ itself stays as it is when
 // connected (hidden until hover or focus): a disabled ⋯ showed half-faded under every message at once.
-export const OFFLINE_REASON = "Kothar isn't connected. This comes back once it reconnects."
+const OFFLINE_REASON = "Kothar isn't connected. This comes back once it reconnects."
 type Kind = 'user' | 'work' | 'talk'
 
 // Said wherever a message is taken back, not only on hover: these never undo what the agent did to files.
-export const FILES_STAY = 'Files the agent changed stay as they are.'
+const FILES_STAY = 'Files the agent changed stay as they are.'
 
 const WHAT: Record<Kind, { noun: string; body: string }> = {
   user: { noun: 'message', body: "The agent forgets this message, and it's removed from the chat." },

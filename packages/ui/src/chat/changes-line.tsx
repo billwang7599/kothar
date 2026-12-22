@@ -21,7 +21,7 @@ import type { PanelView } from '../state.ts'
 import { NoteView } from './note-view.tsx'
 
 /** Lines a file's diff shows before "more lines". */
-export const DIFF_LINES = 20
+const DIFF_LINES = 20
 
 /** Where an extension's row can open: which extensions are on, their names, and the panels the chat has now. */
 export type ChangeTargets = {

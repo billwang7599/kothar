@@ -11,7 +11,7 @@ import { Menu } from '../menu.tsx'
 import { accountDetail, accountName, listedAccounts } from '../accounts.ts'
 
 /** An account as two lines: its email (or the end of its key), then what it is or why it can't be used. */
-export function accountLines(account: Account): { name: string; detail?: string } {
+function accountLines(account: Account): { name: string; detail?: string } {
   return { name: accountName(account), detail: accountDetail(account) }
 }
 

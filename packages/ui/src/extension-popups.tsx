@@ -35,7 +35,7 @@ export function GrowIcon({ grown }: { grown: boolean }) {
   )
 }
 
-export const isPopup = (panel: PanelTab) => panel.placement === 'popup'
+const isPopup = (panel: PanelTab) => panel.placement === 'popup'
 
 // Popups and docks the user just opened from a launcher or keys: their first draw tells the extension
 // (ExtensionPanel.onOpen). Anything else that opens one (host.showPanel, a row's or button's popup) leaves no mark.

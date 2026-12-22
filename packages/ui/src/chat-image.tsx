@@ -11,10 +11,10 @@ import { useFound } from './file-links.tsx'
 import { isMac } from './shortcuts.ts'
 
 /** The chat whose places a reply's pictures come from. Without it (outside a chat), local pictures aren't shown. */
-export type ChatImageScope = { chatId: string; send: (m: ClientMessage) => void; connected: boolean }
+type ChatImageScope = { chatId: string; send: (m: ClientMessage) => void; connected: boolean }
 export const ChatImages = createContext<ChatImageScope | undefined>(undefined)
 
-export type ImageSource = { kind: 'local'; path: string } | { kind: 'web'; url: string } | { kind: 'other' }
+type ImageSource = { kind: 'local'; path: string } | { kind: 'web'; url: string } | { kind: 'other' }
 
 /** What an image's src means: a file (absolute, ~/…, file://… or relative to the chat's places), the web, or neither. */
 export function imageSource(src: string): ImageSource {
@@ -222,7 +222,7 @@ function ToolThumbnail({ path }: { path: string }) {
 export type Opening = { rect: { left: number; top: number; width: number; height: number }; natural?: { width: number; height: number } }
 
 /** The thumbnail's place and its picture's size, read from the button clicked (the <img> inside it). */
-export function openingOf(button: HTMLElement): Opening {
+function openingOf(button: HTMLElement): Opening {
   const img = button.querySelector('img')
   const box = (img ?? button).getBoundingClientRect()
   const rect = { left: box.left, top: box.top, width: box.width, height: box.height }

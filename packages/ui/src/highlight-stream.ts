@@ -7,7 +7,7 @@ import type { Highlighter } from './highlight.ts'
  */
 
 /** What a stream mode calls on the line it reads (CodeMirror's StringStream, as much of it as the modes here use). */
-export class LineStream {
+class LineStream {
   pos = 0
   start = 0
   readonly string: string

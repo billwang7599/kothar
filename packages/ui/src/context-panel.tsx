@@ -142,7 +142,7 @@ const openKeys = (): string[] => {
 }
 
 /** Whether a card or row is open, by its path; closed until the user opens it, and kept across remounts. */
-export function useOpen(key: string) {
+function useOpen(key: string) {
   const [open, setOpen] = useState(() => openKeys().includes(key))
   const toggle = () => {
     const others = openKeys().filter((k) => k !== key)
@@ -719,7 +719,7 @@ export function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   )
 }
 
-export const SETUP_SCRIPT_ABOUT = "Runs in each new subagent's worktree of a git folder before its first message, such as npm ci."
+const SETUP_SCRIPT_ABOUT = "Runs in each new subagent's worktree of a git folder before its first message, such as npm ci."
 
 // A space's install command for its subagents' own copies (worktrees): a quiet row showing it (or None) that opens its
 // box on a click. Saved when the box loses focus.

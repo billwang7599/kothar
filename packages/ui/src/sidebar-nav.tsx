@@ -18,7 +18,7 @@ import { isMac } from './shortcuts.ts'
  * appearance choices.
  */
 export type NavStyle = 'list' | 'icons'
-export const NAV_DEFAULTS: Record<Side, NavStyle> = { left: 'list', right: 'icons' }
+const NAV_DEFAULTS: Record<Side, NavStyle> = { left: 'list', right: 'icons' }
 export const NAV_STYLE_KEY = 'kothar.sidebarNav'
 
 // The open tab row looks like every open row (row-states.ts): lifted, with the accent edge. It used to take only

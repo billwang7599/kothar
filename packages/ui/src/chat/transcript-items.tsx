@@ -115,7 +115,7 @@ function toolSince(chatId: string, item: Extract<Item, { kind: 'tool' }>): numbe
  * "Thought for 12s", from when it was seen arriving; "Thought" for one that arrived before this window saw it, or took
  * under a second (often a single chunk, whose length the window can't tell).
  */
-export function thoughtFor(chatId: string, text: string): string {
+function thoughtFor(chatId: string, text: string): string {
   const seen = thoughts.get(chatId)?.findLast((t) => t.text === text)
   const s = seen ? Math.round((seen.to - seen.from) / 1000) : 0
   if (s < 1) return 'Thought'
@@ -273,7 +273,7 @@ type ItemProps = {
  * Why an extension's card can't open now: its extension is off, or no longer installed (uninstalled since it made the
  * card). Unknown while the core hasn't said which extensions there are, so a card never flashes as gone while it loads.
  */
-export type CardInactive = { why: 'off' | 'missing'; name: string }
+type CardInactive = { why: 'off' | 'missing'; name: string }
 export function cardInactive(extension: string | undefined, targets: ChangeTargets | undefined): CardInactive | undefined {
   if (!extension || !targets || !Object.keys(targets.names).length || targets.on.includes(extension)) return undefined
   const name = targets.names[extension]
@@ -408,7 +408,7 @@ export const SPACE_GONE = 'That space was deleted.'
  * A message between spaces (space-messages.ts in the core): "From" when another space's agent sent it here, "Reply
  * from" when it answers one this chat sent. Never drawn as the user's words.
  */
-export const spaceKicker = (item: Report) => (item.space ? (item.space.reply ? 'Reply from' : 'From') : undefined)
+const spaceKicker = (item: Report) => (item.space ? (item.space.reply ? 'Reply from' : 'From') : undefined)
 
 /** A ⋯ item to another chat, there while that chat is; `gone` says why not once it isn't. */
 const openItem = (label: string, gone: string) => (open: (() => void) | undefined): MessageMenuItem => ({
