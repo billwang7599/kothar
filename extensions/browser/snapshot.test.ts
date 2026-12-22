@@ -297,6 +297,43 @@ describe('AXCache: a kept tree with only what changed read again', () => {
     ])
   })
 
+  it("keeps only what reads need: the same page and the same plans, without Chrome's extras", () => {
+    const full = (): AXNode[] => {
+      const nodes = tree([
+        ['1', undefined, 'RootWebArea', 'Shop', {}, 1],
+        ['2', '1', 'main', '', {}, 2],
+        ['3', '2', 'link', 'Cart (1)', { focusable: true }, 3],
+        ['5', '3', 'StaticText', 'Cart (1)', {}, 5],
+        ['30', '2', 'generic', '', {}, 30],
+        ['31', '30', 'StaticText', 'Email', {}, 31],
+        ['32', '2', 'textbox', 'Email', { focusable: true }, 32],
+        ['33', '2', 'generic', '', {}, 33],
+      ])
+      return nodes.map((n) => {
+        const extra = { chromeRole: { type: 'internalRole', value: 7 }, ...(n.nodeId === '33' && { ignored: true, ignoredReasons: [{ name: 'uninteresting', value: { type: 'boolean', value: true } }] }) }
+        const sources =
+          n.nodeId === '3'
+            ? [{ type: 'attribute', attribute: 'aria-label', superseded: true, attributeValue: { relatedNodes: [{ backendDOMNodeId: 99 }] } }, { type: 'contents', value: { type: 'computedString', value: 'Cart (1)' } }, { type: 'attribute', attribute: 'title' }]
+            : n.nodeId === '32'
+              ? [{ type: 'relatedElement', attribute: 'aria-labelledby', attributeValue: { type: 'idrefList', value: 'e', relatedNodes: [{ idref: 'e', text: 'Email', backendDOMNodeId: 30 }] } }, { type: 'placeholder', attribute: 'placeholder' }]
+              : undefined
+        return { ...n, ...extra, ...(sources && { name: { ...n.name, sources } }) } as AXNode
+      })
+    }
+    const cache = new AXCache(full())
+    const plans = (c: AXCache) => [c.plan({ deep: ['5'], shallow: [], own: [] }), c.plan({ deep: ['31'], shallow: [], own: [] }), c.plan({ deep: [], shallow: [], own: ['30'] })]
+    expect(plans(cache)).toEqual([{ deep: ['5'], shallow: [], own: ['3'] }, { deep: ['31'], shallow: [], own: ['32'] }, { deep: [], shallow: [], own: ['30', '32'] }])
+    expect(format(render({ session: '', nodes: cache.list() }, { refs: new Refs() }))).toEqual(format(render({ session: '', nodes: full() }, { refs: new Refs() })))
+    for (const node of cache.list()) expect(node).not.toHaveProperty('chromeRole', expect.anything())
+    expect(cache.node('33')).toMatchObject({ ignored: true, ignoredReasons: undefined })
+    expect((cache.node('3')!.name as { sources?: unknown }).sources).toEqual([{ type: 'contents', value: true }])
+    expect((cache.node('32')!.name as { sources?: unknown }).sources).toEqual([{ nativeSourceValue: { relatedNodes: [{ backendDOMNodeId: 30 }] } }])
+    // Nodes read again are kept as lean, and the same role is one object.
+    expect(cache.apply([{ ...full()[2]!, name: { value: 'Cart (2)', sources: [{ type: 'contents', value: { value: 'Cart (2)' } }] } as AXNode['name'] }])).toBe(true)
+    expect((cache.node('3')!.name as { sources?: unknown }).sources).toEqual([{ type: 'contents', value: true }])
+    expect(cache.node('5')!.role).toBe(cache.node('31')!.role)
+  })
+
   it("won't put in a node that's still somewhere else, so the page is read whole", () => {
     const cache = kept()
     // The list says it has the link's text, but the link wasn't read again and still has it.

@@ -310,6 +310,41 @@ export function interactive(lines: Line[]): Line[] {
 // node alone (own: its focus, value or name changed).
 export type Parts = { deep: string[]; shallow: string[]; own: string[] }
 
+// Kept nodes lose, in place, what neither render nor AXCache reads: why a node is ignored, Chrome's internal role, and
+// the sources of a name but those it's made of (contents, as true) or that point at another element (their
+// backendDOMNodeIds), all as nativeSourceValue; and nodes with the same role share one role object. On kothar-ci a kept
+// Hacker News thread (35,699 nodes) held 25.9 MB, now 15.1; Python docs (43,694) 27.0, now 17.8; ~15 ms a whole read,
+// run after the read is rendered (its 'base' answer comes after the tree).
+const CONTENTS = Object.freeze({ type: 'contents', value: true })
+type Source = { type?: string; superseded?: boolean; value?: unknown; nativeSourceValue?: { relatedNodes?: { backendDOMNodeId?: number }[] }; attributeValue?: { relatedNodes?: { backendDOMNodeId?: number }[] } }
+export function lean(nodes: Iterable<AXNode>, roles = new Map<unknown, AXValue>()) {
+  for (const node of nodes as Iterable<AXNode & { ignoredReasons?: unknown; chromeRole?: unknown }>) {
+    if (node.ignoredReasons !== undefined) node.ignoredReasons = undefined
+    if (node.chromeRole !== undefined) node.chromeRole = undefined
+    const role = node.role
+    if (role !== undefined) {
+      const same = roles.get(role.value)
+      if (same === undefined) roles.set(role.value, role)
+      else if (same !== role && same.type === role.type && Object.keys(same).length === Object.keys(role).length) node.role = same
+    }
+    const name = node.name as { sources?: Source[] } | undefined
+    const sources = name?.sources
+    if (!sources) continue
+    let kept: Source[] | undefined
+    for (const source of sources) {
+      if (source.superseded) continue
+      let related: { backendDOMNodeId: number }[] | undefined
+      for (const list of [source.nativeSourceValue?.relatedNodes, source.attributeValue?.relatedNodes]) {
+        if (list) for (const r of list) if (r.backendDOMNodeId !== undefined) (related ??= []).push({ backendDOMNodeId: r.backendDOMNodeId })
+      }
+      const contents = source.type === 'contents' && !!source.value
+      if (!contents && !related) continue
+      ;(kept ??= []).push(related ? { ...(contents && CONTENTS), nativeSourceValue: { relatedNodes: related } } : CONTENTS)
+    }
+    name!.sources = kept
+  }
+}
+
 export class AXCache {
   // Built on first use, not when the tree is read: a page opened and never read again pays nothing for it.
   private given?: AXNode[]
@@ -317,7 +352,9 @@ export class AXCache {
   // Each element's node, by backendDOMNodeId; and the nodes each element names (a <label>, an aria-labelledby target).
   private byBackend = new Map<number, string>()
   private labels = new Map<number, Set<string>>()
+  private readonly roles = new Map<unknown, AXValue>()
   constructor(nodes: AXNode[]) {
+    lean(nodes, this.roles)
     this.given = nodes
   }
   private get nodes(): Map<string, AXNode> {
@@ -410,6 +447,7 @@ export class AXCache {
   // no longer hangs from the root goes, and a node that moved takes its new parent. False when the result doesn't
   // hold together (a node reached twice, no root): the tree is then left as it may be, to be read whole.
   apply(fresh: AXNode[]): boolean {
+    lean(fresh, this.roles)
     for (const node of fresh) this.nodes.set(node.nodeId, node)
     const root = [...this.nodes.values()].find((n) => !n.parentId || !this.nodes.has(n.parentId))
     if (!root || root.parentId) return false
