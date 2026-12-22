@@ -743,8 +743,8 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | What moves | Decision | Today |
 |---|---|---|
 | Anything Motion animates, by default | Spring, `bounce: 0`, `visualDuration: 0.22` s (the same 220 ms as `--base`) | `TRANSITION`: a 0.22 s ease-out tween |
-| Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale. ⌘O and ⌘P float with no scrim, like Spotlight: their `shadow-overlay` sets them apart, so opening never flashes the window grey | `MOTION.menu`: 150 ms rise of 4 px |
-| Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | Varies |
+| Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale. ⌘O and ⌘P float with no scrim, like Spotlight: their `shadow-overlay` sets them apart, so opening never flashes the window grey | ✓ `MOTION.menu` (80 ms fade, no exit): ⌘O, ⌘P, menus |
+| Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | ✓ `MOTION.popup` (no scale, no exit): `PopupFrame`, its scrim and the confirm dialog. With an exit, an Esc pressed while one animated out was lost |
 | The composer's `/` tray | Grows up out of the box's top edge (a clip reveal from the bottom over `--base`, `--ease`) with the menus' 80 ms fade; it never rises or drops over the chat. Closing is instant. Reduce Motion: the fade only | ✓ styles.css `.slash-tray` |
 | Rows when a list's order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, a group moved, another window) | Each row slides from where it was to its new place (`SPRING.layout`), at most `REORDER_TRAVEL` (120 px); further, it slides in that far and fades in. Never a snap, never a row flying the length of the list | ✓ the sidebar's spaces and groups (`ReorderSlide`, reorder.ts) |
 | The find bar (⌘F) | Like ⌘O: `MOTION.menu`'s 80 ms fade in, no rise or scale; closing is instant | ✓ `chat/find.tsx` |
@@ -956,6 +956,15 @@ asks for**, the uses are tags (below); only those that act as the user (approves
 switches accounts) are amber, the rest muted. The trust warning is one muted line, "Runs with your
 permissions. Install only what you trust.", with the rest behind its ⓘ (`More`): reading about an extension needs
 nothing of the user, so the pane is never mostly amber. Sections keep the pane's one 14 px rhythm.
+
+- **When it can't be installed yet** (its release couldn't be read, such as while GitHub's hourly limit is used up),
+  **Install stays in place, disabled**, with why beside it in one muted line ("Available again at 1:37 AM…"): a wait
+  isn't something the user must fix, so never amber, and the pane keeps its shape.
+- **An MCP server's or skill's pane** says "by …" and nothing about its kind (the tab says it) or "Not installed" (its
+  Add box says it).
+- **Under the two-pane width (720 px)** the list fills the popup alone; a pick pushes the detail in with a ‹ back
+  button naming the list ("‹ Themes", "‹ Results"), as an extension's split view does. Backspace or ⌘↑ goes back, Esc
+  still closes the Marketplace.
 
 ## Something that moved
 

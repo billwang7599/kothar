@@ -153,16 +153,16 @@ describe('the marketplace', () => {
     const now = () => 1_800_000_000_000 - 20 * 60_000
     const entries = await open(tempGarage(), served([nord], 'v1', { rateLimited: true }).fetch, now).listing()
     const at = new Date(1_800_000_000_000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    expect(entries[0]!.problem).toBe(`GitHub only allows so many Marketplace look-ups an hour, and they're used up. Try again after ${at} (in about 20 minutes).`)
+    expect(entries[0]!.problem).toBe(`Available again at ${at} (in about 20 minutes): GitHub's hourly limit on Marketplace look-ups is used up.`)
     // No developer words: no token, no setting to set, no request count.
     expect(entries[0]!.problem).not.toMatch(/TOKEN|requests|rate/i)
   })
 
-  it('says to try again in an hour when GitHub gives no reset time, or one already past', () => {
+  it('says within the hour when GitHub gives no reset time, or one already past', () => {
     const headers = (reset?: string) => ({ headers: new Headers(reset ? { 'x-ratelimit-reset': reset } : {}) })
-    expect(rateLimitMessage(headers(), 0)).toMatch(/Try again in an hour\.$/)
-    expect(rateLimitMessage(headers('100'), 200_000)).toMatch(/Try again in an hour\.$/)
-    expect(rateLimitMessage(headers('100'), 70_000)).toMatch(/\(in about a minute\)\.$/)
+    expect(rateLimitMessage(headers(), 0)).toMatch(/^Available again within the hour:/)
+    expect(rateLimitMessage(headers('100'), 200_000)).toMatch(/^Available again within the hour:/)
+    expect(rateLimitMessage(headers('100'), 70_000)).toMatch(/\(in about a minute\):/)
   })
 
   it('sends the GitHub token when there is one', async () => {
