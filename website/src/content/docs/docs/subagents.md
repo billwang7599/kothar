@@ -24,9 +24,10 @@ work, or when you ask for one. To change that, edit what agents are told (see be
 **Settings → Agents → Subagents** sets:
 
 - **Let agents start subagents**.
-- **Max running per chat**: every subagent counts, an extension's too. More wait for a slot. New installs start at 2;
-  installs from before keep 4. Each subagent may get its own worktree of the repo and runs its own session on your login,
-  so a higher limit uses more disk space and more of your usage limits at once.
+- **Max running per chat**: a slider from 1 to 10; every subagent counts, an extension's too. More wait for a slot.
+  New installs start at 2; installs from before keep 4 (one saved with no limit shows No limit until you move it).
+  Each subagent may get its own worktree of the repo and runs its own session on your login, so a higher limit uses
+  more disk space and more of your usage limits at once.
 - **Own worktree per subagent** (see below).
 - **Agents pick models**: off by default. On, an agent can name the model each subagent runs on, from the models your
   engines offer (engines that are on and signed in). A model it names wins over the subagent models and over any

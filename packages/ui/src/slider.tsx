@@ -64,6 +64,11 @@ type SliderProps = {
   shiftStops?: number
   /** A double-click on the track: back to the default. */
   onReset?(): void
+  /**
+   * Words in place of the number, for a saved value no stop stands for (an older install's "No limit"): the thumb sits
+   * at the nearest stop, and moving it picks that stop as usual. The room beside the track grows to fit them.
+   */
+  valueText?: string
 }
 
 /** The thumb's size in px (size-14), which its travel along the track leaves room for at each end. */
@@ -71,7 +76,7 @@ const THUMB = 14
 /** Where the thumb's centre sits along the track for a share of it: inset by its radius at both ends. */
 export const thumbAt = (percent: number) => `calc(${THUMB / 2}px + (100% - ${THUMB}px) * ${percent / 100})`
 
-export function Slider({ label, value, min, max, steps, disabled, onInput, onCommit, mark, unit, shiftStops, onReset }: SliderProps) {
+export function Slider({ label, value, min, max, steps, disabled, onInput, onCommit, mark, unit, shiftStops, onReset, valueText }: SliderProps) {
   const stops = stopsOf(min, max, steps)
   const at = nearestStop(stops, value)
   const last = stops.length - 1
@@ -82,9 +87,9 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
   // reaches the number beside it; the fill ends under the thumb's centre.
   const along = thumbAt(percent)
   const markAt = mark === undefined || last === 0 ? undefined : thumbAt((nearestStop(stops, mark) / last) * 100)
-  const text = unit ? `${stops[at]} ${unit}` : String(stops[at])
+  const text = valueText ?? (unit ? `${stops[at]} ${unit}` : String(stops[at]))
   // Room for the widest number and its unit, so the row never jumps as it changes.
-  const textWidth = `${String(stops[last]).length + (unit ? unit.length + 1 : 0)}ch`
+  const textWidth = `${Math.max(String(stops[last]).length + (unit ? unit.length + 1 : 0), valueText?.length ?? 0)}ch`
 
   const pick = (index: number) => {
     const next = stops[Math.max(0, Math.min(last, index))]!
@@ -169,7 +174,7 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
           aria-valuemin={stops[0]}
           aria-valuemax={stops[last]}
           aria-valuenow={stops[at]}
-          aria-valuetext={unit ? text : undefined}
+          aria-valuetext={unit || valueText ? text : undefined}
           aria-disabled={disabled || undefined}
           aria-orientation="horizontal"
           className="slider-thumb slider-glide absolute top-1/2 size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-panel-solid shadow-raised"
