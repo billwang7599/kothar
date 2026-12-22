@@ -22,6 +22,10 @@ import { Icon } from './panel-icons.tsx'
 import { Keys } from './shortcuts-page.tsx'
 import { normalize, parseBinding, useBindings } from './shortcuts.ts'
 
+/** A menu trigger's look at rest: muted, raised on hover and while its menu is open. */
+export const TRIGGER_IDLE =
+  'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
+
 /** Something a menu does. */
 export type MenuItem = {
   label: string
@@ -294,7 +298,7 @@ export function MoreButton({ label, size = 'small', active, className = '', ...p
       className={`grid shrink-0 place-items-center rounded transition-[opacity,background-color,color] duration-(--fast) disabled:cursor-default disabled:opacity-50 ${MORE_SIZES[size]} ${
         active
           ? 'bg-accent/10 text-accent'
-          : 'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
+          : TRIGGER_IDLE
       } data-[state=open]:opacity-100 ${className}`}
       data-more-button
       {...props}

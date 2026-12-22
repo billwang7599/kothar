@@ -5,7 +5,7 @@ import { Button, Hint, TRANSITION } from './controls.tsx'
 import { revealLater } from './search.tsx'
 import { ActionsScope } from './actions-list.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
-import { takeUserOpened } from './extension-popups.tsx'
+import { GrowIcon, takeUserOpened } from './extension-popups.tsx'
 import { extensionTabId, openDock, useDock, widenDock } from './panel-tab.ts'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { panelKey, type State } from './state.ts'
@@ -136,13 +136,7 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
               aria-pressed={wide}
               onClick={() => widenDock(!wide, chatId)}
             >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                {wide ? (
-                  <path d="M6.5 2v4.5H2M9.5 14V9.5H14M2 2l4.5 4.5M14 14L9.5 9.5" />
-                ) : (
-                  <path d="M10 2h4v4M6 14H2v-4M14 2L9 7M2 14l5-5" />
-                )}
-              </svg>
+              <GrowIcon grown={wide} />
             </Button>
           </Hint>
         )}

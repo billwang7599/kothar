@@ -6,7 +6,7 @@ import { Menu } from '../menu.tsx'
 import type { ChatView, Permission } from '../state.ts'
 import { BODY } from './parts.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
-import { askWords, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
+import { askWords, CARD_CLASS, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 export const VERDICTS = { allowed: 'Allowed', denied: 'Denied', cancelled: 'Cancelled' }
 export const PILL = 'shrink-0 rounded-full px-6 text-xs leading-[1.6]'
@@ -88,7 +88,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
       role="group"
       aria-labelledby={leadId}
       tabIndex={-1}
-      className="flex flex-col gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-12 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent"
+      className={CARD_CLASS}
       data-chat={chat.id}
       data-request={permission.requestId}
       {...(answerable && { [WAITING_CARD]: '' })}

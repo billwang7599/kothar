@@ -22,6 +22,19 @@ import { rememberPanelIcons } from './icon-visibility.ts'
  * their keys in the shortcut registry, and launchers in the left sidebar. Each belongs to the chat that's open.
  */
 
+/** Widen or maximise (arrows out), and back (arrows in), for the dock's and a popup's header button. */
+export function GrowIcon({ grown }: { grown: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      {grown ? (
+        <path d="M6.5 2v4.5H2M9.5 14V9.5H14M2 2l4.5 4.5M14 14L9.5 9.5" />
+      ) : (
+        <path d="M10 2h4v4M6 14H2v-4M14 2L9 7M2 14l5-5" />
+      )}
+    </svg>
+  )
+}
+
 export const isPopup = (panel: PanelTab) => panel.placement === 'popup'
 
 // Popups and docks the user just opened from a launcher or keys: their first draw tells the extension
@@ -315,13 +328,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
                       aria-pressed={!!size.max}
                       onClick={() => maximise(!size.max)}
                     >
-                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                        {size.max ? (
-                          <path d="M6.5 2v4.5H2M9.5 14V9.5H14M2 2l4.5 4.5M14 14L9.5 9.5" />
-                        ) : (
-                          <path d="M10 2h4v4M6 14H2v-4M14 2L9 7M2 14l5-5" />
-                        )}
-                      </svg>
+                      <GrowIcon grown={!!size.max} />
                     </Button>
                   </Hint>
                   )}

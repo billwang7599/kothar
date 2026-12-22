@@ -8,6 +8,10 @@ import { confirm, Tags, type ConfirmRequest } from './controls.tsx'
 import { asksFor, BACKGROUND_TAG, extensionTags, useTag } from './market-tags.ts'
 import { runShortcut } from './shortcuts.ts'
 
+/** Where an offered extension comes from, and that it runs code: the first line of its install question. */
+export const fromRepo = (repo: string) =>
+  `From github.com/${repo}. Like every community extension, it runs code on your computer with your permissions.`
+
 // The Marketplace has no All: it's split by category, and a search looks through every one of them.
 export type MarketKindFilter = CatalogKind
 
