@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { type AccountStatus, type Adapter, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow, type EditDiff } from '../shared.ts'
+import { type AccountStatus, type Adapter, isRecord, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow, type EditDiff } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
@@ -11,6 +11,7 @@ import { withImages } from './tool-images.ts'
 import { changed, diffOfHunks, diffOfTexts, joinDiffs } from './edit-diff.ts'
 import { claudeUsageResult } from './claude-usage.ts'
 import { engineStopped } from './exit-words.ts'
+import { ANSI } from './ansi.ts'
 
 // Claude Code's own wording (2.1): "Unable to connect to API", but not its TLS and certificate errors, which waiting
 // won't fix; the service shedding load in words that would otherwise read as a usage limit; and a login that can't be
@@ -30,9 +31,6 @@ const usageOfModel = (u: any): Usage => ({
   cacheWriteTokens: u?.cacheCreationInputTokens,
   costUsd: u?.costUSD,
 })
-
-const isRecord = (value: unknown): value is Record<string, any> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
  * What a result's model calls used, one entry per model. Claude Code's model_usage_since_last_result covers the calls
@@ -207,8 +205,6 @@ export const MAX_IMAGE_BASE64_CHARS = 5 * 1024 * 1024
 // The login prints its manual sign-in link inside an OSC 8 hyperlink, ended by BEL or ESC.
 // oxlint-disable-next-line no-control-regex -- the link ends at BEL or ESC on purpose
 const LOGIN_URL = /https:\/\/[^\s\x07\x1b]+(?=[\s\x07\x1b])/
-// oxlint-disable-next-line no-control-regex -- strips terminal escape codes on purpose
-const ANSI = /\x1b\][^\x07]*\x07|\x1b\[[0-9;]*[A-Za-z]/g
 
 // /usage on its own: no session saved, no settings, MCP servers or tools, and one turn at most (it takes none).
 const USAGE_ARGS = ['-p', '/usage', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--output-format', 'json', '--max-turns', '1']

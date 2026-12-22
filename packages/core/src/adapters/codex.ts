@@ -25,6 +25,7 @@ import type { ToolImage } from '@kothar/extension-api'
 import { withImages } from './tool-images.ts'
 import { changed, diffOfPatch, diffOfTexts } from './edit-diff.ts'
 import { engineStopped } from './exit-words.ts'
+import { ANSI } from './ansi.ts'
 
 // Codex's own wording (0.167): reqwest's "error sending request", hyper's DNS and TCP errors, an SSE stream cut off;
 // but a content filter ending the stream isn't the connection's fault.
@@ -91,8 +92,6 @@ const OUTPUT_TAIL_CHARS = 2000
 const MCP_CALL_TIMEOUT_S = 24 * 60 * 60
 const DETECT_TIMEOUT_MS = 20_000
 const LOGIN_URL = /https:\/\/auth\.openai\.com\/\S+/
-// oxlint-disable-next-line no-control-regex -- strips terminal escape codes on purpose
-const ANSI = /\x1b\][^\x07]*\x07|\x1b\[[0-9;]*[A-Za-z]/g
 
 // Codex reads its config, login and state from CODEX_HOME. Each run gets a fresh one, made by the launched process so
 // it's on the machine that runs Codex: Kothar's config.toml, and the account's auth.json linked in (an API key account
