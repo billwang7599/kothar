@@ -60,6 +60,7 @@ function receive(message: CoreMessage | Action) {
 }
 const entry = (e: ChatEntry) => receive({ type: 'chat.entry', chatId: 's1', entry: e } as CoreMessage)
 
+// Importing the whole window takes most of this file's time; on a busy test server it can pass the 30 s backstop.
 beforeAll(async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   Element.prototype.scrollIntoView = vi.fn()
@@ -90,7 +91,7 @@ beforeAll(async () => {
     marketplace: false,
     restart: { changes: [], canRestart: true },
   } as unknown as CoreMessage)
-})
+}, 120_000)
 
 afterAll(() => {
   vi.unstubAllGlobals()

@@ -1,5 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ActionDispatch, type ComponentProps } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-view.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
@@ -54,7 +54,7 @@ import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } 
 import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
-import { folderName, folderOf, initialState, lineOf, reduce, type Action, type ChatView, type State, storedFlag } from './state.ts'
+import { folderName, folderOf, initialState, lineOf, reduce, type Action, type State, storedFlag } from './state.ts'
 import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
 import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
@@ -145,46 +145,62 @@ declare global {
   }
 }
 
-// The open chat as it is now, messages and all: only its transcript reads it (OpenChat), so a streamed word draws the
-// chat alone, never the window around it (Window).
-const LiveChats = createContext<ChatView[]>([])
+/** The window's state, kept outside React: the window and the open chat each subscribe to the part they draw. */
+type StateStore = { get: () => State; subscribe: (listener: () => void) => () => void; dispatch: (action: Action) => void }
+
+function stateStore(): StateStore {
+  let state: State = { ...initialState, selectedId: localStorage.getItem(SELECTED_KEY) ?? '' }
+  const listeners = new Set<() => void>()
+  return {
+    get: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    dispatch: (action) => {
+      const next = reduce(state, action)
+      if (next === state) return
+      state = next
+      for (const listener of listeners) listener()
+    },
+  }
+}
+
+// The store itself, which never changes: a context whose value changed with every streamed word would make React walk
+// the whole window, every row of a long chat included, to find the one transcript reading it.
+const Store = createContext<StateStore | null>(null)
 
 /** The open chat, drawn with its live messages; everything else it's given comes from the window's last draw. */
 function OpenChat(props: ComponentProps<typeof Chat>) {
-  const live = useContext(LiveChats).find((c) => c.id === props.chat.id)
+  const store = useContext(Store)!
+  const id = props.chat.id
+  const live = useSyncExternalStore(store.subscribe, () => store.get().chats.find((c) => c.id === id))
   return <Chat {...props} chat={live ?? props.chat} />
 }
 
 /**
- * The window's state, and the window drawn from a quiet copy of it. A reply streaming in changes its chat's messages
- * about once a frame; nothing outside the open chat's transcript draws them (quiet.ts), so the window gets the chats as
- * the sidebar has them and draws only when something else changes: a status, a name, a toast, a panel. The open chat
- * takes its messages from LiveChats, and callbacks read the latest state from `latest`.
+ * The window drawn from a quiet copy of its state. A reply streaming in changes its chat's messages about once a
+ * frame; nothing outside the open chat's transcript draws them (quiet.ts), so the window gets the chats as the sidebar
+ * has them and draws only when something else changes: a status, a name, a toast, a panel. The open chat subscribes to
+ * its own messages (OpenChat), and callbacks read the latest state from the store.
  */
 function Window() {
-  const [state, dispatch] = useReducer(reduce, initialState, (s) => ({
-    ...s,
-    selectedId: localStorage.getItem(SELECTED_KEY) ?? '',
-  }))
+  const [store] = useState(stateStore)
+  const state = useSyncExternalStore(store.subscribe, store.get)
   // The chats for everything but the open chat's transcript: the same list while only a streaming reply's words change.
   const listed = useQuiet(state.chats, sameChatsButDrafts)
   // The chats for the window around it (the sidebar, the Inbox, ⌘K, banners, dialogs), which never draw messages: the
   // same list while a reply's thinking, text and tools come in, so a streaming reply doesn't redraw them.
   const chrome = useQuiet(listed, sameChatsForChrome)
   const quiet = useQuiet(chrome === state.chats ? state : { ...state, chats: chrome }, sameFields)
-  const live = useRef(state)
-  // oxlint-disable-next-line react/refs -- the latest state, for the window's callbacks after this draw
-  live.current = state
-  // oxlint-disable-next-line react/refs -- read only from callbacks, never during a draw
-  const [latest] = useState(() => () => live.current)
   return (
-    <LiveChats.Provider value={state.chats}>
-      <QuietApp state={quiet} dispatch={dispatch} latest={latest} />
-    </LiveChats.Provider>
+    <Store.Provider value={store}>
+      <QuietApp state={quiet} dispatch={store.dispatch} latest={store.get} />
+    </Store.Provider>
   )
 }
 
-type AppProps = { state: State; dispatch: ActionDispatch<[action: Action]>; latest: () => State }
+type AppProps = { state: State; dispatch: (action: Action) => void; latest: () => State }
 
 // Drawn again only when the quiet state changes; `dispatch` and `latest` never do.
 const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {

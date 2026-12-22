@@ -536,9 +536,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   its end (`--reply-end-room`). Both grow with the text size: a fixed 16 px let a larger size's words spill 5 px out.
 - **The window draws from a quiet copy of its state; only the open chat reads the live one** (`Window`, `OpenChat`,
   main.tsx): the window gets the chats as the sidebar has them (quiet.ts) and draws only when something but messages
-  changes, and the open chat takes its messages from `LiveChats`. Handing the window `state.chats` again, or reading
-  messages in it, redraws the banners, toasts, sidebar and popups on every streamed chunk (about 600 times a reply);
-  its callbacks read messages through `latest()` instead.
+  changes, and the open chat subscribes to its own chat in the state store (`useSyncExternalStore`). Handing the window
+  `state.chats` again, or reading messages in it, redraws the banners, toasts, sidebar and popups on every streamed
+  chunk (about 600 times a reply); its callbacks read messages through `latest()` instead. Don't hand the live chats
+  down in a context: a context value that changes every chunk makes React walk the whole window to find its reader,
+  which cost more than the redraws it saved (about 2.9 s of script per streaming run).
 - **A streaming reply draws nothing that changes shape with the next characters** (`withoutUndecided`,
   markdown-blocks.ts): a line that's only a block's mark waits for its first word, and a code fence shows once it
   closes or its second line begins, so a one-line block is drawn compact once rather than growing a label line.
