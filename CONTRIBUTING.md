@@ -534,6 +534,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   dots only while nothing streams: the dots went as text began and came back between steps, and the reply's foot
   jumped 21 px each time. It's `--working-row` tall (16 px by default) so that, with the feed's gap, it's the 26 px a finished reply keeps at
   its end (`--reply-end-room`). Both grow with the text size: a fixed 16 px let a larger size's words spill 5 px out.
+- **The window draws from a quiet copy of its state; only the open chat reads the live one** (`Window`, `OpenChat`,
+  main.tsx): the window gets the chats as the sidebar has them (quiet.ts) and draws only when something but messages
+  changes, and the open chat takes its messages from `LiveChats`. Handing the window `state.chats` again, or reading
+  messages in it, redraws the banners, toasts, sidebar and popups on every streamed chunk (about 600 times a reply);
+  its callbacks read messages through `latest()` instead.
 - **A streaming reply draws nothing that changes shape with the next characters** (`withoutUndecided`,
   markdown-blocks.ts): a line that's only a block's mark waits for its first word, and a code fence shows once it
   closes or its second line begins, so a one-line block is drawn compact once rather than growing a label line.
