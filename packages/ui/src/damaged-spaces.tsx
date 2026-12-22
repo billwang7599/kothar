@@ -67,7 +67,8 @@ export function DamagedSpaceRows({ spaces, connected, send }: { spaces: readonly
               {/* The dot's slot, empty, so the name lines up with the spaces above. */}
               <span aria-hidden className="size-7 shrink-0" />
               <span className="min-w-[2.5em] truncate">{space.name}</span>
-              <span className="ml-auto min-w-0 shrink-[2] truncate pl-4 text-xs text-faint">Couldn’t open</span>
+              {/* Whole, never cut: it's what the row is there to say. The name shortens instead. */}
+              <span className="ml-auto shrink-0 pl-4 text-xs text-faint">Couldn’t open</span>
             </button>
           </Menu>
         )
