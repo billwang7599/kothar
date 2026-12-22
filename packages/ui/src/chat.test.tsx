@@ -416,7 +416,8 @@ test("the down button never sits on text: while it shows, the transcript fades o
   expect(list().style.getPropertyValue('--jump-lane')).toBe(`${JUMP_LANE_PX}px`)
   const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const rule = css.match(/\[data-transcript-scroller\]\[data-jump-lane\]\s*\{([^}]*)\}/)?.[1] ?? ''
-  expect(rule).toMatch(/mask-image:\s*linear-gradient\(to top, transparent var\(--jump-fade\)/)
+  expect(rule).toMatch(/--jump-mask:\s*linear-gradient\(to top, transparent var\(--jump-fade\)/)
+  expect(rule).toMatch(/mask-image:\s*var\(--jump-mask\)/)
   expect(rule).toMatch(/scroll-padding-bottom:\s*calc\(var\(--jump-lane\)/)
   scrollTo(bottom())
   await vi.waitFor(() => expect(jumpButton()).toBeNull())

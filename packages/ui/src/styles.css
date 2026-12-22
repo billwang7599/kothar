@@ -665,10 +665,11 @@
   /* Inline code's chip is the ink wash (the text's own colour, see-through), not --raised: on a lifted card in the dark,
      or in a user message, --raised is the surface's own tone and the chip vanished. A wash shows on every surface by
      the same step. 10%, a little over a lit row's 7%, so in the transcript it's at least as clear as --raised was
-     (themes.test.tsx checks every theme on --bg, --raised and --elevated). */
+     (themes.test.tsx checks every theme on --bg, --raised and --elevated). A relative colour, not color-mix(), which the
+     build would write twice (a fallback and an @supports copy). */
   .markdown code {
     font: var(--weight, 400) 0.88em var(--mono);
-    background: color-mix(in srgb, var(--text) 10%, transparent);
+    background: rgb(from var(--text) r g b / calc(alpha * 0.1));
     border-radius: var(--radius-sm);
     padding: 1px 4px;
     /* Inline code that wraps keeps its padding and rounded background on every line. */
@@ -1386,20 +1387,23 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   inherits: false;
   initial-value: 0px;
 }
+/* Each fade's gradient is written once, in a custom property that doesn't inherit (so the transcript's rows never
+   restyle as it animates): the build repeats a mask-image's value four times over for older engines' prefixes, and the
+   lost-connection rule below joins both gradients. */
+@property --jump-mask {
+  syntax: '*';
+  inherits: false;
+}
 [data-transcript-scroller][data-jump-lane] {
   --jump-fade: var(--jump-lane);
+  --jump-mask: linear-gradient(to top, transparent var(--jump-fade), #000 calc(var(--jump-fade) + 20px));
   scroll-padding-bottom: calc(var(--jump-lane) + 20px);
-  mask-image: linear-gradient(to top, transparent var(--jump-fade), #000 calc(var(--jump-fade) + 20px));
+  mask-image: var(--jump-mask);
   animation: jump-lane-in var(--base) var(--ease);
 }
 @keyframes jump-lane-in {
   from {
     --jump-fade: 0px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-transcript-scroller][data-jump-lane] {
-    animation: none;
   }
 }
 
@@ -1413,16 +1417,19 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   inherits: false;
   initial-value: 0px;
 }
+@property --lost-mask {
+  syntax: '*';
+  inherits: false;
+}
 [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller] {
   --lost-fade: 44px;
+  --lost-mask: linear-gradient(to bottom, transparent var(--lost-fade), #000 calc(var(--lost-fade) + 20px));
   scroll-padding-top: calc(var(--lost-fade) + 20px);
-  mask-image: linear-gradient(to bottom, transparent var(--lost-fade), #000 calc(var(--lost-fade) + 20px));
+  mask-image: var(--lost-mask);
   animation: lost-fade-in var(--base) var(--ease);
 }
 [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller][data-jump-lane] {
-  mask-image:
-    linear-gradient(to bottom, transparent var(--lost-fade), #000 calc(var(--lost-fade) + 20px)),
-    linear-gradient(to top, transparent var(--jump-fade), #000 calc(var(--jump-fade) + 20px));
+  mask-image: var(--lost-mask), var(--jump-mask);
   mask-composite: intersect;
   animation:
     lost-fade-in var(--base) var(--ease),
@@ -1433,7 +1440,9 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     --lost-fade: 0px;
   }
 }
+/* Both fades, the ↓ button's above and this one, are there at once with reduced motion. */
 @media (prefers-reduced-motion: reduce) {
+  [data-transcript-scroller][data-jump-lane],
   [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller],
   [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller][data-jump-lane] {
     animation: none;

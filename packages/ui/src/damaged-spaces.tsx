@@ -39,6 +39,7 @@ export const resetDamagedSpaces = () => set([])
  */
 export function DamagedSpaceRows({ spaces, connected, send }: { spaces: readonly DamagedSpace[]; connected: boolean; send: (m: ClientMessage) => void }) {
   if (!spaces.length) return null
+  const offline = !connected && 'Lost connection to Kothar'
   return (
     <div role="group" aria-label="Spaces that couldn’t open" className="flex flex-col gap-1" data-damaged-spaces>
       {spaces.map((space) => {
@@ -46,12 +47,12 @@ export function DamagedSpaceRows({ spaces, connected, send }: { spaces: readonly
           {
             label: 'Try again',
             hint: 'Once you’ve put back or fixed its files',
-            disabled: !connected && 'Lost connection to Kothar',
+            disabled: offline,
             run: () => send({ type: 'chat.reopen', chatId: space.id }),
           },
           {
             label: isMac() ? 'Show in Finder' : 'Show in folder',
-            disabled: !connected && 'Lost connection to Kothar',
+            disabled: offline,
             run: () => send({ type: 'reveal', path: space.dir }),
           },
         ]

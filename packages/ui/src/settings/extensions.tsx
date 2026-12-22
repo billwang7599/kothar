@@ -388,7 +388,7 @@ function BelongingTo({ extension, setting, disabled, save, savePrompt }: Belongi
           <summary className="flex w-fit cursor-pointer list-none items-center gap-6 py-2 text-sm text-muted hover:text-text">
             <Chevron />
             Edit {prompt.label.charAt(0).toLowerCase() + prompt.label.slice(1)}…
-            {prompt.edited && <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>}
+            {prompt.edited && EDITED}
           </summary>
           <PromptRow
             prompt={prompt}
@@ -441,6 +441,9 @@ export const promptAnchor = (extension: string, prompt: string) => `prompt-${ext
 // titled false: drawn inside a fold whose line already names it and shows Edited (a prompt under its setting), so
 // only Updated default and Reset stay on top. Where the prompt goes is a one-line hint under the title: its
 // description when it has one, as that already says where it's sent; else the place (WHERE).
+// A prompt changed from its default: on its fold's line, or beside its name where it has one.
+const EDITED = <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>
+
 type PromptRowProps = { prompt: PromptInfo; anchor: string; disabled: boolean; save: (text?: string) => void; titled?: boolean }
 export function PromptRow({ prompt, anchor, disabled, save, titled = true }: PromptRowProps) {
   const [draft, setDraft] = useState(prompt.text)
@@ -468,7 +471,7 @@ export function PromptRow({ prompt, anchor, disabled, save, titled = true }: Pro
       {(titled || prompt.updatedDefault || resettable) && (
         <div className="flex items-center gap-8">
           {titled && <span className="text-sm font-medium">{prompt.label}</span>}
-          {titled && prompt.edited && <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>}
+          {titled && prompt.edited && EDITED}
           {prompt.updatedDefault && (
             <span className="rounded-full bg-amber/14 px-6 py-1 text-xs text-amber">
               Updated default

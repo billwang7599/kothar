@@ -58,15 +58,7 @@ const BADGE = 'min-w-0 max-w-full truncate rounded-full px-8 py-2 text-xs font-n
 // A badge's fill, by its tone: one that shows on every surface, a lifted card's --elevated included, where --raised is
 // the card's own tone in the dark and the pill vanished (UI-08). Amber and red take their tinted fills, the rest the
 // see-through ink wash.
-export const BADGE_FILLS: Record<ExtensionTone, string> = {
-  normal: 'bg-wash',
-  muted: 'bg-wash',
-  faint: 'bg-wash',
-  accent: 'bg-wash',
-  success: 'bg-wash',
-  warning: 'bg-warning-bg',
-  error: 'bg-error-bg',
-}
+const BADGE_FILLS: Partial<Record<ExtensionTone, string>> = { warning: 'bg-warning-bg', error: 'bg-error-bg' }
 // How near the end a followed log counts as at the end, in pixels.
 const FOLLOW_PX = 16
 // A stack's gap, on DESIGN.md's grid: 4 and 8 inside a group, 12 between groups in a section, 20 between sections.
@@ -305,7 +297,7 @@ function RowHint({ hint, children }: { hint?: string; children: ReactElement }) 
 function Badges({ badges }: { badges?: ExtensionListItem['badges'] }) {
   return badges?.map((badge, i) => (
     <Hinted key={i} hint={fresh(badge.hint, badge.text)}>
-      <span className={`${BADGE} ${BADGE_FILLS[badge.tone ?? 'muted'] ?? BADGE_FILLS.muted} ${TONES[badge.tone ?? 'muted']}`}>
+      <span className={`${BADGE} ${BADGE_FILLS[badge.tone ?? 'muted'] ?? 'bg-wash'} ${TONES[badge.tone ?? 'muted']}`}>
         {badge.text}
       </span>
     </Hinted>
