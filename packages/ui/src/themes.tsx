@@ -174,6 +174,9 @@ function update(change: Partial<Pick<Appearance, 'wanted' | 'scheme'>>) {
   for (const token of TOKENS) root.style.setProperty(`--${token}`, palette[token])
   for (const [level, shadow] of Object.entries(ELEVATION[scheme])) root.style.setProperty(`--shadow-${level}`, shadow)
   root.style.setProperty('color-scheme', scheme)
+  // styles.css keys every light-or-dark colour off this, not off prefers-color-scheme, so the scheme picked here wins
+  // over the computer's (DESIGN.md → Light and dark).
+  root.setAttribute('data-scheme', scheme)
   if (stops) root.setAttribute('data-glass', vibrancy ? 'vibrancy' : 'blur')
   else root.removeAttribute('data-glass')
   if (stops && !vibrancy) root.style.setProperty('background', backdropOf(stops))
