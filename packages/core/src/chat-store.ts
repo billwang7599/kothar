@@ -4,7 +4,7 @@
 import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type OpenWith, type PermissionSwitches } from './shared.ts'
+import { EARLIER_GIT_MODE, withoutBidiControls, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type OpenWith, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { GIT_MODE_VERSION } from './git-mode-migration.ts'
 import { moveBackIn, MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
@@ -183,6 +183,8 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
     ...(saved.worker && parentId !== undefined && { parentId }),
     ...(declared && { name: declared.name, extension: declared.extension, folders: [], files: [] }),
   }
+  // A name saved before Kothar took out text-direction controls shows as typed, not reversed (shared.ts).
+  if (typeof info.name === 'string') info.name = withoutBidiControls(info.name)
   const entries = readLog(join(dir, 'log.jsonl'))
   const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
   const away = !declared && typeof extension === 'string' && extension ? extension : undefined

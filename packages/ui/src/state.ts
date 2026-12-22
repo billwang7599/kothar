@@ -1157,6 +1157,9 @@ function reduceAll(state: State, action: Action): State {
       return { ...updateChat(state, state.selectedId, (c) => trimmed(c)), selectedId: action.chatId }
     case 'toast.dismiss':
       return { ...state, toasts: state.toasts.filter((t) => t.id !== action.id) }
+    // Kept apart, for the sidebar's "Couldn't open" rows (damaged-spaces.tsx).
+    case 'spaces.damaged':
+      return state
   }
 }
 

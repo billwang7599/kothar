@@ -1145,7 +1145,7 @@ function assembleCore(options: {
   // panels is on screen.
   const panelHolds = openPanelHolds({ extensionWithId: (id) => extensions.find((extension) => extension.id === id) })
 
-  const { loadAll, awayChats, startupProblems, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
+  const { loadAll, awayChats, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
@@ -1639,6 +1639,7 @@ function assembleCore(options: {
     shownChats,
     createChat,
     renameChat,
+    reopenSpace,
     // Unarchived, a chat runs what waited in its queue meanwhile, such as another space's reply (space-messages.ts).
     archiveChat: (chat, archived) => {
       archiveChat(chat, archived)
@@ -1856,6 +1857,8 @@ function assembleCore(options: {
     connectivity: () => connectivity.state(),
     // What couldn't be loaded at start (a damaged chat), shown to each window that connects until it's fixed.
     startupProblems,
+    // Spaces whose files couldn't be read, for the sidebar's "Couldn't open" rows (chat.reopen tries them again).
+    damagedSpaces,
     // A window's socket closed: its online report goes with it.
     windowClosed: (client: object) => {
       connectivity.forget(client)
