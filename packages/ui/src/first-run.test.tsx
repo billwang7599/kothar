@@ -118,7 +118,7 @@ test("the sidebar's New space opens the New space dialog, and Home's empty chat 
   }
   render(<Harness />)
   expect(button('New space…')).toBeUndefined()
-  act(() => button('+New space')!.click())
+  act(() => button('New space')!.click())
   expect(dialog()!.textContent).toContain('New space')
   expect(fieldOf('Folder')).toBeTruthy()
   act(() => button('Cancel', dialog()!)!.click())

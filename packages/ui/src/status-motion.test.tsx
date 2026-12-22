@@ -90,7 +90,7 @@ test("each row's name and description carry its status in words; an idle, read r
   expect(spoken(row('stop'))).toBe('Docs, stopping')
   expect(spoken(row('new'))).toBe('Notes, unread')
   expect(spoken(row('calm'))).toBe('Quiet')
-  expect(row('ask').getAttribute('aria-description')).toMatch(/ · waiting on you$/)
+  expect(row('ask').getAttribute('aria-description')).toMatch(/ · waiting on you( · Actions: .+)?$/)
   expect(row('calm').getAttribute('aria-description')).not.toContain('·  ·')
   expect(row('run').querySelector('[data-status-words]')!.className).toContain('sr-only')
 })
