@@ -166,6 +166,22 @@ function stateStore(): StateStore {
   }
 }
 
+/**
+ * A part of the store's state, drawn again when it changes. The redraw is asked for as an ordinary state update, as
+ * useReducer's dispatch was, not by useSyncExternalStore's change callback: that one draws at once, inside the socket
+ * message's own task, one message at a time, and the joined task ran past 50 ms (a long task) where React would have
+ * drawn a little later, once for messages arriving together. useSyncExternalStore still reads the value as it draws.
+ */
+function useStore<T>(store: StateStore, select: (state: State) => T): T {
+  const selectRef = useRef(select)
+  // oxlint-disable-next-line react/refs -- the latest selector, for the store's listener after this draw
+  selectRef.current = select
+  // Set to the newly selected value: the same value as before asks for no draw.
+  const [, setSeen] = useState<unknown>(undefined)
+  const subscribe = useCallback(() => store.subscribe(() => setSeen(() => selectRef.current(store.get()))), [store])
+  return useSyncExternalStore(subscribe, () => select(store.get()))
+}
+
 // The store itself, which never changes: a context whose value changed with every streamed word would make React walk
 // the whole window, every row of a long chat included, to find the one transcript reading it.
 const Store = createContext<StateStore | null>(null)
@@ -174,7 +190,7 @@ const Store = createContext<StateStore | null>(null)
 function OpenChat(props: ComponentProps<typeof Chat>) {
   const store = useContext(Store)!
   const id = props.chat.id
-  const live = useSyncExternalStore(store.subscribe, () => store.get().chats.find((c) => c.id === id))
+  const live = useStore(store, (state) => state.chats.find((c) => c.id === id))
   return <Chat {...props} chat={live ?? props.chat} />
 }
 
@@ -186,7 +202,7 @@ function OpenChat(props: ComponentProps<typeof Chat>) {
  */
 function Window() {
   const [store] = useState(stateStore)
-  const state = useSyncExternalStore(store.subscribe, store.get)
+  const state = useStore(store, (state) => state)
   // The chats for everything but the open chat's transcript: the same list while only a streaming reply's words change.
   const listed = useQuiet(state.chats, sameChatsButDrafts)
   // The chats for the window around it (the sidebar, the Inbox, ⌘K, banners, dialogs), which never draw messages: the
