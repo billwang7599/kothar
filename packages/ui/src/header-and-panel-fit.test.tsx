@@ -139,7 +139,7 @@ test("a short name's folders button sits right after it, with no width held for 
   expect(name.nextElementSibling).toBe(header.querySelector('[data-header-folders]'))
 })
 
-test('the cost goes first, then the folders button, then the reset time; the ring and Allow all stay', () => {
+test('the cost goes first, then the folders button and the percent, then the reset time; the ring and Allow all stay', () => {
   const header = renderHeader()
   const cost = header.querySelector('[aria-label^="Usage:"]')!
   const folders = header.querySelector('[data-header-folders]')!
@@ -149,6 +149,11 @@ test('the cost goes first, then the folders button, then the reset time; the rin
   expect(classes(reset)).toContain(HEADER_GIVES_WAY.reset)
   expect(breakpoint(HEADER_GIVES_WAY.cost)).toBeGreaterThan(breakpoint(HEADER_GIVES_WAY.folders))
   expect(breakpoint(HEADER_GIVES_WAY.folders)).toBeGreaterThan(breakpoint(HEADER_GIVES_WAY.reset))
+  // The session's percent beside the ring gives way before the reset time and the ring (UI-15).
+  const percent = header.querySelector('[data-usage-meter] [data-usage-percent]')!
+  expect(percent.textContent).toBe('95%')
+  expect(classes(percent)).toContain(HEADER_GIVES_WAY.percent)
+  expect(breakpoint(HEADER_GIVES_WAY.percent)).toBeGreaterThan(breakpoint(HEADER_GIVES_WAY.reset))
   const chip = [...header.querySelectorAll('button')].find((b) => b.textContent === 'Allow all')!
   expect(classes(chip)).not.toContain('hidden')
   expect(classes(header.querySelector('[data-usage-meter]')!)).not.toContain('hidden')
