@@ -1122,13 +1122,13 @@ function reduceAll(state: State, action: Action): State {
     // Kept by the file link cache, so a check's answer re-renders only the messages that asked.
     case 'files.checked':
     case 'file.shown':
-    // Kept by Copy changes back (folder-copies.tsx), the only one that reads it.
+    // Kept by Copy changes back (folder-copies-store.ts), the only one that reads it.
     case 'context.copyChanges':
     // Kept by Import from your setup (import-projects.tsx).
     case 'projects.suggested':
     case 'setup.imported':
     case 'carryover.parsed':
-    // Kept by Settings → Tools and context (tool-cost.tsx), which asks for it.
+    // Kept by Settings → Tools and context (tool-cost-store.ts), which asks for it.
     case 'toolCost':
     case 'context.reply':
     case 'toolFrame':

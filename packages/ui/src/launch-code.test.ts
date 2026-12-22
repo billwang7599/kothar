@@ -28,3 +28,10 @@ test('Settings → Shortcuts loads with Settings: launch code reads only the Key
   const importing = sources.filter((f) => /from '(\.\.?\/)+settings\/shortcuts\.tsx'|from '\.\/shortcuts\.tsx'/.test(readFileSync(new URL(f, here), 'utf8')))
   expect(importing).toEqual(['settings.tsx'])
 })
+
+test('main.tsx hands on tool costs and folder-copy answers through small stores, not the Settings views that show them', () => {
+  const main = readFileSync(new URL('main.tsx', here), 'utf8')
+  expect(main).toContain("from './settings/tool-cost-store.ts'")
+  expect(main).toContain("from './folder-copies-store.ts'")
+  expect(main).not.toMatch(/from '\.\/(settings\/tool-cost|folder-copies)\.tsx'/)
+})

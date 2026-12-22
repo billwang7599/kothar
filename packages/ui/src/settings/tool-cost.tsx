@@ -2,32 +2,19 @@
 // extension adds, on its Settings page. The core's answer is kept here, outside the app's state, as only these read it;
 // it's asked again whenever a page showing it opens or the extensions change.
 import { useEffect, useSyncExternalStore } from 'react'
-import { formatTokens, type ClientMessage, type CoreMessage, type ExtensionInfo, type ToolCost, type ToolCostItem } from '@kothar/core/shared'
+import { formatTokens, type ClientMessage, type ExtensionInfo, type ToolCost, type ToolCostItem } from '@kothar/core/shared'
 import { Hint } from '../controls.tsx'
 import { useTokenCountsShown } from '../token-counts.ts'
+import { subscribeToolCost, toolCostOf } from './tool-cost-store.ts'
 
-// The latest space's (asked without a chat), and each chat's asked by id, such as Settings → Tools and context's picked space.
-let latest: ToolCost | undefined
-const byChat = new Map<string, ToolCost>()
-const listeners = new Set<() => void>()
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-/** Keeps the core's latest count. */
-export function receiveToolCost(message: Extract<CoreMessage, { type: 'toolCost' }>) {
-  if (message.for === undefined) latest = message.cost
-  else byChat.set(message.for, message.cost)
-  listeners.forEach((listener) => listener())
-}
+export { receiveToolCost } from './tool-cost-store.ts'
 
 /**
  * The latest count, for chatId or else the latest space, asked for again when connected, chatId, the extensions (on,
  * off, settings) or again (anything else it depends on, such as the chat's context items) change.
  */
 export function useToolCost(send: (message: ClientMessage) => void, connected: boolean, extensions: readonly ExtensionInfo[], chatId?: string, again = '') {
-  const known = useSyncExternalStore(subscribe, () => (chatId === undefined ? latest : byChat.get(chatId)))
+  const known = useSyncExternalStore(subscribeToolCost, () => toolCostOf(chatId))
   const changed = extensions.map((e) => `${e.id}:${e.enabled}:${JSON.stringify(e.values)}`).join('|')
   useEffect(() => {
     if (connected) send({ type: 'toolCost.get', ...(chatId && { chatId }) })
