@@ -79,10 +79,11 @@ export const lostConnection = (state: { connected: boolean; loaded: boolean; rej
 /** The window lost Kothar: a floating warning just under the chat column's header, over the transcript, so the work
  * doesn't jump down when it comes or up when it goes. It drops 6 px in and fades; with Reduce Motion it only fades
  * (the app's MotionConfig). It sits where the column's header starts, as a zero-height anchor, so banners above it
- * still push the header down and it stays 8 px under the header. */
+ * still push the header down and it stays 8 px under the header. While it shows, the transcript fades out under it
+ * (`data-shown`, styles.css), so no message's words sit under the pill. */
 export function LostConnection({ show }: { show: boolean }) {
   return (
-    <div className="relative h-0 shrink-0" data-overlay="lost-connection">
+    <div className="relative h-0 shrink-0" data-overlay="lost-connection" data-shown={show || undefined}>
       <div className="pointer-events-none absolute inset-x-0 top-52 z-20 flex justify-center px-12">
         <AnimatePresence initial={false}>
           {show && (
