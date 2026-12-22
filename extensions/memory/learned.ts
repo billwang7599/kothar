@@ -35,7 +35,7 @@ export const PIN_DEBOUNCE_MS = 15_000
 export const PIN_RETRY_BASE_MS = 30_000
 export const PIN_MAX_ATTEMPTS = 3
 
-// The one warning, shown under the extension's name: the background pass's model call failing for good.
+// The background pass's model call failing, as its warnings start (shown in Debug mode; see onFailure).
 const EXTRACT_FAILED = "Learned couldn't check new messages"
 // The give-up as the user reads it: what happened to them in plain words, without the model's reply or try count,
 // which they can't act on. The technical reason goes to the log (GAVE_UP_LOG).
@@ -441,8 +441,10 @@ export type LearnedStoreDeps = {
   chat(chatId: string): LearnedChat | undefined
   complete(request: CompletionRequest): Promise<string>
   changed(chatId: string): void
-  // A whole warning, ready to show (it starts with "Learned"): the background pass failing and retrying (retrying true,
-  // shown only in Debug mode), or giving up on new messages (retrying false).
+  // A whole warning, ready to show (it starts with "Learned"). retrying true: it sorts itself out with nothing from the
+  // user, so it shows only in Debug mode (host.error's retrying): the background pass failing and trying again, and
+  // the pass giving up on a batch, since it goes on with new messages by itself. A reason that needs the user (a
+  // sign-in, a usage limit) still shows outside Debug mode: the host reads that from the first failure's text.
   onFailure?(message: string, retrying: boolean): void
   // Resolves once Kothar is back online (host.whenOnline): the background pass waits for it, with no warning.
   whenOnline?(): Promise<void>
@@ -650,7 +652,8 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
     }
     attempts.delete(chatId)
     giveUp()
-    report(gaveUp)
+    // Skipping a batch needs nothing from the user and the pass goes on by itself: logged, and shown in Debug mode only.
+    report(gaveUp, true)
     return 'done'
   }
 

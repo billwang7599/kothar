@@ -486,7 +486,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
             : { ...request, system: extractInstructions(promptOf(host, 'learned-notice', PIN_RULE), noticeKinds(values)) },
         ),
       changed: (chatId) => redraw(host, chatId),
-      // Retries show only in Debug mode; the pass giving up on a batch always shows.
+      // Retries and the pass skipping a batch show only in Debug mode: both sort themselves out.
       onFailure: (message, retrying) => host.error(message, retrying ? { retrying: true } : undefined),
       ...(typeof host.whenOnline === 'function' && { whenOnline: () => host.whenOnline() }),
       // The card under the reply says the rule took the old one's place, so its Undo puts the old one back.
