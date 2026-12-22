@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EngineInfo, ExtensionInfo, WorkersSettings, WorkFolder } from '@kothar/core/shared'
 import { ROW_SELECTED } from './row-states.ts'
 import { ACTIVE_PAGE, MOVED_PAGES, pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
-import { searchSettings, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingsIndex } from './settings/search-index.ts'
 import { shortcutActions, useShortcuts } from './shortcuts.ts'
 import type { ChatView } from './state.ts'
 

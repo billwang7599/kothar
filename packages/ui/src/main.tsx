@@ -20,8 +20,8 @@ import type { SettingsPage } from './settings.tsx'
 import { SettingsDialog } from './settings-dialog.tsx'
 import { SETTINGS_PAGE_LIST as SETTINGS_PAGES } from './settings/page-list.ts'
 import { aboutYouOf } from './context-parts.tsx'
-import { searchSettings, settingPath, settingsIndex } from './settings/search.ts'
 import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
+import { late } from './late.ts'
 import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder-dialog.tsx'
 import { MarketplaceDialog } from './marketplace-dialog.tsx'
@@ -96,6 +96,10 @@ const ImportSetup = quietWhileClosed(ImportSetupDialog, (p) => p.open)
 const WorkFolder = quietWhileClosed(WorkFolderDialog, (p) => p.open)
 // ⌘K, drawn while closed for its shortcut: given the chat as the sidebar has it, it skips a streaming reply's frames.
 const QuietChatActions = memo(ChatActions)
+// Every setting, for the command palette's Settings results (settings/search-index.ts): out of launch code, fetched
+// once the window is idle after launch, so it's almost always in before the palette opens; opened sooner, its Settings
+// results join the list the moment it lands.
+const settingsSearch = late(() => import('./settings/search-index.ts'), { idle: true })
 
 const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
 const HINT_DELAY_MS = 600
@@ -542,7 +546,10 @@ function App() {
       })
     : []
   // Settings found for what's typed in the palette, as Settings' own search finds them; each opens its page there.
+  const settingsSearchCode = settingsSearch.use(commanding)
   const findSettings = (query: string): PaletteCommand[] => {
+    if (!settingsSearchCode) return []
+    const { searchSettings, settingPath, settingsIndex } = settingsSearchCode
     const { engines, extensions, corePrompts, workFolder, engineTools, accounts, chats } = state
     const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp: setUpDone(engines, accounts, chats, workFolder.setup) })
     const titleOf = (page: string) =>
