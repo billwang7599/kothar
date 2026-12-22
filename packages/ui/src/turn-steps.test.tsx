@@ -304,6 +304,25 @@ test('a lone Started subagent is a plain step row, not a filled bar; other lone 
   expect(bash.parentElement!.hasAttribute('data-quiet')).toBe(false)
 })
 
+// UI-14: the step row and the report card's heading said the same long task 80 px apart.
+test('once its subagent reports, Started subagent stops saying the task; the report card says it', () => {
+  const task = 'Look at the soil notes in the garden folder and report back which beds need compost'
+  const spawn = tool('t1', 'mcp__kothar__spawn_subagent', `{"task":"${task}"}`, 'done', { input: { task }, output: '{"chatId":"w-42"}' })
+  const started = () => rows().find((r) => r.textContent!.includes('Started subagent'))!
+  const before: Item[] = [USER, { kind: 'text', text: 'Starting a subagent for this.' }, spawn, { kind: 'text', text: 'It will report back.' }]
+  render(before)
+  expect(started().textContent).toContain(task)
+  // Another subagent's report doesn't count.
+  render([...before, { kind: 'report', chatId: 'w-7', name: 'Other', task: 'Other', text: 'done' }])
+  expect(started().textContent).toContain(task)
+  render([...before, { kind: 'report', chatId: 'w-42', name: `${task.slice(0, 30)}…`, task, text: 'Here is what I found.' }])
+  expect(started().textContent).toBe('Started subagent')
+  expect(container.querySelector('[data-report-heading]')!.textContent).toContain(task)
+  // Opened, the call's arguments still have the whole task.
+  act(() => started().click())
+  expect(container.querySelector('[data-testid="tool-arguments"]')!.textContent).toContain(task)
+})
+
 test('in an Allow all chat a call let through without asking shows no pill; denied and hand-approved ones keep theirs', () => {
   const asked = (toolId: string, outcome: 'allowed' | 'denied', auto: boolean) =>
     tool(toolId, 'Bash', `cmd ${toolId}`, outcome === 'denied' ? 'error' : 'done', {
