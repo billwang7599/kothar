@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { GLOBAL_CONTEXT, type ClientMessage, type ContextItem, type WorkFolder } from '@kothar/core/shared'
 import { ABOUT_YOU, ABOUT_YOU_WAITING, AGENTS_SAVE_MS, aboutYouOf } from './context-panel.tsx'
 import { SettingsDialog } from './settings.tsx'
-import { searchSettings, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingsIndex } from './settings/search-index.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineInfo, EngineToolRow, EngineToolsSettings } from '@kothar/core/shared'
 import { SettingsDialog } from './settings.tsx'
 import { ENGINE_TOOLS_OFF } from './settings/engine-tools.tsx'
-import { engineToolAnchor, revealSetting, searchSettings, settingsIndex } from './settings/search.ts'
+import { engineToolAnchor, revealSetting } from './settings/search.ts'
+import { searchSettings, settingsIndex } from './settings/search-index.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

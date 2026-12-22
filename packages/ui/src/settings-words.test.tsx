@@ -9,7 +9,7 @@ import { ENGINE_STATUS, readiness } from './engine-state.tsx'
 import { MarketplaceDialog } from './marketplace.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { SetupScreen } from './setup-screen.tsx'
-import { searchSettings, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingsIndex } from './settings/search-index.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

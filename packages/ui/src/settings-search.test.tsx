@@ -7,7 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineInfo, ExtensionInfo, PromptInfo, WorkersSettings, WorkFolder } from '@kothar/core/shared'
 import { MOVED_PAGES, pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
-import { searchSettings, settingPath, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingPath, settingsIndex } from './settings/search-index.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

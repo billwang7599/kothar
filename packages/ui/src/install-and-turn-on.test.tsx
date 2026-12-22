@@ -11,7 +11,7 @@ import { MarketplaceDialog, turnOnQuestion, type Market } from './marketplace.ts
 import { asksForMarketplace, SearchPalette } from './search.tsx'
 import { SettingsDialog } from './settings.tsx'
 import { reloadShortcuts, shortcutActions, useShortcuts } from './shortcuts.ts'
-import { searchSettings, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingsIndex } from './settings/search-index.ts'
 import type { ChatView } from './state.ts'
 import { startAppearance } from './themes.tsx'
 
