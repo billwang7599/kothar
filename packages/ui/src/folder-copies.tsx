@@ -4,25 +4,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
-import type { ClientMessage, CopyChange, CoreMessage } from '@kothar/core/shared'
+import type { ClientMessage, CopyChange } from '@kothar/core/shared'
 import { Button, Hint, MOTION, useReturnFocus } from './controls.tsx'
+import { copyChangesOf, subscribeCopyChanges, type Review } from './folder-copies-store.ts'
 
-type Review = Omit<Extract<CoreMessage, { type: 'context.copyChanges' }>, 'type'>
-
-let reviews: Record<string, Review> = {}
-const listeners = new Set<() => void>()
-const keyOf = (chatId: string, path: string) => `${chatId}\n${path}`
-
-/** Keeps the core's latest answer for a folder's copy. */
-export function receiveCopyChanges({ type: _, ...review }: Extract<CoreMessage, { type: 'context.copyChanges' }>) {
-  reviews = { ...reviews, [keyOf(review.chatId, review.path)]: review }
-  listeners.forEach((listener) => listener())
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export { receiveCopyChanges } from './folder-copies-store.ts'
 
 const KIND_LABELS: Record<CopyChange['kind'], string> = { added: 'Added', changed: 'Changed', deleted: 'Deleted' }
 const CONFLICT_HINT = 'The original changed too since the copy was made, so copying this back overwrites that change'
@@ -64,7 +50,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
   path: string
   send: (m: ClientMessage) => void
 }) {
-  const review = useSyncExternalStore(subscribe, () => reviews[keyOf(chatId, path)])
+  const review = useSyncExternalStore(subscribeCopyChanges, () => copyChangesOf(chatId, path))
   const [asked, setAsked] = useState<Review | undefined>()
   const [picked, setPicked] = useState<string[]>([])
   const [overwrite, setOverwrite] = useState(false)
