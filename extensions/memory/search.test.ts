@@ -135,6 +135,47 @@ describe('search: the reply', () => {
   })
 })
 
+describe('search: the turn running it', () => {
+  // A space with an earlier learn, then a turn whose agent searches for it: the call is saved before it runs.
+  const kinds: [MessageKind, string][] = [
+    ['user', 'Always use tabs, please'],
+    ['tool', 'mcp__kothar__learn {"text":"Always use tabs"}'],
+    ['echo', 'Learned: Always use tabs.'],
+    ['talk', 'Noted.'],
+    ['user', 'What did I say about tabs?'],
+    ['talk', 'Let me look up tabs.'],
+    ['tool', 'mcp__kothar__search {"query":"tabs"}'],
+  ]
+  const messages: MemoryMessage[] = kinds.map(([kind, text], id) => ({ id, kind, at: at(id), text }))
+
+  it("leaves out its own call and the message that started the turn, so the earlier hits come first", () => {
+    const reply = search(messages, undefined, 'tabs')
+    expect(reply).toMatch(/^3 matches for "tabs" in messages 0–3, best first/)
+    expect(reply).not.toContain('search {')
+    expect(reply).not.toContain('What did I say')
+    expect(reply).not.toContain('Let me look up')
+    expect(searchMemory(messages, undefined, 'tabs').hits.map((hit) => hit.tool ?? hit.id)).toEqual([2, 1, 0])
+  })
+
+  it('leaves it out beside another call running at the same time, under any tool prefix', () => {
+    const parallel = [...messages.slice(0, 6), { id: 6, kind: 'tool' as const, at: at(6), text: 'search {"query":"tabs"}' }, { id: 7, kind: 'tool' as const, at: at(7), text: 'Read {"path":"tabs.md"}' }]
+    expect(searchMemory(parallel, undefined, 'tabs').to).toBe(3)
+  })
+
+  it('keeps the turn when to asks for it, or when the chat ends on anything but this search', () => {
+    expect(searchMemory(messages, undefined, 'tabs', { to: 6 }).hits[0]).toMatchObject({ tool: 6 })
+    expect(searchMemory(messages, undefined, 'tabs', { from: 4, to: 6 }).total).toBe(3)
+    // Another query's call, or a parent's memory at a subagent's launch, ending on its spawn call.
+    expect(searchMemory(messages, undefined, 'use').to).toBe(6)
+    const parent = [...messages.slice(0, 6), { id: 6, kind: 'tool' as const, at: at(6), text: 'spawn_subagent {"task":"tabs"}' }]
+    expect(searchMemory(parent, undefined, 'tabs').to).toBe(6)
+  })
+
+  it('says so when from starts inside the turn', () => {
+    expect(search(messages, undefined, 'tabs', { from: 5 })).toBe("Messages 5–6 are this turn's own, which search leaves out. Give to to search them.")
+  })
+})
+
 describe('search on a big chat', () => {
   // About the size of a long-lived space: 14,700 messages (some long tool output) and 18,500 summary rows.
   const kinds: MessageKind[] = ['user', 'talk', 'tool', 'echo']
