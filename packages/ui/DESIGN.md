@@ -439,8 +439,9 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Inline code | 0.88em mono | 400 | |
 | Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`). One line: 6 / 12, one row |
 
-- **Inline code** (`.markdown code`) is a chip of the ink wash at 10% (`color-mix(in srgb, var(--text) 10%,
-  transparent)`), never `--raised`, so it shows on `--bg`, `--raised` and `--elevated` alike.
+- **Inline code** (`.markdown code`) is a chip of the ink wash at 10% (`rgb(from var(--text) r g b / calc(alpha *
+  0.1))`, the same colour as a 10% `color-mix()` with transparent but with no fallback copy in the build), never
+  `--raised`, so it shows on `--bg`, `--raised` and `--elevated` alike.
 - **No raw marks while a reply streams.** The paragraph being typed hides a mark it opened and hasn't closed yet (a
   trailing `**`, an inline code tick, a `*` or `_` starting emphasis at a word): the words after it show plain, and the
   mark comes back as bold or code once its closer arrives (`withoutOpenMarks`, markdown-blocks.ts). Code and math

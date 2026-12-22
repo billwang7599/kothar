@@ -17,7 +17,7 @@ import { NameField, renameKeys } from './name-field.tsx'
 import { DamagedSpaceRows, useDamagedSpaces } from './damaged-spaces.tsx'
 import { moveSpace, moveTargets as spaceMoveTargets, spaceMenu } from './space-menu.ts'
 import { Icon } from './panel-icons.tsx'
-import { RovingContext, useRoving, type Roving } from './sidebar-nav.tsx'
+import { RovingContext, stopProps, useRoving, type Roving } from './sidebar-nav.tsx'
 
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion. Idle draws nothing
 // (status by exception, DESIGN.md): its 7 px slot stays empty, so a name never moves when its chat starts or stops.
@@ -653,9 +653,7 @@ export function ChatNav({
             className={`mt-10 mr-2 ${LABEL_ACTION}`}
             disabled={!connected}
             onClick={() => setNaming({ kind: 'new' })}
-            tabIndex={roving.stop === 'new-group' ? 0 : -1}
-            onFocus={() => setStop('new-group')}
-            data-roving="new-group"
+            {...stopProps(roving, 'new-group')}
           >
             <FolderPlusIcon />
           </Button>
@@ -678,9 +676,7 @@ export function ChatNav({
           className="flex h-control w-full shrink-0 items-center gap-8 pr-8 pl-7 text-left"
           disabled={!connected}
           onClick={() => askName({ kind: 'new' })}
-          tabIndex={roving.stop === 'new-space' ? 0 : -1}
-          onFocus={() => setStop('new-space')}
-          data-roving="new-space"
+          {...stopProps(roving, 'new-space')}
           data-new-space
         >
           <Icon icon="plus" />
@@ -699,9 +695,7 @@ export function ChatNav({
         >
           <summary
             className={`list-none ${NAV_LABEL}`}
-            tabIndex={roving.stop === 'archived' ? 0 : -1}
-            onFocus={() => setStop('archived')}
-            data-roving="archived"
+            {...stopProps(roving, 'archived')}
           >
             <FoldChevron />
             <span ref={archivedStop}>Archived ({tree.archived.filter((r) => r.depth === 0).length})</span>

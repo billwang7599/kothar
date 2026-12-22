@@ -217,7 +217,8 @@ test('while the lost-connection pill shows, the transcript fades out under it, a
   const [, selector, body] = rule!
   // The fade covers the pill: 8 px under the header, plus its height, then a soft edge.
   expect(body).toMatch(/--lost-fade: 44px/)
-  expect(body).toMatch(/mask-image: linear-gradient\(to bottom, transparent var\(--lost-fade\)/)
+  expect(body).toMatch(/--lost-mask: linear-gradient\(to bottom, transparent var\(--lost-fade\)/)
+  expect(body).toMatch(/mask-image: var\(--lost-mask\)/)
   expect(body).toMatch(/scroll-padding-top/)
   const column = (show: boolean) => (
     <div>
@@ -234,7 +235,7 @@ test('while the lost-connection pill shows, the transcript fades out under it, a
   act(() => root.render(column(false)))
   expect(scroller.matches(selector!)).toBe(false)
   // The ↓ button's lane keeps its own fade at the bottom while both show.
-  expect(css).toMatch(/\[data-transcript-scroller\]\[data-jump-lane\] \{\s*mask-image:\s*linear-gradient\(to bottom[^;]*,\s*linear-gradient\(to top/)
+  expect(css).toMatch(/\[data-transcript-scroller\]\[data-jump-lane\] \{\s*mask-image: var\(--lost-mask\), var\(--jump-mask\);/)
 })
 
 test('a window still connecting at launch never says it lost Kothar; one that had it and lost it does', () => {

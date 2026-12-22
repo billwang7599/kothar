@@ -268,7 +268,7 @@ describe('theme table', () => {
     // report) and of a user message, so `README.md` there read as plain mono words. The chip is now the ink wash, which
     // stands off whatever it sits on by the same step. Read from the stylesheet, so the numbers can't drift from it.
     const chip = css.split('.markdown code {')[1]!.split('}')[0]!.match(/background: (.+);/)![1]!
-    const by = Number(chip.match(/^color-mix\(in srgb, var\(--text\) (\d+)%, transparent\)$/)?.[1]) / 100
+    const by = Number(chip.match(/^rgb\(from var\(--text\) r g b \/ calc\(alpha \* (0\.\d+)\)\)$/)?.[1])
     expect(by, `chip is ${chip}`).toBeGreaterThan(0)
     // The light value sits on :root and the dark one on :root[data-scheme='dark'] (no light-dark(), see styles.css).
     const lightWhite = Number(css.match(/--elevated: color-mix\(in srgb, var\(--bg\) (\d+)%, white\);/)![1])

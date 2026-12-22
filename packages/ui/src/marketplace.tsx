@@ -770,7 +770,9 @@ export function MarketplaceDialog(props: DialogProps) {
   // there. Wider, both panes show and it changes nothing.
   const [drilled, setDrilled] = useState(false)
   const backRef = useRef<HTMLButtonElement>(null)
-  const drillIn = () => {
+  // `key`: the row to pick as it goes in.
+  const drillIn = (key?: string) => {
+    if (key) setPicked(key)
     if (!narrowMarket()) return setDrilled(true)
     flushSync(() => setDrilled(true))
     backRef.current?.focus()
@@ -887,10 +889,7 @@ export function MarketplaceDialog(props: DialogProps) {
       item={row}
       selected={row === selected}
       busy={marketKey(row.type, row.id) in pending}
-      pick={() => {
-        setPicked(marketKey(row.type, row.id))
-        drillIn()
-      }}
+      pick={() => drillIn(marketKey(row.type, row.id))}
     />
   )
   const updates = shownRows(market, kind, 'updates', '').length
@@ -1050,10 +1049,7 @@ export function MarketplaceDialog(props: DialogProps) {
                       <AddAction
                         add={add}
                         adding={adding}
-                        pick={() => {
-                          setPicked(addKey(add.extension))
-                          drillIn()
-                        }}
+                        pick={() => drillIn(addKey(add.extension))}
                       />
                     )}
                     <div
