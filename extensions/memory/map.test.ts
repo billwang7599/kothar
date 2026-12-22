@@ -483,6 +483,11 @@ describe('the panels', () => {
     const view = (await short.map.render(short.chat, short.context)) as ExtensionView
     expect(view.type).toBe('empty')
     expect(json(view)).toContain('fits in full')
+    // An empty state: a short title and one quiet sentence, not a paragraph in a big box.
+    const empty = view as Extract<ExtensionView, { type: 'empty' }>
+    expect(empty.title).toBe('Nothing summarized yet')
+    expect(empty.text.split(/[.;:]\s/).length).toBeLessThanOrEqual(2)
+    expect(empty.text.length).toBeLessThanOrEqual(90)
   })
 
   it('shows the rolling summary and what it covers', async () => {

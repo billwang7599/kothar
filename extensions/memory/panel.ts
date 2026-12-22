@@ -268,6 +268,8 @@ export function totalsOf(map: MemoryMap) {
 const totalLine = (map: MemoryMap, shown: boolean): ExtensionView[] =>
   shown ? [{ type: 'text', small: true, tone: 'muted', text: `Next session: ${tokensText(map.sent)} of memory`, hint: STATS_HINT.total }] : []
 
+// The popup's empty state in tree mode: one quiet sentence on what will show up.
+export const EMPTY_TREE_TEXT = 'The whole chat still fits in full; summaries show here once it outgrows that.'
 const wholeLine: ExtensionView = { type: 'text', text: 'This chat fits in full: nothing is summarized.', tone: 'muted' }
 // Under the strip when the summary tree has no summaries yet, so an all-amber strip isn't read as something broken.
 export const NO_SUMMARIES_TEXT = 'No summaries yet. They’re written in the background after each turn.'
@@ -870,13 +872,8 @@ export function createMemoryPanels(deps: PanelDeps) {
         return { type: 'stack', gap: 'normal', children: [strip(view.map, view.messages), wholeLine, ...totalLine(view.map, counts)] }
       }
       if (view.summaries) {
-        if (view.map.whole) {
-          return {
-            type: 'empty',
-            title: 'Nothing summarized yet',
-            text: 'This chat fits in full: the next session gets every message word for word. The summary tree starts once the chat outgrows that.',
-          }
-        }
+        // An empty state: one line and one quiet line saying what shows up (DESIGN.md → Empty states).
+        if (view.map.whole) return { type: 'empty', title: 'Nothing summarized yet', text: EMPTY_TREE_TEXT }
         return explorer(view.map, view.messages, view.summaries, state, counts)
       }
       const side = rollingSide(view.messages, view.rolling, state.picked)
