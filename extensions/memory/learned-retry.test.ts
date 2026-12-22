@@ -1,6 +1,6 @@
-// Learned's background pass and Debug mode (debug-notice.ts): a failed check that will be tried again is reported as
-// retrying, shown only in Debug mode; giving up on a batch is reported as not retrying, so it always shows. A scripted
-// model only; no real model is called.
+// Learned's background pass and Debug mode (debug-notice.ts): a failed check that will be tried again, and giving up on
+// a batch (the pass goes on with new messages by itself), are both reported as retrying, so they show only in Debug
+// mode and never as a red toast otherwise. A scripted model only; no real model is called.
 import type { ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
 import { GAVE_UP, openLearnedQueue } from './learned.ts'
@@ -20,7 +20,7 @@ const memoryStorage = (): ExtensionStorage => {
 }
 
 describe('Learned background pass failures', () => {
-  it('reports retries as retrying and the give-up as not', async () => {
+  it('reports retries and the give-up as retrying: Debug mode only', async () => {
     const messages: MemoryMessage[] = [
       { id: 0, at, kind: 'user', text: 'Always use tabs' },
       { id: 1, at, kind: 'talk', text: 'Noted' },
@@ -37,10 +37,11 @@ describe('Learned background pass failures', () => {
     })
     queue.touch('c1')
     await queue.whenIdle()
-    // The queue reports the first failure once, as retrying; the last try's give-up is reported on its own, not retrying.
+    // The queue reports the first failure once, as retrying; the last try's give-up is reported on its own, also retrying.
     expect(reports.length).toBeGreaterThanOrEqual(2)
     expect(reports[0]).toEqual([expect.stringContaining("the reply wasn't JSON"), true])
-    expect(reports.at(-1)).toEqual([GAVE_UP, false])
+    expect(reports.at(-1)).toEqual([GAVE_UP, true])
+    expect(reports.every(([, retrying]) => retrying)).toBe(true)
   })
 
   it('words the give-up for the user: no try count, no model reply', async () => {
@@ -51,7 +52,7 @@ describe('Learned background pass failures', () => {
       chat: () => ({ messages, storage, notices: true }),
       complete: async () => '{"rules": "not a list"}',
       changed() {},
-      onFailure: (message, retrying) => void (retrying || reports.push(message)),
+      onFailure: (message) => void (message === GAVE_UP && reports.push(message)),
       debounceMs: 0,
       retryBaseMs: 0,
     })
