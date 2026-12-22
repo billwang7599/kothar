@@ -250,10 +250,13 @@ export function readLog(file: string): ChatEntry[] {
   return shareStrings(entries)
 }
 
-// Strings up to this long are shared by value across a log as it's read (types, tool names, paths, ids).
+// Texts longer than this are shared between a tool step and its permission request; shorter ones aren't worth it.
 const SHARED_CHARS = 64
 // How far back a permission request added while Kothar runs looks for its tool step.
 const STEP_LOOKBACK = 50
+// Entry types, one string each for every chat's log: a handful in use, so there's a cap in case a log holds odd ones.
+const TYPES = new Map<string, string>()
+const TYPES_KEPT = 200
 
 type Fields = Record<string, unknown>
 const inputOf = (entry: Fields) => {
@@ -288,34 +291,26 @@ const shareLong = (entry: Fields, pool: string[]) => {
 }
 
 /**
- * Makes equal strings in freshly read entries one string, so a long log held in memory keeps each text once: every
- * short one (an entry's type, a tool's name, a file path), and the longer texts an entry repeats, such as a tool step's
- * summary that is its command, or a permission request's command and input that are its tool step's. Only which string
- * object holds the text changes, never the text, so the entries read and save exactly as before. Longer texts are
- * compared only within those pairs, never hashed, so reading a log stays about as fast.
+ * Makes equal strings in freshly read entries one string, so a long log held in memory keeps each text once: each
+ * entry's type, and the longer texts an entry repeats, such as a tool step's summary that is its command, or a
+ * permission request's command and input that are its tool step's. Only which string object holds the text changes,
+ * never the text, so the entries read and save exactly as before. Longer texts are compared only within those pairs,
+ * never hashed, so reading a log stays about as fast.
  */
 export function shareStrings<T extends object>(entries: T[]): T[] {
-  const short = new Map<string, string>()
-  const walk = (value: Fields) => {
-    for (const key in value) {
-      const item = value[key]
-      if (typeof item === 'string') {
-        // A time is nearly always its entry's own.
-        if (item.length > SHARED_CHARS || key === 'at') continue
-        const kept = short.get(item)
-        if (kept === undefined) short.set(item, item)
-        else value[key] = kept
-      } else if (item !== null && typeof item === 'object') walk(item as Fields)
-    }
-  }
   const started = new Map<string, Fields>()
   for (const entry of entries as unknown as Fields[]) {
-    walk(entry)
+    const type = entry.type
+    if (typeof type === 'string') {
+      const kept = TYPES.get(type)
+      if (kept !== undefined) entry.type = kept
+      else if (TYPES.size < TYPES_KEPT) TYPES.set(type, type)
+    }
     if (typeof entry.toolId !== 'string') continue
-    if (entry.type === 'tool.started') {
+    if (type === 'tool.started') {
       started.set(entry.toolId, entry)
       shareLong(entry, [])
-    } else if (entry.type === 'permission.requested') {
+    } else if (type === 'permission.requested') {
       const step = started.get(entry.toolId)
       shareLong(entry, step ? longOf(step) : [])
     }
