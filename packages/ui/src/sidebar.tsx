@@ -14,6 +14,7 @@ import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
 import { ReorderSlide, useReorderRows, type ReorderItem } from './reorder.ts'
 import { ContextMenu, MoreMenu, PickerList, type MenuItem } from './menu.tsx'
 import { NameField, renameKeys } from './name-field.tsx'
+import { DamagedSpaceRows, useDamagedSpaces } from './damaged-spaces.tsx'
 import { moveSpace, moveTargets as spaceMoveTargets, spaceMenu } from './space-menu.ts'
 
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion. Idle draws nothing
@@ -316,6 +317,7 @@ export function ChatNav({
   const engineOf = (chat: ChatView) => engines.find((e) => e.id === chat.engine)?.name ?? chat.engine
   const offline = connected ? undefined : 'Lost connection to Kothar'
   const settled = useSettled(chats.length > 0)
+  const damaged = useDamagedSpaces()
   const tree = chatTree(chats, groups)
   // When the order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, another window), rows slide there.
   const reduce = !!useReducedMotionConfig()
@@ -615,6 +617,7 @@ export function ChatNav({
       <div role="group" aria-labelledby="spaces-label" className="flex flex-col gap-1">
         <AnimatePresence presenceAffectsLayout={false}>{rowsIn('').filter(shown).map((r) => row(r))}</AnimatePresence>
       </div>
+      <DamagedSpaceRows spaces={damaged} connected={connected} send={send} />
       <Hint text={newSpaceKeys && <Keys binding={newSpaceKeys} />} side="right">
         {/* As wide and tall as a space row, its label under the space names: the + sits where a row's dot does
             (pl-7 plus the button's 1px border makes the rows' pl-8). */}

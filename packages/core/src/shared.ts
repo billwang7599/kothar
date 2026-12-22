@@ -1449,6 +1449,8 @@ export type ClientMessage =
   // Settings → Tools and context: what a chat's sessions get, with ≈tokens (answered with toolCost); none: the newest space.
   | { type: 'toolCost.get'; chatId?: string }
   | { type: 'chat.rename'; chatId: string; name: string }
+  // Try a damaged space's files again (DamagedSpace), after the user fixed or restored them.
+  | { type: 'chat.reopen'; chatId: string }
   | { type: 'chat.archive'; chatId: string; archived: boolean }
   // Bring a space up in every open window (kothar space in a terminal); the core answers with chat.show to all.
   | { type: 'chat.show'; chatId: string }
@@ -1711,7 +1713,11 @@ export type CoreMessage =
       restart: RestartState
       // Whether Kothar can reach the internet (connectivity.ts); absent from an older core (online).
       connectivity?: Connectivity
+      // Spaces whose files couldn't be read at start, shown in the sidebar as "Couldn't open"; absent from an older core.
+      damaged?: DamagedSpace[]
     }
+  // The damaged spaces changed: one opened again (chat.reopen).
+  | { type: 'spaces.damaged'; spaces: DamagedSpace[] }
   // Kothar went offline or came back (connectivity.ts).
   | { type: 'connectivity'; connectivity: Connectivity }
   | { type: 'engine.updated'; engine: EngineInfo }
@@ -1975,6 +1981,19 @@ export const EXTENSION_USE_TAGS: Record<ExtensionUse, string> = {
   commands: 'Commands',
   settings: 'Settings',
 }
+
+/**
+ * A space whose files couldn't be read at start (a chat.json or log cut short by a crash or a full disk). It's left out
+ * of the chats and its folder left as it is, so it can be recovered; the sidebar lists it so it never just vanishes.
+ * name: what its chat.json still shows, else "Unnamed space". dir: its folder. reason: what's wrong, naming the file.
+ */
+export type DamagedSpace = { id: string; name: string; dir: string; reason: string }
+
+/**
+ * Text without the invisible controls that change which way it reads (U+061C, U+200E-200F, U+202A-202E,
+ * U+2066-2069), so a name can't show reversed: typed "evil" read as "live" after U+202E.
+ */
+export const withoutBidiControls = (text: string) => text.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
 
 /** A plain object: not null and not an array. Here, not in util.ts, because the window loads this file and util.ts uses node:fs. */
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

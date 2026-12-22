@@ -72,6 +72,8 @@ export type ProtocolDeps = {
   shownChats: () => Chat[]
   createChat: (spec: NewChat) => ChatInfo
   renameChat: (chat: Chat, name: unknown) => void
+  /** Opens a space whose files couldn't be read at start, once they read; throws saying why while they don't. */
+  reopenSpace: (chatId: string) => void
   archiveChat: (chat: Chat, archived: boolean) => void
   moveChat: (chat: Chat, pinned: boolean, index: unknown, group?: unknown) => void
   groups: Pick<Groups, 'rename' | 'move'>
@@ -275,6 +277,7 @@ export function openProtocol(deps: ProtocolDeps) {
       }
     },
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
+    'chat.reopen': (message) => deps.reopenSpace(String(message.chatId)),
     'chat.show': (message) => broadcast({ type: 'chat.show', chatId: chatFor(message.chatId).info.id }),
     'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
     'chat.move': (message) =>
