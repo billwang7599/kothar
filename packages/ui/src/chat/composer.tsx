@@ -1,5 +1,5 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, and one round Send-or-Stop button.
-import { memo, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint, showToast } from '../controls.tsx'
@@ -15,11 +15,20 @@ import { formatBytes } from '../format.ts'
 import { ModePicker } from './mode-picker.tsx'
 import { ModelPicker } from './model-picker.tsx'
 import { cycleProfile, PermissionChip, ProfileNotice } from './permission-chip.tsx'
+import { useSteady } from '../quiet.ts'
 import { QuoteCards, quoted, showQuoted, splitQuotes, withQuotes, type Quote } from './quote.tsx'
 import { historyStep, sentMessages } from './message-history.ts'
 import { isBigPaste, pasteName } from './big-paste.ts'
 import { takeComposerFocus } from '../composer-focus.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, type SlashSkill } from './slash-skills.tsx'
+
+// The toolbar's parts and the box's other neighbours, memoized: what's typed reaches none of them, so with the steady
+// handlers below a keystroke draws only the box (and Send, the moment it turns on or off), never a picker, menu or hint.
+const QuietModelPicker = memo(ModelPicker)
+const QuietPermissionChip = memo(PermissionChip)
+const QuietModePicker = memo(ModePicker)
+const QuietProfileNotice = memo(ProfileNotice)
+const QuietQuoteCards = memo(QuoteCards)
 
 const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
 export const FORCE_STOP_HINT = 'Click Stopping… again to force stop'
@@ -321,9 +330,23 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     submit()
     props.interrupt()
   }
+  // What the toolbar, the quote cards and Send are handed: the same functions every draw, each running the latest
+  // version, so their memo holds while typing.
+  const steady = useSteady({
+    pickFiles: () => fileInput.current?.click(),
+    setMode: (mode: ComposerToggleInfo, on: boolean) => props.send?.({ type: 'extension.toggle', chatId: chat.id, extension: mode.extension, toggle: mode.id, on }),
+    openQuote: (index: number, from: HTMLElement) => {
+      const quote = quotes[index]
+      if (quote) showQuoted(chat.id, quote.text, from, { entry: quote.entry })
+    },
+    removeQuote,
+    leaveQuotes: () => box.current?.focus(),
+    send: () => submit(busy && steers),
+  })
+  const quoteTexts = useMemo(() => quotes.map((q) => q.text), [quotes])
   return (
     <div data-composer className="mx-auto max-w-column">
-      {props.send && <ProfileNotice chat={chat} send={props.send} />}
+      {props.send && <QuietProfileNotice chat={chat} send={props.send} />}
       {/* The box and the `/` tray that grows out of its top edge, tucked behind it (SlashPicker). */}
       <div className="relative z-20">
       {slash.open && <SlashPicker {...slash.picker} />}
@@ -340,17 +363,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             Pasted as a file · {formatBinding('Mod+Z')} puts it in the box
           </p>
         )}
-        <QuoteCards
-          quotes={quotes.map((q) => q.text)}
-          className="px-6"
-          cardClassName="pt-6"
-          open={(index, from) => {
-            const quote = quotes[index]
-            if (quote) showQuoted(chat.id, quote.text, from, { entry: quote.entry })
-          }}
-          remove={removeQuote}
-          leave={() => box.current?.focus()}
-        />
+        <QuietQuoteCards quotes={quoteTexts} className="px-6" cardClassName="pt-6" open={steady.openQuote} remove={steady.removeQuote} leave={steady.leaveQuotes} />
         <div className="relative">
           {working && (
             <span
@@ -379,7 +392,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             onChange={(e) => {
               browsing.current = undefined
               if (bigPaste) setBigPaste(undefined)
-              slash.moved(e.target.selectionStart)
+              slash.moved(e.target.selectionStart, e.target.value)
               setText(e.target.value)
             }}
             onSelect={(e) => slash.moved(e.currentTarget.selectionStart)}
@@ -460,25 +473,13 @@ export const Composer = memo(function Composer(props: ComposerProps) {
           its own, whole.
         */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6" data-composer-toolbar>
-          {/* To its left, outside the box: above it, the tooltip covered the placeholder and what's typed. */}
-          <Hint text="Attach files" side="left">
-            <Button
-              variant="ghost"
-              size="none"
-              className="grid size-26 shrink-0 place-items-center @max-[380px]:hidden"
-              aria-label="Attach files"
-              disabled={!canAttach}
-              onClick={() => fileInput.current?.click()}
-            >
-              <PaperclipIcon />
-            </Button>
-          </Hint>
+          <AttachButton canAttach={canAttach} pick={steady.pickFiles} />
           <ComposerMore
             canAttach={canAttach}
-            attach={() => fileInput.current?.click()}
+            attach={steady.pickFiles}
             modes={props.send ? props.toggles : undefined}
             modesDisabled={!connected || archived}
-            setMode={(mode, on) => props.send?.({ type: 'extension.toggle', chatId: chat.id, extension: mode.extension, toggle: mode.id, on })}
+            setMode={steady.setMode}
           />
           {stashed > 0 && !text.trim() && !quotes.length && canAttach && !archived && (
             <Hint text={['Bring back the newest', formatBinding(keys.stashDraft ?? null)].filter(Boolean).join(' · ')}>
@@ -498,9 +499,9 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             }}
           />
           <span className="ml-auto flex shrink-0 items-center gap-4" data-composer-right>
-            <ModelPicker menu={menu} disabled={!canChange} setModel={setModel} />
+            <QuietModelPicker menu={menu} disabled={!canChange} setModel={setModel} />
             {props.permissions && props.send && (
-              <PermissionChip
+              <QuietPermissionChip
                 chat={chat}
                 above={props.permissions.above}
                 workFolder={props.permissions.workFolder}
@@ -510,7 +511,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               />
             )}
             {props.toggles && props.send && (
-              <ModePicker
+              <QuietModePicker
                 modes={props.toggles}
                 chatId={chat.id}
                 disabled={!connected || archived}
@@ -524,7 +525,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               hint={sendShown ? words.hint : chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(chat.queue.length > 0)}
               canSend={(busy ? canQueue : sendable) && hasContent}
               canStop={canStop}
-              send={() => submit(busy && steers)}
+              send={steady.send}
               stop={stop}
             />
           </span>
@@ -561,7 +562,7 @@ type SendOrStopProps = {
  * the slot never changes width; the two faces crossfade with a small scale. A click on Send keeps Send in the slot,
  * greyed, until the pointer leaves or a moment passes, so the Stop that follows never lands under a second click.
  */
-function SendOrStop({ stopping, status, hint, canSend, canStop, send, stop }: SendOrStopProps) {
+const SendOrStop = memo(function SendOrStop({ stopping, status, hint, canSend, canStop, send, stop }: SendOrStopProps) {
   const [held, setHeld] = useState(false)
   const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const release = () => {
@@ -605,7 +606,25 @@ function SendOrStop({ stopping, status, hint, canSend, canStop, send, stop }: Se
       </span>
     </Hint>
   )
-}
+})
+
+/** Attach, left of the toolbar, outside the box: above it, the tooltip covered the placeholder and what's typed. */
+const AttachButton = memo(function AttachButton({ canAttach, pick }: { canAttach: boolean; pick: () => void }) {
+  return (
+    <Hint text="Attach files" side="left">
+      <Button
+        variant="ghost"
+        size="none"
+        className="grid size-26 shrink-0 place-items-center @max-[380px]:hidden"
+        aria-label="Attach files"
+        disabled={!canAttach}
+        onClick={pick}
+      >
+        <PaperclipIcon />
+      </Button>
+    </Hint>
+  )
+})
 
 const ICON = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'aria-hidden': true } as const
 
@@ -637,7 +656,7 @@ type MoreProps = {
  * The ⋯ a narrow composer shows (below 380 px) in place of Attach and the mode picker: one menu with both, so the row
  * keeps its few buttons whole instead of squeezing them. A picked mode tints it, as it tints the mode picker.
  */
-function ComposerMore({ canAttach, attach, modes = [], modesDisabled, setMode }: MoreProps) {
+const ComposerMore = memo(function ComposerMore({ canAttach, attach, modes = [], modesDisabled, setMode }: MoreProps) {
   const picked = modes.find((m) => m.on)
   return (
     <Menu
@@ -658,7 +677,7 @@ function ComposerMore({ canAttach, attach, modes = [], modesDisabled, setMode }:
       <MoreButton label="More" size="normal" active={!!picked} className="hidden @max-[380px]:grid" data-composer-more />
     </Menu>
   )
-}
+})
 
 /** A waiting file's size, or how far its upload has got; amber once it's large. */
 function sizeText(p: Pending) {
@@ -670,7 +689,7 @@ function sizeText(p: Pending) {
 export const lostText = (name: string) => `${name} didn't finish uploading before the reload. Attach it again.`
 
 /** The files waiting to be sent: each with its size, their total when there are several, and warnings for large ones. */
-function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (removed: Pending[]) => void }) {
+const PendingFiles = memo(function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (removed: Pending[]) => void }) {
   const { total, warnings } = attachmentNotes(pending)
   return (
     <div className="flex flex-col gap-6 px-8 pt-8">
@@ -735,7 +754,7 @@ function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (re
         ))}
     </div>
   )
-}
+})
 
 /**
  * The `/` picker's state for the box: open while the box starts with / and a skill that's on matches, the highlighted
@@ -777,7 +796,11 @@ function useSlashPicker(text: string, put: (next: { value: string; caret: number
   return {
     open,
     key,
-    moved: (at: number) => setCaretAt(at),
+    // Only a caret move that changes what `/` looks up draws the box again; any other (every plain keystroke's) is
+    // dropped, as the query it gives is the one already shown. value: the box's text after the key, when it changed.
+    moved: (at: number, value = text) => {
+      if (slashQuery(value, at) !== slashQuery(value, caretAt)) setCaretAt(at)
+    },
     picker: { shown, active, pick, browse, setActive, listId },
     boxProps: {
       // No aria-expanded: a textarea is a textbox, which can't have one (axe's aria-allowed-attr). aria-controls and
