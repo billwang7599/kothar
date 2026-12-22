@@ -12,8 +12,6 @@ import { openCore } from './core.ts'
 import type { Adapter, SessionOptions } from './shared.ts'
 import { until } from './test-wait.ts'
 
-const waitUntil = (check: () => boolean) => until(check, { tries: 600 })
-
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
@@ -72,7 +70,7 @@ async function start(engine: Partial<Adapter> = {}, script: FakeStep[] = waiting
   const running = async () => {
     const before = requests().length
     core.handle({ type: 'chat.send', chatId: id, text: 'go' }, () => {})
-    await waitUntil(() => requests().length > before)
+    await until(() => requests().length > before)
   }
   let rpcId = 0
   const rpc = async (method: string, params: unknown = {}) => {
@@ -94,7 +92,7 @@ async function start(engine: Partial<Adapter> = {}, script: FakeStep[] = waiting
   const finish = async () => {
     const bash = requests().at(-1)
     if (bash?.type === 'permission.requested') core.handle({ type: 'permission.respond', chatId: id, requestId: bash.requestId, allow: true }, () => {})
-    await waitUntil(() => chat().status === 'idle')
+    await until(() => chat().status === 'idle')
   }
   return { core, id, chat, entries, running, toolNames, askUser, asked, finish, host: () => host! }
 }
@@ -105,7 +103,7 @@ describe('ask_user', () => {
     await t.running()
     expect(await t.toolNames()).toContain('ask_user')
     const result = t.askUser({ questions: [which, { question: 'Seed it?', options: [{ label: 'Yes' }, { label: 'No' }] }] })
-    await waitUntil(() => t.asked() !== undefined)
+    await until(() => t.asked() !== undefined)
     const card = t.asked()!
     if (card.type !== 'question.asked') throw new Error('no card')
     expect(card.requestId).toMatch(/^q-/)
@@ -134,10 +132,10 @@ describe('ask_user', () => {
     const t = await start()
     await t.running()
     const result = t.askUser({ questions: [which] })
-    await waitUntil(() => t.asked() !== undefined)
+    await until(() => t.asked() !== undefined)
     t.core.handle({ type: 'chat.interrupt', chatId: t.id }, () => {})
     expect(await result).toEqual({ isError: false, text: "The user didn't answer." })
-    await waitUntil(() => t.chat().status === 'idle')
+    await until(() => t.chat().status === 'idle')
   })
 
   it('refuses questions it cannot show, with a reason the agent can fix', async () => {
@@ -171,11 +169,11 @@ describe("the fake engine's Kothar tool step", () => {
       { type: 'text.completed', text: 'Going with it.' },
     ])
     t.core.handle({ type: 'chat.send', chatId: t.id, text: 'go' }, () => {})
-    await waitUntil(() => t.asked() !== undefined)
+    await until(() => t.asked() !== undefined)
     const card = t.asked()!
     if (card.type !== 'question.asked') throw new Error('no card')
     t.core.handle({ type: 'question.respond', chatId: t.id, requestId: card.requestId, answers: { 'Which database?': ['Postgres'] } }, () => {})
-    await waitUntil(() => t.chat().status === 'idle')
+    await until(() => t.chat().status === 'idle')
     const done = t.entries().find((e) => e.type === 'tool.completed')
     expect(done).toMatchObject({ output: '"Which database?" = Postgres' })
     expect(done).toMatchObject({ isError: false })
@@ -190,7 +188,7 @@ describe('host.askUser', () => {
     await t.running()
     await expect(t.host().askUser!(t.id, [])).rejects.toThrow(/Questions/)
     const answer = t.host().askUser!(t.id, [{ ...which, multiSelect: true }])
-    await waitUntil(() => t.asked() !== undefined)
+    await until(() => t.asked() !== undefined)
     const card = t.asked()!
     if (card.type !== 'question.asked') throw new Error('no card')
     expect(card.questions[0]!.multiSelect).toBe(true)

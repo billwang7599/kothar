@@ -12,8 +12,6 @@ import type { Adapter, ChatEntry, EngineEvent, SessionOptions } from './shared.t
 import { MAX_SPACE_HOPS, repliesOwed, turnHops, UNANSWERED } from './space-messages.ts'
 import { until } from './test-wait.ts'
 
-const waitUntil = (check: () => boolean) => until(check, { tries: 600 })
-
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
@@ -108,16 +106,16 @@ async function start(settings: object = {}, extensions: Extension[] = [], again?
   const userSends = async (id: string, text: string) => {
     const before = turns(id)
     handle({ type: 'chat.send', chatId: id, text })
-    await waitUntil(() => turns(id) > before && sessionOf(id).prompt !== undefined)
+    await until(() => turns(id) > before && sessionOf(id).prompt !== undefined)
   }
   // The chat's running turn ends with this reply.
   const replies = async (id: string, text: string) => {
     const session = sessionOf(id)
     session.reply(text)
-    await waitUntil(() => chat(id).status === 'idle' || sessionOf(id) !== session)
+    await until(() => chat(id).status === 'idle' || sessionOf(id) !== session)
   }
   // A turn after the before-th started for the chat, with its prompt sent.
-  const woken = (id: string, before: number) => waitUntil(() => turns(id) > before && sessionOf(id).prompt !== undefined)
+  const woken = (id: string, before: number) => until(() => turns(id) > before && sessionOf(id).prompt !== undefined)
   const reports = (id: string) => chat(id).entries.filter((e): e is Extract<ChatEntry, { type: 'worker.report' }> => e.type === 'worker.report')
   return { core, garage, handle, online, space, chat, sessionOf, turns, woken, tool, tools, userSends, replies, reports }
 }
@@ -130,7 +128,7 @@ describe('spaces that see each other', () => {
     // Payments has something to find.
     await t.userSends(b, 'Which port does the webhook use?')
     await t.replies(b, 'The webhook listens on port 4318.')
-    await waitUntil(() => t.chat(b).status === 'idle')
+    await until(() => t.chat(b).status === 'idle')
 
     await t.userSends(a, 'Ask Payments about its webhook')
     const listed = JSON.parse((await t.tool(a, 'list_chats')).text) as { id: string }[]
@@ -154,14 +152,14 @@ describe('spaces that see each other', () => {
     // Payments answers; Storefront's own turn is still running, so the reply waits for it, then wakes it.
     const storefrontTurns = t.turns(a)
     await t.replies(b, 'A signing secret, in STRIPE_SECRET.')
-    await waitUntil(() => t.chat(a).queue.length === 1)
+    await until(() => t.chat(a).queue.length === 1)
     await t.replies(a, 'Asked Payments.')
     await t.woken(a, storefrontTurns)
     expect(t.reports(a).at(-1)).toMatchObject({ chatId: b, name: 'Payments', text: 'A signing secret, in STRIPE_SECRET.', space: { hops: 1, reply: true } })
     expect(t.sessionOf(a).prompt).toContain('Reply from the space "Payments"')
     // Its reply to the reply goes nowhere: a reply asked nothing.
     await t.replies(a, 'Payments needs a signing secret.')
-    await waitUntil(() => t.chat(a).status === 'idle')
+    await until(() => t.chat(a).status === 'idle')
     expect(t.reports(b)).toHaveLength(1)
   })
 
@@ -200,7 +198,7 @@ describe('spaces that see each other', () => {
       await t.woken(b, paymentsTurns)
       expect(t.reports(b).at(-1)!.space).toEqual({ hops: hop })
       await t.replies(b, `Answer ${hop}`)
-      await waitUntil(() => t.chat(a).queue.length === 1)
+      await until(() => t.chat(a).queue.length === 1)
       await t.replies(a, `Noted ${hop}`)
       // The reply wakes Storefront, carrying the hops of the message it answers.
       await t.woken(a, turns)
@@ -215,7 +213,7 @@ describe('spaces that see each other', () => {
     expect(t.reports(b)).toHaveLength(MAX_SPACE_HOPS)
     // The user starting fresh starts a new chain.
     await t.replies(a, 'Stopped asking.')
-    await waitUntil(() => t.chat(a).status === 'idle')
+    await until(() => t.chat(a).status === 'idle')
     await t.userSends(a, 'Ask once more')
     const paymentsTurns = t.turns(b)
     expect(JSON.parse((await t.tool(a, 'send_message', { chatId: b, text: 'Fresh question' })).text).delivered).toBe('sent')
@@ -233,10 +231,10 @@ describe('spaces that see each other', () => {
     expect(t.chat(b).queue).toHaveLength(1)
     // The user's turn ends: its reply isn't Storefront's to get.
     await t.replies(b, 'Refunds are in.')
-    await waitUntil(() => t.sessionOf(b).prompt?.includes('Done yet?') === true)
+    await until(() => t.sessionOf(b).prompt?.includes('Done yet?') === true)
     expect(t.chat(a).queue).toHaveLength(0)
     await t.replies(b, 'Yes, refunds shipped.')
-    await waitUntil(() => t.chat(a).queue.length === 1)
+    await until(() => t.chat(a).queue.length === 1)
     expect(t.chat(a).queue[0]).toMatchObject({ text: 'Yes, refunds shipped.', report: { chatId: b, space: { hops: 1, reply: true } } })
   })
 
@@ -261,7 +259,7 @@ describe('spaces that see each other', () => {
     await t.userSends(a, 'hi')
     expect((await t.tools(a)).map((tool) => tool.name)).toEqual(expect.arrayContaining(['list_chats', 'read_chat', 'search_chats', 'send_message', 'stop_chat']))
     await t.replies(a, 'hello')
-    await waitUntil(() => t.chat(a).status === 'idle')
+    await until(() => t.chat(a).status === 'idle')
     t.handle({ type: 'spacesSeeEachOther.set', on: false })
     expect(t.core.workFolder().spacesApart).toBe(true)
     await t.userSends(a, 'again')
@@ -353,7 +351,7 @@ describe('a space never waits for a reply that will not come', () => {
     await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
     await t.woken(b, paymentsTurns)
     t.handle({ type: 'chat.interrupt', chatId: b })
-    await waitUntil(() => t.chat(b).status === 'idle')
+    await until(() => t.chat(b).status === 'idle')
     expect(queuedFrom(t, a, b)).toEqual([{ text: '', report: { chatId: b, name: 'Payments', error: 'Interrupted', space: { hops: 1, reply: true } } }])
   })
 
@@ -504,7 +502,7 @@ describe('a chain between spaces keeps its count through other wakes', () => {
       await t.woken(from, askerTurns)
       expect(t.reports(from).at(-1)!.space).toEqual({ hops: hop, reply: true })
       await t.replies(from, 'Thanks.')
-      await waitUntil(() => t.chat(from).status === 'idle')
+      await until(() => t.chat(from).status === 'idle')
       // The subagent's report wakes the space: that turn goes on with the chain's count, not a fresh one.
       // (Its chat goes once it has reported, so its session is ended by hand.)
       const turns = t.turns(to)
@@ -541,7 +539,7 @@ describe('a chain between spaces keeps its count through other wakes', () => {
     await t.replies(b, 'Started it.')
     await t.woken(a, storefrontTurns)
     await t.replies(a, 'Thanks.')
-    await waitUntil(() => t.chat(a).status === 'idle' && t.chat(b).status === 'idle')
+    await until(() => t.chat(a).status === 'idle' && t.chat(b).status === 'idle')
 
     // The work ends with a message, as a process that exits does: it's logged as the extension's, not the user's.
     paymentsTurns = t.turns(b)
@@ -557,7 +555,7 @@ describe('a chain between spaces keeps its count through other wakes', () => {
     await t.replies(a, 'Answer 2')
     await t.woken(b, paymentsTurns)
     await t.replies(b, 'Thanks.')
-    await waitUntil(() => t.chat(b).status === 'idle')
+    await until(() => t.chat(b).status === 'idle')
 
     // Then with a report: its turn carries on from the reply before it.
     paymentsTurns = t.turns(b)
@@ -572,7 +570,7 @@ describe('a chain between spaces keeps its count through other wakes', () => {
     await t.replies(a, 'Answer 3')
     await t.woken(b, paymentsTurns)
     await t.replies(b, 'Thanks.')
-    await waitUntil(() => t.chat(b).status === 'idle')
+    await until(() => t.chat(b).status === 'idle')
 
     paymentsTurns = t.turns(b)
     work.host().send(b, 'Another build finished.')

@@ -32,7 +32,7 @@ afterEach(() => {
 
 // Waits until the events hold one of the type.
 async function until(events: EngineEvent[], type: EngineEvent['type'], count = 1) {
-  await waitUntil(() => events.filter((e) => e.type === type).length >= count, { tries: 1000 }).catch(() => {
+  await waitUntil(() => events.filter((e) => e.type === type).length >= count).catch(() => {
     throw new Error(`no ${type} in ${JSON.stringify(events.map((e) => e.type))}`)
   })
 }
