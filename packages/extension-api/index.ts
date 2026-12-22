@@ -935,7 +935,8 @@ export type ExtensionNoteView = {
 // and a second click finds nothing to answer. Without it the wait stays until the extension calls endWait.
 // confirm: asks first, as a button view's confirm does; the wait is answered only if the user confirms.
 // inbox: the button shows only on the wait's card in the Inbox, not in the bar above the chat's composer, for an answer
-// that's handy from afar but has a fuller place in the chat (Plan's Approve, beside Show plan).
+// that's handy from afar but has a fuller place in the chat (Plan's Approve, beside Show plan). An inbox button that's
+// also primary is the Inbox card's one primary; the bar's primary shows as a quiet (ghost) button beside it there.
 export type ExtensionWaitButton = {
   id: string
   label: string

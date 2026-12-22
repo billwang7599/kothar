@@ -75,10 +75,11 @@ describe('Plan', () => {
     const [wait] = t.chatOf(id).waits!
     // The bar is short: the goal, the steps and the choices are on the card.
     expect(wait!.text).toBe('Plan ready')
-    // The bar's one button goes to the card; the choices show once, on the card. Approve is the Inbox card's only.
+    // The bar's one button goes to the card; the choices show once, on the card. Approve is the Inbox card's only, and
+    // its primary there (Show plan steps down to a ghost on that card).
     expect(wait!.buttons.map((b) => [b.id, b.label, !!b.primary, !!b.closes, !!b.inbox])).toEqual([
       ['show', 'Show plan', true, false, false],
-      ['approve', 'Approve', false, false, true],
+      ['approve', 'Approve', true, false, true],
     ])
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting', status: 'todo' }, {}, {}] })
     expect(t.cardKey(id)).toBe(t.stored(id)!.createdAt)
