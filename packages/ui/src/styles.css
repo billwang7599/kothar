@@ -1054,38 +1054,30 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   display: none;
 }
 
-/* Syntax highlighting in code views, diffs and Markdown code blocks (highlight.ts), from the --syntax-* tokens (:root
-   above). Each kind names its colour once, as --tok, so a diff line can pull them all toward the text in one rule
-   below. A name's span carries its kind and, when it's being defined, tok-definition too (`tok-variableName
-   tok-definition`), so the definition rule comes after the name rule and wins. */
-.tok-keyword,
-.tok-operatorKeyword,
-.tok-modifier,
-.tok-controlKeyword {
-  --tok: var(--syntax-keyword);
-  color: var(--tok);
+/* Syntax highlighting in code views, diffs and Markdown code blocks (highlight.ts), from the --syntax-* tokens
+   (:root above). A word only names its colour and sets no custom property of its own: one on every word made
+   each code row ~50% slower to style as it scrolled in. A diff line sets the --dt-* ones once (diff-tints.css)
+   and its words take those first. A name's span carries its kind and, when it's being defined, tok-definition too
+   (`tok-variableName tok-definition`), so the definition rule comes after the name rule and wins. */
+.tok-keyword {
+  color: var(--dt-keyword, var(--syntax-keyword));
 }
 .tok-string,
 .tok-string2,
-.tok-regexp,
 .tok-inserted {
-  --tok: var(--syntax-string);
-  color: var(--tok);
+  color: var(--dt-string, var(--syntax-string));
 }
 .tok-number,
 .tok-bool,
 .tok-atom,
 .tok-literal,
-.tok-attributeName,
 .tok-meta {
-  --tok: var(--syntax-number);
-  color: var(--tok);
+  color: var(--dt-number, var(--syntax-number));
 }
 .tok-tagName,
 .tok-deleted,
 .tok-invalid {
-  --tok: var(--red);
-  color: var(--tok);
+  color: var(--dt-red, var(--red));
 }
 .tok-propertyName,
 .tok-variableName,
@@ -1095,24 +1087,20 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 .tok-typeName,
 .tok-className,
 .tok-namespace {
-  --tok: var(--syntax-type);
-  color: var(--tok);
+  color: var(--dt-type, var(--syntax-type));
   font-weight: var(--weight-semibold);
 }
 .tok-definition {
-  --tok: var(--syntax-definition);
-  color: var(--tok);
+  color: var(--dt-definition, var(--syntax-definition));
   font-weight: var(--weight-semibold);
 }
 .tok-comment {
-  --tok: var(--syntax-comment);
-  color: var(--tok);
+  color: var(--dt-comment, var(--syntax-comment));
   font-style: italic;
 }
 .tok-punctuation,
 .tok-operator {
-  --tok: var(--syntax-punctuation);
-  color: var(--tok);
+  color: var(--dt-punctuation, var(--syntax-punctuation));
 }
 /* Markdown and the older stream modes (highlight-more.ts): a heading or strong words in the text's weight, links in the
    accent. */
@@ -1126,17 +1114,7 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 }
 .tok-link,
 .tok-url {
-  --tok: var(--accent);
-  color: var(--tok);
-}
-/* Code on an added or removed diff line: each colour pulled 30% toward the text, so it keeps 4.5:1 on the line's tint
-   and on a changed word's stronger one, in every theme. A span with no --tok of its own (a name, a heading) takes
-   the line's colour, which is the text. */
-.diff-tinted [class^='tok-'] {
-  color: color-mix(in srgb, var(--tok, currentColor) 70%, var(--text));
-}
-.diff-tinted {
-  color: color-mix(in srgb, currentColor 70%, var(--text));
+  color: var(--dt-link, var(--accent));
 }
 /* The banners over the chat column show one at a time (TopBanners, banners.tsx): the first one there, in the urgency
    order main.tsx lists them in, and the rest wait their turn. Two stacked pushed the chat down 66 px. */
