@@ -573,6 +573,8 @@ describe('the Processes tab', () => {
   it('stops and restarts a process under the same id', async () => {
     const t = await start()
     await t.tool('start_process', { command: 'echo "run $$"; exec sleep 300', name: 'web' })
+    // Stopped before it printed, its first run would leave no line to count.
+    await until(() => /run \d+/.test(t.made.processes(t.spaceId)[0]!.lines.join('\n')))
     await t.panel()
     await t.panel({ name: 'open', value: 'p1' })
     // The row opened the popup, which asks for its view, as the window does.
@@ -792,7 +794,8 @@ it('waits out its settle window only for a process that neither exits nor opens 
   const caller = { id: 's1', name: 'S', engine: 'fake' }
   const run = (command: string) => {
     const got: { result?: any } = {}
-    const done = extension.tools![0]!.run({ command }, { caller, values: {}, host } as never).then((r) => (got.result = r))
+    const result = extension.tools![0]!.run({ command }, { caller, values: {}, host } as never) as Promise<any>
+    const done = result.then((r) => (got.result = r))
     return Object.assign(got, { done })
   }
 
