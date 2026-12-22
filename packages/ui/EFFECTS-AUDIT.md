@@ -10,6 +10,20 @@ with a verdict for each. Read-only: no effect is changed here. Line numbers are 
 | **Keep** | 41 | A real sync with something outside React: DOM measure or scroll before paint, focus, window listeners, the socket, desktop IPC, CodeMirror, iframes, unmount cleanup |
 | Total | 151 | 118 `useEffect`, 33 `useLayoutEffect`, in 50 files (2 of them tests) |
 
+**Where it stands (2026-12-22):** 118 are left, 104 `useEffect` and 14 `useLayoutEffect`, in 46 files (1 of them a
+test, `recent-chats.test.tsx`), so 117 in app code. 33 are gone since this audit:
+
+- Files with none left: `markdown-editor.tsx` (9; its last 4 moved to `markdown-editor-view.tsx` when it was split),
+  `smooth.ts` (2, fix 1 below), `get-started.tsx`, `ssh-hosts.tsx`, `settings/extension-tabs.tsx` and
+  `extension-dock.test.tsx` (1 each).
+- Files with fewer: `main.tsx` 18 → 14, `chat.tsx` 10 → 7, `chat/composer.tsx` 4 → 2, `context-panel.tsx` 4 → 2 (its
+  panel fetch moved to `right-sidebar.tsx`), `panel-tabs.tsx` 4 → 2, `extension-view.tsx` 8 → 6, and one fewer each
+  in `chat/tool-frame.tsx`, `controls.tsx`, `html-frame.tsx`, `import-projects.tsx`, `settings.tsx`,
+  `settings/extensions.tsx`, `settings/profiles.tsx` and `shortcuts.ts`.
+
+The verdict counts above and the rows below are as the audit found them; a row whose line no longer holds an effect
+has been done. `effects-baseline.test.ts` holds the live count per file.
+
 When one is fixed, lower its file's count in `effects-baseline.test.ts`; at 0, drop the file there and from the rule's
 list in `.oxlintrc.json`.
 
