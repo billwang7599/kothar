@@ -9,7 +9,7 @@ import type { ClientMessage, CoreMessage, Machine, Sandbox } from '@kothar/core/
 import { sandboxingMachine as localMachine } from '@kothar/core/test-machine'
 import { elapsed } from '../../packages/ui/src/elapsed.ts'
 import { addressOf, createProcessesExtension, duration, endNote, LINE_MAX_CHARS, OUTPUT, plain, portOf, SETTLE_MS } from './index.ts'
-import { until as waitUntil } from '@kothar/core/test-wait'
+import { until } from '@kothar/core/test-wait'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -21,8 +21,6 @@ function tempDir() {
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   return dir
 }
-
-const until = (check: () => boolean, tries = 600) => waitUntil(check, { tries, everyMs: 10 })
 
 const alive = (pid: number) => {
   try {
