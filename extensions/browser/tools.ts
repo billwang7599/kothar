@@ -603,7 +603,12 @@ export function createBrowserTools(options: ToolsOptions) {
       // this. Not if the tab got a new document meanwhile (its world changes with it).
       const world = tab.world
       const keep = Promise.all([watching, based]).then(([on, base]) => {
-        if (on === true && base === true && !tab.small && tab.world === world) tab.tree = new AXCache(frames.nodes)
+        if (on === true && base === true && !tab.small && tab.world === world) {
+          const tree = new AXCache(frames.nodes)
+          tab.tree = tree
+          // Off the next read's path: it waits for this keep, while the trim can run as it waits on Chrome.
+          setImmediate(() => tree.lean())
+        }
       })
       return { frames, keep }
     })()
