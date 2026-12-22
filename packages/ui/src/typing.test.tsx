@@ -27,7 +27,7 @@ beforeEach(() => {
   clearParsedForTests()
   parses.count = 0
   localStorage.clear()
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })

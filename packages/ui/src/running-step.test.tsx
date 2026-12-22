@@ -31,7 +31,7 @@ let container: HTMLElement
 beforeEach(() => {
   // Only the clock's interval and the date: the chat's own timers and Motion run as usual.
   vi.useFakeTimers({ now: START, toFake: ['setInterval', 'clearInterval', 'Date'] })
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   HTMLElement.prototype.scrollTo = vi.fn()
   HTMLElement.prototype.scrollIntoView = vi.fn()
   counted.rows = 0
