@@ -3,7 +3,8 @@
 /**
  * What leaves the chat header as it narrows (header widths, set by the chat column, not the window), least important
  * first: the cost, then the folders button's words (its folder icon stays, so a space's folders are always a click away,
- * the folder's name in its tooltip), then the reset time beside the usage ring (the ring stays). The name comes before
+ * the folder's name in its tooltip) and the session's percentage beside the usage ring (its hover still says it), then
+ * the reset time beside the ring (the ring stays). The name comes before
  * all of them: it's as wide as its text, up to the whole row less the folder icon, and the folders button's words give
  * way to it at any width. Past that it wraps onto a second line, only between words, and is cut with "…" only after
  * two lines (its tooltip has it whole). At the narrowest column (375 px) the toggles, the warning chip, the ring, the
@@ -20,5 +21,7 @@ export const HEADER_GIVES_WAY = {
   name: 'max-w-[calc(100%-42px)]',
   // Two lines at most, broken only between words; a single word too long for the row is clipped, never split.
   nameWraps: 'line-clamp-2 whitespace-normal break-normal [overflow-wrap:normal] leading-tight',
+  // The session's "62%" beside the usage ring: before the reset time, which says something more urgent.
+  percent: '@max-[560px]/header:hidden',
   reset: '@max-[480px]/header:hidden',
 }

@@ -6,11 +6,14 @@
 // beside the ring, in words. A click opens Settings → Usage, which lists every limit. The limits are only the account
 // the chat runs on now (header.tsx picks it), so another account's weekly warning never colours it. Nothing shows until
 // an engine has said where the account stands. It stays at every width (the cost beside it hides in a narrow window).
+// How much of the session is used is never only in the hover: when the engine gives a percentage it's beside the ring,
+// short and tabular ("62%"), and it gives way before the reset time and the ring as the header narrows. Never a token
+// count (those show only with Show token counts on).
 import { m } from 'motion/react'
 import type { EngineAccounts } from '@kothar/core/shared'
 import { Hint, SPRING } from '../controls.tsx'
 import { HEADER_GIVES_WAY } from './header-gives-way.ts'
-import { activeAccount, fractionOf, levelOf, meterLine, meterState, shortReset, type Level } from '../usage-limits.ts'
+import { activeAccount, fractionOf, levelOf, meterLine, meterState, percentOf, shortReset, type Level } from '../usage-limits.ts'
 
 const R = 5.25
 
@@ -54,6 +57,7 @@ export function UsageMeter({ accounts, open, now }: Props) {
   const level = levelOf(window, now)
   // The session's own reset, beside the ring, once it is the one close or reached.
   const reset = level === 'close' || level === 'reached' ? shortReset(window, now) : undefined
+  const fraction = fractionOf(window, now)
   const lines = (red ? reasons : [window]).map((w) => meterLine(w, now))
   return (
     <Hint text={lines.map((line) => <span key={line} className="block">{line}</span>)}>
@@ -61,10 +65,16 @@ export function UsageMeter({ accounts, open, now }: Props) {
         type="button"
         aria-label={lines.join('; ')}
         data-usage-meter={red ? 'red' : 'fine'}
-        className="flex h-26 shrink-0 items-center gap-6 rounded-sm px-6 text-xs transition-[background-color] outline-none hover:bg-raised focus-visible:bg-raised"
+        // The app's 2 px accent ring on keyboard focus, as every other control (styles.css :focus-visible).
+        className="flex h-26 shrink-0 items-center gap-6 rounded-sm px-6 text-xs transition-[background-color] hover:bg-raised"
         onClick={open}
       >
-        <Ring fraction={fractionOf(window, now)} level={level} red={red} />
+        <Ring fraction={fraction} level={level} red={red} />
+        {fraction !== undefined && (
+          <span className={`min-w-[3ch] whitespace-nowrap text-muted tabular-nums ${HEADER_GIVES_WAY.percent}`} data-usage-percent>
+            {percentOf(fraction)}
+          </span>
+        )}
         {reset && <span className={`whitespace-nowrap tabular-nums text-red ${HEADER_GIVES_WAY.reset}`}>{reset}</span>}
       </button>
     </Hint>
