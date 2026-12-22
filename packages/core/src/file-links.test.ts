@@ -158,27 +158,61 @@ describe('file links', () => {
     })
   })
 
-  it("finds absolute and ~ paths only inside the chat's places, through symlinks and ..", () => {
+  it("finds absolute and ~ paths inside the chat's places, through symlinks and ..; absolute ones elsewhere only as outside", () => {
     const t = space()
     touch(join(t.folder, 'a.ts'))
     touch(join(t.elsewhere, 'secret.txt'))
     symlinkSync(join(t.elsewhere, 'secret.txt'), join(t.folder, 'link.txt'))
-    expect(t.links.checkPaths(t.chat, [
+    expect(t.links.check(t.chat, [
       join(t.folder, 'a.ts'),
       '~/code/app/a.ts',
       join(t.elsewhere, 'secret.txt'),
+      '~/elsewhere/secret.txt',
+      join(t.elsewhere, 'gone.pdf'),
       '../../../elsewhere/secret.txt',
       'link.txt',
-      '/etc/hosts',
       42,
     ])).toEqual({
-      [join(t.folder, 'a.ts')]: join(t.folder, 'a.ts'),
-      '~/code/app/a.ts': join(t.folder, 'a.ts'),
-      [join(t.elsewhere, 'secret.txt')]: null,
-      '../../../elsewhere/secret.txt': null,
-      'link.txt': null,
-      '/etc/hosts': null,
+      paths: {
+        [join(t.folder, 'a.ts')]: join(t.folder, 'a.ts'),
+        '~/code/app/a.ts': join(t.folder, 'a.ts'),
+        [join(t.elsewhere, 'secret.txt')]: join(t.elsewhere, 'secret.txt'),
+        '~/elsewhere/secret.txt': join(t.elsewhere, 'secret.txt'),
+        [join(t.elsewhere, 'gone.pdf')]: null,
+        // Relative paths are only ever looked for in the chat's places.
+        '../../../elsewhere/secret.txt': null,
+        'link.txt': null,
+      },
+      outside: [join(t.elsewhere, 'secret.txt'), '~/elsewhere/secret.txt'],
     })
+  })
+
+  it('shows a file outside the places in Finder, and opens it only when the user said yes', async () => {
+    const t = space()
+    const pdf = join(t.elsewhere, 'Tax Reduction.pdf')
+    touch(pdf)
+    const shown: string[] = []
+    const links = openFileLinks({
+      home: t.root,
+      platform: 'darwin',
+      machine: { run: async (command, args, { cwd }) => (t.ran.push({ command, args, cwd }), { code: 0, stdout: '', stderr: '' }) },
+      now: () => new Date(0),
+      chainOf: (c) => [c],
+      terminalRoots: () => [t.folder, t.workDir, t.checkout],
+      openTerminalAt: async (d) => void t.terminals.push(d),
+      show: async (path) => void shown.push(path),
+      editor: () => ({}),
+    })
+    await links.revealFile(t.chat, pdf)
+    expect(shown).toEqual([pdf])
+    await expect(links.revealFile(t.chat, join(t.elsewhere, 'gone.pdf'))).rejects.toThrow("doesn't exist")
+    await expect(links.revealFile(t.chat, 'Tax Reduction.pdf')).rejects.toThrow("isn't in")
+    // Silently, it's still refused; once confirmed it opens.
+    await expect(links.openFile(t.chat, pdf)).rejects.toThrow("isn't in this chat's folders")
+    await expect(links.openTerminalAtFile(t.chat, pdf)).rejects.toThrow("isn't in")
+    expect(t.ran).toEqual([])
+    await links.openFile(t.chat, pdf, undefined, undefined, undefined, true)
+    expect(t.ran).toEqual([{ command: 'open', args: [pdf], cwd: t.elsewhere }])
   })
 
   it('keeps an answer for a few seconds, then looks again', () => {
@@ -325,6 +359,33 @@ describe('in the core', () => {
     expect(t.opened).toEqual([join(path, '..')])
     expect(t.replies.filter((r) => r.type === 'error')).toEqual([
       { type: 'error', message: "/etc/hosts isn't in this chat's folders, checkouts or work folder" },
+    ])
+  })
+
+  it('answers a file outside the folders as outside, shows it in Finder, and opens it only with outside', async () => {
+    const t = start()
+    const elsewhere = tempDir()
+    const pdf = join(elsewhere, 'report.pdf')
+    touch(pdf)
+    t.handle({ type: 'files.check', chatId: t.chatId, paths: [pdf, join(elsewhere, 'gone.pdf')] })
+    expect(t.replies.find((r) => r.type === 'files.checked')).toEqual({
+      type: 'files.checked',
+      chatId: t.chatId,
+      paths: { [pdf]: pdf, [join(elsewhere, 'gone.pdf')]: null },
+      outside: [pdf],
+    })
+    t.handle({ type: 'file.open', chatId: t.chatId, path: pdf })
+    await until(() => t.replies.some((r) => r.type === 'error'))
+    expect(t.ran).toEqual([])
+    t.handle({ type: 'file.open', chatId: t.chatId, path: pdf, in: 'finder' })
+    await until(() => t.ran.length > 0)
+    expect(t.ran).toEqual([['open', '-R', pdf]])
+    t.handle({ type: 'file.open', chatId: t.chatId, path: pdf, outside: true })
+    const system = systemLaunch(pdf, process.platform)
+    await until(() => t.ran.length > 1)
+    expect(t.ran[1]).toEqual([system.command, ...system.args])
+    expect(t.replies.filter((r) => r.type === 'error')).toEqual([
+      { type: 'error', message: `${pdf} isn't in this chat's folders, checkouts or work folder` },
     ])
   })
 

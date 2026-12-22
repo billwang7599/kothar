@@ -292,6 +292,8 @@ chat and history as they were, and the Marketplace copy is removed; there's noth
   itself, marked **No changes**, with **Open in editor**. Otherwise click opens it as **Settings → General → Open
   files with** says. ⌘-click (Ctrl-click on Windows and Linux) shows it in Finder; right-click lists the rest:
   Changes, your editor, Terminal, Finder and **Copy path**.
+- A path to a file elsewhere on your Mac, such as Downloads, is a link too. Click (or Enter) shows it in Finder;
+  ⌘-click or right-click → **Open…** asks before opening it in its app, since it's outside the chat's folders.
 - **Open files with** has a row for each kind of file, and every row starts on your Mac's default app (so a PDF opens
   in Preview):
   - **Code and text**: the default app, an editor (it opens at the line), **Terminal** at the file's folder, or your
