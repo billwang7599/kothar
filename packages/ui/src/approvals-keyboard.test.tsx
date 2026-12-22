@@ -228,7 +228,9 @@ test('Shift+Tab from the message box goes to the card first, but leaves a list l
 })
 
 test('the live region says a turn it saw running has ended, once, and nothing for one that ended before', () => {
-  const chat = chatOf('docs-site', 'idle', [USER, { kind: 'text', text: 'Done before this window opened.' }])
+  // A chat id no other test here runs: which chats were seen running lasts for the whole file (turn-announcement.ts),
+  // so a shared id would make "nothing for one that ended before" depend on the order the tests run in.
+  const chat = chatOf('changelog', 'idle', [USER, { kind: 'text', text: 'Done before this window opened.' }])
   render(chat)
   expect(said()).toBe('')
   // The streamed words are never spoken as they arrive; the end is, once.
