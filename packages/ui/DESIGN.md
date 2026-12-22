@@ -222,7 +222,8 @@ Names in use (variables, properties, calls) stay `--text`, and tags and deletion
   listed in the test with why (Tokyo Night's text is itself a periwinkle; Gruvbox's a warm cream; Nord's code well is
   lighter than its canvas). Light checks contrast only: names and types are the text there by design.
 - On a diff's added or removed line every syntax colour is pulled 30% toward the text (`.diff-tinted`), so it keeps
-  4.5:1 on the line's tint.
+  4.5:1 on the line's tint. Each `tok-*` rule names its colour once as `--tok`, and one diff rule mixes whatever it
+  is; a rule per colour cost the launch CSS about 1 KB, since the build writes each `color-mix()` twice.
 
 ## Typography
 

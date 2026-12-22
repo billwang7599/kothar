@@ -184,7 +184,7 @@ const describeRow = (r: Row) =>
 describe('syntax colours', () => {
   it('declares every role once, and the tok-* rules use them', () => {
     for (const role of ROLES) expect(css.match(new RegExp(`--syntax-${role}:`, 'g')), role).toHaveLength(1)
-    for (const role of ROLES) expect(css, role).toContain(`color: var(--syntax-${role});`)
+    for (const role of ROLES) expect(css, role).toContain(`--tok: var(--syntax-${role});`)
   })
 
   it('keeps fixed dark hues inside sRGB, so no browser has to map them', () => {

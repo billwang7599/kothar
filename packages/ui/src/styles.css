@@ -1055,19 +1055,22 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 }
 
 /* Syntax highlighting in code views, diffs and Markdown code blocks (highlight.ts), from the --syntax-* tokens (:root
-   above). A name's span carries its kind and, when it's being defined, tok-definition too (`tok-variableName
+   above). Each kind names its colour once, as --tok, so a diff line can pull them all toward the text in one rule
+   below. A name's span carries its kind and, when it's being defined, tok-definition too (`tok-variableName
    tok-definition`), so the definition rule comes after the name rule and wins. */
 .tok-keyword,
 .tok-operatorKeyword,
 .tok-modifier,
 .tok-controlKeyword {
-  color: var(--syntax-keyword);
+  --tok: var(--syntax-keyword);
+  color: var(--tok);
 }
 .tok-string,
 .tok-string2,
 .tok-regexp,
 .tok-inserted {
-  color: var(--syntax-string);
+  --tok: var(--syntax-string);
+  color: var(--tok);
 }
 .tok-number,
 .tok-bool,
@@ -1075,12 +1078,14 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 .tok-literal,
 .tok-attributeName,
 .tok-meta {
-  color: var(--syntax-number);
+  --tok: var(--syntax-number);
+  color: var(--tok);
 }
 .tok-tagName,
 .tok-deleted,
 .tok-invalid {
-  color: var(--red);
+  --tok: var(--red);
+  color: var(--tok);
 }
 .tok-propertyName,
 .tok-variableName,
@@ -1090,20 +1095,24 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 .tok-typeName,
 .tok-className,
 .tok-namespace {
-  color: var(--syntax-type);
+  --tok: var(--syntax-type);
+  color: var(--tok);
   font-weight: var(--weight-semibold);
 }
 .tok-definition {
-  color: var(--syntax-definition);
+  --tok: var(--syntax-definition);
+  color: var(--tok);
   font-weight: var(--weight-semibold);
 }
 .tok-comment {
-  color: var(--syntax-comment);
+  --tok: var(--syntax-comment);
+  color: var(--tok);
   font-style: italic;
 }
 .tok-punctuation,
 .tok-operator {
-  color: var(--syntax-punctuation);
+  --tok: var(--syntax-punctuation);
+  color: var(--tok);
 }
 /* Markdown and the older stream modes (highlight-more.ts): a heading or strong words in the text's weight, links in the
    accent. */
@@ -1117,33 +1126,14 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 }
 .tok-link,
 .tok-url {
-  color: var(--accent);
+  --tok: var(--accent);
+  color: var(--tok);
 }
 /* Code on an added or removed diff line: each colour pulled 30% toward the text, so it keeps 4.5:1 on the line's tint
-   and on a changed word's stronger one, in every theme. */
-.diff-tinted :is(.tok-keyword, .tok-operatorKeyword, .tok-modifier, .tok-controlKeyword) {
-  color: color-mix(in srgb, var(--syntax-keyword) 70%, var(--text));
-}
-.diff-tinted :is(.tok-string, .tok-string2, .tok-regexp, .tok-inserted) {
-  color: color-mix(in srgb, var(--syntax-string) 70%, var(--text));
-}
-.diff-tinted :is(.tok-number, .tok-bool, .tok-atom, .tok-literal, .tok-attributeName, .tok-meta) {
-  color: color-mix(in srgb, var(--syntax-number) 70%, var(--text));
-}
-.diff-tinted :is(.tok-tagName, .tok-deleted, .tok-invalid) {
-  color: color-mix(in srgb, var(--red) 70%, var(--text));
-}
-.diff-tinted :is(.tok-typeName, .tok-className, .tok-namespace) {
-  color: color-mix(in srgb, var(--syntax-type) 70%, var(--text));
-}
-.diff-tinted .tok-definition {
-  color: color-mix(in srgb, var(--syntax-definition) 70%, var(--text));
-}
-.diff-tinted .tok-comment {
-  color: color-mix(in srgb, var(--syntax-comment) 70%, var(--text));
-}
-.diff-tinted :is(.tok-punctuation, .tok-operator) {
-  color: color-mix(in srgb, var(--syntax-punctuation) 70%, var(--text));
+   and on a changed word's stronger one, in every theme. A span with no --tok of its own (a name, a heading) takes
+   the line's colour, which is the text. */
+.diff-tinted [class^='tok-'] {
+  color: color-mix(in srgb, var(--tok, currentColor) 70%, var(--text));
 }
 .diff-tinted {
   color: color-mix(in srgb, currentColor 70%, var(--text));
