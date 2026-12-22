@@ -3,7 +3,7 @@
 // and the chat asks the user as before.
 import { realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
-import { within } from './util.ts'
+import { escapeRegExp, within } from './util.ts'
 
 // Reads change nothing, but these hold logins and keys, so reading them still asks.
 const HOME_SECRETS = [
@@ -90,7 +90,7 @@ export const expandHome = (path: string, home: string) => path.replace(/^~(?=$|\
 // secret or saved account always counts; a .env file counts unless context.envFiles lets it through.
 const mentionsKey = (command: string, context: ReadContext) => {
   const names = HOME_SECRETS.map((path) => path.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
-  const home = new RegExp(`(?:~|\\$HOME|\\$\\{HOME\\}|${escape(context.home)})/(?:${names.join('|')})(?=$|[/\\s'"])`)
+  const home = new RegExp(`(?:~|\\$HOME|\\$\\{HOME\\}|${escapeRegExp(context.home)})/(?:${names.join('|')})(?=$|[/\\s'"])`)
   const named = /(?:^|[\s'"=/])(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.credentials\.json)(?=$|[\s'"/;|&)])/
   return home.test(command) || named.test(command) || context.secrets.some((secret) => command.includes(secret))
 }
@@ -100,8 +100,6 @@ const mentionsEnvFile = (command: string) =>
 
 export const mentionsSecret = (command: string, context: ReadContext) =>
   mentionsKey(command, context) || (!context.envFiles && mentionsEnvFile(command))
-
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // --- Shell parsing ---
 

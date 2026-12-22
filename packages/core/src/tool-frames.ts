@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { ChatSummary, Extension, ExtensionHost, ExtensionTool, ExtensionValues, ToolFrame, ToolFrameRef, ToolFrameReply } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
 import type { ToolFramePage } from './shared.ts'
-import { isRecord } from './util.ts'
+import { escapeRegExp, isRecord } from './util.ts'
 
 export const TOOL_FRAMES_DIR = 'tool-frames'
 // The longest page kept, and how long render may take before the agent gets its result without one.
@@ -36,11 +36,9 @@ const stable = (value: unknown): string =>
           .join(',')}}`
       : (JSON.stringify(value) ?? 'null')
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 /** Whether an engine's name for a tool is Kothar's tool name: mcp__kothar__<name> (Claude Code, Codex, pi), kothar_<name> and the like. */
 export const isKotharTool = (engineName: string, name: string) =>
-  engineName === name || new RegExp(`kothar\\W*_*${escaped(name)}$`, 'i').test(engineName)
+  engineName === name || new RegExp(`kothar\\W*_*${escapeRegExp(name)}$`, 'i').test(engineName)
 
 /**
  * The engine's id for the call Kothar's MCP server is answering: the latest call to that tool still open in the chat's

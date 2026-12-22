@@ -97,9 +97,6 @@ import { openImportSetup } from './import-setup.ts'
 import { openDebugNotices } from './debug-notice.ts'
 import { STREAMED_FILE } from './streamed-text.ts'
 
-// Kept here too, for code that imports them from the core.
-export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
-
 export const STOP_GRACE_MS = 60_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
