@@ -457,6 +457,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }, [chat.id, restored?.nonce])
   const listRef = useRef<HTMLDivElement>(null)
   const quoteRef = useRef<((quote: Quote) => void) | null>(null)
+  // The same function every draw, so the Quote button (memoized) isn't drawn again for each streamed chunk.
+  const quoteNow = useCallback((quote: Quote) => quoteRef.current?.(quote), [])
   const contentRef = useRef<HTMLDivElement>(null)
   // The message focus was last in, where Tab lands coming back into the transcript (chat/feed.ts).
   const feedPlace = useRef<HTMLElement | null>(null)
@@ -1659,7 +1661,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
             />
           )}
           {!showEngineNote && !viewOnly && (
-            <QuoteSelection within={listRef} enabled={canAttach} quote={(quote) => quoteRef.current?.(quote)} />
+            <QuoteSelection within={listRef} enabled={canAttach} quote={quoteNow} />
           )}
           {!showEngineNote && !viewOnly && (
             <Composer

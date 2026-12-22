@@ -1,6 +1,6 @@
 // Quote: selecting text in the transcript shows a small Quote button above it; clicking adds the text to the message
 // box as a quote card above what's typed, to reply to that part. It's sent as a Markdown blockquote before the text.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { EASE_OUT, Hint, MOTION } from '../controls.tsx'
@@ -301,7 +301,7 @@ type Props = {
  * The floating Quote button, and the Quote shortcut while it shows. Lives in a portal, fixed to the window, so the
  * transcript's transforms can't move it. Hidden while a dialog or popup is open.
  */
-export function QuoteSelection({ within, enabled, quote }: Props) {
+export const QuoteSelection = memo(function QuoteSelection({ within, enabled, quote }: Props) {
   const [found, setFound] = useState<ReturnType<typeof selectedIn>>()
   const [size, setSize] = useState(GUESS)
   const pressing = useRef(false)
@@ -378,7 +378,9 @@ export function QuoteSelection({ within, enabled, quote }: Props) {
     }
   }, [found, size])
 
-  const list = within.current?.getBoundingClientRect()
+  // Measured only with a selection to place the button by: the chat draws again on every streamed chunk, and reading
+  // the list's box there made the browser lay out the whole page mid-script, once a chunk, for a button not shown.
+  const list = found ? within.current?.getBoundingClientRect() : undefined
   const view = { top: list?.top ?? 0, bottom: list?.bottom ?? window.innerHeight }
   // The selection scrolled out of the transcript: no button until it's back.
   const outOfView = !!(found?.box && list && list.height && (found.box.bottom < view.top || found.box.top > view.bottom))
@@ -421,4 +423,4 @@ export function QuoteSelection({ within, enabled, quote }: Props) {
     ),
     document.body,
   )
-}
+})
