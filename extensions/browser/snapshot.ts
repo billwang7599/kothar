@@ -313,8 +313,8 @@ export type Parts = { deep: string[]; shallow: string[]; own: string[] }
 // Kept nodes lose, in place, what neither render nor AXCache reads: why a node is ignored, Chrome's internal role, and
 // the sources of a name but those it's made of (contents, as true) or that point at another element (their
 // backendDOMNodeIds), all as nativeSourceValue; and nodes with the same role share one role object. On kothar-ci a kept
-// Hacker News thread (35,699 nodes) held 25.9 MB, now 15.1; Python docs (43,694) 27.0, now 17.8; ~15 ms a whole read,
-// run after the read is rendered (its 'base' answer comes after the tree).
+// Hacker News thread (35,699 nodes) held 24.4 MB, now 13.5; Python docs (43,694) 25.5, now 16.2. It takes ~10-25 ms on
+// such a tree, so tools.ts runs it once the event loop is free, not on the way to the next read.
 const CONTENTS = Object.freeze({ type: 'contents', value: true })
 type Source = { type?: string; superseded?: boolean; value?: unknown; nativeSourceValue?: { relatedNodes?: { backendDOMNodeId?: number }[] }; attributeValue?: { relatedNodes?: { backendDOMNodeId?: number }[] } }
 export function lean(nodes: Iterable<AXNode>, roles = new Map<unknown, AXValue>()) {
@@ -354,8 +354,11 @@ export class AXCache {
   private labels = new Map<number, Set<string>>()
   private readonly roles = new Map<unknown, AXValue>()
   constructor(nodes: AXNode[]) {
-    lean(nodes, this.roles)
     this.given = nodes
+  }
+  // Drops what reads don't use from the kept nodes (lean). Safe at any time, even mid-read: nothing a read uses changes.
+  lean() {
+    lean(this.given ?? this.built?.values() ?? [], this.roles)
   }
   private get nodes(): Map<string, AXNode> {
     if (!this.built) {

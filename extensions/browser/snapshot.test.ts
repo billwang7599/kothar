@@ -321,6 +321,7 @@ describe('AXCache: a kept tree with only what changed read again', () => {
       })
     }
     const cache = new AXCache(full())
+    cache.lean()
     const plans = (c: AXCache) => [c.plan({ deep: ['5'], shallow: [], own: [] }), c.plan({ deep: ['31'], shallow: [], own: [] }), c.plan({ deep: [], shallow: [], own: ['30'] })]
     expect(plans(cache)).toEqual([{ deep: ['5'], shallow: [], own: ['3'] }, { deep: ['31'], shallow: [], own: ['32'] }, { deep: [], shallow: [], own: ['30', '32'] }])
     expect(format(render({ session: '', nodes: cache.list() }, { refs: new Refs() }))).toEqual(format(render({ session: '', nodes: full() }, { refs: new Refs() })))
