@@ -713,7 +713,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const unpin = () => {
     pin.current?.glide?.()
     pin.current = null
-    if (roomRef.current) roomRef.current.style.height = '0px'
+    // Every layout change follows (keepRoom), mostly with nothing held: set only when there was room.
+    if (roomRef.current && roomRef.current.style.height !== '0px') roomRef.current.style.height = '0px'
   }
   /** Sizes the room under the held message, and scrolls it to the top once it first shows. */
   const keepRoom = () => {
@@ -750,9 +751,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
       following.current = true
       return
     }
-    // Once the user took the view, the room stays as it is, so nothing they see moves.
-    room.style.transition = ''
-    room.style.height = `${roomBelow(list.clientHeight, below)}px`
+    // Once the user took the view, the room stays as it is, so nothing they see moves. Set only when it changes: each
+    // write makes the next read of the layout (the jump button's, the card's) lay the transcript out again.
+    const height = `${roomBelow(list.clientHeight, below)}px`
+    if (room.style.transition) room.style.transition = ''
+    if (room.style.height !== height) room.style.height = height
     held.to = top - PIN_TOP_PX
     // Not once the user has taken the view, even before the message showed. It shows at once however far up the view
     // was: a jump to half a screen from it, then a short glide (chat/glide.ts SEND_GLIDE), aimed each frame at where
@@ -1163,7 +1166,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
     listRef.current = list
     const content = contentRef.current
     if (!list || !content) return
+    // Rows came or went since the last report: the content is watched again, so the observer reports on it after the
+    // next layout even if its size stayed the same (a new watch always reports once).
+    let rowsChanged = false
     const resized = new ResizeObserver(() => {
+      rowsChanged = false
       if (recording()) note('resize', { top: list.scrollTop, height: list.scrollHeight, view: list.clientHeight })
       latest.current.follow()
       // A page too short to scroll can't be scrolled up to load more.
@@ -1171,7 +1178,16 @@ export const Chat = memo(function Chat(props: ChatProps) {
     })
     resized.observe(list)
     resized.observe(content)
-    const rows = new MutationObserver(() => latest.current.follow())
+    // A row coming or going is followed once the browser has laid it out, in the same frame, before it's drawn. Followed
+    // straight from here (a microtask right after React's commit), reading where rows sit made the browser style and
+    // lay out the new rows on the spot, three times over as sending's commits landed: one long task, the moment Send
+    // was pressed. Several commits in a frame are followed once.
+    const rows = new MutationObserver(() => {
+      if (rowsChanged) return
+      rowsChanged = true
+      resized.unobserve(content)
+      resized.observe(content)
+    })
     rows.observe(content, { childList: true })
     const stopRows = onRowsResized(() => {
       latest.current.keepEye()
