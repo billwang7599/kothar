@@ -432,3 +432,19 @@ test('once the selection is gone, scrolling stops reading it', async () => {
   })
   expect(read).not.toHaveBeenCalled()
 })
+
+test('with nothing selected, a streamed chunk never measures the transcript for the Quote button', () => {
+  render({ status: 'running', items: [...ITEMS, { kind: 'text', text: 'Some' }] })
+  const list = container.querySelector<HTMLElement>('[data-transcript-scroller]')!
+  const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+  const ofList = () => measured.mock.contexts.filter((node) => node === list).length
+  for (const text of ['Some words', 'Some words arrive', 'Some words arrive one by one']) {
+    render({ status: 'running', items: [...ITEMS, { kind: 'text', text }] })
+  }
+  expect(ofList()).toBe(0)
+  // Once text is selected, the button is placed within the transcript's box as before.
+  select(textNode('It reads the file.'), 3, 18)
+  expect(quoteButton()).not.toBeNull()
+  expect(ofList()).toBeGreaterThan(0)
+  measured.mockRestore()
+})
