@@ -1,7 +1,9 @@
 // File links in a chat: which paths a message mentions really exist where the chat works, and opening one in the
 // user's editor or a terminal at its folder. Only paths inside the chat's own places count: its folders, checkouts,
 // work folder and files, and its folder in the garage (attachments). Anything else is refused, checked through
-// symlinks, so a link can't point the user's apps anywhere else.
+// symlinks, so a link can't point the user's apps anywhere else. An absolute path a message names that exists outside
+// them is answered as outside: its link only shows it in Finder, and opens in an app only once the user said yes (the
+// window asks first), never silently.
 import { existsSync, statSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -59,6 +61,8 @@ export type FileLinkDeps = {
   // The scratch folder an extension's own chat (Home) works in, <work>/home, where its relative links are looked for.
   extensionWorkDir?: () => string
   openTerminalAt: (dir: string) => Promise<void>
+  // Shows a real path in Finder, unchecked (folder-access.ts show).
+  show?: (path: string) => Promise<void>
   // settings.json's editor (what code and text files open with) and its custom command, read each time.
   editor: () => { choice?: string; command?: string }
   // settings.json's openWith (what other files and added file types open with), read each time.
@@ -68,7 +72,7 @@ export type FileLinkDeps = {
 
 export function openFileLinks(deps: FileLinkDeps) {
   const { home, platform = process.platform, exists = existsSync } = deps
-  const cache = new Map<string, { path: string | null; at: number }>()
+  const cache = new Map<string, { path: string | null; outside?: true; at: number }>()
 
   // An extension's own chat (Home) works in <work>/home, which no chat's info names.
   const scratch = (chat: Chat) => (deps.chainOf(chat)[0]?.info.extension && deps.extensionWorkDir ? [deps.extensionWorkDir()] : [])
@@ -101,30 +105,42 @@ export function openFileLinks(deps: FileLinkDeps) {
     const candidates = isAbsolute(path) ? [resolve(path)] : [...new Set(bases(chat))].map((base) => join(base, path))
     return candidates.find((candidate) => exists(candidate) && inRoots(chat, candidate)) ?? null
   }
+  // An absolute (or ~) path that exists outside the chat's places: only the one path named, never a listing.
+  const findOutside = (raw: string): string | null => {
+    const path = expand(raw.trim())
+    if (!isAbsolute(path) || path.length > MAX_PATH || path.includes('\0')) return null
+    return exists(path) ? resolve(path) : null
+  }
 
-  // Which of paths exist for this chat: each to its absolute path, or null.
-  const checkPaths = (chat: Chat, rawPaths: unknown): Record<string, string | null> => {
+  // Which of paths exist for this chat: each to its absolute path, or null; outside lists those found outside its
+  // places, which the window links to Finder only.
+  const check = (chat: Chat, rawPaths: unknown) => {
     const paths = Array.isArray(rawPaths) ? rawPaths.filter((p): p is string => typeof p === 'string') : []
     const now = deps.now().getTime()
     const found: Record<string, string | null> = {}
+    const outside: string[] = []
     for (const path of paths.slice(0, MAX_CHECKED)) {
       const key = `${chat.info.id}\0${path}`
-      const cached = cache.get(key)
-      if (cached && now - cached.at < CHECK_TTL_MS) {
-        found[path] = cached.path
-        continue
+      let answer = cache.get(key)
+      if (!answer || now - answer.at >= CHECK_TTL_MS) {
+        const inside = find(chat, path)
+        const elsewhere = inside ? null : findOutside(path)
+        answer = elsewhere ? { path: elsewhere, outside: true, at: now } : { path: inside, at: now }
+        cache.set(key, answer)
       }
-      found[path] = find(chat, path)
-      cache.set(key, { path: found[path], at: now })
+      found[path] = answer.path
+      if (answer.outside) outside.push(path)
     }
     if (cache.size > 5_000) for (const [key, { at }] of cache) if (now - at >= CHECK_TTL_MS) cache.delete(key)
-    return found
+    return { paths: found, outside }
   }
+  const checkPaths = (chat: Chat, rawPaths: unknown) => check(chat, rawPaths).paths
 
-  // A path the UI got from checkPaths, checked again: it must still be there and inside the chat's places.
-  const checked = (chat: Chat, rawPath: unknown) => {
+  // A path the UI got from checkPaths, checked again: it must still be there and inside the chat's places, or anywhere
+  // when the user confirmed opening a file outside them (outside).
+  const checked = (chat: Chat, rawPath: unknown, outside?: boolean) => {
     const path = typeof rawPath === 'string' ? expand(rawPath) : ''
-    if (!isAbsolute(path) || !inRoots(chat, path)) {
+    if (!isAbsolute(path) || (!outside && !inRoots(chat, path))) {
       throw new Error(`${path || 'That'} isn't in this chat's folders, checkouts or work folder`)
     }
     if (!exists(path)) throw new Error(`${path} doesn't exist`)
@@ -139,8 +155,9 @@ export function openFileLinks(deps: FileLinkDeps) {
   // or a terminal at its folder; else its kind's row: PDFs, Pictures or Everything else. Each row is the system's
   // default app unless the user picked one. app: 'default' opens any file with the system's default app, whatever the
   // settings.
-  const openFile = async (chat: Chat, rawPath: unknown, rawLine?: unknown, rawCol?: unknown, app?: 'default') => {
-    const file = checked(chat, rawPath)
+  // outside: the user confirmed opening a file outside the chat's places; without it, those are refused.
+  const openFile = async (chat: Chat, rawPath: unknown, rawLine?: unknown, rawCol?: unknown, app?: 'default', outside?: boolean) => {
+    const file = checked(chat, rawPath, outside)
     const line = lineOf(rawLine)
     const col = line === undefined ? undefined : lineOf(rawCol)
     const spot: FileSpot = { file, ...(line !== undefined && { line }), ...(col !== undefined && { col }) }
@@ -163,6 +180,13 @@ export function openFileLinks(deps: FileLinkDeps) {
   const openTerminalAtFile = async (chat: Chat, rawPath: unknown) => {
     const path = checked(chat, rawPath)
     await deps.openTerminalAt(statSync(path).isDirectory() ? path : dirname(path))
+  }
+
+  // Shows a linked path in Finder: inside the chat's places, or an absolute one outside them (showing runs nothing).
+  const revealFile = async (chat: Chat, rawPath: unknown) => {
+    const path = checked(chat, rawPath, true)
+    if (!deps.show) throw new Error("Can't show files in Finder here")
+    await deps.show(path)
   }
 
   // A file the window shows from the chat's places: an absolute path, ~/…, file://… or a path relative to the chat's
@@ -224,5 +248,5 @@ export function openFileLinks(deps: FileLinkDeps) {
     return [...new Set([...bases(chat), ...scratch(chat)])].map((base) => join(base, path)).find((candidate) => exists(candidate))
   }
 
-  return { checkPaths, checked, openFile, openTerminalAtFile, image, file, locate }
+  return { check, checkPaths, checked, openFile, openTerminalAtFile, revealFile, image, file, locate }
 }

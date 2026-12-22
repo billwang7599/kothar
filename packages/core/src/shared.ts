@@ -1645,7 +1645,9 @@ export type ClientMessage =
   // Opens a path files.checked found: with the editor in settings (at line and col where it can), with the system's
   // default app ('app', for a picture), or a terminal at its folder. Errors come back as an error toast.
   // 'viewer': the chat's file opener (FileOpenerInfo) shows it, replying file.shown; if it doesn't, the editor opens it.
-  | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' | 'viewer' }
+  // 'finder': shows it in Finder, inside the chat's places or outside them. outside: the user said yes to opening a file
+  // outside the chat's places (files.checked's outside); without it those are refused.
+  | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' | 'viewer' | 'finder'; outside?: true }
   // 'system' for the system's default app, 'custom' for command, or one of WorkFolder.editors by id.
   | { type: 'editor.set'; editor: string; command?: string }
   // Settings → General → Open files with. row: 'pdf', 'image', 'other' or an added type ('.md'); app: an .app's path or
@@ -1833,8 +1835,9 @@ export type CoreMessage =
   | { type: 'terminal.result'; chatId: string; path: string; error?: string }
   // copied: how many files the last copyBack copied back.
   | { type: 'context.copyChanges'; chatId: string; path: string; changes: CopyChange[]; copied?: number; error?: string }
-  // The answer to files.check: each path asked about, to its absolute path or null if it isn't there.
-  | { type: 'files.checked'; chatId: string; paths: Record<string, string | null> }
+  // The answer to files.check: each path asked about, to its absolute path or null if it isn't there. outside: the
+  // absolute paths asked about that exist outside the chat's places (linked to Finder only).
+  | { type: 'files.checked'; chatId: string; paths: Record<string, string | null>; outside?: string[] }
   // The answer to file.open in 'viewer', to its sender: the file opener's popup now shows the file, so open it.
   | { type: 'file.shown'; chatId: string; extension: string; panel: string }
 

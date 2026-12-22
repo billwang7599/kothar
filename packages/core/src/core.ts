@@ -889,7 +889,7 @@ function assembleCore(options: {
     for (const extension of watchersOf(hook)) callExtension(extension, () => run(extension, contextOf(extension)))
   }
 
-  const { terminalRoots, openTerminalAt, terminalFor, reveal } = openFolderAccess({
+  const { terminalRoots, openTerminalAt, terminalFor, reveal, show } = openFolderAccess({
     garage,
     home,
     machine,
@@ -908,6 +908,7 @@ function assembleCore(options: {
     terminalRoots,
     extensionWorkDir: () => join(chosenWorkFolder(), 'home'),
     openTerminalAt,
+    show,
     editor: () => ({ choice: settings.editor, command: settings.editorCommand }),
     openWith: () => settings.openWith,
   })

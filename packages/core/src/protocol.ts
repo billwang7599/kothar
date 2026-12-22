@@ -722,7 +722,8 @@ export function openProtocol(deps: ProtocolDeps) {
     },
     'files.check': (message, reply) => {
       const chat = chatFor(message.chatId)
-      return reply({ type: 'files.checked', chatId: chat.info.id, paths: deps.fileLinks.checkPaths(chat, message.paths) })
+      const { paths, outside } = deps.fileLinks.check(chat, message.paths)
+      return reply({ type: 'files.checked', chatId: chat.info.id, paths, ...(outside.length > 0 && { outside }) })
     },
     'file.open': (message, reply) => {
       const chat = chatFor(message.chatId)
@@ -739,7 +740,9 @@ export function openProtocol(deps: ProtocolDeps) {
       const opened =
         message.in === 'terminal'
           ? deps.fileLinks.openTerminalAtFile(chat, message.path)
-          : deps.fileLinks.openFile(chat, message.path, message.line, message.col, message.in === 'app' ? 'default' : undefined)
+          : message.in === 'finder'
+            ? deps.fileLinks.revealFile(chat, message.path)
+            : deps.fileLinks.openFile(chat, message.path, message.line, message.col, message.in === 'app' ? 'default' : undefined, message.outside === true)
       return void opened.catch((error) => reply({ type: 'error', message: messageOf(error) }))
     },
   } satisfies Handlers

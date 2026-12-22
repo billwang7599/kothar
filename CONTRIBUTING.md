@@ -705,6 +705,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   no model call and no request at all (checked against a local API stand-in, Claude Code 2.1.354), then is closed. Its
   list names only each family's newest, so the fixed `MODELS` stay offered beside it (older versions still run and
   saved picks name them) and are the whole list when it gives no reply. Don't cache the list from sessions instead.
+- **A file a message names outside the chat's folders is a link to Finder, never silently opened** (`check`,
+  `revealFile` and `openFile`'s `outside` in core `file-links.ts`; `OutsideLink` in ui `file-links.tsx`): the core
+  answers an absolute path that exists elsewhere as outside (only that path, never a listing; relative paths are looked
+  for in the chat's places only), a click shows it in Finder, and Open asks first. `file.open` refuses it without
+  `outside`, so an agent's link still can't make the user's apps open something anywhere on the Mac. Don't go back to
+  answering not found: a file saved to Downloads read as plain text with no way to get to it.
 
 ## Pull requests
 

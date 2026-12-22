@@ -76,10 +76,14 @@ export function openFolderAccess(deps: FolderAccessDeps) {
       throw new Error(`${path || 'That'} isn't in Kothar's main folder, the work folder or a space's folders`)
     }
     if (!existsSync(real)) throw new Error(`${path} doesn't exist`)
+    return show(real)
+  }
+  // Shows a real path in Finder, unchecked: callers check it first (reveal above, file-links.ts revealFile).
+  const show = async (real: string) => {
     if (deps.reveal) return deps.reveal(real)
     const { code, stderr } = await deps.machine.run('open', ['-R', real], { cwd: '/', timeoutMs: REVEAL_TIMEOUT_MS })
-    if (code !== 0) throw new Error(stderr.trim() || `Couldn't show ${path} in Finder`)
+    if (code !== 0) throw new Error(stderr.trim() || `Couldn't show ${real} in Finder`)
   }
 
-  return { terminalRoots, openTerminalAt, terminalFor, reveal }
+  return { terminalRoots, openTerminalAt, terminalFor, reveal, show }
 }
