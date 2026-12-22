@@ -62,6 +62,11 @@ npx vitest run packages/core/src/memory.test.ts   # one file
   pauses, reversals, keys, a resize) and fails if the view moves by itself or shows loading or blank space after a
   pause. `scripts/check-scroll-up.mjs` scrolls up every way a person can while a reply streams and fails if the line
   being read moves. Run both after any change to the chat's scrolling.
+- **A job on kothar-ci cleans up after itself** (`scripts/ci-job.mjs`). Copy the code into
+  `node scripts/ci-job.mjs path <job>`'s folder (`~/jobs/<job>/repo`), wrap each command in
+  `node scripts/ci-job.mjs run <job> -- <command>` (its temp files land in the job folder, and whatever it leaves
+  running is stopped when it ends), and finish with `node scripts/ci-job.mjs end <job>`. A daily sweep there ends jobs
+  idle for a day and clears old temp files, but never deletes a git checkout with unsaved work or a job with a `KEEP` file.
 - **Tests never sleep for a fixed time.** Wait for the thing itself (an awaited event, a child's "ready" line,
   `until()` from `@kothar/core/test-wait`, `vi.waitFor()` in the UI) or use fake timers. `npm run check:test-waits`
   rejects new sleeps; a test that truly needs the clock (a real kill grace, "nothing happens for a while") says why
@@ -194,6 +199,10 @@ A **tool** is something an agent calls. Never call an extension a tool.
 ## Decisions
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
+
+- **kothar-ci's cleanup deletes only direct children of the jobs folder or of /tmp** (`scripts/ci-job.mjs`), resolved
+  and checked before each delete, with job names limited to letters, digits, `.`, `_` and `-`. An empty shell variable
+  once turned a scoped `rm` into one that wiped the server's home folder; don't replace it with a shell script.
 
 - **An extension's `host.callTool` calls fold under the agent's call that ran them** (`activity-steps.ts`): one
   Activity event per agent call, sent when it ends, so a page read through Browser is one step, not six with an
