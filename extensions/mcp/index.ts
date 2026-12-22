@@ -29,6 +29,8 @@ export const EXTENSION_ID = 'mcp'
 export const CHAT_OFF_FILE = 'servers-off.json'
 // What a permission request for a relayed tool is called, as the card shows it: MCP <server id>/<tool>.
 const REQUEST = /^MCP ([a-z0-9][a-z0-9_-]*)\/(.+)$/
+// Stop an idle server after: its slider's stops, finer at the low end where the choice matters.
+export const IDLE_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 240] as const
 const SETTINGS_LINK = `kothar:settings/extension:${EXTENSION_ID}`
 // Add servers…: the Marketplace's MCP servers list, where Settings' button of the same name goes too.
 const ADD_LINK = 'kothar:marketplace/tool'
@@ -373,29 +375,34 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     settings: [
       {
         key: 'idleMinutes',
-        label: 'Stop an idle server after (minutes)',
-        description: 'A server Kothar started stops when nothing has called it for this long, and starts again when needed.',
+        label: 'Stop idle servers after (minutes)',
+        description: 'It starts again by itself when an agent needs it.',
+        hint: 'A server stops when nothing has called it for this long.',
         type: 'number',
         default: 10,
         min: 1,
         max: 240,
         integer: true,
+        slider: { steps: IDLE_STEPS },
       },
       {
         key: 'apps',
         label: 'Show MCP Apps in chats',
-        description:
-          'A tool that comes with a page (a chart, form or map) shows it under its call, sandboxed. Each server can switch its own off.',
+        description: 'A chart, form or map a tool sends shows under its call.',
+        hint: 'Sandboxed. Each server can switch its own off in its options.',
         type: 'boolean',
         default: true,
       },
       {
         key: 'catalogUrl',
         label: 'Catalog address',
-        description: "An https address of a catalog in the same JSON format as Kothar's, added to it. Leave blank for Kothar's catalog only.",
+        description: 'An https address of a catalog in Kothar’s format, added to Kothar’s own.',
+        hint: 'The same JSON format as Kothar’s catalog. Leave blank for Kothar’s catalog only.',
         type: 'text',
         default: '',
         rows: 1,
+        // Few people point Kothar at a catalog of their own.
+        advanced: true,
       },
     ],
     settingsView: {
