@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CompletionRequest, MemoryMessage, MessageKind } from '@kothar/extension-api'
+import type { CompletionRequest, MemoryMessage } from '@kothar/extension-api'
 import { openCompactor, openPendingScan, openSummaries, pendingOf, type Summaries } from './tree.ts'
 
 // The compactor scans only past what's already summarized (openPendingScan), so a turn costs the same however long
