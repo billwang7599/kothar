@@ -186,10 +186,31 @@ Default theme (`THEMES.default` in `themes.tsx`):
 - `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted, faint and amber 4.5:1 in light, labels 3:1 on
   the accent) and that the accent stays far from amber. Run it after any change.
 
+### Light and dark
+
+The scheme picked in Settings → Appearance (Light, Dark or System) wins over the computer's. `themes.tsx` writes the
+palette for it onto the root, sets `color-scheme`, and sets `data-scheme="light"` or `"dark"` on `<html>`.
+
+- **A colour that differs between the two** (beyond the palette, which `themes.tsx` already swaps) gets its light
+  value in `styles.css`'s `:root` and its dark one in `:root[data-scheme='dark']` just below it: `--elevated`,
+  `--pane-shade`, the switch shades, `--warning-bg` and the syntax colours today. Glass's `:root[data-glass]` rule
+  comes after that block, so its see-through `--elevated` wins in both schemes.
+- **Never `light-dark()` or `@media (prefers-color-scheme)` in the window's CSS.** The build (Tailwind's and Vite's
+  CSS step) rewrites `light-dark()` into variables switched by `prefers-color-scheme`, so it follows the computer, not
+  the pick. It looked right only while the two agreed: Kothar on Light on a dark Mac showed dark syntax highlighting,
+  and on Dark on a light Mac showed light-grey cards and message box. `scheme-pick.test.ts` keeps both out of
+  `packages/ui/src`'s stylesheets, and the a11y check (`bench/a11y/scheme.ts`) compares the computed colours in
+  headless Chromium with the computer agreeing and disagreeing.
+- **A custom page** (a themed frame) gets the scheme as `color-scheme` in the tokens Kothar writes into it
+  (`page-style.ts`), so `light-dark()` there resolves to the pick: the kit's `--k-elevated`, the Memory map's bands.
+  Its text never goes through the build. Not `prefers-color-scheme`: Chromium answers it inside a frame with the
+  computer's setting, whatever the frame element's `color-scheme`. Mermaid reads the page root's `color-scheme`.
+
 ### Syntax colours
 
 Code views, diffs, Markdown code blocks and the Markdown editor's code take their syntax highlighting from seven
-tokens in `styles.css` (`:root`), never from palette tokens or hex values directly. Each is `light-dark(light, dark)`:
+tokens in `styles.css`, never from palette tokens or hex values directly. Each has its light value in `:root` and its
+dark one in `:root[data-scheme='dark']` ([Light and dark](#light-and-dark)):
 
 | Token | Light | Dark | Spans (`tok-*`) |
 |---|---|---|---|

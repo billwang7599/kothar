@@ -643,6 +643,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   and a `--tok` on each made code rows ~50% slower to style, which the speed check saw as slower scrolling. A diff
   line sets its mixed colours once (`diff-tints.css`), kept out of `styles.css` because Tailwind writes each
   `color-mix()` there twice.
+- **Light-or-dark colours key off `data-scheme` on `<html>`, never `light-dark()`** (`styles.css`, `themes.tsx`): the
+  build rewrites `light-dark()` to follow the computer's `prefers-color-scheme`, so Kothar's own Light or Dark lost to
+  the Mac's. Don't bring `light-dark()` back into the window's CSS (`scheme-pick.test.ts`, `bench/a11y/scheme.ts`).
 - **A popover names itself** (`aria-label` on Radix `Popover.Content`, menu.tsx, actions-list.tsx): Radix gives it
   `role="dialog"`, and an unnamed dialog is read as just "dialog". A listbox holds only options: its headings and
   empty lines are `role="presentation"`, and Settings' groups aren't `role="group"` inside the tablist (each tab names
