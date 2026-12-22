@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { trimTree } from './chrome-extension/agent.js'
 import { AXCache, type AXNode, format, interactive, Refs, render, shortUrl } from './snapshot.ts'
 
 // A tiny accessibility tree, as Accessibility.getFullAXTree gives one: [id, parent, role, name, props, backend id].
@@ -333,6 +334,52 @@ describe('AXCache: a kept tree with only what changed read again', () => {
     expect(cache.apply([{ ...full()[2]!, name: { value: 'Cart (2)', sources: [{ type: 'contents', value: { value: 'Cart (2)' } }] } as AXNode['name'] }])).toBe(true)
     expect((cache.node('3')!.name as { sources?: unknown }).sources).toEqual([{ type: 'contents', value: true }])
     expect(cache.node('5')!.role).toBe(cache.node('31')!.role)
+  })
+
+  it("drops a text's text boxes from a kept tree, and a tree the Chrome extension trimmed reads and plans the same", () => {
+    // The page above as Chrome gives it: its extras, the sources of each name, and a text box under each text.
+    const full = (): AXNode[] => {
+      const nodes = tree(page)
+      const texts = nodes.filter((n) => n.role?.value === 'StaticText')
+      const boxes = texts.map((t, i): AXNode => ({ nodeId: String(-1000 - i), parentId: t.nodeId, role: { type: 'internalRole', value: 'InlineTextBox' }, name: { value: t.name?.value }, properties: [], childIds: [] } as AXNode))
+      return [
+        ...nodes.map((n) => {
+          const box = boxes.find((b) => b.parentId === n.nodeId)
+          const sources =
+            n.nodeId === '7'
+              ? [{ type: 'relatedElement', attribute: 'aria-labelledby' }, { type: 'contents', value: { type: 'computedString', value: 'Home' } }, { type: 'attribute', attribute: 'title', superseded: true }]
+              : n.nodeId === '16'
+                ? [{ type: 'relatedElement', nativeSource: 'label', nativeSourceValue: { type: 'nodeList', relatedNodes: [{ text: 'Coupon', backendDOMNodeId: 14 }] } }]
+                : []
+          return {
+            ...n,
+            ignored: n.ignored ?? false,
+            chromeRole: { type: 'internalRole', value: 7 },
+            role: { type: 'role', ...n.role },
+            name: { type: 'computedString', ...n.name, sources },
+            properties: n.properties!.map((p) => ({ name: p.name, value: { type: 'booleanOrUndefined', ...p.value } })),
+            ...(box && { childIds: [box.nodeId] }),
+          } as AXNode
+        }),
+        ...boxes,
+      ]
+    }
+    const text = (nodes: AXNode[]) => format(render({ session: '', nodes }, { refs: new Refs() }))
+    const kept = new AXCache(full())
+    kept.lean()
+    expect(kept.list().filter((n) => n.role?.value === 'InlineTextBox')).toEqual([])
+    expect(kept.node('8')!.childIds).toBeUndefined()
+    expect(text(kept.list())).toEqual(text(full()))
+    // Trimmed in the extension (agent.js trimTree): no text boxes, and none of Chrome's extras.
+    const trimmed = trimTree({ nodes: full() }).nodes
+    expect(trimmed).toHaveLength(full().length - 7)
+    expect(JSON.stringify(trimmed)).not.toMatch(/chromeRole|InlineTextBox|superseded|computedString|"ignored":false/)
+    expect(text(trimmed)).toEqual(text(full()))
+    const cache = new AXCache(trimmed)
+    const plans = (c: AXCache) => [c.plan({ deep: ['8'], shallow: [], own: [] }), c.plan({ deep: ['15'], shallow: [], own: [] }), c.plan({ deep: [], shallow: ['13'], own: [] })]
+    expect(plans(cache)).toEqual(plans(new AXCache(full())))
+    expect(plans(cache)[0]).toEqual({ deep: ['8'], shallow: [], own: ['7'] })
+    expect(plans(cache)[1]).toEqual({ deep: ['15'], shallow: [], own: ['16'] })
   })
 
   it("won't put in a node that's still somewhere else, so the page is read whole", () => {
