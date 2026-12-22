@@ -198,6 +198,20 @@ it('says a picker was kept from showing, with how to fill a file field instead',
   })
 })
 
+it("forgets a tab once it's gone: nothing kept for its session, and a note it never heard goes with it", async () => {
+  const t = await quietTab()
+  t.peer.emit('Page.fileChooserOpened', { frameId: 'T1', mode: 'selectSingle', backendNodeId: 9 }, 'S1')
+  // A frame's session going (an event on the tab's own session) isn't the tab going.
+  t.peer.emit('Target.detachedFromTarget', { sessionId: 'C1' }, 'S1')
+  t.peer.emit('Target.detachedFromTarget', { sessionId: 'S1', targetId: 'T1' })
+  // Set up afresh if it were ever asked again: it was forgotten.
+  await until(async () => {
+    await t.quiet.prepare('S1')
+    return t.sent('Emulation.setFocusEmulationEnabled').length === 2
+  })
+  expect(t.quiet.notes('S1')).toEqual([])
+})
+
 it('turns a download down when the chat has no space folder to keep it in', async () => {
   const t = await quietTab({ noFolder: true })
   t.paused('R1', 'https://shop.test/a.zip', { 'content-type': 'application/zip' }, 'zip')
