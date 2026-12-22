@@ -1,15 +1,18 @@
 // New tabs held at their start (popups a page opens, tabs Kothar opens) and the plain route's connect, on a fake
-// browser; and on a real headless Chrome when CHROME names one (CHROME=/path/to/chrome): a window.open click answers
-// at once, a PDF link is saved, and a page asking "Leave site?" is told of.
+// browser; a sized window.open (a sign-in popup) opens as a tab, on a bare window; and on a real headless Chrome when
+// CHROME names one (CHROME=/path/to/chrome): a window.open click answers at once, a sign-in popup opens as a tab beside
+// its opener and still posts back to it, a PDF link is saved, and a page asking "Leave site?" is told of.
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import type { ExtensionHost } from '@kothar/extension-api'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { until as waitUntil } from '@kothar/core/test-wait'
 import { page, serve, startChrome } from './bench/harness.ts'
 import { CdpClient, Pages, RESUME_WAIT_MS, socketUrl } from './client.ts'
+import { BINDING, QUIET_SCRIPT } from './quiet.ts'
 import { fakeBrowser } from './test-cdp.ts'
 import { createBrowserTools } from './tools.ts'
 
@@ -101,6 +104,52 @@ describe("the plain route's connect", () => {
   })
 })
 
+describe('a sized window.open', () => {
+  // QUIET_SCRIPT on a bare window whose own open records what it was asked and returns a stand-in for the new window.
+  function opened() {
+    const asked: unknown[][] = []
+    const popup = { closed: false }
+    const window: Record<string, unknown> = {
+      addEventListener() {},
+      removeEventListener() {},
+      navigator: {},
+      document: { addEventListener() {} },
+      HTMLAnchorElement: class {},
+      EventTarget: class {},
+      setTimeout,
+      [BINDING]: () => {},
+      open(...args: unknown[]) {
+        asked.push(args)
+        return popup
+      },
+    }
+    window.window = window
+    runInNewContext(QUIET_SCRIPT, window)
+    return { asked, popup, run: (code: string) => runInNewContext(code, window) }
+  }
+
+  it('opens as a tab: size, position and popup dropped, noopener and noreferrer kept, the new window returned', () => {
+    const w = opened()
+    // The new window comes back as it is, so the popup's opener link works.
+    expect(w.run(`open('https://accounts.example/o', 'auth', 'width=480,height=600,left=10,top=20,popup=yes')`)).toBe(w.popup)
+    w.run(`window.open('/a', '_blank', 'popup')`)
+    w.run(`window.open('/b', undefined, 'noopener, width=300,noreferrer=1')`)
+    w.run(`window.open(undefined, undefined, 'height=200')`)
+    expect(w.asked).toEqual([
+      ['https://accounts.example/o', 'auth', ''],
+      ['/a', '_blank', ''],
+      ['/b', '_blank', 'noopener,noreferrer=1'],
+      ['', '_blank', ''],
+    ])
+  })
+
+  it('leaves a window.open without features as it was', () => {
+    const w = opened()
+    w.run(`open('/c', '_blank'); open('/d'); open(); open('/e', 'x', '')`)
+    expect(w.asked).toEqual([['/c', '_blank'], ['/d'], [], ['/e', 'x', '']])
+  })
+})
+
 // On a real headless Chrome, through the tools as an agent calls them.
 describe.skipIf(!process.env.CHROME)('on a real Chrome', () => {
   const host = { requestPermission: async () => ({ allow: true }) } as unknown as ExtensionHost
@@ -112,6 +161,13 @@ describe.skipIf(!process.env.CHROME)('on a real Chrome', () => {
       {
         '/tabs': page('Tabs', `<button id=w onclick="window.open('/form','_blank')">Open form</button> <a id=doc href="/doc">Report</a>`),
         '/form': page('Form', `<form><label>Name <input id=n></label></form>`),
+        // A "Sign in with …" button: a sized popup, which posts back to its opener and closes.
+        '/signin': page(
+          'App',
+          `<button id=s>Sign in</button>`,
+          `let popup; s.onclick = () => { popup = window.open('/auth', 'auth', 'width=480,height=600,left=40,top=40') }; addEventListener('message', (e) => { document.title = 'Got ' + e.data + (e.source === popup ? ' from popup' : '') })`,
+        ),
+        '/auth': page('Auth', `<button id=ok>Allow</button>`, `document.title = 'Auth ' + (toolbar.visible ? 'tab' : 'window') + (opener ? ' with opener' : ''); ok.onclick = () => { opener.postMessage('token', location.origin); close() }`),
         '/dirty': page('Draft', `<label>Note <input id=n></label> <a id=away href="/form">Away</a>`, `addEventListener('beforeunload', (e) => { if (n.value) e.preventDefault() })`),
       },
       (path, response) => {
@@ -142,6 +198,29 @@ describe.skipIf(!process.env.CHROME)('on a real Chrome', () => {
     let list = ''
     await waitUntil(async () => (list = await run('browser_tabs', { action: 'list' })).includes('/form'), { tries: 100, everyMs: 50 })
     expect(list).toContain('/form')
+  }, 60_000)
+
+
+  it('opens a sized sign-in popup as a tab beside its opener, and the sign-in posts back to the opener', async () => {
+    const { base, run } = await browser()
+    await run('browser_open', { url: `${base}/signin` })
+    await run('browser_act', { action: 'click', selector: '#s' })
+    const tabs = async (check: (list: string) => boolean) => {
+      let list = ''
+      await waitUntil(async () => check((list = await run('browser_tabs', { action: 'list' }))), { tries: 200, everyMs: 50 })
+      return list
+    }
+    const list = await tabs((l) => /Auth (tab|window)/.test(l))
+    // A tab with its toolbar, not a popup window of its own (which Chrome would show and focus); its opener link intact.
+    expect(list).toContain('Auth tab with opener')
+    const id = (title: string) => /^(t\d+):/.exec(list.split('\n').find((line) => line.includes(title))!)![1]
+    const app = id('App')
+    await run('browser_tabs', { action: 'switch', tab: id('Auth tab') })
+    await run('browser_act', { action: 'click', selector: '#ok' })
+    // The opener heard from the very window it opened, and the popup closed itself.
+    const after = await tabs((l) => l.includes('Got token') && !l.includes('Auth'))
+    expect(after).toContain('Got token from popup')
+    expect(after).toContain(`${app}:`)
   }, 60_000)
 
   it('saves a PDF the tab opens in the space folder and says so, the tab staying on its page', async () => {
