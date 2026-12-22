@@ -1,5 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ActionDispatch, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-view.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
@@ -54,7 +54,7 @@ import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } 
 import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
-import { folderName, folderOf, initialState, lineOf, reduce, type Action, storedFlag } from './state.ts'
+import { folderName, folderOf, initialState, lineOf, reduce, type Action, type ChatView, type State, storedFlag } from './state.ts'
 import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
 import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
@@ -73,7 +73,7 @@ import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
 import { GitModeNotice } from './git-mode-notice.tsx'
 import { MovedOutNotice } from './moved-out-notice.tsx'
-import { quietWhileClosed, sameChatsButDrafts, sameChatsForChrome, useQuiet } from './quiet.ts'
+import { quietWhileClosed, sameChatsButDrafts, sameChatsForChrome, sameFields, useQuiet } from './quiet.ts'
 import { useOffline } from './online.ts'
 import './styles.css'
 import './diff-tints.css'
@@ -145,32 +145,66 @@ declare global {
   }
 }
 
-function App() {
+// The open chat as it is now, messages and all: only its transcript reads it (OpenChat), so a streamed word draws the
+// chat alone, never the window around it (Window).
+const LiveChats = createContext<ChatView[]>([])
+
+/** The open chat, drawn with its live messages; everything else it's given comes from the window's last draw. */
+function OpenChat(props: ComponentProps<typeof Chat>) {
+  const live = useContext(LiveChats).find((c) => c.id === props.chat.id)
+  return <Chat {...props} chat={live ?? props.chat} />
+}
+
+/**
+ * The window's state, and the window drawn from a quiet copy of it. A reply streaming in changes its chat's messages
+ * about once a frame; nothing outside the open chat's transcript draws them (quiet.ts), so the window gets the chats as
+ * the sidebar has them and draws only when something else changes: a status, a name, a toast, a panel. The open chat
+ * takes its messages from LiveChats, and callbacks read the latest state from `latest`.
+ */
+function Window() {
   const [state, dispatch] = useReducer(reduce, initialState, (s) => ({
     ...s,
     selectedId: localStorage.getItem(SELECTED_KEY) ?? '',
   }))
   // The chats for everything but the open chat's transcript: the same list while only a streaming reply's words change.
   const listed = useQuiet(state.chats, sameChatsButDrafts)
-  // The chats for the sidebar, the Inbox and ⌘K, which never draw messages: the same list while a reply's thinking,
-  // text and tools come in, so a streaming reply doesn't redraw every row (quiet.ts).
+  // The chats for the window around it (the sidebar, the Inbox, ⌘K, banners, dialogs), which never draw messages: the
+  // same list while a reply's thinking, text and tools come in, so a streaming reply doesn't redraw them.
   const chrome = useQuiet(listed, sameChatsForChrome)
-  // Notifications see each message with what the user saw before it (notifications.ts).
-  const seenRef = useRef({ chats: state.chats, selectedId: state.selectedId })
-  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
-  seenRef.current = { chats: state.chats, selectedId: state.selectedId }
+  const quiet = useQuiet(chrome === state.chats ? state : { ...state, chats: chrome }, sameFields)
+  const live = useRef(state)
+  // oxlint-disable-next-line react/refs -- the latest state, for the window's callbacks after this draw
+  live.current = state
+  // oxlint-disable-next-line react/refs -- read only from callbacks, never during a draw
+  const [latest] = useState(() => () => live.current)
+  return (
+    <LiveChats.Provider value={state.chats}>
+      <QuietApp state={quiet} dispatch={dispatch} latest={latest} />
+    </LiveChats.Provider>
+  )
+}
+
+type AppProps = { state: State; dispatch: ActionDispatch<[action: Action]>; latest: () => State }
+
+// Drawn again only when the quiet state changes; `dispatch` and `latest` never do.
+const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
+  // state.chats are the quiet chats (Window): every field but messages, while a reply streams.
+  const chrome = state.chats
   const openRef = useRef((_chatId: string) => {})
   // oxlint-disable-next-line react/refs -- read when a notification is clicked, never during render
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
   const receive = useCallback(
     (action: Action) => {
       if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast' && action.type !== 'chat.unload') {
-        notifier.observe(action, { ...seenRef.current, looking: isLooking() })
+        // Notifications see each message with what the user saw before it (notifications.ts): the state last drawn,
+        // messages and all.
+        const { chats, selectedId } = latest()
+        notifier.observe(action, { chats, selectedId, looking: isLooking() })
       }
       if (action.type === 'files.checked') return fileLinksChecked(action)
       // A file link the user clicked, now shown by the extension that opens the chat's files: its popup opens.
       if (action.type === 'file.shown') {
-        const { chats, selectedId } = seenRef.current
+        const { chats, selectedId } = latest()
         if (showsFor(chats, selectedId, action.chatId)) openPopup(extensionTabId(action.extension, action.panel))
         return
       }
@@ -191,7 +225,7 @@ function App() {
       if (action.type === 'toolCost') return receiveToolCost(action)
       if (action.type === 'extension.message.naming') return receiveNaming(action)
       if (action.type === 'extension.panel.show') {
-        const { chats, selectedId } = seenRef.current
+        const { chats, selectedId } = latest()
         if (!showsFor(chats, selectedId, action.chatId)) return
         const id = extensionTabId(action.extension, action.panel)
         if (action.placement === 'dock') openDock(id, selectedId)
@@ -200,7 +234,7 @@ function App() {
       }
       // An extension's panel row clicked (host.openChat): its chat opens, scrolled to the entry, with the dock beside it.
       if (action.type === 'extension.chat.open') {
-        if (!seenRef.current.chats.some((c) => c.id === action.chatId)) return
+        if (!latest().chats.some((c) => c.id === action.chatId)) return
         if (action.panel !== undefined) openDock(extensionTabId(action.extension, action.panel), action.chatId)
         openRef.current(action.chatId)
         if (action.entry !== undefined) revealLater({ chatId: action.chatId, entry: action.entry })
@@ -214,7 +248,7 @@ function App() {
         return
       }
       if (action.type === 'extension.panel.close') {
-        const { chats, selectedId } = seenRef.current
+        const { chats, selectedId } = latest()
         if (!showsFor(chats, selectedId, action.chatId)) return
         const id = extensionTabId(action.extension, action.panel)
         if (action.placement === 'popup' && currentPopup() === id) openPopup(null)
@@ -223,18 +257,19 @@ function App() {
       }
       dispatch(action)
     },
-    [notifier],
+    [notifier, dispatch, latest],
   )
   const send = useCore(receive)
-  const dismissToast = useCallback((id: number) => dispatch({ type: 'toast.dismiss', id }), [])
+  const dismissToast = useCallback((id: number) => dispatch({ type: 'toast.dismiss', id }), [dispatch])
   // What a toast's "Allow all…" opens (allow-all-request.ts): the shield's confirm for that chat as it is now.
-  const allowAllRef = useRef({ chats: state.chats, workFolder: state.workFolder, send })
+  const allowAllRef = useRef({ workFolder: state.workFolder, send })
   // oxlint-disable-next-line react/refs -- the latest values, read when the toast's button is pressed, never during render
-  allowAllRef.current = { chats: state.chats, workFolder: state.workFolder, send }
+  allowAllRef.current = { workFolder: state.workFolder, send }
   useEffect(() => {
     setToastSink((toast) => dispatch({ type: 'toast', toast }))
     setAllowAllAsker((chatId) => {
-      const { chats, workFolder, send } = allowAllRef.current
+      const { workFolder, send } = allowAllRef.current
+      const { chats } = latest()
       const chat = chats.find((c) => c.id === chatId)
       if (chat) chooseProfile('allow-all', { chat, above: lineOf(chats, chat).slice(1), workFolder, send })
     })
@@ -242,10 +277,10 @@ function App() {
       setToastSink()
       setAllowAllAsker()
     }
-  }, [])
-  const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [])
+  }, [dispatch, latest])
+  const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [dispatch])
   // The chat view lets go of the part of a long chat far from where it's scrolled (state.ts unloaded).
-  const unload = useCallback((chatId: string, from: number, to: number) => dispatch({ type: 'chat.unload', chatId, from, to }), [])
+  const unload = useCallback((chatId: string, from: number, to: number) => dispatch({ type: 'chat.unload', chatId, from, to }), [dispatch])
 
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
@@ -272,7 +307,7 @@ function App() {
   // Each time the app opens, the setup screen opens on its intro: it goes on to setup if setup isn't done, or else into
   // the workspace. The intro plays once per window session, so a reload doesn't play it again; but a reload while
   // setup isn't done still opens setup, on Pick your AI (setup-gate.ts).
-  const setupGate = useSetupGate({ loaded: state.loaded, engines: state.engines, accounts: state.accounts, chats: listed, setup: state.workFolder.setup })
+  const setupGate = useSetupGate({ loaded: state.loaded, engines: state.engines, accounts: state.accounts, chats: chrome, setup: state.workFolder.setup })
   const { open: setupScreen, setOpen: setSetupScreen } = setupGate
   if (firstRun && state.connected && triedDefaultAfter === undefined) setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
   useEffect(() => {
@@ -322,7 +357,7 @@ function App() {
   useLayoutEffect(() => selectDockChat(selectedId), [selectedId])
   // Tabs chosen from outside a sidebar (a shortcut, a note in the chat) are this space's. Read only when one is chosen,
   // so it's set while drawing, never as an effect.
-  selectTabSpace(selectedId ? spaceOf(listed, selectedId) : undefined)
+  selectTabSpace(selectedId ? spaceOf(chrome, selectedId) : undefined)
   const openPanels = (state.extensionUi?.chatId === selectedId && state.extensionUi.panels) || NO_PANELS
   const hasDock = useOpenDock(openPanels, selectedId) !== undefined
   const panelInFront = useDock(selectedId).panel
@@ -343,12 +378,12 @@ function App() {
     dispatch({ type: 'select', chatId })
     wantComposerFocus(chatId)
     setOverlay((open) => (open === 'sidebar' ? null : open))
-  }, [])
+  }, [dispatch])
   // A notification clicked: its chat opens, if it's still there.
   // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
   openRef.current = (target) =>
     openNotice(target, (chatId) => {
-      if (seenRef.current.chats.some((c) => c.id === chatId)) select(chatId)
+      if (latest().chats.some((c) => c.id === chatId)) select(chatId)
     })
   useEffect(() => window.kothar?.onOpenChat?.((chatId) => openRef.current(chatId)), [])
   const engine = state.engines.find((e) => e.id === selected?.engine)
@@ -432,8 +467,9 @@ function App() {
   const closeSetupScreen = useCallback((done: boolean) => {
     setSetupScreen(false)
     if (done) send({ type: 'setup.note', what: 'done' })
-    if (seenRef.current.selectedId) wantComposerFocus(seenRef.current.selectedId)
-  }, [send, setSetupScreen])
+    const { selectedId } = latest()
+    if (selectedId) wantComposerFocus(selectedId)
+  }, [send, setSetupScreen, latest])
   // The chats there were, so a space that's just been made opens as if picked: its message box takes focus. The first
   // list (a window opening straight into the workspace, such as a reload) asks for the open chat's box too; behind the
   // intro or setup the ask lapses, and closing them asks again (closeSetupScreen).
@@ -704,7 +740,7 @@ function App() {
               marketplace={marketplaceOn}
               restart={state.restart}
               running={running}
-              chats={listed}
+              chats={chrome}
               openMarketplace={openMarketplaceOn}
               pickFolder={window.kothar?.pickFolder}
               connected={connected}
@@ -715,7 +751,7 @@ function App() {
               close={() => setSettingsOpen(false)}
             />
             {selected ? (
-              <Chat
+              <OpenChat
                 key={selected.id}
                 unload={unload}
                 chat={selected}
@@ -773,7 +809,7 @@ function App() {
             close={closeSetupScreen}
             engines={state.engines}
             accounts={state.accounts}
-            chats={listed}
+            chats={chrome}
             setup={state.workFolder.setup}
             connected={connected}
             send={send}
@@ -810,7 +846,7 @@ function App() {
           <Search
             open={searching}
             close={() => setSearching(false)}
-            chats={listed}
+            chats={chrome}
             selectedId={state.selectedId}
             search={state.search}
             connected={connected}
@@ -823,7 +859,7 @@ function App() {
           <Commands open={commanding} close={() => setCommanding(false)} commands={paletteCommands} searchSettings={findSettings} />
           <Naming
             request={nameRequest}
-            chats={listed}
+            chats={chrome}
             toasts={state.toasts}
             pickFolder={window.kothar?.pickFolder}
             connected={connected}
@@ -841,7 +877,7 @@ function App() {
               setImporting(false)
               openSettings('permissions')
             }}
-            chats={listed}
+            chats={chrome}
             engines={state.engines}
             connected={connected}
             send={send}
@@ -864,7 +900,7 @@ function App() {
       </MarketplaceLinkContext.Provider>
     </SettingsLinkContext.Provider>
   )
-}
+})
 
 startAppearance()
 startFonts()
@@ -873,7 +909,7 @@ startFonts()
 createRoot(document.getElementById('root')!).render(
   <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
     <LazyMotion features={domAnimation} strict>
-      <App />
+      <Window />
     </LazyMotion>
   </Tooltip.Provider>,
 )

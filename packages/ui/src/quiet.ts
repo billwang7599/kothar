@@ -41,6 +41,14 @@ export function sameForChrome(a: ChatView, b: ChatView) {
 export const sameChatsForChrome = (a: readonly ChatView[], b: readonly ChatView[]) =>
   a === b || (a.length === b.length && a.every((chat, i) => sameForChrome(chat, b[i]!)))
 
+/** Whether two objects hold the very same values under the same keys (the window's state with its quiet chats). */
+export function sameFields<T extends object>(a: T, b: T) {
+  if (a === b) return true
+  for (const key in a) if (a[key] !== b[key]) return false
+  for (const key in b) if (!(key in a)) return false
+  return true
+}
+
 /**
  * The value as first seen, for as long as `same` says the new one is no different: what's drawn from it keeps the
  * same object, so memoized parts skip drawing. Kept in a ref: it's a cache, and a cached equal value is always right.
