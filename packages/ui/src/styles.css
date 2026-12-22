@@ -1398,3 +1398,40 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     animation: none;
   }
 }
+
+/* The lost-connection pill (LostConnection in banners.tsx) floats 8 px under the chat's header, over the transcript's
+   top. While it shows, the transcript fades out under it the way it does above the ↓ button, so no message's words sit
+   under the pill and nothing moves: --lost-fade covers the pill (8 px gap + its height), then 20 px of fade. Only while
+   shown, as a mask costs every frame it's on. A sibling selector from the pill's anchor, not :has(), so streaming text
+   never makes the browser re-check it. It fades in with the pill (--base) and goes with it at once. */
+@property --lost-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+[data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller] {
+  --lost-fade: 44px;
+  scroll-padding-top: calc(var(--lost-fade) + 20px);
+  mask-image: linear-gradient(to bottom, transparent var(--lost-fade), #000 calc(var(--lost-fade) + 20px));
+  animation: lost-fade-in var(--base) var(--ease);
+}
+[data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller][data-jump-lane] {
+  mask-image:
+    linear-gradient(to bottom, transparent var(--lost-fade), #000 calc(var(--lost-fade) + 20px)),
+    linear-gradient(to top, transparent var(--jump-fade), #000 calc(var(--jump-fade) + 20px));
+  mask-composite: intersect;
+  animation:
+    lost-fade-in var(--base) var(--ease),
+    jump-lane-in var(--base) var(--ease);
+}
+@keyframes lost-fade-in {
+  from {
+    --lost-fade: 0px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller],
+  [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller][data-jump-lane] {
+    animation: none;
+  }
+}
