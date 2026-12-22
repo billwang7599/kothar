@@ -195,15 +195,15 @@
   font-size: 0.92em;
 }
 .markdown-editor .cm-tok-keyword {
-  color: var(--accent);
+  color: var(--syntax-keyword);
 }
 .markdown-editor .cm-tok-string {
-  color: var(--green);
+  color: var(--syntax-string);
 }
 .markdown-editor .cm-tok-number {
-  color: var(--amber);
+  color: var(--syntax-number);
 }
 .markdown-editor .cm-tok-comment {
-  color: var(--faint);
+  color: var(--syntax-comment);
   font-style: italic;
 }

@@ -63,6 +63,18 @@
   --switch-knob: color-mix(in srgb, var(--text) 4%, white);
   --switch-knob-shade: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.55));
   --switch-knob-edge: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3));
+  /* Syntax highlighting (DESIGN.md → Syntax colours): light first, dark second. In the light the theme's own tokens
+     read well. In the dark the accent sat too close to the text, and names and types were the text itself, so a code
+     block looked plain: keywords, names being defined (functions, variables) and types take three calm hues of their own there (same lightness and
+     chroma whatever the theme, so they hold 4.5:1 on its code well), and comments and punctuation are kept from
+     melting into their surface or into the text. Each form here is one syntax-colours.test.ts reads and checks. */
+  --syntax-keyword: light-dark(oklab(from var(--accent) min(l, 0.5) a b), oklch(0.78 0.11 295));
+  --syntax-definition: light-dark(var(--text), oklch(0.8 0.1 235));
+  --syntax-type: light-dark(var(--text), oklch(0.84 0.09 85));
+  --syntax-string: light-dark(oklab(from var(--green) min(l, 0.48) a b), var(--green));
+  --syntax-number: var(--amber);
+  --syntax-comment: light-dark(var(--faint), oklab(from var(--faint) max(l, 0.68) a b));
+  --syntax-punctuation: light-dark(var(--muted), oklab(from var(--muted) min(l, 0.78) a b));
 
   color-scheme: light dark;
   font: var(--text-ui) / 1.45 var(--sans);
@@ -1042,18 +1054,20 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   display: none;
 }
 
-/* Syntax highlighting in code views, diffs and Markdown code blocks (highlight.ts), from the theme's own tokens. */
+/* Syntax highlighting in code views, diffs and Markdown code blocks (highlight.ts), from the --syntax-* tokens (:root
+   above). A name's span carries its kind and, when it's being defined, tok-definition too (`tok-variableName
+   tok-definition`), so the definition rule comes after the name rule and wins. */
 .tok-keyword,
 .tok-operatorKeyword,
 .tok-modifier,
 .tok-controlKeyword {
-  color: var(--accent);
+  color: var(--syntax-keyword);
 }
 .tok-string,
 .tok-string2,
 .tok-regexp,
 .tok-inserted {
-  color: var(--green);
+  color: var(--syntax-string);
 }
 .tok-number,
 .tok-bool,
@@ -1061,32 +1075,35 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 .tok-literal,
 .tok-attributeName,
 .tok-meta {
-  color: var(--amber);
+  color: var(--syntax-number);
 }
 .tok-tagName,
 .tok-deleted,
 .tok-invalid {
   color: var(--red);
 }
-.tok-typeName,
-.tok-className,
-.tok-namespace,
-.tok-definition {
-  color: var(--text);
-  font-weight: var(--weight-semibold);
-}
 .tok-propertyName,
 .tok-variableName,
 .tok-labelName {
   color: var(--text);
 }
+.tok-typeName,
+.tok-className,
+.tok-namespace {
+  color: var(--syntax-type);
+  font-weight: var(--weight-semibold);
+}
+.tok-definition {
+  color: var(--syntax-definition);
+  font-weight: var(--weight-semibold);
+}
 .tok-comment {
-  color: var(--faint);
+  color: var(--syntax-comment);
   font-style: italic;
 }
 .tok-punctuation,
 .tok-operator {
-  color: var(--muted);
+  color: var(--syntax-punctuation);
 }
 /* Markdown and the older stream modes (highlight-more.ts): a heading or strong words in the text's weight, links in the
    accent. */
@@ -1105,22 +1122,28 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 /* Code on an added or removed diff line: each colour pulled 30% toward the text, so it keeps 4.5:1 on the line's tint
    and on a changed word's stronger one, in every theme. */
 .diff-tinted :is(.tok-keyword, .tok-operatorKeyword, .tok-modifier, .tok-controlKeyword) {
-  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  color: color-mix(in srgb, var(--syntax-keyword) 70%, var(--text));
 }
 .diff-tinted :is(.tok-string, .tok-string2, .tok-regexp, .tok-inserted) {
-  color: color-mix(in srgb, var(--green) 70%, var(--text));
+  color: color-mix(in srgb, var(--syntax-string) 70%, var(--text));
 }
 .diff-tinted :is(.tok-number, .tok-bool, .tok-atom, .tok-literal, .tok-attributeName, .tok-meta) {
-  color: color-mix(in srgb, var(--amber) 70%, var(--text));
+  color: color-mix(in srgb, var(--syntax-number) 70%, var(--text));
 }
 .diff-tinted :is(.tok-tagName, .tok-deleted, .tok-invalid) {
   color: color-mix(in srgb, var(--red) 70%, var(--text));
 }
+.diff-tinted :is(.tok-typeName, .tok-className, .tok-namespace) {
+  color: color-mix(in srgb, var(--syntax-type) 70%, var(--text));
+}
+.diff-tinted .tok-definition {
+  color: color-mix(in srgb, var(--syntax-definition) 70%, var(--text));
+}
 .diff-tinted .tok-comment {
-  color: color-mix(in srgb, var(--faint) 70%, var(--text));
+  color: color-mix(in srgb, var(--syntax-comment) 70%, var(--text));
 }
 .diff-tinted :is(.tok-punctuation, .tok-operator) {
-  color: color-mix(in srgb, var(--muted) 70%, var(--text));
+  color: color-mix(in srgb, var(--syntax-punctuation) 70%, var(--text));
 }
 .diff-tinted {
   color: color-mix(in srgb, currentColor 70%, var(--text));
