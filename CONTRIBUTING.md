@@ -609,6 +609,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Performance is a ratchet** (`bench/perf/`, [Performance](#performance)): every metric must match or beat
   `baseline.json`, and `perf:update` only lowers it (by more than its noise margin, so a lucky run doesn't set the bar), so speed lost in one change can't be hidden by the next. Bundle
   bytes run on GitHub's runners; the timed scenarios' baseline is kothar-ci's, and a shared runner's timings don't compare.
+- **The perf probe never reads a box at a frame's start** (`bench/perf/probe.js`): its reads wait for a ResizeObserver
+  callback, after the browser's own layout. Reading in requestAnimationFrame forced 400–840 style recalcs per scenario
+  that the suite counted as the app's (`styleRecalcs` fell by 25–125 when it stopped; frame numbers didn't move). The
+  baseline's three `styleRecalcs` were lowered by that drop, both probes measured on one build
+  (`bench/perf/probe-change.json`); `PERF_TRACE_FORCED=1` shows whose script forced what.
 - **The timed perf check runs on a self-hosted runner on kothar-ci** (`.github/workflows/perf.yml`): user `gha-perf`
   (no sudo, can't read other homes), label `kothar-perf` only, one runner so one perf job at a time (no workflow-wide
   concurrency group: it would cancel queued PRs' required check). It never runs fork code: the job skips PRs from
