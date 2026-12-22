@@ -20,7 +20,7 @@ import { connect as tcp } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
-import { CdpClient, type TargetInfo } from './client.ts'
+import { CdpClient, replyText, type TargetInfo } from './client.ts'
 import { REFUSED, type RelayTab } from './relay.ts'
 
 // The first Chrome with the Remote debugging switch on chrome://inspect.
@@ -584,7 +584,8 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
     if (method === 'Target.getTargetInfo' && sessionId === tab.sessionId) return { targetInfo: tab.info }
     // The extension's own calls: Chrome sends every event of an attached tab anyway.
     if (method.startsWith('Kothar.')) return {}
-    return await c.send(method, params ?? {}, sessionId)
+    // Passed on as Chrome sent it, unparsed (RawResult).
+    return await c.sendRaw(method, params ?? {}, sessionId)
   }
 
   const onClient = (ws: WebSocket, space: string) => {
@@ -599,7 +600,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
       }
       try {
         const result = await handle(client, message.method, message.params, message.sessionId)
-        toClient(client, { id: message.id, ...(message.sessionId && { sessionId: message.sessionId }), result: result ?? {} })
+        if (client.ws.readyState === WebSocket.OPEN) client.ws.send(replyText(message.id, message.sessionId || undefined, result))
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error)
         toClient(client, { id: message.id, ...(message.sessionId && { sessionId: message.sessionId }), error: { code: -32000, message: text } })

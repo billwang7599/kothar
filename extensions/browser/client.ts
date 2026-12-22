@@ -38,9 +38,37 @@ export class CdpError extends Error {
   }
 }
 
+// A call's result passed on as the browser sent it, as JSON text, never parsed: what the relays (direct.ts, relay.ts)
+// hand a space's client unchanged. A heavy page's tree is 12-15 MB of it, and parsing it only to write it out again
+// for the client (which parses it itself) cost a relay ~120 ms and ~85 MB of short-lived memory a read.
+export class RawResult {
+  constructor(readonly json: string) {}
+}
+
+// The result's JSON text in a reply to call id, cut straight out of the message when it's laid out as Chrome and the
+// Kothar extension write one: {"id":N,"result":…} with nothing after, or with ,"sessionId":"…" (the call's session)
+// last. Undefined for anything else (an error, another layout), which is then parsed as usual.
+export function resultText(data: string, id: number, sessionId?: string): string | undefined {
+  const head = `{"id":${id},"result":`
+  if (!data.startsWith(head)) return undefined
+  // An object's result ends with }, so a message without the session ends }} and never looks like one with it.
+  const tail = sessionId !== undefined && data.endsWith(`,"sessionId":${JSON.stringify(sessionId)}}`) ? `,"sessionId":${JSON.stringify(sessionId)}}`.length : 1
+  if (!data.endsWith('}') || data.length < head.length + tail + 2) return undefined
+  const text = data.slice(head.length, data.length - tail)
+  return text.startsWith('{') && text.endsWith('}') ? text : undefined
+}
+
+// A reply to a space's client, as the relays write it: the result as given, a RawResult's text unparsed.
+export function replyText(id: number, sessionId: string | undefined, result: unknown): string {
+  if (!(result instanceof RawResult)) return JSON.stringify({ id, ...(sessionId !== undefined && { sessionId }), result: result ?? {} })
+  return `{"id":${JSON.stringify(id)},${sessionId !== undefined ? `"sessionId":${JSON.stringify(sessionId)},` : ''}"result":${result.json}}`
+}
+
+type Call = { resolve: (value: any) => void; reject: (error: Error) => void; method: string; raw?: { sessionId?: string } }
+
 export class CdpClient {
   private next = 0
-  private readonly calls = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; method: string }>()
+  private readonly calls = new Map<number, Call>()
   private readonly listeners = new Map<string, Set<Listener>>()
   private readonly closers = new Set<(why: string) => void>()
   private gone?: string
@@ -74,6 +102,17 @@ export class CdpClient {
   }
 
   private received(data: string) {
+    // A reply to sendRaw: its result cut out as text, unparsed.
+    if (data.startsWith('{"id":')) {
+      const id = Number(data.slice(6, data.indexOf(',', 6)))
+      const call = this.calls.get(id)
+      const text = call?.raw && resultText(data, id, call.raw.sessionId)
+      if (text !== undefined && call) {
+        this.calls.delete(id)
+        call.resolve(new RawResult(text))
+        return
+      }
+    }
     let message: { id?: number; result?: unknown; error?: { message?: string; code?: number }; method?: string; params?: unknown; sessionId?: string }
     try {
       message = JSON.parse(data)
@@ -85,7 +124,7 @@ export class CdpClient {
       if (!call) return
       this.calls.delete(message.id)
       if (message.error) call.reject(new CdpError(call.method, message.error.message ?? 'DevTools call failed', message.error.code))
-      else call.resolve(message.result ?? {})
+      else call.resolve(call.raw ? new RawResult(JSON.stringify(message.result ?? {})) : (message.result ?? {}))
       return
     }
     if (!message.method) return
@@ -111,6 +150,15 @@ export class CdpClient {
   }
 
   send<T = Record<string, any>>(method: string, params: object = {}, sessionId?: string, timeoutMs = this.callMs): Promise<T> {
+    return this.call<T>(method, params, sessionId, timeoutMs)
+  }
+
+  // As send, but the result as the browser sent it, unparsed (RawResult): for a relay that only passes it on.
+  sendRaw(method: string, params: object = {}, sessionId?: string, timeoutMs = this.callMs): Promise<RawResult> {
+    return this.call<RawResult>(method, params, sessionId, timeoutMs, { ...(sessionId !== undefined && { sessionId }) })
+  }
+
+  private call<T>(method: string, params: object, sessionId: string | undefined, timeoutMs: number, raw?: Call['raw']): Promise<T> {
     if (this.gone) return Promise.reject(new Error(this.gone))
     const id = ++this.next
     return new Promise<T>((resolve, reject) => {
@@ -120,6 +168,7 @@ export class CdpClient {
       }, timeoutMs)
       this.calls.set(id, {
         method,
+        ...(raw && { raw }),
         resolve: (value) => (clearTimeout(timer), resolve(value)),
         reject: (error) => (clearTimeout(timer), reject(error)),
       })
