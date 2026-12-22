@@ -216,7 +216,9 @@ describe.skipIf(!process.env.CHROME)('on a real Chrome', () => {
     const id = (title: string) => /^(t\d+):/.exec(list.split('\n').find((line) => line.includes(title))!)![1]
     const app = id('App')
     await run('browser_tabs', { action: 'switch', tab: id('Auth tab') })
-    await run('browser_act', { action: 'click', selector: '#ok' })
+    // The click closes its own tab, which the tool may answer with an error (the tab went while it was being read):
+    // what counts is what the opener heard.
+    await run('browser_act', { action: 'click', selector: '#ok' }).catch(() => {})
     // The opener heard from the very window it opened, and the popup closed itself.
     const after = await tabs((l) => l.includes('Got token') && !l.includes('Auth'))
     expect(after).toContain('Got token from popup')
