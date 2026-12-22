@@ -10,6 +10,9 @@ import { showNearest } from './view-owner.ts'
 export const WAITING_CARD = 'data-waiting-card'
 /** Marks the control the key and Shift+Tab land on: the primary button, or the safe one on a red ask. */
 export const CARD_FOCUS = 'data-card-focus'
+/** A waiting card's own look: the permission ask and the question share it. */
+export const CARD_CLASS =
+  'flex flex-col gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-12 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent'
 
 
 /** The first card waiting in the open chat, or undefined when none is answerable there. */

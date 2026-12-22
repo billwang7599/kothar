@@ -17,7 +17,7 @@ import {
   type WorkFolder,
 } from '@kothar/core/shared'
 import { Button, showToast } from '../controls.tsx'
-import { Menu, type MenuEntry } from '../menu.tsx'
+import { Menu, TRIGGER_IDLE, type MenuEntry } from '../menu.tsx'
 import { bindings, formatBinding, useBindings } from '../shortcuts.ts'
 import { accessSummary, setAllowAll } from '../context-parts.tsx'
 import { usePermissionMenuAsks } from '../panel-tab.ts'
@@ -235,7 +235,7 @@ export function PermissionChip(props: ChipProps) {
               'bg-warning-bg text-amber enabled:hover:brightness-95 data-[state=open]:brightness-95'
             : loose
               ? 'text-amber enabled:hover:bg-warning-bg data-[state=open]:bg-warning-bg'
-              : 'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
+              : TRIGGER_IDLE
         }`}
       >
         <ShieldIcon />

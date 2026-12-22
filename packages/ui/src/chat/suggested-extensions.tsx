@@ -10,7 +10,7 @@ import { Fragment, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { confirm, ErrorText, GROUP, Hint, MOTION, SPRING, Switch, type ConfirmRequest } from '../controls.tsx'
-import { extensionStatus, showInMarketplace, turnOnExtension } from '../market-shared.tsx'
+import { extensionStatus, fromRepo, showInMarketplace, turnOnExtension } from '../market-shared.tsx'
 import { setCommunityExtensions } from '../settings/community.tsx'
 import { WithMore } from '../settings/rows.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
@@ -41,7 +41,7 @@ export const SUGGESTED_TEXT = {
 /** Asked once before a suggestion installs: where it's from, that it runs code, and what else turns on. */
 export function installOnQuestion(s: Suggested, communityExtensions: boolean): ConfirmRequest {
   const paragraphs = [
-    `From github.com/${s.repo}. Like every community extension, it runs code on your computer with your permissions.`,
+    fromRepo(s.repo),
     communityExtensions ? undefined : 'Community extensions are off, so this turns them on too.',
     'Kothar installs it from the Marketplace now.',
   ]

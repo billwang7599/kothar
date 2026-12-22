@@ -10,6 +10,7 @@ import { Banner, Callout, type NoticeTone } from './banners.tsx'
 import { Dots } from './chat/parts.tsx'
 import { RestartButton } from './restart.tsx'
 import { marketKey } from './state.ts'
+import { fromRepo } from './market-shared.tsx'
 
 type Moved = NonNullable<WorkFolder['movedOut']>[number]
 
@@ -41,11 +42,13 @@ export const EACH_UP_TO = 2
 export const offerText = (moved: readonly Moved[]) =>
   `${names(moved)} ${moved.length === 1 ? 'is' : 'are'} now in the Marketplace. Everything you had in ${moved.length === 1 ? 'it' : 'them'} is kept.`
 
+const OFF_TOO = 'Community extensions are off, so this turns them on too. Each other one stays as you left it.'
+
 /** Asked once before installing: where it's from, that it runs code, and what else turns on. */
 export function installQuestion(moved: Moved, communityExtensions: boolean) {
   const paragraphs = [
-    `From github.com/${moved.repo}. Like every community extension, it runs code on your computer with your permissions.`,
-    communityExtensions ? undefined : 'Community extensions are off, so this turns them on too. Each other one stays as you left it.',
+    fromRepo(moved.repo),
+    communityExtensions ? undefined : OFF_TOO,
     `It starts when Kothar restarts, with everything it had.`,
   ]
   return { text: `Install ${moved.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install' }
@@ -55,7 +58,7 @@ export function installQuestion(moved: Moved, communityExtensions: boolean) {
 export function installAllQuestion(moved: readonly Moved[], communityExtensions: boolean) {
   const paragraphs = [
     `${names(moved)}, from ${moved.map((m) => `github.com/${m.repo}`).join(', ')}. Like every community extension, they run code on your computer with your permissions.`,
-    communityExtensions ? undefined : 'Community extensions are off, so this turns them on too. Each other one stays as you left it.',
+    communityExtensions ? undefined : OFF_TOO,
     `They start when Kothar restarts, with everything they had.`,
   ]
   return { text: `Install ${moved.length} extensions?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install all' }
