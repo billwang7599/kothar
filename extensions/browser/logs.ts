@@ -17,6 +17,13 @@ export type ConsoleEntry = { level: Level; text: string; source?: string }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
+// The most of one console message, a data: URL or a request's sent body kept, in characters: far past what's ever
+// shown (TEXT_CHARS after newlines fold, 2,000 of a URL or body in full), so what's shown is the same, but a page that
+// logs a 5 MB string, or loads images from data: URLs, doesn't keep 200 of them. Copied out, so the cut never holds on
+// to the whole string (a slice can).
+const KEPT_CHARS = 20_000
+const kept = (text: string, max = KEPT_CHARS) => (text.length > max ? Buffer.from(text.slice(0, max)).toString() : text)
+
 // A console argument as DevTools shows it in one line: strings bare, objects by their preview.
 type RemoteObject = {
   type?: string
@@ -56,6 +63,7 @@ export class ConsoleLog {
   readonly entries: ConsoleEntry[] = []
 
   private add(entry: ConsoleEntry) {
+    entry.text = kept(entry.text)
     this.entries.push(entry)
     if (this.entries.length > LOG_MAX) this.entries.shift()
   }
@@ -156,6 +164,9 @@ export class NetworkLog {
 
   private add(fields: Omit<Request, 'id' | 'done'> & { done?: boolean }) {
     const request: Request = { id: `r${this.next++}`, done: false, ...fields }
+    // A URL's filter only ever looks this far into a data: URL; a body, as far as it's shown (2,000) and one more.
+    if (request.url.startsWith('data:')) request.url = kept(request.url)
+    if (request.postData !== undefined) request.postData = kept(request.postData, 2001)
     this.requests.push(request)
     this.byId.set(request.id, request)
     if (request.requestId) this.byRequest.set(request.requestId, request)
