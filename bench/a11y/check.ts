@@ -274,8 +274,10 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
       await axe(page, scheme, `Marketplace · ${category}`)
     }
     await market.getByRole('button', { name: 'Extensions', exact: true }).click()
-    // The catalog comes from GitHub as the Marketplace opens; pick the first extension that isn't installed.
-    const install = market.getByRole('button', { name: 'Install', exact: true })
+    // The catalog comes from GitHub as the Marketplace opens; pick the first extension that isn't installed. Only an
+    // enabled Install counts: one whose latest release couldn't be read (GitHub's hourly limit on a shared runner, say)
+    // shows Install disabled, and clicking that would wait out the timeout.
+    const install = market.getByRole('button', { name: 'Install', exact: true, disabled: false })
     await market.getByRole('option').first().waitFor()
     const items = await market.getByRole('option').count()
     for (let i = 0; i < items && !(await install.isVisible()); i++) await market.getByRole('option').nth(i).click()
@@ -285,7 +287,7 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
       await axe(page, scheme, 'Install confirm')
       await page.keyboard.press('Escape')
       await page.getByRole('alertdialog').waitFor({ state: 'hidden' })
-    } else console.log('  (skipped Install confirm: the catalog listed nothing to install)')
+    } else console.log('  (skipped Install confirm: the catalog listed nothing installable)')
     await page.keyboard.press('Escape')
     await market.waitFor({ state: 'hidden' })
 
