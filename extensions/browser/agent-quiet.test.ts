@@ -16,7 +16,9 @@ function fakeSockets() {
     onopen?: () => void
     onmessage?: (event: { data: string }) => void
     onclose?: (event: { code?: number }) => void
-    constructor(public url: string) {
+    url: string
+    constructor(url: string) {
+      this.url = url
       opened.push(this)
     }
     send(text: string) {
@@ -129,12 +131,12 @@ it('a tab closed as it wakes the service worker leaves its saved tabs', async ()
   const { fake, ws } = await connected()
   const { tabId } = (await ws.call('create', { space: 'web', url: 'https://example.com' })).result
   const { tabId: kept } = (await ws.call('create', { space: 'web', url: 'https://example.org' })).result
-  expect(Object.keys(fake.store.session.owners as object)).toEqual([String(tabId), String(kept)])
+  expect(Object.keys(fake.store.session!.owners as object)).toEqual([String(tabId), String(kept)])
   // Chrome stopped the service worker; closing the tab starts a new one, whose first news is the close.
   const woken = createAgent({ chrome: fake.chrome, WebSocket: fakeSockets().FakeSocket, setTimer: () => 0 })
   fake.tabs.delete(tabId)
   woken.events.onTabRemoved(tabId)
-  await expect.poll(() => Object.keys(fake.store.session.owners as object)).toEqual([String(kept)])
+  await expect.poll(() => Object.keys(fake.store.session!.owners as object)).toEqual([String(kept)])
 })
 
 it('lets go of the debugger when the Kothar group is gone without Chrome saying so', async () => {
