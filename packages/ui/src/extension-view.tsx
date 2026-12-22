@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ComponentProps, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { useHighlightLines } from './code-colours.ts'
 import { HtmlFrame } from './html-frame.tsx'
-import { Icicle } from './extension-icicle.tsx'
+import type { Icicle as IcicleChart } from './extension-icicle.tsx'
+import { lateView } from './late.ts'
 import { Breadcrumb } from './extension-breadcrumb.tsx'
 import { SortControl } from './extension-sort.tsx'
 import { Search } from './extension-search.tsx'
@@ -64,6 +65,13 @@ const JUSTIFY = { start: 'justify-start', between: 'justify-between', end: 'just
 const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
 export { SEARCH_VIEW_MS } from './extension-search.tsx'
+
+/**
+ * The icicle chart (extension-icicle.tsx), loaded late (late.ts): only a view that draws one, such as Memory's map,
+ * needs it. Fetched once the window is idle after launch, so it's almost always in when one first shows; sooner, it
+ * draws the moment its file lands.
+ */
+export const Icicle = lateView<ComponentProps<typeof IcicleChart>>(() => import('./extension-icicle.tsx').then(({ Icicle }) => Icicle), { idle: true })
 
 type Act = (action: ExtensionAction) => void
 // Saves one of the extension's space settings, for a panel's switches and pickers.

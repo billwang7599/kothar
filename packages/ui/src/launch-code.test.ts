@@ -35,3 +35,9 @@ test('main.tsx hands on tool costs and folder-copy answers through small stores,
   expect(main).toContain("from './folder-copies-store.ts'")
   expect(main).not.toMatch(/from '\.\/(settings\/tool-cost|folder-copies)\.tsx'/)
 })
+
+test("the icicle chart loads late: no window code imports extension-icicle.tsx's code statically", () => {
+  const importing = sources.filter((f) => /^import \{[^}]*\} from '(\.\.?\/)+extension-icicle\.tsx'/m.test(readFileSync(new URL(f, here), 'utf8')))
+  expect(importing).toEqual([])
+  expect(readFileSync(new URL('extension-view.tsx', here), 'utf8')).toContain("import('./extension-icicle.tsx')")
+})
