@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A setting's checkboxes (ExtensionSetting.under) and prompt (ExtensionPrompt.setting) drawn in its row, as Memory's
-// Notice rules draws its kinds and "What counts as a rule"; and a setting's hint on its description.
+// Notice rules draws its kinds and "What counts as a rule" (folded behind "Edit what counts as a rule…"); and a
+// setting's hint on its description.
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -105,6 +106,14 @@ describe('a switch with checkboxes and a prompt of its own', () => {
     expect(row.contains(ruleBox())).toBe(true)
     expect(row.contains(box('Corrections')!)).toBe(true)
     expect(advancedRule()).toBeUndefined()
+    // Folded by default behind one quiet line; where it's sent is the hint under it, not a label off to the right.
+    const fold = ruleBox()!.closest('details')!
+    expect(fold.open).toBe(false)
+    expect(fold.querySelector('summary')!.textContent).toBe('Edit what counts as a rule…')
+    expect(container.textContent).not.toContain('To a model it calls on its own')
+    expect(fold.textContent).toContain('Sent after each turn to the model that writes memory summaries.')
+    act(() => fold.querySelector('summary')!.click())
+    expect(fold.open).toBe(true)
 
     act(() => box('Facts about you and the project')!.click())
     expect(sent.at(-1)).toEqual({ type: 'extension.setValue', extensionId: 'memory', key: 'noticeFacts', value: false })
@@ -115,6 +124,8 @@ describe('a switch with checkboxes and a prompt of its own', () => {
     extension.prompts![1] = { ...extension.prompts![1]!, text: 'Only git rules.', edited: true }
     const sent = page(extension)
     expect(ruleBox()?.value).toBe('Only git rules.')
+    // Folded, the line says it's edited.
+    expect(ruleBox()!.closest('details')!.querySelector('summary')!.textContent).toBe('Edit what counts as a rule…Edited')
     const reset = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Reset to default')!
     act(() => reset.click())
     expect(sent.at(-1)).toEqual({ type: 'extension.prompt.set', extensionId: 'memory', promptId: 'learned-notice' })

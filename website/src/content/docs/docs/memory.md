@@ -227,8 +227,8 @@ In **Settings → Memory**:
   same row shows:
   - Checkboxes for what it looks for: **Rules and preferences**, **Corrections**, and **Facts about you and the
     project**. Untick one and the model is told to skip that kind.
-  - **What counts as a rule**: the text the model gets, which you can edit, with **Reset to default**. Your edit is
-    used from the next turn. The reply format it asks for stays fixed, so an edit can't break it.
+  - **Edit what counts as a rule…**: opens the text the model gets, which you can edit, with **Reset to default**.
+    Your edit is used from the next turn. The reply format it asks for stays fixed, so an edit can't break it.
 
 It's kept as `learned-items.md` in the chat's folder, one `## Topic` heading over each topic's rules (no headings
 while there are no topics yet). Chats from before it moved there keep everything: their rules
