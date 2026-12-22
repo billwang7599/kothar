@@ -11,6 +11,7 @@ import { until as waitUntil } from '@kothar/core/test-wait'
 import { createAgent } from './chrome-extension/agent.js'
 import browser, {
   BROWSER_INSTRUCTIONS,
+  NOT_CONNECTED_NOTE,
   createBrowserExtension,
   HAND_OFF_TOOL,
   OLD_PROFILE_FOLDERS,
@@ -143,9 +144,13 @@ it('offers the browser tools in a space and its subagents only once Chrome has c
   const space = chat('sales')
   const worker = chat('worker', { parentId: 'sales', worker: true })
   const instructions = () => extension.instructions!({ chat: space, tools: true }, context)
-  // On, but Chrome never connected: nothing for agents yet, neither tools nor their instructions.
+  // On, but Chrome never connected: no tools yet, only one line saying why, so the agent can tell the user.
   for (const t of extension.tools!) expect(t.offered(space)).toBe(false)
-  expect(instructions()).toBeUndefined()
+  expect(instructions()).toBe(NOT_CONNECTED_NOTE)
+  expect(NOT_CONNECTED_NOTE).toContain('Settings → Browser')
+  expect(NOT_CONNECTED_NOTE).not.toContain('\n')
+  expect(NOT_CONNECTED_NOTE.length).toBeLessThan(160)
+  expect(extension.instructions!({ chat: space, tools: false }, context)).toBeUndefined()
   await expect(cdpUrl('sales')).rejects.toThrow(notConnected('unpaired'))
   const began = Date.now()
   await expect(Promise.resolve(tool('browser_open').run({ url: 'https://example.com' }, { caller: space, ...context }))).rejects.toThrow(notConnected('unpaired'))
@@ -162,6 +167,7 @@ it('offers the browser tools in a space and its subagents only once Chrome has c
     expect(t.offered(detail('nowhere'))).toBe(false)
   }
   expect(instructions()).toContain('browser_open')
+  expect(instructions()).not.toContain(NOT_CONNECTED_NOTE)
   // The tool list stays short: about 1,600 tokens (Playwright MCP's: about 5,900).
   const listed = JSON.stringify(extension.tools!.filter((t) => BROWSER_TOOL_NAMES.includes(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
   expect(listed.length).toBeLessThan(5_700)
