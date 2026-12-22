@@ -517,7 +517,10 @@ describe('the panels', () => {
     const html = stripHtml(map, { from: 0, to: 40 })
     expect(html).toContain('class="summary"')
     expect(html).toContain('class="full"')
-    expect(html).toContain('prefers-color-scheme:dark')
+    // Light and dark through light-dark(), which follows Kothar's scheme (the page's color-scheme, from its tokens);
+    // a frame's prefers-color-scheme is the computer's in a browser tab.
+    expect(html).toContain('--full:light-dark(#2563d9,#8a9dc4)')
+    expect(html).not.toContain('prefers-color-scheme')
   })
 
   it("writes the strip's ends in the app's text font, like the popup's times", () => {

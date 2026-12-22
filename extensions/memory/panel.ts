@@ -217,9 +217,10 @@ const sizeText = (chars: number, sent: number) =>
 
 // The strip: the whole log left to right, as an estimate: one band per way of sending (explore.ts, bandsOf), as wide as
 // its share of the messages, so it's drawn at once at any length; the popup shows the detail. Drawn in a frame of its
-// own (html view, theme: true), so its colours are the palette's, written out for light and dark. mark: a range to
-// underline, such as the picked part. Its text is the app's (--k-font from the page kit), like the popup's times, never
-// a system or code font.
+// own (html view, theme: true), so its colours are the palette's, written out for light and dark with light-dark(),
+// which follows Kothar's scheme (the page's color-scheme; a frame's prefers-color-scheme is the computer's). mark: a
+// range to underline, such as the picked part. Its text is the app's (--k-font from the page kit), like the popup's
+// times, never a system or code font.
 export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }, ends: [string, string] = [`#0`, `#${map.messages - 1}`]) {
   const total = Math.max(1, map.messages)
   const pct = (count: number) => `${((count / total) * 100).toFixed(3)}%`
@@ -228,8 +229,7 @@ export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }, e
     .join('')
   const marker = mark ? `<b style="left:${pct(mark.from)};width:${pct(mark.to - mark.from)}"></b>` : ''
   return `<!doctype html><style>
-:root{--full:#2563d9;--summary:#3f7a4a;--pending:#9a6400;--lines:#5e626c;--out:#cfcdc4;--muted:#4a4f5c}
-@media (prefers-color-scheme:dark){:root{--full:#8a9dc4;--summary:#73b07f;--pending:#d9a24a;--lines:#85847e;--out:#2c2f38;--muted:#a9a8a2}}
+:root{--full:light-dark(#2563d9,#8a9dc4);--summary:light-dark(#3f7a4a,#73b07f);--pending:light-dark(#9a6400,#d9a24a);--lines:light-dark(#5e626c,#85847e);--out:light-dark(#cfcdc4,#2c2f38);--muted:light-dark(#4a4f5c,#a9a8a2)}
 html,body{margin:0;background:transparent;overflow:hidden}
 body{padding:8px}
 body{font:var(--k-text-xs,11px) var(--k-font,system-ui,sans-serif);font-variant-numeric:tabular-nums;color:var(--muted)}
