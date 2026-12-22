@@ -173,7 +173,7 @@ it('stops at a permission request with its own exit code, and approve answers it
 
   const approved = await kothar(garage, 'approve', id)
   expect(approved).toMatchObject({ code: EXIT.ok, out: 'Approved: Bash: git push\n' })
-  await until(async () => (await kothar(garage, 'read', id)).out.includes('Cleaned.'), { tries: 100, everyMs: 20 }).catch(() => {})
+  await until(async () => (await kothar(garage, 'read', id)).out.includes('Cleaned.'), { everyMs: 20 }).catch(() => {})
   expect((await kothar(garage, 'read', id)).out).toContain('agent: Cleaned.')
   expect((await kothar(garage, 'approve', id)).err).toContain('no permission request waiting')
 })
