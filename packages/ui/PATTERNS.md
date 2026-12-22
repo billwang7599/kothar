@@ -297,7 +297,9 @@ the way in stays visible and shows its keys.
   "4m"). The line never repeats the space, which heads the group. Enter or a click opens the row to the card itself
   (the agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a
   lone card shows open. ↑↓ (Home, End) move focus between rows across groups, and the first row has focus as the popup
-  opens (`PopupFrame firstFocus`). Inside an open card the keys are the card's.
+  opens (`PopupFrame firstFocus`). Inside an open card the keys are the card's. An extension's wait card under its row
+  holds only its buttons, at the card's end: the row already says what waits. Its one primary is the Inbox-only answer
+  marked primary (Plan's **Approve**), with the bar's own primary (**Show plan**) a ghost beside it.
 - **Search groups** (⌘O): a query's message matches sit under their chat's name, a small `text-xs` 600 `--muted`
   heading (`role="presentation"`, wrapping, never cut) that the arrows pass over; the rows under it show only the
   match's line and its time, the chat's name in `sr-only` text for screen readers. A chat whose name matches comes

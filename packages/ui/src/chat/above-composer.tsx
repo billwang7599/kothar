@@ -323,27 +323,35 @@ function AskingWaits({ chat, waits: shown, connected, send, inbox, onClosed }: A
       {shown.map((item) => {
         const { chat: of, wait } = item
         const buttons = wait.buttons.filter((b) => inbox || !b.inbox)
-        const lands = buttons.findIndex((b) => b.primary)
+        // One primary per card. On the Inbox card an Inbox-only button marked primary (Plan's Approve) is it, and the
+        // bar's own primary (Show plan) steps down to a ghost there; in the bar above the composer nothing changes.
+        const inboxLeads = inbox && buttons.some((b) => b.inbox && b.primary)
+        const primary = (b: (typeof buttons)[number]) => !!b.primary && (!inboxLeads || !!b.inbox)
+        const lands = buttons.findIndex(primary)
         return (
           <li
             key={`${of.id}-${wait.extension}`}
             {...{ [WAITING_CARD]: '' }}
-            className="flex flex-wrap items-center gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-10 shadow-raised"
+            className={`flex flex-wrap items-center gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-10 shadow-raised ${inbox ? 'justify-end' : ''}`}
           >
-            <span className="min-w-0 flex-1 basis-240 text-body">
-              {of.id !== chat.id && (
-                <>
-                  Subagent <strong>{of.name}</strong>:{' '}
-                </>
-              )}
-              {wait.text}
-            </span>
+            {/* In the Inbox the opened row above already says what waits ("Plan ready", or the subagent and its words),
+                and names the card's region for screen readers, so the card holds only its answers. */}
+            {!inbox && (
+              <span className="min-w-0 flex-1 basis-240 text-body">
+                {of.id !== chat.id && (
+                  <>
+                    Subagent <strong>{of.name}</strong>:{' '}
+                  </>
+                )}
+                {wait.text}
+              </span>
+            )}
             {buttons.map((button, n) => (
               <Hint key={button.id} text={button.hint}>
                 <Button
                   {...(n === Math.max(lands, 0) && { [CARD_FOCUS]: '' })}
                   size="small"
-                  variant={button.primary ? 'primary' : 'default'}
+                  variant={primary(button) ? 'primary' : button.primary ? 'ghost' : 'default'}
                   disabled={!connected}
                   onClick={async () => {
                     if (button.confirm && !(await confirm(button.confirm))) return

@@ -333,8 +333,9 @@ const isUsersChat = (chat: Pick<ChatDetail, 'keepsContext' | 'worker'>) => chat.
 export const WAIT_TEXT = 'Plan ready'
 export const SHOW_PLAN = { id: 'show', label: 'Show plan', primary: true, hint: 'Scroll up to it in the chat' }
 // The Inbox's card also offers Approve, the card's own approve, so a plan can start from there; Edit, Choose steps and
-// Cancel stay on the plan's card in the chat, which Show plan opens. The bar above the composer doesn't show it.
-export const APPROVE_FROM_INBOX = { id: 'approve', label: 'Approve', inbox: true, hint: 'Start the work with this plan' }
+// Cancel stay on the plan's card in the chat, which Show plan opens. The bar above the composer doesn't show it. It's the
+// Inbox card's one primary: what the user came to the Inbox to do. Show plan shows as a ghost beside it there.
+export const APPROVE_FROM_INBOX = { id: 'approve', label: 'Approve', primary: true, inbox: true, hint: 'Start the work with this plan' }
 
 // The card's note in the chat's log, for scrolling to it.
 const cardEntry = (host: ExtensionHost, chatId: string, key: string) => {
