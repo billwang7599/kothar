@@ -145,7 +145,11 @@ describe('older pages in the state', () => {
   test('that no longer fit where the loaded part starts are ignored', () => {
     const log = turns(4)
     const state = opened(log, 12)
-    expect(reduce(state, older(log, 0, 6)).chats[0]).toBe(state.chats[0])
+    const stale = reduce(state, older(log, 0, 6)).chats[0]!
+    expect(stale.entries).toBe(state.chats[0]!.entries)
+    expect(stale.items).toBe(state.chats[0]!.items)
+    expect(stale.from).toBe(state.chats[0]!.from)
+    expect(stale.paged).toEqual({ before: 1, after: 0 })
     expect(reduce(state, older(log, 6, 12)).chats[0]!.from).toBe(6)
   })
 })

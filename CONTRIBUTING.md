@@ -217,6 +217,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Let-go ranges never join** (`withGone` in `chat/transcript-window.ts`): each keeps its own measured height. Joined,
   their heights were averaged, so letting go of turns below the view changed the space above it and the text jumped
   hundreds of pixels against a fast flick back as a window formed.
+- **One page of history on its way each way** (`pageAsked` in chat.tsx, `paged` in state.ts): the next page before
+  or after (a jump included) is asked for only once the last one in that way is in what's drawn. Pages are drawn as a
+  transition, which a fling's scrolling puts off, so what's drawn still showed the empty space; a fast fling down asked
+  16–23 times a few rows apart, each answer put the draw off again, and ~45 frames showed no message.
 - **Chat: rows coming or going are followed after the browser's next layout** (chat.tsx): the content is watched
   again, so the ResizeObserver reports, never straight from the MutationObserver, so a commit never forces style and
   layout on the spot.

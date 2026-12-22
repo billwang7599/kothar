@@ -288,6 +288,39 @@ describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
     expect(most).toBeLessThanOrEqual(MOST_ROWS)
   })
 
+  test('a fling on through empty space asks for one page at a time, while the one it asked for waits to be drawn', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    for (let step = 0; step < 60; step++) await scrollTo(Math.max(0, list().scrollTop - 1.5 * VIEW_PX))
+    expect(chat().window).toBeDefined()
+    // Down into the empty space between the window and the latest part, as a fast fling outruns the window's end.
+    const gap = content().querySelector<HTMLElement>('[data-gone="gap"]')!
+    expect(gap.offsetHeight).toBeGreaterThan(20 * VIEW_PX)
+    const fling = (top: number) =>
+      act(() => {
+        list().scrollTop = top
+        list().dispatchEvent(new Event('scroll'))
+      })
+    fling(gap.offsetTop + 2 * VIEW_PX)
+    const pages = () => sent.filter((m): m is Extract<ClientMessage, { type: 'chat.history' }> => m.type === 'chat.history')
+    expect(pages()).toHaveLength(1)
+    // Its answer comes in, but isn't drawn yet: in the app it's drawn as a transition, which the fling's scrolling puts
+    // off. Meanwhile the fling goes on, a little under a screen a step, still in what's drawn as empty space.
+    for (const m of pages()) state = reduce(state, answer(m))
+    sent = []
+    for (let step = 1; step <= 12; step++) fling(gap.offsetTop + 2 * VIEW_PX + step * 0.8 * VIEW_PX)
+    // It asked again a few rows further on at every step (16–23 times in a fast fling), each answer putting off the
+    // draw again, with nothing in view meanwhile.
+    expect(pages()).toEqual([])
+    // Once drawn, it lands where the fling is and asks for what's next from there, one page at a time.
+    render()
+    await layoutChanged()
+    await serve()
+    expect(inView()).toBeDefined()
+    expect(pages()).toEqual([])
+  })
+
   test('a fold opened far back is still open after it was let go of and came back', async () => {
     // A shorter chat than the others here: the fold only has to be far enough back to be let go of at the latest
     // output, more than DROP_VIEWS screens away. The 300-turn one made this the slowest test in the suite.

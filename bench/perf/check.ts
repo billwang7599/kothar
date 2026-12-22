@@ -39,8 +39,12 @@ export const MARGINS: { test: RegExp; fraction: number; floor: number; why: stri
   { test: /^bundle\./, fraction: 0, floor: 0.5, why: 'build output is deterministic; 0.5 KB absorbs rounding only' },
   // Must stay at zero or go down: the reader's view moving by itself, blank rows, or loading dots while paused.
   { test: /driftPx$/, fraction: 0, floor: 1, why: 'sub-pixel rounding only; any real drift is a bug' },
-  // Today these are bimodal (a run now and then never shows them, the rest show 40-odd blank frames), the known
-  // pause-and-load bug. Half again of the baseline while it's high; at 0 the floor allows 2 frames of clock slack.
+  // Still bimodal. scroll.blankFrames came mostly from the final fling asking for page after page (16–23) while the
+  // first was still waiting to be drawn, which left ~45 frames with no message in view. With one page at a time each
+  // way (chat.tsx pageAsked), 9 of 12 runs show 0 and the rest 7–25, when the fling outruns a page that's waiting to
+  // be drawn. A run with no blank frames draws real rows during the flings, so its layoutMs and styleMs read higher than a
+  // blank one's (on kothar-ci 2026-12-22: blank runs ~495 ms layout, ones with none ~535); compare like with like.
+  // Half again of the baseline while it's high; at 0 the floor allows 2 frames of clock slack.
   { test: /(blankFrames|pausedDotsFrames)$/, fraction: 0.5, floor: 2, why: 'bimodal today; 2 frames of slack once at 0' },
   // Extensions in processes of their own (extension-process.ts), no browser, not slowed. Idle ones must all be stopped.
   { test: /^extensions\.leftRunning$/, fraction: 0, floor: 0, why: 'an idle extension left running is a leak; must stay 0' },
