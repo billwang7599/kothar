@@ -662,9 +662,13 @@
     display: inline;
   }
 
+  /* Inline code's chip is the ink wash (the text's own colour, see-through), not --raised: on a lifted card in the dark,
+     or in a user message, --raised is the surface's own tone and the chip vanished. A wash shows on every surface by
+     the same step. 10%, a little over a lit row's 7%, so in the transcript it's at least as clear as --raised was
+     (themes.test.tsx checks every theme on --bg, --raised and --elevated). */
   .markdown code {
     font: var(--weight, 400) 0.88em var(--mono);
-    background: var(--raised);
+    background: color-mix(in srgb, var(--text) 10%, transparent);
     border-radius: var(--radius-sm);
     padding: 1px 4px;
     /* Inline code that wraps keeps its padding and rounded background on every line. */

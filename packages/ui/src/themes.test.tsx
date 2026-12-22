@@ -263,6 +263,39 @@ describe('theme table', () => {
       }
   })
 
+  it("shows inline code's chip on the page, a user message and a lifted card, in every theme and scheme", () => {
+    // `.markdown code` in styles.css. Its chip was --raised, the very tone of a lifted card in the dark (a subagent's
+    // report) and of a user message, so `README.md` there read as plain mono words. The chip is now the ink wash, which
+    // stands off whatever it sits on by the same step. Read from the stylesheet, so the numbers can't drift from it.
+    const chip = css.split('.markdown code {')[1]!.split('}')[0]!.match(/background: (.+);/)![1]!
+    const by = Number(chip.match(/^color-mix\(in srgb, var\(--text\) (\d+)%, transparent\)$/)?.[1]) / 100
+    expect(by, `chip is ${chip}`).toBeGreaterThan(0)
+    const [, lightWhite, darkPanel] = css.match(
+      /--elevated: light-dark\(color-mix\(in srgb, var\(--bg\) (\d+)%, white\), color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\)\);/,
+    )!.map(Number)
+    for (const [id, theme] of EVERY)
+      for (const scheme of SCHEMES) {
+        const { bg: page, panel, raised, text } = theme[scheme]
+        // Glass is see-through: its surfaces over the backdrop's base colour, and a lifted one is its panel.
+        const bg = theme.backdrop ? over(page, theme.backdrop[scheme].at(-1)!) : page
+        const elevated = theme.backdrop
+          ? over(panel, bg)
+          : scheme === 'light'
+            ? over(fade('#ffffff', 1 - lightWhite! / 100), bg)
+            : over(fade(text, 1 - darkPanel! / 100), panel)
+        const surfaces = { bg, raised: over(raised, bg), elevated }
+        for (const [name, surface] of Object.entries(surfaces)) {
+          const on = over(fade(text, by), surface)
+          expect(contrast(on, surface), `${id} ${scheme} chip on ${name} ${surface}`).toBeGreaterThanOrEqual(1.12)
+        }
+        // In the transcript (on --bg) the built-in themes' chip is at least as clear as the --raised one it replaced.
+        if (id in THEMES)
+          expect(contrast(over(fade(text, by), bg), bg), `${id} ${scheme} chip on the page`).toBeGreaterThanOrEqual(
+            contrast(over(raised, bg), bg),
+          )
+      }
+  })
+
   it('keeps amber warnings readable as text on light pages and panels', () => {
     // The Marketplace's "A community extension runs code…" warning is amber text on the light dialog's panel.
     const { light } = THEMES.default
