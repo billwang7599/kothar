@@ -485,6 +485,15 @@ export function createBrowserTools(options: ToolsOptions) {
           tab.network?.newDocument(params.frame?.loaderId)
         }
       })
+      // A tab gone some other way than browser_tabs (the user closed it, the page did, Chrome detached it): what was
+      // kept for it goes too (its kept tree is 13-16 MB on a heavy page, its refs, logs and last read), once Pages has
+      // dropped it.
+      client.on('Target.detachedFromTarget', (_params, sessionId) => {
+        if (sessionId !== undefined) return
+        queueMicrotask(() => {
+          for (const targetId of tabs.keys()) if (!pages.get(targetId)) tabs.delete(targetId)
+        })
+      })
       // A tab's console and requests, once an agent has asked for them there; only the tab's own page, not its
       // cross-site frames' sessions.
       const recorded = (sessionId: string | undefined) => {
@@ -1766,6 +1775,8 @@ export function createBrowserTools(options: ToolsOptions) {
     forget: (chatId: string) => void current.delete(chatId),
     // The chat's own tab (its target id), if it has one, so a hand-off shows the user that one.
     tabOf: (chatId: string) => current.get(chatId),
+    // How many tabs the space's connection keeps state for (tests).
+    keptTabs: async (spaceId: string) => (await connections.get(spaceId)?.catch(() => undefined))?.tabs.size ?? 0,
     async stop() {
       for (const connection of connections.values()) (await connection.catch(() => undefined))?.client.close()
       connections.clear()

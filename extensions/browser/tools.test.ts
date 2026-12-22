@@ -252,7 +252,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
     return tool.run(input, { caller: { id: chatId } as never, values, host }) as Promise<unknown>
   }
   const sent = (method: string) => browser.peer.calls.filter((c) => c.method === method)
-  return { state, peer: browser.peer as Peer, call, sent, asked, activity, tools: made.tools }
+  return { state, peer: browser.peer as Peer, call, sent, asked, activity, tools: made.tools, keptTabs: made.keptTabs }
 }
 
 describe('browser tools', () => {
@@ -641,6 +641,20 @@ describe('browser tools', () => {
     await t.call('browser_tabs', { action: 'close', tab: 't3' })
     expect(t.sent('Target.closeTarget')[0]!.params).toEqual({ targetId: 'T3' })
     await expect(t.call('browser_tabs', { action: 'switch', tab: 't7' })).rejects.toThrow('No tab t7')
+  })
+
+  it('lets go of what it kept for a tab closed some other way (by the user, or the page)', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    await t.call('browser_open', { url: 'https://other.test/' }, 'worker')
+    await t.call('browser_snapshot', {}, 'worker')
+    expect(await t.keptTabs('space')).toBe(2)
+    // A frame's session going isn't the tab going.
+    t.peer.emit('Target.detachedFromTarget', { sessionId: 'C9' }, 'S2')
+    t.peer.emit('Target.detachedFromTarget', { sessionId: 'S2', targetId: 'T2' })
+    await until(async () => (await t.keptTabs('space')) === 1)
+    expect(String(await t.call('browser_snapshot'))).toContain('Tab: ')
+    expect(await t.keptTabs('space')).toBe(1)
   })
 
   it("a click that downloads a file saves it in the space's downloads folder and says where, with nothing brought forward", async () => {
