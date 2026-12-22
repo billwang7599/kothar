@@ -177,10 +177,10 @@ function HoverGlide({ children }: { children: ReactNode }) {
 |---|---|
 | **Behaviour** | What opens dozens of times a day (⌘O, Actions ⌘K, menus, selects, the model menu, the slash menu) **appears and goes at once**. At most its content fades in over `--quick`, never a rise or scale. Popups opened less often (Research, Notes, Artifacts, Settings, Marketplace) fade in over 120 ms and close at once |
 | **Timing** | Frequent: `--instant` (content fade `--quick` at most). Popups: 120 ms fade in, `--instant` out |
-| **How** | Drop `MOTION.menu` from frequent surfaces; popups use `MOTION.fade` with an exit of 0 |
+| **How** | Frequent surfaces use `MOTION.menu` (fade in, no exit) or nothing; popups and dialogs use `MOTION.popup` (120 ms fade in, no exit, no scale) |
 | **Reduced motion** | Already instant |
 | **Avoid** | Animating closes (people close to get on with something); a popup that scales from its trigger |
-| **Today** | ✓ Menus on `menu.tsx` appear and go at once. Tooltips and the menus not yet moved there (`MOTION.menu`) fade in over `--quick`, with no rise. Popups vary |
+| **Today** | ✓ Menus on `menu.tsx` appear and go at once. Tooltips, ⌘O, ⌘P and the menus not yet moved there (`MOTION.menu`) fade in over `--quick`, with no rise, and close at once. `PopupFrame` (Settings, Marketplace, extension popups, Inbox), its scrim and the confirm dialog use `MOTION.popup`. Some core dialogs (import, worktrees, a failed late send, attachments) still use `MOTION.pop` |
 
 #### [08] Collapse and expand
 
@@ -344,7 +344,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | `useEdgeFade` with `.edge-fade` (sideways, 32 px) or `.edge-fade-y` (up and down, 24 px) |
 | **Reduced motion** | Same; nothing moves |
 | **Avoid** | A fade over the last row when it's fully in view; fades on lists that never scroll |
-| **Today** | ✓ in code blocks, tables and capped stacks (5 places). Popup lists and the sidebar don't fade |
+| **Today** | ✓ in code blocks, tables, capped stacks and the ⌘O/⌘P list (6 places). Other popup lists and the sidebar don't fade |
 
 ### Status
 

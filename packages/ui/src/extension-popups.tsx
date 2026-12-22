@@ -238,7 +238,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 z-20 bg-backdrop" {...MOTION.fade} />
+              <m.div className="fixed inset-0 z-20 bg-backdrop" {...MOTION.popup} />
             </Dialog.Overlay>
             <Dialog.Content
               forceMount
@@ -292,7 +292,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
                 data-maximised={size.max || undefined}
                 data-full={full || undefined}
                 data-compact={compact || undefined}
-                {...MOTION.pop}
+                {...MOTION.popup}
               >
                 <header
                   className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12"
