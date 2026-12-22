@@ -57,6 +57,11 @@ npx vitest run packages/core/src/memory.test.ts   # one file
   (Tab stays in each popup, Esc closes it from any button, focus goes back, focus shows on every Tab stop). Any new
   violation fails; known ones are listed in its `KNOWN` with why. Run `npm run a11y:check` (add `-- --shots <folder>`
   for a screenshot of each). axe is loaded into the page by the check, never bundled.
+- **Scrolling holds** in a real browser, two checks run by hand on kothar-ci (Playwright isn't a repo dependency; each
+  file's header says how to run it). `scripts/check-scroll-erratic.mjs` scrolls a long chat the way people do (flicks,
+  pauses, reversals, keys, a resize) and fails if the view moves by itself or shows loading or blank space after a
+  pause. `scripts/check-scroll-up.mjs` scrolls up every way a person can while a reply streams and fails if the line
+  being read moves. Run both after any change to the chat's scrolling.
 - **Tests never sleep for a fixed time.** Wait for the thing itself (an awaited event, a child's "ready" line,
   `until()` from `@kothar/core/test-wait`, `vi.waitFor()` in the UI) or use fake timers. `npm run check:test-waits`
   rejects new sleeps; a test that truly needs the clock (a real kill grace, "nothing happens for a while") says why
@@ -131,7 +136,8 @@ packages/
     src/core.ts          wires the core together from the modules beside it
     src/shared.ts        what core and UI share: adapter interface, UI protocol, common types
     src/machine.ts       runs processes, locally and sandboxed
-    src/adapters/        one file per engine (claude-code, codex, opencode, pi (hidden), acp-agent, fake) and helpers
+    src/adapters/        one file per engine (claude-code, codex, opencode, antigravity, pi (hidden), acp-agent,
+                         fake) and helpers
     src/kothar-mcp.ts    the MCP server every agent gets (zoom, date, search, spawn_subagent, ...)
   ui/              React app (Tailwind, Radix, Motion) over a WebSocket (@kothar/ui)
   desktop/         Electron shell: runs the core, serves the built UI (@kothar/desktop)
@@ -720,8 +726,8 @@ the app and DMG (`packages/desktop/scripts/signing.ts`), checks them with `spctl
 `Kothar-<version>-arm64.dmg` (the website's Download link, `kothar.sh/download`, redirects to the newest) and the
 update files: `Kothar-<version>-arm64-mac.zip`, its `.blockmap` and `latest-mac.yml`. Installed copies read
 `latest-mac.yml` from the newest release, so a release without it (or with a wrong hash) updates no one;
-`scripts/release-files.ts` checks it before anything is published. A tag with a hyphen makes a pre-release, which
-installed copies skip. **Actions → Release → Run workflow** is a dry run that publishes nothing.
+`packages/desktop/scripts/release-files.ts` checks it before anything is published. A tag with a hyphen makes a
+pre-release, which installed copies skip. **Actions → Release → Run workflow** is a dry run that publishes nothing.
 
 ### Secrets (one time)
 
