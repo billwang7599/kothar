@@ -15,7 +15,7 @@ it("puts the sidebar's resize handle after its rows, so Tab reaches the handle l
   const sidebar = at('<SidePanel key="sidebar" side="left"')
   const rows = at('<Sidebar\n')
   const handle = at('<ResizeHandle panel="sidebar" />')
-  const chat = at('<Chat\n')
+  const chat = at('<OpenChat\n')
   expect(sidebar).toBeLessThan(rows)
   expect(rows).toBeLessThan(handle)
   expect(handle).toBeLessThan(chat)
