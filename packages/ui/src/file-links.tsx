@@ -107,92 +107,79 @@ export function useFound(scope: Pick<FileLinkScope, 'chatId' | 'send'> | undefin
 
 type LinkProps = Omit<FileRef, 'start' | 'end'> & { children: ReactNode }
 
-/** A path as a link, once the core finds it for the chat; until then, and outside a chat, just its text. */
+/**
+ * A path as a link, once the core finds it for the chat; until then, and outside a chat, just its text. A file outside
+ * the chat's folders: a click shows it in Finder, and opening it in its app (⌘-click, Open…) asks first.
+ */
 export function FileLink({ path, line, col, children }: LinkProps) {
   const scope = useContext(FileLinks)
   const answer = useAnswer(scope, path)
   const found = answer?.path
   if (!scope || !found) return <>{children}</>
-  if (answer.outside) return <OutsideLink scope={scope} found={found} line={line} col={col}>{children}</OutsideLink>
   const { chatId, send, connected, viewer } = scope
-  const open = (where: 'editor' | 'terminal' | 'viewer') =>
-    send({ type: 'file.open', chatId, path: found, ...(line && { line }), ...(col && { col }), in: where })
-  const reveal = () => send({ type: 'reveal', path: found })
+  const outside = answer.outside
+  const open = (where?: 'editor' | 'terminal' | 'viewer' | 'finder') =>
+    send({ type: 'file.open', chatId, path: found, ...(where !== 'finder' && line && { line, ...(col && { col }) }), ...(where ? { in: where } : { outside: true }) })
+  const reveal = () => (outside ? open('finder') : send({ type: 'reveal', path: found }))
+  const ask = async () => {
+    if (await confirm({ text: `Open ${found.split('/').pop()}?`, body: "It's outside this chat's folders.", ok: 'Open' })) open()
+  }
+  const main = () => (outside ? reveal() : open(viewer ? 'viewer' : 'editor'))
   const click = (e: { metaKey: boolean; ctrlKey: boolean }) => {
     if (!connected) return
-    if (isMac() ? e.metaKey : e.ctrlKey) reveal()
-    else open(viewer ? 'viewer' : 'editor')
+    if (isMac() ? e.metaKey : e.ctrlKey) void (outside ? ask() : reveal())
+    else main()
   }
   const at = line ? `${found}:${line}${col ? `:${col}` : ''}` : found
   const finder = isMac() ? 'Show in Finder' : 'Show in folder'
+  const mod = isMac() ? '⌘' : 'Ctrl+'
   return (
     <ContextMenu
       disabled={!connected}
       items={[
-        ...(viewer ? [{ label: viewer, run: () => open('viewer') }] : []),
-        { label: scope.editor, run: () => open('editor') },
-        { label: 'Open folder in Terminal', run: () => open('terminal') },
-        { label: finder, run: reveal },
+        ...(outside
+          ? [
+              { label: finder, run: reveal },
+              { label: 'Open…', run: () => void ask() },
+            ]
+          : [
+              ...(viewer ? [{ label: viewer, run: () => open('viewer') }] : []),
+              { label: scope.editor, run: () => open('editor') },
+              { label: 'Open folder in Terminal', run: () => open('terminal') },
+              { label: finder, run: reveal },
+            ]),
         { label: 'Copy path', run: () => void navigator.clipboard?.writeText(found) },
       ]}
     >
-      <Hint text={<span className="wrap-break-word">{`${viewer ?? scope.editor}: ${at}. ${isMac() ? '⌘' : 'Ctrl+'}click: ${finder}. Right-click for more.`}</span>}>
-        {linkSpan({ found, connected, click, children })}
-      </Hint>
-    </ContextMenu>
-  )
-}
-
-type Click = (e: { metaKey: boolean; ctrlKey: boolean }) => void
-
-// The link itself, called rather than rendered as a component, so the Hint and menu triggers get the span itself.
-function linkSpan({ found, connected, click, outside, children }: { found: string; connected: boolean; click: Click; outside?: boolean; children: ReactNode }) {
-  return (
-    <span
-      role="link"
-      tabIndex={0}
-      data-file-link={found}
-      data-outside={outside || undefined}
-      aria-disabled={!connected || undefined}
-      className="cursor-pointer rounded-sm underline decoration-faint decoration-dotted underline-offset-2 hover:decoration-current focus-visible:outline-2 aria-disabled:cursor-default"
-      onClick={(e) => {
-        e.stopPropagation()
-        e.preventDefault()
-        if (connected) click(e)
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' || !connected) return
-        e.preventDefault()
-        click(e)
-      }}
-    >
-      {children}
-    </span>
-  )
-}
-
-/** A file outside the chat's folders: a click shows it in Finder; opening it in its app asks first. */
-function OutsideLink({ scope, found, line, col, children }: { scope: FileLinkScope; found: string; line?: number | undefined; col?: number | undefined; children: ReactNode }) {
-  const { chatId, send, connected } = scope
-  const reveal = () => send({ type: 'file.open', chatId, path: found, in: 'finder' })
-  const open = async () => {
-    const name = found.split('/').pop() || found
-    const yes = await confirm({ text: `Open ${name}?`, body: "It's outside this chat's folders.", ok: 'Open' })
-    if (yes) send({ type: 'file.open', chatId, path: found, ...(line && { line }), ...(col && { col }), outside: true })
-  }
-  const click: Click = (e) => void ((isMac() ? e.metaKey : e.ctrlKey) ? open() : reveal())
-  const finder = isMac() ? 'Show in Finder' : 'Show in folder'
-  return (
-    <ContextMenu
-      disabled={!connected}
-      items={[
-        { label: finder, run: reveal },
-        { label: 'Open…', run: () => void open() },
-        { label: 'Copy path', run: () => void navigator.clipboard?.writeText(found) },
-      ]}
-    >
-      <Hint text={<span className="wrap-break-word">{`${finder}: ${found}. Outside this chat's folders. ${isMac() ? '⌘' : 'Ctrl+'}click: Open…`}</span>}>
-        {linkSpan({ found, connected, click, outside: true, children })}
+      <Hint
+        text={
+          <span className="wrap-break-word">
+            {outside
+              ? `${finder}: ${found}. Outside this chat's folders. ${mod}click: Open…`
+              : `${viewer ?? scope.editor}: ${at}. ${mod}click: ${finder}. Right-click for more.`}
+          </span>
+        }
+      >
+        <span
+          role="link"
+          tabIndex={0}
+          data-file-link={found}
+          data-outside={outside}
+          aria-disabled={!connected || undefined}
+          className="cursor-pointer rounded-sm underline decoration-faint decoration-dotted underline-offset-2 hover:decoration-current focus-visible:outline-2 aria-disabled:cursor-default"
+          onClick={(e) => {
+            e.stopPropagation()
+            e.preventDefault()
+            click(e)
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !connected) return
+            e.preventDefault()
+            click(e)
+          }}
+        >
+          {children}
+        </span>
       </Hint>
     </ContextMenu>
   )
