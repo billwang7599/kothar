@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import type { ExtensionAction, ExtensionMarketKind, ExtensionUse } from '@kothar/extension-api'
 import {
   changesUrl,
@@ -764,6 +765,20 @@ export function MarketplaceDialog(props: DialogProps) {
   const [folder, setFolder] = useState<FolderMode | null>(null)
   const local = useLocalInstall(market, send)
   const listRef = useRef<HTMLDivElement>(null)
+  // Under the two-pane width the list fills the popup and a pick pushes its detail in, with a back arrow (macOS-style
+  // drill-in), rather than stacking both with the list squeezed to two rows. drilled: the detail is the one showing
+  // there. Wider, both panes show and it changes nothing.
+  const [drilled, setDrilled] = useState(false)
+  const backRef = useRef<HTMLButtonElement>(null)
+  const drillIn = () => {
+    if (!narrowMarket()) return setDrilled(true)
+    flushSync(() => setDrilled(true))
+    backRef.current?.focus()
+  }
+  const drillOut = () => {
+    flushSync(() => setDrilled(false))
+    listRef.current?.focus()
+  }
   const chooseView = (next: MarketView) => {
     setView(next)
     saveView(next)
@@ -782,6 +797,7 @@ export function MarketplaceDialog(props: DialogProps) {
     setKind(next)
     saveKind(next)
     setQuery('')
+    setDrilled(false)
   }
 
   const [wasOpen, setWasOpen] = useState(false)
@@ -795,6 +811,8 @@ export function MarketplaceDialog(props: DialogProps) {
       setShow('all')
       setQuery('')
       setPicked(pick && marketKey(pick.kind, pick.id))
+      // An entry asked for opens on its detail; otherwise on the list.
+      setDrilled(!!pick)
       setFolder(null)
       local.clear()
     } else clearAskedPick()
@@ -808,6 +826,7 @@ export function MarketplaceDialog(props: DialogProps) {
       setShow('all')
       setQuery('')
       setPicked(marketKey(local.shown.kind, local.shown.ids[0]))
+      setDrilled(true)
     }
   }
   const openFolder = async (mode: FolderMode) => {
@@ -849,6 +868,7 @@ export function MarketplaceDialog(props: DialogProps) {
       setQuery('')
       setShow('all')
       setPicked(marketKey(watching.kind, added))
+      setDrilled(true)
     }
   }
   const watch = (extension: string, kind: ExtensionMarketKind) => setWatching({ extension, kind, had: installedIds(market, extension) })
@@ -867,10 +887,15 @@ export function MarketplaceDialog(props: DialogProps) {
       item={row}
       selected={row === selected}
       busy={marketKey(row.type, row.id) in pending}
-      pick={() => setPicked(marketKey(row.type, row.id))}
+      pick={() => {
+        setPicked(marketKey(row.type, row.id))
+        drillIn()
+      }}
     />
   )
   const updates = shownRows(market, kind, 'updates', '').length
+  // What the back arrow goes back to: the category's list, or a search's results.
+  const backLabel = searching ? 'Results' : KIND_FILTERS.find((f) => f.value === kind)!.label
 
   const install = async (row: Row, { use = false }: { use?: boolean } = {}) => {
     const info = market.extensions?.find((m) => m.id === row.id)
@@ -902,6 +927,11 @@ export function MarketplaceDialog(props: DialogProps) {
   // Up and Down step through the list; in the grid they move a row of cards, and Left and Right (on the list itself,
   // not in the search box) move one card. Past the end of the grid, nothing moves.
   const move = (e: KeyboardEvent<HTMLElement>) => {
+    // Enter opens the picked item's detail, which matters where only the list shows.
+    if (e.key === 'Enter' && selected && narrowMarket()) {
+      e.preventDefault()
+      return drillIn()
+    }
     const grid = view === 'grid'
     const sideways = grid && e.currentTarget === listRef.current && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && !sideways) return
@@ -979,7 +1009,10 @@ export function MarketplaceDialog(props: DialogProps) {
           value={query}
           autoFocus
           spellCheck={false}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setDrilled(false)
+          }}
           onKeyDown={move}
         />
         <ShowChip show={show} updates={updates} setShow={setShow} />
@@ -1007,13 +1040,21 @@ export function MarketplaceDialog(props: DialogProps) {
                 )}
                 <div className="flex min-h-0 flex-1 max-[720px]:flex-col">
                   <div
-                    className={`flex shrink-0 flex-col border-r bg-panel max-[720px]:max-h-[45%] max-[720px]:w-auto max-[720px]:border-r-0 max-[720px]:border-b ${view === 'grid' ? 'min-w-0 flex-1 max-[720px]:max-h-[60%]' : 'w-320'}`}
+                    className={`flex shrink-0 flex-col border-r bg-panel max-[720px]:min-h-0 max-[720px]:w-auto max-[720px]:flex-1 max-[720px]:border-r-0 ${view === 'grid' ? 'min-w-0 flex-1' : 'w-320'} ${drilled ? 'max-[720px]:hidden' : ''}`}
+                    data-market-list-pane
                   >
                     {catalog?.error && !loading && (
                       <CatalogFailed error={catalog.error} listed={rows.length > 0} connected={connected} retry={list} />
                     )}
                     {add && (
-                      <AddAction add={add} adding={adding} pick={() => setPicked(addKey(add.extension))} />
+                      <AddAction
+                        add={add}
+                        adding={adding}
+                        pick={() => {
+                          setPicked(addKey(add.extension))
+                          drillIn()
+                        }}
+                      />
                     )}
                     <div
                       ref={listRef}
@@ -1073,8 +1114,33 @@ export function MarketplaceDialog(props: DialogProps) {
                     </div>
                   </div>
                   <div
-                    className={`min-h-0 min-w-0 scroll-inset overflow-y-auto pt-20 pr-10 pb-24 pl-24 max-[720px]:pr-2 max-[720px]:pl-16 ${view === 'grid' ? 'w-360 shrink-0 max-[720px]:w-auto max-[720px]:flex-1' : 'flex-1'}`}
+                    className={`min-h-0 min-w-0 scroll-inset overflow-y-auto pt-20 pr-10 pb-24 pl-24 max-[720px]:pt-8 max-[720px]:pr-2 max-[720px]:pl-16 ${view === 'grid' ? 'w-360 shrink-0 max-[720px]:w-auto max-[720px]:flex-1' : 'flex-1'} ${drilled ? '' : 'max-[720px]:hidden'}`}
+                    data-market-detail-pane
+                    // Up a level as in every popup that drills down: the back arrow, Backspace or ⌘↑; never Esc, which
+                    // closes the Marketplace.
+                    onKeyDown={(e) => {
+                      if (!narrowMarket() || !drilled) return
+                      const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable="true"]')
+                      if ((e.key === 'Backspace' && !typing) || (e.key === 'ArrowUp' && (e.metaKey || e.ctrlKey))) {
+                        e.preventDefault()
+                        drillOut()
+                      }
+                    }}
                   >
+                    {/* Only under the two-pane width, where the detail takes the list's place. */}
+                    <Button
+                      ref={backRef}
+                      type="button"
+                      size="small"
+                      variant="ghost"
+                      // As an extension's split view goes back (extension-view.tsx): the same ‹ and words.
+                      className="-ml-8 mb-12 hidden w-fit max-[720px]:block"
+                      aria-label={`Back to ${backLabel}`}
+                      onClick={drillOut}
+                      data-market-back
+                    >
+                      ‹ {backLabel}
+                    </Button>
                     {adding && add ? (
                       <AddDetail
                         key={addKey(add.extension)}
@@ -1101,6 +1167,9 @@ export function MarketplaceDialog(props: DialogProps) {
     </PopupFrame>
   )
 }
+
+// The width under which the list and detail don't sit side by side (the panes' max-[720px] classes).
+const narrowMarket = () => typeof matchMedia === 'function' && matchMedia('(max-width: 719.98px)').matches
 
 /** The Marketplace's size is kept under this id, as each popup's is. */
 const MARKET_POPUP = 'marketplace'
@@ -1165,9 +1234,8 @@ function SectionState({ market, kind, connected, send }: { market: Market; kind:
 // it (how to add it, what it is). Asked for when picked, and again whenever that extension's rows change.
 function SectionDetail({ row, market, connected, send }: { row: Row; market: Market; connected: boolean; send: (m: ClientMessage) => void }) {
   const { extension, installed } = row.section!
-  const info = market.extensions?.find((e) => e.id === extension)
   const shown = market.marketViews?.[`${extension}:${row.id}`]
-  const rows = info?.market
+  const rows = market.extensions?.find((e) => e.id === extension)?.market
   useEffect(() => {
     if (connected) send({ type: 'extension.market.view', extensionId: extension, item: row.id })
   }, [connected, extension, row.id, rows, send])
@@ -1187,24 +1255,18 @@ function SectionDetail({ row, market, connected, send }: { row: Row; market: Mar
     <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
       <div className="flex flex-col gap-4">
         <h3 className="text-page font-bold [font-stretch:104%]">{row.name}</h3>
-        <span className="flex flex-wrap items-baseline gap-x-10 text-sm text-muted">
-          {row.author && <span>by {row.author}</span>}
-          <span className="text-faint">from {info?.name ?? extension}</span>
-        </span>
-        <span className="flex flex-wrap items-center gap-x-8 text-sm">
-          {row.section!.error ? (
-            <span className="text-xs text-red">Can't be used</span>
-          ) : installed ? (
-            <span className="text-xs text-green">Installed</span>
-          ) : (
-            <span className="text-muted">Not installed</span>
-          )}
-          {installed && rows?.uninstall && row.section!.removable !== false && (
-            <Button variant="ghost" size="small" disabled={!connected} onClick={() => void uninstall()}>
-              Uninstall
-            </Button>
-          )}
-        </span>
+        {/* Said once: the tab already names its kind, and its pane's Add box says when it isn't added yet. */}
+        {row.author && <span className="text-sm text-muted">by {row.author}</span>}
+        {(row.section!.error || installed) && (
+          <span className="flex flex-wrap items-center gap-x-8 text-sm" data-market-section-state>
+            {row.section!.error ? <span className="text-xs text-red">Can't be used</span> : <span className="text-xs text-green">Installed</span>}
+            {installed && rows?.uninstall && row.section!.removable !== false && (
+              <Button variant="ghost" size="small" disabled={!connected} onClick={() => void uninstall()}>
+                Uninstall
+              </Button>
+            )}
+          </span>
+        )}
       </div>
       {row.section!.error && <ErrorText>{row.section!.error}</ErrorText>}
       <ExtensionViewer
@@ -1238,7 +1300,6 @@ function AddDetail({ add, market, connected, send, acted }: {
     <article className="flex max-w-[64ch] flex-col gap-14" aria-label={add.label} data-market-add-pane>
       <div className="flex flex-col gap-4">
         <h3 className="text-page font-bold [font-stretch:104%]">{add.label}</h3>
-        <span className="text-sm text-faint">from {add.name}</span>
       </div>
       <ExtensionViewer
         view={shown?.view}
@@ -1325,6 +1386,9 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
   const failure = market.marketFailures[marketKey(row.type, row.id)]
   const update = outdated(row)
   const canInstall = row.listed && row.latest !== undefined
+  // Listed, but its latest release couldn't be read (GitHub's hourly limit, say): Install stays where it is, disabled,
+  // with why beside it in a muted line. It's a wait, not something the user must fix, so never amber.
+  const unavailable = row.listed && !row.installed && row.latest === undefined && row.problem
   const info = market.extensions?.find((m) => m.id === row.id)
   const communityExtensions = market.communityExtensions ?? false
   const community = row.type === 'extension' && row.installed && info?.community ? info : undefined
@@ -1346,7 +1410,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
           {update && <span className="text-muted">· {row.latest} available</span>}
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-6">
+      <div className="flex flex-wrap items-center gap-6 empty:hidden">
         {row.type === 'theme' && row.theme && (
           <Button
             variant={inUse === row.id ? 'default' : 'primary'}
@@ -1372,6 +1436,16 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
                   ? 'Install and use'
                   : 'Install'}
           </Button>
+        )}
+        {unavailable && (
+          <>
+            <Button variant="primary" disabled>
+              {row.type === 'theme' ? 'Install and use' : 'Install'}
+            </Button>
+            <span className="min-w-[min(24ch,100%)] flex-1 basis-0 text-sm text-muted" data-market-unavailable>
+              {unavailable}
+            </span>
+          </>
         )}
         {off && (
           <Button variant="primary" disabled={!connected || busy} onClick={() => void turnOnExtension(community, communityExtensions, send)}>
@@ -1401,7 +1475,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       {/* Installed and on, but its code failed as Kothar started it: said here as on its Settings page, so a Restart that
           seemed to do nothing isn't a mystery. */}
       {community && !off && community.loadError !== undefined && <ErrorText>Couldn't start: {community.loadError}</ErrorText>}
-      {row.problem && <p className="text-sm text-amber">{row.problem}</p>}
+      {row.problem && !unavailable && <p className="text-sm text-muted" data-market-problem>{row.problem}</p>}
       {!row.listed && row.installed?.source === 'marketplace' && market.catalog?.entries && (
         <p className="text-sm text-faint">No longer in the marketplace</p>
       )}
