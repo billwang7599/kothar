@@ -5,6 +5,7 @@ import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import type { Side } from './panel-sides.ts'
 import { PanelTabs, type TabEntry } from './panel-tabs.tsx'
+import { ROW_ARIA_SELECTED } from './row-states.ts'
 import { moveRowKeys as moveKeysFor, placeAmong, useReorderRows, type ReorderItem } from './reorder.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { isMac } from './shortcuts.ts'
@@ -21,10 +22,9 @@ export const NAV_DEFAULTS: Record<Side, NavStyle> = { left: 'list', right: 'icon
 export const NAV_STYLE_KEY = 'kothar.sidebarNav'
 
 // The open tab row looks like every open row (row-states.ts): lifted, with the accent edge. It used to take only
-// the fill the hover wash had too, so hovering Inbox looked the same as having it open. Spelled out, since Tailwind
-// only builds classes it finds whole in the source; sidebar-nav.test.tsx keeps it equal to ROW_SELECTED.
-export const OPEN_TAB =
-  'aria-selected:bg-elevated aria-selected:text-text aria-selected:shadow-[inset_2px_0_0_var(--accent),var(--shadow-raised)]'
+// the fill the hover wash had too, so hovering Inbox looked the same as having it open. The Marketplace's open row is
+// marked the same way, so it's the same classes (spelled out there, where Tailwind finds them whole).
+export const OPEN_TAB = ROW_ARIA_SELECTED
 
 const listeners = new Set<() => void>()
 
