@@ -20,3 +20,11 @@ test("the settings search index stays out of launch code: only Settings (late) i
   // What launch code reads from settings/search.ts is anchors and places, not the index's words or what it imports.
   expect(readFileSync(new URL('settings/search.ts', here), 'utf8')).not.toMatch(/from '\.\.\/(ssh-hosts|context-parts|shortcuts)\.tsx?'/)
 })
+
+test('Settings → Shortcuts loads with Settings: launch code reads only the Keys hint from shortcuts-page.tsx', () => {
+  const page = readFileSync(new URL('shortcuts-page.tsx', here), 'utf8')
+  expect(page).toContain('export function Keys(')
+  expect(page).not.toContain('ShortcutsPage')
+  const importing = sources.filter((f) => /from '(\.\.?\/)+settings\/shortcuts\.tsx'|from '\.\/shortcuts\.tsx'/.test(readFileSync(new URL(f, here), 'utf8')))
+  expect(importing).toEqual(['settings.tsx'])
+})

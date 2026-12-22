@@ -9,7 +9,7 @@ import { Chat } from './chat.tsx'
 import { ImageLightbox } from './chat-image.tsx'
 import { fileLinksChecked, forgetFileLinks } from './file-links.tsx'
 import { forgetExtensionIcons, rememberExtensionIcons } from './panel-icons.tsx'
-import { ShortcutsPage } from './shortcuts-page.tsx'
+import { ShortcutsPage } from './settings/shortcuts.tsx'
 import { reloadShortcuts, resetAllBindings, setBinding, shortcutActions } from './shortcuts.ts'
 import type { ChatView, Item } from './state.ts'
 
