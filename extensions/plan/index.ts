@@ -286,12 +286,31 @@ const detailsView = (plan: Plan, open?: boolean): ExtensionView[] => [
 // A worker works on its lead's plan; everyone else on their own.
 const ownerOf = (chat: Pick<ChatSummary, 'id' | 'parentId'>) => chat.parentId ?? chat.id
 
+/** A plan.json that's there but doesn't read as a plan: cut short by a crash or a full disk, or edited by hand. */
+export const isDamagedPlan = (text: string | undefined) => text !== undefined && parsePlan(text) === undefined
+
+// What the card and the tab say for a damaged plan.json: no plan to act on, but not one the user cleared either.
+export const DAMAGED_TEXT = 'This plan couldn’t be read: its file is damaged. It’s kept in the space’s folder as plan.json.'
+
 function store(host: ExtensionHost, chatId: string) {
   const storage = host.chatStorage(chatId)
+  // A damaged plan.json is never written over or removed unseen: it's copied aside first, so it can still be recovered.
+  const keepDamaged = () => {
+    const text = storage.read(PLAN_FILE)
+    if (!isDamagedPlan(text)) return
+    storage.write(`plan.damaged-${host.now().toISOString().replace(/[:.]/g, '-')}.json`, text!)
+  }
   return {
     read: () => parsePlan(storage.read(PLAN_FILE)),
-    write: (plan: Plan) => storage.write(PLAN_FILE, JSON.stringify(plan, null, 2) + '\n'),
-    remove: () => storage.remove(PLAN_FILE),
+    damaged: () => isDamagedPlan(storage.read(PLAN_FILE)),
+    write: (plan: Plan) => {
+      keepDamaged()
+      storage.write(PLAN_FILE, JSON.stringify(plan, null, 2) + '\n')
+    },
+    remove: () => {
+      keepDamaged()
+      storage.remove(PLAN_FILE)
+    },
   }
 }
 
@@ -430,7 +449,9 @@ export function createPlanExtension(): Extension {
   // in the chat does; otherwise the tab is one row that opens the popup, plus Approve while the plan waits.
   const view = (chat: ChatDetail, { host, values }: ExtensionContext, where: 'tab' | 'popup'): ExtensionView => {
     const owner = ownerOf(chat)
-    const plan = store(host, owner).read()
+    const plans = store(host, owner)
+    const plan = plans.read()
+    if (!plan && plans.damaged()) return { type: 'empty', title: 'Plan couldn’t be read', text: DAMAGED_TEXT }
     if (!plan) {
       if (chat.worker) return { type: 'empty', title: 'No plan yet', text: 'The chat that started this subagent has no plan.' }
       return host.toggled(chat.id, TOGGLE)
@@ -631,8 +652,9 @@ export function createPlanExtension(): Extension {
   // under it, or the edit or Choose steps form in its place while one is open. After: its status and progress, with
   // its steps when there are few, and the popup for the rest. A plan handed in again, or cleared, leaves a line.
   const cardView = (chat: ChatDetail, key: string, context: ExtensionContext): ExtensionView => {
-    const plan = store(context.host, chat.id).read()
-    if (!plan) return { type: 'text', text: 'This plan was cleared.', tone: 'muted', small: true }
+    const plans = store(context.host, chat.id)
+    const plan = plans.read()
+    if (!plan) return { type: 'text', text: plans.damaged() ? DAMAGED_TEXT : 'This plan was cleared.', tone: 'muted', small: true }
     if (plan.createdAt !== key) return { type: 'text', text: 'A newer plan replaced this one.', tone: 'muted', small: true }
     const waits = plan.status === 'proposed'
     if (waits && (editing.has(chat.id) || choosing.has(chat.id))) return view(chat, context, 'popup')
@@ -1009,6 +1031,16 @@ export function createPlanExtension(): Extension {
         },
       },
     ],
+
+    // A plan's wait is kept through a restart (showWait's keep), so the Inbox and the sidebar say it waits. If its
+    // plan.json no longer holds a waiting plan (damaged, removed, or no longer proposed), that wait ends here, so they
+    // agree with the plan's card.
+    onStart({ host }) {
+      for (const chat of host.chats()) {
+        if (chat.status !== 'waiting' || !isUsersChat(chat)) continue
+        if (store(host, chat.id).read()?.status !== 'proposed') host.endWait(chat.id)
+      }
+    },
 
     onChatRemoved(chat) {
       // Its chat storage (plan.json) went with the chat's folder; only memory is left to forget.
