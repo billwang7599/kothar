@@ -9,7 +9,7 @@ import { NOT_SANDBOXED_HINT } from './chat/header.tsx'
 import { START_HINT } from './settings/workers.tsx'
 import { ICONS_HINT, STEPS_HINT } from './settings/appearance.tsx'
 import { COMMUNITY_HINT, MARKETPLACE_HINT } from './settings/community.tsx'
-import { takenBy } from './shortcuts-page.tsx'
+import { takenBy } from './settings/shortcuts.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

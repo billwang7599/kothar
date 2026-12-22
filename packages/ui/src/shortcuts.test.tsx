@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { ConfirmDialog, PanelToggle } from './controls.tsx'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { nthSpace, spaceOrder, stepSpace } from './nav.ts'
-import { ShortcutsPage } from './shortcuts-page.tsx'
+import { ShortcutsPage } from './settings/shortcuts.tsx'
 import {
   acceleratorOf,
   actionFor,
