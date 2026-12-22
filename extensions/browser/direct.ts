@@ -408,7 +408,9 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
       }
       switch (method) {
         case 'Target.targetCreated': {
-          // A tab or pop-up one of Kothar's tabs opened is its space's too, as with the extension's group.
+          // A tab or pop-up one of Kothar's tabs opened is its space's too, as with the extension's group. It's taken in
+          // quietly: attached only, never activated or moved. A sized window.open comes here as a tab in the opener's
+          // window, not a window of its own (QUIET_SCRIPT drops its features).
           const info = params.targetInfo as TargetInfo
           const opener = typeof info.openerId === 'string' ? tabs.get(info.openerId) : undefined
           if (!opener || info.type !== 'page' || tabs.has(info.targetId)) return

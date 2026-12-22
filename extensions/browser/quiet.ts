@@ -8,7 +8,7 @@
 // - The native file chooser never opens (browser_act upload fills a file field without it).
 // - A script at the start of each document (QUIET_SCRIPT) answers what would otherwise show a prompt: notifications,
 //   location, camera, microphone and clipboard reads are turned down at once; a page never asks "Leave site?" (the
-//   agent is told when it would have); and a file the page itself makes or links for download comes to Kothar instead
+//   agent is told when it would have); a sized window.open (a sign-in popup) opens as a tab, not a window; and a file the page itself makes or links for download comes to Kothar instead
 //   of Chrome's download bubble.
 // - Downloads a navigation sets off (a link to a file, Content-Disposition: attachment, a PDF the tab opens) are taken
 //   off the response (Fetch, Document responses only) and saved in the space's downloads folder, when the setting
@@ -99,6 +99,18 @@ export const QUIET_SCRIPT = `(() => {
       : query(descriptor))
   }
   if (window.print) define(window, 'print', () => send({ t: 'denied', kind: 'printing' }))
+  // A sized window.open (a "Sign in with …" popup) would open a window of its own, which Chrome shows and focuses: it
+  // opens as a tab beside this one instead, in the same window. Only noopener and noreferrer are kept (they change what
+  // it returns); size, position and popup are dropped. What it returns is the real window, so the popup's opener link
+  // works and a sign-in that posts back to this page still completes.
+  const open = window.open
+  if (typeof open === 'function') {
+    define(window, 'open', function (url, target, features) {
+      if (features === undefined || features === null || features === '') return open.call(window, ...arguments)
+      const kept = String(features).split(/[\\s,]+/).filter((part) => /^(noopener|noreferrer)(=|$)/i.test(part)).join(',')
+      return open.call(window, url === undefined ? '' : url, target === undefined ? '_blank' : target, kept)
+    })
+  }
   // A file for download the page links or makes (<a download>, a blob: or data: address): read here, sent in parts.
   let next = 0
   const take = (a) => {
