@@ -46,35 +46,40 @@
   --hover-in: 0ms;
   --hover-out: 150ms;
 
+  /* Every colour that differs between light and dark is set here for the light and again in :root[data-scheme='dark']
+     below, never with light-dark(): the build rewrites light-dark() to follow the computer's setting, not the scheme
+     picked in Settings → Appearance (DESIGN.md → Light and dark). */
   /* Surfaces by height (DESIGN.md → Surfaces): worked out from the theme's own tokens, so every theme gets them. The
      canvas is --bg; chrome (the sidebar) is --panel; anything lifted off the canvas (cards, the composer, menus,
      popovers, dialogs) is --elevated, nearer the light: a sheet of near-white paper in the light, a step up from the
      panel in the dark. Glass keeps its see-through panel. */
-  /* Dark: 4% of the text into the panel, the most that keeps --faint at 4.5:1 on it (themes.test.tsx). */
-  --elevated: light-dark(color-mix(in srgb, var(--bg) 45%, white), color-mix(in srgb, var(--panel) 96%, var(--text)));
+  --elevated: color-mix(in srgb, var(--bg) 45%, white);
   /* The sidebar's shade on the canvas beside it: the sidebar is a layer over the canvas, as on macOS, and its edge
      casts a soft shadow inward (pane-edge below). */
-  --pane-shade: light-dark(rgb(14 16 22 / 0.09), rgb(0 0 0 / 0.5));
+  --pane-shade: rgb(14 16 22 / 0.09);
   /* Switches (Switch in controls.tsx, DESIGN.md → Switches). The track is a shallow well (--switch-well, an inset
      shade at its top) the knob sits up out of; off it's the faint grey at 50%. On, the track is the accent and the knob
      --on-accent. The knob's own shade is stronger in the dark, where a soft one vanished into the canvas. */
   --switch-off: color-mix(in srgb, var(--faint) 50%, transparent);
-  --switch-well: light-dark(rgb(14 16 22 / 0.16), rgb(0 0 0 / 0.45));
+  --switch-well: rgb(14 16 22 / 0.16);
   --switch-knob: color-mix(in srgb, var(--text) 4%, white);
-  --switch-knob-shade: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.55));
-  --switch-knob-edge: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3));
-  /* Syntax highlighting (DESIGN.md → Syntax colours): light first, dark second. In the light the theme's own tokens
+  --switch-knob-shade: rgb(0 0 0 / 0.28);
+  --switch-knob-edge: rgb(0 0 0 / 0.08);
+  /* The needs-you tint behind amber text (the Not sandboxed pill, warning banners): 8% in the light, where 12% darkened
+     the paper enough to pull the amber text to 4.32:1; 12% in the dark (themes.test.tsx checks both reach 4.5:1). */
+  --warning-bg: color-mix(in srgb, var(--amber) 8%, var(--bg));
+  /* Syntax highlighting (DESIGN.md → Syntax colours): light here, dark below. In the light the theme's own tokens
      read well. In the dark the accent sat too close to the text, and names and types were the text itself, so a code
      block looked plain: keywords, names being defined (functions, variables) and types take three calm hues of their own there (same lightness and
      chroma whatever the theme, so they hold 4.5:1 on its code well), and comments and punctuation are kept from
      melting into their surface or into the text. Each form here is one syntax-colours.test.ts reads and checks. */
-  --syntax-keyword: light-dark(oklab(from var(--accent) min(l, 0.5) a b), oklch(0.78 0.11 295));
-  --syntax-definition: light-dark(var(--text), oklch(0.8 0.1 235));
-  --syntax-type: light-dark(var(--text), oklch(0.84 0.09 85));
-  --syntax-string: light-dark(oklab(from var(--green) min(l, 0.48) a b), var(--green));
+  --syntax-keyword: oklab(from var(--accent) min(l, 0.5) a b);
+  --syntax-definition: var(--text);
+  --syntax-type: var(--text);
+  --syntax-string: oklab(from var(--green) min(l, 0.48) a b);
   --syntax-number: var(--amber);
-  --syntax-comment: light-dark(var(--faint), oklab(from var(--faint) max(l, 0.68) a b));
-  --syntax-punctuation: light-dark(var(--muted), oklab(from var(--muted) min(l, 0.78) a b));
+  --syntax-comment: var(--faint);
+  --syntax-punctuation: var(--muted);
 
   color-scheme: light dark;
   font: var(--text-ui) / 1.45 var(--sans);
@@ -91,6 +96,24 @@
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+}
+
+/* The dark scheme's values, on the scheme Kothar shows (themes.tsx sets data-scheme), not the computer's. Before Glass's
+   rule below, which takes --elevated over in either scheme. */
+:root[data-scheme='dark'] {
+  /* 4% of the text into the panel, the most that keeps --faint at 4.5:1 on it (themes.test.tsx). */
+  --elevated: color-mix(in srgb, var(--panel) 96%, var(--text));
+  --pane-shade: rgb(0 0 0 / 0.5);
+  --switch-well: rgb(0 0 0 / 0.45);
+  --switch-knob-shade: rgb(0 0 0 / 0.55);
+  --switch-knob-edge: rgb(0 0 0 / 0.3);
+  --warning-bg: color-mix(in srgb, var(--amber) 12%, var(--bg));
+  --syntax-keyword: oklch(0.78 0.11 295);
+  --syntax-definition: oklch(0.8 0.1 235);
+  --syntax-type: oklch(0.84 0.09 85);
+  --syntax-string: var(--green);
+  --syntax-comment: oklab(from var(--faint) max(l, 0.68) a b);
+  --syntax-punctuation: oklab(from var(--muted) min(l, 0.78) a b);
 }
 
 :root[data-glass='blur'] :is(.bg-bg, .bg-panel, .bg-elevated) {
@@ -145,9 +168,7 @@
   --color-amber: var(--amber);
   --color-red: var(--red);
   --color-accent-hover: color-mix(in srgb, var(--accent) 88%, black);
-  /* The needs-you tint behind amber text (the Not sandboxed pill, warning banners): 8% in the light, where 12% darkened
-     the paper enough to pull the amber text to 4.32:1; 12% in the dark (themes.test.tsx checks both reach 4.5:1). */
-  --color-warning-bg: light-dark(color-mix(in srgb, var(--amber) 8%, var(--bg)), color-mix(in srgb, var(--amber) 12%, var(--bg)));
+  --color-warning-bg: var(--warning-bg);
   --color-error-bg: color-mix(in srgb, var(--red) 12%, var(--bg));
   --color-permission-border: color-mix(in srgb, var(--amber) 55%, var(--border));
   --color-permission-bg: color-mix(in srgb, var(--amber) 4%, var(--panel));

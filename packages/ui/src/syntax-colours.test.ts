@@ -122,11 +122,15 @@ function over(top: string, under: string) {
 
 // --- The stylesheet's forms ---
 
+// The light value in :root, the dark one in :root[data-scheme='dark'] (or the light one, when the dark doesn't change it).
+const block = (selector: string) => css.match(new RegExp(`^${selector.replace(/[[\]]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] ?? ''
+const LIGHT = block(':root')
+const DARK = block(":root[data-scheme='dark']")
+
 function declared(role: Role) {
-  const value = css.match(new RegExp(`--syntax-${role}: ([^;]+);`))?.[1]
-  if (!value) throw new Error(`styles.css has no --syntax-${role}`)
-  const pair = value.match(/^light-dark\((.+), ((?:oklch|oklab|var)\(.+\))\)$/)
-  return { light: pair?.[1] ?? value, dark: pair?.[2] ?? value }
+  const light = LIGHT.match(new RegExp(`--syntax-${role}: ([^;]+);`))?.[1]
+  if (!light) throw new Error(`styles.css's :root has no --syntax-${role}`)
+  return { light, dark: DARK.match(new RegExp(`--syntax-${role}: ([^;]+);`))?.[1] ?? light }
 }
 
 // The three forms a --syntax-* colour takes: a theme token, a fixed OKLCh colour, or a token with its lightness
@@ -183,8 +187,10 @@ const describeRow = (r: Row) =>
   `${r.theme} ${r.role} ${r.colour}: ${r.contrast.toFixed(2)}:1, ${r.distance.toFixed(1)} from the text (${r.hue.toFixed(1)} in hue)`
 
 describe('syntax colours', () => {
-  it('declares every role once, and the tok-* rules and diff tints use them', () => {
-    for (const role of ROLES) expect(css.match(new RegExp(`--syntax-${role}:`, 'g')), role).toHaveLength(1)
+  it('declares every role once per scheme, and the tok-* rules and diff tints use them', () => {
+    // Once for the light in :root, and at most once more for the dark (DESIGN.md → Light and dark).
+    for (const role of ROLES) expect(LIGHT.match(new RegExp(`--syntax-${role}:`, 'g')), role).toHaveLength(1)
+    for (const role of ROLES) expect(css.match(new RegExp(`--syntax-${role}:`, 'g'))!.length, role).toBe(DARK.includes(`--syntax-${role}:`) ? 2 : 1)
     for (const role of ROLES) expect(css, role).toContain(`color: var(--dt-${role}, var(--syntax-${role}));`)
     for (const role of ROLES) expect(tints, role).toContain(`--dt-${role}: color-mix(in srgb,var(--syntax-${role}) 70%,var(--text));`)
   })

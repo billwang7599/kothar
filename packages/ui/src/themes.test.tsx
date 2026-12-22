@@ -110,7 +110,10 @@ function fakePage({ dark = true, desktop = false, vibrancy = false } = {}) {
 describe('theme table', () => {
   it('has a token for every color the stylesheet maps', () => {
     const theme = css.slice(css.indexOf('@theme'))
-    const mapped = [...theme.matchAll(/--color-[\w-]+: var\(--([\w-]+)\)/g)].map((m) => m[1])
+    // Colours styles.css works out itself from the palette, light and dark (--warning-bg), aren't theme tokens.
+    const own = new Set([...css.matchAll(/^:root(?:\[data-scheme='dark'\])? \{([^}]*)\}/gm)].flatMap((m) => [...m[1]!.matchAll(/(--[\w-]+):/g)].map((n) => n[1]!.slice(2))))
+    const mapped = [...theme.matchAll(/--color-[\w-]+: var\(--([\w-]+)\)/g)].map((m) => m[1]!).filter((token) => !own.has(token))
+    expect(own).toContain('warning-bg')
     expect(new Set(mapped)).toEqual(new Set(TOKENS))
   })
 
@@ -242,9 +245,8 @@ describe('theme table', () => {
   it('keeps text readable on the lifted surface and on a row lit by the wash, in every opaque theme', () => {
     // --elevated and --color-wash in styles.css: worked out from each theme's own tokens, so every Marketplace theme
     // gets them too. Read from the stylesheet, so the numbers here can't drift from it.
-    const [, lightWhite, darkPanel] = css.match(
-      /--elevated: light-dark\(color-mix\(in srgb, var\(--bg\) (\d+)%, white\), color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\)\);/,
-    )!.map(Number)
+    const lightWhite = Number(css.match(/--elevated: color-mix\(in srgb, var\(--bg\) (\d+)%, white\);/)![1])
+    const darkPanel = Number(css.match(/--elevated: color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\);/)![1])
     const wash = Number(css.match(/--color-wash: color-mix\(in srgb, var\(--text\) (\d+)%, transparent\);/)![1]) / 100
     expect(css).toMatch(/:root\[data-glass\] \{\s*--elevated: var\(--panel\);/)
     for (const [id, theme] of EVERY.filter(([, t]) => !t.backdrop))
@@ -284,12 +286,9 @@ describe('theme table', () => {
   })
 
   it('keeps the amber Not sandboxed pill readable on its own tint', () => {
-    // --color-warning-bg in styles.css, read from the stylesheet: the amber mixed into the page, lighter in the light.
-    const [, lightBy, darkBy] = css
-      .match(
-        /--color-warning-bg: light-dark\(color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\), color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\)\);/,
-      )!
-      .map(Number)
+    // --warning-bg in styles.css (light in :root, then dark), read from the stylesheet: the amber mixed into the page, lighter in the light.
+    expect(css).toContain('--color-warning-bg: var(--warning-bg);')
+    const [lightBy, darkBy] = [...css.matchAll(/--warning-bg: color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\);/g)].map((m) => Number(m[1]))
     for (const scheme of SCHEMES) {
       const { amber, bg } = THEMES.default[scheme]
       const tint = over(fade(amber, (scheme === 'light' ? lightBy! : darkBy!) / 100), bg)

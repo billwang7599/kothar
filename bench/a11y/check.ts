@@ -11,6 +11,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { next, SPACE, startKothar, type Running } from './kothar.ts'
+import { schemeCheck } from './scheme.ts'
 import { browserLock } from '../../scripts/ci-lock.mjs'
 
 const require = createRequire(import.meta.url)
@@ -423,6 +424,16 @@ try {
     console.log(`${scheme}:`)
     await setupSurfaces(browser, scheme)
     await appSurfaces(browser, scheme)
+  }
+  // Kothar's light or dark pick holds when the computer's setting disagrees (a11y/scheme.ts).
+  if (!only) {
+    const kothar = await startKothar()
+    try {
+      failures.push(...(await schemeCheck(browser, kothar, shots)))
+      console.log('  scheme follows Kothar, not the computer')
+    } finally {
+      await kothar.close()
+    }
   }
 } catch (e) {
   failures.push(`the check itself stopped: ${String((e as Error).stack ?? e).slice(0, 600)}`)
