@@ -11,8 +11,6 @@ const CORE_PATHS: Record<string, string> = {
   // One chevron up or down: the previous and next match (Find in this chat).
   chevronUp: 'M4 10l4-4 4 4',
   chevronDown: 'M4 6l4 4 4-4',
-  // Back to the page above.
-  chevronLeft: 'M10 4L6 8l4 4',
   // Settings' nav: Permissions (a shield) and Shortcuts (a keyboard).
   shield: 'M8 2.5l4.5 1.6v3.6c0 2.7-1.9 4.8-4.5 5.8-2.6-1-4.5-3.1-4.5-5.8V4.1z',
   keyboard: 'M2 4.5h12v7H2zM4.5 7h0M6.8 7h0M9.2 7h0M11.5 7h0M5.5 9.5h5',
