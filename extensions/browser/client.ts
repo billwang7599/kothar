@@ -18,9 +18,20 @@ export type ClientOptions = {
   socket?: new (url: string) => WebSocket
 }
 
-// The browser's WebSocket address, from the DevTools endpoint's /json/version.
-export async function socketUrl(endpoint: string, timeoutMs = 5000): Promise<string> {
-  const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(timeoutMs) })
+// How long the first ask for the browser's address may take, and the one more ask after it when it got no answer.
+export const SOCKET_URL_MS = 5000
+export const SOCKET_URL_RETRY_MS = 10_000
+
+// The browser's WebSocket address, from the DevTools endpoint's /json/version. A browser too busy to answer in timeoutMs
+// (a loaded machine) is asked once more, for up to retryMs; an answer that's wrong isn't.
+export async function socketUrl(endpoint: string, timeoutMs = SOCKET_URL_MS, retryMs = SOCKET_URL_RETRY_MS): Promise<string> {
+  let response: Response
+  try {
+    response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(timeoutMs) })
+  } catch (error) {
+    if (retryMs <= 0) throw error
+    response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(retryMs) })
+  }
   if (!response.ok) throw new Error((await response.text().catch(() => '')) || `The browser answered ${response.status}`)
   const { webSocketDebuggerUrl } = (await response.json()) as { webSocketDebuggerUrl?: string }
   if (!webSocketDebuggerUrl) throw new Error('The browser gave no DevTools address')
@@ -90,7 +101,8 @@ export class CdpClient {
   // Connects to a DevTools endpoint (http://…) or straight to a browser's WebSocket (ws://…).
   static async connect(endpoint: string, options: ClientOptions = {}): Promise<CdpClient> {
     const connectMs = options.connectMs ?? 10_000
-    const url = endpoint.startsWith('ws') ? endpoint : await socketUrl(endpoint, connectMs)
+    // The address: asked once more if the browser was too busy to answer (about 15 s in all), unless a time was given.
+    const url = endpoint.startsWith('ws') ? endpoint : options.connectMs !== undefined ? await socketUrl(endpoint, connectMs, 0) : await socketUrl(endpoint)
     const socket = new (options.socket ?? WebSocket)(url)
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => (socket.close(), reject(new Error('The browser did not accept a DevTools connection'))), connectMs)
@@ -256,6 +268,9 @@ export const READY_CAP_MS = 3000
 // What nextReady gives when READY_CAP_MS ran out before the page said it was ready.
 export const STREAMING = 'streaming'
 
+// The most a new tab held at its start waits for Kothar's set-up before it runs anyway.
+export const RESUME_WAIT_MS = 2000
+
 // The browser's tabs, as sessions: auto-attached, so the relay and a plain Chrome endpoint show them the same way.
 export class Pages {
   private readonly pages = new Map<string, Page>()
@@ -280,8 +295,8 @@ export class Pages {
       c.on('Target.attachedToTarget', (params, sessionId) => {
         const info = params.targetInfo as TargetInfo
         if (sessionId === undefined) {
-          if (info.type !== 'page') return
-          this.pages.set(info.targetId, {
+          if (info.type !== 'page') return void this.resume(params)
+          const page: Page = {
             targetId: info.targetId,
             sessionId: params.sessionId,
             url: info.url ?? '',
@@ -289,11 +304,16 @@ export class Pages {
             children: new Map(),
             inflight: new Map(),
             activeAt: Date.now(),
-          })
+          }
+          this.pages.set(info.targetId, page)
+          // A new tab held at its start (a popup the page opened, or one Kothar made): set up first, so the quiet
+          // script is in before the page's own first script, then let it run.
+          if (params.waitingForDebugger) void this.resume(params, this.prepare(page))
           return
         }
         const page = this.bySession(sessionId)
         if (page && info.type === 'iframe') page.children.set(info.targetId, params.sessionId)
+        void this.resume(params)
       }),
       c.on('Target.detachedFromTarget', (params, sessionId) => {
         if (sessionId === undefined) {
@@ -346,7 +366,22 @@ export class Pages {
     )
     // The browser's own Chrome tells of new tabs with targetInfoChanged only with discovery on; the relay ignores it.
     await c.send('Target.setDiscoverTargets', { discover: true }).catch(() => {})
-    await c.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true })
+    // New tabs wait for Kothar at their start (resume). Not waiting looks simpler but isn't: on Chrome's own endpoint a
+    // popup the page opens (window.open) that's attached without waiting holds up the page that opened it, so the click
+    // that opened it hung 30 s. The relays (relay.ts, direct.ts) answer this themselves and never hold a tab.
+    await c.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true })
+  }
+
+  // Lets a target held at its start (waitingForDebugger) run, once ready (a tab's set-up, ending either way, within
+  // RESUME_WAIT_MS: a page never stays held on Kothar's account). Targets not held are left alone.
+  private async resume(params: { sessionId?: string; waitingForDebugger?: boolean }, ready?: Promise<unknown>) {
+    if (!params.waitingForDebugger || typeof params.sessionId !== 'string') return
+    if (ready) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([ready.catch(() => {}), new Promise((resolve) => (timer = setTimeout(resolve, RESUME_WAIT_MS)))])
+      clearTimeout(timer)
+    }
+    await this.client.send('Runtime.runIfWaitingForDebugger', {}, params.sessionId, 5000).catch(() => {})
   }
 
   private requestEnded(requestId: string, sessionId: string | undefined) {
