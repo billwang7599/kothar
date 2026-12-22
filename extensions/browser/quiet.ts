@@ -213,7 +213,10 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
   const track = (sessionId: string, work: Promise<void>) => {
     const set = pending.get(sessionId) ?? new Set()
     pending.set(sessionId, set)
-    const running = work.catch(() => {}).finally(() => set.delete(running))
+    const running = work.catch(() => {}).finally(() => {
+      set.delete(running)
+      if (!set.size && pending.get(sessionId) === set) pending.delete(sessionId)
+    })
     set.add(running)
   }
   const save = (sessionId: string, name: string, url: string, bytes: Buffer) => {
@@ -315,6 +318,16 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
       if (!sessionId || !mine.has(sessionId)) return
       void client.send('Runtime.addBinding', { name: BINDING }, sessionId, 5000).catch(() => {})
       if (!params?.frame?.parentId) told.delete(sessionId)
+    }),
+    // A tab gone: what was kept for its session goes with it (a session id is never used again). Not a download
+    // still being saved (files, pending), which finishes on its own.
+    client.on('Target.detachedFromTarget', (params, sessionId) => {
+      const gone = params?.sessionId
+      if (sessionId !== undefined || typeof gone !== 'string') return
+      mine.delete(gone)
+      released.delete(gone)
+      told.delete(gone)
+      notes.delete(gone)
     }),
     client.on('Page.fileChooserOpened', (_params, sessionId) => {
       if (sessionId && mine.has(sessionId)) {
