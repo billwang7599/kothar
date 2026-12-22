@@ -30,7 +30,14 @@ const turn = (n: number): ChatEntry[] => [
   { at, type: 'text.completed', text: `answer ${n}` },
 ]
 const TURNS = 300
-const log = Array.from({ length: TURNS }, (_, n) => turn(n)).flat()
+// The fold test's chat: long enough that the first turn is let go of at the latest output (checked in the test).
+const FOLD_TURNS = 60
+// The scroll-up-and-down test's chat: long enough that what it keeps is bounded well below the whole (checked there).
+const UP_DOWN_TURNS = 120
+const chatOf = (turns: number) => Array.from({ length: turns }, (_, n) => turn(n)).flat()
+// The chat the fake core serves: TURNS turns unless a test opens a shorter one (openChat).
+let log = chatOf(TURNS)
+const lastTurn = () => log.length / 6 - 1
 const turnStart = (entry: number) => {
   let from = entry
   while (from > 0 && log[from]!.type !== 'user.message') from--
@@ -126,6 +133,12 @@ beforeEach(() => {
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
   sent = []
+  openChat(TURNS)
+})
+
+/** Shows a chat of `turns` turns, its last page loaded, as the core would send it. Call it before the first render. */
+function openChat(turns: number) {
+  log = chatOf(turns)
   state = reduce(
     reduce(initialState, {
       type: 'snapshot',
@@ -148,7 +161,7 @@ beforeEach(() => {
     } as unknown as CoreMessage),
     { type: 'select', chatId: 'c1' },
   )
-})
+}
 
 afterEach(() => {
   act(() => root.unmount())
@@ -220,17 +233,20 @@ const held = () => (chat().entries?.length ?? 0) + (chat().window?.entries.lengt
 // let go of, and the latest part's last page (TAIL_KEEP entries, three rows a turn of six), which always stays.
 const MOST_ROWS = ((2 * DROP_VIEWS + 1) * VIEW_PX) / ROW_PX + 2 * (PAGE / 2) + TAIL_KEEP / 2 + 3
 
-// These long-chat tests scroll a 300-turn chat end to end, rendering it at every step: ~9 s each alone on a Linux box
-// (half what they took while the fake layout above read dataset per row per row), so 180 s leaves a wide margin.
 // How long a wait for the view to settle (a page served, a glide finished) may take before it fails. It returns as soon
 // as the view is there; 2.5 s ran out on a busy computer, the full suite twice over beside it.
 const SETTLE_MS = 20_000
-// The limit for one test here, a backstop for a hung one. Rendering a 300-turn chat page by page takes about 15 s alone,
-// a minute or more beside the full suite, and up to 3 minutes with two suites running at once, past the 180 s it had.
-const LONG_TEST_MS = 600_000
+// The limit for one test here, a backstop for a hung one. The longest now take about 4 s alone on the Linux test box
+// (the two that scrolled the 300-turn chat end to end took 9 s each, and up to 3.5 minutes under heavy load, so this
+// was 10 minutes). 90 s leaves room for a busy computer and still shows a real hang in a minute and a half.
+const LONG_TEST_MS = 90_000
 
 describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
   test('scrolling all the way up and back down keeps a bounded number of rows, and never moves what you look at', async () => {
+    // 120 turns, not 300: what's kept doesn't grow with the chat (174 entries at the top either way), and 360 rows are
+    // still well past MOST_ROWS, so the bound is tested at a third of the scrolling.
+    openChat(UP_DOWN_TURNS)
+    expect(UP_DOWN_TURNS * 3).toBeGreaterThan(MOST_ROWS)
     render()
     await layoutChanged()
     await serve()
@@ -252,7 +268,7 @@ describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
     expect(chat().window ?? chat()).toMatchObject({ from: 0 })
     expect(rows()[0]!.textContent).toContain('question 0')
     expect(most).toBeLessThanOrEqual(MOST_ROWS)
-    expect(held()).toBeLessThan(log.length / 4)
+    expect(held()).toBeLessThan(log.length / 3)
 
     // And back down to the end: the window joins the latest part again.
     for (let step = 0; step < 400; step++) {
@@ -268,11 +284,15 @@ describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
       if (!chat().window && list().scrollTop >= list().scrollHeight - VIEW_PX - 1) break
     }
     expect(chat().window).toBeUndefined()
-    expect(rows().at(-1)!.textContent).toContain(`answer ${TURNS - 1}`)
+    expect(rows().at(-1)!.textContent).toContain(`answer ${lastTurn()}`)
     expect(most).toBeLessThanOrEqual(MOST_ROWS)
   })
 
   test('a fold opened far back is still open after it was let go of and came back', async () => {
+    // A shorter chat than the others here: the fold only has to be far enough back to be let go of at the latest
+    // output, more than DROP_VIEWS screens away. The 300-turn one made this the slowest test in the suite.
+    openChat(FOLD_TURNS)
+    expect(FOLD_TURNS * 3 * ROW_PX).toBeGreaterThan(2 * (DROP_VIEWS + 1) * VIEW_PX)
     render()
     await layoutChanged()
     await serve()
@@ -285,7 +305,12 @@ describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
     }
     act(() => fold()!.click())
     expect(fold()!.getAttribute('aria-expanded')).toBe('true')
-    for (let step = 0; step < 60; step++) await scrollTo(list().scrollTop + 1.5 * VIEW_PX)
+    // Down to the latest output, where the first turn is far above what's kept.
+    for (let step = 0; step < 400; step++) {
+      await scrollTo(list().scrollTop + 1.5 * VIEW_PX)
+      if (!chat().window && list().scrollTop >= list().scrollHeight - VIEW_PX - 1) break
+    }
+    expect(rows().at(-1)!.textContent).toContain(`answer ${lastTurn()}`)
     expect(fold()).toBeNull()
     for (let step = 0; step < 400 && list().scrollTop > 0; step++) await scrollTo(Math.max(0, list().scrollTop - 1.5 * VIEW_PX))
     expect(fold()!.getAttribute('aria-expanded')).toBe('true')
@@ -318,7 +343,7 @@ describe('a long chat in the view', { timeout: LONG_TEST_MS }, () => {
     expect(chat().window).toBeUndefined()
     // It glides the last stretch down once the latest part shows.
     await vi.waitFor(() => expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX), { timeout: SETTLE_MS })
-    expect(rows().at(-1)!.textContent).toContain(`answer ${TURNS - 1}`)
+    expect(rows().at(-1)!.textContent).toContain(`answer ${lastTurn()}`)
     expect(endOf(chat())).toBe(log.length)
   })
 
