@@ -23,6 +23,9 @@ const CORE_PATHS: Record<string, string> = {
   // The Marketplace's category glyphs, on a card whose entry has no icon of its own: an extension, a theme.
   puzzle: 'M3 5.5h2.5a1.5 1.5 0 1 1 3 0H11v2.5a1.5 1.5 0 1 1 0 3v3H3z',
   palette: 'M8 2.5a5.5 5.5 0 1 0 0 11c.9 0 1.2-.8.8-1.5-.5-.9.1-1.8 1.1-1.8h1.6a2 2 0 0 0 2-2A5.5 5.5 0 0 0 8 2.5zM5.5 7h0M8 5h0M10.5 6.5h0',
+  // The sidebar's Settings row (a gear) and New space row (a plus), drawn like Inbox and Home beside them.
+  gear: 'M12.39 6.64L13.88 6.81L13.88 9.19L12.39 9.36L12.07 10.15L13 11.32L11.32 13L10.15 12.07L9.36 12.39L9.19 13.88L6.81 13.88L6.64 12.39L5.85 12.07L4.68 13L3 11.32L3.93 10.15L3.61 9.36L2.12 9.19L2.12 6.81L3.61 6.64L3.93 5.85L3 4.68L4.68 3L5.85 3.93L6.64 3.61L6.81 2.12L9.19 2.12L9.36 3.61L10.15 3.93L11.32 3L13 4.68L12.07 5.85zM8 9.9a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8z',
+  plus: 'M8 3.5v9M3.5 8h9',
   inbox: 'M2.5 9.5l1.4-5.1a1 1 0 0 1 1-.9h6.2a1 1 0 0 1 1 .9l1.4 5.1v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM2.5 9.5h3l1 1.5h3l1-1.5h3',
 }
 
