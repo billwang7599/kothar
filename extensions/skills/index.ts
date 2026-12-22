@@ -48,6 +48,10 @@ const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: str
 // Where a skill written with Add skill → Write a new skill came from.
 export const WRITTEN = 'Written in Kothar'
 
+// Settings → Skills with none yet: what to press, the Add skills… button just above, in one quiet line.
+export const NO_SKILLS = 'No skills yet.'
+export const NO_SKILLS_HINT = 'Add some with Add skills…, or ask an agent to make one.'
+
 // The Skills tab's Add skill pane: its item, which no skill's id can be (ids are letters, digits and dashes).
 export const ADD_ITEM = '+add'
 // The Skills tab's rows that aren't skills of the library's: a linked folder, a shadowed linked skill, an invalid one in
@@ -599,7 +603,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     summary: 'Saved how-tos agents use when a task fits',
     docs: 'https://kothar.sh/docs/extensions/#skills',
     description:
-      'Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a SKILL.md). Agents on every engine see a one-line list and read a skill when a task fits it.',
+      // The first sentence is the page's line; the format, plumbing, waits behind its ⓘ.
+      'Saved instructions for particular kinds of task, which agents on every engine read when a task fits. Agents see a one-line list of them; each is a folder with a SKILL.md, in the open Agent Skills format.',
     enabledByDefault: true,
     // Part of Kothar: always on, with no switch.
     alwaysOn: true,
@@ -745,7 +750,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         const on = skills.filter((s) => s.on).length
         const linked = skills.filter((s) => s.linked).length
         if (!skills.length && !broken && !folders.length) {
-          return { type: 'empty', text: 'No skills yet. Add one in the Skills tab, link a folder of them there, or ask an agent to make one.' }
+          return { type: 'empty', title: NO_SKILLS, text: NO_SKILLS_HINT }
         }
         const count = [
           `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`,
