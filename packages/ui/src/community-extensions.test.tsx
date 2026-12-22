@@ -8,6 +8,7 @@ import type { ClientMessage, InstalledItem, MarketEntry, ExtensionInfo, RestartS
 import { ConfirmDialog } from './controls.tsx'
 import { MarketplaceDialog, type Market } from './marketplace.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
+import { COMMUNITY_TAGS } from './settings/community.tsx'
 import { reduce, initialState } from './state.ts'
 import { startAppearance } from './themes.tsx'
 
@@ -205,9 +206,20 @@ test('turning community extensions on warns about the risks first; turning them 
   const sent = settings([counter()], [], { communityExtensions: false })
   await act(async () => extensionSwitch('Community extensions').click())
   expect(confirmText()).toContain('Turn on community extensions?')
-  expect(confirmText()).toContain('They can read your files and settings, and reach the network.')
-  expect(confirmText()).toContain("Kothar doesn't review them.")
-  expect(confirmText()).toContain('An update can change what an extension does.')
+  // UI-25: one sentence, then what it means as tags (each with a short tooltip), like the install confirm; never a
+  // block of text with typed bullets.
+  const dialog = document.querySelector('[role="alertdialog"]')!
+  expect(confirmText()).toContain('They’re other people’s code, and they run inside Kothar with your permissions.')
+  expect(confirmText()).not.toContain('•')
+  const tags = dialog.querySelector('ul[data-tags][aria-label="What turning them on allows"]')!
+  expect([...tags.querySelectorAll('li')].map((t) => t.textContent)).toEqual(['Your files', 'Settings', 'Network', 'Not reviewed', 'Updates can change it'])
+  // Each tag has a tooltip, so each is a Tab stop; the tooltip never repeats the tag's own words, and stays short.
+  for (const tag of tags.querySelectorAll('li > *')) expect(tag.getAttribute('tabindex')).toBe('0')
+  for (const { label, hint } of COMMUNITY_TAGS) {
+    expect(hint!.toLowerCase()).not.toContain(label.toLowerCase())
+    expect(hint!.split(' ').length).toBeLessThanOrEqual(8)
+  }
+  expect(confirmText()).toContain('Each one stays off until you turn it on.')
   expect(buttons('Turn on community extensions')).toHaveLength(1)
   await answer(false)
   expect(sent).toEqual([])
@@ -423,7 +435,11 @@ test("the Marketplace's switch: on by default; off, Browse… is disabled until 
   const openMarketplace = vi.fn()
   const sent = settings([], [], { marketplace: false, openMarketplace })
   expect(extensionSwitch('Marketplace').getAttribute('aria-checked')).toBe('false')
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Where you find themes, extensions, skills and MCP servers to install.')
+  // UI-24: the page's intro says what the Marketplace is; the Browse row doesn't say it again.
+  const browseRow = buttons('Browse…')[0]!.closest('[data-row-controls]')!.parentElement!
+  expect(browseRow.querySelector('[data-row-hint]')).toBeNull()
+  expect(browseRow.textContent).toBe('Browse the MarketplaceBrowse…')
+  expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain('Where you find themes, extensions, skills and MCP servers to install.')
   expect(buttons('Browse…')[0]!.disabled).toBe(true)
   act(() => extensionSwitch('Marketplace').click())
   expect(sent).toContainEqual({ type: 'marketplace.setEnabled', enabled: true })
