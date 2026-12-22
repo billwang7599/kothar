@@ -46,6 +46,7 @@ extension and before you turn it on, and holds the extension to it:
 | `run` | Runs programs on your computer | `host.run`, `host.spawn`, `host.openTerminal`, `host.reveal`; Node's `child_process`, `worker_threads`, `cluster` |
 | `network` | Reaches the internet | Node's own network APIs: `fetch`, `WebSocket`, `node:http`, `https`, `net`, `tls`, `dns`, `dgram`, `undici` |
 | `files` | Reads or writes your files | `host.home`, and Node's `node:fs` and `fs/promises`, for anything beyond `host.storage` |
+| `browser` | Reads and acts on pages in your signed-in Chrome | `host.callTool` on Browser's tools, with `tools` too. Without it those calls throw |
 | `setup` | Installs software it needs | `setup` |
 | `mcpServers` | Starts MCP servers for agents | `mcpServers` |
 | `permissions` | Approves or denies agents' requests for you, makes turns read only, and asks your leave itself | `onPermissionRequested`, `turnOptions`, `host.requestPermission` |

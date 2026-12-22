@@ -368,6 +368,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   `reviewSubagents`** (`extension-host.ts`), not `sendMessages` or `run`: it changes the user's branches, so it's a tag
   of its own, amber. It calls the same core review as the buttons under the report, with the same guards and note, and
   shows no card, since it follows the user's click as those buttons do; the lead's `review_subagent` keeps its card.
+- **A community extension that runs Browser's tools lists `browser` in its uses, and `host.callTool` refuses it
+  otherwise** (`TOOL_USES` in `extensions.ts`), not just a warning: Browser acts as the user in their signed-in Chrome,
+  so the confirm they agreed to must name it (an amber **Browser** tag). It costs the maker one word, and the refusal
+  says which. Another core feature that acts as the user outside Kothar gets its own use and `TOOL_USES` entry the same way.
 - **A space that messages another always hears back** (`space-messages.ts` `UNANSWERED`): if the other space is
   deleted or archived with the message still queued, the user removes it from the queue, Spaces can see each other goes
   off, or Kothar quits mid-answer, the sender gets a reply saying why. Turned off mid-answer, the answer itself stays in

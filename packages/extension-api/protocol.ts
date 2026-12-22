@@ -526,6 +526,7 @@ const USES: { readonly [U in ExtensionUse]: true } = {
   models: true,
   network: true,
   files: true,
+  browser: true,
 }
 export const EXTENSION_USE_IDS = Object.keys(USES) as ExtensionUse[]
 

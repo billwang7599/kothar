@@ -6,7 +6,7 @@ import type { Tag } from './controls.tsx'
 
 // The riskiest uses, which act as the user: their tags are amber. The rest (running programs, the network, files) every
 // community extension could do anyway, which the trust line says once, so they stay muted.
-export const REACHING: readonly string[] = ['permissions', 'sendMessages', 'reviewSubagents', 'accounts']
+export const REACHING: readonly string[] = ['permissions', 'sendMessages', 'reviewSubagents', 'accounts', 'browser']
 
 /**
  * A use as its tag: its short words and, as the tooltip, its sentence. A use this Kothar doesn't know yet (a newer

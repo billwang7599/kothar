@@ -711,7 +711,8 @@ Two more fields of the wait fit a hold:
 what the tool returns. Use it to hand work to another extension through its public tools, not its files: say, saving a
 report with the Artifacts extension's `create_artifact`. Only a tool that's on for that chat and offered to it counts;
 otherwise it rejects with `No tool "…" is on for …`, which also tells you the other extension is off, so you can fall
-back. The tool's own errors reject too. List `tools` in the manifest's `uses`.
+back. The tool's own errors reject too. List `tools` in the manifest's `uses`, and `browser` as well to run
+Browser's tools (they act in the user's signed-in Chrome, so the install confirm shows a **Browser** tag).
 
 ```ts
 import type { ExtensionHost } from '@kothar/extension-api'
