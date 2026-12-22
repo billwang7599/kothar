@@ -3,7 +3,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, SearchHit } from '@kothar/core/shared'
 import { agoWords } from '@kothar/core/shared'
-import { MOTION, useReturnFocus } from './controls.tsx'
+import { MOTION, useEdgeFade, useReturnFocus } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import type { IssueKind } from './report-issue.ts'
 import { KEY_CAP, LIST_KEYS, ListKeyHints, type ListKey } from './key-hints.tsx'
@@ -306,6 +306,8 @@ type ShellProps = {
 export function PaletteShell({ open, close, title, placeholder, query, setQuery, onKeyDown, activeId, binding, listId = 'palette-results', keys = LIST_KEYS, children }: ShellProps) {
   const input = useRef<HTMLInputElement>(null)
   const focus = useReturnFocus()
+  // The list fades out over its last rows while more sit under the keys line, so no row reads as cut in half there.
+  const [fade] = useEdgeFade<HTMLUListElement>('y')
   return (
     <Dialog.Root open={open} onOpenChange={(o) => o || close()}>
       <AnimatePresence>
@@ -326,7 +328,7 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
             >
               <m.div
                 className="fixed inset-x-0 top-[12vh] mx-auto flex max-h-[min(520px,76vh)] w-[min(620px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated text-text shadow-overlay"
-                {...MOTION.pop}
+                {...MOTION.menu}
               >
                 <Dialog.Title className="sr-only">{title}</Dialog.Title>
                 <div className="flex items-center gap-8 border-b px-14">
@@ -344,7 +346,7 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
                     onKeyDown={onKeyDown}
                   />
                 </div>
-                <ul id={listId} role="listbox" aria-label="Results" className="relative isolate min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6">
+                <ul ref={fade} id={listId} role="listbox" aria-label="Results" className="edge-fade-y relative isolate min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6" data-palette-list>
                   {/* The active row's highlight, which glides as arrows or the pointer move it. */}
                   <HoverGlide follow='[aria-selected="true"]' className="bg-wash" />
                   {children}
