@@ -68,6 +68,56 @@ export const WATCHABLE = new Set([
   'Network.webSocketClosed',
 ])
 
+// Kothar's own reads of a page's tree (Accessibility.getFullAXTree, queryAXTree, getPartialAXTree) carry this
+// parameter (snapshot.ts TRIM_PARAM): their answer comes back as trimTree makes it. Any other call, an agent's own
+// browser_cdp one included, comes back as Chrome gave it.
+export const TRIM_PARAM = 'kotharTrim'
+
+// A tree with only what Kothar reads of each node (snapshot.ts render and AXCache): its id, parent, children, element,
+// frame, whether it's ignored, its role, name, description and value, and its properties, each value without its type;
+// of where its name came from, only that it's its contents and the elements it points at; and nothing under a text (its
+// InlineTextBoxes), which Kothar never reads below. A heavy page's tree comes as about a third of what Chrome gives,
+// and a new object per node is quicker to make than deleting from Chrome's (about 10 ms on a 37,000-node page, less
+// than the bytes it saves cost to send).
+export function trimTree(result) {
+  const nodes = result?.nodes
+  if (!Array.isArray(nodes)) return result
+  const texts = new Set()
+  for (const node of nodes) if (node.role?.value === 'StaticText') texts.add(node.nodeId)
+  const out = []
+  for (const node of nodes) {
+    if (node.parentId !== undefined && texts.has(node.parentId)) continue
+    const kept = { nodeId: node.nodeId }
+    if (node.ignored) kept.ignored = true
+    if (node.role) kept.role = { value: node.role.value }
+    if (node.name) {
+      const name = { value: node.name.value }
+      let sources
+      for (const source of node.name.sources ?? []) {
+        if (source.superseded) continue
+        let related
+        for (const list of [source.nativeSourceValue?.relatedNodes, source.attributeValue?.relatedNodes]) {
+          if (list) for (const r of list) if (r.backendDOMNodeId !== undefined) (related ??= []).push({ backendDOMNodeId: r.backendDOMNodeId })
+        }
+        const contents = source.type === 'contents' && !!source.value
+        if (!contents && !related) continue
+        ;(sources ??= []).push({ ...(contents && { type: 'contents', value: true }), ...(related && { nativeSourceValue: { relatedNodes: related } }) })
+      }
+      if (sources) name.sources = sources
+      kept.name = name
+    }
+    if (node.description) kept.description = { value: node.description.value }
+    if (node.value) kept.value = { value: node.value.value }
+    if (node.properties?.length) kept.properties = node.properties.map((p) => ({ name: p.name, value: { value: p.value?.value } }))
+    if (node.childIds?.length && !texts.has(node.nodeId)) kept.childIds = node.childIds
+    if (node.parentId !== undefined) kept.parentId = node.parentId
+    if (node.backendDOMNodeId !== undefined) kept.backendDOMNodeId = node.backendDOMNodeId
+    if (node.frameId !== undefined) kept.frameId = node.frameId
+    out.push(kept)
+  }
+  return { ...result, nodes: out }
+}
+
 // "KOTHAR:<port>:<token>", as Settings shows it.
 export function parseCode(code) {
   const match = /^KOTHAR:(\d{1,5}):([A-Za-z0-9_-]{16,})$/.exec(String(code ?? '').trim())
@@ -279,7 +329,9 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     async send({ space, tabId, sessionId, method, params }) {
       if (members.get(tabId) !== space || !attached.has(tabId)) await tabIn(space, tabId)
       if (!attached.has(tabId)) throw new Error(`Tab ${tabId} isn't attached`)
-      return await chrome.debugger.sendCommand(sessionId ? { tabId, sessionId } : { tabId }, method, params ?? {})
+      const { [TRIM_PARAM]: trim, ...rest } = params ?? {}
+      const result = await chrome.debugger.sendCommand(sessionId ? { tabId, sessionId } : { tabId }, method, rest)
+      return trim === true && method.startsWith('Accessibility.') ? trimTree(result) : result
     },
 
     // One at a time, so two spaces' first tabs never make two groups.
