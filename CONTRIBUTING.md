@@ -217,6 +217,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Let-go ranges never join** (`withGone` in `chat/transcript-window.ts`): each keeps its own measured height. Joined,
   their heights were averaged, so letting go of turns below the view changed the space above it and the text jumped
   hundreds of pixels against a fast flick back as a window formed.
+- **Chat: rows coming or going are followed after the browser's next layout** (chat.tsx): the content is watched
+  again, so the ResizeObserver reports, never straight from the MutationObserver, so a commit never forces style and
+  layout on the spot.
 - **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
   99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the
