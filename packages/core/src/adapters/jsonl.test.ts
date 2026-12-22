@@ -62,4 +62,31 @@ describe('onJsonLines', () => {
     r.flush()
     expect(r.messages).toEqual([{ a: 1 }, { b: 2 }])
   })
+
+  it('reads one long line split over many chunks, a \r and the \n arriving on their own', () => {
+    const r = read()
+    const text = 'x'.repeat(10_000)
+    const line = JSON.stringify({ text })
+    for (let i = 0; i < line.length; i += 7) r.stdout(line.slice(i, i + 7))
+    expect(r.messages).toEqual([])
+    r.stdout('\r')
+    r.stdout('')
+    r.stdout('\n{"next":')
+    expect(r.messages).toEqual([{ text }])
+    r.stdout('1}')
+    r.flush()
+    expect(r.messages).toEqual([{ text }, { next: 1 }])
+  })
+
+  it('keeps lines in order when a handler makes more output arrive at once', () => {
+    const fake = fakeProc()
+    const messages: unknown[] = []
+    onJsonLines(fake.proc, (msg) => {
+      messages.push(msg)
+      if (msg.n === 1) fake.stdout('{"n":4}\n{"n"')
+    })
+    fake.stdout('{"n":1}\n{"n":2}\n{"n":3}\n')
+    fake.stdout(':5}\n')
+    expect(messages).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }])
+  })
 })
