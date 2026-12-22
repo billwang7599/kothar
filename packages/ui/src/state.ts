@@ -170,6 +170,9 @@ export type ChatView = ChatInfo & {
   // A part of a long chat loaded apart from the latest part, while the view is far back in it (chat.tsx keeps only
   // what's near the view): it ends before `from`, the entries between it and the latest part aren't loaded.
   window?: Slice
+  // How many pages have come in each way (chat.history, by `before` or `after`), drawn or not: the view asks for one
+  // page at a time each way, and the next only once this count has moved in what it draws (chat.tsx keepWindow).
+  paged?: { before: number; after: number }
   draft: string
   queue: QueuedMessage[]
   waits?: ChatWait[]
@@ -909,7 +912,7 @@ function reduceAll(state: State, action: Action): State {
     case 'chat.updated':
       // The core sends the chat's whole info, and JSON drops a cleared field (pinned, model, thinking, run…), so the
       // update replaces the info outright; only what the UI keeps of its own carries over.
-      return updateChat(state, action.chat.id, ({ status, items, entries, from, shift, window, draft, queue, waits, usage, workersUsage }) => ({
+      return updateChat(state, action.chat.id, ({ status, items, entries, from, shift, window, paged, draft, queue, waits, usage, workersUsage }) => ({
         ...action.chat,
         status,
         items,
@@ -917,6 +920,7 @@ function reduceAll(state: State, action: Action): State {
         from,
         shift,
         window,
+        paged,
         draft,
         queue,
         waits,
@@ -945,7 +949,11 @@ function reduceAll(state: State, action: Action): State {
         return away && endsText(action.entry) && tailStart(next, TAIL_KEEP) !== undefined ? { ...trimmed(next), window: c.window } : next
       })
     case 'chat.history':
-      return updateChat(state, action.chatId, (c) => withPage(c, action))
+      return updateChat(state, action.chatId, (c) => {
+        const paged = { before: c.paged?.before ?? 0, after: c.paged?.after ?? 0 }
+        paged[action.after === undefined ? 'before' : 'after']++
+        return { ...withPage(c, action), paged }
+      })
     case 'chat.unload':
       return updateChat(state, action.chatId, (c) => unloaded(c, action.from, action.to))
     // Messages were deleted: the latest page again, built anew, in place of every page loaded so far.

@@ -6,6 +6,7 @@
     "throttle": 4,
     "runs": 5,
     "extensions": "added 2026-12-19 on kothar-ci under the perf lock: median of three 5-round runs (extension-process.ts)",
+    "scrollBlank": "2026-12-22: scroll.blankFrames stays 46 while it is bimodal (check.ts MARGINS). With one history page at a time each way, 9 of 12 kothar-ci runs read 0 (base: 5 of 12). Runs with 0 draw rows during the flings, so their scroll.layoutMs reads ~535 ms against ~495 for blank runs; judge layout against the base's runs with no blank frames",
     "probe": "2026-12-22: probe.js reads boxes after layout (no forced restyles); the three styleRecalcs lowered by the drop that alone caused, both probes on one build (probe-change.json)"
   },
   "metrics": {
