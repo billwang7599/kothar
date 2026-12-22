@@ -8,13 +8,13 @@ import { Chevron } from './controls.tsx'
 import { NOT_SANDBOXED_HINT } from './chat/header.tsx'
 import { START_HINT } from './settings/workers.tsx'
 import { ICONS_HINT, STEPS_HINT } from './settings/appearance.tsx'
-import { COMMUNITY_HINT, MARKETPLACE_HINT } from './settings/community.tsx'
+import { COMMUNITY_HINT, MARKETPLACE_SWITCH_HINT } from './settings/community.tsx'
 import { takenBy } from './settings/shortcuts.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 test('switch rows say what the switch does, never what Off means', () => {
-  for (const hint of [START_HINT, COMMUNITY_HINT, MARKETPLACE_HINT]) {
+  for (const hint of [START_HINT, COMMUNITY_HINT, MARKETPLACE_SWITCH_HINT]) {
     expect(hint).not.toMatch(/^(On|Off)\b/)
   }
   expect(START_HINT).toMatch(/subagent/)
