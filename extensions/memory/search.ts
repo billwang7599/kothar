@@ -89,9 +89,37 @@ export function snippetOf(text: string, at: number) {
 export type SearchHit = { id: number; n: number; kind: string; at: string; score: number; snippet: string; tool?: number }
 export type SearchOptions = { limit?: number; from?: number; to?: number }
 
+// The tool call to a search tool (any engine's prefix: search, mcp__kothar__search) and its input.
+const SEARCH_CALL = /^(?:\S*[_.:])?search (\{.*\})$/s
+
+const isSearchCall = (message: MemoryMessage, query: string) => {
+  const call = message.kind === 'tool' ? SEARCH_CALL.exec(message.text) : null
+  try {
+    return !!call && (JSON.parse(call[1]!) as { query?: unknown }).query === query
+  } catch {
+    return false
+  }
+}
+
+/** Where the turn running this search starts, when the chat ends on this very call: a call is logged before it runs,
+ * so the newest tool calls and output (others may run beside it) include a call to search with the same query. Its
+ * turn starts at the message that woke the agent (the user's, or a subagent's report); without one, at the call.
+ * undefined otherwise, such as for a subagent reading its parent's memory as it was at launch. */
+export function runningTurnStart(messages: readonly MemoryMessage[], query: string): number | undefined {
+  let id = messages.length - 1
+  for (; id >= 0 && (messages[id]!.kind === 'tool' || messages[id]!.kind === 'echo'); id--) {
+    if (!isSearchCall(messages[id]!, query)) continue
+    const asked = messages.findLastIndex((m) => m.kind === 'user' || m.kind === 'work')
+    return asked >= 0 ? asked : id
+  }
+  return undefined
+}
+
 /** Every message and summary line matching the query, best first, newer first among equal scores (a message before
  * the summary that ends on it), up to limit; total: how many matched in all. from and to (message ids, inclusive)
- * narrow it, to the summaries that overlap them too. A one-message summary is left out when its message matched. */
+ * narrow it, to the summaries that overlap them too. A one-message summary is left out when its message matched.
+ * The turn running this search (runningTurnStart) is left out unless to reaches into it: the agent has its own message
+ * and call already, and they'd match every word and rank first. */
 export function searchMemory(messages: readonly MemoryMessage[], summaries: Summaries | undefined, query: string, options: SearchOptions = {}) {
   const order = parseQuery(query)
   if (!order.length) throw new Error('search needs words to look for')
@@ -101,7 +129,8 @@ export function searchMemory(messages: readonly MemoryMessage[], summaries: Summ
   // Two or more plain words in a row in the text count extra, as if quoted.
   const together = !query.includes('"') && words.length > 1 ? new RegExp(words.map(escape).join('\\s+'), 'gi') : undefined
   const from = Math.max(0, options.from ?? 0)
-  const to = Math.min(messages.length - 1, options.to ?? messages.length - 1)
+  const end = options.to === undefined ? (runningTurnStart(messages, query) ?? messages.length) - 1 : options.to
+  const to = Math.min(messages.length - 1, end)
   const limit = Math.min(SEARCH_MAX_LIMIT, Math.max(1, options.limit ?? SEARCH_LIMIT))
 
   const hits: SearchHit[] = []
@@ -137,6 +166,7 @@ export function search(messages: readonly MemoryMessage[], summaries: Summaries 
   }
   if (options.from !== undefined && options.to !== undefined && options.from > options.to) throw new Error('from must not be past to')
   const { hits, total, from, to } = searchMemory(messages, summaries, query, options)
+  if (to < from) return `Messages ${from}–${messages.length - 1} are this turn's own, which search leaves out. Give to to search them.`
   const range = `messages ${from}–${to}`
   if (!hits.length) {
     return `No matches for ${JSON.stringify(query)} in ${range}. Try a synonym or fewer words, or walk down the summary tree with zoom.`

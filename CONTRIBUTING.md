@@ -479,6 +479,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
   only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
   longer than the 40 characters kept before a match is skipped, so the match stays in view.
+- **Memory's search leaves out the turn running it** (`runningTurnStart` in `extensions/memory/search.ts`): the call
+  is saved before it runs, so the agent's own message and call matched every word and ranked first. The turn is
+  spotted from the chat ending on a search call with the same query, not from the caller, so a subagent reading its
+  parent's memory keeps the parent's last turn. A `to` reaching into the turn searches it.
+- **A user's Stop is announced as "Reply stopped", not as an error** (`turn-announcement.ts`): it goes by the error's
+  `errorKind: 'interrupted'` (bare "Interrupted" for logs from before it), the same test the transcript uses.
 - **Spaces see each other, on by default** (`reach.ts`, `space-messages.ts`, Settings → Permissions, saved only when off
   as `spacesSeeEachOther: false`): a space's lead lists, reads, searches (`search_chats`) and messages the other
   spaces, never their subagents, never Home, and never stops one. A space is a top-level chat no extension owns
