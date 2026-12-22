@@ -491,6 +491,19 @@ test('the Marketplace’s switch row holds only its switch; Browse… has a row 
   expect(browse.closest('#section-marketplace')).not.toBeNull()
 })
 
+// Browser (the "browser" use): a short amber tag among the uses, its tooltip saying what it means.
+test('an extension that uses Browser says so with a Browser tag in the install confirm', async () => {
+  market({ catalog: { entries: [{ ...entry, latest: { ...entry.latest!, uses: ['network', 'browser'] } }] } })
+  detail('Counter')
+  await act(async () => buttons('Install')[0]!.click())
+  expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Network', 'Browser'])
+  const tag = [...document.querySelectorAll('[data-confirm] [data-tag]')].find((t) => t.textContent === 'Browser')!
+  expect(tag.getAttribute('data-tag')).toBe('warning')
+  expect(tag.getAttribute('tabindex')).toBe('0')
+  expect(confirmText()).not.toContain('signed-in Chrome')
+  await answer(false)
+})
+
 // Runs in background (ExtensionManifest.background): a tag after its uses, in the install and the turn-on confirms, the
 // Marketplace pane and its Settings page; its tooltip says what it means without repeating it.
 test('an extension that runs in the background says so with a tag in the install confirm, last, after its uses', async () => {

@@ -961,7 +961,7 @@ case ("Network", "Your chats", "Runs npx"), in a round-ended hairline pill (`--b
 words never wrap: the row wraps only between tags. The longer sentence is its tooltip (the usual delay, instant between
 neighbours) and never repeats the label; a tag with one is a Tab stop, so the keyboard reads it too. On hover or focus
 it brightens from `--muted` to `--text` over a `--wash` fill (`--fast`, `--ease`). Uses that act as the user are amber
-with an amber hairline; a use new since the version the user turned on gets a small accent dot before its words, and
+with an amber hairline (**Browser** among them: it acts in the user's signed-in Chrome); a use new since the version the user turned on gets a small accent dot before its words, and
 "new" for a screen reader. The row is a list named "What {name} asks for". Tags come from the manifest's use ids
 (`EXTENSION_USE_TAGS` in core `shared.ts`, with `EXTENSION_USES` as the tooltips), so a maker writes no words for them;
 an id this Kothar doesn't know yet reads as its words ("webSearch" → "Web search"), never the raw id. An extension whose

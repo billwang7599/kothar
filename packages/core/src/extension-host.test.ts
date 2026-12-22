@@ -208,6 +208,26 @@ describe('openExtensionHosts', () => {
     expect(hostsWith(chatAt(tempDir()), { usesOf: () => ['files'] }).hostFor(extension).home).toBe('/Users/someone')
   })
 
+  it('runs Browser’s tools for a community extension only when its manifest lists "browser"', async () => {
+    const browser: Extension = {
+      id: 'browser',
+      name: 'Browser',
+      description: '',
+      enabledByDefault: true,
+      tools: [{ name: 'browser_read', description: 'Reads a page', inputSchema: { type: 'object' }, offered: () => true, run: () => 'page text' }],
+    }
+    const activity = { emit: () => {}, listening: () => false }
+    const hostWith = (uses: ('tools' | 'browser')[] | undefined) =>
+      hostsWith(chatAt(tempDir()), { extensions: [extension, browser], usesOf: (e) => (e.id === 'demo' ? uses : undefined), activity }).hostFor(extension)
+
+    await expect(hostWith(['tools']).callTool('c1', 'browser_read', {})).rejects.toThrow(
+      `Demo needs an update: it reads and acts on pages in your signed-in Chrome without asking to. Update it in Settings (host.callTool needs "browser" in its manifest's uses)`,
+    )
+    expect(await hostWith(['tools', 'browser']).callTool('c1', 'browser_read', {})).toBe('page text')
+    // A built-in extension lists no uses and isn't guarded.
+    expect(await hostWith(undefined).callTool('c1', 'browser_read', {})).toBe('page text')
+  })
+
   it('cuts a notification to what a system notification shows', () => {
     const { hostFor, broadcasts } = hostsWith(chatAt(tempDir()))
 

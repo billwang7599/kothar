@@ -31,7 +31,7 @@ import type {
 import type { openAccounts } from './accounts.ts'
 import { isLive, modeKey, toggleOf, withOnly } from './composer-toggles.ts'
 import { connectionOf } from './extension-rpc.ts'
-import { guardHost } from './extensions.ts'
+import { guardHost, refusalOf, TOOL_USES } from './extensions.ts'
 import { iconRef } from './icons.ts'
 import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'
@@ -653,6 +653,11 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           return tool !== undefined
         })
         if (!owner || !tool) throw new Error(`No tool "${name}" is on for ${chat.info.name}`)
+        // A community extension reaches a core feature that acts as the user (Browser) only if it asked to, so the
+        // confirm the user agreed to named it. Built-in extensions (no listed uses) aren't guarded.
+        const needs = Object.hasOwn(TOOL_USES, owner.id) ? TOOL_USES[owner.id] : undefined
+        const listed = deps.usesOf(extension)
+        if (needs && listed && !listed.includes(needs)) throw new Error(refusalOf(extension.name, 'callTool', needs))
         if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new Error('A tool takes an object as its input')
         const record = (outcome: { result?: unknown; error?: unknown }) =>
           deps.activity.emit(chat.info.id, () => ({

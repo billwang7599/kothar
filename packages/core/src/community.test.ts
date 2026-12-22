@@ -76,6 +76,11 @@ describe('the manifest', () => {
     for (const value of bad) expect(() => checkExtensionManifest(value), JSON.stringify(value)).toThrow()
   })
 
+  it('may say it uses Browser, which sorts with the other uses', () => {
+    const manifest = manifestOf('reader', { uses: ['browser', 'network', 'tools'] })
+    expect(checkExtensionManifest(manifest).uses).toEqual(['network', 'browser', 'tools'])
+  })
+
   it('may say it runs in the background; only true is kept', () => {
     const manifest = manifestOf('watcher', { uses: ['commands'] })
     expect(checkExtensionManifest({ ...manifest, background: true })).toEqual({ ...manifest, background: true })
