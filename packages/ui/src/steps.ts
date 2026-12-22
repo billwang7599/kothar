@@ -79,7 +79,6 @@ export const useStepsShown = steps.useShown
 
 const reports = shownStore('kothar.showReports', true)
 export const showReportsByDefault = reports.byDefault
-export const showReportsIn = reports.setIn
 export const useReportsDefault = reports.useDefault
 export const useReportsShown = reports.useShown
 

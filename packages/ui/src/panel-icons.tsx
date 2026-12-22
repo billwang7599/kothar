@@ -5,8 +5,6 @@ import { useSyncExternalStore } from 'react'
 import type { BuiltinIcon, IconRef, PanelTab } from '@kothar/core/shared'
 import { ICON_PATHS as PATHS } from './icon-paths.ts'
 
-export type PanelIconName = BuiltinIcon
-
 // Icons only the core's own entries use, which extensions can't ask for.
 const CORE_PATHS: Record<string, string> = {
   close: 'M4 4l8 8M12 4l-8 8',

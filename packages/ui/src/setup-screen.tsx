@@ -365,7 +365,7 @@ function StepDots({ steps, step }: { steps: SetupStep[]; step: SetupStep }) {
   )
 }
 
-export { introPlayed, savedSetupStep } from './setup-session.ts'
+export { introPlayed } from './setup-session.ts'
 
 /** The welcome, in Kothar's voice, and the one quiet line under it that says how to go on. */
 export const WELCOME = {
