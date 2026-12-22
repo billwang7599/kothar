@@ -464,7 +464,10 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       attached.delete(tabId)
       allEvents.delete(tabId)
       watched.delete(tabId)
-      leave(tabId)
+      // A tab closed while the service worker slept wakes it with this, before its saved tabs are read: once they are,
+      // the tab goes from them too, so they don't keep growing with tabs long gone.
+      if (members.has(tabId)) leave(tabId)
+      else void load().then(() => leave(tabId))
     },
     onGroupRemoved(removed) {
       void load().then(() => {
