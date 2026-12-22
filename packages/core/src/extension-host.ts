@@ -2,6 +2,7 @@
 // the commands it starts with host.spawn. The core passes in everything a host reaches as plain functions; nothing here
 // keeps chats or settings.
 import { checkedActivity, type Activity } from './activity.ts'
+import { inputSummary, openToolSteps, readableInput } from './activity-steps.ts'
 import { questionsFrom } from './ask-user.ts'
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -271,6 +272,8 @@ export type HostDeps<C extends HostChat> = {
 export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
   const { chatFor, extensionError } = deps
   const hosts = new Map<string, ExtensionHost>()
+  // The tools each extension calls through host.callTool while the agent's call to one of its own runs, as one step.
+  const toolSteps = openToolSteps(deps.activity)
 
   // What each extension has running from host.spawn, so turning the extension off stops it.
   const spawned = new Map<string, Set<{ kill(): void }>>()
@@ -659,12 +662,13 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         const listed = deps.usesOf(extension)
         if (needs && listed && !listed.includes(needs)) throw new Error(refusalOf(extension.name, 'callTool', needs))
         if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new Error('A tool takes an object as its input')
+        const step = toolSteps.step(extension, chat.info.id, owner, name, input)
         const record = (outcome: { result?: unknown; error?: unknown }) =>
-          deps.activity.emit(chat.info.id, () => ({
+          step ? step.done(outcome) : deps.activity.emit(chat.info.id, () => ({
             kind: 'tool',
             by: extension,
-            title: `Called ${owner === extension ? 'its own' : `${owner.name}’s`} tool ${name}`,
-            sections: [{ label: 'Input', text: JSON.stringify(input, null, 2) }],
+            title: `Called ${owner === extension ? 'its own' : `${owner.name}’s`} tool ${name}${Object.keys(input).length ? ` · ${inputSummary(input)}` : ''}`,
+            sections: [{ label: 'Input', text: readableInput(input) }],
             ...('result' in outcome && { result: typeof outcome.result === 'string' ? outcome.result : JSON.stringify(outcome.result) ?? '' }),
             ...('error' in outcome && { error: outcome.error instanceof Error ? outcome.error.message : String(outcome.error) }),
           }))
@@ -758,7 +762,12 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
     hosts.delete(extensionId)
   }
 
-  return { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided }
+  // The agent's call to one of the extension's own tools, so what that call runs through host.callTool reads as one step.
+  const runTool = (extension: Extension, chatId: string, tool: ExtensionTool): ExtensionTool => ({
+    ...tool,
+    run: (input, call) => toolSteps.run(extension, chatId, tool.name, input, () => tool.run(input, call)),
+  })
+  return { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided, runTool }
 }
 
 // Plain files under dir, by relative name; names can't leave it or reach the core's own files in it. whileDirExists:

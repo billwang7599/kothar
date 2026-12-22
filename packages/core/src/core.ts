@@ -1050,7 +1050,7 @@ function assembleCore(options: {
     turnFiles,
   })
 
-  const { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided } = openExtensionHosts<Chat>({
+  const { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided, runTool } = openExtensionHosts<Chat>({
     garage,
     home,
     now,
@@ -1480,7 +1480,7 @@ function assembleCore(options: {
         .filter(isOn)
         .flatMap((extension) =>
           toolsOf(extension, chatFor(chatId), listing === true).map((tool) => ({
-            tool: prompts.toolAsSent(extension, tool),
+            tool: runTool(extension, chatId, prompts.toolAsSent(extension, tool)),
             values: extensionValues(extension),
             host: hostFor(extension),
             extension: extension.id,

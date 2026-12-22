@@ -195,6 +195,9 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
 
+- **An extension's `host.callTool` calls fold under the agent's call that ran them** (`activity-steps.ts`): one
+  Activity event per agent call, sent when it ends, so a page read through Browser is one step, not six with an
+  18,000-character script in view. Don't go back to one event per call; a call outside any agent call still gets one.
 - **Streaming frame counts gate against the base commit run in the same job, not a fixed number** (`bench/perf/paired.ts`):
   on a saturated main thread they swing 4× on unchanged code, so a fixed limit failed good PRs at random. Don't move
   them back to `baseline.json`; their CPU time (`scriptMs`, `layoutMs`, `styleMs`) still has a fixed baseline for creep.
