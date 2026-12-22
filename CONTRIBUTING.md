@@ -696,6 +696,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A prompt drawn under its setting waits behind one quiet "Edit …" line** (`BelongingTo` in settings/extensions.tsx),
   a `<details>`, so search's reveal opens it: few people change Memory's What counts as a rule, and a big mono box in
   the middle of the page read as something to fill in.
+- **Claude Code's models come from its own initialize reply, asked at detect time** (`initializeReply` and `modelsOf`
+  in `adapters/claude-code.ts`): a short-lived headless claude with nonessential traffic off answers it with no prompt,
+  no model call and no request at all (checked against a local API stand-in, Claude Code 2.1.354), then is closed. Its
+  list names only each family's newest, so the fixed `MODELS` stay offered beside it (older versions still run and
+  saved picks name them) and are the whole list when it gives no reply. Don't cache the list from sessions instead.
 
 ## Pull requests
 
