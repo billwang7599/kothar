@@ -5,6 +5,7 @@ import { useRef, useState, type DragEvent } from 'react'
 import {
   allowsAll,
   ASK_FIRST_COMMANDS,
+  BUILT_IN_PROFILES,
   editsAnywhere,
   GLOBAL_CONTEXT,
   PERMISSION_SWITCHES,
@@ -79,8 +80,8 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
       'them through) and Kothar’s saved accounts.',
   },
 }
-// What Allow all does, shown under it while it's on.
-export const ALLOW_ALL_ON = 'No sandbox, and every request is approved without asking, logins and keys included.'
+// What Allow all does, shown under it while it's on: the Allow all profile's own words.
+export const ALLOW_ALL_ON = BUILT_IN_PROFILES.find((p) => p.id === 'allow-all')!.about
 
 /** Turns Allow all on only once the user says yes in a danger confirm; turning it off never asks. */
 export async function setAllowAll(enabled: boolean, scope: string, apply: (enabled: boolean) => void) {

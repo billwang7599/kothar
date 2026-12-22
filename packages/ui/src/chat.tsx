@@ -312,8 +312,8 @@ const NO_PANELS: PanelTab[] = []
  * would otherwise hold that way up for good.
  */
 const PAGE_WAIT_MS = 5000
-/** A page asked for and not drawn yet: the count of pages in that way when asked (state.ts paged), when, and how. */
-type PageAsked = { paged: number; at: number; jump?: true }
+/** A page asked for and not drawn yet: the count of pages in that way when asked (state.ts paged), and when. */
+type PageAsked = [paged: number, at: number]
 /**
  * Rows of a page of older messages drawn each frame. On kothar-ci (CPU slowed 2×, a reply and 4 subagents streaming)
  * 6 rows fit a frame or slip by one, with no task over 50 ms; 3 and a count tuned by how long the last rows took were
@@ -960,8 +960,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     held = added > 0 && (held > 0 || streamingNow()) ? held + added : 0
     setFront({ chatId: chat.id, part: frontPart, shift: frontShift, held })
   }
-  // The page asked for each way and not in what's drawn yet: the count of pages in that way when it was asked
-  // (state.ts paged), when, and whether it was a jump. One at a time each way: a page that has come in is drawn as a
+  // The page asked for each way and not in what's drawn yet (PageAsked). One at a time each way: a page that has come in is drawn as a
   // transition (connection.ts), which a fling's scrolling puts off, and meanwhile what's drawn still showed the empty
   // space it was asked for. A fast fling down asked 16–23 times, a few rows further on each time, and each answer
   // started the waiting draw again, so for ~45 frames nothing was in view. One that never comes (the connection
@@ -969,11 +968,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const pageAsked = useRef<{ before?: PageAsked; after?: PageAsked }>({})
   const waitingFor = (way: 'before' | 'after') => {
     const asked = pageAsked.current[way]
-    return !!asked && asked.paged === (chat.paged?.[way] ?? 0) && performance.now() - asked.at < PAGE_WAIT_MS
+    return !!asked && asked[0] === (chat.paged?.[way] ?? 0) && performance.now() - asked[1] < PAGE_WAIT_MS
   }
-  const askPage = (way: 'before' | 'after', entry: number, jump = false) => {
-    pageAsked.current[way] = { paged: chat.paged?.[way] ?? 0, at: performance.now(), ...(jump && { jump: true }) }
-    send(way === 'before' ? { type: 'chat.history', chatId: chat.id, before: entry } : { type: 'chat.history', chatId: chat.id, after: entry })
+  const askPage = (way: 'before' | 'after', entry: number) => {
+    pageAsked.current[way] = [chat.paged?.[way] ?? 0, performance.now()]
+    send({ type: 'chat.history', chatId: chat.id, [way]: entry } as ClientMessage)
   }
   const loadOlder = () => {
     const list = listRef.current
@@ -990,18 +989,17 @@ export const Chat = memo(function Chat(props: ChatProps) {
    * and only once the page asked for before it is in what's drawn, unless `again`: a reveal asks again for a page it
    * asked for before, which may have been let go of since, and doesn't wait.
    */
-  const loadAfter = (entry: number, again = false, jump = false) => {
-    if ((askedAfter === entry && !again) || !connected || (waitingFor('after') && !again)) return false
+  const loadAfter = (entry: number, again = false) => {
+    if (((askedAfter === entry || waitingFor('after')) && !again) || !connected) return
     setAskedAfter(entry)
-    askPage('after', entry, jump)
-    return true
+    askPage('after', entry)
   }
+  // While a page is still on its way, the view lands where it is now if that page holds it, or asks again from there
+  // once it's in.
   const jumpTo = (entry: number, again = false) => {
+    landing.current = entry
     following.current = false
-    // While the jump asked for before is still on its way, the view lands where it is now, if that page holds it;
-    // if not, it asks again from there once the page is in. A page after the window on its way leaves it alone: that
-    // page may fill the view by itself.
-    if (loadAfter(entry, again, true) || !waitingFor('after') || pageAsked.current.after?.jump) landing.current = entry
+    loadAfter(entry, again)
   }
   // About how tall a page is: what the first page drew, then what each page loaded in front added.
   const pagePx = useRef(0)

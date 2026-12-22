@@ -410,13 +410,16 @@ export const SPACE_GONE = 'That space was deleted.'
  */
 export const spaceKicker = (item: Report) => (item.space ? (item.space.reply ? 'Reply from' : 'From') : undefined)
 
+/** A ⋯ item to another chat, there while that chat is; `gone` says why not once it isn't. */
+const openItem = (label: string, gone: string) => (open: (() => void) | undefined): MessageMenuItem => ({
+  label,
+  local: true,
+  run: () => open?.(),
+  ...(!open && { disabledReason: gone }),
+})
 /** A space message's ⋯ item to that space, there while the space is. */
-export function openSpaceItem(open: (() => void) | undefined): MessageMenuItem {
-  return { label: 'Open space', local: true, run: () => open?.(), ...(!open && { disabledReason: SPACE_GONE }) }
-}
-export function openSubagentItem(open: (() => void) | undefined): MessageMenuItem {
-  return { label: 'Open subagent chat', local: true, run: () => open?.(), ...(!open && { disabledReason: SUBAGENT_CLOSED }) }
-}
+export const openSpaceItem = openItem('Open space', SPACE_GONE)
+export const openSubagentItem = openItem('Open subagent chat', SUBAGENT_CLOSED)
 
 /**
  * A subagent's whole task, for its report's heading when its name is that task cut short (it ends in …): the one the

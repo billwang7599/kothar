@@ -950,9 +950,8 @@ function reduceAll(state: State, action: Action): State {
       })
     case 'chat.history':
       return updateChat(state, action.chatId, (c) => {
-        const paged = { before: c.paged?.before ?? 0, after: c.paged?.after ?? 0 }
-        paged[action.after === undefined ? 'before' : 'after']++
-        return { ...withPage(c, action), paged }
+        const way = action.after === undefined ? 'before' : 'after'
+        return { ...withPage(c, action), paged: { before: 0, after: 0, ...c.paged, [way]: (c.paged?.[way] ?? 0) + 1 } }
       })
     case 'chat.unload':
       return updateChat(state, action.chatId, (c) => unloaded(c, action.from, action.to))
