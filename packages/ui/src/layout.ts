@@ -30,7 +30,7 @@ export function dockedPanels(windowPx: number, widths: typeof PANEL_PX = PANEL_P
 const OLD_COLUMN_NAMES: Record<string, number> = { narrow: 480, default: COLUMN_PX.default, wide: 760, full: COLUMN_PX.max }
 
 /** A width snapped to the slider's steps and clamped into its range. */
-export function clampColumn(px: number) {
+function clampColumn(px: number) {
   const stepped = COLUMN_PX.min + Math.round((px - COLUMN_PX.min) / COLUMN_PX.step) * COLUMN_PX.step
   return Math.min(Math.max(stepped, COLUMN_PX.min), COLUMN_PX.max)
 }

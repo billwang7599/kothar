@@ -3,7 +3,7 @@
 import type { ToolKind } from '@kothar/extension-api'
 
 /** A short label for the row, and an optional detail drawn from the call's arguments. */
-export type ToolLabel = { label: string; detail?: string }
+type ToolLabel = { label: string; detail?: string }
 
 // Engines name an MCP server's tools in their own ways: mcp__kothar__x (Claude Code, Codex, pi), kothar_x,
 // kothar/x or kothar.x (ACP agents).

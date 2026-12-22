@@ -26,7 +26,7 @@ export function dropWaiting() {
 }
 
 // An unsaved AGENTS.md edit: what was typed, and the file's text it was typed over.
-export type AgentsDraft = { text: string; base: string }
+type AgentsDraft = { text: string; base: string }
 const draftKey = (path: string) => `kothar.agentsDraft.${path}`
 
 export function loadAgentsDraft(path: string): AgentsDraft | undefined {

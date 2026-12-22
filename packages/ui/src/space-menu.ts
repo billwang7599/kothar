@@ -6,11 +6,11 @@ import { CHAT_NOUN, confirm, showToast } from './controls.tsx'
 import type { MenuItem } from './menu.tsx'
 import { familyOf, groupOf, type ChatView } from './state.ts'
 
-export const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
+const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
 
 type Send = (m: ClientMessage) => void
 
-export type SpaceMenuContext = {
+type SpaceMenuContext = {
   chats: ChatView[]
   send: Send
   /** Why nothing can change now (no connection), if so. */

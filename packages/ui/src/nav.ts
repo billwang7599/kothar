@@ -2,7 +2,7 @@ import type { SpaceGroup } from '@kothar/core/shared'
 import { chatTree, groupOf, type ChatView } from './state.ts'
 
 /** The sidebar's groups and which of them are collapsed: spaces in a collapsed group aren't stepped through. */
-export type NavGroups = { groups: readonly SpaceGroup[]; collapsed: ReadonlySet<string> }
+type NavGroups = { groups: readonly SpaceGroup[]; collapsed: ReadonlySet<string> }
 const NO_GROUPS: NavGroups = { groups: [], collapsed: new Set() }
 
 /**

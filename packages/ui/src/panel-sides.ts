@@ -28,7 +28,7 @@ const staysOn = (id: string): Side | undefined => (id === INBOX_ID ? 'left' : un
 
 /** The Inbox as the left sidebar's first launcher, out of the box. Only the left sidebar adds it to its items. */
 export const inboxItem = (): SideItem => ({ id: INBOX_ID, label: 'Inbox', icon: 'inbox', kind: 'launcher', home: 'left' })
-export const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
+const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 /**
  * One movable icon. A `tab` shows its panel in the sidebar it sits in; a `launcher` opens its panel wherever it opens
@@ -38,7 +38,7 @@ export type Kind = 'tab' | 'launcher'
 export type SideItem = { id: string; label: string; icon?: string; kind: Kind; home: Side }
 
 /** Tabs first, then launchers, each in the order given. */
-export const byKind = <T extends { kind: Kind }>(list: T[]): T[] => [
+const byKind = <T extends { kind: Kind }>(list: T[]): T[] => [
   ...list.filter((i) => i.kind === 'tab'),
   ...list.filter((i) => i.kind === 'launcher'),
 ]

@@ -46,7 +46,7 @@ function LimitRow({ limit, now }: { limit: UsageLimit; now: Date }) {
 }
 
 /** The one line a card with no limits says: the engine has none to report, or none for this account. */
-export function noLimitsLine(item: Pick<UsageItem, 'engineName' | 'noLimits'>) {
+function noLimitsLine(item: Pick<UsageItem, 'engineName' | 'noLimits'>) {
   const engine = item.engineName ?? 'This engine'
   return item.noLimits === 'account' ? `${engine} doesn't report usage limits for this account.` : `${engine} doesn't report usage limits.`
 }

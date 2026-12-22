@@ -11,7 +11,7 @@ import type { Kind, Side } from './panel-sides.ts'
  * dragged one's kind, so a tab never lands among launchers or the reverse. Dropping over no row, Esc, or a cancelled
  * pointer puts it back. A closed sidebar has no row mounted (or a zero-width one), so it's never a target.
  */
-export const THRESHOLD = 4
+const THRESHOLD = 4
 // An icon's slot along the row: size-26 plus the row's gap-2.
 export const SLOT = 28
 // The hairline between a row's tabs and its launchers: mx-4 and w-px, plus the row's gap-2.

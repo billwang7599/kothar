@@ -6,8 +6,8 @@ import { useAppearance } from '../themes.tsx'
 import { askToolFrame, loadToolFrame } from './tool-frame-requests.ts'
 
 // The MCP Apps protocol version Kothar speaks (SEP-1865), and how tall a page may grow under its row.
-export const MCP_APPS_VERSION = '2026-01-26'
-export const FRAME_MAX_HEIGHT = 600
+const MCP_APPS_VERSION = '2026-01-26'
+const FRAME_MAX_HEIGHT = 600
 const FRAME_MIN_HEIGHT = 48
 const FIRST_HEIGHT = 160
 

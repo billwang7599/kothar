@@ -5,7 +5,7 @@
 // following the bottom cut it short on the next streamed line.
 
 /** What the transcript lets others ask of its view. */
-export type ViewOwner = {
+type ViewOwner = {
   /** Brings target into view by the nearest edge (as scrollIntoView's block: 'nearest'), gliding when smooth. */
   show: (target: HTMLElement, smooth: boolean) => void
   /** Takes the view to top, gliding when smooth. */

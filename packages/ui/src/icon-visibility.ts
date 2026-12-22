@@ -100,7 +100,7 @@ export function useRowItems<T extends { id: string }>(items: T[], space?: string
 }
 
 /** One icon as Settings lists it. */
-export type KnownIcon = { id: string; label: string; icon?: string; extension?: string; kind: Kind; home: Side }
+type KnownIcon = { id: string; label: string; icon?: string; extension?: string; kind: Kind; home: Side }
 
 const CORE_ICONS: KnownIcon[] = [
   { id: FIXED.left, label: 'Spaces', icon: 'chat', kind: 'tab', home: 'left' },

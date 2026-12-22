@@ -14,7 +14,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
  */
 
 export type Binding = string
-export type ShortcutAction = {
+type ShortcutAction = {
   id: string
   label: string
   /** The keys out of the box, or null for none. */

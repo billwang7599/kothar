@@ -16,7 +16,7 @@ export const DEFAULT_NOTIFICATIONS: NotificationPrefs = { enabled: true, needsYo
 
 const PREFS_KEY = 'kothar.notifications'
 // A burst arriving within this long shows as one notification.
-export const COALESCE_MS = 1_000
+const COALESCE_MS = 1_000
 const EXCERPT_CHARS = 140
 // A turn the user stopped ends with this; they know.
 const INTERRUPTED = 'Interrupted'
@@ -60,7 +60,7 @@ function readPrefs(): NotificationPrefs {
 const listeners = new Set<() => void>()
 let prefs = typeof localStorage === 'undefined' ? DEFAULT_NOTIFICATIONS : readPrefs()
 
-export const notificationPrefs = () => prefs
+const notificationPrefs = () => prefs
 
 export function setNotificationPref(key: keyof NotificationPrefs, on: boolean) {
   prefs = { ...prefs, [key]: on }

@@ -268,7 +268,7 @@ export function ContextMenu({ children, items, disabled, label, data }: ContextP
 // ─── The ⋯ button ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Three dots, filled, on the 16 grid at the icon size. */
-export function MoreIcon({ size = 14 }: { size?: number }) {
+function MoreIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="shrink-0">
       <circle cx="3.5" cy="8" r="1.25" />
@@ -379,7 +379,7 @@ export function MoreMenu(props: MoreMenuProps) {
 }
 
 /** The entries as Actions list entries: each one's index is its action, so a pick runs the entry it came from. */
-export type MoreListProps = {
+type MoreListProps = {
   label: string
   items: readonly MenuEntry[]
   keys: ReturnType<typeof useBindings>

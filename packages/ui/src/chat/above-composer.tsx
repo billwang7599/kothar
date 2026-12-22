@@ -106,7 +106,7 @@ export const OfflineNote = memo(function OfflineNote({ chat, offline, held = fal
 }, sameOfflineNote)
 
 /** A cloud with a slash: offline. Drawn in currentColor, quiet like the words beside it. */
-export function OfflineIcon() {
+function OfflineIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
       <path d="M5.2 5.4A3.6 3.6 0 0 1 11.3 6.6 2.6 2.6 0 0 1 12.6 11.5M10 12.5H4.6a2.6 2.6 0 0 1-.6-5.1" />
@@ -305,7 +305,7 @@ function PausedLines({ chat, waits, connected, send }: { chat: ChatView; waits: 
 }
 
 /** Two upright bars: paused, going on by itself. Drawn in currentColor, quiet like the words beside it. */
-export function PauseIcon() {
+function PauseIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true" className="shrink-0">
       <circle cx="8" cy="8" r="6.3" />

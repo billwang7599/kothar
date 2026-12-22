@@ -88,12 +88,12 @@ const RevealContext = createContext<Reveal | undefined>(undefined)
 // Opens a page of Kothar's Settings, and scrolls to the element with id anchor on it: what a link to
 // kothar:settings/<page>#<anchor> does (such as the Inspector's Edit, to an extension's prompt). Without it (in tests,
 // say) such a link is plain text.
-export type OpenSettingsLink = (page: string, anchor?: string) => void
+type OpenSettingsLink = (page: string, anchor?: string) => void
 export const SettingsLinkContext = createContext<OpenSettingsLink | undefined>(undefined)
 const SETTINGS_LINK = /^kothar:settings\/([^#]+)(?:#(.+))?$/
 // Opens the Marketplace on one of its lists, as Settings' Add servers… and Add skills… buttons do: what a link to
 // kothar:marketplace/tool (MCP servers) or kothar:marketplace/skill does. Without it, such a link is plain text.
-export type OpenMarketplaceLink = (kind: 'tool' | 'skill') => void
+type OpenMarketplaceLink = (kind: 'tool' | 'skill') => void
 export const MarketplaceLinkContext = createContext<OpenMarketplaceLink | undefined>(undefined)
 const MARKETPLACE_LINK = /^kothar:marketplace\/(tool|skill)$/
 
@@ -1452,7 +1452,7 @@ function CopyText({ node }: { node: Extract<ExtensionView, { type: 'copy' }> }) 
 }
 
 // Saves text as a file through the browser's own download.
-export function downloadText(text: string, filename: string, mimeType = 'text/plain') {
+function downloadText(text: string, filename: string, mimeType = 'text/plain') {
   const url = URL.createObjectURL(new Blob([text], { type: mimeType }))
   const link = document.createElement('a')
   link.href = url

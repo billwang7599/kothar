@@ -62,9 +62,9 @@ export const WAITS_ON_YOU_WORDS = { placeholder: 'Write back, or answer above', 
 
 /** The box while the window has lost its connection to Kothar: still typeable, and the draft is kept. */
 export const RECONNECTING_PLACEHOLDER = 'Reconnecting to Kothar… Type now, send once it’s back'
-export const RECONNECTING_HINT = 'Sends once Kothar reconnects'
+const RECONNECTING_HINT = 'Sends once Kothar reconnects'
 
-export type ComposerWords = {
+type ComposerWords = {
   placeholder: string
   /** Send's hover hint: what Send (and Enter) does now, and the other key. Send itself never changes. */
   hint: string

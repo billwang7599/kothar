@@ -21,7 +21,7 @@ import { forgetImported, useDetectedSetup, useImported, useSuggested } from './s
 export { receiveImported, receiveSuggestions, resetSuggestions } from './setup-store.ts'
 
 /** The suggestions, asked for again each time `ask` turns true (undefined until the core answers once). */
-export function useSuggestions(ask: boolean, connected: boolean, send: (m: ClientMessage) => void) {
+function useSuggestions(ask: boolean, connected: boolean, send: (m: ClientMessage) => void) {
   const folders = useSuggested()
   useEffect(() => {
     if (ask && connected) send({ type: 'projects.suggest' })
@@ -30,21 +30,21 @@ export function useSuggestions(ask: boolean, connected: boolean, send: (m: Clien
 }
 
 /** What starts picked: git repos, and folders Kothar didn't look in (macOS guards them), which engines worked in. */
-export const pickedAtFirst = (folder: SuggestedFolder) => folder.git !== false
+const pickedAtFirst = (folder: SuggestedFolder) => folder.git !== false
 
 const GUARDED_HINT = 'macOS protects it; Kothar looks once imported'
 const TAKEN_HINT = 'Rename either one later'
 const ADDED_HINT = 'Added by you'
 
 /** A project in the list: a suggestion, or a folder the user added (from: the old agent that named it). */
-export type ProjectRow = SuggestedFolder & { added?: true; from?: string }
+type ProjectRow = SuggestedFolder & { added?: true; from?: string }
 
 /**
  * Which projects are listed and picked: the user's added folders first, then the suggestions; git repos and guarded
  * folders start picked (pickedAtFirst), added ones too. Shared by the Import projects dialog and any other step that
  * lists projects to bring over.
  */
-export function useProjectPicks(folders: SuggestedFolder[] | undefined) {
+function useProjectPicks(folders: SuggestedFolder[] | undefined) {
   const [added, setAdded] = useState<ProjectRow[]>([])
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const rows: ProjectRow[] = [...added, ...(folders ?? []).filter((f) => !added.some((a) => a.path === f.path))]
@@ -79,7 +79,7 @@ type ProjectListProps = {
 }
 
 /** The projects as checkbox rows: name, git, a name another space has, path, and which engines worked there when. */
-export function ProjectList({ rows, chosen, toggle, chats, engines }: ProjectListProps) {
+function ProjectList({ rows, chosen, toggle, chats, engines }: ProjectListProps) {
   const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
   return (
     <ul
@@ -202,7 +202,7 @@ function CheckRow(props: { label: string; checked: boolean; toggle: () => void; 
 }
 
 /** Which servers, skills folders and instruction files are picked: all of them at first. */
-export function useSetupPicks(setup: DetectedSetup | undefined) {
+function useSetupPicks(setup: DetectedSetup | undefined) {
   const [unpicked, setUnpicked] = useState<Set<string>>(new Set())
   const toggle = (key: string) =>
     setUnpicked((was) => {

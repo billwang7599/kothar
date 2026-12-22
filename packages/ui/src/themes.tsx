@@ -146,7 +146,7 @@ const listeners = new Set<() => void>()
 
 const isBuiltIn = (id: string): id is BuiltIn => Object.hasOwn(THEMES, id)
 
-export function themeOf(id: string): Theme | undefined {
+function themeOf(id: string): Theme | undefined {
   if (isBuiltIn(id)) return THEMES[id]
   const file = installed?.get(id)
   return file && { name: file.name, variants: file.variants, dark: file.dark, light: file.light }
@@ -245,7 +245,7 @@ const snapshot = () => current
 export const useAppearance = () => useSyncExternalStore(subscribe, snapshot, snapshot)
 
 // Default and Glass, then the installed marketplace themes.
-export function shownThemes(): [string, Theme][] {
+function shownThemes(): [string, Theme][] {
   const files = [...(installed?.values() ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   return [...Object.entries(THEMES), ...files.map((file): [string, Theme] => [file.id, themeOf(file.id)!])]
 }

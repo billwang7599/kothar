@@ -117,7 +117,7 @@ export function localInstallConfirm(kind: ItemType, items: Pick<MarketItem, 'nam
 
 // About two lines of a card at its usual width: past this a card's text is cut by Kothar, between words, rather than
 // by the browser's line-clamp, which cuts inside a word and can leave "…" after a comma.
-export const CARD_TEXT_CHARS = 68
+const CARD_TEXT_CHARS = 68
 
 /**
  * The words a card shows of a description: its first sentence, cut between words to about two lines, never ending on a
@@ -146,7 +146,7 @@ export const monogramOf = (name: string) => name.match(/[\p{L}\p{N}]/u)?.[0]?.to
  * A card's picture: a theme's colours; an extension's own icon (its sidebar tab's, once Kothar has run it); otherwise a
  * calm tile with its first letter, tinted from its name. Nothing is ever fetched for it.
  */
-export function ItemIcon({ item }: { item: MarketItem }) {
+function ItemIcon({ item }: { item: MarketItem }) {
   const icon = useExtensionIcon(item.type === 'extension' ? item.id : undefined)
   const own = drawsIcon(icon) ? icon : undefined
   if (item.type === 'theme' && item.preview) {

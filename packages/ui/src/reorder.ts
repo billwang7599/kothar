@@ -146,7 +146,7 @@ export const moveRowKeys = (mac: boolean) => (mac ? 'Drag or ⌥↑ ⌥↓ to mo
 // The look. Every list gets it from here, so a lifted row is the same everywhere whatever its own classes say.
 
 /** How far a press must travel before it's a drag rather than a click. */
-export const DRAG_SLOP = 4
+const DRAG_SLOP = 4
 /** How long a drop waits for a list whose order comes back later (the core's), before the row goes back. */
 export const HOLD_MS = 1_000
 // Quick, ending soft (motion-tokens.ts EASE_OUT, like SPRING.glide); under 200 ms for direct moves.
@@ -172,9 +172,9 @@ export type ReorderItem = { id: string; label?: string; group?: string }
 /** Where an item goes: its group and its place among that group's items (itself left out), from 0. */
 export type ReorderTo = { group: string; index: number }
 /** How a move was made: dragged, ⌥ and an arrow, or a step asked for in code (`step`). */
-export type ReorderHow = 'drag' | 'key' | 'menu'
+type ReorderHow = 'drag' | 'key' | 'menu'
 /** A row on screen and the item (or header) it shows; an item may have several (a space and its subagents). */
-export type ReorderEl = { el: HTMLElement } & ({ id: string } | { fixed: string })
+type ReorderEl = { el: HTMLElement } & ({ id: string } | { fixed: string })
 
 type Options = {
   // The groups an item from `group` may land in, its own among them. Left out, it stays in its own.

@@ -74,7 +74,7 @@ export const moveKeys = (mac = isMac()) => (mac ? 'Drag or ⌥← ⌥→ to move
  * Where moving `id` one place by `step` (-1 left, 1 right) puts it, among `movable` (a side's movable entries, in
  * order): its index there less itself, for `move`, and its new place among its own kind. Null at either end.
  */
-export function stepTarget(movable: TabEntry[], id: string, step: -1 | 1): { index: number; place: number; of: number } | null {
+function stepTarget(movable: TabEntry[], id: string, step: -1 | 1): { index: number; place: number; of: number } | null {
   const entry = movable.find((t) => t.id === id)
   if (!entry) return null
   const same = movable.filter((t) => kindOf(t) === kindOf(entry))

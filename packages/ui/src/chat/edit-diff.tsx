@@ -18,7 +18,7 @@ const COUNT = new Intl.NumberFormat('en-US')
 const count = (n: number) => COUNT.format(n)
 
 /** Lines added and removed across a step's diffs. */
-export function diffTotals(diffs: EditDiff[]) {
+function diffTotals(diffs: EditDiff[]) {
   return { added: diffs.reduce((n, d) => n + d.added, 0), removed: diffs.reduce((n, d) => n + d.removed, 0) }
 }
 

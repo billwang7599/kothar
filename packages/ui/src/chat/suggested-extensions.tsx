@@ -32,14 +32,14 @@ export type SuggestedExtensionsProps = {
   handled?: (what: 'on' | 'off' | 'installed') => void
 }
 
-export const SUGGESTED_TEXT = {
+const SUGGESTED_TEXT = {
   heading: 'Community extensions',
   more: 'Made by other people. Each runs with your permissions.',
   offline: 'You’re offline. Turn these on once you’re back.',
 }
 
 /** Asked once before a suggestion installs: where it's from, that it runs code, and what else turns on. */
-export function installOnQuestion(s: Suggested, communityExtensions: boolean): ConfirmRequest {
+function installOnQuestion(s: Suggested, communityExtensions: boolean): ConfirmRequest {
   const paragraphs = [
     fromRepo(s.repo),
     communityExtensions ? undefined : 'Community extensions are off, so this turns them on too.',

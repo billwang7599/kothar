@@ -17,7 +17,7 @@ export function readiness(engine: EngineInfo, accounts?: EngineAccounts): Engine
 }
 
 /** An engine that's on but can't run a message: not installed, or its active account isn't signed in. */
-export type EngineBlock = { name: string; state: 'missing' | 'signedOut' }
+type EngineBlock = { name: string; state: 'missing' | 'signedOut' }
 
 /** The engine with this id can't take a message now, and why; undefined when it can (or it's off: EngineNote says so). */
 export function engineBlockOf(engines: EngineInfo[], accounts: EngineAccounts[], id: string | undefined): EngineBlock | undefined {

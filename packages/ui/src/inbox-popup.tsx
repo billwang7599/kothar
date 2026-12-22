@@ -45,7 +45,7 @@ type Folded = { entry: InboxEntry; words: string }
  * A card as its one Inbox row says it: who or what (a subagent's name, else "Approval", "Question" or the wait's own
  * words) and one line of what it's about. The space is the group's heading, so the line never repeats it.
  */
-export function rowWords(entry: InboxEntry): { head: string; line?: string } {
+function rowWords(entry: InboxEntry): { head: string; line?: string } {
   const who = fromInSpace(entry)
   if (entry.kind === 'permission') {
     const words = askWords(entry.permission, entry.chat)
@@ -286,7 +286,7 @@ function InboxCard({ entry, connected, send }: { entry: InboxEntry; connected: b
 }
 
 /** A polite live region that says so when more cards need the user; it stays quiet when the count goes down. */
-export function InboxAnnouncer({ count }: { count: number }) {
+function InboxAnnouncer({ count }: { count: number }) {
   const [said, setSaid] = useState('')
   const last = useRef(count)
   useEffect(() => {

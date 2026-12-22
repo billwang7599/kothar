@@ -180,7 +180,7 @@ export function usePopup() {
  * so a shortcut, a sidebar launcher, a note in the chat or the extension itself (host.showPanel) can open one. Not kept
  * across reloads.
  */
-export type DockState = { open: string | null; wide: boolean; panel: boolean }
+type DockState = { open: string | null; wide: boolean; panel: boolean }
 const CLOSED: DockState = { open: null, wide: false, panel: false }
 let docks: Record<string, DockState> = {}
 // The chat the user is looking at, for a dock opened without one (a shortcut, a launcher, host.showPanel).

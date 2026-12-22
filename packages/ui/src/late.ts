@@ -15,7 +15,7 @@ import { LateFailed } from './late-failed.tsx'
  * file names are gone. A failed load is tried once more after `LATE_RETRY_MS`; if that fails too, a late view the user
  * asked for says so in its place, with Try again (late-failed.tsx), rather than drawing nothing.
  */
-export type LateState<T> = {
+type LateState<T> = {
   /** The module when it's in. */
   value?: T
   /** The last load someone waited on failed twice in a row; cleared by `retry`, `dismiss` or a load that works. */

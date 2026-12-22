@@ -29,7 +29,7 @@ function read(): Record<string, PopupSize> {
 let current = read()
 
 /** The largest a popup that isn't maximised may be, in a window this big. */
-export function popupBounds(view: { width: number; height: number }) {
+function popupBounds(view: { width: number; height: number }) {
   return {
     width: Math.max(POPUP_MIN.width, view.width - 2 * POPUP_MARGIN),
     height: Math.max(POPUP_MIN.height, view.height - Math.round(view.height * POPUP_TOP) - POPUP_MARGIN),
