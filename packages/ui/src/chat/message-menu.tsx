@@ -6,7 +6,12 @@ import { Button, confirm, COPY_REVEAL } from '../controls.tsx'
 import { MoreMenu, type MenuItem } from '../menu.tsx'
 import type { ChatView, Item } from '../state.ts'
 
-export type MessageMenuItem = { label: string; run: () => void; danger?: boolean; disabledReason?: string }
+// local: it works without the connection to Kothar (opening a chat); every other item asks the core for something.
+export type MessageMenuItem = { label: string; run: () => void; danger?: boolean; disabledReason?: string; local?: boolean }
+
+// Why an item that needs Kothar is greyed out while the window has lost it. The ⋯ itself stays as it is when
+// connected (hidden until hover or focus): a disabled ⋯ showed half-faded under every message at once.
+export const OFFLINE_REASON = "Kothar isn't connected. This comes back once it reconnects."
 type Kind = 'user' | 'work' | 'talk'
 
 // Said wherever a message is taken back, not only on hover: these never undo what the agent did to files.
@@ -118,24 +123,26 @@ export function EditBox({ text: initial, save, cancel, canSave }: EditProps) {
 // items: what the menu offers, or a function giving it as the menu opens (so it's read from the chat as it is then).
 type Props = { label: string; items: MessageMenuItem[] | (() => MessageMenuItem[]); connected: boolean; className?: string }
 
-const asEntry = ({ label, run, danger, disabledReason }: MessageMenuItem): MenuItem => ({
-  label,
-  run,
-  ...(danger && { danger }),
-  ...(disabledReason && { disabled: disabledReason }),
-})
+const asEntry =
+  (connected: boolean) =>
+  ({ label, run, danger, disabledReason, local }: MessageMenuItem): MenuItem => {
+    const why = disabledReason ?? (connected || local ? undefined : OFFLINE_REASON)
+    return { label, run, ...(danger && { danger }), ...(why && { disabled: why }) }
+  }
 
-/** The message's ⋯: the shared searchable Actions list (MoreMenu), its items read from the chat as it opens. */
+/**
+ * The message's ⋯: the shared searchable Actions list (MoreMenu), its items read from the chat as it opens. Offline it
+ * still opens, on hover or focus as always; what needs Kothar is greyed out with why, and Open … still works.
+ */
 export function MessageMenu({ label, items, connected, className = '' }: Props) {
   if (Array.isArray(items) && !items.length) return null
   return (
     <MoreMenu
       label={label}
       align="start"
-      disabled={!connected}
       className={`${COPY_REVEAL} ${className}`}
       data={{ 'data-message-menu': '' }}
-      items={() => (typeof items === 'function' ? items() : items).map(asEntry)}
+      items={() => (typeof items === 'function' ? items() : items).map(asEntry(connected))}
     />
   )
 }

@@ -415,10 +415,10 @@ export const spaceKicker = (item: Report) => (item.space ? (item.space.reply ? '
 
 /** A space message's ⋯ item to that space, there while the space is. */
 export function openSpaceItem(open: (() => void) | undefined): MessageMenuItem {
-  return { label: 'Open space', run: () => open?.(), ...(!open && { disabledReason: SPACE_GONE }) }
+  return { label: 'Open space', local: true, run: () => open?.(), ...(!open && { disabledReason: SPACE_GONE }) }
 }
 export function openSubagentItem(open: (() => void) | undefined): MessageMenuItem {
-  return { label: 'Open subagent chat', run: () => open?.(), ...(!open && { disabledReason: SUBAGENT_CLOSED }) }
+  return { label: 'Open subagent chat', local: true, run: () => open?.(), ...(!open && { disabledReason: SUBAGENT_CLOSED }) }
 }
 
 /**
