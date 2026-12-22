@@ -622,6 +622,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   timeline code into the launch code; a one-off spring is the browser's `el.animate()` with `springCss()`.
   **Never pass a Radix namespace as a value** (`kit={DropdownMenu}`): it keeps every part of that library in the app.
   menu.tsx passes the four parts its rows use, by name, which cut ~9.8 KB from the launch code.
+- **A `tok-*` rule never declares a custom property** (`syntax-colours.test.ts`): a code block has thousands of spans,
+  and a `--tok` on each made code rows ~50% slower to style, which the speed check saw as slower scrolling. A diff
+  line sets its mixed colours once (`diff-tints.css`), kept out of `styles.css` because Tailwind writes each
+  `color-mix()` there twice.
 - **A popover names itself** (`aria-label` on Radix `Popover.Content`, menu.tsx, actions-list.tsx): Radix gives it
   `role="dialog"`, and an unnamed dialog is read as just "dialog". A listbox holds only options: its headings and
   empty lines are `role="presentation"`, and Settings' groups aren't `role="group"` inside the tablist (each tab names
