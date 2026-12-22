@@ -312,8 +312,8 @@ with their status, and opens each one's card.
   server, input, result and time, and each sign-in started, finished, failed, refreshed or signed out (never a token).
 - **Many tools cost tokens.** Every tool's description is sent with every message. Past 60 tools across your servers,
   the page warns you; switch off what a space doesn't need.
-- **A remote catalog.** **Catalog address** adds a list in the same JSON format as Kothar's own, read from an https
-  address.
+- **A remote catalog.** **Catalog address**, under the page's **Advanced**, adds a list in the same JSON format as
+  Kothar's own, read from an https address.
 
 ### Browser: your own Chrome
 

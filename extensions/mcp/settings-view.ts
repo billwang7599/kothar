@@ -72,6 +72,8 @@ const APPROVALS: { value: Approval; label: string; hint: string }[] = [
   { value: 'all', label: 'Never', hint: 'Only for a server you fully trust' },
 ]
 const OFF_NOTE = 'It stays off until you turn it on.'
+export const SERVERS_LINE = 'Agents on every engine get their tools. Your keys never reach an engine.'
+const SERVERS_MORE = 'Kothar connects to these servers itself and offers their tools as its own. Changes count from a chat’s next message; a tool switched off is refused at once.'
 
 const act = (name: string, value?: ExtensionAction['value']): ExtensionAction => (value === undefined ? { name } : { name, value })
 const spacesOf = (host: ExtensionHost) => host.chats().filter((chat) => !chat.parentId && chat.keepsContext && !chat.archived)
@@ -119,14 +121,8 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   })
   const open = servers.find((server) => server.id === state.open)
   if (open) children.push(serverCard(open, state, deps))
-  children.push({
-    type: 'text',
-    small: true,
-    tone: 'muted',
-    text:
-      'Kothar connects to these servers itself and offers their tools to agents on every engine as its own, so your keys never reach an engine. ' +
-      'Changes count from a chat’s next message; a tool switched off is refused at once.',
-  })
+  // One quiet line; the how (Kothar connects itself, when changes count) is behind its ⓘ.
+  children.push({ type: 'text', small: true, tone: 'muted', text: SERVERS_LINE, hint: SERVERS_MORE })
 
   return { type: 'stack', children }
 }
@@ -645,9 +641,16 @@ function pickers(server: ServerConfig, deps: PageDeps, hasApps: boolean): Extens
   return views
 }
 
+// The sign-in method's name in the Add box's choice: short, as a segment is; the token's full name labels its field.
+export const authChoice = (kind: AuthKind, entry: Pick<CatalogEntry, 'auth'>) =>
+  kind === 'oauth' ? 'Sign in' : kind === 'none' ? 'No key' : /\bkey\b/i.test(entry.auth.token?.label ?? '') ? 'API key' : 'Access token'
+
+// The Add box. Its pane's header names the server and who makes it, so the box doesn't again: what it does, what it
+// runs, how it signs in (a choice, when there are several), and Add, the box's one primary button.
 export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): ExtensionView {
   const children: ExtensionView[] = [
-    { type: 'row', children: [{ type: 'badge', text: `${entry.publisher} · ${entry.official ? 'official' : 'community'}`, tone: entry.official ? 'success' : 'warning' }] },
+    // Official is what most are, so it goes unsaid; one the maker didn't publish says so.
+    ...(entry.official ? [] : [{ type: 'row' as const, children: [{ type: 'badge' as const, text: 'Community', tone: 'warning' as const, hint: `Shared by ${entry.publisher}, not its maker` }] }]),
     { type: 'text', text: entry.description },
     {
       type: 'code',
@@ -657,13 +660,11 @@ export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): 
   ]
   if (entry.auth.kinds.length > 1) {
     children.push({
-      type: 'row',
-      children: entry.auth.kinds.map((kind) => ({
-        type: 'button' as const,
-        label: { none: 'No key', token: entry.auth.token?.label ?? 'Key', oauth: 'Sign in' }[kind],
-        variant: kind === auth ? ('primary' as const) : ('normal' as const),
-        action: act('auth', kind),
-      })),
+      type: 'segmented',
+      label: `How to sign in to ${entry.name}`,
+      value: auth,
+      action: 'auth',
+      options: entry.auth.kinds.map((kind) => ({ value: kind, label: authChoice(kind, entry), ...(kind === 'token' && entry.auth.token && entry.auth.token.label !== authChoice(kind, entry) && { hint: entry.auth.token.label }) })),
     })
   }
   if (auth === 'oauth') {

@@ -139,3 +139,17 @@ it('counts one tool as "1 tool", in the row under its name and on its tools card
   expect(shown).toContain('"title":"1 tool"')
   expect(shown).not.toMatch(/\b1 tools\b/)
 })
+
+it("keeps the page's hints to one line: the how behind its ⓘ, idle minutes on a slider, the catalog under Advanced", async () => {
+  const { view } = page()
+  const line = flat(view()).map(({ view }) => view).find((one) => one.type === 'text' && one.small)
+  expect(line).toMatchObject({ text: 'Agents on every engine get their tools. Your keys never reach an engine.', hint: expect.stringContaining('Kothar connects to these servers itself') })
+  const { createMcpExtension, IDLE_STEPS } = await import('./index.ts')
+  const settings = createMcpExtension().settings!
+  const idle = settings.find((setting) => setting.key === 'idleMinutes')!
+  expect(idle).toMatchObject({ type: 'number', default: 10, slider: { steps: IDLE_STEPS } })
+  expect(IDLE_STEPS).toContain(10)
+  expect(settings.find((setting) => setting.key === 'catalogUrl')).toMatchObject({ advanced: true })
+  // A subtitle is one line (about 90 characters): the rest is the ⓘ's.
+  for (const setting of settings) expect(setting.description!.length, setting.key).toBeLessThanOrEqual(90)
+})

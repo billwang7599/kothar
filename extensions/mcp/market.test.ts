@@ -113,3 +113,44 @@ it('adds a server of your own from the first row, and shows its card under the b
   expect(labels(await section.render('add-own', context))).toEqual(expect.arrayContaining(['Check', 'tickets', 'tickets on in every space']))
   expect(section.items([], context).some((item) => item.id === 'server:tickets' && item.installed)).toBe(true)
 })
+
+// Every view in the tree, depth first.
+const all = (view: ExtensionView, out: ExtensionView[] = []): ExtensionView[] => {
+  out.push(view)
+  if ('children' in view && Array.isArray(view.children)) for (const child of view.children as ExtensionView[]) all(child, out)
+  return out
+}
+
+it("gives the Add box one primary button, Add; how to sign in is a choice, and the server's docs come first", async () => {
+  const { section, context } = tools()
+  const views = all(await section.render('airtable', context))
+  // Sign in and the token are a segmented choice, never buttons beside Add.
+  expect(views.filter((view) => view.type === 'button' && view.variant === 'primary')).toEqual([])
+  expect(views.some((view) => view.type === 'button' && (view.label === 'Sign in' || view.label === 'Personal access token'))).toBe(false)
+  const choice = views.find((view) => view.type === 'segmented')
+  expect(choice).toMatchObject({ action: 'auth', value: 'oauth', options: [{ value: 'oauth', label: 'Sign in' }, { value: 'token', label: 'Access token', hint: 'Personal access token' }] })
+  const forms = views.filter((view) => view.type === 'form')
+  expect(forms.map((form) => form.type === 'form' && form.submit.label)).toEqual(['Add'])
+  // The header says who makes it, so the box doesn't again; an official server carries no badge.
+  expect(views.some((view) => view.type === 'badge')).toBe(false)
+  // Its docs sit first, under the header, where an extension's View on GitHub is.
+  const pane = await section.render('airtable', context)
+  expect(pane.type === 'stack' && pane.children[0]).toEqual({ type: 'link', text: 'Docs ↗', url: 'https://airtable.com/developers/agents/mcp/getting-started' })
+
+  // Picking the token swaps the box to its field, under the same one Add.
+  await section.onAction!({ name: 'auth', value: 'token' }, 'airtable', context)
+  const token = all(await section.render('airtable', context))
+  expect(token.find((view) => view.type === 'segmented')).toMatchObject({ value: 'token' })
+  expect(JSON.stringify(token)).toContain('"label":"Personal access token"')
+  expect(token.filter((view) => view.type === 'form').map((form) => form.type === 'form' && form.submit.label)).toEqual(['Add'])
+})
+
+it('names an API key as one in the choice, shows no hint that repeats it, and marks a community server', async () => {
+  const { section, context } = tools()
+  const neon = all(await section.render('neon', context)).find((view) => view.type === 'segmented')
+  expect(neon).toMatchObject({ options: [{ label: 'Sign in' }, { label: 'API key' }] })
+  expect(neon?.type === 'segmented' && neon.options[1]!.hint).toBeUndefined()
+  const context7 = all(await section.render('context7', context)).find((view) => view.type === 'segmented')
+  expect(context7).toMatchObject({ options: [{ label: 'No key' }, { label: 'API key' }] })
+  expect(all(await section.render('notes', context)).filter((view) => view.type === 'badge')).toMatchObject([{ text: 'Community', tone: 'warning' }])
+})
