@@ -80,7 +80,8 @@ const { base: framesBase, close: closeFrames } = await serve({
   '/frames': html('Frames', `<h1>Top</h1><iframe id="same" title="Same" src="/inner" width="600" height="400"></iframe><iframe id="cross" title="Cross" src="${other}/inner" width="600" height="400"></iframe>`),
   '/inner': html('Inner', LIST('Inner')),
 })
-// Its first iframe is from its own origin (in its process, through its session); its second, from another site.
+// Its first iframe is from its own origin (in its process, through its session); its second, from another site, and
+// off screen, so Chrome doesn't draw it: a re-read that needs Accessibility.queryAXTree there mustn't wait on it.
 const FRAMES = `${framesBase}/frames`
 
 const chrome = await startChrome('kothar-browser-reads-')
@@ -178,6 +179,7 @@ const check = async (name: string, url: string, steps: Step[]) => {
     bytes.push(total().bytes - at)
     whole += calls('Accessibility.getFullAXTree') - wholeAt
     part += parts() - partAt
+    if (process.env.VERBOSE) console.error(`  ${what}: ${times.at(-1)!.toFixed(0)} ms, ${calls('Accessibility.getFullAXTree') - wholeAt} whole, ${parts() - partAt} parts, ${((total().bytes - at) / 1e3).toFixed(0)} KB`)
     const fresh = tools()
     const read = strip(await run(fresh, 'browser_snapshot', {}))
     await fresh.stop()

@@ -404,6 +404,8 @@ export class AXCache {
     return this.nodes.get(id)
   }
   idOf(backendNodeId: number) {
+    // Built first: the index is made with the nodes.
+    void this.nodes
     return this.byBackend.get(backendNodeId)
   }
   private index() {

@@ -61,7 +61,7 @@ async function frameIn(t: Awaited<ReturnType<typeof setup>>, frame: Partial<Fram
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string } = {}) {
-  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][] }
+  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][], undrawn: undefined as undefined | Promise<void> }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
@@ -164,9 +164,13 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
       case 'Accessibility.getPartialAXTree':
         return { nodes: state.tree.filter((n) => n.backendDOMNodeId === params.backendNodeId) }
       case 'Accessibility.queryAXTree': {
-        const root = state.tree.find((n) => n.backendDOMNodeId === params.backendNodeId)
-        const under = (node: AXNode): AXNode[] => [node, ...(node.childIds ?? []).flatMap((id) => under(state.tree.find((n) => n.nodeId === id)!))]
-        return { nodes: root ? under(root) : [] }
+        // A tab in the background isn't drawn: Chrome answers once it's drawn again.
+        const answer = () => {
+          const root = state.tree.find((n) => n.backendDOMNodeId === params.backendNodeId)
+          const under = (node: AXNode): AXNode[] => [node, ...(node.childIds ?? []).flatMap((id) => under(state.tree.find((n) => n.nodeId === id)!))]
+          return { nodes: root ? under(root) : [] }
+        }
+        return state.undrawn ? state.undrawn.then(answer) : answer()
       }
       case 'Runtime.enable':
       case 'Log.enable':
@@ -486,6 +490,47 @@ describe('browser tools', () => {
     t.state.changed = [[99999, 0]]
     await t.call('browser_snapshot')
     expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 1)
+  })
+
+  it("doesn't wait on a page Chrome isn't drawing (a background tab): it reads it whole, until Chrome draws it again", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.tree = pageTree('Shop', 1500)
+    t.state.changed = []
+    await t.call('browser_snapshot')
+    await t.call('browser_snapshot')
+    let draw!: () => void
+    t.state.undrawn = new Promise<void>((resolve) => (draw = resolve))
+    const whole = t.sent('Accessibility.getFullAXTree').length
+    // The checkbox's label (element 5) changed, which needs its part read whole (how 0): Chrome won't answer while the
+    // tab isn't drawn, so the page is read whole, well before the call's own 30 s.
+    t.state.tree = pageTree('Shop', 1500, true)
+    t.state.changed = [[5, 0]]
+    const began = Date.now()
+    expect(String(await t.call('browser_snapshot'))).toContain('checkbox "Remember me" [checked]')
+    expect(Date.now() - began).toBeLessThan(5000)
+    expect(t.sent('Accessibility.queryAXTree')).toHaveLength(1)
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 1)
+    // Still not drawn: the next such part is read whole at once, with no query left waiting on Chrome.
+    t.state.changed = [[5, 0]]
+    await t.call('browser_snapshot')
+    expect(t.sent('Accessibility.queryAXTree')).toHaveLength(1)
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 2)
+    // A part read alone needs no query, so it's still read on its own.
+    t.state.changed = [[5, 2]]
+    await t.call('browser_snapshot')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 2)
+    // Drawn again: Chrome answers the query it held, late, so the page still counts as undrawn; the next read that
+    // needs a query reads whole at once and asks again, which is answered at once, so the read after that is in parts.
+    t.state.undrawn = undefined
+    draw()
+    await until(async () => {
+      t.state.changed = [[5, 0]]
+      const before = t.sent('Accessibility.getFullAXTree').length
+      await t.call('browser_snapshot')
+      return t.sent('Accessibility.getFullAXTree').length === before
+    })
+    expect(t.sent('Accessibility.queryAXTree').length).toBeGreaterThan(2)
   })
 
   it("reads a big cross-site frame again only where it changed, as the page's own document is", async () => {

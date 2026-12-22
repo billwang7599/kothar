@@ -84,7 +84,17 @@ const FULL_PAGE_MAX = 8_000
 // A document's read state: Kothar's world in it, its last tree while TRACK watches it, and whether it's too small to
 // keep. The tab is its own document's; docs holds each of its frames' (by session and frame id), so a frame, same-site
 // or cross-site, is read again only where it changed, as the tab's own document is.
-type DocState = { world?: Promise<number | undefined>; tree?: AXCache; small?: boolean }
+// undrawn: Chrome isn't drawing the document (QUERY_MS); probe: the query asked last to find out whether it is again.
+type DocState = { world?: Promise<number | undefined>; tree?: AXCache; small?: boolean; undrawn?: boolean; probe?: Promise<unknown> }
+
+// Accessibility.queryAXTree answers only once Chrome next draws the document, which it doesn't for a tab behind
+// another, a window out of sight or a cross-site frame off screen (getPartialAXTree and getFullAXTree answer at once).
+// A read that waits longer than QUERY_MS for one reads its document whole instead, and the document is taken as
+// undrawn: from then on a part that needs a query is read whole at once, never waited on, while one query at a time
+// (the probe) asks again in the background. The document is drawn again once a probe answers within QUERY_MS. A
+// probe is given up after UNDRAWN_MS.
+const QUERY_MS = 200
+const UNDRAWN_MS = 5 * 60_000
 
 // A tab as the tools know it: its refs, its last snapshot's lines (for changes), and the read a cursor pages through
 // (paged), kept until the tab goes to a new page or an agent acts on it, so later parts are cut from the same read
@@ -538,15 +548,16 @@ export function createBrowserTools(options: ToolsOptions) {
     if (kept && !(mine && page.dialog)) {
       const world = doc.world
       const contextId = await worldIn()
-      const now = contextId === undefined ? undefined : await changed(client, session, contextId, kept).catch(() => (lost(world), undefined))
+      const now = contextId === undefined ? undefined : await changed(client, session, contextId, kept, doc).catch(() => (lost(world), undefined))
       if (now) {
         doc.tree = kept
         return now
       }
     }
     // Watching starts in the page around the tree's read (TRACK 'start' and 'base'): Chrome runs a session's calls in
-    // order. Not on a document too small to keep (read whole as quickly).
-    const world = doc.small ? undefined : worldIn()
+    // order. Not on a document too small to keep (read whole as quickly), nor on a frame's first read: most frames (ads,
+    // embeds) are small, and making a world in each first would hold up the page's first read.
+    const world = doc.small || (!mine && doc.small === undefined) ? undefined : worldIn()
     const contextId = await world
     const track = (mode: string) =>
       contextId === undefined ? Promise.resolve(false) : evaluate<unknown>(client, session, `kothar.track('${mode}')`, 5000, contextId).catch(() => (lost(world), false))
@@ -555,6 +566,8 @@ export function createBrowserTools(options: ToolsOptions) {
     const based = track('base')
     const { nodes } = await reading
     doc.small = nodes.length < KEEP_NODES
+    // A big frame's world, made now for its next read, off this one's path.
+    if (!doc.small && !mine) void worldIn()
     // Kept once 'base' is back, off the read's own path: the tree is returned at once, and the next read waits for
     // this. Not if the document changed meanwhile (its world changes with it).
     const at = doc.world
@@ -573,9 +586,41 @@ export function createBrowserTools(options: ToolsOptions) {
 
   // A document's tree now: the kept one with each part the page says changed (TRACK, in Kothar's world in it: contextId)
   // read again on its own and put in its place (AXCache). Undefined when it should be read whole instead.
-  const changed = async (client: CdpClient, session: string, contextId: number, tree: AXCache): Promise<AXNode[] | undefined> => {
+  const changed = async (client: CdpClient, session: string, contextId: number, tree: AXCache, doc: DocState): Promise<AXNode[] | undefined> => {
     const group = 'kothar-track'
     const trim = { [TRIM_PARAM]: true }
+    // Each element's part of the tree, it and all in it; undefined when the document isn't being drawn (QUERY_MS).
+    const queries = async (backends: number[]): Promise<AXNode[][] | undefined> => {
+      if (!backends.length) return []
+      const ask = () => Promise.all(backends.map((backendNodeId) => client.send<{ nodes: AXNode[] }>('Accessibility.queryAXTree', { backendNodeId, ...trim }, session, UNDRAWN_MS).then((r) => r.nodes)))
+      // Answered in time, or not.
+      const timed = (asked: Promise<AXNode[][]>) => {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), QUERY_MS)))
+        return Promise.race([asked, late]).finally(() => clearTimeout(timer))
+      }
+      const probing = (asked: Promise<unknown>) => {
+        const probe: Promise<unknown> = asked.catch(() => {}).finally(() => {
+          if (doc.probe === probe) doc.probe = undefined
+        })
+        doc.probe = probe
+      }
+      if (doc.undrawn) {
+        if (!doc.probe) {
+          const asked = ask()
+          probing(asked)
+          void timed(asked).then((answer) => answer && (doc.undrawn = undefined), () => {})
+        }
+        return undefined
+      }
+      const asked = ask()
+      const answer = await timed(asked)
+      if (answer === undefined) {
+        doc.undrawn = true
+        probing(asked)
+      }
+      return answer
+    }
     try {
       const { result, exceptionDetails } = await client.send<{ result: { objectId?: string; subtype?: string }; exceptionDetails?: unknown }>(
         'Runtime.evaluate',
@@ -613,9 +658,10 @@ export function createBrowserTools(options: ToolsOptions) {
       const backendOf = (id: string) => tree.node(id)!.backendDOMNodeId
       const alone = [...plan.shallow, ...plan.own]
       const [whole, single] = await Promise.all([
-        Promise.all(plan.deep.map((id) => client.send<{ nodes: AXNode[] }>('Accessibility.queryAXTree', { backendNodeId: backendOf(id), ...trim }, session).then((r) => r.nodes))),
+        queries(plan.deep.map((id) => backendOf(id)!)),
         Promise.all(alone.map((id) => client.send<{ nodes: AXNode[] }>('Accessibility.getPartialAXTree', { backendNodeId: backendOf(id), fetchRelatives: false, ...trim }, session).then((r) => r.nodes.find((n) => n.nodeId === id)))),
       ])
+      if (!whole) return undefined
       const fresh: AXNode[] = []
       const read = new Set<string>()
       for (const [i, nodes] of whole.entries()) {
@@ -640,7 +686,8 @@ export function createBrowserTools(options: ToolsOptions) {
       // children (its InlineTextBoxes) aren't kept (lean).
       const added = single.flatMap((node) => (node!.role?.value === 'StaticText' ? [] : (node!.childIds ?? []))).filter((id) => !tree.node(id) && !read.has(id))
       if (added.some((id) => !/^\d+$/.test(id))) return undefined
-      const parts2 = await Promise.all(added.map((id) => client.send<{ nodes: AXNode[] }>('Accessibility.queryAXTree', { backendNodeId: Number(id), ...trim }, session).then((r) => r.nodes)))
+      const parts2 = await queries(added.map(Number))
+      if (!parts2) return undefined
       for (const nodes of parts2) fresh.push(...nodes)
       return tree.apply(fresh) ? tree.list() : undefined
     } finally {
