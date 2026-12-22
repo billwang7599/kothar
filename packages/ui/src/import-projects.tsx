@@ -18,7 +18,7 @@ import { engineName, folderName } from './state.ts'
 import { forgetImported, useDetectedSetup, useImported, useSuggested } from './setup-store.ts'
 
 // The core's answers live in setup-store.ts, read at launch and by the setup screen without this dialog's code.
-export { receiveImported, receiveSuggestions, resetSuggestions, setupCount, useDetectedSetup, useSuggested } from './setup-store.ts'
+export { receiveImported, receiveSuggestions, resetSuggestions } from './setup-store.ts'
 
 /** The suggestions, asked for again each time `ask` turns true (undefined until the core answers once). */
 export function useSuggestions(ask: boolean, connected: boolean, send: (m: ClientMessage) => void) {

@@ -55,7 +55,7 @@ type TypeParts = {
   uses: (item: Pick<MarketItem, 'uses' | 'background'>) => Tag[]
 }
 
-export { asksFor, BACKGROUND_TAG, extensionTags, REACHING, usesTags, useTag } from './market-tags.ts'
+export { useTag } from './market-tags.ts'
 
 /** Each type's own parts. Everything else about an item is shared. */
 export const ITEM_TYPES: Record<ItemType, TypeParts> = {
