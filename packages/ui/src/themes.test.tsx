@@ -270,9 +270,9 @@ describe('theme table', () => {
     const chip = css.split('.markdown code {')[1]!.split('}')[0]!.match(/background: (.+);/)![1]!
     const by = Number(chip.match(/^color-mix\(in srgb, var\(--text\) (\d+)%, transparent\)$/)?.[1]) / 100
     expect(by, `chip is ${chip}`).toBeGreaterThan(0)
-    const [, lightWhite, darkPanel] = css.match(
-      /--elevated: light-dark\(color-mix\(in srgb, var\(--bg\) (\d+)%, white\), color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\)\);/,
-    )!.map(Number)
+    // The light value sits on :root and the dark one on :root[data-scheme='dark'] (no light-dark(), see styles.css).
+    const lightWhite = Number(css.match(/--elevated: color-mix\(in srgb, var\(--bg\) (\d+)%, white\);/)![1])
+    const darkPanel = Number(css.match(/--elevated: color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\);/)![1])
     for (const [id, theme] of EVERY)
       for (const scheme of SCHEMES) {
         const { bg: page, panel, raised, text } = theme[scheme]
@@ -281,8 +281,8 @@ describe('theme table', () => {
         const elevated = theme.backdrop
           ? over(panel, bg)
           : scheme === 'light'
-            ? over(fade('#ffffff', 1 - lightWhite! / 100), bg)
-            : over(fade(text, 1 - darkPanel! / 100), panel)
+            ? over(fade('#ffffff', 1 - lightWhite / 100), bg)
+            : over(fade(text, 1 - darkPanel / 100), panel)
         const surfaces = { bg, raised: over(raised, bg), elevated }
         for (const [name, surface] of Object.entries(surfaces)) {
           const on = over(fade(text, by), surface)
