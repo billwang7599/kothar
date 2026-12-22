@@ -660,6 +660,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   moved, by how much) in `chats/<id>/scroll-debug.jsonl`. Off, a note is one flag check and nothing is sent. Try a page
   zoom that isn't 100% (⌘+) too: at 110% the browser rounds lengths a whole-pixel screen doesn't, and a 1px shake
   seen only there came from Kothar keeping a rounded height and the browser rounding it again.
+- **Learned skipping a batch it couldn't check is Debug mode only** (`extensions/memory/learned.ts`, `failed`): it goes
+  on with new messages by itself and the user can do nothing about it, so it's reported as retrying, not as a red
+  toast. A cause the user must fix (a sign-in, a usage limit) still shows, from the first failure's own text.
+- **A prompt drawn under its setting waits behind one quiet "Edit …" line** (`BelongingTo` in settings/extensions.tsx),
+  a `<details>`, so search's reveal opens it: few people change Memory's What counts as a rule, and a big mono box in
+  the middle of the page read as something to fill in.
 
 ## Pull requests
 
