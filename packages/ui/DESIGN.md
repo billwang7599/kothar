@@ -186,6 +186,44 @@ Default theme (`THEMES.default` in `themes.tsx`):
 - `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted, faint and amber 4.5:1 in light, labels 3:1 on
   the accent) and that the accent stays far from amber. Run it after any change.
 
+### Syntax colours
+
+Code views, diffs, Markdown code blocks and the Markdown editor's code take their syntax highlighting from seven
+tokens in `styles.css` (`:root`), never from palette tokens or hex values directly. Each is `light-dark(light, dark)`:
+
+| Token | Light | Dark | Spans (`tok-*`) |
+|---|---|---|---|
+| `--syntax-keyword` | `--accent`, lightness capped at 0.5 | `oklch(0.78 0.11 295)`, a calm lavender | keyword, operatorKeyword, modifier, controlKeyword |
+| `--syntax-definition` | `--text` (semibold) | `oklch(0.8 0.1 235)`, sky (semibold) | definition: a function's, variable's or field's name where it's defined |
+| `--syntax-type` | `--text` (semibold) | `oklch(0.84 0.09 85)`, pale gold (semibold) | typeName, className, namespace |
+| `--syntax-string` | `--green`, lightness capped at 0.48 | `--green` | string, string2, regexp, inserted |
+| `--syntax-number` | `--amber` | `--amber` | number, bool, atom, literal, attributeName, meta |
+| `--syntax-comment` | `--faint` (italic) | `--faint`, lightness floored at 0.68 (italic) | comment |
+| `--syntax-punctuation` | `--muted` | `--muted`, lightness capped at 0.78 | punctuation, operator |
+
+Names in use (variables, properties, calls) stay `--text`, and tags and deletions `--red`.
+
+- **Why dark has hues of its own.** Built from the palette alone, a dark code block looked plain: the field-blue accent
+  is a grey-blue only 5.6 from the text in hue and chroma, and names and types were the text itself, set apart only by
+  weight. Keywords, definitions and types now take three hues of their own in the dark, the same in every theme, at a
+  lightness and chroma that read on any dark well and stay calm (chroma 0.09 to 0.11; neon starts near 0.2). They
+  don't follow a Marketplace theme's accent: an orange or cyan accent would collide with numbers or strings. Light
+  keeps the theme's own colours, which already read (the light accent is a strong blue).
+- **Caps and floors, not new colours.** `oklab(from var(--token) min(l, …) a b)` keeps a theme's colour and only
+  limits its lightness (OKLab, not `oklch(from …)`: Chromium drops a near-grey's hue there and paints it faintly
+  pink): the light accent and green are capped because Glass's see-through window let them fall under
+  4.5:1 (they move Default's by under two just-noticeable steps); the dark faint is floored so comments hold 4.5:1
+  on Glass and most themes; the dark muted is capped so punctuation steps back from a near-white text (Nord's).
+- **The check** (`syntax-colours.test.ts`), reading the tokens from the stylesheet for every built-in and Marketplace
+  test theme: each colour keeps **4.5:1** on the code well (`--panel` over the canvas, and the canvas, over Glass's
+  backdrops and its see-through tint); in the dark each stands at least **10** from the text in OKLab (×100, about
+  five just-noticeable steps), and each hued role (keyword, definition, type, string, number) at least **7** in hue
+  and chroma alone, or it reads as a tinted grey. Default and Glass pass everything. A Marketplace theme's limits are
+  listed in the test with why (Tokyo Night's text is itself a periwinkle; Gruvbox's a warm cream; Nord's code well is
+  lighter than its canvas). Light checks contrast only: names and types are the text there by design.
+- On a diff's added or removed line every syntax colour is pulled 30% toward the text (`.diff-tinted`), so it keeps
+  4.5:1 on the line's tint.
+
 ## Typography
 
 Hierarchy comes from **colour and weight first, then space, and size last**. A view that needs more emphasis gets a
@@ -384,8 +422,8 @@ are a document's structure, so they sit **one or two steps above the body, never
   ticks never draw as a line of code (`withoutUndecided`). The caret is drawn out of the line's flow, so the word being
   typed never wraps with it and comes back.
 - **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
-  views and diffs (styles.css, from `--accent`, `--green`, `--amber`, `--red`, `--muted`, `--faint` and `--text`, so
-  every theme, light and dark, gets them for free). The parsers load late (`code-colours.ts`): until they're in, the
+  views and diffs, from the `--syntax-*` tokens ([Syntax colours](#syntax-colours)), so every theme, light and dark,
+  gets them for free. The parsers load late (`code-colours.ts`): until they're in, the
   block draws plain in the same font, size and boxes, so only colours change (token spans take no line height of their
   own, since IBM Plex Mono's 600 face is taller than its 400 and would push a line 1 px down). An unknown or missing
   language, and a block over 8,000 characters (`CHAT_HIGHLIGHT_MAX_CHARS`, about 200 lines; more spans than that drop
