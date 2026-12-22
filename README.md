@@ -75,9 +75,11 @@ data stays where it was.
 
 **Core features:** Home (your assistant and Kothar's help), Plan, Skills, MCP servers, Processes, Reconnect (with Sign
 in again) and the usage meter are always on. Memory is on from the start, and you can turn it off. **Browser** lets
-agents browse in your own Chrome, with your logins, with no Chrome extension needed. It's off until you connect Chrome
-once in Settings → Browser; then it works in every space. In Settings these sit under **Features**; **Installed** lists
-only what you added from the Marketplace, each extension on a page of its own.
+agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: set it up once and Chrome
+never asks again. Without the extension it still works through Chrome's remote debugging, but Chrome asks you to allow
+it each time it starts. It's off until you connect Chrome once in Settings → Browser; then it works in every space.
+In Settings these sit under **Features**; **Installed** lists only what you added from the Marketplace, each extension
+on a page of its own.
 
 ## Memory
 
