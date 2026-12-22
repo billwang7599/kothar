@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { THEMES, type Theme } from './themes.tsx'
 
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+const tints = readFileSync(new URL('./diff-tints.css', import.meta.url), 'utf8')
 const catalogDir = new URL('../../core/src/test-themes/', import.meta.url)
 const CATALOG: [string, Theme][] = readdirSync(catalogDir).map((name) => {
   const theme = checkTheme(JSON.parse(readFileSync(new URL(name, catalogDir), 'utf8')))
@@ -182,9 +183,20 @@ const describeRow = (r: Row) =>
   `${r.theme} ${r.role} ${r.colour}: ${r.contrast.toFixed(2)}:1, ${r.distance.toFixed(1)} from the text (${r.hue.toFixed(1)} in hue)`
 
 describe('syntax colours', () => {
-  it('declares every role once, and the tok-* rules use them', () => {
+  it('declares every role once, and the tok-* rules and diff tints use them', () => {
     for (const role of ROLES) expect(css.match(new RegExp(`--syntax-${role}:`, 'g')), role).toHaveLength(1)
-    for (const role of ROLES) expect(css, role).toContain(`--tok: var(--syntax-${role});`)
+    for (const role of ROLES) expect(css, role).toContain(`color: var(--dt-${role}, var(--syntax-${role}));`)
+    for (const role of ROLES) expect(tints, role).toContain(`--dt-${role}: color-mix(in srgb,var(--syntax-${role}) 70%,var(--text));`)
+  })
+
+  it('sets no custom property on a word, only on the line', () => {
+    // A code block has thousands of spans: an earlier --tok on each made every code row about 50% slower to style as
+    // it scrolled in (DESIGN.md → Syntax colours). A diff line sets its tints once instead.
+    const tokRules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*\.tok-[^{}]*)\{([^}]*)\}/g)]
+    expect(tokRules.length).toBeGreaterThan(5)
+    for (const [, selector, body] of tokRules) expect(body, selector!.trim()).not.toMatch(/(^|;)\s*--/)
+    expect(tints).toMatch(/^\.diff-tinted \{$/m)
+    expect(tints.replace(/\/\*[\s\S]*?\*\//g, '')).not.toContain('.tok-')
   })
 
   it('keeps fixed dark hues inside sRGB, so no browser has to map them', () => {

@@ -76,6 +76,7 @@ import { MovedOutNotice } from './moved-out-notice.tsx'
 import { quietWhileClosed, sameChatsButDrafts, sameChatsForChrome, useQuiet } from './quiet.ts'
 import { useOffline } from './online.ts'
 import './styles.css'
+import './diff-tints.css'
 
 followWindowFocus()
 retireSetupKeys()

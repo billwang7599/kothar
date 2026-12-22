@@ -193,11 +193,11 @@ tokens in `styles.css` (`:root`), never from palette tokens or hex values direct
 
 | Token | Light | Dark | Spans (`tok-*`) |
 |---|---|---|---|
-| `--syntax-keyword` | `--accent`, lightness capped at 0.5 | `oklch(0.78 0.11 295)`, a calm lavender | keyword, operatorKeyword, modifier, controlKeyword |
+| `--syntax-keyword` | `--accent`, lightness capped at 0.5 | `oklch(0.78 0.11 295)`, a calm lavender | keyword (control, operator and modifier keywords too) |
 | `--syntax-definition` | `--text` (semibold) | `oklch(0.8 0.1 235)`, sky (semibold) | definition: a function's, variable's or field's name where it's defined |
 | `--syntax-type` | `--text` (semibold) | `oklch(0.84 0.09 85)`, pale gold (semibold) | typeName, className, namespace |
-| `--syntax-string` | `--green`, lightness capped at 0.48 | `--green` | string, string2, regexp, inserted |
-| `--syntax-number` | `--amber` | `--amber` | number, bool, atom, literal, attributeName, meta |
+| `--syntax-string` | `--green`, lightness capped at 0.48 | `--green` | string, string2 (regexps, escapes), inserted |
+| `--syntax-number` | `--amber` | `--amber` | number, bool, atom, literal, meta |
 | `--syntax-comment` | `--faint` (italic) | `--faint`, lightness floored at 0.68 (italic) | comment |
 | `--syntax-punctuation` | `--muted` | `--muted`, lightness capped at 0.78 | punctuation, operator |
 
@@ -221,9 +221,15 @@ Names in use (variables, properties, calls) stay `--text`, and tags and deletion
   and chroma alone, or it reads as a tinted grey. Default and Glass pass everything. A Marketplace theme's limits are
   listed in the test with why (Tokyo Night's text is itself a periwinkle; Gruvbox's a warm cream; Nord's code well is
   lighter than its canvas). Light checks contrast only: names and types are the text there by design.
-- On a diff's added or removed line every syntax colour is pulled 30% toward the text (`.diff-tinted`), so it keeps
-  4.5:1 on the line's tint. Each `tok-*` rule names its colour once as `--tok`, and one diff rule mixes whatever it
-  is; a rule per colour cost the launch CSS about 1 KB, since the build writes each `color-mix()` twice.
+- On a diff's added or removed line every syntax colour is pulled 30% toward the text, so it keeps 4.5:1 on the
+  line's tint. The line (`.diff-tinted`, `diff-tints.css`) sets each mixed colour once as `--dt-*`, and a `tok-*` rule
+  takes `var(--dt-keyword, var(--syntax-keyword))`. **A `tok-*` rule never declares a custom property:** a code block
+  has thousands of spans, and one on each (an earlier `--tok`) made every code row about 50% slower to style as it
+  scrolled in, which the speed check caught as scrolling slowed. The diff tints live in a file of their own because
+  Tailwind writes every `color-mix()` in `styles.css` twice (a fallback in an `@supports`), about 1 KB here.
+- `tok-*` classes come from `@lezer/highlight`'s `classHighlighter` (and `highlight-stream.ts`'s table for the older
+  modes). It gives a sub-tag its parent's class (a control keyword is `tok-keyword`), so style only the classes it
+  emits.
 
 ## Typography
 
