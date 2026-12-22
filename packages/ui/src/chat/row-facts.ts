@@ -167,9 +167,10 @@ export function liveFacts(chat: ChatView): Facts {
  * call's output holds the new chat's id ({"chatId": …}), as reportTask reads it.
  */
 export function startedReported(chat: ChatView, item: Item): boolean {
-  if (item.kind !== 'tool' || !STARTS_SUBAGENT.has(kotharToolName(item.name) ?? '')) return false
+  // Every row's redraw check asks this for each of its items, so the cheap tests go first.
+  if (item.kind !== 'tool') return false
   const { reported } = liveFacts(chat)
-  if (!reported.size) return false
+  if (!reported.size || !STARTS_SUBAGENT.has(kotharToolName(item.name) ?? '')) return false
   for (const id of reported) if (item.output.includes(id)) return true
   return false
 }
