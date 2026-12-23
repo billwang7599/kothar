@@ -2,7 +2,7 @@
 import { memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
-import { Button, Hint, showToast } from '../controls.tsx'
+import { Button, Hint, showToast, useEdgeFade } from '../controls.tsx'
 import { blockedWords, EngineBlockContext } from '../engine-state.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
 import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
@@ -702,14 +702,25 @@ export function notReadyText(p: Pending) {
   return `${p.name} is still uploading. Send once it's done.`
 }
 
-/** The files waiting to be sent: each with its size, their total when there are several, and warnings for large ones. */
 type PendingFilesProps = { pending: Pending[]; unattach: (removed: Pending[]) => void; retry?: (file: Pending) => void }
 
+/**
+ * The files waiting to be sent: each with its size, their total when there are several, and warnings for large ones.
+ * Past two rows the list scrolls in place (fading at the edge where there's more, a Tab stop then), so many files
+ * never push the chat away. It's padded by the 4 px its × buttons stick out, so none is cut off.
+ */
 const PendingFiles = memo(function PendingFiles({ pending, unattach, retry }: PendingFilesProps) {
   const { total, warnings } = attachmentNotes(pending)
+  const [fade, overflows] = useEdgeFade<HTMLUListElement>('y')
   return (
-    <div className="flex flex-col gap-6 px-8 pt-8">
-      <ul className="flex flex-wrap gap-6" aria-label="Attachments">
+    <div className="flex flex-col gap-6 px-4 pt-4">
+      <ul
+        ref={fade}
+        className="edge-fade-y flex max-h-[calc(2*48px+6px+4px)] flex-wrap gap-6 overflow-y-auto overscroll-contain rounded-lg px-4 pt-4 [--fade-size:16px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+        aria-label={overflows ? `Attachments, ${pending.length} files, scrolls` : 'Attachments'}
+        tabIndex={overflows ? 0 : undefined}
+        data-attachments
+      >
         {pending.map((p) => (
           <li key={p.id} className="relative min-w-0" data-file-id={p.id}>
             {p.preview ? (
@@ -749,12 +760,12 @@ const PendingFiles = memo(function PendingFiles({ pending, unattach, retry }: Pe
         ))}
       </ul>
       {pending.length > 1 && (
-        <p className="text-sm text-faint" data-total>
+        <p className="px-4 text-sm text-faint" data-total>
           {pending.length} files · {formatBytes(total)}
         </p>
       )}
       {warnings.map((warning) => (
-        <p key={warning} className="text-sm text-amber" role="status">
+        <p key={warning} className="px-4 text-sm text-amber" role="status">
           {warning}
         </p>
       ))}
@@ -763,7 +774,7 @@ const PendingFiles = memo(function PendingFiles({ pending, unattach, retry }: Pe
       {pending
         .filter((p) => p.lost || p.failed)
         .map((p) => (
-          <div key={p.id} className="flex min-w-0 items-center gap-8" role="status" data-unsent>
+          <div key={p.id} className="flex min-w-0 items-center gap-8 px-4" role="status" data-unsent>
             <p className="min-w-0 flex-1 text-sm text-red wrap-break-word">{p.lost ? lostText(p.name) : failedText(p)}</p>
             {p.failed?.retry && retry ? (
               <Button

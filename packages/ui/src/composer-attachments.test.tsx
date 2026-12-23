@@ -99,3 +99,13 @@ test('Send held back by a failed file says it failed, never that it is still upl
   expect(notReadyText(refused)).toBe('huge.bin didn’t upload. Remove it to send; your message stays in the box.')
   expect(notReadyText({ ...failed, failed: undefined, progress: 0.4 })).toBe("big-recording.mov is still uploading. Send once it's done.")
 })
+
+test('many files scroll in a list held to about two rows, padded for the × buttons, fading where there is more', () => {
+  const many = Array.from({ length: 9 }, (_, i): Pending => ({ id: `${i}`, name: `notes-${i}.txt`, mimeType: 'text/plain', size: 10, base64: '' }))
+  renderBox(many)
+  const list = container.querySelector<HTMLElement>('ul[data-attachments]')!
+  const classes = list.className.split(' ')
+  expect(classes).toEqual(expect.arrayContaining(['max-h-[calc(2*48px+6px+4px)]', 'overflow-y-auto', 'edge-fade-y', 'pt-4', 'px-4', 'focus-visible:outline-2']))
+  // jsdom lays nothing out, so the list never overflows here: no Tab stop of its own until it does (useEdgeFade).
+  expect(list.getAttribute('tabindex')).toBeNull()
+})
