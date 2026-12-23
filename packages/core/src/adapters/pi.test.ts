@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { localMachine } from '../machine.ts'
-import { type EngineEvent, type SessionOptions } from '../shared.ts'
+import { type EngineEvent, type Machine, type SessionOptions } from '../shared.ts'
 import { createPi, pi } from './pi.ts'
 import { fakeMachine } from './test-machine.ts'
 
@@ -616,7 +616,7 @@ describe("pi's key for Kothar's tools", () => {
 
   it("comes from the session's own key folder into mcp.json there, never into pi's environment", async () => {
     root = mkdtempSync(join(tmpdir(), 'kothar-pi-key-'))
-    const [bin, login, project, dir] = ['bin', 'login', 'project', 'key'].map((name) => join(root, name))
+    const [bin, login, project, dir] = ['bin', 'login', 'project', 'key'].map((name) => join(root, name)) as [string, string, string, string]
     for (const folder of [bin, login, project, dir]) mkdirSync(folder)
     const token = 'secret-token-7'
     writeFileSync(join(dir, 'token'), token)
@@ -630,7 +630,10 @@ describe("pi's key for Kothar's tools", () => {
     const kotharMcp = { url: 'http://127.0.0.1:4317/mcp', token, dir }
     const mcpServers = [{ name: 'asks', command: 'asks-mcp', env: { A: '@KOTHAR_MCP_TOKEN@' } }]
     const spawned: { env?: Record<string, string>; args: string[] }[] = []
-    const machine = { ...localMachine, spawn: (command: string, args: string[], options: any) => (spawned.push({ args, env: options.env }), localMachine.spawn(command, args, options)) }
+    const machine: Machine = {
+      ...localMachine,
+      spawn: (command, args, options) => (spawned.push({ args, ...(options.env && { env: options.env }) }), localMachine.spawn(command, args, options)),
+    }
     const ended = new Promise<EngineEvent>((resolve) =>
       pi.start(machine, { cwd: project, instructions: '', kotharMcp, mcpServers }, (e) => e.type === 'session.ended' && resolve(e)),
     )

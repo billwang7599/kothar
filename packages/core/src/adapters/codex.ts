@@ -593,7 +593,7 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
       const codexSandbox = sandbox ? 'danger-full-access' : options.readOnly ? 'read-only' : 'workspace-write'
       const writableRoots = !sandbox && !options.readOnly ? extraDirs : undefined
       const config = configOf({ kotharMcp, mcpServers, ...(writableRoots && { writableRoots }) })
-      const key = kotharMcp?.dir ? { KOTHAR_KEY_DIR: kotharMcp.dir } : kotharMcp ? { KOTHAR_MCP_TOKEN: kotharMcp.token } : {}
+      const key: Record<string, string> = kotharMcp?.dir ? { KOTHAR_KEY_DIR: kotharMcp.dir } : kotharMcp ? { KOTHAR_MCP_TOKEN: kotharMcp.token } : {}
       const env = launchEnv(user, config, accountDir, apiKey, key)
       const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'codex', 'app-server'], {
         cwd,

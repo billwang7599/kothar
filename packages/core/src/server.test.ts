@@ -634,7 +634,7 @@ it("gives a main chat's session the Kothar MCP server, only while the session li
   const { core, mcpUrl, post, json, send } = await startHeld()
   const session = send('main', 'hi')
   const bearer = session.options.kotharMcp?.token ?? ''
-  expect(session.options.kotharMcp).toEqual({ url: mcpUrl, token: expect.any(String) })
+  expect(session.options.kotharMcp).toEqual({ url: mcpUrl, token: expect.any(String), dir: expect.any(String) })
   expect(await json(bearer, 'list_chats')).toEqual([])
   expect((await post('wrong', 'list_chats')).status).toBe(401)
   expect((await post('', 'list_chats')).status).toBe(401)
