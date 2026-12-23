@@ -1,6 +1,10 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
+// Asked once per page and kept only here, in memory (src/core-token.ts says why).
+/** @type {string | undefined} */
+let coreToken
 contextBridge.exposeInMainWorld('kothar', {
+  coreToken: () => (coreToken ??= String(ipcRenderer.sendSync('core-token') ?? '')),
   pickFolder: (/** @type {string | undefined} */ title) => ipcRenderer.invoke('pick-folder', title),
   pickFolders: (/** @type {string | undefined} */ title) => ipcRenderer.invoke('pick-folders', title),
   pickFiles: (/** @type {string | undefined} */ title) => ipcRenderer.invoke('pick-files', title),

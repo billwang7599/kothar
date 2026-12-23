@@ -10,6 +10,7 @@ import { editMenu } from './context-menu.ts'
 import { createUpdates, type Updates } from './updates.ts'
 import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
 import { quitGate } from './quit-confirm.ts'
+import { tokenForRequest } from './core-token.ts'
 
 // The packaged app is one bundled main.mjs with the UI, preload, icon and built-in extensions beside it (see
 // scripts/stage.mjs); from the repo, each sits where the source tree has it.
@@ -417,7 +418,12 @@ async function start() {
   window.webContents.on('will-frame-navigate', (event) => {
     if (!event.isMainFrame && leavesSrcdoc(event.frame?.url, event.url)) event.preventDefault()
   })
-  await window.loadURL(kothar.openUrl)
+  // The page asks for its token (preload.cjs, core-token.ts) rather than finding it in the URL, which the UI would keep in
+  // sessionStorage, on disk.
+  ipcMain.on('core-token', (event) => {
+    event.returnValue = tokenForRequest(event, { window: window.webContents, uiUrl: kothar.uiUrl, token: kothar.token })
+  })
+  await window.loadURL(`${kothar.uiUrl}/`)
 }
 
 // The updater (updates.ts), in the packaged app only: an unpackaged run has no app-update.yml, and Squirrel.Mac would

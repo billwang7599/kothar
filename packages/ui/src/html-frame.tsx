@@ -8,7 +8,8 @@ import { followLook, pageTokens, postTokens, tokensStyle } from './page-style.ts
  * An extension's HTML, such as an artifact an agent made, drawn so its scripts can run but reach nothing of Kothar's.
  *
  * - sandbox="allow-scripts" without allow-same-origin: the page gets an opaque origin of its own, so Kothar's window,
- *   localStorage, sessionStorage (the core's token) and cookies are out of reach, and the core's WebSocket refuses it
+ *   localStorage, sessionStorage, cookies and the core's token (window.kothar in the desktop app, sessionStorage in a
+ *   browser tab) are out of reach, and the core's WebSocket refuses it
  *   (it checks Origin). No allow-popups, allow-forms, allow-top-navigation or allow-modals either.
  * - A Content-Security-Policy written into the page ahead of everything in it, so it applies before the page's own
  *   first tag: nothing loads from the network and nothing connects (fetch, XHR, WebSocket, EventSource, beacons). A

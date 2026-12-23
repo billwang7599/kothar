@@ -119,6 +119,8 @@ declare global {
   interface Window {
     kothar?: {
       pickFolder(title?: string): Promise<string | null>
+      /** The core's token for this window, from the shell, so it never sits in storage Chromium writes to disk. */
+      coreToken?(): string
       /** Several folders at once (Import projects); older desktop builds lack it. */
       pickFolders?(title?: string): Promise<string[]>
       pickFiles(title?: string): Promise<string[]>
