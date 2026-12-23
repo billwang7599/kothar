@@ -43,6 +43,24 @@ export function attentionOf(server: SetupServer): SetupAttention[] {
 const sameServer = (server: SetupServer) =>
   server.transport === 'stdio' ? `run ${[server.command, ...(server.args ?? [])].join('\u0000')}` : `url ${server.url!.replace(/\/$/, '')}`
 
+const SECRET_WORD = 'key|token|secret|password|passwd|pwd|auth|credential'
+const SECRETS: [RegExp, string][] = [
+  // A URL's password: postgres://user:pw@host
+  [/(\/\/[^/\s:@]+:)[^@\s/]+@/g, '$1•••@'],
+  // name=value where the name says secret: ?api_key=…, --token=…, TOKEN=…
+  [new RegExp(`((?:^|[?&;\\s])[\\w.-]*(?:${SECRET_WORD})[\\w.-]*=)[^&\\s]+`, 'gi'), '$1•••'],
+  // A flag that says secret, then its value: --api-key abc
+  [new RegExp(`((?:^|\\s)--?[\\w-]*(?:${SECRET_WORD})[\\w-]*\\s+)(?!-)\\S+`, 'gi'), '$1•••'],
+  // Well-known token shapes, wherever they are.
+  [/\b(?:gh[pousr]_|github_pat_|sk-|sk_live_|xox[abpr]-|glpat-|AKIA|AIza)[\w-]{6,}/g, '•••'],
+]
+
+/** A server's command line or address as Import lists it (DetectedSetup.servers[].shown): secrets in it masked. */
+export function maskedLine(server: SetupServer): string {
+  const text = server.transport === 'stdio' ? [server.command, ...(server.args ?? [])].join(' ') : (server.url ?? '')
+  return SECRETS.reduce((shown, [find, put]) => shown.replace(find, put), text)
+}
+
 export type JoinOptions = { machine: Machine; home: string; prompted: string[] }
 
 /** Every engine's setup as one list each, servers marked with what needs the user. A source is an engine, or an app an
@@ -75,7 +93,7 @@ export async function joinSetups(adapters: Pick<Adapter, 'id'>[], setups: UserSe
   const left = setups.flatMap((setup, i) => (setup.left ?? []).map((one) => ({ ...one, engines: [adapters[i]!.id] })))
   return {
     ...(left.length && { left }),
-    servers: list.map(({ attention, ...server }) => ({ ...server, ...(attention.length && { attention }) })),
+    servers: list.map(({ attention, ...server }) => ({ ...server, shown: maskedLine(server), ...(attention.length && { attention }) })),
     skills: [...skills.values()],
     instructions: [...instructions.values()],
     commands: [...commands.values()],

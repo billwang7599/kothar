@@ -1224,7 +1224,9 @@ export type SetupImported = { spaces: string[]; done: string[]; skipped: string[
 // the name of an app an extension found it in (Extension.findSetup: "Cursor"). projectServers: the files the projects
 // being imported may keep servers in, each with its app, read on Import only if the user ticks it.
 export type DetectedSetup = {
-  servers: (SetupServer & { engines: string[] })[]
+  // shown: the server's command line or address as the dialog lists it, any password, key or token in it masked
+  // (setup-detect.ts maskedLine), so the window never has to work out what's secret.
+  servers: (SetupServer & { engines: string[]; shown?: string })[]
   skills: (SetupSkills & { engines: string[] })[]
   instructions: (SetupInstructions & { engines: string[] })[]
   commands: (SetupImportCommand & { engines: string[] })[]

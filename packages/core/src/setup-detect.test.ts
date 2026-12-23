@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { openImportProjects } from './import-projects.ts'
 import { localMachine } from './machine.ts'
-import { attentionOf, joinSetups, missingPrograms } from './setup-detect.ts'
+import { attentionOf, joinSetups, maskedLine, missingPrograms } from './setup-detect.ts'
 import type { Adapter, Machine, UserSetup } from './shared.ts'
 
 const roots: string[] = []
@@ -54,6 +54,22 @@ describe('what a server needs', () => {
   })
 })
 
+describe('a server’s line as Import lists it', () => {
+  const run = (...args: string[]) => maskedLine({ name: 's', file: '/f', transport: 'stdio', command: args[0]!, args: args.slice(1) })
+  const reach = (url: string) => maskedLine({ name: 's', file: '/f', transport: 'http', url })
+  it('masks a password, key or token', () => {
+    expect(run('/usr/local/bin/pg-mcp', 'postgres://me:hunter2@localhost/db')).toBe('/usr/local/bin/pg-mcp postgres://me:•••@localhost/db')
+    expect(reach('https://mcp.example.com/sse?api_key=abc123&team=x')).toBe('https://mcp.example.com/sse?api_key=•••&team=x')
+    expect(run('npx', '-y', 'server', '--token=abc123', '--port', '3000')).toBe('npx -y server --token=••• --port 3000')
+    expect(run('npx', '-y', 'server', '--api-key', 'abc123', '-v')).toBe('npx -y server --api-key ••• -v')
+    expect(run('npx', '-y', 'server', 'ghp_abcdefghijkl1234')).toBe('npx -y server •••')
+  })
+  it('leaves what isn’t a secret', () => {
+    expect(run('npx', '-y', '@modelcontextprotocol/server-github')).toBe('npx -y @modelcontextprotocol/server-github')
+    expect(reach('https://mcp.linear.app/sse')).toBe('https://mcp.linear.app/sse')
+  })
+})
+
 describe('joining engines’ setups', () => {
   it('lists a server, skills folder or instruction file found by two engines once, with both', async () => {
     const shared = { name: 'fs', file: '/a', transport: 'stdio' as const, command: 'sh', args: ['-c', 'x'] }
@@ -64,8 +80,8 @@ describe('joining engines’ setups', () => {
     const setup = await joinSetups([{ id: 'claude-code' }, { id: 'codex' }], setups, { machine: localMachine, home: newHome(), prompted: [] })
     expect(setup).toEqual({
       servers: [
-        { ...shared, engines: ['claude-code', 'codex'] },
-        { name: 'gone', file: '/a', transport: 'stdio', command: 'no-such-program-kothar', engines: ['claude-code'], attention: [{ kind: 'program', text: 'no-such-program-kothar isn’t installed' }] },
+        { ...shared, engines: ['claude-code', 'codex'], shown: 'sh -c x' },
+        { name: 'gone', file: '/a', transport: 'stdio', command: 'no-such-program-kothar', engines: ['claude-code'], shown: 'no-such-program-kothar', attention: [{ kind: 'program', text: 'no-such-program-kothar isn’t installed' }] },
       ],
       skills: [{ path: '/s', count: 2, engines: ['claude-code', 'codex'] }],
       instructions: [{ path: '/c.md', bytes: 3, engines: ['claude-code'] }],
