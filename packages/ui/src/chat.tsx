@@ -956,6 +956,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // user's, even with no wheel, key or press before it (a dragged scrollbar), and lets go of it, so the next layout
     // change doesn't put the view back.
     if (held?.held && held.landed && (wentUp || top > lastTop.current + 0.5)) held.held = false
+    // And while the glide to it is still on its way, if a press on the transcript is held: a scrollbar grabbed before
+    // Enter went down drags with no new press, and each step of the glide pulled the view back to the message. Only
+    // then: Safari applies a wheel turned just before Enter after the send's jump, and that send must still land.
+    else if (held?.held && held.glide && hover.current.pressed && !clamped && Math.abs(top - lastTop.current) > 1) letGo()
     // Likewise a message a reveal brought into view: a move that isn't Kothar's lets go of it.
     if (shown.current && Math.abs(top - lastTop.current) > 0.5) letGoOfShown()
     // The view is where Kothar last put it: a browser reports a scroll on the next frame, before that frame's layout,

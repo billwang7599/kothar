@@ -286,6 +286,53 @@ test('a small step up while sending still glides to the message stops that glide
   }
 })
 
+test('dragging a scrollbar grabbed before Enter, while the glide to the sent message runs, stops the glide there', async () => {
+  await render({ items: [USER, REPLY] })
+  // The thumb is pressed before Enter, so the drag during the glide brings no new press, wheel or key.
+  act(() => list().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })))
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  runFrames(3)
+  const at = list().scrollTop
+  expect(at).toBeLessThan(SENT_TOP - PIN_TOP_PX)
+  scrollBy(-200, false)
+  runFrames()
+  expect(list().scrollTop).toBe(at - 200)
+  act(() => window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })))
+  grown += 40
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short and' }] })
+  await layoutChanged()
+  expect(list().scrollTop).toBe(at - 200)
+})
+
+test("a wheel's scroll the browser applies after the send's jump, with nothing pressed (Safari), doesn't stop the send landing", async () => {
+  await render({ items: [USER, REPLY] })
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  runFrames(1)
+  scrollBy(-400, false)
+  runFrames()
+  expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
+})
+
+test("the glide's own scroll events, a frame late, and a row above growing on the way don't stop it: it lands on the message", async () => {
+  await render({ items: [USER, REPLY] })
+  await type('Next')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }] })
+  for (let i = 0; i < 12; i++) {
+    runFrames(1)
+    if (i === 2) {
+      sentTop = SENT_TOP + 40
+      grown += 40
+      await layoutChanged()
+    }
+    act(() => list().dispatchEvent(new Event('scroll')))
+  }
+  runFrames()
+  expect(list().scrollTop).toBe(SENT_TOP + 40 - PIN_TOP_PX)
+  expect(roomPx()).toBeGreaterThan(0)
+})
+
 const STOPPED: Item = { kind: 'error', text: 'Interrupted', errorKind: 'interrupted' }
 
 test('Esc stopping the reply lets the room go, and the view eases down to end at the transcript', async () => {
