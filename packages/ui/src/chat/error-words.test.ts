@@ -35,8 +35,8 @@ test("a usage limit never tells the user to retry, since Kothar carries on by it
 
 test('a plain 500 from the engine reads as a sentence, with the raw text under Details', () => {
   for (const raw of ['API Error: 500 Internal server error', 'API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}', 'HTTP 500']) {
-    expect(errorReason(raw)).toBe('serverError')
-    expect(errorWords(raw)).toEqual({ sentence: 'The engine’s service had a problem. Try again in a moment.', details: raw })
+    expect(errorReason(raw)).toBe('overloaded')
+    expect(errorWords(raw)).toEqual({ sentence: 'The engine’s service is having trouble right now. Try again in a moment.', details: raw })
   }
   // A number that merely contains 500 isn't one.
   expect(errorReason('Read 1500 lines, then stopped')).toBe('other')

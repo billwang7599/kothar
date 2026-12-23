@@ -2,16 +2,15 @@ import type { TurnErrorKind } from '@kothar/extension-api'
 import { resetWords } from '@kothar/core/shared'
 
 /** Why a turn failed, as the transcript says it: the engine's kinds, plus two it doesn't tell apart. */
-type ErrorReason = Exclude<TurnErrorKind, 'other' | 'auth'> | 'signIn' | 'tooLong' | 'serverError' | 'other'
+type ErrorReason = Exclude<TurnErrorKind, 'other' | 'auth'> | 'signIn' | 'tooLong' | 'other'
 
 const SIGN_IN = /not (?:logged|signed) in|log ?in again|sign ?in again|please (?:log|sign) ?in|unauthori[sz]ed|\b401\b|invalid (?:api[ _-]?key|x-api-key|token)|authentication(?:_error| failed| required)|oauth token (?:has )?expired|credentials? (?:expired|invalid|missing)/i
 const TOO_LONG = /prompt is too long|context (?:length|window)|maximum context|too many tokens|input (?:is )?too long|request (?:entity )?too large|\b413\b|exceeds? the (?:model's )?(?:maximum|context)/i
 // What every engine's error says, for logs from before the core kept errorKind.
 const LIMIT = /usage limit|hit your (?:[\w-]+ )?limit|rate[_ ]?limit|out of (?:extra )?usage|too many requests|\b429\b/i
 const NETWORK = /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH)\b|getaddrinfo|fetch failed|failed to fetch|connection (?:error|reset|refused|closed|lost|failed)|socket hang up|network (?:error|is unreachable)|request timed out|you(?:'|’)?re offline/i
-// A plain 500: the engine's service failed on its side, which isn't the user's to fix.
-const SERVER_ERROR = /internal server error|(?:api error|error|status|http)\W{0,3}500\b/i
-const OVERLOADED = /overloaded|service unavailable|bad gateway|gateway time-?out|temporarily unavailable|servers are currently busy|high demand|at capacity|(?:api error|error|status|http)\W{0,3}5(?:02|03|04|29)\b/i
+// The engine's service failing on its side (a plain 500 too), which isn't the user's to fix.
+const OVERLOADED = /overloaded|internal server error|service unavailable|bad gateway|gateway time-?out|temporarily unavailable|servers are currently busy|high demand|at capacity|(?:api error|error|status|http)\W{0,3}5(?:00|02|03|04|29)\b/i
 
 export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
   if (kind === 'interrupted' || text === 'Interrupted') return 'interrupted'
@@ -22,7 +21,6 @@ export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
   if (LIMIT.test(text)) return 'rate_limit'
   if (NETWORK.test(text)) return 'network'
   if (OVERLOADED.test(text)) return 'overloaded'
-  if (SERVER_ERROR.test(text)) return 'serverError'
   return 'other'
 }
 
@@ -32,8 +30,7 @@ const SENTENCES: Record<Exclude<ErrorReason, 'other' | 'interrupted'>, string> =
   rate_limit: 'This engine’s usage limit was reached.',
   signIn: 'This engine’s sign-in expired or was refused. Sign in again to keep going.',
   network: 'Kothar lost the connection to the engine’s service. Check your connection and try again.',
-  overloaded: 'The engine’s service is overloaded right now. Try again in a moment.',
-  serverError: 'The engine’s service had a problem. Try again in a moment.',
+  overloaded: 'The engine’s service is having trouble right now. Try again in a moment.',
   tooLong: 'This message and its context are too long for the model. Try a shorter message or fewer files.',
 }
 const UNKNOWN = 'The engine stopped with an error.'

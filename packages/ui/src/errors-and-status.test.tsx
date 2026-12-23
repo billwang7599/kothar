@@ -81,7 +81,7 @@ describe('a turn error in plain words', () => {
   })
 
   test('a known kind leads with a sentence and keeps the engine text as details', () => {
-    expect(errorWords(OVERLOAD)).toEqual({ sentence: expect.stringContaining('overloaded'), details: OVERLOAD })
+    expect(errorWords(OVERLOAD)).toEqual({ sentence: expect.stringContaining('having trouble'), details: OVERLOAD })
   })
 
   test('a short unknown error shows as it is, and a long or JSON one gets a sentence', () => {
@@ -92,7 +92,7 @@ describe('a turn error in plain words', () => {
 
   test('the transcript shows the sentence, folds the raw text under Details with a Copy button', () => {
     item({ kind: 'error', text: OVERLOAD })
-    expect(container.textContent).toContain('The engine’s service is overloaded right now.')
+    expect(container.textContent).toContain('The engine’s service is having trouble right now.')
     const details = container.querySelector('details')!
     expect(details.open).toBe(false)
     expect(details.querySelector('summary')!.textContent).toBe('Details')
