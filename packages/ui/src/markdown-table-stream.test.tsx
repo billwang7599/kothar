@@ -9,7 +9,7 @@ import { describe, expect, test, vi } from 'vitest'
 // Every character the Markdown parser reads, counted, so a test can tell work done again from work done once.
 const read = vi.hoisted(() => ({ chars: 0 }))
 vi.mock('remark-parse', async (importOriginal) => {
-  const real = (await importOriginal<typeof import('remark-parse')>()).default as (this: { parser: (doc: string) => unknown }, ...args: unknown[]) => void
+  const real = (await importOriginal<typeof import('remark-parse')>()).default as unknown as (this: { parser: (doc: string) => unknown }, ...args: unknown[]) => void
   return {
     default: function counted(this: { parser: (doc: string) => unknown }, ...args: unknown[]) {
       real.apply(this, args)
