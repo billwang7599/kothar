@@ -5,7 +5,7 @@
 // Text from a server or about one (names, addresses, errors, versions, warnings) is untrusted: it's only ever drawn as
 // React text, never HTML or a link, and plain() strips control characters and caps its length here.
 import { serverFrames } from '../connection.ts'
-import { forgetAsking, settleRemovals } from './removing.ts'
+import { forgetAsking, notRemoved, settleRemovals } from './removing.ts'
 import type { Computer, ComputerProblem, Connection, ServersBridge, ServersState } from './types.ts'
 
 const COMPUTERS_KEY = 'kothar.computers'
@@ -64,7 +64,8 @@ export function versionOf(hello: typeof serverFrames.hello): Version | undefined
 export type DeviceRow = { id: string; name: string; createdAt: number; lastSeenAt: number | null }
 export type Devices = { rows?: DeviceRow[]; warning?: string; error?: string; asked: boolean }
 
-export type ComputersSnapshot = ServersState & { loaded: boolean; version?: Version; devices: Devices }
+/** notRemoved: ids of servers whose remove failed after the window's reload (removing.ts), still listed. */
+export type ComputersSnapshot = ServersState & { loaded: boolean; version?: Version; devices: Devices; notRemoved?: string[] }
 
 let snapshot: ComputersSnapshot = { computers: [], current: null, connection: 'here', loaded: false, devices: { asked: false } }
 const listeners = new Set<() => void>()
@@ -79,14 +80,15 @@ const bridge = (): ServersBridge | undefined => (typeof window === 'undefined' ?
 
 function takeState(raw: unknown) {
   const state = cleanState(raw)
-  // A server removed whose answer the window's reload lost is forgotten once a list comes without it (removing.ts).
+  // A server removed while the window showed it is forgotten once a list comes without it, on a page that doesn't show
+  // it (removing.ts).
   settleRemovals((raw as { computers?: unknown } | null)?.computers)
   // The quiet entry opens as the section next launch once a server is listed (sidebar.tsx).
   try {
     if (state.computers.length) localStorage.setItem(COMPUTERS_KEY, '1')
     else localStorage.removeItem(COMPUTERS_KEY)
   } catch {}
-  set({ ...state, error: state.error, loaded: true })
+  set({ ...state, error: state.error, loaded: true, notRemoved: notRemoved() })
 }
 
 function takeFrame(message: { type: string }) {

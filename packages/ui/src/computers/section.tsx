@@ -67,6 +67,8 @@ export default function ComputersSection() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [devicesOpen, setDevicesOpen] = useState(false)
   const shown = snapshot.computers.find((c) => c.id === snapshot.current)
+  // A remove of the server the window showed that failed after the reload: still listed, and said here.
+  const unremoved = snapshot.computers.find((c) => snapshot.notRemoved?.includes(c.id))
   // A switch that failed (the computer was removed meanwhile: not-found) says why; an overtaken one returns ok. So does
   // a remove that failed (servers.json couldn't be saved).
   const [failed, setFailed] = useState<string | null>(null)
@@ -166,9 +168,9 @@ export default function ComputersSection() {
           )
         })}
       </ul>
-      {failed && (
+      {(failed || unremoved) && (
         <div className="pr-8 pl-7" data-computers-failed>
-          <ErrorText>{failed}</ErrorText>
+          <ErrorText>{failed ?? `Couldn’t remove ${unremoved!.name}. Try again.`}</ErrorText>
         </div>
       )}
       {adding ? (
@@ -185,8 +187,8 @@ export default function ComputersSection() {
 
 /**
  * Removes a computer from this Mac, after asking. Once it's gone, forgets what this Mac kept for it (removing.ts): its
- * unsent drafts and held messages, never This Mac's or another server's. A remove that failed forgets nothing and
- * returns why.
+ * unsent drafts and held messages, never This Mac's or another server's. The server the window shows is forgotten by
+ * the next page, whether or not the answer reaches this one. A remove that failed forgets nothing and returns why.
  */
 export async function removeComputer(computer: Computer): Promise<string | undefined> {
   const ok = await confirm({
