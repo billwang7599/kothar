@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, hostname } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Extension } from '@kothar/extension-api'
@@ -19,6 +19,7 @@ import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
 import { finishInterruptedInstalls } from './marketplace.ts'
 import { retireCommunityCopies } from './moved-out.ts'
+import type { RemoteAccess } from './remote-access.ts'
 import { startServer } from './server.ts'
 import type { Adapter, Machine } from './shared.ts'
 
@@ -103,6 +104,11 @@ export async function startCore(
     // Files and folders of the host's that hold keys no agent may read (the desktop app's Session Storage): kept from
     // every sandbox while the core runs.
     secrets?: string[]
+    // Run as a server other computers pair with (`kothar server run`, the service; also KOTHAR_SERVER=1): opens the
+    // front door (remote-access.ts) even before any device is paired, so the CLI can make a pairing code.
+    server?: boolean
+    // The app version other computers are told (hello, /.well-known/kothar); read from the desktop package if absent.
+    version?: string
   } = {},
 ) {
   const { env = process.env, home, uiDir, machine = localMachine } = options
@@ -151,7 +157,8 @@ export async function startCore(
   if (work) core.setWorkFolder(work)
   await core.refreshEngines()
   const cliToken = newCliToken()
-  const server = await startServer({ core, port, uiOrigin: uiUrl, token, uiDir, cliToken })
+  const access = await openAccess(garage, options.server || envVar(env, 'SERVER') === '1', options.version)
+  const server = await startServer({ core, port, uiOrigin: uiUrl, token, uiDir, cliToken, ...(access && { access }) })
   // Its token drives the core with no Origin, so no agent may read it: a sandboxed one could otherwise turn its own chat
   // to Allow all (cli-access.ts). The same for the file it's written through first, and what the host names.
   const { file: cliFile, temp: cliTemp } = cliAccessFiles(garage)
@@ -164,6 +171,8 @@ export async function startCore(
     core,
     garage,
     port: server.port,
+    // The front door for other computers, when open (openAccess).
+    access,
     uiUrl,
     token,
     openUrl: `${uiUrl}/#token=${encodeURIComponent(token)}`,
@@ -172,6 +181,30 @@ export async function startCore(
       for (const allow of allowReads) allow()
       await Promise.all([core.close(force), server.close()])
     },
+  }
+}
+
+/**
+ * The front door for other computers (remote-access.ts), opened only on a server or once a device has been paired with
+ * this main folder (devices.json exists). Otherwise it stays shut and the core is exactly what it was without it: no
+ * pairing route, no device origin, nothing read but one missing file.
+ */
+async function openAccess(garage: string, server: boolean | undefined, version: string | undefined): Promise<RemoteAccess | undefined> {
+  // remote-access.ts's DEVICES_FILE, named here so a desktop app with nothing paired doesn't even load the module.
+  if (!server && !existsSync(join(garage, 'devices.json'))) return undefined
+  const { openRemoteAccess } = await import('./remote-access.ts')
+  const access = openRemoteAccess({ garage, app: version ?? appVersion(), name: hostname() })
+  if (access.damaged) console.error(`Kothar: ${access.damaged} No other computer can connect until it's fixed or moved.`)
+  return access
+}
+
+// The version the desktop app ships as (packages/desktop/package.json), the one number Kothar releases under.
+export function appVersion(): string {
+  try {
+    const { version } = JSON.parse(readFileSync(new URL('../../desktop/package.json', import.meta.url), 'utf8'))
+    return typeof version === 'string' ? version : '0.0.0'
+  } catch {
+    return '0.0.0'
   }
 }
 
@@ -245,21 +278,46 @@ export function closeOnSignals(close: (force?: boolean) => Promise<void>, { term
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => void shutdown(signal))
 }
 
-if (import.meta.main) {
+/**
+ * Whether this process runs under a service manager: our own units set KOTHAR_SERVICE=1, and systemd sets
+ * INVOCATION_ID and JOURNAL_STREAM for every service. Its output then goes to a log that keeps it (systemd's journal),
+ * so no secret is ever printed.
+ */
+export function runsAsService(env: Record<string, string | undefined>) {
+  return env.KOTHAR_SERVICE === '1' || !!env.INVOCATION_ID || !!env.JOURNAL_STREAM
+}
+
+/**
+ * The lines the core prints when it starts. The window's link carries its token, so it's printed only for a window
+ * on this computer, from a terminal: never on a server (no window there; other computers pair instead) and never as a
+ * service.
+ */
+export function startLines(kothar: { port: number; garage: string; openUrl: string }, { server, service }: { server: boolean; service: boolean }) {
+  const lines = [`Kothar core on ws://127.0.0.1:${kothar.port} (main folder ${kothar.garage})`]
+  if (server) lines.push('Pair a computer with: kothar server pair')
+  else if (!service) lines.push(`Open ${kothar.openUrl}`)
+  return lines
+}
+
+/** Runs the core in this process until a signal stops it: `node main.ts`, npm run dev, and `kothar server run`. */
+export async function runCoreProcess({ server = false }: { server?: boolean } = {}) {
   try {
     // A service (systemd) starts the core with a short PATH; engines are found the same as from a terminal. Not on macOS,
     // whose app sets its PATH from the login shell.
     if (process.platform === 'linux') process.env.PATH = enginePath(process.env.PATH, homedir())
     const env = { ...process.env }
+    const asServer = server || envVar(env, 'SERVER') === '1'
     // The UI must find the core again after a restart, so the token stays the same.
     env.KOTHAR_TOKEN ||= randomBytes(32).toString('base64url')
-    const run = await runRestartable((restart) => startCore({ env, restart, ...(process.platform === 'darwin' && { keepAwake: caffeinateHold }) }))
-    const kothar = run.current()
-    console.log(`Kothar core on ws://127.0.0.1:${kothar.port} (main folder ${kothar.garage})`)
-    console.log(`Open ${kothar.openUrl}`)
+    const run = await runRestartable((restart) =>
+      startCore({ env, restart, server: asServer, ...(process.platform === 'darwin' && { keepAwake: caffeinateHold }) }),
+    )
+    for (const line of startLines(run.current(), { server: asServer, service: runsAsService(env) })) console.log(line)
     closeOnSignals(run.close, process.platform === 'linux' ? { termWaitMs: Number(env.KOTHAR_TERM_WAIT_MS) || TERM_WAIT_MS } : {})
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exit(1)
   }
 }
+
+if (import.meta.main) await runCoreProcess()

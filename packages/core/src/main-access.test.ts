@@ -1,0 +1,118 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import WebSocket from 'ws'
+import { createFakeAdapter } from './adapters/fake.ts'
+import { readCliAccess } from './cli-access.ts'
+import { runsAsService, startCore, startLines } from './main.ts'
+import type { AccessReply } from './shared.ts'
+
+// The front door (remote-access.ts) as startCore wires it: shut on a desktop with nothing paired, open on a server.
+
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+function tempDir() {
+  const dir = mkdtempSync(join(tmpdir(), 'kothar-access-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+async function start(options: { server?: boolean; uiDir?: string; garage?: string; env?: Record<string, string> } = {}) {
+  const garage = options.garage ?? tempDir()
+  const kothar = await startCore({
+    env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: '0', ...options.env },
+    adapters: [createFakeAdapter()],
+    extensions: [],
+    startProfile: null,
+    version: '9.9.9',
+    ...(options.server !== undefined && { server: options.server }),
+    ...(options.uiDir && { uiDir: options.uiDir }),
+  })
+  cleanups.push(() => kothar.close())
+  return { garage, kothar }
+}
+
+// The first frame a socket gets, or its close code / HTTP status.
+function firstFrame(port: number, token: string, origin?: string) {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${encodeURIComponent(token)}`, origin ? { origin } : {})
+  cleanups.push(() => socket.terminate())
+  return new Promise<{ type: string } | number>((resolve) => {
+    socket.on('message', (data) => resolve(JSON.parse(String(data))))
+    socket.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0))
+    socket.on('close', (code) => resolve(code))
+    socket.on('error', () => {})
+  })
+}
+
+// Asks the core one access.* question as the CLI does: cli.json's token, no Origin.
+async function askAsCli(garage: string, request: object): Promise<AccessReply> {
+  const cli = readCliAccess(garage)!
+  const socket = new WebSocket(`ws://127.0.0.1:${cli.port}/?token=${encodeURIComponent(cli.token)}`)
+  cleanups.push(() => socket.terminate())
+  return new Promise((resolve, reject) => {
+    socket.on('message', (data) => {
+      const message = JSON.parse(String(data))
+      if (message.type === 'snapshot') socket.send(JSON.stringify(request))
+      else if (String(message.type).startsWith('access.')) resolve(message)
+    })
+    socket.on('close', (code) => reject(new Error(`closed ${code}`)))
+  })
+}
+
+it('keeps the front door shut on a desktop with nothing paired: no routes, no device origin, no file', async () => {
+  const uiDir = tempDir()
+  writeFileSync(join(uiDir, 'index.html'), '<p>ui</p>')
+  const { garage, kothar } = await start({ uiDir })
+  expect(kothar.access).toBeUndefined()
+  // Both new routes fall through to the UI, as any unknown path did before.
+  const known = await fetch(`http://127.0.0.1:${kothar.port}/.well-known/kothar`)
+  expect(await known.text()).toBe('<p>ui</p>')
+  const pair = await fetch(`http://127.0.0.1:${kothar.port}/pair`, { method: 'POST', body: '{}' })
+  expect(await pair.text()).toBe('<p>ui</p>')
+  // The window gets its snapshot first, with no hello frame.
+  expect(await firstFrame(kothar.port, kothar.token, kothar.uiUrl)).toMatchObject({ type: 'snapshot' })
+  expect(existsSync(join(garage, 'devices.json'))).toBe(false)
+})
+
+it('opens the front door on a server: the CLI pairs a device, which then connects with a hello first', async () => {
+  const { garage, kothar } = await start({ server: true })
+  expect(kothar.access).toBeDefined()
+  const descriptor = await (await fetch(`http://127.0.0.1:${kothar.port}/.well-known/kothar`)).json()
+  expect(descriptor).toMatchObject({ app: '9.9.9', protocol: 1, pairing: 'code' })
+
+  const code = await askAsCli(garage, { type: 'access.pairing.create' })
+  expect(code).toMatchObject({ type: 'access.pairing', code: expect.stringMatching(/^KOTHAR-/) })
+  const issued = await askAsCli(garage, { type: 'access.device.issue', name: 'Laptop' })
+  if (issued.type !== 'access.device.issued') throw new Error(JSON.stringify(issued))
+  // Over an SSH tunnel a device arrives from the core's own loopback origin.
+  expect(await firstFrame(kothar.port, issued.token, `http://127.0.0.1:${kothar.port}`)).toMatchObject({ type: 'hello', app: '9.9.9' })
+  expect(existsSync(join(garage, 'devices.json'))).toBe(true)
+})
+
+it('opens the front door with KOTHAR_SERVER=1, and on a desktop once a device was paired with its main folder', async () => {
+  const { kothar } = await start({ env: { KOTHAR_SERVER: '1' } })
+  expect(kothar.access).toBeDefined()
+  const garage = tempDir()
+  writeFileSync(join(garage, 'devices.json'), JSON.stringify({ devices: [], publicOrigins: [] }))
+  const again = await start({ garage })
+  expect(again.kothar.access).toBeDefined()
+})
+
+it('never prints the window token on a server or as a service', () => {
+  const kothar = { port: 4317, garage: '/g', openUrl: 'http://127.0.0.1:4317/#token=SECRET' }
+  expect(startLines(kothar, { server: false, service: false }).join('\n')).toContain('SECRET')
+  expect(startLines(kothar, { server: false, service: true }).join('\n')).not.toContain('SECRET')
+  expect(startLines(kothar, { server: true, service: false }).join('\n')).not.toContain('SECRET')
+  expect(startLines(kothar, { server: true, service: true }).join('\n')).not.toContain('SECRET')
+})
+
+it('knows it runs as a service from its own unit or from systemd', () => {
+  expect(runsAsService({})).toBe(false)
+  expect(runsAsService({ KOTHAR_SERVICE: '1' })).toBe(true)
+  expect(runsAsService({ INVOCATION_ID: 'abc' })).toBe(true)
+  expect(runsAsService({ JOURNAL_STREAM: '8:123' })).toBe(true)
+})
