@@ -22,8 +22,11 @@ vi.mock('remark-parse', async (importOriginal) => {
   }
 })
 
-const { loadMath, Markdown, tableRowsParsedCount } = await import('./markdown.tsx')
-const { draftBlocks, streamingTable, withoutOpenMarks, withoutUndecided } = await import('./markdown-blocks.ts')
+const { loadMath, loadTableStream, Markdown, tableRowsParsedCount } = await import('./markdown.tsx')
+const { draftBlocks, withoutOpenMarks, withoutUndecided } = await import('./markdown-blocks.ts')
+const { streamingTable } = await import('./markdown-table.ts')
+// The streaming-table code loads late, on the first pipe a streaming reply has; these tests count its work, so it's in.
+await loadTableStream()
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
