@@ -116,7 +116,7 @@ first line says `NOT notarized`; `KOTHAR_REQUIRE_NOTARIZED=1` makes that, or an 
 ## Releases from GitHub Actions
 
 `.github/workflows/release.yml` does this same build on a Mac runner when a `v*` tag is pushed, and publishes a GitHub
-Release with the DMG and the update files. CONTRIBUTING.md, "Releasing", has the secrets it needs and how to cut a
+Release with the DMG and the update files. [docs/releasing.md](../../docs/releasing.md) has the secrets it needs and how to cut a
 release, including from your own Mac: `node scripts/release-files.ts upload v<version>` (in this folder) checks the
 built files and creates the release with all of them.
 

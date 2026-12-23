@@ -9,5 +9,5 @@ writes with its port and a token of its own for the CLI.
 `kothar new` always makes a new space.
 
 It isn't in the DMG yet. From a clone, run `npm run kothar -- <command>`, or put it on your path with
-`npm link -w @kothar/cli`. The commands and exit codes are in the root [README](../../README.md#command-line) and in
-the [CLI docs](https://kothar.sh/docs/cli/).
+`npm link -w @kothar/cli`. The commands and exit codes are in the
+[CLI docs](https://kothar.sh/docs/cli/) ([source](../../website/src/content/docs/docs/cli.md)).

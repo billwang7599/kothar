@@ -1,6 +1,6 @@
 // The perf suite: runs every scenario against the built UI in headless Chromium, with Kothar's core in this process on
 // the fake engine (the windowless ones, such as extensions, need neither), and prints one JSON object of metrics (lower is always better). check.ts compares it with
-// baseline.json. Run on kothar-ci (CONTRIBUTING.md → Performance), never against a real engine or model.
+// baseline.json. Run on kothar-ci (docs/performance.md), never against a real engine or model.
 //
 //   node bench/perf/run.ts [--runs 3] [--out results.json] [--only scroll,typing] [--base ../base-checkout]
 //
@@ -40,7 +40,7 @@ const VIEWPORT = { width: 1440, height: 900 }
 const require = createRequire(process.env.PLAYWRIGHT_FROM ? join(process.env.PLAYWRIGHT_FROM, '/') : new URL('../', import.meta.url))
 const { chromium } = require('playwright')
 // PERF_PROBE: another probe file in place of probe.js, to measure the same build with an older probe (see the
-// Decisions line on the probe in CONTRIBUTING.md). The sourceURL names it in traces, so PERF_TRACE_FORCED can tell the
+// Decisions line on the probe in docs/decisions.md). The sourceURL names it in traces, so PERF_TRACE_FORCED can tell the
 // probe's forced layouts from the app's.
 const PROBE = readFileSync(process.env.PERF_PROBE ?? new URL('./probe.js', import.meta.url), 'utf8') + `\n//# sourceURL=${PROBE_URL}\n`
 // PERF_TRACE_FORCED=1: trace each recorded part and add how many style recalcs and layouts script forced early, split

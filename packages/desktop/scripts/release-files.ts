@@ -1,5 +1,5 @@
 // The files a GitHub Release of Kothar holds, checked and ready to upload. Used by the release workflow and for a
-// release built on your own Mac (CONTRIBUTING.md, "Releasing"). Erasable TypeScript only: Node runs this file as is.
+// release built on your own Mac (docs/releasing.md). Erasable TypeScript only: Node runs this file as is.
 //
 //   node scripts/release-files.ts prepare        check release/
 //   node scripts/release-files.ts upload v0.2.0  prepare, then create the GitHub Release for that tag with every file,
