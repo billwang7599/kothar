@@ -441,6 +441,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   37,000-node thread). It builds new objects rather than deleting from Chrome's, which made the trim cost more than it
   saved. An agent's own browser_cdp call never sends the parameter and gets Chrome's answer as it is. Anything
   `render` or `AXCache` starts reading must be kept by `trimTree` too; the snapshot test compares the two.
+- **The Chrome extension gives up a connection try after 10 seconds** (`CONNECT_TIMEOUT_MS` and `keepAlarm` in
+  `agent.js`). A try that never opened used to block every later one, alarm included, until the extension was
+  reloaded. The reconnect alarm runs every half minute and is only made when missing, since retry timers die with a
+  stopped service worker. Don't drop the limit or create the alarm on every wake.
 - **The direct route's connection to Chrome isn't compressed** (`NoOriginSocket`, `direct.ts`). It never leaves the
   computer, and Chrome deflating a heavy page's tree cost 60-90 ms a whole read.
 - **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome

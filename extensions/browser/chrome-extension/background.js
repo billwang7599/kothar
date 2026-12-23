@@ -1,5 +1,5 @@
 // The Kothar extension's service worker: wires Chrome's events to agent.js and keeps the connection to Kothar up.
-import { createAgent } from './agent.js'
+import { createAgent, keepAlarm } from './agent.js'
 
 const agent = createAgent({ chrome, WebSocket })
 
@@ -10,8 +10,9 @@ chrome.tabGroups.onRemoved.addListener(agent.events.onGroupRemoved)
 chrome.debugger.onEvent.addListener(agent.events.onDebuggerEvent)
 chrome.debugger.onDetach.addListener(agent.events.onDebuggerDetach)
 
-// Chrome stops idle service workers; this wakes it to reconnect when Kothar starts later.
-chrome.alarms.create('kothar-reconnect', { periodInMinutes: 1 })
+// Chrome stops idle service workers, and with them any retry planned on a timer; this wakes it to reconnect when
+// Kothar starts later, or comes back.
+void keepAlarm(chrome)
 chrome.alarms.onAlarm.addListener(() => void agent.connect())
 chrome.runtime.onStartup.addListener(() => void agent.connect())
 chrome.runtime.onInstalled.addListener(() => void agent.connect())
