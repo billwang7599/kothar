@@ -54,7 +54,11 @@ export function withGone(gone: readonly Gone[], added: Gone): Gone[] {
   return [...kept, { ...added, px: Math.max(0, added.px) }].sort((a, b) => a.from - b.from)
 }
 
-/** A row as plan() sees it: where it is (its top, bottom and margin box's top, in the list's scrolled content). */
+/**
+ * A row as plan() sees it: where it is (its top, bottom and margin box's top, in the list's scrolled content). The
+ * rows are in order down the page, and chat.tsx reads each one's place only when asked (a getter): plan() asks for the
+ * loaded edges and a few rows found by halving, never every loaded row, so a step costs the same however much is loaded.
+ */
 export type RowBox = {
   // The log entry it starts, for a row that starts a turn (a message or a report); loaded parts start and end at these.
   turn?: number
@@ -97,6 +101,26 @@ export type Move =
   // The view is all empty space: load the page about where it is instead.
   | { kind: 'jump'; after: number }
 
+/** The index of the first of rows (in order down the page) where past(row) holds, or rows.length: in a few reads. */
+function firstWhere(rows: RowBox[], past: (row: RowBox) => boolean) {
+  let lo = 0
+  let hi = rows.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (past(rows[mid]!)) hi = mid
+    else lo = mid + 1
+  }
+  return lo
+}
+/** The first row from index `at` on that starts a turn after `after`. */
+function turnFrom(rows: RowBox[], at: number, after: number) {
+  for (let i = at; i < rows.length; i++) {
+    const r = rows[i]!
+    if (r.turn !== undefined && r.turn > after) return r
+  }
+  return undefined
+}
+
 /** What the transcript should do next to keep KEEP_VIEWS screens loaded around the view and let go of the rest. */
 export function plan(l: Layout): Move | undefined {
   const keep = KEEP_VIEWS * l.view
@@ -130,7 +154,12 @@ export function plan(l: Layout): Move | undefined {
   // Let go of what's far above: up to the last turn more than KEEP_VIEWS screens up, once there's DROP_VIEWS' worth.
   const firstPart = l.window ? 'window' : 'tail'
   if (first.top < l.top - drop) {
-    const cut = l.rows.filter((r) => r.part === firstPart && r.turn !== undefined && r.turn > firstFrom && r.bottom < l.top - keep).at(-1)
+    // The last turn in the first part ending above the view's kept screens: back from the first row that doesn't.
+    let cut: RowBox | undefined
+    for (let i = firstWhere(l.rows, (r) => r.bottom >= l.top - keep) - 1; i >= 0 && !cut; i--) {
+      const r = l.rows[i]!
+      if (r.part === firstPart && r.turn !== undefined && r.turn > firstFrom) cut = r
+    }
     if (cut) {
       const start = l.above ? l.above.top : first.boxTop
       const px = cut.boxTop - l.rowGap - start - (l.above?.px ?? 0)
@@ -142,14 +171,14 @@ export function plan(l: Layout): Move | undefined {
   if (l.window) {
     const windowRows = l.rows.filter((r) => r.part === 'window')
     const windowLast = windowRows.at(-1)!
-    const cut = windowRows.find((r) => r.turn !== undefined && r.turn > l.window!.from && r.top > bottom + keep)
+    const cut = turnFrom(windowRows, firstWhere(windowRows, (r) => r.top > bottom + keep), l.window.from)
     if (cut && l.gap && windowLast.bottom > bottom + drop) {
       return { kind: 'unload', from: cut.turn!, to: l.window.to, px: l.gap.top - cut.boxTop, where: 'gap' }
     }
     return undefined
   }
   if (last.bottom > bottom + drop) {
-    const cut = l.rows.find((r) => r.turn !== undefined && r.turn > l.tailFrom && r.top > bottom + keep)
+    const cut = turnFrom(l.rows, firstWhere(l.rows, (r) => r.top > bottom + keep), l.tailFrom)
     const kept = l.rows.find((r) => r.turn !== undefined && r.turn >= l.end - l.tailKeep)
     if (cut && kept && kept.turn! > cut.turn!) {
       return { kind: 'unload', from: cut.turn!, to: kept.turn!, px: kept.boxTop - cut.boxTop - l.rowGap, where: 'gap' }

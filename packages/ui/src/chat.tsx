@@ -1110,8 +1110,17 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const opened = useRef(false)
   /** The first row in view, kept in place while what's above it changes. */
   const viewAnchor = (list: HTMLElement, rows: HTMLElement[]) => {
-    const node = rows.find((row) => topIn(list, row) + row.offsetHeight > list.scrollTop)
-    anchor.current = node && list ? anchorAt(list, node) : null
+    // Rows are in order down the page: the first whose bottom is below the view's top, found by halving (as seeEye).
+    let node: HTMLElement | undefined
+    for (let lo = 0, hi = rows.length - 1; lo <= hi; ) {
+      const mid = (lo + hi) >> 1
+      const row = rows[mid]!
+      if (topIn(list, row) + row.offsetHeight > list.scrollTop) {
+        node = row
+        hi = mid - 1
+      } else lo = mid + 1
+    }
+    anchor.current = node ? anchorAt(list, node) : null
   }
   /** Loads what's near the view and lets go of what's far from it, as plan() says, one step at a time. */
   const keepWindow = () => {
@@ -1128,15 +1137,24 @@ export const Chat = memo(function Chat(props: ChatProps) {
       if (px === undefined) margins.set(el.className, (px = parseFloat(getComputedStyle(el).marginTop) || 0))
       return px
     }
+    // Each row's place is read only if plan() asks for it, once: it reads the loaded edges and a few rows near the view,
+    // so a step no longer reads every loaded row (topIn was plain scrolling's costliest function on a long chat).
     const rows = els.map((el, i): RowBox => {
-      const top = topIn(list, el)
       const turn = el.dataset.turn === undefined ? undefined : Number(el.dataset.turn)
+      let top: number | undefined
+      let bottom: number | undefined
       return {
         ...(turn !== undefined && { turn }),
         part: el.dataset.part === 'window' ? 'window' : 'tail',
-        top,
-        bottom: top + el.offsetHeight,
-        boxTop: turn !== undefined || i === 0 ? top - margin(el) : top,
+        get top() {
+          return (top ??= topIn(list, el))
+        },
+        get bottom() {
+          return (bottom ??= this.top + el.offsetHeight)
+        },
+        get boxTop() {
+          return turn !== undefined || i === 0 ? this.top - margin(el) : this.top
+        },
       }
     })
     const aboveEl = content.querySelector<HTMLElement>('[data-gone="above"]')
