@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { readCliAccess } from './cli-access.ts'
@@ -100,6 +100,23 @@ it('opens the front door with KOTHAR_SERVER=1, and on a desktop once a device wa
   writeFileSync(join(garage, 'devices.json'), JSON.stringify({ devices: [], publicOrigins: [] }))
   const again = await start({ garage })
   expect(again.kothar.access).toBeDefined()
+})
+
+it('logs no token on a server: not the window\'s, the CLI\'s or a device\'s', async () => {
+  const logged: unknown[][] = []
+  for (const name of ['log', 'error', 'warn', 'info', 'debug'] as const) {
+    vi.spyOn(console, name).mockImplementation((...args: unknown[]) => void logged.push(args))
+  }
+  cleanups.push(() => vi.restoreAllMocks())
+  const { garage, kothar } = await start({ server: true })
+  const cli = readCliAccess(garage)!
+  await askAsCli(garage, { type: 'access.pairing.create' })
+  const issued = await askAsCli(garage, { type: 'access.device.issue', name: 'Laptop' })
+  if (issued.type !== 'access.device.issued') throw new Error(issued.type)
+  await firstFrame(kothar.port, issued.token, `http://127.0.0.1:${kothar.port}`)
+  await askAsCli(garage, { type: 'access.device.revoke', deviceId: issued.deviceId })
+  const text = logged.map((args) => args.map(String).join(' ')).join('\n')
+  for (const secret of [kothar.token, cli.token, issued.token]) expect(text).not.toContain(secret)
 })
 
 it('never prints the window token on a server or as a service', () => {
