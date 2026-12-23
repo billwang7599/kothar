@@ -75,6 +75,17 @@ export function installedExtensions(garage: string): CommunityInstall[] {
 
 // The names writeItem gives a swap's new copy (<id>.<hex>.tmp) and the old one it moves aside (<id>.<hex>.old).
 const SWAP_NAME = /^(.+)\.[0-9a-f]{8}\.(tmp|old)$/
+const swapOf = (name: string) => {
+  const match = SWAP_NAME.exec(name)
+  return match && isItemId(match[1]) ? { name, id: match[1], old: match[2] === 'old' } : undefined
+}
+const swapsIn = (root: string) => {
+  try {
+    return readdirSync(root).sort().flatMap((name) => swapOf(name) ?? [])
+  } catch {
+    return []
+  }
+}
 
 /**
  * Finishes Marketplace installs and updates cut off part way (Kothar quit or crashed during writeItem's swap), before
@@ -86,16 +97,7 @@ const SWAP_NAME = /^(.+)\.[0-9a-f]{8}\.(tmp|old)$/
  */
 export function finishInterruptedInstalls(garage: string) {
   for (const root of [communityDir(garage), join(garage, 'themes')]) {
-    let names: string[]
-    try {
-      names = readdirSync(root).sort()
-    } catch {
-      continue
-    }
-    const swaps = names.flatMap((name) => {
-      const match = SWAP_NAME.exec(name)
-      return match && isItemId(match[1]) ? [{ name, id: match[1], old: match[2] === 'old' }] : []
-    })
+    const swaps = swapsIn(root)
     // Old copies first, newest first (an old copy an earlier update couldn't remove may still be beside it), so a new
     // copy is only removed once nothing could still need it.
     const at = (name: string) => {
@@ -402,11 +404,18 @@ export function openMarketplace(options: {
     return { added: before ? manifest.uses.filter((use) => !before.includes(use)) : [] }
   }
 
+  // An update's leftovers for this id go first (a link as a link, never what it points to), so an old copy that
+  // couldn't be deleted isn't put back at the next start; one that won't go fails the uninstall with the item kept.
+  function removeItem(root: string, id: string) {
+    for (const swap of swapsIn(root)) if (swap.id === id) rmSync(join(root, swap.name), { recursive: true, force: true })
+    rmSync(join(root, id), { recursive: true, force: true })
+  }
+
   function uninstall(kind: MarketKind, id: unknown) {
     if (!isItemId(id)) throw new Error(`Not a marketplace id: ${String(id)}`)
-    if (kind === 'extension') return rmSync(join(communityDir(options.garage), id), { recursive: true, force: true })
+    if (kind === 'extension') return removeItem(communityDir(options.garage), id)
     if (kind !== 'theme') throw new Error(`Not something Kothar installs: ${String(kind)}`)
-    rmSync(join(themesDir, id), { recursive: true, force: true })
+    removeItem(themesDir, id)
     rmSync(join(themesDir, `${id}.json`), { force: true })
   }
 

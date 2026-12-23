@@ -75,7 +75,7 @@ async function installed(kind: 'extension' | 'theme') {
   const open = () => openMarketplace({ garage, url: CATALOG_URL, fetch })
   await open().install(kind, entry.id)
   repos[repo] = { tag: 'v1.1.0', files: filesOf('1.1.0') }
-  return { garage, update: () => open().install(kind, entry.id) }
+  return { garage, update: () => open().install(kind, entry.id), uninstall: () => open().uninstall(kind, entry.id) }
 }
 
 // The installed version of the item, as Kothar reads it, and every name in the folder it's installed in.
@@ -137,6 +137,56 @@ describe.each(['extension', 'theme'] as const)('updating a Marketplace %s', (kin
     expect(now.folder).toHaveLength(2)
     finishInterruptedInstalls(garage)
     expect(versionIn(garage, kind)).toMatchObject({ versions: [`${itemId}@1.1.0`], folder: [itemId] })
+  })
+
+  it("stays uninstalled after the next start when an update's old copy wouldn't delete", async () => {
+    const { garage, update, uninstall } = await installed(kind)
+    disk.fail = 'remove'
+    await update()
+    uninstall()
+    finishInterruptedInstalls(garage)
+    expect(versionIn(garage, kind)).toMatchObject({ versions: [], folder: [] })
+  })
+
+  it("keeps the item installed and reports why when its leftover won't delete", async () => {
+    const { garage, update, uninstall } = await installed(kind)
+    disk.fail = 'remove'
+    await update()
+    disk.fail = 'remove'
+    expect(uninstall).toThrow('EPERM')
+    const now = versionIn(garage, kind)
+    expect(now.versions).toEqual([`${itemId}@1.1.0`])
+    expect(now.folder).toHaveLength(2)
+  })
+})
+
+describe.each(['extension', 'theme'] as const)('uninstalling a %s', (kind) => {
+  const folderOf = (garage: string) => join(garage, kind === 'extension' ? 'community' : 'themes')
+  const uninstall = (garage: string, id: string) => openMarketplace({ garage, url: CATALOG_URL, fetch: vi.fn() }).uninstall(kind, id)
+
+  it("leaves another id's leftovers alone", () => {
+    const garage = tempDir()
+    const folder = folderOf(garage)
+    const names = ['hello', 'hello.0123abcd.old', 'hello.89abcdef.tmp', 'hello-ext', 'hello-ext.0123abcd.old', 'hello-ext.89abcdef.tmp', 'hello.old']
+    for (const name of names) mkdirSync(join(folder, name), { recursive: true })
+    uninstall(garage, 'hello')
+    expect(readdirSync(folder).sort()).toEqual(['hello-ext', 'hello-ext.0123abcd.old', 'hello-ext.89abcdef.tmp', 'hello.old'])
+  })
+
+  it('removes a linked leftover, not what it points to', () => {
+    const garage = tempDir()
+    const folder = folderOf(garage)
+    const work = join(tempDir(), 'my-item')
+    mkdirSync(work)
+    writeFileSync(join(work, 'main.mjs'), 'mine')
+    mkdirSync(join(folder, 'dev-ext'), { recursive: true })
+    symlinkSync(work, join(folder, 'dev-ext.0123abcd.old'))
+    symlinkSync(work, join(folder, 'dev-ext.89abcdef.tmp'))
+    uninstall(garage, 'dev-ext')
+    finishInterruptedInstalls(garage)
+    expect(readdirSync(folder)).toEqual([])
+    expect(readdirSync(work)).toEqual(['main.mjs'])
+    expect(readFileSync(join(work, 'main.mjs'), 'utf8')).toBe('mine')
   })
 })
 
