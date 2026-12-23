@@ -702,7 +702,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     nothing made there later is seen, nor an entry deleted and made again (the kernel drops that bind). Not /tmp: each
     bind costs more as mounts pile up (460 entries took 160 ms against 5 per start, and bwrap stops at 9,000
     arguments). An installed program's missing per-user folder in /tmp is made first, mode 700 as the program would
-    make it, and covered. Cost per send on kothar-ci: about 1 ms to plan and 4–5 ms to start. What it costs a user: a
+    make it, and covered. A covered folder and the runtime folder get mode 700 inside (`--perms`): tmux refused bwrap's 755
+    tmpfs, so an agent's own tmux couldn't start. `--perms` came in bubblewrap 0.5.0, and 0.4 (Ubuntu 20.04, Debian
+    11, RHEL 8) refuses an unknown option, so `bwrapWorks` tries it once and the plan leaves it out there; never a
+    raised minimum version. Cost per send on kothar-ci: about 1 ms to plan and 4–5 ms to start. What it costs a user: a
     service that makes its socket in /run after a message starts (Postgres started mid-reply) is seen from the next
     message, and the agent can't drive the user's tmux, Docker or pm2 at all; give the chat Allow all for that.
   - **Still open**, said once as a gap where it applies: a new socket in a folder the sandbox uses, sockets in LXD's
