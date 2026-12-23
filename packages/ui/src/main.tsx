@@ -68,7 +68,6 @@ import { receiveToolCost } from './settings/tool-cost-store.ts'
 import { receiveNaming } from './chat/message-actions.tsx'
 import { wantComposerFocus } from './composer-focus.ts'
 import { followWindowFocus } from './window-focus.ts'
-import { wrapTabAtEnds } from './tab-wrap.ts'
 import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
 import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
@@ -82,7 +81,7 @@ import './diff-tints.css'
 
 followWindowFocus()
 // The desktop window has no address bar for Tab to reach past the last control (tab-wrap.ts).
-if (window.kothar) wrapTabAtEnds()
+if (window.kothar) void import('./tab-wrap.ts').then((m) => m.wrapTabAtEnds())
 retireSetupKeys()
 
 const SELECTED_KEY = 'kothar.selectedChat'
