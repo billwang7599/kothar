@@ -643,7 +643,7 @@ it("gives a main chat's session the Kothar MCP server, only while the session li
   expect((await post(bearer, 'list_chats')).status).toBe(401)
   core.handle({ type: 'chat.create', name: 'Side' }, () => {})
   const named = core.chats().find((c) => c.id !== 'main')!
-  expect(send(named.id, 'hi').options.kotharMcp).toEqual({ url: mcpUrl, token: expect.any(String) })
+  expect(send(named.id, 'hi').options.kotharMcp).toEqual({ url: mcpUrl, token: expect.any(String), dir: expect.any(String) })
 })
 
 it("runs an extension's tool, whose host makes a top-level chat and starts it, shown like ones the user made", async () => {
