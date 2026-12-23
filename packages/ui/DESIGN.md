@@ -571,8 +571,10 @@ field with smaller text. Elsewhere the type scale is as above.
 Kothar opens on a phone or tablet in its browser (or as a Home Screen web app), connected to the user's own Mac or
 server: the same app and screens, not a second UI. Everything here applies only where the main pointer is a finger
 (`pointer: coarse`), so a desktop with a mouse looks and runs exactly as before, at any width. The rules live in
-styles.css (the Touch block), `layout.ts` (`usePhone`, `typesByTouch`) and `viewport.ts`; `npm run phone:check` holds
-them at 390 and 360 px in Chromium and WebKit.
+styles.css (the Touch block), `layout.ts` (`usePhone`, `BY_FINGER`, `typesByTouch`) and `viewport.ts`;
+`npm run phone:check` holds them at 390 and 360 px in Chromium and WebKit. Keep the Touch block small: it ships in
+the stylesheet every desktop reads at launch, so what a class or a style can say from `BY_FINGER` or `viewport.ts`
+goes there instead.
 
 - **A phone shows the list or the chat, one at a time.** A phone is a finger on a window under 600 px (`PHONE_QUERY`).
   There the sidebar over the chat (see above) fills the window; opening a space, a subagent or Home closes it, and the
@@ -589,8 +591,8 @@ them at 390 and 360 px in Chromium and WebKit.
   stray Return would start an agent working. ⌘Return (a tablet's own keyboard) still sends.
 - **Fields are 16 px**, or iOS zooms the page in when one is focused and never zooms back out.
 - **The app keeps to the safe area and above the keyboard.** #root is inset by `env(safe-area-inset-*)` (the page asks
-  for `viewport-fit=cover`) and, while the on-screen keyboard is up, by its height (`--keyboard`, from the visual
-  viewport), so the message box stays in sight above it.
+  for `viewport-fit=cover`) and, while the on-screen keyboard is up, by its height (from the visual viewport;
+  `viewport.ts` writes it), so the message box stays in sight above it.
 - **The page never scrolls sideways.** The transcript and composer pad 16 px on a phone; code,
   tables and diffs scroll inside the column. Edge resize handles hide: a finger at a phone's edge is the browser's
   back swipe.

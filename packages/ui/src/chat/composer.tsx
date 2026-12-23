@@ -21,7 +21,7 @@ import { QuoteCards, quoted, showQuoted, splitQuotes, withQuotes, type Quote } f
 import { historyStep, sentMessages } from './message-history.ts'
 import { isBigPaste, pasteName } from './big-paste.ts'
 import { takeComposerFocus } from '../composer-focus.ts'
-import { typesByTouch } from '../layout.ts'
+import { BY_FINGER, typesByTouch } from '../layout.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, type SlashSkill } from './slash-skills.tsx'
 
 // The toolbar's parts and the box's other neighbours, memoized: what's typed reaches none of them, so with the steady
@@ -534,7 +534,8 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               e.target.value = ''
             }}
           />
-          <span className="ml-auto flex shrink-0 items-center gap-4" data-composer-right>
+          {/* On a touch screen its 44 px finger squares (touch-hit) would overlap at gap-4. */}
+          <span className={`ml-auto flex shrink-0 items-center ${BY_FINGER ? 'gap-12' : 'gap-4'}`} data-composer-right>
             <QuietModelPicker menu={menu} disabled={!canChange} setModel={setModel} />
             {props.permissions && props.send && (
               <QuietPermissionChip

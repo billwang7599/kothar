@@ -1,10 +1,10 @@
-// The on-screen keyboard on a phone or tablet. Browsers there leave the page its full height when the keyboard opens and
-// draw the keyboard over it (iOS always; Android unless the page asks otherwise), so the message box at the bottom
-// would sit under it. The visual viewport is what's left showing: this keeps two CSS variables on <html> that styles.css
-// takes off #root under (pointer: coarse), so the app shrinks to the part above the keyboard (DESIGN.md → Touch).
-//   --keyboard:     the height the keyboard covers at the bottom
-//   --viewport-top: how far the browser panned the page up to show the focused field
-// Started once at load, only where the main pointer is a finger; with a mouse nothing listens and nothing is set.
+// The on-screen keyboard and the safe area on a phone or tablet. Browsers there leave the page its full height when the
+// keyboard opens and draw the keyboard over it (iOS always; Android unless the page asks otherwise), so the message box
+// at the bottom would sit under it. The visual viewport is what's left showing: this insets #root to it, and to the
+// safe area (the notch, the home indicator, the rounded corners; the page asks for viewport-fit=cover), so the app sits
+// above the keyboard and inside the screen (DESIGN.md → Touch). Written here, not in styles.css, to keep the stylesheet
+// the window reads at launch small. Started once at load, only where the main pointer is a finger; with a mouse nothing
+// listens and nothing is set.
 
 type View = Pick<VisualViewport, 'height' | 'offsetTop' | 'addEventListener'>
 
@@ -14,18 +14,21 @@ export function keyboardInsets(windowHeight: number, view: Pick<VisualViewport, 
   return { keyboard: Math.max(0, Math.round(windowHeight - view.height - view.offsetTop)), top }
 }
 
-/** Follows the visual viewport onto `root`'s style. Returns whether it started. */
+/** #root's inset: the safe area, the page's pan at the top and the keyboard's cover at the bottom. */
+export function rootInset({ keyboard, top }: { keyboard: number; top: number }) {
+  return `calc(env(safe-area-inset-top) + ${top}px) env(safe-area-inset-right) max(env(safe-area-inset-bottom), ${keyboard}px) env(safe-area-inset-left)`
+}
+
+/** Follows the visual viewport onto `root`'s inset. Returns whether it started. */
 export function followKeyboard(win: { innerHeight: number; visualViewport?: View | null; matchMedia?: (q: string) => { matches: boolean } }, root: { style: Pick<CSSStyleDeclaration, 'setProperty'> }) {
   const view = win.visualViewport
   if (!view || !win.matchMedia?.('(pointer: coarse)').matches) return false
   let was = ''
   const update = () => {
-    const { keyboard, top } = keyboardInsets(win.innerHeight, view)
-    const now = `${keyboard},${top}`
+    const now = rootInset(keyboardInsets(win.innerHeight, view))
     if (now === was) return
     was = now
-    root.style.setProperty('--keyboard', `${keyboard}px`)
-    root.style.setProperty('--viewport-top', `${top}px`)
+    root.style.setProperty('inset', now)
   }
   view.addEventListener('resize', update)
   view.addEventListener('scroll', update)
@@ -33,4 +36,5 @@ export function followKeyboard(win: { innerHeight: number; visualViewport?: View
   return true
 }
 
-if (typeof window !== 'undefined' && typeof document !== 'undefined') followKeyboard(window, document.documentElement)
+const app = typeof window !== 'undefined' && typeof document !== 'undefined' ? document.getElementById('root') : null
+if (app) followKeyboard(window, app)

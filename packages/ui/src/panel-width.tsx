@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { PANEL_PX } from './layout.ts'
+import { BY_FINGER, PANEL_PX } from './layout.ts'
 
 /** The left sidebar and the right panel, each resized by dragging its inner edge; widths saved in localStorage. */
 export type Panel = keyof typeof PANEL_PX | 'dock'
@@ -69,6 +69,9 @@ export function ResizeHandle({ panel, label }: { panel: Panel; label?: string })
   // The sidebar's handle is on its right edge, so dragging right widens it; the right panel's is on its left.
   const grow = panel === 'sidebar' ? 1 : -1
   const [dragging, startDrag] = useDrag()
+  // A finger at a phone's or tablet's edge means the browser's back swipe, and resizing by drag is a mouse thing: on a
+  // touch screen there's no handle (DESIGN.md → Touch).
+  if (BY_FINGER) return null
   return (
     <div
       role="separator"
@@ -79,8 +82,6 @@ export function ResizeHandle({ panel, label }: { panel: Panel; label?: string })
       aria-valuemax={max}
       tabIndex={0}
       data-dragging={dragging || undefined}
-      // Hidden on a touch screen (styles.css): a finger on a phone's edge means the browser's back swipe.
-      data-resize=""
       className={`absolute inset-y-0 z-10 cursor-col-resize before:absolute before:inset-y-0 before:w-5 before:transition-[background-color] hover:before:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent focus-visible:before:bg-accent/40 data-dragging:before:bg-accent/60 ${PLACES[panel]}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return

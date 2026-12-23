@@ -107,6 +107,12 @@ export function usePhone() {
 }
 
 /**
+ * A touch screen: the main pointer is a finger (a phone or tablet). Read once at load, as a device doesn't swap its main
+ * pointer; for what a class can't say in styles.css's Touch block without growing the stylesheet read at launch.
+ */
+export const BY_FINGER = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
+/**
  * Typing on a touch screen's keyboard: the device has no hover and a finger for a pointer (a phone or tablet). Read at
  * the key press, so it follows a tablet that gains a trackpad.
  */

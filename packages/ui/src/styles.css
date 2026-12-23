@@ -1483,13 +1483,6 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   :root {
     --control: 44px;
   }
-  /* The app stays inside the safe area (the notch, the home indicator, the rounded corners) and above the on-screen
-     keyboard: viewport.ts keeps --keyboard (the keyboard's height) and --viewport-top (how far the browser panned the
-     page to show a field) up to date. */
-  #root {
-    inset: calc(env(safe-area-inset-top) + var(--viewport-top, 0px)) env(safe-area-inset-right)
-      max(env(safe-area-inset-bottom), var(--keyboard, 0px)) env(safe-area-inset-left);
-  }
   /* A field under 16 px makes iOS zoom the page in when it's focused, and never zoom back out. */
   textarea,
   select,
@@ -1505,14 +1498,6 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     content: '';
     position: absolute;
     inset: min(0px, calc(50% - 22px));
-  }
-  /* Dragging an edge to resize is a mouse thing: a finger on a phone's edge means the browser's back swipe. */
-  [data-resize] {
-    display: none;
-  }
-  /* The composer's right group spreads so its 44 px squares don't overlap. */
-  [data-composer-right] {
-    gap: 12px;
   }
   /* A phone's pane pads 16 px, not the desktop's 24 (DESIGN.md → Whitespace): the chat and the composer. */
   @media (max-width: 599px) {

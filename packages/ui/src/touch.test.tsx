@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Composer } from './chat/composer.tsx'
 import { PanelToggle, SidePanel } from './controls.tsx'
 import { PHONE_QUERY, typesByTouch, usePhone } from './layout.ts'
-import { followKeyboard, keyboardInsets } from './viewport.ts'
+import { followKeyboard, keyboardInsets, rootInset } from './viewport.ts'
 import type { ChatView, modelMenu } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -159,6 +159,12 @@ test('the keyboard’s cover and the page’s pan come from the visual viewport'
   expect(keyboardInsets(844, { height: 844, offsetTop: -3 })).toEqual({ keyboard: 3, top: 0 })
 })
 
+test('#root keeps to the safe area, below the page\'s pan and above the keyboard', () => {
+  expect(rootInset({ keyboard: 336, top: 100 })).toBe(
+    'calc(env(safe-area-inset-top) + 100px) env(safe-area-inset-right) max(env(safe-area-inset-bottom), 336px) env(safe-area-inset-left)',
+  )
+})
+
 test('the keyboard is followed only where the pointer is a finger, and only changes are written', () => {
   const listeners: Record<string, () => void> = {}
   const view = { height: 844, offsetTop: 0, addEventListener: (type: string, fn: () => void) => void (listeners[type] = fn) }
@@ -167,11 +173,11 @@ test('the keyboard is followed only where the pointer is a finger, and only chan
   expect(followKeyboard({ innerHeight: 844, visualViewport: view as unknown as VisualViewport, matchMedia: () => ({ matches: false }) }, root)).toBe(false)
   expect(set).not.toHaveBeenCalled()
   expect(followKeyboard({ innerHeight: 844, visualViewport: view as unknown as VisualViewport, matchMedia: () => ({ matches: true }) }, root)).toBe(true)
-  expect(set).toHaveBeenCalledWith('--keyboard', '0px')
+  expect(set).toHaveBeenCalledWith('inset', rootInset({ keyboard: 0, top: 0 }))
   set.mockClear()
   view.height = 508
   listeners.resize!()
-  expect(set).toHaveBeenCalledWith('--keyboard', '336px')
+  expect(set).toHaveBeenCalledWith('inset', rootInset({ keyboard: 336, top: 0 }))
   set.mockClear()
   listeners.scroll!()
   expect(set).not.toHaveBeenCalled()
