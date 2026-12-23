@@ -1,12 +1,12 @@
 // A permission request waiting in the chat (or a worker's, in its space), and the verdict pill once it's answered.
-import { useId } from 'react'
+import { useCallback, useId, useRef } from 'react'
 import type { ClientMessage, ToolKind } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Chevron, Hint } from '../controls.tsx'
 import { Menu } from '../menu.tsx'
 import type { ChatView, Permission } from '../state.ts'
 import { BODY } from './parts.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
-import { askWords, CARD_CLASS, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
+import { askWords, CARD_CLASS, CARD_FOCUS, handOnFrom, WAITING_CARD } from './waiting-card.ts'
 import { MUTED_ROW, ROW_GAP6 } from '../shared-classes.ts'
 
 export const VERDICTS = { allowed: 'Allowed', denied: 'Denied', cancelled: 'Cancelled' }
@@ -75,8 +75,19 @@ export type PromptProps = {
 export const jumpHint = (keys: string | null | undefined) => (keys ? `${formatBinding(keys)} brings you here from anywhere` : undefined)
 
 export function PermissionPrompt({ permission, chat, connected, send, space, select, fromWorker }: PromptProps) {
-  const respond = (allow: boolean, trustHost?: 'space' | 'global') =>
+  // Set once this window answers: as the answer's buttons leave, focus goes on to the next card or the message box
+  // (handOnFrom), never when another window answered.
+  const answered = useRef(false)
+  const respond = (allow: boolean, trustHost?: 'space' | 'global') => {
+    answered.current = true
     send({ type: 'permission.respond', chatId: chat.id, requestId: permission.requestId, allow, ...(trustHost && { trustHost }) })
+  }
+  const answerRow = useCallback((row: HTMLDivElement | null) => {
+    const card = row?.closest<HTMLElement>('[data-request]')
+    return () => {
+      if (card && answered.current) handOnFrom(card)
+    }
+  }, [])
   const leadId = useId()
   const onceId = useId()
   const jump = jumpHint(useBindings().waitingCard)
@@ -136,7 +147,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
           )}
         </div>
       ) : chat.status === 'waiting' ? (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-6" ref={answerRow}>
           <div className="flex flex-wrap gap-8">
             <Hint text={danger ? undefined : jump}>
               <Button

@@ -5,6 +5,7 @@ import { inboxEntries, openInbox } from '../inbox.ts'
 import type { ShortcutHandlers } from '../shortcuts.ts'
 import { reducedMotion } from '../reduced-motion.ts'
 import { showNearest } from './view-owner.ts'
+import { focusOpenComposer } from '../composer-focus.ts'
 
 /** Marks a card that waits for the user's answer in the open chat. */
 export const WAITING_CARD = 'data-waiting-card'
@@ -23,6 +24,34 @@ export function focusCard(card: HTMLElement) {
   const target = [...card.querySelectorAll<HTMLElement>(`[${CARD_FOCUS}]`)].find((el) => !el.matches(':disabled')) ?? card
   showNearest(card, !reducedMotion())
   target.focus({ preventScroll: true })
+}
+
+/**
+ * Hands focus on from a card this window just answered, as its buttons leave (they're still on the page): in the
+ * Inbox, to the next row (else the one before, else the popup); in a chat, to the next card waiting there, else the
+ * message box. Only while focus is on the card, or fell to the page (a click leaves it there in WebKit): never taken
+ * from wherever the user has put it since.
+ */
+export function handOnFrom(card: HTMLElement) {
+  const ours = (el: Element | null) => !el || el === document.body || card.contains(el)
+  if (!ours(document.activeElement)) return
+  const popup = card.closest<HTMLElement>('[data-popup]')
+  const entry = card.closest('[data-inbox-entry]')
+  const rows = popup ? [...popup.querySelectorAll<HTMLElement>('[data-inbox-row]')] : []
+  const at = entry ? rows.findIndex((row) => entry.contains(row)) : -1
+  const near = at < 0 ? [] : [rows[at + 1], rows[at - 1]]
+  // After this draw: the answered card is gone, and a card that came with it is drawn.
+  queueMicrotask(() => {
+    if (!ours(document.activeElement)) return
+    if (popup) {
+      const to = [...near, popup.querySelector<HTMLElement>('[data-inbox-row]')].find((row) => row?.isConnected) ?? popup
+      return to.focus({ preventScroll: true })
+    }
+    const pane = card.closest('[data-chat-pane]') ?? document
+    const next = [...pane.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`)].find((other) => other !== card && other.isConnected)
+    if (next) focusCard(next)
+    else focusOpenComposer()
+  })
 }
 
 /** The key's action: the open chat's waiting card, else the Inbox when something waits elsewhere. */
