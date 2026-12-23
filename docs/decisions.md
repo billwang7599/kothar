@@ -675,3 +675,30 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   pinned read-only: new files with other names can appear there, existing ones can't change. A folder holding a symlink
   isn't opened (a symlink can't be pinned). Each such gap is printed once. Not `--die-with-parent`: it SIGKILLs the
   engine as soon as bwrap gets SIGTERM.
+
+  - **Sockets of programs that act for whoever asks are out of sight** (`socketShields`): a read-only mount doesn't
+    stop connect(), and a helper outside listening on a socket wrote files for the sandbox (bwrap.test.ts). Hidden:
+    tmux (`TMUX_TMPDIR` or /tmp `tmux-<uid>`, `$TMUX`'s folder), screen (`SCREENDIR`, /run/screen, /tmp/screens,
+    ~/.screen), zellij (`ZELLIJ_SOCKET_DIR`, `zellij-<uid>`), Emacs (`emacs<uid>`, `EMACS_SOCKET_NAME`), Neovim
+    (`nvim.<user>`), VS Code's `vscode-ipc-*`/`vscode-git-*`, .NET `dotnet-diagnostic-*`, JVM `.java_pid*`, Docker
+    (`DOCKER_HOST`, docker.sock, /run/docker, ~/.docker/desktop), Podman (`CONTAINER_HOST`, /run/podman),
+    containerd, k3s, CRI-O, BuildKit, LXD and Incus (`unix.socket*`, `LXD_DIR`, `INCUS_DIR`), libvirt (/run/libvirt),
+    pm2 (`PM2_HOME` or ~/.pm2) and supervisord; the temp ones in /tmp and Kothar's `TMPDIR`. An existing folder gets an
+    empty tmpfs, a socket /dev/null. For what appears later: /run, pm2's home and LXD's/Incus's folders are made fresh
+    (a tmpfs with what was there bound back read-only, shielded entries and every user's runtime folder left out), so
+    nothing made there later is seen, nor an entry deleted and made again (the kernel drops that bind). Not /tmp: each
+    bind costs more as mounts pile up (460 entries took 160 ms against 5 per start, and bwrap stops at 9,000
+    arguments). An installed program's missing per-user folder in /tmp is made first, mode 700 as the program would
+    make it, and covered. Cost per send on kothar-ci: about 1 ms to plan and 4–5 ms to start. What it costs a user: a
+    service that makes its socket in /run after a message starts (Postgres started mid-reply) is seen from the next
+    message, and the agent can't drive the user's tmux, Docker or pm2 at all; give the chat Allow all for that.
+  - **Still open**, said once as a gap where it applies: a socket whose program is installed but whose folder can't be
+    made (a `DOCKER_HOST` path not there yet; pm2 started later without ~/.pm2), a program installed mid-send, screen 5
+    started later with no ~/.screen, a covered /tmp folder deleted and made again mid-send, and other names for the
+    same socket (hard links, another bind). Reachable on purpose or at a cost not yet paid: databases (Postgres,
+    MySQL: a superuser can run commands as the server's user), ssh-agent (git push), the system D-Bus (polkit
+    decides; hiding breaks systemctl, hostnamectl and the like), and, as the network stays shared, abstract sockets
+    (X11, older session buses, a tested stand-in wrote out), anything on localhost TCP (Docker's 2375, Node and JVM
+    debuggers, Jupyter) and `ssh localhost` with a key in ~/.ssh. Closing the abstract ones needs Landlock's scope
+    (Linux 6.12+) in a small helper; localhost needs its own network namespace, which cuts the network unless a
+    user-mode proxy (pasta) carries it.

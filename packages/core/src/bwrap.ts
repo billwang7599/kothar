@@ -30,7 +30,7 @@
 //   it can be covered; the program then uses that folder.
 // - anything else that is missing while its program is installed is a gap, said once.
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, statSync } from 'node:fs'
+import { type Dirent, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, statSync } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join, sep } from 'node:path'
 import type { Sandbox } from './shared.ts'
 import { within } from './util.ts'
@@ -43,17 +43,17 @@ const BASE = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--unsh
 type Matcher = { name: string; prefix: boolean }
 const matches = (entry: string, rules: Matcher[]) => rules.some((rule) => (rule.prefix ? entry.startsWith(rule.name) : entry === rule.name))
 const depth = (path: string) => path.split(sep).length
+// Neither throws for a missing path: a plan checks dozens of them on every send, and a thrown error costs far more.
 const isDir = (path: string) => {
   try {
-    return statSync(path).isDirectory()
+    return statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
   } catch {
     return false
   }
 }
 const exists = (path: string) => {
   try {
-    lstatSync(path)
-    return true
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined
   } catch {
     return false
   }
@@ -91,7 +91,7 @@ export function bwrapPlan(
     realPath,
     shields = [],
     fresh = [],
-    installed = () => false,
+    installed: isInstalled = () => false,
   }: { home: string; runtimeDir?: string; realPath: (path: string) => string } & ShieldOptions,
 ): BwrapPlan {
   const gaps: string[] = []
@@ -152,7 +152,15 @@ export function bwrapPlan(
   }
   readOnly.sort((a, b) => depth(a) - depth(b))
 
-  // Sockets out of reach: what exists now, and what's missing.
+  // Sockets out of reach: what exists now, and what's missing. Several shields share a folder (/tmp), listed once.
+  const listed = new Map<string, Dirent[]>()
+  const list = (folder: string) => {
+    if (!listed.has(folder)) listed.set(folder, listFolder(folder))
+    return listed.get(folder)!
+  }
+  // Looked up again on each plan (a program installed meanwhile counts), once per program.
+  const found = new Map<string, boolean>()
+  const installed = (program: string) => found.get(program) ?? found.set(program, isInstalled(program)).get(program)!
   const present = new Set<string>()
   const missing: Shield[] = []
   for (const shield of shields) {
@@ -220,7 +228,7 @@ export function bwrapPlan(
   }
 }
 
-const list = (folder: string) => {
+const listFolder = (folder: string) => {
   try {
     return readdirSync(folder, { withFileTypes: true })
   } catch {

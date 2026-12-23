@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { bwrapPlan, bwrapWorks, findBwrap, onPath, type ShieldOptions, socketShields } from './bwrap.ts'
@@ -66,12 +66,14 @@ export const NO_DIALOG_RULES = `(deny mach-lookup ${NO_DIALOG_SERVICES.map((name
 
 // The sandbox matches real paths (/tmp is /private/tmp), and a writable path may not exist yet.
 export function realPath(path: string): string {
-  try {
-    return realpathSync(path)
-  } catch {
-    const parent = dirname(path)
-    return parent === path ? path : join(realPath(parent), basename(path))
+  // Checked first, as a thrown error costs far more than the check, and the Linux plan resolves dozens of missing paths.
+  if (existsSync(path)) {
+    try {
+      return realpathSync(path)
+    } catch {}
   }
+  const parent = dirname(path)
+  return parent === path ? path : join(realPath(parent), basename(path))
 }
 
 // BSD mktemp and Cocoa tools use the per-user temp folder whatever TMPDIR says; allowing it exposes others' temp files.
