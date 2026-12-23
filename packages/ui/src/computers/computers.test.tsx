@@ -113,7 +113,7 @@ test('a switch to a computer removed meanwhile says so; This Mac stays shown', a
   bridge.connect.mockResolvedValueOnce({ ok: false, error: { kind: 'not-found', message: 'That computer isn’t in your list any more.' } } as never)
   await draw(<ComputersSection />)
   await act(async () => button('box')!.click())
-  expect(container.querySelector('[data-switch-failed]')?.textContent).toBe('That computer isn’t in your list any more.')
+  expect(container.querySelector('[data-computers-failed]')?.textContent).toBe('That computer isn’t in your list any more.')
   expect(container.querySelector('[data-computer="mac"]')?.getAttribute('aria-current')).toBe('true')
 })
 
@@ -258,6 +258,87 @@ test('removing a computer asks, then forgets only its unsent drafts on this Mac'
   expect(sessionStorage.getItem('kothar@s1:kothar.outbox')).toBeNull()
   expect(localStorage.getItem('kothar@s2:kothar.drafts')).toBe('{"main":"vps"}')
   expect(localStorage.getItem('kothar.drafts')).toBe('{"main":"mac"}')
+})
+
+const anywhere = (name: string) => [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find((b) => b.textContent?.trim() === name)
+async function removeFromMenu(name: string) {
+  await act(async () => container.querySelector<HTMLElement>(`[aria-label="More for ${name}"]`)!.click())
+  await act(async () => anywhere('Remove from this Mac')!.click())
+  await act(async () => anywhere('Remove')!.click())
+  await act(async () => {})
+}
+
+test.each([
+  ['answers that it failed', { ok: false, error: { kind: 'save-failed', message: 'Couldn’t save your computers. Check the disk has room.' } }, 'Couldn’t save your computers. Check the disk has room.'],
+  ['throws', new Error('ipc gone'), 'Couldn’t remove it. Try again.'],
+] as const)('a remove the desktop %s deletes nothing and says why under the list', async (_, answer, words) => {
+  const { bridge } = fakeServers({ computers: [box, vps], current: null, connection: 'here' })
+  if (answer instanceof Error) bridge.remove.mockRejectedValueOnce(answer)
+  else bridge.remove.mockResolvedValueOnce(answer as never)
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  sessionStorage.setItem('kothar@s1:kothar.outbox', '[{"id":"held"}]')
+  await draw(
+    <>
+      <ConfirmDialog />
+      <ComputersSection />
+    </>,
+  )
+  await removeFromMenu('box')
+  expect(bridge.remove).toHaveBeenCalledWith('s1')
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBe('{"main":"box"}')
+  expect(sessionStorage.getItem('kothar@s1:kothar.outbox')).toBe('[{"id":"held"}]')
+  expect(container.querySelector('[data-computers-failed]')?.textContent).toBe(words)
+  expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
+})
+
+test('removing the server shown: the window reloads before the answer, and the next page forgets it', async () => {
+  history.replaceState(null, '', '/?computer=s1')
+  const { bridge, push } = fakeServers({ computers: [box, vps], current: 's1', connection: 'connected' })
+  // The desktop reloads the window onto This Mac first, so this page never hears back.
+  bridge.remove.mockImplementationOnce(() => new Promise(() => {}))
+  localStorage.setItem('kothar.drafts', '{"main":"mac"}')
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  localStorage.setItem('kothar@s2:kothar.drafts', '{"main":"vps"}')
+  sessionStorage.setItem('kothar@s1:kothar.outbox', '[{"id":"held"}]')
+  await draw(
+    <>
+      <ConfirmDialog />
+      <ComputersSection />
+    </>,
+  )
+  await removeFromMenu('box')
+  // The desktop's switch to This Mac tells this page first, with box still listed.
+  push({ computers: [box, vps], current: null, connection: 'here' })
+  // The page saves its drafts as it goes (drafts.ts pagehide).
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box, later"}')
+  act(() => root.unmount())
+  resetForTests()
+  history.replaceState(null, '', '/')
+  fakeServers({ computers: [vps], current: null, connection: 'here' })
+  root = createRoot(container)
+  await draw(<ComputersSection />)
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBeNull()
+  expect(sessionStorage.getItem('kothar@s1:kothar.outbox')).toBeNull()
+  expect(localStorage.getItem('kothar@s2:kothar.drafts')).toBe('{"main":"vps"}')
+  expect(localStorage.getItem('kothar.drafts')).toBe('{"main":"mac"}')
+  expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
+})
+
+test('a list that failed to load or came back malformed forgets nothing; one still listing the server lets it go', async () => {
+  localStorage.setItem('kothar.computers.removing', '["s1"]')
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  const { bridge, push } = fakeServers({ computers: [], current: null, connection: 'here' })
+  bridge.list.mockRejectedValueOnce(new Error('ipc gone'))
+  await draw(<ComputersSection />)
+  push({ computers: 'nope', current: null, connection: 'here' } as never)
+  push({ current: null, connection: 'here' } as never)
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBe('{"main":"box"}')
+  expect(localStorage.getItem('kothar.computers.removing')).toBe('["s1"]')
+  // Still listed: its remove failed after the reload. Kept, and not forgotten later either.
+  push({ computers: [box], current: null, connection: 'here' })
+  push({ computers: [], current: null, connection: 'here' })
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBe('{"main":"box"}')
+  expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
 })
 
 test('server text is plain and capped; the window never stores a token from the desktop', () => {
