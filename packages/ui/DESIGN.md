@@ -580,7 +580,7 @@ them at 390 and 360 px in Chromium and WebKit.
   keep the desktop's layout: sidebars dock from the same widths.
 - **A finger gets 44 px.** `--control` is 44 px, so rows, buttons and fields grow to it. A small control (an icon
   button, a ⋯, Send and Stop, the fold chevron) keeps its look and takes a finger anywhere in a 44 px square around its
-  centre (`touch-hit`: an invisible `::after`). Neighbours spread to `gap-12` where those squares would overlap
+  centre (`touch-hit`: an invisible `::after`). Neighbours spread to a 12 px gap where those squares would overlap
   (the composer's right group).
 - **Nothing waits on hover.** What a mouse reveals on hover shows at rest on a touch screen (`[@media(hover:none)]:opacity-100`,
   as the sidebar's ⋯ and a reply's Copy already did). Tooltips don't open on touch, so a tooltip never holds the only way

@@ -1491,12 +1491,14 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
       max(env(safe-area-inset-bottom), var(--keyboard, 0px)) env(safe-area-inset-left);
   }
   /* A field under 16 px makes iOS zoom the page in when it's focused, and never zoom back out. */
-  :is(textarea, select, input:not([type='checkbox'], [type='radio'], [type='range'])) {
+  textarea,
+  select,
+  input {
     font-size: max(16px, 1em);
   }
   /* A small control (an icon button, a ⋯, Send) keeps its look but takes a finger anywhere in a 44 px square around its
      centre: an invisible box drawn past its edges. */
-  .touch-hit:not(.absolute, .fixed, .sticky) {
+  .touch-hit:not(.absolute) {
     position: relative;
   }
   .touch-hit::after {
@@ -1505,7 +1507,17 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     inset: min(0px, calc(50% - 22px));
   }
   /* Dragging an edge to resize is a mouse thing: a finger on a phone's edge means the browser's back swipe. */
-  [role='separator'][aria-orientation='vertical'] {
+  [data-resize] {
     display: none;
+  }
+  /* The composer's right group spreads so its 44 px squares don't overlap. */
+  [data-composer-right] {
+    gap: 12px;
+  }
+  /* A phone's pane pads 16 px, not the desktop's 24 (DESIGN.md → Whitespace): the chat and the composer. */
+  @media (max-width: 599px) {
+    [data-pane-x] {
+      padding-inline: 16px;
+    }
   }
 }

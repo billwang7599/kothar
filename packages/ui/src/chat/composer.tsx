@@ -534,7 +534,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               e.target.value = ''
             }}
           />
-          <span className="ml-auto flex shrink-0 items-center gap-4 pointer-coarse:gap-12" data-composer-right>
+          <span className="ml-auto flex shrink-0 items-center gap-4" data-composer-right>
             <QuietModelPicker menu={menu} disabled={!canChange} setModel={setModel} />
             {props.permissions && props.send && (
               <QuietPermissionChip

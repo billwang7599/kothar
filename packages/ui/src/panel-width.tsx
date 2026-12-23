@@ -79,6 +79,8 @@ export function ResizeHandle({ panel, label }: { panel: Panel; label?: string })
       aria-valuemax={max}
       tabIndex={0}
       data-dragging={dragging || undefined}
+      // Hidden on a touch screen (styles.css): a finger on a phone's edge means the browser's back swipe.
+      data-resize=""
       className={`absolute inset-y-0 z-10 cursor-col-resize before:absolute before:inset-y-0 before:w-5 before:transition-[background-color] hover:before:bg-accent/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent focus-visible:before:bg-accent/40 data-dragging:before:bg-accent/60 ${PLACES[panel]}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return
