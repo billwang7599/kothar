@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
-import { tmpdir } from 'node:os'
+import { connect as netConnect } from 'node:net'
+import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
@@ -275,6 +276,19 @@ describe('the server with remote access', () => {
       const answer = await call(port, route.method, route.path, { origin: UI })
       expect(answer.status, route.path).not.toBe(401)
       if (route.cors) expect(answer.headers['access-control-allow-origin'], route.path).toBe(UI)
+    }
+  })
+
+  it("still listens on loopback only: this computer's other addresses refuse", async () => {
+    const { port } = await serve()
+    const others = Object.values(networkInterfaces()).flat().filter((a) => a && !a.internal).map((a) => a!.address)
+    for (const host of others) {
+      const outcome = await new Promise<string>((resolve) => {
+        const socket = netConnect({ host, port })
+        socket.once('connect', () => (socket.destroy(), resolve('connected')))
+        socket.once('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? 'error'))
+      })
+      expect(outcome, host).not.toBe('connected')
     }
   })
 
