@@ -325,7 +325,32 @@ test('Esc after the user scrolled away moves nothing they see', async () => {
   await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
   await layoutChanged()
   expect(list().scrollTop).toBe(top)
-  expect(roomPx()).toBe(ROOM_PX)
+  // Only the room in view is left (the scroll ends where the view is); what was out of sight below it is gone.
+  expect(roomPx()).toBe(top + VIEW_PX - CONTENT_PX)
+  expect(list().scrollHeight - VIEW_PX).toBe(top)
+  await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
+  await layoutChanged()
+  expect(roomPx()).toBe(top + VIEW_PX - CONTENT_PX)
+  // Scrolling on down at the end lets the rest go, easing, and the view ends at the transcript.
+  scrollBy(40, true)
+  expect(roomPx()).toBe(0)
+  expect(room().style.transition).toContain('height')
+  // (A browser clamps the scroll as the room goes; here the next layout pass puts it at the end, following.)
+  await layoutChanged()
+  expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
+})
+
+test('a key that scrolls down lets the room left after Esc go too', async () => {
+  await sendWhileIdle()
+  act(() => list().dispatchEvent(new Event('scroll')))
+  scrollBy(-300, true)
+  await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
+  await layoutChanged()
+  expect(roomPx()).toBeGreaterThan(0)
+  act(() => list().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })))
+  expect(roomPx()).toBeGreaterThan(0)
+  act(() => list().dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true })))
+  expect(roomPx()).toBe(0)
 })
 
 test('Esc after a small stray step up still lets the room go', async () => {
