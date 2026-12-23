@@ -56,6 +56,42 @@ export function draftBlocks(text: string): string[] {
 }
 
 /**
+ * A table still being typed, as the end of the last block, split so its finished rows can keep their parse while later
+ * rows arrive (a table has no blank lines, so draftBlocks can't cut it). `head` is the text up to and with the table's
+ * delimiter row (any lines before the table included), `rows` its finished body rows, each with its \n, and `partial`
+ * the row still being typed ('' right after a \n). `header` and `delimiter` are the table's first two lines, so a row
+ * can be parsed on its own under them: a body row's cells depend only on those two lines.
+ *
+ * Only the plain case is taken, and anything else is undefined (the block is then parsed whole, as before): the table's
+ * lines start at column 0 with a pipe, so none of them can start or continue anything but a table row (a list item, a
+ * quote, a paragraph); no line before the header starts with a pipe; the text ends inside the table, so nothing after it
+ * can join it; and there are no definitions (UNCUTTABLE), which a row's links could point to. The caller checks that the
+ * head really parses as text ending in that table.
+ */
+export type TableParts = { head: string; header: string; delimiter: string; rows: string[]; partial: string }
+const DELIMITER_ROW = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*\r?$/
+
+export function streamingTable(text: string): TableParts | undefined {
+  if (!text.includes('|') || UNCUTTABLE.test(text)) return undefined
+  let at = 0
+  for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', at)) {
+    if (text[at] === '|') {
+      const next = text.indexOf('\n', end + 1)
+      const delimiter = next === -1 ? '' : text.slice(end + 1, next)
+      // The first line with a pipe at its start must be the header: one before it would be a row or text a table
+      // might take in, which this doesn't try to tell apart.
+      if (!delimiter.includes('|') || !DELIMITER_ROW.test(delimiter)) return undefined
+      const body = text.slice(next + 1).split('\n')
+      const partial = body.pop()!
+      if (body.some((line) => line[0] !== '|') || (partial && partial[0] !== '|')) return undefined
+      return { head: text.slice(0, next + 1), header: text.slice(at, end), delimiter, rows: body.map((line) => `${line}\n`), partial }
+    }
+    at = end + 1
+  }
+  return undefined
+}
+
+/**
  * The last block of a reply still streaming, without a mark it opened and hasn't closed yet: a trailing `**`, an
  * inline code tick, or a `*` / `_` that starts emphasis at a word. Without this the raw asterisks show until the
  * closing mark arrives, then snap to bold. The words after the mark still show, plain, and the mark comes back (as

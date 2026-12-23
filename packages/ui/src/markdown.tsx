@@ -14,7 +14,7 @@ import type { HighlightModule, Run } from './highlight.ts'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
-import { draftBlocks, withoutOpenMarks, withoutUndecided } from './markdown-blocks.ts'
+import { draftBlocks, streamingTable, withoutOpenMarks, withoutUndecided, type TableParts } from './markdown-blocks.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
 import { remarkGfmRead, remarkMathRead } from './remark-read.ts'
@@ -534,8 +534,93 @@ function Draft({ text, math }: { text: string; math: boolean }) {
 }
 // math: whether KaTeX is in, so a finished block drawn before it arrived draws again.
 const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string; rewritten: boolean; math: boolean }) {
-  return rewritten ? parseShown(text) : parse(text)
+  const ready = rewritten ? text : shown(text)
+  return drawnTable(ready) ?? parseShown(ready)
 })
+
+/**
+ * A table still streaming: a table has no blank line to cut at, so without this every row so far was parsed and drawn
+ * again on every frame, and a 120-row table dropped two frames in three. Its head (the lines up to and with the
+ * delimiter row) is parsed once, each finished row once on its own under the table's header and delimiter rows, and
+ * only the row being typed every frame. They're put together exactly as the parse of the whole draws them: one <table>,
+ * the head's <thead>, then a <tbody> of the rows, with the keys the whole parse gives (tr-0, tr-1…), so React reuses
+ * every finished row as it is and keeps its DOM (and a selection in it). Anything that doesn't parse to that shape is
+ * left to the whole parse (undefined).
+ */
+type TableHead = { fragment: ReactElement<{ children?: ReactNode }>; at: number; table: ReactElement<{ children?: ReactNode }>; rows: Map<string, ReactElement> }
+/** How many table heads (and their rows) are kept: a few tables streaming at once, in a few chats. */
+const TABLES_KEPT = 16
+const tables = new Map<string, TableHead | null>()
+let tableRowsParsed = 0
+
+const childrenOf = (element: ReactElement<{ children?: ReactNode }>): ReactNode[] => {
+  const children = element.props.children
+  return Array.isArray(children) ? children : children === undefined ? [] : [children]
+}
+const isElement = (node: ReactNode, type: unknown): node is ReactElement<{ children?: ReactNode }> => isValidElement(node) && node.type === type
+
+function tableHead(head: string): TableHead | null {
+  // Parsed with KaTeX or without, so a head drawn before KaTeX arrived is parsed again once it has.
+  const key = `${katex.get() ? 'k' : '-'}${head}`
+  const kept = tables.get(key)
+  if (kept !== undefined) {
+    tables.delete(key)
+    tables.set(key, kept)
+    return kept
+  }
+  const fragment = parseShown(head) as ReactElement<{ children?: ReactNode }>
+  const children = childrenOf(fragment)
+  const at = children.findLastIndex((child) => typeof child !== 'string')
+  const table = children[at]
+  // The head must end in a table that has only its <thead> so far.
+  const thead = isElement(table, components.table) ? childrenOf(table) : []
+  const entry = thead.length === 1 && isElement(thead[0], 'thead') ? { fragment, at, table: table as ReactElement<{ children?: ReactNode }>, rows: new Map() } : null
+  tables.set(key, entry)
+  if (tables.size > TABLES_KEPT) tables.delete(tables.keys().next().value!)
+  return entry
+}
+
+/** One body row, parsed under the table's header and delimiter rows, as the <tr> the whole parse draws at index i. */
+function tableRow({ header, delimiter }: TableParts, row: string, i: number) {
+  tableRowsParsed++
+  const children = childrenOf(parseShown(`${header}\n${delimiter}\n${row}`) as ReactElement<{ children?: ReactNode }>)
+  const table = children.length === 1 ? children[0] : undefined
+  const parts = isElement(table, components.table) ? childrenOf(table) : []
+  const body = parts.length === 2 && isElement(parts[1], 'tbody') ? childrenOf(parts[1]) : []
+  return body.length === 1 && isElement(body[0], 'tr') ? cloneElement(body[0], { key: `tr-${i}` }) : undefined
+}
+
+function drawnTable(text: string): ReactElement | undefined {
+  const parts = streamingTable(text)
+  const head = parts && tableHead(parts.head)
+  if (!parts || !head) return undefined
+  const rows: ReactElement[] = []
+  for (const [i, row] of parts.rows.entries()) {
+    // Finished rows are kept by their place and text; the row being typed is parsed fresh each frame.
+    const key = `${i}\n${row}`
+    let drawn = head.rows.get(key)
+    if (!drawn) {
+      drawn = tableRow(parts, row, i)
+      if (!drawn) return undefined
+      head.rows.set(key, drawn)
+    }
+    rows.push(drawn)
+  }
+  if (parts.partial) {
+    const drawn = tableRow(parts, parts.partial, rows.length)
+    if (!drawn) return undefined
+    rows.push(drawn)
+  }
+  if (!rows.length) return head.fragment
+  // As the whole parse builds it: one child alone, more as a list.
+  const tbody = jsx('tbody', { children: rows.length === 1 ? rows[0] : rows }, 'tbody-0')
+  const children = childrenOf(head.fragment).slice()
+  children[head.at] = cloneElement(head.table, { children: [childrenOf(head.table)[0], tbody] })
+  return cloneElement(head.fragment, { children: children.length === 1 ? children[0] : children })
+}
+
+/** How many table rows were parsed on their own while streaming (tests). */
+export const tableRowsParsedCount = () => tableRowsParsed
 
 /** How many parsed texts are kept now (tests). */
 export const parsedCount = () => parsed.size
