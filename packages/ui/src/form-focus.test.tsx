@@ -286,8 +286,8 @@ const moved = (running: boolean): ExtensionView => {
   return {
     type: 'stack',
     children: [
-      { type: 'list', key: 'running', label: 'Running', items: running ? [first!, second!] : [second!] },
-      ...(running ? [] : [{ type: 'list' as const, key: 'ended', label: 'Ended', items: [first!] }]),
+      { type: 'list', label: 'Running', items: running ? [first!, second!] : [second!] },
+      ...(running ? [] : [{ type: 'list' as const, label: 'Ended', items: [first!] }]),
     ],
   } as ExtensionView
 }
