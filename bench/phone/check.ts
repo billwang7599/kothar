@@ -145,8 +145,16 @@ const takesFinger = (page: Page, target: string | Locator, skipLeft = false) =>
     return ''
   }, skipLeft)
 
+/**
+ * Waits until nothing lies over the chat for a scroll (the desktop's hover shield, chat.tsx holdHover), so the checks
+ * see the controls themselves: under it every control would be skipped, and a check would pass on nothing.
+ */
+const shieldDown = (page: Page) =>
+  page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('[data-hover-shield]')].every((el) => getComputedStyle(el).pointerEvents === 'none'), null, { timeout: 5000 })
+
 /** Expects the control to take a 44 px finger, naming what a tap hits instead when it doesn't. */
 const fingerCheck = async (page: Page, target: string | Locator, label: string, skipLeft = false) => {
+  await shieldDown(page)
   const miss = await takesFinger(page, target, skipLeft)
   expectThat(!miss, `${label} ${miss}`)
 }
@@ -157,8 +165,9 @@ const fingerCheck = async (page: Page, target: string | Locator, label: string, 
  * neither: a tap on any visible part of a button hits that button, and neighbours share the space between them.
  * Returns what misses, as "taker | neighbour".
  */
-const fairFingers = (page: Page) =>
-  page.evaluate(() => {
+const fairFingers = async (page: Page) => {
+  await shieldDown(page)
+  return page.evaluate(() => {
     const CTRL = 'button, a[href], [role=button], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=switch], [role=checkbox], [role=option], input, select, textarea, summary'
     const owner = (n: Element | null) => n?.closest(CTRL) ?? null
     const name = (el: Element) => (el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 32)
@@ -219,6 +228,7 @@ const fairFingers = (page: Page) =>
       }
     return [...new Set(misses)]
   })
+}
 
 /** Code blocks whose corner buttons sit over their code (a touch screen shows them all the time). */
 const buttonsOnCode = (page: Page) =>
