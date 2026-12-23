@@ -210,6 +210,21 @@ test('a refused Edit keeps the box open with what was typed, to send again', () 
   expect(sent).toHaveLength(2)
 })
 
+// U-05: Arabic or Hebrew the user sent reads right to left, by its own first letter, not the quote card's above it.
+test("a sent message's text and its edit box take their direction from the text, apart from a quote above", () => {
+  const item: Item = { kind: 'user', text: '> quoted English line\n\nשלום, זה בסדר? English באמצע.', entry: 3 }
+  render(item, chatOf({ items: [item] }), () => {})
+  const bubble = container.querySelector('[data-find-text]')!
+  const text = [...bubble.querySelectorAll('[dir="auto"]')]
+  expect(text).toHaveLength(1)
+  expect(text[0]!.textContent).toBe('שלום, זה בסדר? English באמצע.')
+  expect(bubble.getAttribute('dir')).toBeNull()
+
+  press(container.querySelector('[aria-label="More for this message"]')!)
+  press(menuItems().find((i) => i.textContent === 'Edit')!)
+  expect(container.querySelector('[aria-label="Edit message"]')!.getAttribute('dir')).toBe('auto')
+})
+
 test('Edit and Undo wait for the chat to stop; Undo is only on the last message', () => {
   const first: Item = { kind: 'user', text: 'first', entry: 0 }
   const last: Item = { kind: 'user', text: 'last', entry: 2 }

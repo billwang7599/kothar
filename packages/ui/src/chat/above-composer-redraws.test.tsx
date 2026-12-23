@@ -84,3 +84,10 @@ test('a change to the queue, the status or the connection still shows at once', 
   expect(container.textContent).not.toContain('Sends when this turn ends')
   expect(container.textContent).toContain("Sends when you're back")
 })
+
+// U-05: a queued Arabic or Hebrew message reads right to left in its row, its ellipsis on the side it ends.
+test("a queued message's text takes its direction from the text", () => {
+  render(viewOf({ queue: [{ id: 'q2', text: 'مرحبا بالعالم' }] }))
+  const text = [...container.querySelectorAll('[aria-label="Queued messages"] [dir="auto"]')]
+  expect(text.map((t) => t.textContent)).toEqual(['مرحبا بالعالم'])
+})

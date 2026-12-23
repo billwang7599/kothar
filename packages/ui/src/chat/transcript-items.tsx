@@ -623,7 +623,13 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
                     open={(index, from) => showQuoted(chat.id, quotes[index]!, from, { before: entry })}
                   />
                 )}
-                {rest.trim() && <UserText text={rest} />}
+                {/* Its own direction from its first letter (U-05): Arabic or Hebrew reads right to left, and a quote card
+                    above doesn't decide it. */}
+                {rest.trim() && (
+                  <div dir="auto">
+                    <UserText text={rest} />
+                  </div>
+                )}
               </div>
             </div>
           )

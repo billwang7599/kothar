@@ -100,6 +100,8 @@ export function EditBox({ text: initial, save, cancel: close, canSave }: EditPro
       <textarea
         className="block max-h-[calc(12lh+16px)] min-h-[calc(2lh+16px)] w-full resize-none rounded-[12px_12px_4px_12px] border border-accent bg-panel px-12 py-8 text-body leading-[1.5] shadow-floating field-sizing-content"
         aria-label="Edit message"
+        // Right to left as the user types Arabic or Hebrew, as the message it edits reads.
+        dir="auto"
         value={text}
         autoFocus
         onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
