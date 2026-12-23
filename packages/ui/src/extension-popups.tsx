@@ -237,7 +237,7 @@ type PopupFrameProps = {
  * The window popups open in, the extensions' and the Inbox's: a large window over the chat. The user resizes it by its
  * corner or maximises it to fill the window, and it opens at that size next time (popup-size.ts). Esc restores a
  * maximised popup, then closes it. Opening it puts focus in the popup itself; closing it puts focus back where it was,
- * or in the message box when that's gone.
+ * or in the message box when that's gone, unless focus has gone somewhere else since.
  */
 export function PopupFrame({ id, title, chatId, content: given, focusTaken, firstFocus, onClose = () => openPopup(null), actions, full = false, compact = false, fit = false, children }: PopupFrameProps) {
   const own = useRef<HTMLDivElement>(null)
@@ -272,6 +272,10 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
               onCloseAutoFocus={(e) => {
                 e.preventDefault()
                 if (focusTaken?.()) return
+                // Only focus that fell to the page with the popup is put back. Where the user, or a popup that took over
+                // (the Marketplace opened from Settings, its search), has put it since stays.
+                const active = document.activeElement
+                if (active && active !== document.body && active.isConnected) return
                 const back = opener.current
                 if (canReturnTo(back)) returnFocus(back)
                 else if (chatId) wantComposerFocus(chatId)

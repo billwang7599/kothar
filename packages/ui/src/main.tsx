@@ -354,6 +354,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     setDefaultRefused(true)
   const openSettings = useCallback((page?: SettingsPage) => {
     if (page) setSettingsPage(page)
+    setSettingsBack(false)
     setSettingsOpen(true)
   }, [])
   // A kothar:settings/<page>#<anchor> link in an extension's view: the page, then its anchor shown once it's drawn
@@ -456,8 +457,10 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   // Skills and MCP servers, with what's built in and what the user added, and the rest (the catalog, extensions, themes) waits
   // for the switch, which Settings' Browse buttons show instead.
   const [marketplace, setMarketplace] = useState(false)
-  // Opened from Settings, the Marketplace takes its place, and closing it hands focus to the message box.
+  // Opened from Settings, the Marketplace takes its place, and closing it (Esc, ×) goes back to the same Settings page.
   const fromSettings = useRef(false)
+  // Settings is back from the Marketplace it opened: its Add… button takes focus again, not the window.
+  const [settingsBack, setSettingsBack] = useState(false)
   // The category the Marketplace opens on: Skills from the / picker's Browse skills…, else the one picked last.
   const [marketKind, setMarketKind] = useState<MarketKindFilter>()
   const openMarketplace = useCallback(
@@ -468,6 +471,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       setMarketKind(kind)
       fromSettings.current = settingsOpen
       setSettingsOpen(false)
+      setSettingsBack(false)
       setMarketplace(true)
     },
     [marketplaceOn, openSettings, settingsOpen],
@@ -485,9 +489,12 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const closeMarketplace = useCallback(() => {
     setMarketplace(false)
     setMarketKind(undefined)
-    if (fromSettings.current) wantComposerFocus(state.selectedId)
+    if (fromSettings.current) {
+      setSettingsBack(true)
+      setSettingsOpen(true)
+    }
     fromSettings.current = false
-  }, [state.selectedId])
+  }, [])
   // The setup screen, reopened from Settings → Engines or the palette's Setup: on Pick your AI, never the intro. A new
   // key mounts it fresh there; Settings closes so the screen can show (it gives way to Settings).
   const [setupAgain, setSetupAgain] = useState(0)
@@ -783,6 +790,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               page={settingsPage}
               openPage={setSettingsPage}
               open={settingsOpen}
+              back={settingsBack}
               close={() => setSettingsOpen(false)}
             />
             {selected ? (

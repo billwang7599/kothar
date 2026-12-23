@@ -222,9 +222,11 @@ type SettingsProps = Omit<PageProps, 'openPage'> & {
   page: SettingsPage
   openPage: (page: SettingsPage) => void
   close: () => void
+  // Back from the Marketplace it opened (Add skills…, Add servers…): the button that opened it takes focus again.
+  back?: boolean
 }
 
-export function SettingsDialog({ open, page, openPage, close, ...props }: SettingsProps) {
+export function SettingsDialog({ open, page, openPage, close, back = false, ...props }: SettingsProps) {
   const communityOn = props.communityExtensions ?? false
   // A part's page of its own shows only while this Kothar has the part (an older core may not). Then each installed
   // extension's page, by name, under Installed.
@@ -264,7 +266,12 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
   }
   // The same window as every other popup (PopupFrame): its size, title, maximise and close.
   return (
-    <PopupFrame id={open ? SETTINGS_POPUP : undefined} title="Settings" onClose={requestClose}>
+    <PopupFrame
+      id={open ? SETTINGS_POPUP : undefined}
+      title="Settings"
+      onClose={requestClose}
+      firstFocus={back ? () => document.querySelector<HTMLElement>(`[data-popup="${SETTINGS_POPUP}"] [data-open-market-tab]`) : undefined}
+    >
                 <Tabs.Root
                   className="flex min-h-0 min-w-0 flex-1 bg-bg max-[600px]:flex-col"
                   orientation="vertical"
