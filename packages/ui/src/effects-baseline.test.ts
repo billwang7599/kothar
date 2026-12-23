@@ -27,7 +27,7 @@ const GRANDFATHERED: Record<string, number> = {
   'diff-view.tsx': 7,
   'engine-state.tsx': 1,
   'extension-breadcrumb.tsx': 1,
-  'extension-dock.tsx': 4,
+  'extension-dock.tsx': 3,
   'extension-popups.tsx': 5,
   'extension-view.tsx': 6,
   'file-links.tsx': 1,

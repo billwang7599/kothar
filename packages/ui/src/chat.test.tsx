@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, resetChatForTests, roomBelow } from './chat.tsx'
 import { RECONNECTING_PLACEHOLDER, WAITS_ON_YOU_WORDS } from './chat/composer.tsx'
 import { ConfirmDialog, JUMP_LANE_PX, resetControlsForTests, setToastSink, type ToastRequest } from './controls.tsx'
@@ -50,6 +51,9 @@ import {
 } from '@kothar/core/shared'
 import type { ChatView, Item } from './state.ts'
 import { FoldersPanelBody } from './chat/space-folders.tsx'
+
+// Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.
+beforeAll(async () => void (await LateExtensionViewer.late.start()))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

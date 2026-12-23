@@ -1,6 +1,11 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { lateView } from './late.ts'
 import type { ExtensionViewer as Viewer } from './extension-view.tsx'
+import type { Icicle as IcicleChart } from './extension-icicle.tsx'
+
+// The panel's own late parts are defined here, in launch code, so their idle fetches start at launch as before, not
+// once the panel's code is in, and the panel's file carries no list of their files.
+export { MarkdownEditor } from './markdown-editor.tsx'
 
 /**
  * An extension's panel (extension-view.tsx, with the diff view and the page frame it draws), loaded late (late.ts):
@@ -13,10 +18,22 @@ export const ExtensionViewer = lateView<ComponentProps<typeof Viewer>>(
   () => import('./extension-view.tsx').then(({ ExtensionViewer }) => ExtensionViewer),
   {
     idle: true,
-    fallback: () => (
-      <div className="flex min-h-24 items-start py-4" aria-busy="true" data-loading>
-        <span className="sr-only">Loading…</span>
-      </div>
-    ),
+    fallback: () => <LoadingBox />,
   },
+)
+
+/**
+ * The icicle chart (extension-icicle.tsx), loaded late (late.ts): only a view that draws one, such as Memory's map,
+ * needs it. Fetched once the window is idle after launch, so it's almost always in when one first shows; sooner, it
+ * draws the moment its file lands.
+ */
+export const Icicle = lateView<ComponentProps<typeof IcicleChart>>(() => import('./extension-icicle.tsx').then(({ Icicle }) => Icicle), { idle: true })
+
+/** Where a panel will draw, while it's on its way: its code (here) or its view (extension-view.tsx's Loading, which adds
+ * its dots after a moment). */
+export const LoadingBox = ({ children }: { children?: ReactNode }) => (
+  <div className="flex min-h-24 items-start py-4" aria-busy="true" data-loading>
+    <span className="sr-only">Loading…</span>
+    {children}
+  </div>
 )

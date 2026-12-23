@@ -26,7 +26,7 @@ import { NoteView } from './note-view.tsx'
  * left open at launch, whose patch is asked of the core anyway. Fetched once the window is idle; until it's in, the same
  * Loading… line the patch shows while it's on its way, so nothing new flashes. If it fails, Try again in its place.
  */
-const DiffView = lateView<ComponentProps<typeof Diff>>(() => import('../diff-view.tsx').then(({ DiffView }) => DiffView), {
+export const DiffView = lateView<ComponentProps<typeof Diff>>(() => import('../diff-view.tsx').then(({ DiffView }) => DiffView), {
   idle: true,
   fallback: () => <div className="px-6 pb-4 text-sm text-faint">Loading…</div>,
 })

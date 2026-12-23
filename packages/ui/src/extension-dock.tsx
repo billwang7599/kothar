@@ -2,11 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { m } from 'motion/react'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { Button, Hint, TRANSITION } from './controls.tsx'
-import { revealLater } from './search.tsx'
 import { ActionsScope } from './actions-list.tsx'
-import { ExtensionViewer } from './extension-viewer.tsx'
-import { whileStale } from './extension-links.ts'
-import { GrowIcon, takeUserOpened } from './extension-popups.tsx'
+import { GrowIcon, PaneView, usePanelAsked } from './extension-popups.tsx'
 import { extensionTabId, openDock, useDock, widenDock } from './panel-tab.ts'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { panelKey, type State } from './state.ts'
@@ -65,12 +62,7 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
   // Whether it fills, as it last settled: until a change of fill has animated, the width animates.
   const [settledFills, setSettledFills] = useState<boolean>()
   const { extension, id } = panel
-  useEffect(() => {
-    if (!connected || !extension || !id) return
-    send({ type: 'extension.panel.get', chatId, extension, panel: id, place: 'dock', ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
-    // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
-    return () => send({ type: 'extension.panel.close', chatId, extension, panel: id, place: 'dock' })
-  }, [chatId, connected, extension, id, send])
+  usePanelAsked(chatId, extension, id, 'dock', connected, send)
   // Esc narrows a widened dock again, unless something inside it (a dialog, a field) used the key.
   useEffect(() => {
     if (!wide || hidden) return
@@ -159,19 +151,7 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
       {/* Padded as the header is, so the content's left edge lines up with its title; never under 12 (DESIGN.md, Padding). */}
       {/* ⌘K and the Actions' own keys work while focus is in the dock's content (actions-list.tsx). */}
       <ActionsScope>
-        <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
-          <ExtensionViewer
-            extension={panel.extension}
-            view={shown?.view}
-            error={shown?.error}
-            name={title}
-            retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id, place: 'dock' })}
-            act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
-            set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
-            reveal={(path) => send({ type: 'reveal', path })}
-            showMessage={(entry) => revealLater({ chatId, entry })}
-          />
-        </div>
+        <PaneView shown={shown} name={title} extension={panel.extension} panel={{ chatId, id: panel.id, place: 'dock', send }} />
       </ActionsScope>
     </m.aside>
   )

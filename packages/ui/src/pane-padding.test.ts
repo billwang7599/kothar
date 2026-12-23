@@ -8,7 +8,9 @@ const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'u
 for (const file of ['./extension-dock.tsx', './extension-popups.tsx']) {
   test(`${file}: content padded as the header is, 16 and 12 when narrow`, () => {
     const text = source(file)
-    const content = text.match(/className="pane-content ([^"]*)"/)?.[1] ?? ''
+    // The dock draws its content with the popup's PaneView (extension-popups.tsx).
+    const drawn = text.includes('<PaneView ') ? source('./extension-popups.tsx') : text
+    const content = drawn.match(/className="pane-content ([^"]*)"/)?.[1] ?? ''
     expect(content.split(' ')).toEqual(expect.arrayContaining(['p-16', '@max-[360px]:p-12']))
     expect(content).not.toMatch(/(^| )p[xl]?-(0|2|4|6|8)( |$)/)
     // Its header's title starts at the same edge, at both widths.

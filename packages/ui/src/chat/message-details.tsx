@@ -19,8 +19,6 @@ export function detailsFor(details: readonly MessageDetailInfo[] | undefined, ki
   return details.filter((d) => d.kinds.includes(kind) && (!d.entries || d.entries.includes(entry)))
 }
 
-const NO_ACT = () => {}
-
 type DetailProps = {
   detail: MessageDetailInfo
   chatId: string
@@ -59,7 +57,6 @@ function MessageDetail({ detail, chatId, entry, connected, send, view }: DetailP
               <ExtensionViewer
                 view={view?.view}
                 error={view?.error}
-                act={NO_ACT}
                 extension={extension}
                 name={detail.label}
                 retry={() => send({ type: 'extension.detail.get', chatId, extension, detail: id, entry })}
