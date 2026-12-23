@@ -429,6 +429,14 @@
     background-color: var(--color-wash);
     transition-duration: 0ms;
   }
+  /* A switch's track takes one shade deeper under the pointer, off (more of the faint grey) or on (the accent's hover
+     shade), as a hint it can be pressed (INTERACTIONS.md [06]); only the switch flips its row. */
+  [role='switch']:enabled:hover {
+    --switch-off: color-mix(in srgb, var(--faint) 68%, transparent);
+  }
+  [role='switch'][data-state='checked']:enabled:hover {
+    --color-accent: var(--color-accent-hover);
+  }
   @media (prefers-reduced-motion: reduce) {
     :where(button, a[href], summary, [role='option'], [role='menuitem'], [role='tab'], [class*='hover:']) {
       transition-duration: 0ms;

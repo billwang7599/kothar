@@ -18,3 +18,12 @@ test("Firefox, which draws no scrollbar gutter, gives the sidebar's list the sam
   // Where ::-webkit-scrollbar works (Chromium, WebKit), the gutter itself is 14 px, so both stop rows at the same place.
   expect(css).toMatch(/\.scroll-inset::-webkit-scrollbar\s*\{[^}]*width:\s*14px/)
 })
+
+test('a switch shades one step under the pointer, off and on, from the stylesheet alone (N-08)', () => {
+  const off = /\[role='switch'\]:enabled:hover\s*\{([^}]*)\}/.exec(css)
+  expect(off![1]).toMatch(/--switch-off:\s*color-mix\(in srgb, var\(--faint\) 68%, transparent\)/)
+  const on = /\[role='switch'\]\[data-state='checked'\]:enabled:hover\s*\{([^}]*)\}/.exec(css)
+  expect(on![1]).toMatch(/--color-accent:\s*var\(--color-accent-hover\)/)
+  // At rest it's the faint grey at 50%, so hover is a step deeper.
+  expect(css).toMatch(/--switch-off:\s*color-mix\(in srgb, var\(--faint\) 50%, transparent\)/)
+})
