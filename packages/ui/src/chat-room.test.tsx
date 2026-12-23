@@ -327,3 +327,31 @@ test('Esc after the user scrolled away moves nothing they see', async () => {
   expect(list().scrollTop).toBe(top)
   expect(roomPx()).toBe(ROOM_PX)
 })
+
+test('Esc after a small stray step up still lets the room go', async () => {
+  await sendWhileIdle()
+  act(() => list().dispatchEvent(new Event('scroll')))
+  // A trackpad brushed while reading the reply: a few px up, less than following's own slack.
+  scrollBy(-6, true)
+  await render({ status: 'stopping', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
+  await layoutChanged()
+  expect(roomPx()).toBe(0)
+  expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
+})
+
+test('Esc: the room first takes in the Interrupted row at once, so the view never steps up for it, then eases away', async () => {
+  await sendWhileIdle()
+  act(() => list().dispatchEvent(new Event('scroll')))
+  // Each style the room had, in order: a mutation record holds the one before it.
+  const styles: string[] = []
+  const watch = new MutationObserver((records) => styles.push(...records.map((r) => r.oldValue ?? '')))
+  watch.observe(room(), { attributes: true, attributeFilter: ['style'], attributeOldValue: true })
+  // The Interrupted row adds 34 px under the reply.
+  grown = 34
+  await render({ status: 'stopping', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
+  await layoutChanged()
+  styles.push(...watch.takeRecords().map((r) => r.oldValue ?? ''), room().getAttribute('style') ?? '')
+  watch.disconnect()
+  const heights = [...new Set(styles.map((s) => `${/height: ([\d.]+px)/.exec(s)?.[1]}|${s.includes('transition') ? 'eased' : 'at once'}`))]
+  expect(heights).toEqual([`${ROOM_PX}px|at once`, `${ROOM_PX - 34}px|at once`, `${ROOM_PX - 34}px|eased`, '0px|eased'])
+})
