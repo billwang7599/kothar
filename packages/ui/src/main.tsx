@@ -9,7 +9,7 @@ import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedM
 import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
 import { ChatActions } from './chat/chat-actions.tsx'
-import { useCore } from './connection.ts'
+import { macPickers, onServer, useCore } from './connection.ts'
 import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { dropLocalChecks, localChecked } from './local-install.ts'
@@ -17,6 +17,7 @@ import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
 import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
+import type { ServersBridge } from './computers/types.ts'
 import { SettingsDialog } from './settings-dialog.tsx'
 import { SETTINGS_PAGE_LIST as SETTINGS_PAGES } from './settings/page-list.ts'
 import { aboutYouOf } from './context-parts.tsx'
@@ -146,6 +147,8 @@ declare global {
       updates?: UpdatesBridge
       /** The Mac's version, such as "15.5"; absent off macOS. */
       macosVersion?: string
+      /** Computers (computers/*): servers this Mac paired with. Only the desktop app has it. */
+      servers?: ServersBridge
     }
   }
 }
@@ -451,8 +454,9 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   // What a restart would stop.
   const running = state.chats.filter((c) => c.status !== 'idle').length
   const newChatFromFolder = useCallback(async () => {
-    if (!connected || !window.kothar) return
-    const picked = await window.kothar.pickFolder()
+    const desktop = macPickers()
+    if (!connected || !desktop) return
+    const picked = await desktop.pickFolder()
     if (picked) send({ type: 'chat.create', name: folderName(picked), folders: [picked] })
   }, [connected, send])
   const [searching, setSearching] = useState(false)
@@ -591,7 +595,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     reportBug: () => void openIssue('bug', selected, state.engines),
     requestFeature: () => void openIssue('feature', selected, state.engines),
     ...panelShortcuts({ covered: settingsOpen || marketplace, chatOpen: !!selected, toggleSidebar, toggleContext }),
-    ...(window.kothar && { newSpaceFromFolder: () => void newChatFromFolder() }),
+    ...(macPickers() && { newSpaceFromFolder: () => void newChatFromFolder() }),
     ...(!settingsOpen && !marketplace && panelKeys),
     ...(!settingsOpen && !marketplace && { inbox: toggleInbox }),
     ...waitingCardKeys(settingsOpen || marketplace, state.chats),
@@ -625,7 +629,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         toggleSidebar,
         toggleContext,
         ...(connected && { newSpace, importProjects }),
-        ...(window.kothar && connected && { newSpaceFromFolder: () => void newChatFromFolder() }),
+        ...(macPickers() && connected && { newSpaceFromFolder: () => void newChatFromFolder() }),
         search: () => setSearching(true),
         findInChat: () => runShortcut('findInChat'),
         inbox: toggleInbox,
@@ -716,7 +720,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                         extensions: state.extensions,
                         panelViews: state.panelViews,
                         terminalErrors: state.terminalErrors,
-                        pickers: window.kothar,
+                        pickers: macPickers(),
                       }
                     }
                   />
@@ -731,7 +735,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             {/* One banner at a time, most urgent first (TopBanners): two stacked pushed the chat down 66 px. The next
                 one shows once the one above it is dealt with. */}
             <TopBanners>
-              {state.rejected && (
+              {/* On a server, Computers says what happened (signed out) under its row instead. */}
+              {state.rejected && !onServer() && (
                 <Banner tone="error" urgent>
                   The core rejected this window. Open the link the core printed; it carries the token.
                 </Banner>
@@ -799,7 +804,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               running={running}
               chats={chrome}
               openMarketplace={openMarketplaceOn}
-              pickFolder={window.kothar?.pickFolder}
+              pickFolder={macPickers()?.pickFolder}
               connected={connected}
               send={send}
               page={settingsPage}
@@ -884,7 +889,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             market={market}
             connected={connected}
             send={send}
-            pickFolder={window.kothar?.pickFolder}
+            pickFolder={macPickers()?.pickFolder}
             restart={state.restart}
             running={running}
             catalogOn={marketplaceOn}
@@ -921,7 +926,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             request={nameRequest}
             chats={chrome}
             toasts={state.toasts}
-            pickFolder={window.kothar?.pickFolder}
+            pickFolder={macPickers()?.pickFolder}
             connected={connected}
             send={send}
             close={() => setNameRequest(null)}
@@ -941,7 +946,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             engines={state.engines}
             connected={connected}
             send={send}
-            pickFolders={window.kothar?.pickFolders}
+            pickFolders={macPickers()?.pickFolders}
             openChat={select}
           />
           <WorkFolder
@@ -950,7 +955,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             connected={connected}
             send={send}
             toasts={state.toasts}
-            pickFolder={window.kothar?.pickFolder}
+            pickFolder={macPickers()?.pickFolder}
             close={firstRun ? undefined : () => setChangingWorkFolder(false)}
           />
           <ConfirmDialog />

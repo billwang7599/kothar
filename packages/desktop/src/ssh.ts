@@ -83,6 +83,7 @@ export function macName() {
 
 /** The JSON line sent on stdin: {"name":"…"} and a newline, never over 1 KB. */
 export function nameLine(device: string) {
+  // eslint-disable-next-line no-control-regex
   let name = [...device.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()].slice(0, NAME_MAX).join('')
   while (Buffer.byteLength(JSON.stringify({ name })) + 1 > STDIN_MAX) name = [...name].slice(0, -1).join('')
   return `${JSON.stringify({ name: name || 'Mac' })}\n`

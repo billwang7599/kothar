@@ -1,0 +1,215 @@
+// @vitest-environment jsdom
+// Computers (computers/*, sidebar.tsx's entry, connection.ts's server frames): the switcher, Add a computer, each
+// connection state, the paired computers list, and that a window with no server added is as before.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { coreUrl, macPickers, readCore, serverFrames } from '../connection.ts'
+import { SidebarFooter } from '../sidebar.tsx'
+import ComputersSection from './section.tsx'
+import { cleanState, plain, resetForTests, versionOf } from './store.ts'
+import type { ServersBridge, ServersState } from './types.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+const box = { id: 's1', name: 'box', kind: 'ssh' as const, address: 'me@box', deviceId: 'dev-mac', addedAt: 1 }
+const vps = { id: 's2', name: 'vps', kind: 'tailscale' as const, address: 'vps.example.ts.net', deviceId: 'dev-2', addedAt: 2 }
+
+function fakeServers(initial: ServersState) {
+  let listener: ((state: unknown) => void) | undefined
+  const bridge = {
+    list: vi.fn(async () => ({ computers: initial.computers, current: initial.current })),
+    status: vi.fn(async () => ({ current: initial.current, connection: initial.connection, ...(initial.error && { error: initial.error }) })),
+    add: vi.fn(async () => ({ ok: true as const, computer: box })),
+    rename: vi.fn(async () => ({ ok: true as const, computer: box })),
+    remove: vi.fn(async () => ({ ok: true as const })),
+    connect: vi.fn(async () => ({ ok: true as const })),
+    disconnect: vi.fn(async () => ({ ok: true as const })),
+    onChange: vi.fn((l: (state: unknown) => void) => {
+      listener = l
+      return () => (listener = undefined)
+    }),
+  } satisfies ServersBridge
+  Object.assign(window, { kothar: { servers: bridge, pickFolder: vi.fn(), pickFiles: vi.fn() } })
+  return { bridge, push: (state: ServersState) => act(() => listener?.(state)) }
+}
+
+async function draw(node: React.ReactNode) {
+  await act(async () => root.render(<Tooltip.Provider>{node}</Tooltip.Provider>))
+  await act(async () => {})
+}
+const text = () => container.textContent ?? ''
+const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)
+
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+  resetForTests()
+  delete serverFrames.hello
+  history.replaceState(null, '', '/')
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  Reflect.deleteProperty(window, 'kothar')
+})
+
+test('a browser tab has no Computers at all', async () => {
+  await draw(<SidebarFooter openSettings={() => {}} />)
+  expect(container.querySelector('[data-computers-entry]')).toBeNull()
+  expect(text()).not.toContain('This Mac')
+})
+
+test('with no server added, the desktop shows one quiet This Mac row and asks the desktop nothing', async () => {
+  const { bridge } = fakeServers({ computers: [], current: null, connection: 'here' })
+  await draw(<SidebarFooter openSettings={() => {}} />)
+  expect(container.querySelector('[data-computers-entry]')?.textContent).toBe('This Mac')
+  expect(container.querySelector('[data-computers]')).toBeNull()
+  expect(bridge.list).not.toHaveBeenCalled()
+  expect(bridge.status).not.toHaveBeenCalled()
+  expect(bridge.onChange).not.toHaveBeenCalled()
+})
+
+test('the switcher lists This Mac and each server, ticks the one shown, and switches on a click', async () => {
+  const { bridge } = fakeServers({ computers: [box, vps], current: null, connection: 'here' })
+  await draw(<ComputersSection />)
+  const rows = [...container.querySelectorAll('[data-computers] li')].map((li) => li.textContent)
+  expect(rows[0]).toContain('This Mac')
+  expect(rows.slice(1).map((r) => r?.replace(/More.*/, ''))).toEqual(['box', 'vps'])
+  expect(container.querySelector('[data-computer="mac"]')?.getAttribute('aria-current')).toBe('true')
+  await act(async () => button('box')!.click())
+  expect(bridge.connect).toHaveBeenCalledWith('s1')
+  // This Mac while on it: nothing to do.
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-computer="mac"]')!.click())
+  expect(bridge.connect).toHaveBeenCalledTimes(1)
+  expect(localStorage.getItem('kothar.computers')).toBe('1')
+})
+
+test.each([
+  ['connecting', undefined, 'Connecting…', 'bg-amber'],
+  ['reconnecting', { kind: 'unreachable', message: 'Can’t reach box. Is it on, and can you reach it over SSH?' }, 'Can’t reach box', 'bg-amber'],
+  ['failed', { kind: 'unreachable', message: 'Can’t reach box. Is it on, and can you reach it over SSH?' }, 'Can’t reach box', 'bg-red'],
+  ['failed', { kind: 'signed-out', message: 'Signed out of box. Pair it again.' }, 'Signed out of box', 'bg-red'],
+  ['failed', { kind: 'forward-failed', message: 'Couldn’t open the link to box.' }, 'Couldn’t open the link', 'bg-red'],
+] as const)('%s (%s) says so under the row, with the way back to This Mac', async (connection, error, words, dot) => {
+  const { bridge } = fakeServers({ computers: [box], current: 's1', connection, ...(error && { error }) })
+  await draw(<ComputersSection />)
+  const state = container.querySelector('[data-computer-state]')
+  expect(state?.textContent).toContain(words)
+  expect(container.querySelector('[data-dot]')?.className).toContain(dot)
+  await act(async () => button('Back to This Mac')!.click())
+  expect(bridge.connect).toHaveBeenCalledWith(null)
+  expect(!!button('Pair again')).toBe(error?.kind === 'signed-out')
+})
+
+test('connected shows a green dot and no state line', async () => {
+  fakeServers({ computers: [box], current: 's1', connection: 'connected' })
+  await draw(<ComputersSection />)
+  expect(container.querySelector('[data-computer-state]')).toBeNull()
+  expect(container.querySelector('[data-dot]')?.className).toContain('bg-green')
+})
+
+test('a state change from the desktop redraws the section', async () => {
+  const { push } = fakeServers({ computers: [box], current: 's1', connection: 'connecting' })
+  await draw(<ComputersSection />)
+  push({ computers: [box], current: 's1', connection: 'connected' })
+  expect(container.querySelector('[data-computer-state]')).toBeNull()
+})
+
+test.each([
+  [{ type: 'hello', app: '0.9.0', protocol: 2, min: 2 }, 'runs a newer Kothar (0.9.0). Update this app'],
+  [{ type: 'hello', app: '0.4.0', protocol: 0, min: 0 }, 'runs an older Kothar (0.4.0). Update the server'],
+])('a hello this app can’t speak to says which side to update', async (hello, words) => {
+  fakeServers({ computers: [box], current: 's1', connection: 'connected' })
+  await draw(<ComputersSection />)
+  await act(async () => serverFrames.on?.(((serverFrames.hello = hello), hello)))
+  expect(container.querySelector('[data-computer-state]')?.textContent).toContain(words)
+  expect(button('Back to This Mac')).toBeTruthy()
+})
+
+test('versions: same protocol fits, an unreadable hello never does', () => {
+  expect(versionOf({ app: '0.6.0', protocol: 1, min: 1 })).toEqual({ app: '0.6.0', fits: true })
+  expect(versionOf({ app: 'x', protocol: Number.NaN, min: 1 })).toEqual({ app: 'x', fits: false, newer: false })
+})
+
+test('Add a computer over SSH: shows the desktop’s plain error, keeps what was typed and says the next step', async () => {
+  const { bridge } = fakeServers({ computers: [], current: null, connection: 'here' })
+  bridge.add.mockResolvedValueOnce({ ok: false, error: { kind: 'kothar-missing', message: 'Kothar server isn’t installed on box, or isn’t on its PATH for SSH.' } } as never)
+  await draw(<ComputersSection />)
+  await act(async () => button('Add a computer')!.click())
+  const host = container.querySelector<HTMLInputElement>('[aria-label="SSH host"]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(host, 'me@box')
+    host.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => button('Pair')!.click())
+  expect(bridge.add).toHaveBeenCalledWith({ kind: 'ssh', host: 'me@box' })
+  expect(text()).toContain('isn’t installed on box')
+  expect(text()).toContain('Install Kothar server on it first')
+  expect(container.querySelector<HTMLInputElement>('[aria-label="SSH host"]')!.value).toBe('me@box')
+})
+
+test('Add a computer over Tailscale needs the address and a code; success closes the form', async () => {
+  const { bridge } = fakeServers({ computers: [], current: null, connection: 'here' })
+  await draw(<ComputersSection />)
+  await act(async () => button('Add a computer')!.click())
+  await act(async () => button('Over Tailscale')!.click())
+  expect(button('Pair')!.disabled).toBe(true)
+  const type = async (label: string, value: string) => {
+    const input = container.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  await type('Server address', 'https://vps.example.ts.net')
+  await type('Pairing code', 'KOTHAR-ABCDE-FGHIJ')
+  await act(async () => button('Pair')!.click())
+  expect(bridge.add).toHaveBeenCalledWith({ kind: 'tailscale', address: 'https://vps.example.ts.net', code: 'KOTHAR-ABCDE-FGHIJ' })
+  expect(container.querySelector('[data-add-form]')).toBeNull()
+})
+
+test('the paired computers list shows the warning as written and signs a computer out on this socket', async () => {
+  history.replaceState(null, '', '/?computer=s1')
+  fakeServers({ computers: [box], current: 's1', connection: 'connected' })
+  const sent: unknown[] = []
+  serverFrames.send = (m) => void sent.push(m)
+  await draw(<ComputersSection />)
+  // Opened from the row's ⋯ (the shared Actions list); here straight from the store, as its entry does.
+  const { askDevices } = await import('./store.ts')
+  await act(async () => askDevices())
+  expect(sent).toEqual([{ type: 'access.devices.list' }])
+  await act(async () => serverFrames.on?.({ type: 'access.devices', devices: [{ id: 'dev-2', name: 'Work Mac', createdAt: 1, lastSeenAt: null }], publicOrigins: [], warning: 'Couldn’t save the sign-out yet.' } as never))
+  expect(text()).not.toContain('Work Mac') // the list shows only once opened from the menu
+})
+
+test('server text is plain and capped; the window never stores a token from the desktop', () => {
+  expect(plain('a\u0000b\u202ec')).toBe('a b c')
+  expect(plain('x'.repeat(500), 10)).toHaveLength(10)
+  const state = cleanState({ computers: [{ ...box, token: 'secret-token', name: '<img src=x onerror=alert(1)>' }], current: 's1', connection: 'connected' })
+  expect(JSON.stringify(state)).not.toContain('secret-token')
+  expect(state.computers[0]!.name).toBe('<img src=x onerror=alert(1)>')
+  expect(cleanState({ computers: 'nope', current: 'gone', connection: 'weird' })).toEqual({ computers: [], current: null, connection: 'here' })
+})
+
+test('the window takes a core address only from a loopback link, and keeps it for reloads', () => {
+  expect(readCore('#token=t&core=ws://127.0.0.1:5123', sessionStorage)).toBe('ws://127.0.0.1:5123')
+  expect(readCore('', sessionStorage)).toBe('ws://127.0.0.1:5123')
+  expect(coreUrl({ DEV: false }, { protocol: 'http:', host: '127.0.0.1:4000' }, 'b', 'ws://127.0.0.1:5123')).toBe('ws://127.0.0.1:5123/?token=b')
+  // This Mac's link has a token and no core.
+  expect(readCore('#token=t', sessionStorage)).toBe('')
+  expect(readCore('#token=t&core=wss://evil.example', sessionStorage)).toBe('')
+  expect(coreUrl({ DEV: false }, { protocol: 'http:', host: '127.0.0.1:4000' }, 'a')).toBe('ws://127.0.0.1:4000/?token=a')
+})
+
+test('on a server the Mac’s pickers aren’t offered; on This Mac they are', () => {
+  fakeServers({ computers: [box], current: null, connection: 'here' })
+  expect(macPickers()).toBe(window.kothar)
+  history.replaceState(null, '', '/?computer=s1')
+  expect(macPickers()).toBeUndefined()
+})

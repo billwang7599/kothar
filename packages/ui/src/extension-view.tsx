@@ -9,7 +9,7 @@ import { SortControl } from './extension-sort.tsx'
 import { Search } from './extension-search.tsx'
 import { Markdown } from './markdown.tsx'
 import { Icicle, LoadingBox, MarkdownEditor } from './extension-viewer.tsx'
-import { windowChatFileUrl, windowExtensionFileUrl } from './connection.ts'
+import { macPickers, windowChatFileUrl, windowExtensionFileUrl } from './connection.ts'
 import { Dots } from './chat/parts.tsx'
 import { Callout } from './banners.tsx'
 import { DiffInPage, DiffView } from './diff-view.tsx'
@@ -146,7 +146,7 @@ const FOLD_LINES = 10
 // The desktop app's picker for a button's pick, or undefined in a browser tab, where there's none. A file picker gives
 // the first file chosen.
 function pickerFor(kind: 'folder' | 'file'): ((title?: string) => Promise<string | null>) | undefined {
-  const desktop = typeof window === 'undefined' ? undefined : window.kothar
+  const desktop = typeof window === 'undefined' ? undefined : macPickers()
   if (!desktop) return undefined
   if (kind === 'folder') return (title) => desktop.pickFolder(title)
   return async (title) => (await desktop.pickFiles(title))[0] ?? null

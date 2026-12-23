@@ -11,14 +11,16 @@ const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
 const MAX_RETRY_MS = 10_000
 const TOKEN_KEY = 'kothar.token'
+const CORE_KEY = 'kothar.core'
 
 export function coreUrl(
   env: { DEV: boolean; VITE_KOTHAR_CORE_URL?: string },
   page: { protocol: string; host: string },
   token: string,
+  core = '',
 ) {
   const set = env.VITE_KOTHAR_CORE_URL
-  const base = set || (env.DEV ? DEV_CORE_URL : `${page.protocol === 'https:' ? 'wss' : 'ws'}://${page.host}`)
+  const base = core || set || (env.DEV ? DEV_CORE_URL : `${page.protocol === 'https:' ? 'wss' : 'ws'}://${page.host}`)
   const url = new URL(base)
   url.searchParams.set('token', token)
   return url.href
@@ -127,7 +129,11 @@ const ENV = import.meta.env
 let shellToken: string | undefined
 const fromShell = typeof window !== 'undefined' && window.kothar?.coreToken ? () => (shellToken ??= window.kothar?.coreToken?.() ?? '') : undefined
 /** This window's core address, with its token. */
-export const windowCoreUrl = () => coreUrl(ENV, location, readToken('', sessionStorage, fromShell))
+// The shell's token is this Mac's core's; a window showing a server (?computer=, computers.ts) takes the broker's from its
+// link instead, and this Mac's window takes no core address, so one left from a server shown before is dropped.
+const shellHere = () => (onServer() ? undefined : fromShell)
+const coreHere = (hash: string) => (onServer() || !fromShell ? readCore(hash, sessionStorage) : '')
+export const windowCoreUrl = () => coreUrl(ENV, location, readToken('', sessionStorage, shellHere()), coreHere(''))
 
 type TokenStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem?(key: string): void }
 
@@ -146,6 +152,32 @@ export function readToken(hash: string, storage: TokenStorage, shell?: () => str
   if (fromLink) storage.setItem(TOKEN_KEY, fromLink)
   return fromLink ?? storage.getItem(TOKEN_KEY) ?? ''
 }
+
+/**
+ * The core this window talks to when it shows a server (the desktop's broker, ws://127.0.0.1:<port>: Computers), from
+ * the link's `core` beside its token. A link with a token and no core is This Mac. Only a loopback socket is taken.
+ */
+export function readCore(hash: string, storage: TokenStorage) {
+  const link = new URLSearchParams(hash.slice(1))
+  if (link.has('token')) storage.setItem(CORE_KEY, /^ws:\/\/127\.0\.0\.1:\d+$/.test(link.get('core')!) ? link.get('core')! : '')
+  return storage.getItem(CORE_KEY) ?? ''
+}
+
+/** Whether the window shows a server rather than this computer (the desktop opens it with ?computer=<id>). */
+export const onServer = () => location.search.includes('computer=')
+/** The desktop's own pickers, which give this Mac's paths: none while the window shows a server (paths are typed). */
+export const macPickers = () => (onServer() ? undefined : window.kothar)
+
+/**
+ * Frames only a server sends (computers/*): its hello, kept for the Computers section to read, and access.* replies.
+ * The reducer never sees them. A hello this app can't speak to ends the socket before the snapshot.
+ */
+export const serverFrames: {
+  hello?: { app: string; protocol: number; min: number }
+  on?: (message: { type: string }) => void
+  send?: (message: { type: string; [key: string]: unknown }) => void
+} = {}
+const speaks = (h: { protocol: number; min: number }) => h.min <= 1 && h.protocol >= 1
 
 type Frames = {
   hidden: () => boolean
@@ -212,7 +244,8 @@ export function useCore(dispatch: (action: Action) => void) {
     let retryMs = MIN_RETRY_MS
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
-    const token = readToken(location.hash, sessionStorage, fromShell)
+    const token = readToken(location.hash, sessionStorage, shellHere())
+    const core = coreHere(location.hash)
     // The computer's online state goes to the core as the socket opens and on each change (core connectivity.ts).
     // Online and open, the messages this window held while offline go too, after the report (chat/outbox.ts).
     const reportOnline = () => {
@@ -232,8 +265,9 @@ export function useCore(dispatch: (action: Action) => void) {
     const stopOnline = subscribeOnline(reportOnline)
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     const connect = () => {
-      const socket = new WebSocket(coreUrl(ENV, location, token))
+      const socket = new WebSocket(coreUrl(ENV, location, token, core))
       socketRef.current = socket
+      serverFrames.send = (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m))
       const batch = frameBatcher<Action>((messages) => {
         for (const message of messages) {
           if (message.type === 'chat.delta') streamedAt = performance.now()
@@ -254,6 +288,16 @@ export function useCore(dispatch: (action: Action) => void) {
       }
       socket.onmessage = (e) => {
         const message = JSON.parse(e.data)
+        if (message.type === 'hello' || message.type.startsWith('access.')) {
+          if (message.type === 'hello') serverFrames.hello = message
+          serverFrames.on?.(message)
+          if (message.type === 'hello' && !speaks(message)) {
+            stopped = true
+            socket.close()
+          }
+          return
+        }
+        if (stopped) return
         receiveTokenCounts(message, (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m)))
         receiveDamagedSpaces(message)
         batch.push(message)
