@@ -1129,11 +1129,64 @@ describe('Tidy', () => {
     t.writeLearned(chatId, LONG)
     await t.panelAction(chatId, { name: 'learned-tidy' })
     await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
-    expect(all((await t.view(chatId)) as unknown as Node).some((n) => n.text === '1 topic couldn’t be tidied and stay as they are.')).toBe(true)
+    expect(all((await t.view(chatId)) as unknown as Node).some((n) => n.text === '1 topic couldn’t be tidied, so it stays as it is.')).toBe(true)
     await t.panelAction(chatId, { name: 'learned-tidy-keep' })
     expect(t.lines(chatId)).toHaveLength(53)
     expect(t.lines(chatId).filter((l) => l.topic === 'PRs & git').map((l) => l.text)).toEqual(['Always stack PRs', 'Stack every PR on the open stack', 'New PRs go on top of the stack'])
     expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
+  })
+
+  // Sorted rules, two in each topic (a topic of one isn't sent): a model that gives them back as they are changes nothing.
+  const SORTED = '## Design\n- Keep the UI calm (from 1)\n- Use soft hovers (from 3)\n\n## PRs & git\n- Always stack PRs (from 2)\n- Never force-push (from 4)\n'
+  const same = (r: CompleteOptions) => JSON.stringify({ lines: [...r.prompt.matchAll(/^- (.*?) \(from ([\d, ]+)\)$/gm)].map(([, text, from]) => ({ text: text!, from: from!.split(', ').map(Number) })) })
+
+  it('when nothing would change it says Already tidy, with one OK that closes it, and no Keep', async () => {
+    const t = await start({ notice: false, learn: same })
+    const chatId = t.space()
+    t.writeLearned(chatId, SORTED)
+    await t.panelAction(chatId, { name: 'learned-tidy' })
+    await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
+    const preview = (await t.view(chatId)) as unknown as Node
+    expect(all(preview).some((n) => n.text === 'Already tidy: nothing to merge or sort.')).toBe(true)
+    expect(buttons(preview)).toContain('OK')
+    expect(buttons(preview)).not.toContain('Keep')
+    expect(buttons(preview)).not.toContain('Discard')
+    await t.panelAction(chatId, { name: 'learned-tidy-discard' })
+    expect(existsSync(join(t.dir(chatId), TIDY_FILE))).toBe(false)
+    expect(readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8')).toBe(SORTED)
+  })
+
+  it('when nothing changed because a topic failed, it says so rather than Already tidy', async () => {
+    const t = await start({
+      notice: false,
+      learn: (r) => {
+        if (r.prompt.includes('<topic>PRs & git</topic>')) throw new Error('usage limit reached')
+        return same(r)
+      },
+    })
+    const chatId = t.space()
+    t.writeLearned(chatId, SORTED)
+    await t.panelAction(chatId, { name: 'learned-tidy' })
+    await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
+    const preview = (await t.view(chatId)) as unknown as Node
+    expect(all(preview).some((n) => n.text === 'Nothing changed. 1 topic couldn’t be tidied, so it stays as it is.')).toBe(true)
+    expect(all(preview).some((n) => n.text?.startsWith('Already tidy'))).toBe(false)
+    expect(buttons(preview)).toContain('OK')
+    expect(buttons(preview)).not.toContain('Keep')
+  })
+
+  it('a reworded rule with none merged reads "4 rules in 2 topics, none merged"', async () => {
+    const t = await start({
+      notice: false,
+      learn: (r) => (r.prompt.includes('<topic>Design</topic>') ? JSON.stringify({ lines: [{ text: 'Keep the interface calm', from: [1] }, { text: 'Use soft hovers', from: [3] }] }) : same(r)),
+    })
+    const chatId = t.space()
+    t.writeLearned(chatId, SORTED)
+    await t.panelAction(chatId, { name: 'learned-tidy' })
+    await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
+    const preview = (await t.view(chatId)) as unknown as Node
+    expect(all(preview).some((n) => n.text === 'Tidy: 4 rules in 2 topics, none merged. Nothing changes until you keep it.')).toBe(true)
+    expect(buttons(preview)).toEqual(expect.arrayContaining(['Keep', 'Discard']))
   })
 
   it('keeps a rule learned while its preview waited', async () => {

@@ -137,10 +137,26 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     })
     const topics = topicsOf(after)
     const merged = before.length - removed.length
-    const summary = [
-      merged === after.length ? `${plural(after.length, 'rule')}, none merged` : `${plural(merged, 'rule')} become ${after.length}`,
-      `in ${plural(topics.length, 'topic')}`,
-    ].join(' ')
+    const inTopics = `in ${plural(topics.length, 'topic')}`
+    const summary =
+      merged === after.length ? `${plural(after.length, 'rule')} ${inTopics}, none merged` : `${plural(merged, 'rule')} become ${after.length} ${inTopics}`
+    // Topics whose call failed: said truthfully, the verb agreeing with the count.
+    const failed = preview.failed
+      ? `${plural(preview.failed, 'topic')} couldn’t be tidied, so ${preview.failed === 1 ? 'it stays as it is' : 'they stay as they are'}.`
+      : undefined
+    // Nothing would change (each topic the same rules in the same words and order; a topic left as it was may come back
+    // in another place, but closing keeps the list as it is): no Keep to weigh, one button to close it.
+    const byTopic = (lines: LearnedLine[]) => JSON.stringify(topicsOf(lines).map((t) => [t ?? '', lines.filter((l) => l.topic === t).map((l) => l.text)]).sort())
+    const same = !removed.length && before.length === after.length && byTopic(before) === byTopic(after)
+    if (same)
+      return {
+        type: 'stack',
+        gap: 'relaxed',
+        children: [
+          small(failed ? `Nothing changed. ${failed}` : 'Already tidy: nothing to merge or sort.', failed ? 'warning' : 'muted'),
+          { type: 'row', justify: 'end', children: [{ type: 'button', label: 'OK', action: { name: 'learned-tidy-discard' } }] },
+        ],
+      }
     const conflicts = removed.filter((r) => r.conflict).length
     // What leaves Learned because the user's instructions say it, or say otherwise (they win), each with its reason.
     const instructionsList: ExtensionView[] = removed.length
@@ -183,7 +199,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
               ...instructionsList,
             ]
           : []),
-        ...(preview.failed ? [small(`${plural(preview.failed, 'topic')} couldn’t be tidied and stay as they are.`, 'warning')] : []),
+        ...(failed ? [small(failed, 'warning')] : []),
         {
           type: 'stack',
           gap: 'relaxed',
