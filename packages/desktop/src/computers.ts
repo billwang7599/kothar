@@ -79,6 +79,18 @@ export function createComputers(options: ComputersOptions) {
   }
 
   const saved = (id: string | null | undefined): SavedComputer | undefined => (id ? store.secret(id) : undefined)
+  /**
+   * Which computer to open on next launch. Only a hint: if servers.json can't be written (a full disk), it's logged
+   * and the switch goes on, so the user is never stuck on a server, nor left with a tunnel the window isn't on.
+   */
+  const remember = (id: string | null) => {
+    if (id === null && !store.saved()) return
+    try {
+      store.setCurrent(id)
+    } catch (problem) {
+      options.log?.(`couldn’t save the last computer shown: ${problem instanceof Error ? problem.message : 'unknown'}`)
+    }
+  }
   const via = (computer: SavedComputer) => computer.kind
 
   /** Where the broker sends the window now, for the computer it shows. */
@@ -137,7 +149,7 @@ export function createComputers(options: ComputersOptions) {
     await stopLive()
     const computer = saved(id)
     if (!computer) {
-      if (store.saved()) store.setCurrent(null)
+      remember(null)
       const closing = broker
       broker = undefined
       starting = undefined
@@ -159,7 +171,7 @@ export function createComputers(options: ComputersOptions) {
         onState: onTunnel(computer.id, computer),
       })
     }
-    store.setCurrent(computer.id)
+    remember(computer.id)
     changed()
     const hash = new URLSearchParams({ token: started.token, core: started.url })
     return `${options.windowOrigin}/?computer=${encodeURIComponent(computer.id)}#${hash}`

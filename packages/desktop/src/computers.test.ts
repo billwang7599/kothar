@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -215,6 +215,33 @@ describe('computers', () => {
     expect(await second.c.remove(id)).toEqual({ ok: true })
     expect(second.opened.at(-1)).toBe(LOCAL_URL)
     expect(second.c.state()).toEqual({ computers: [], current: null, connection: 'here' })
+  })
+
+  it('still switches when servers.json can’t be written (the last computer is only a hint)', async () => {
+    const dir = folder()
+    const server = await fakeKothar((port) => `http://127.0.0.1:${port}`)
+    const { c, opened, log } = computers(dir)
+    const added = await c.add({ kind: 'tailscale', address: `http://127.0.0.1:${server.port}`, code: 'ABCD-1234' })
+    const id = added.ok ? added.computer.id : ''
+    expect(await c.connect(id)).toEqual({ ok: true })
+    // A full disk, or a folder that can't be written: nothing can be saved from here on.
+    chmodSync(dir, 0o500)
+    cleanups.push(() => chmodSync(dir, 0o700))
+
+    expect(await c.connect(null)).toEqual({ ok: true })
+    expect(opened.at(-1)).toBe(LOCAL_URL)
+    expect(c.status()).toEqual({ current: null, connection: 'here' })
+
+    expect(await c.connect(id)).toEqual({ ok: true })
+    expect(new URL(opened.at(-1)!).searchParams.get('computer')).toBe(id)
+    expect(await firstMessage(windowSocketFor(opened.at(-1)!))).toBe(HELLO)
+    expect(c.status().current).toBe(id)
+    // Only going back to This Mac needed a write (the file still names this computer), and it was logged.
+    expect(log.filter((line) => line.includes('couldn’t save'))).toHaveLength(1)
+
+    // Removing it fails, says so, and keeps it (shown on This Mac, as asked).
+    expect(await c.remove(id)).toMatchObject({ ok: false })
+    expect(c.list().computers.map((computer) => computer.id)).toEqual([id])
   })
 
   it('starts the broker again after it once failed to start', async () => {

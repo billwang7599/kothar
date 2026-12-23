@@ -7,7 +7,7 @@
 // A damaged file is moved aside as servers.damaged-<time>.json and the list starts empty: the app still starts, and the
 // old file is there to look at.
 import { randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ComputerError } from './computer-errors.ts'
 
@@ -174,14 +174,20 @@ export function serverStore(file: string, options: { now?: () => number; log?: (
     }
   }
   const load = () => (state ??= read())
-  const save = () => {
-    const { servers, current } = load()
+  /** Writes `next`, and only once it's written keeps it: a change that couldn't be saved (a full disk) isn't kept. */
+  const save = (next: State) => {
     mkdirSync(dirname(file), { recursive: true })
     const temp = `${file}.${process.pid}.tmp`
-    writeFileSync(temp, JSON.stringify({ servers, current }, null, 2) + '\n', { mode: 0o600 })
-    // mode applies only to a new file; a temp file left by a crash keeps the mode it had.
-    chmodSync(temp, 0o600)
-    renameSync(temp, file)
+    try {
+      writeFileSync(temp, JSON.stringify({ servers: next.servers, current: next.current }, null, 2) + '\n', { mode: 0o600 })
+      // mode applies only to a new file; a temp file left by a crash keeps the mode it had.
+      chmodSync(temp, 0o600)
+      renameSync(temp, file)
+    } catch (problem) {
+      rmSync(temp, { force: true })
+      throw problem
+    }
+    state = next
   }
   const find = (id: unknown) => load().servers.find((s) => s.id === id)
 
@@ -204,8 +210,7 @@ export function serverStore(file: string, options: { now?: () => number; log?: (
       if (!isToken(entry.token) || !isDeviceId(entry.deviceId)) throw new ComputerError('pair-failed', name)
       const again = s.servers.find((saved) => sameAddress(entry, saved))
       const saved = { ...entry, name: again?.name ?? name, id: again?.id ?? randomBytes(6).toString('hex'), addedAt: again?.addedAt ?? now() } as SavedComputer
-      s.servers = again ? s.servers.map((old) => (old === again ? saved : old)) : [...s.servers, saved]
-      save()
+      save({ ...s, servers: again ? s.servers.map((old) => (old === again ? saved : old)) : [...s.servers, saved] })
       return publicView(saved)
     },
     rename(id: unknown, name: unknown): Computer {
@@ -213,24 +218,20 @@ export function serverStore(file: string, options: { now?: () => number; log?: (
       if (!found) throw new ComputerError('not-found')
       const s = load()
       const renamed = { ...found, name: cleanName(name) }
-      s.servers = s.servers.map((old) => (old === found ? renamed : old))
-      save()
+      save({ ...s, servers: s.servers.map((old) => (old === found ? renamed : old)) })
       return publicView(renamed)
     },
     remove(id: unknown): boolean {
       const s = load()
       if (!find(id)) return false
-      s.servers = s.servers.filter((saved) => saved.id !== id)
-      if (s.current === id) s.current = null
-      save()
+      save({ servers: s.servers.filter((saved) => saved.id !== id), current: s.current === id ? null : s.current })
       return true
     },
     setCurrent(id: string | null) {
       const s = load()
       if (id !== null && !find(id)) throw new ComputerError('not-found')
       if (s.current === id) return
-      s.current = id
-      save()
+      save({ ...s, current: id })
     },
   }
 }

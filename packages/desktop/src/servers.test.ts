@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -61,6 +61,29 @@ describe('servers.json', () => {
     expect(store.remove(box.id)).toBe(false)
     expect(kindOf(() => store.rename('nope', 'x'))).toBe('not-found')
     expect(kindOf(() => store.setCurrent('nope'))).toBe('not-found')
+  })
+
+  it('keeps no change it couldn’t save', () => {
+    const dir = folder()
+    const file = join(dir, 'servers.json')
+    const store = serverStore(file, { now: () => 1 })
+    const box = store.add({ kind: 'tailscale', name: 'box', origin: 'https://box.tail1.ts.net', token: TOKEN, deviceId: 'd1' })
+    store.setCurrent(box.id)
+    const before = store.list()
+    chmodSync(dir, 0o500)
+    try {
+      expect(() => store.add({ kind: 'tailscale', name: 'two', origin: 'https://two.tail1.ts.net', token: TOKEN, deviceId: 'd2' })).toThrow()
+      expect(() => store.add({ kind: 'tailscale', name: 'box', origin: 'https://box.tail1.ts.net', token: `${TOKEN}x`, deviceId: 'd9' })).toThrow()
+      expect(() => store.rename(box.id, 'Studio')).toThrow()
+      expect(() => store.remove(box.id)).toThrow()
+      expect(() => store.setCurrent(null)).toThrow()
+      expect(store.list()).toEqual(before)
+      expect(store.secret(box.id)?.token).toBe(TOKEN)
+      expect(store.current()).toBe(box.id)
+    } finally {
+      chmodSync(dir, 0o700)
+    }
+    expect(serverStore(file).list()).toEqual(before)
   })
 
   it('keeps a damaged file aside and starts empty instead of failing', () => {
