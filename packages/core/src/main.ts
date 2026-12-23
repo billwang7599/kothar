@@ -13,6 +13,7 @@ import { pi } from './adapters/pi.ts'
 import { seedNewInstall } from './chat-store.ts'
 import { cliAccessFiles, newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
+import { enginePath } from './engine-path.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
@@ -208,26 +209,47 @@ export async function runRestartable(start: (restart: () => void) => ReturnType<
   return { current: () => kothar, close: async (force = false) => kothar.close(force) }
 }
 
-export function closeOnSignals(close: (force?: boolean) => Promise<void>) {
+// How long a SIGTERM waits for running turns to end on their own before stopping them as a second signal would, on
+// Linux. A service manager sends SIGTERM once and nobody is there to press Ctrl+C again; systemd SIGKILLs after 90 s,
+// which skips the exit handler that stops engines, and turns can take up to the core's 60 s stop grace to end.
+export const TERM_WAIT_MS = 10_000
+
+/**
+ * Stops the core on SIGINT, SIGTERM or SIGHUP: the first asks running turns to end, a second stops them, a third
+ * exits at once. termWaitMs: after a SIGTERM, how long before it goes on as if a second signal came (none: it waits).
+ */
+export function closeOnSignals(close: (force?: boolean) => Promise<void>, { termWaitMs }: { termWaitMs?: number } = {}) {
   let signals = 0
-  const shutdown = async () => {
+  let termTimer: ReturnType<typeof setTimeout> | undefined
+  const shutdown = async (signal?: string) => {
     signals++
     if (signals === 1) {
       console.log('Stopping engines… press Ctrl+C again to force quit.')
+      if (signal === 'SIGTERM' && termWaitMs !== undefined) {
+        termTimer = setTimeout(() => {
+          console.log(`Turns still running after ${Math.round(termWaitMs / 1000)} s: stopping them.`)
+          void shutdown()
+        }, termWaitMs)
+        termTimer.unref()
+      }
       await close()
       process.exit(signals > 1 ? 1 : 0)
     }
+    clearTimeout(termTimer)
     if (signals > 2) process.exit(1)
     console.log('Force quitting… press Ctrl+C again to quit now.')
     await close(true)
     process.exit(1)
   }
   // Engines sit in their own process groups, so a closed terminal's SIGHUP reaches only the core.
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, shutdown)
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => void shutdown(signal))
 }
 
 if (import.meta.main) {
   try {
+    // A service (systemd) starts the core with a short PATH; engines are found the same as from a terminal. Not on macOS,
+    // whose app sets its PATH from the login shell.
+    if (process.platform === 'linux') process.env.PATH = enginePath(process.env.PATH, homedir())
     const env = { ...process.env }
     // The UI must find the core again after a restart, so the token stays the same.
     env.KOTHAR_TOKEN ||= randomBytes(32).toString('base64url')
@@ -235,7 +257,7 @@ if (import.meta.main) {
     const kothar = run.current()
     console.log(`Kothar core on ws://127.0.0.1:${kothar.port} (main folder ${kothar.garage})`)
     console.log(`Open ${kothar.openUrl}`)
-    closeOnSignals(run.close)
+    closeOnSignals(run.close, process.platform === 'linux' ? { termWaitMs: Number(env.KOTHAR_TERM_WAIT_MS) || TERM_WAIT_MS } : {})
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exit(1)
