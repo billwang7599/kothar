@@ -301,7 +301,7 @@ const pickText = (pick: ModelPick) => `${pick.model} (${pick.label}, ${pick.engi
 
 // The one model spawn_subagent's model (and engine, if given) names among the picks; else an error naming the choices,
 // never a fallback to the subagent models.
-export function pickFor(picks: ModelPick[], model: string | undefined, engine: string | undefined): ModelPick {
+function pickFor(picks: ModelPick[], model: string | undefined, engine: string | undefined): ModelPick {
   const choices = picks.length ? `Pick one of: ${picks.map(pickText).join('; ')}.` : 'No engine that is on and signed in lists models.'
   if (model === undefined) throw new Error(`Give a model with engine "${engine}". ${choices}`)
   const named = picks.filter((p) => p.model === model && (engine === undefined || p.engine === engine))

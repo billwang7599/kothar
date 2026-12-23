@@ -10,7 +10,7 @@ import type { Adapter, ChatEntry, CoreMessage, EngineAccounts, Machine, UsageTot
 import { messageOf } from './util.ts'
 
 /** Whether a message is the usage command on its own: `/usage`, give or take spaces around it. */
-export const isUsageCommand = (text: unknown) => typeof text === 'string' && text.trim() === '/usage'
+const isUsageCommand = (text: unknown) => typeof text === 'string' && text.trim() === '/usage'
 
 export type UsageCommandDeps = {
   machine: Machine

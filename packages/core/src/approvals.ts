@@ -37,8 +37,8 @@ export type HistoryEntry = {
   reason?: string
 }
 
-export const APPROVALS = 'approvals.json'
-export const HISTORY = 'history.jsonl'
+const APPROVALS = 'approvals.json'
+const HISTORY = 'history.jsonl'
 const FILES = ['manifest.json', EXTENSION_MAIN]
 
 export const approvalsFile = (garage: string) => join(communityDir(garage), APPROVALS)
@@ -76,7 +76,7 @@ export function logHistory(garage: string, now: () => Date, entry: Omit<HistoryE
 }
 
 // The sha256 of each of the extension's files as they are on disk now.
-export function filesOf(dir: string): Record<string, string> {
+function filesOf(dir: string): Record<string, string> {
   return Object.fromEntries(
     FILES.map((name) => {
       try {

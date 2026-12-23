@@ -41,7 +41,7 @@ import { describeExtension, ITEM_KEYS, serveExtension } from '@kothar/extension-
 // How long a started extension may sit with nothing to do before it's stopped.
 export const EXTENSION_IDLE_MS = 60_000
 // The longest whenAnswered waits by default, for the session-start path.
-export const SESSION_HOOK_TIMEOUT_MS = 2_000
+const SESSION_HOOK_TIMEOUT_MS = 2_000
 // Synchronous answers kept per extension for hooks a runner can't answer at once; the oldest goes first.
 const MAX_KEPT_ANSWERS = 500
 
@@ -94,7 +94,7 @@ export function processBlocker(described: Described<Extension>): string | undefi
 export type Launch = { transport: LineTransport; run(): void; stop(): void; readonly pid?: number | undefined }
 
 // How long stopping waits for an extension's stop step and its shutdown answer before ending it anyway.
-export const STOP_GRACE_MS = 2_000
+const STOP_GRACE_MS = 2_000
 const within = (promise: Promise<unknown>, ms = STOP_GRACE_MS) => {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))
@@ -104,7 +104,7 @@ const within = (promise: Promise<unknown>, ms = STOP_GRACE_MS) => {
 // Crashes in this window, this many times, stop the restarts: the next call fails with why, until the user turns the
 // extension off and on (or Kothar starts again).
 export const CRASH_LIMIT = 3
-export const CRASH_WINDOW_MS = 60_000
+const CRASH_WINDOW_MS = 60_000
 
 export type RpcExtensionOptions = {
   // The manifest the user approved. The hello must match its id and version and ask for no use it doesn't grant.

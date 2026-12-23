@@ -207,7 +207,7 @@ export type MessageEditsDeps = {
   note: (chat: Chat, text: string) => void
 }
 
-export type ForgetRequest = {
+type ForgetRequest = {
   name: string
   summary: string
   kind: 'other'

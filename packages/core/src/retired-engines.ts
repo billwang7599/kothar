@@ -3,7 +3,7 @@ import type { ChatEntry, ChatInfo, MemorySettings, ModelLists } from './shared.t
 // Engines Kothar no longer offers, each with the engine its chats and settings move to and the names the note uses.
 // One applies only while its engine isn't registered (main.ts ENGINES), so adding it back there brings it back.
 // pi is hidden for now: see docs/decisions.md.
-export const RETIRED_ENGINES: Readonly<Record<string, { to: string; name: string; toName: string }>> = {
+const RETIRED_ENGINES: Readonly<Record<string, { to: string; name: string; toName: string }>> = {
   pi: { to: 'claude-code', name: 'pi', toName: 'Claude Code' },
 }
 

@@ -41,7 +41,7 @@ export function searchChats(chats: readonly Searchable[], query: string, limit =
 }
 
 /** At most this many messages come back from Find in this chat: far more than anyone steps through. */
-export const FIND_LIMIT = 2000
+const FIND_LIMIT = 2000
 
 /**
  * Find in this chat: each message (user message, reply or report) whose text holds `query`, case-insensitively, oldest
@@ -78,7 +78,7 @@ const PAIRED = [/(`+)[^\n]*?\1/g, /(?<![\w*~])(\*\*|__|~~)(?=\S)[^\n]*?\S\1(?![\
 const LINK = /(!?\[)[^\]\n]*(\]\([^)\s]*(?:\s+"[^"\n]*")?\))/g
 
 // Where a search preview joins two blocks (a heading and its paragraph, two paragraphs, list items, table rows).
-export const BLOCK_JOIN = ' · '
+const BLOCK_JOIN = ' · '
 
 /**
  * `text` as a preview reads it: Markdown marks left out and whitespace runs as one space, with `from[i]`, the index
@@ -174,7 +174,7 @@ function snippet(raw: string, index: number, length: number) {
  * the middle of one ("…hanged I read"). A word reaching back past that is left out; with no word start in reach, the
  * preview starts at the match.
  */
-export function snippetStart(text: string, index: number): number {
+function snippetStart(text: string, index: number): number {
   const earliest = index - SNIPPET_BEFORE
   if (earliest <= 0) return 0
   if (/\s/.test(text[earliest - 1]!)) return earliest

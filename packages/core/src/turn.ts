@@ -241,7 +241,7 @@ export type SessionParts = Omit<InstructionParts, 'workDir' | 'checkouts' | 'fol
 
 // The folders a session can change, for its changes line (turn-files.ts): git ones (checkouts, and folders edited in
 // place) are compared by status; the rest only name the files edit tools change in them.
-export function fileRootsOf(plan: Pick<TurnPlan, 'workDir' | 'places'>, checkouts: Checkout[], copies: Record<string, string> = {}): FileRoot[] {
+function fileRootsOf(plan: Pick<TurnPlan, 'workDir' | 'places'>, checkouts: Checkout[], copies: Record<string, string> = {}): FileRoot[] {
   return [
     ...checkouts.map((c): FileRoot => ({ path: c.worktree.path, folder: c.folder, git: true })),
     ...plan.places.map((place): FileRoot => ({

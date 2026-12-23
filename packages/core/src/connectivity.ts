@@ -12,7 +12,7 @@ import type { Connectivity } from './shared.ts'
 // tries again after this, doubling with each failure in a row, up to RETRY_MAX_MS. Its own call is the retry: nothing
 // else is sent to find out.
 export const RETRY_FIRST_MS = 30_000
-export const RETRY_MAX_MS = 5 * 60_000
+const RETRY_MAX_MS = 5 * 60_000
 
 type Timers = { set(run: () => void, ms: number): unknown; clear(handle: unknown): void }
 const realTimers: Timers = {

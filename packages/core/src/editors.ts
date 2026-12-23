@@ -14,7 +14,7 @@ export const CUSTOM_EDITOR = 'custom'
 
 // Files that open with the code-and-text choice, by extension (lowercase, with the dot). Anything else with an extension
 // opens in the system's default app.
-export const CODE_EXTENSIONS = new Set(
+const CODE_EXTENSIONS = new Set(
   [
     // Text, docs and data.
     'txt', 'text', 'md', 'markdown', 'mdx', 'rst', 'adoc', 'org', 'tex', 'log', 'csv', 'tsv',

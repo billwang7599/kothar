@@ -7,7 +7,7 @@ import type { SetupImportCommand } from '@kothar/extension-api'
 import type { Machine, SetupInstructions, SetupServer, SetupSkills } from '../shared.ts'
 import { isRecord } from '../util.ts'
 
-export const SETUP_TIMEOUT_MS = 10_000
+const SETUP_TIMEOUT_MS = 10_000
 // Config files past this aren't read (a ~/.claude.json with a long history can be large, but not this large).
 const MAX_CONFIG_BYTES = 8_000_000
 // Commands folders: at most this many .md files, each read only up to this size.

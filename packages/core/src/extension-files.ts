@@ -11,7 +11,7 @@ import { within } from './util.ts'
  * can't lead out.
  */
 
-export const PICTURE_TYPES: Record<string, string> = {
+const PICTURE_TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',

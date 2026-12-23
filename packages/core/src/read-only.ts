@@ -104,7 +104,7 @@ export const mentionsSecret = (command: string, context: ReadContext) =>
 // --- Shell parsing ---
 
 // A word's pieces, for expanding variables (vars mode): literal text, quoted or not, and $NAME or ${NAME}.
-export type Part = { text: string; quoted: boolean } | { name: string; quoted: boolean }
+type Part = { text: string; quoted: boolean } | { name: string; quoted: boolean }
 export type Word = { text: string; globbed: boolean; tilde: boolean; parts: Part[] }
 export type Token = { op: string } | { word: Word }
 

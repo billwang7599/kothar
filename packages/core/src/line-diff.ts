@@ -2,7 +2,7 @@
 // writes one) for its diff view. Myers' O(ND) algorithm over lines, after trimming the lines both ends share. A pair too
 // far apart to diff quickly (more than MAX_EDITS edits) counts as every old line removed and every new one added.
 
-export const MAX_EDITS = 4000
+const MAX_EDITS = 4000
 const CONTEXT = 3
 
 type Op = { kind: ' ' | '-' | '+'; text: string }

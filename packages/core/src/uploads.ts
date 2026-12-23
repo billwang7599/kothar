@@ -10,7 +10,7 @@ import { Transform, type Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { formatBytes } from './shared.ts'
 
-export const UPLOADS_DIR = 'uploads'
+const UPLOADS_DIR = 'uploads'
 
 /** A streamed file past the user's largest attachment (Settings): refused, and nothing of it kept. */
 export class UploadTooBig extends Error {

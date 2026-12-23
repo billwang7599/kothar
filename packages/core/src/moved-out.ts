@@ -83,7 +83,7 @@ export function dropMovedOut(settings: Settings, id: string): boolean {
 }
 
 /** Extensions that left Kothar for the Marketplace and came back into it, built in again. */
-export const MOVED_BACK: readonly string[] = ['home', 'browser']
+const MOVED_BACK: readonly string[] = ['home', 'browser']
 
 /**
  * Browser is part of Kothar again, off until the user turns it on (round 4). An older install that had it on keeps it

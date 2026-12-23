@@ -424,7 +424,7 @@ export function usesOf(extension: Extension): ExtensionUse[] {
 // added later is closed to community extensions until it's listed in HOST_USES or FREE_HOST_CALLS.
 // Whether uses lets an extension do use. Chat files used to come with memory, so an extension written then, which lists
 // memory, still gets them.
-export const listedIn = (uses: readonly ExtensionUse[]) => (use: ExtensionUse) =>
+const listedIn = (uses: readonly ExtensionUse[]) => (use: ExtensionUse) =>
   uses.includes(use) || (use === 'chatFiles' && uses.includes('memory'))
 
 // What an extension does that it didn't ask for, in plain words ("reads your chats and makes model calls on your

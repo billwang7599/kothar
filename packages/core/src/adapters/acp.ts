@@ -22,7 +22,7 @@ const INITIALIZE = {
 }
 
 // ACP's "Authentication required" error (session/new before the agent is signed in).
-export const AUTH_REQUIRED = -32000
+const AUTH_REQUIRED = -32000
 
 const errorText = (error: RpcError) => {
   const data = error.data as any
@@ -61,7 +61,7 @@ export type AcpToolCall = {
 }
 
 // diffs: what an edit call changes, from the agent's own input, when ACP's content doesn't say (diffsOfContent).
-export type AcpTool = { name: string; kind: ToolKind; summary: string; path?: string; command?: string; diffs?: EditDiff[] }
+type AcpTool = { name: string; kind: ToolKind; summary: string; path?: string; command?: string; diffs?: EditDiff[] }
 
 export type AcpHooks = {
   // How Kothar names and classes a call, from what ACP said of it.
@@ -80,7 +80,7 @@ export type AcpHooks = {
 }
 
 // What a hook may do to the running turn.
-export type AcpTurn = { limit(message: string, resetsAt?: string): void; running: boolean }
+type AcpTurn = { limit(message: string, resetsAt?: string): void; running: boolean }
 
 // One of Kothar's thinking levels as the value an agent's thought_level option takes, if it takes one close enough.
 export function effortFor(level: ThinkingLevel, values: string[]): string | undefined {
@@ -137,7 +137,7 @@ const optionValues = (option: any): string[] =>
 
 // What a new session offers: its models and thinking levels, from its config options (category model and
 // thought_level), else from the older `models` state (availableModels, set with session/set_model).
-export function offeredBy(created: any): { models: string[]; current?: string; efforts: string[]; legacy: boolean } {
+function offeredBy(created: any): { models: string[]; current?: string; efforts: string[]; legacy: boolean } {
   const configOptions: any[] = Array.isArray(created?.configOptions) ? created.configOptions : []
   const option = (category: string) => configOptions.find((o) => o?.category === category || o?.id === category)
   const model = option('model')
