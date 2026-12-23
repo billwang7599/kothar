@@ -574,7 +574,7 @@ describe('the core', () => {
     expect(info).toMatchObject({ enabled: false, community: { version: '2.0.0', running: '1.0.0', uses: ['run', 'commands'] } })
     expect(t.messages).toContainEqual({
       type: 'error',
-      message: 'Extension counter was turned off: its update also runs programs on your computer. Turn it on again in Settings → Community extensions to allow that.',
+      message: 'Extension counter was turned off: its update also runs programs on your computer. Turn it on again in Settings → Extension counter to allow that.',
     })
     // Its old code is still loaded.
     expect(t.core.restart().changes).toEqual([{ id: 'counter', name: 'Extension counter', change: 'stop' }])
@@ -603,7 +603,7 @@ describe('the core', () => {
     })
     expect(t.messages).toContainEqual({
       type: 'error',
-      message: "Extension counter was turned off: 1.1.0 isn't the version you turned on. Read the changes, then turn it on again in Settings → Community extensions.",
+      message: "Extension counter was turned off: 1.1.0 isn't the version you turned on. Read the changes, then turn it on again in Settings → Extension counter.",
     })
     // Turning it on approves 1.1.0, which runs from the next start.
     t.handle({ type: 'extension.setEnabled', extensionId: 'counter', enabled: true })

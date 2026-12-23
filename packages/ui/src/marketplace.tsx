@@ -738,7 +738,7 @@ type DialogProps = Props & {
    * Import, add a server); the online catalog, extensions and themes wait for the switch.
    */
   catalogOn?: boolean
-  /** Shows the switch (Settings → Community extensions), from the line saying the Marketplace is off. */
+  /** Shows the switch (Settings → Marketplace), from the line saying the Marketplace is off. */
   showSwitch?: () => void
 }
 

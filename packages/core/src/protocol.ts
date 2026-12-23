@@ -797,4 +797,4 @@ const addable = (section: unknown) => {
 }
 
 // What the Marketplace's handlers answer while its switch is off.
-const MARKETPLACE_OFF = 'The Marketplace is off. Turn it on in Settings → Community extensions.'
+const MARKETPLACE_OFF = 'The Marketplace is off. Turn it on in Settings → Marketplace.'
