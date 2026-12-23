@@ -22,6 +22,9 @@ else if (mode === 'pair') {
 else if (mode === 'changed') fail('@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nHost key verification failed.')
 else if (mode === 'auth') fail('me@box: Permission denied (publickey).')
 else if (mode === 'refused') fail('ssh: connect to host box port 22: Connection refused')
+// A forward that can't be made, every time: the user's own LocalForward for this host, already held by another ssh.
+else if (mode === 'fwdfail')
+  fail('bind [127.0.0.1]:5555: Address already in use\nchannel_setup_fwd_listener_tcpip: cannot listen to port: 5555\nCould not request local forwarding.')
 else if (mode === 'nokothar') fail('bash: line 1: kothar: command not found', 127)
 else {
   const spec = args[args.indexOf('-L') + 1] ?? ''

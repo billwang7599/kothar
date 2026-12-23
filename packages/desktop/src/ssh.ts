@@ -85,7 +85,7 @@ export function tunnelArgs(address: SshAddress, localPort: number, extra: SshArg
 }
 
 /** What ssh's stderr (or exit) means, as a kind; the text itself never leaves this file. */
-export function sshFailure(stderr: string, code: number | null): ComputerErrorKind | 'forward-failed' {
+export function sshFailure(stderr: string, code: number | null): ComputerErrorKind {
   if (/REMOTE HOST IDENTIFICATION HAS CHANGED|host key for .* has changed/i.test(stderr)) return 'host-key-changed'
   if (/Host key verification failed|No .*host key is known|authenticity of host/i.test(stderr)) return 'host-key-unknown'
   if (/Permission denied|Too many authentication failures|no more authentication methods/i.test(stderr)) return 'ssh-auth'
@@ -187,6 +187,7 @@ export type TunnelOptions = {
   readyWithinMs?: number
 }
 
+const QUICK_PORT_TRIES = 2
 const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
 const PROBE_MS = [50, 100, 200, 400, 500]
 
@@ -243,7 +244,7 @@ export function sshTunnel(options: TunnelOptions) {
 
   const runner = options.runner ?? DEFAULT_RUNNER
 
-  async function once(): Promise<ComputerErrorKind | 'forward-failed' | 'older-ssh' | undefined> {
+  async function once(): Promise<ComputerErrorKind | 'older-ssh' | undefined> {
     const port = await pickPort()
     const started = run(runner, tunnelArgs(options.address, port, argsFor(runner)))
     child = started
@@ -295,12 +296,21 @@ export function sshTunnel(options: TunnelOptions) {
 
   async function loop() {
     let attempt = 0
+    // A forward that failed: another program may have taken the free port first, so a new port is tried at once, but
+    // only twice. A forward of the user's own (a LocalForward in ~/.ssh/config for this host, held by another ssh)
+    // fails every time, and without a limit Kothar would log in again and again; after these it backs off as for any
+    // drop, with a message saying so.
+    let quickPortTries = 0
     while (!stopped) {
       wasReady = false
       const failure = await once()
       if (stopped || !failure) break
       if (failure === 'older-ssh') continue // the same again without ForkAfterAuthentication, at once
-      if (failure === 'forward-failed') continue // another program took the port first: try a new one now
+      if (wasReady) quickPortTries = 0
+      if (failure === 'forward-failed' && quickPortTries < QUICK_PORT_TRIES) {
+        quickPortTries++
+        continue
+      }
       if (NEEDS_THE_USER.has(failure)) return set({ state: 'failed', error: failure })
       if (wasReady) attempt = 0
       set({ state: 'reconnecting', error: failure })

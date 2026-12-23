@@ -28,6 +28,7 @@ export type ComputerErrorKind =
   | 'host-key-unknown'
   | 'host-key-changed'
   | 'ssh-auth'
+  | 'forward-failed'
   | 'not-found'
 
 export type ComputerErrorInfo = { kind: ComputerErrorKind; message: string }
@@ -60,6 +61,8 @@ const MESSAGES: Record<ComputerErrorKind, (name: string, via: 'tailscale' | 'ssh
     `${name}’s SSH key has changed since you last connected. If you didn’t reinstall it, someone may be in the way. Check it in Terminal before connecting.`,
   'ssh-auth': (name) =>
     `SSH to ${name} needs a key Kothar can use. Kothar uses your SSH keys and ssh-agent, not passwords: add your key with ssh-add, then try again.`,
+  'forward-failed': (name) =>
+    `Couldn’t open the link to ${name}: a port it forwards is in use, maybe by another ssh to it with a LocalForward from your SSH config. Kothar keeps trying.`,
   'not-found': () => 'That computer isn’t in your list any more.',
 }
 

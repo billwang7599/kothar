@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, get, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -27,7 +27,7 @@ function fakeSsh(mode: string, extra: Record<string, string> = {}) {
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line) as { pid: number; args: string[] })
-  return { runner, runs }
+  return { runner, runs: Object.assign(runs, { log }) }
 }
 
 /** A stand-in for the server's core: answers /.well-known/kothar. */
@@ -299,6 +299,31 @@ describe('the SSH tunnel', () => {
     await seen.next('ready')
     await woken
     expect(probeWaits).not.toContain(true)
+  })
+
+  it('tries a new port at once twice at most when a forward fails, then backs off with a plain message', async () => {
+    const corePort = await fakeCore()
+    const { runner, runs } = fakeSsh('fwdfail')
+    const seen = watch()
+    let backingOff!: () => void
+    const backoff = new Promise<void>((resolve) => (backingOff = resolve))
+    const t = sshTunnel({
+      address: { host: 'box', port: 22, remotePort: corePort },
+      runner,
+      probe: (port) => answers(`http://127.0.0.1:${port}`),
+      onState: seen.onState,
+      wait: (ms, signal) => {
+        if (ms < 1_000) return soon()
+        backingOff()
+        return new Promise<void>((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve())))
+      },
+    })
+    cleanups.push(() => t.stop())
+    // Either it backs off, or (the bug) it logs in again and again without a pause.
+    const loggedIn = (n: number) => vi.waitFor(() => expect(existsSync(runs.log) && runs().length).toBeGreaterThanOrEqual(n), { timeout: 5_000 })
+    await Promise.race([backoff, loggedIn(8)])
+    expect(runs()).toHaveLength(3)
+    expect(seen.states.at(-1)).toEqual({ state: 'reconnecting', error: 'forward-failed' })
   })
 
   it('stops for good, with a message, when the host key needs checking', async () => {
