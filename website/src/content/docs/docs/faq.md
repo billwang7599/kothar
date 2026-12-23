@@ -111,8 +111,8 @@ picked.
 
 ### A bar says "Restart Kothar to apply community extension changes"
 
-Community extensions load when Kothar starts. Click **Restart**. If you run Kothar from source, the bar says **Restart
-the dev server** instead: stop `npm run dev` and start it again.
+Community extensions load when Kothar starts, so the bar lists what a restart changes, such as **Hello starts**. Click
+**Restart**. Kothar asks first if chats are running, since a restart stops them.
 
 ### "The Marketplace is off"
 

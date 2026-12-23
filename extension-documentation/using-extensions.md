@@ -432,8 +432,8 @@ computer" or "Reads your chats". If you confirm, it downloads the extension from
    to apply**. Click **Restart**.
 
 Extensions load when Kothar starts, so turning one on, turning it off, or updating it takes a restart. If chats are
-running, Kothar asks before restarting, since a restart stops them. When Kothar runs from source (`npm run dev`), it
-can't restart itself; stop it and start it again.
+running, Kothar asks before restarting, since a restart stops them. Run from source (`npm run dev`), **Restart**
+restarts the core in place and the window reconnects.
 
 Each extension's row shows its state, such as **Starts when Kothar restarts** or **Running 1.0.0. Restart Kothar to run
 1.1.0**. If an extension fails to load, its row says why.
