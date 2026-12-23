@@ -650,25 +650,6 @@ export const NEEDS_DESKTOP = 'Needs the desktop app'
 // under this (a chat card waits for it up to 8 s, note-view.tsx), and the user has moved on long before it.
 const HAND_ON_MS = 10_000
 
-/**
- * After a press: if the new view drops the button (Approve, as a plan card turns Approved) while it had focus, or while
- * focus was on the page (Safari doesn't focus a clicked button), the next key would go nowhere and Tab would start over
- * at the sidebar. A button of the same name drawn again in the same card or panel (the card back with an error under it)
- * takes it; else the panel itself, or in the chat the message box. Never once the user has put focus somewhere else,
- * never while the button is still there, not when the popup it was in has closed (it hands focus back itself), and
- * never to another chat's box (one opened since).
- *
- * Nothing runs while nothing changes: it looks again only in the frame after the button's line of holders up to the
- * page gains or loses a child (the button dropped, a card drawn anew, a closing confirm leaving the page), and stops
- * when focus goes elsewhere or after HAND_ON_MS. Those holders' own children only, not everything below them: a reply
- * streaming in the chat wakes it once per new message, not per word. One press is watched at a time.
- *
- * A chat card is inert while it waits for the answer, and Chrome drops focus to the page then. If the answer keeps the
- * button, it takes focus back once the card takes input again (inert going on and off a holder wakes the watch too),
- * unless a popup or sheet now covers it or another chat is open. An answer slower than HAND_ON_MS: the card takes input
- * again by itself first (note-view.tsx), and that hands focus back. With a ring only if it had one as it was pressed
- * (by keyboard), where the browser lets us say.
- */
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /**
@@ -688,6 +669,26 @@ function firstOfNewForm(scope: HTMLElement, had: WeakSet<Element>) {
 let endWatch: (() => void) | undefined
 // The button being watched: a form it opens hands focus back to it, even where the click left focus on the page (Safari).
 let watched: HTMLElement | undefined
+
+/**
+ * After a press: if the new view drops the button (Approve, as a plan card turns Approved) while it had focus, or while
+ * focus was on the page (Safari doesn't focus a clicked button), the next key would go nowhere and Tab would start over
+ * at the sidebar. A button of the same name drawn again in the same card or panel (the card back with an error under it)
+ * takes it; else the panel itself, or in the chat the message box. Never once the user has put focus somewhere else,
+ * never while the button is still there, not when the popup it was in has closed (it hands focus back itself), and
+ * never to another chat's box (one opened since).
+ *
+ * Nothing runs while nothing changes: it looks again only in the frame after the button's line of holders up to the
+ * page gains or loses a child (the button dropped, a card drawn anew, a closing confirm leaving the page), and stops
+ * when focus goes elsewhere or after HAND_ON_MS. Those holders' own children only, not everything below them: a reply
+ * streaming in the chat wakes it once per new message, not per word. One press is watched at a time.
+ *
+ * A chat card is inert while it waits for the answer, and Chrome drops focus to the page then. If the answer keeps the
+ * button, it takes focus back once the card takes input again (inert going on and off a holder wakes the watch too),
+ * unless a popup or sheet now covers it or another chat is open. An answer slower than HAND_ON_MS: the card takes input
+ * again by itself first (note-view.tsx), and that hands focus back. With a ring only if it had one as it was pressed
+ * (by keyboard), where the browser lets us say.
+ */
 function handFocusOnIfGone(button: HTMLElement) {
   endWatch?.()
   watched = button
@@ -701,6 +702,9 @@ function handFocusOnIfGone(button: HTMLElement) {
   // The open chat's message box as the button was pressed: another chat's box (one opened since) never takes it.
   const box = document.querySelector('[data-composer] textarea')
   const dialog = button.closest('[role=dialog], [role=alertdialog]')
+  // The row whose own button this is (Processes → Stop): once that row has gone, a button of the same name is another
+  // row's, and a second Enter there would stop that one too, so it doesn't take focus.
+  const ownRow = button.closest('[data-row-actions]')?.closest('li')
   const lost = () => !document.activeElement || document.activeElement === document.body
   const ring = button.matches(':focus-visible')
   // What could take focus as it was pressed: a form drawn in the button's place is told apart from what was there.
@@ -733,7 +737,7 @@ function handFocusOnIfGone(button: HTMLElement) {
     end()
     if (!lost() || (dialog && !dialog.isConnected)) return
     const scope = holders.find((el) => el.isConnected)
-    const again = scope ? [...scope.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find((b) => b.textContent === label) : undefined
+    const again = scope && (!ownRow || ownRow.isConnected) ? [...scope.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find((b) => b.textContent === label) : undefined
     const opened = scope && firstOfNewForm(scope, had)
     // A row's own button, where the pressed one was a row's extra button (Processes → Stop): the row it acted on.
     const row = scope?.closest('li')?.querySelector<HTMLElement>('button[data-row]:not([disabled])')

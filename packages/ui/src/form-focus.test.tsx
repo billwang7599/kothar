@@ -280,6 +280,41 @@ test('Processes → Stop by keyboard: the row it stopped takes focus, not the pa
   expect(document.activeElement?.hasAttribute('data-row')).toBe(true)
 })
 
+// The stopped process moves to another list, so its row is gone and the only Stop left is the other process's.
+const moved = (running: boolean): ExtensionView => {
+  const [first, second] = (processes(running) as Extract<ExtensionView, { type: 'list' }>).items
+  return {
+    type: 'stack',
+    children: [
+      { type: 'list', key: 'running', label: 'Running', items: running ? [first!, second!] : [second!] },
+      ...(running ? [] : [{ type: 'list' as const, key: 'ended', label: 'Ended', items: [first!] }]),
+    ],
+  } as ExtensionView
+}
+
+test('Processes → Stop where the row leaves its list: focus never lands on another process’s Stop', async () => {
+  const draw = (running: boolean) =>
+    act(() =>
+      root.render(
+        <Tooltip.Provider delayDuration={0}>
+          <aside tabIndex={-1}>
+            <LateExtensionViewer view={moved(running)} act={(action) => void sent.push(action)} />
+          </aside>
+        </Tooltip.Provider>,
+      ),
+    )
+  draw(true)
+  const pressed = button('Stop')!
+  pressed.focus()
+  act(() => pressed.click())
+  draw(false)
+  await frames()
+  expect(pressed.isConnected).toBe(false)
+  expect(button('Stop')).toBeDefined()
+  expect(document.activeElement).not.toBe(button('Stop'))
+  expect(document.activeElement).not.toBe(document.body)
+})
+
 test('Plan → Cancel → Cancel plan: focus lands in the message box, not the page', async () => {
   const cancelled = { ...PLAN, status: 'cancelled' }
   await show()
