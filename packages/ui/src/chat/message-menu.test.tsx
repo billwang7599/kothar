@@ -187,7 +187,27 @@ test('Edit turns the message into a box in place: Esc cancels, Enter sends it ag
   expect(sent).toEqual([])
   key(again, 'Enter')
   expect(sent).toEqual([{ type: 'chat.editMessage', chatId: 'c1', entry: 2, text: 'draft two' }])
+  // Taken: the chat runs it (and the message goes from the log), so the box goes too.
+  render(item, chatOf({ items: [item], status: 'running' }), (m) => sent.push(m))
   expect(container.querySelector('[aria-label="Edit message"]')).toBeNull()
+})
+
+test('a refused Edit keeps the box open with what was typed, to send again', () => {
+  const sent: ClientMessage[] = []
+  const item: Item = { kind: 'user', text: 'draft one', entry: 2 }
+  render(item, chatOf({ items: [item] }), (m) => sent.push(m))
+  press(container.querySelector('[aria-label="More for this message"]')!)
+  press(menuItems().find((i) => i.textContent === 'Edit')!)
+  const box = container.querySelector<HTMLTextAreaElement>('[aria-label="Edit message"]')!
+  typeInto(box, 'draft two, carefully typed')
+  key(box, 'Enter')
+  expect(sent).toHaveLength(1)
+  // The core refused it (a toast says why) and the chat stays idle: nothing typed is lost.
+  render(item, chatOf({ items: [item] }), (m) => sent.push(m))
+  const still = container.querySelector<HTMLTextAreaElement>('[aria-label="Edit message"]')
+  expect(still?.value).toBe('draft two, carefully typed')
+  key(still!, 'Enter')
+  expect(sent).toHaveLength(2)
 })
 
 test('Edit and Undo wait for the chat to stop; Undo is only on the last message', () => {

@@ -1,6 +1,6 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { Extension, MessagesRemoved } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
@@ -8,6 +8,7 @@ import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
 import { messagesOf } from './memory.ts'
 import { entriesFrom, entriesToDelete, forgetIds, planForget, scrubForgetCall } from './message-edits.ts'
+import { QUEUE_FILE } from './queue-store.ts'
 import { messageEntries } from './memory.ts'
 import { INLINE_ATTACHMENT_BYTES, type Adapter, type ChatEntry, type ClientMessage, type CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
@@ -297,6 +298,58 @@ describe('editing a message', () => {
     await t.send('hi')
     const reply = t.entryOf((e) => e.type === 'text.completed')
     expect(() => t.handle({ type: 'chat.editMessage', chatId: t.chatId, entry: reply, text: 'x' })).toThrow('Only your own messages')
+  })
+
+  it("is refused while the chat can't start, leaving the log, queue and files as they were", async () => {
+    const garage = tempGarage()
+    const t = open(garage)
+    cleanups.push(() => t.core.close(true))
+    await t.send('first with a file', [upload('pic.txt', 'picture')])
+    await t.send('second')
+    const entry = t.entryOf(userAt('first with a file'))
+    const { path } = (t.entries()[entry] as Extract<ChatEntry, { type: 'user.message' }>).attachments![0]!
+    const folder = join(garage, 'chats', t.chatId)
+    const log = t.log()
+    const files = readdirSync(dirname(path))
+    const before = t.prompts.length
+
+    t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: false })
+    expect(() => t.handle({ type: 'chat.editMessage', chatId: t.chatId, entry, text: 'first EDITED' })).toThrow('Fake is off')
+    expect(t.log()).toBe(log)
+    expect(readdirSync(dirname(path))).toEqual(files)
+    expect(t.state().queue).toEqual([])
+    expect(existsSync(join(folder, QUEUE_FILE))).toBe(false)
+
+    // Nothing was kept to run later either.
+    t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(t.state().status).toBe('idle')
+    expect(t.prompts.length).toBe(before)
+    expect(t.log()).toBe(log)
+  })
+
+  it('is refused while messages wait in the queue, which stays as it was and goes once', async () => {
+    const t = open(tempGarage())
+    cleanups.push(() => t.core.close(true))
+    await t.send('first')
+    const window = () => {}
+    t.core.handle({ type: 'connectivity.report', online: false }, window)
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'third (typed offline)' })
+    const queue = t.state().queue
+    expect(queue).toMatchObject([{ text: 'third (typed offline)' }])
+    const log = t.log()
+
+    const entry = t.entryOf(userAt('first'))
+    expect(() => t.handle({ type: 'chat.editMessage', chatId: t.chatId, entry, text: 'first EDITED' })).toThrow('Messages are waiting to send')
+    expect(t.state().queue).toEqual(queue)
+    expect(t.log()).toBe(log)
+
+    const before = t.prompts.length
+    t.core.handle({ type: 'connectivity.report', online: true }, window)
+    await until(() => t.prompts.length > before, { timeoutMs: 5000 })
+    await t.idle()
+    expect(t.entries().filter(userAt('third (typed offline)'))).toHaveLength(1)
+    expect(t.log()).not.toContain('first EDITED')
   })
 })
 
