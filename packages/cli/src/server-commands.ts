@@ -6,6 +6,8 @@ import type { AccessReply, AccessRequest, DeviceInfo, KotharDescriptor, Machine 
 import {
   publishCore,
   publishedCore,
+  publishedPorts,
+  savePublishedPorts,
   unpublishCore,
   type TailscaleFailure,
   type TailscaleOptions,
@@ -308,7 +310,9 @@ const portOfOrigin = (origin: string) => Number(new URL(origin).port || 443)
 async function expose(ask: Ask, io: ServerIo, garage: string, port?: number) {
   // Kothar answers only once the server's front door is open, so it's checked before Tailscale changes anything.
   await ask({ type: 'access.devices.list' }, 'access.devices')
-  const result = await publishCore(tailscaleOptions(io), { corePort: corePort(garage), ...(port !== undefined && { port }) })
+  const core = corePort(garage)
+  // An entry left for the port Kothar listened on before (KOTHAR_PORT changed) comes down first.
+  const result = await publishCore(tailscaleOptions(io), { corePort: core, oldCorePorts: publishedPorts(garage), ...(port !== undefined && { port }) })
   if (!result.ok) {
     io.stderr(failureText(result.failure) + '\n')
     if (result.failure.freePort) io.stderr(`  kothar server expose --tailscale --port ${result.failure.freePort}\n`)
@@ -316,6 +320,7 @@ async function expose(ask: Ask, io: ServerIo, garage: string, port?: number) {
   }
   // The address a Mac's window sends as its Origin: the only one a device may come from through Serve.
   await ask({ type: 'access.origin.set', origin: originOf(result.url), allowed: true }, 'access.devices')
+  savePublishedPorts(garage, [core])
   io.stdout(`${result.already ? 'Kothar was already shared' : 'Kothar is shared'} on your Tailscale network at ${result.url}\n`)
   io.stdout('Only your own Tailscale devices can reach it, and each still needs a pairing code: kothar server pair\n')
   for (const warning of result.warnings) io.stderr(warning + '\n')
@@ -324,11 +329,12 @@ async function expose(ask: Ask, io: ServerIo, garage: string, port?: number) {
 
 async function unexpose(ask: Ask, io: ServerIo, garage: string) {
   const before = await ask({ type: 'access.devices.list' }, 'access.devices')
-  const result = await unpublishCore(tailscaleOptions(io), { corePort: corePort(garage) })
+  const result = await unpublishCore(tailscaleOptions(io), { corePort: corePort(garage), oldCorePorts: publishedPorts(garage) })
   if (!result.ok) {
     io.stderr(failureText(result.failure) + '\n')
     return EXIT_FAILED
   }
+  savePublishedPorts(garage, [])
   // Devices may no longer come from an address that's gone.
   for (const origin of before.publicOrigins.filter((o) => result.removed.includes(portOfOrigin(o)))) {
     await ask({ type: 'access.origin.set', origin, allowed: false }, 'access.devices')
@@ -381,6 +387,9 @@ async function status(ask: Ask, io: ServerIo, garage: string, json: boolean) {
   io.stdout(lines.join('\n') + '\n')
   if (published.ok) for (const warning of published.warnings) io.stderr(warning + '\n')
   if (stale.length) io.stderr(`Not shared on Tailscale any more: ${stale.join(', ')}. Run kothar server unexpose to forget it.\n`)
+  if (publishedPorts(garage).some((p) => p !== port)) {
+    io.stderr("Kothar's port changed since it was shared on Tailscale. Share it again: kothar server expose --tailscale\n")
+  }
   if (reply.warning) io.stderr(reply.warning + '\n')
   return EXIT_OK
 }

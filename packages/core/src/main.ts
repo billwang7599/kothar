@@ -94,6 +94,8 @@ export async function startCore(
     server?: boolean
     // The app version other computers are told (hello, /.well-known/kothar); read from the desktop package if absent.
     version?: string
+    // Runs tailscale on a server whose port changed since it was shared (retireOldTailscale); tests pass a fake.
+    tailscale?: Pick<Machine, 'run'>
   } = {},
 ) {
   const { env = process.env, home, uiDir, machine = localMachine } = options
@@ -150,6 +152,12 @@ export async function startCore(
   // And what extensions keep (Extension.keepFromAgents), such as Browser's pairing code.
   const allowReads = [...[cliFile, cliTemp, ...(options.secrets ?? [])].map(keepFromSandbox), keepListFromSandbox(core.extensionSecrets)]
   const removeCliAccess = writeCliAccess(garage, { port: server.port, token: cliToken, pid: process.pid })
+  // In the background: a server start never waits on Tailscale.
+  const retired = access
+    ? retireOldTailscale(garage, server.port, access, options.tailscale ?? machine, home).catch((error: unknown) =>
+        console.error(`Kothar couldn't check its old Tailscale address: ${error instanceof Error ? error.message : String(error)}`),
+      )
+    : Promise.resolve()
   // Sessions need the server's MCP address, so what was queued before the last quit runs only now.
   core.resume()
   return {
@@ -158,6 +166,8 @@ export async function startCore(
     port: server.port,
     // The front door for other computers, when open (openAccess).
     access,
+    // Settles once an old Tailscale entry (KOTHAR_PORT changed) is taken down, or there was none: tests wait on it.
+    retired,
     uiUrl,
     token,
     openUrl: `${uiUrl}/#token=${encodeURIComponent(token)}`,
@@ -181,6 +191,29 @@ async function openAccess(garage: string, server: boolean | undefined, version: 
   const access = openRemoteAccess({ garage, app: version ?? appVersion(), name: hostname() })
   if (access.damaged) console.error(`Kothar: ${access.damaged} No other computer can connect until it's fixed or moved.`)
   return access
+}
+
+/**
+ * On a server shared on Tailscale with another core port before (KOTHAR_PORT changed), takes the old entry down: left
+ * up, it sends Kothar's visitors, device tokens included, to whatever listens on that port next. It isn't shared again
+ * by itself: the user runs expose. Runs tailscale only when tailscale.json names a port other than this one.
+ */
+async function retireOldTailscale(garage: string, port: number, access: RemoteAccess, machine: Pick<Machine, 'run'>, home = homedir()) {
+  const { publishedPorts, retireOldEntries, savePublishedPorts } = await import('./tailscale.ts')
+  const old = publishedPorts(garage).filter((p) => p !== port)
+  if (old.length === 0) return
+  const result = await retireOldEntries({ machine, cwd: home }, { corePort: port, oldCorePorts: old })
+  if (!result.ok) {
+    console.error(`Kothar's port changed from ${old.join(', ')} to ${port}, and its old Tailscale address couldn't be taken down: ${result.failure.message}`)
+    return
+  }
+  for (const origin of access.publicOrigins()) {
+    if (result.removed.includes(Number(new URL(origin).port || 443))) access.setPublicOrigin(origin, false)
+  }
+  savePublishedPorts(garage, [])
+  if (result.removed.length) {
+    console.log(`Kothar's port changed from ${old.join(', ')} to ${port}, so its old Tailscale address was taken down. Share it again: kothar server expose --tailscale`)
+  }
 }
 
 // The version the desktop app ships as (packages/desktop/package.json), the one number Kothar releases under.

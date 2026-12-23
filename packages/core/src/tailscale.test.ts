@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { missingCommand } from './machine.ts'
 import type { Machine } from './shared.ts'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   HTTPS_ADMIN_URL,
+  PUBLISHED_FILE,
+  publishedPorts,
+  retireOldEntries,
+  savePublishedPorts,
   MAC_APP_CLI,
   OPERATOR_COMMAND,
   parseServe,
@@ -597,6 +604,43 @@ describe('secrets in Tailscale output', () => {
     const result = await publishCore(t.options, { corePort: CORE })
     expect(result).toMatchObject({ ok: false, failure: { kind: 'https-off', link: HTTPS_ADMIN_URL } })
     expect(JSON.stringify(result)).not.toContain('tskey')
+  })
+})
+
+describe('remembering the core port Kothar published with', () => {
+  it('keeps it in tailscale.json, 0600, and reads anything odd as nothing', () => {
+    const garage = mkdtempSync(join(tmpdir(), 'kothar-ts-'))
+    try {
+      expect(publishedPorts(garage)).toEqual([])
+      savePublishedPorts(garage, [4400, 4400])
+      expect(publishedPorts(garage)).toEqual([4400])
+      expect(statSync(join(garage, PUBLISHED_FILE)).mode & 0o777).toBe(0o600)
+      savePublishedPorts(garage, [])
+      expect(publishedPorts(garage)).toEqual([])
+      writeFileSync(join(garage, PUBLISHED_FILE), '{"corePorts":[0,"x",70000,4317]}')
+      expect(publishedPorts(garage)).toEqual([4317])
+      writeFileSync(join(garage, PUBLISHED_FILE), 'not json')
+      expect(publishedPorts(garage)).toEqual([])
+    } finally {
+      rmSync(garage, { recursive: true, force: true })
+    }
+  })
+
+  it("retireOldEntries takes down only the old port's entry, never the current one or anyone else's", async () => {
+    const config: Config = {
+      TCP: { 443: { HTTPS: true }, 8443: { HTTPS: true }, 9443: { HTTPS: true } },
+      Web: {
+        [`${NAME}:443`]: { Handlers: { '/': { Proxy: KOTHAR } } },
+        [`${NAME}:8443`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:4400' } } },
+        [`${NAME}:9443`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:3000' } } },
+      },
+    }
+    const t = fakeTailscale({ config })
+    expect(await retireOldEntries(t.options, { corePort: CORE, oldCorePorts: [4400, CORE] })).toEqual({ ok: true, removed: [8443] })
+    expect(t.changes()).toEqual([['serve', '--https=8443', '--set-path=/', 'off']])
+    const none = fakeTailscale({ config })
+    expect(await retireOldEntries(none.options, { corePort: CORE, oldCorePorts: [CORE] })).toEqual({ ok: true, removed: [] })
+    expect(none.calls).toEqual([])
   })
 })
 

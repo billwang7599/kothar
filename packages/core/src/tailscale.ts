@@ -25,6 +25,8 @@
 //   to connect to local Tailscale daemon" (tailscaled isn't running).
 // - On macOS the App Store app has no `tailscale` on PATH; its CLI is the app binary itself
 //   (/Applications/Tailscale.app/Contents/MacOS/Tailscale), and the standalone app installs /usr/local/bin/tailscale.
+import { closeSync, constants, fchmodSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { missingCommand } from './machine.ts'
 import { isRecord, type Machine } from './shared.ts'
 
@@ -563,4 +565,61 @@ export async function unpublishCore(
     return fail(failure('unknown'))
   }
   return { ok: true, removed, warnings: left.warnings }
+}
+
+// --- Which core port Kothar published with ---
+
+/**
+ * tailscale.json in the main folder: the core ports Kothar has published on Tailscale with, so that when KOTHAR_PORT
+ * changes, the entry for the old port can be found and taken down (left up, it sends Kothar's visitors, device tokens
+ * included, to whatever listens on that port next). Plain JSON, 0600, temp + rename. Unreadable is empty.
+ */
+export const PUBLISHED_FILE = 'tailscale.json'
+
+export function publishedPorts(garage: string): number[] {
+  try {
+    const { corePorts } = JSON.parse(readFileSync(join(garage, PUBLISHED_FILE), 'utf8')) as { corePorts?: unknown }
+    return Array.isArray(corePorts) ? [...new Set(corePorts.filter(isPort))] : []
+  } catch {
+    return []
+  }
+}
+
+/** Saves the core ports Kothar is published with now; none removes the file. */
+export function savePublishedPorts(garage: string, corePorts: number[]) {
+  const file = join(garage, PUBLISHED_FILE)
+  if (corePorts.length === 0) return rmSync(file, { force: true })
+  const temp = `${file}.tmp`
+  try {
+    const fd = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600)
+    try {
+      fchmodSync(fd, 0o600)
+      writeFileSync(fd, JSON.stringify({ corePorts: [...new Set(corePorts)] }) + '\n')
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(temp, file)
+  } catch (error) {
+    rmSync(temp, { force: true })
+    throw error
+  }
+}
+
+/**
+ * Takes down only Kothar's leftover entries for old core ports (on a server start after KOTHAR_PORT changed), leaving
+ * the current one and everyone else's alone. Returns the Tailscale ports it cleared.
+ */
+export async function retireOldEntries(
+  options: TailscaleOptions,
+  { corePort, oldCorePorts }: { corePort: number; oldCorePorts: readonly number[] },
+): Promise<Result<{ removed: number[] }>> {
+  const bad = checkPorts(corePort)
+  if (bad) return fail(bad)
+  const old = oldCorePorts.filter((p) => p !== corePort)
+  if (old.length === 0) return { ok: true, removed: [] }
+  const at = await ready(options)
+  if (!at.ok) return at
+  const before = await readServe(options, at.bin, corePort, old)
+  if (!before.ok) return before
+  return removeEntries(options, at.bin, staleEntries(before.uses, at.dnsName))
 }

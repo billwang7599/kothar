@@ -6,7 +6,8 @@ import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { readCliAccess } from './cli-access.ts'
 import { runsAsService, startCore, startLines } from './main.ts'
-import type { AccessReply } from './shared.ts'
+import type { AccessReply, Machine } from './shared.ts'
+import { publishedPorts, savePublishedPorts } from './tailscale.ts'
 
 // The front door (remote-access.ts) as startCore wires it: shut on a desktop with nothing paired, open on a server.
 
@@ -21,7 +22,8 @@ function tempDir() {
   return dir
 }
 
-async function start(options: { server?: boolean; uiDir?: string; garage?: string; env?: Record<string, string> } = {}) {
+type StartOptions = { server?: boolean; uiDir?: string; garage?: string; env?: Record<string, string>; tailscale?: Pick<Machine, 'run'> }
+async function start(options: StartOptions = {}) {
   const garage = options.garage ?? tempDir()
   const kothar = await startCore({
     env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: '0', ...options.env },
@@ -31,6 +33,7 @@ async function start(options: { server?: boolean; uiDir?: string; garage?: strin
     version: '9.9.9',
     ...(options.server !== undefined && { server: options.server }),
     ...(options.uiDir && { uiDir: options.uiDir }),
+    ...(options.tailscale && { tailscale: options.tailscale }),
   })
   cleanups.push(() => kothar.close())
   return { garage, kothar }
@@ -132,4 +135,43 @@ it('knows it runs as a service from its own unit or from systemd', () => {
   expect(runsAsService({ KOTHAR_SERVICE: '1' })).toBe(true)
   expect(runsAsService({ INVOCATION_ID: 'abc' })).toBe(true)
   expect(runsAsService({ JOURNAL_STREAM: '8:123' })).toBe(true)
+})
+
+// A pretend tailscale whose Serve config has Kothar's entry for an old core port, 4400, on 443.
+function oldEntryTailscale() {
+  const calls: string[][] = []
+  let web: Record<string, unknown> = { 'box.tail1234.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:4400' } } } }
+  const machine: Pick<Machine, 'run'> = {
+    run: async (_command, args) => {
+      calls.push(args)
+      if (args[0] === 'status') return { code: 0, stdout: JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'box.tail1234.ts.net.', CapMap: { https: null } } }), stderr: '' }
+      if (args[1] === 'status') return { code: 0, stdout: JSON.stringify({ Web: web }), stderr: '' }
+      if (args.at(-1) === 'off') web = {}
+      return { code: 0, stdout: '', stderr: '' }
+    },
+  }
+  return { machine, calls }
+}
+
+it('on a server whose port changed since it was shared, takes the old Tailscale entry and address down, and no more', async () => {
+  const garage = tempDir()
+  writeFileSync(join(garage, 'devices.json'), JSON.stringify({ devices: [], publicOrigins: ['https://box.tail1234.ts.net'] }))
+  savePublishedPorts(garage, [4400])
+  const t = oldEntryTailscale()
+  const { kothar } = await start({ garage, server: true, tailscale: t.machine })
+  await kothar.retired
+  expect(t.calls.filter((args) => args[0] === 'serve' && args[1] !== 'status')).toEqual([['serve', '--https=443', '--set-path=/', 'off']])
+  expect(kothar.access!.publicOrigins()).toEqual([])
+  expect(publishedPorts(garage)).toEqual([])
+})
+
+it('runs no tailscale at start when nothing was shared, or on a desktop with nothing paired', async () => {
+  const t = oldEntryTailscale()
+  const server = await start({ server: true, tailscale: t.machine })
+  await server.kothar.retired
+  const desktopGarage = tempDir()
+  savePublishedPorts(desktopGarage, [4400])
+  const desktop = await start({ garage: desktopGarage, tailscale: t.machine })
+  await desktop.kothar.retired
+  expect(t.calls).toEqual([])
 })

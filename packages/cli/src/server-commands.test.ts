@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { createFakeAdapter } from '@kothar/core/fake'
 import { newCliToken, writeCliAccess } from '@kothar/core/cli-access'
 import type { Machine } from '@kothar/core/shared'
+import { publishedPorts, savePublishedPorts } from '@kothar/core/tailscale'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 // The core's own modules, which it doesn't export: tests only.
 import { openCore } from '../../core/src/core.ts'
@@ -182,6 +183,26 @@ it('exposes on Tailscale with the real core port, lets devices come from that ad
   expect(down.code).toBe(0)
   expect(t.calls).toContainEqual(['serve', '--https=443', '--set-path=/', 'off'])
   expect(access.publicOrigins()).toEqual([])
+})
+
+it('after the core port changed, expose takes down the old entry first and remembers the new port', async () => {
+  const { garage, port } = await start()
+  const t = fakeTailscale()
+  // Shared before with a core on another port: Serve still sends 443 there.
+  await t.machine.run('tailscale', ['serve', '--bg', '--https=443', 'http://127.0.0.1:4400'], { cwd: '/' })
+  savePublishedPorts(garage, [4400])
+  const status = await kothar(garage, ['server', 'status'], { tailscale: t.machine, platform: 'linux' })
+  expect(status.err).toContain("Kothar's port changed since it was shared on Tailscale")
+  t.calls.length = 0
+  const exposed = await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })
+  expect(exposed.code).toBe(0)
+  expect(t.calls.filter((a) => a[0] === 'serve' && a[1] !== 'status')).toEqual([
+    ['serve', '--https=443', '--set-path=/', 'off'],
+    ['serve', '--bg', '--https=443', `http://127.0.0.1:${port}`],
+  ])
+  expect(publishedPorts(garage)).toEqual([port])
+  await kothar(garage, ['server', 'unexpose'], { tailscale: t.machine, platform: 'linux' })
+  expect(publishedPorts(garage)).toEqual([])
 })
 
 it('finds the Linux main folder the core uses', () => {
