@@ -143,6 +143,15 @@ export function SetupScreen({ open, close: closeScreen, instant, start = 'intro'
             >
               <m.div
                 tabIndex={-1}
+                // Enter on the screen itself (focus is put there so no choice looks picked) goes on once an AI is
+                // Ready, as Continue does; on a focused button or field, Enter stays theirs.
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.target !== e.currentTarget || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+                  const go = e.currentTarget.querySelector<HTMLButtonElement>('[data-setup-continue]:not(:disabled)')
+                  if (!go) return
+                  e.preventDefault()
+                  go.click()
+                }}
                 data-setup-screen
                 className="surface-over fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-text outline-none"
                 // Going, it fades out slowly over the app, the dots still loosening: the hand-off into the workspace.
@@ -618,7 +627,8 @@ function AiStep({ engines, accounts, connected, send, openSettings, next, extens
         <Button variant="ghost" size="small" onClick={() => openSettings('engines', 'add-acp-agent')}>
           Add another agent…
         </Button>
-        <Button className="ml-auto" variant={ready ? 'primary' : 'ghost'} onClick={next}>
+        {/* Ready, Enter on the screen itself presses it (SetupScreen's onKeyDown). */}
+        <Button className="ml-auto" variant={ready ? 'primary' : 'ghost'} onClick={next} data-setup-continue={ready || undefined}>
           {ready ? 'Continue' : 'Skip for now'}
         </Button>
       </div>

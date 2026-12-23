@@ -220,3 +220,28 @@ test('Undo asks first, says files stay, then asks the core for the message back'
   await answer(true)
   expect(sent).toEqual([{ type: 'chat.undoMessage', chatId: 'c1', entry: 6 }])
 })
+
+test('Esc in the edit box gives focus back to the message’s More, not the page', async () => {
+  const item: Item = { kind: 'user', text: 'draft one', entry: 2 }
+  act(() =>
+    root.render(
+      <MotionConfig reducedMotion="always">
+        <LazyMotion features={domAnimation}>
+          <Tooltip.Provider>
+            <article tabIndex={-1}>
+              <ItemView item={item} chat={chatOf({ items: [item] })} connected send={() => {}} />
+            </article>
+            <ConfirmDialog />
+          </Tooltip.Provider>
+        </LazyMotion>
+      </MotionConfig>,
+    ),
+  )
+  press(container.querySelector('[aria-label="More for this message"]')!)
+  press(menuItems().find((i) => i.textContent === 'Edit')!)
+  const box = container.querySelector<HTMLTextAreaElement>('[aria-label="Edit message"]')!
+  box.focus()
+  key(box, 'Escape')
+  await act(async () => {})
+  expect(document.activeElement).toBe(container.querySelector('[aria-label="More for this message"]'))
+})

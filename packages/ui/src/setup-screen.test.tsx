@@ -442,6 +442,24 @@ test('Pick your AI: Skip for now while none is ready, Continue once one is', asy
 
 
 
+test('Pick your AI: Enter on the screen goes on once an AI is Ready, and leaves a focused button its own Enter', async () => {
+  const { draw, close, openSettings } = show({ start: 'ai', engines: [missingEngine] })
+  const enter = (on: HTMLElement) => act(() => void on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+  // Nothing ready: Enter does nothing (Skip for now is a choice to make by hand).
+  enter(screen())
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  draw([readyEngine])
+  // On a focused button, Enter is that button's: no Continue.
+  enter(button('Add another agent')!)
+  await settle()
+  expect(close).not.toHaveBeenCalled()
+  expect(openSettings).not.toHaveBeenCalled()
+  enter(screen())
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
 test('Pick your AI has one way past, not two: Skip for now, and no Skip setup in the corner', async () => {
   const { close, draw } = show({ start: 'ai', engines: [missingEngine] })
   const skips = [...screen().querySelectorAll('button')].filter((b) => /skip/i.test(b.textContent ?? ''))
