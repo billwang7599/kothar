@@ -27,7 +27,8 @@ import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type S
 import { plural } from './words.ts'
 
 // What Learned is, on screen at the top of its section rather than on hover.
-export const LEARNED_ABOUT = 'Rules the agent noted itself. Every session of this chat gets them.'
+// Its last words are the one sign, without hovering, that a line can be changed.
+export const LEARNED_ABOUT = 'Rules the agent noted itself. Every session of this chat gets them. Click one to edit or forget it.'
 
 // How Learned is ordered (one choice for every chat, in the extension's storage): Newest by the message a rule came
 // from (the flip gives Oldest), A–Z, or Most tokens. With Show token counts off there are no tokens to show, and it
@@ -216,19 +217,19 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         tokens: ({ line }: Rule) => count(lineText(line))?.tokens ?? lineText(line).length,
       },
     )
-    // One meta line under the text: its ≈tokens and the message it came from. That message opens from the picked
-    // row's controls, so the row is one target.
+    // Under the text, its ≈tokens while Show token counts is on. The message it came from is in the row's tooltip, not
+    // as a bare "#12" no one can read; it opens from the picked row's controls, so the row is one target.
     const ruleItem = ({ line, i }: { line: LearnedLine; i: number }): ExtensionListItem => {
       const source = line.from.at(-1)
-      const meta = [count(lineText(line))?.label, source !== undefined ? `#${source}` : undefined].filter(Boolean).join(' · ')
+      const tokens = count(lineText(line))?.label
       return {
         key: `l${i}`,
         label: line.text,
         wrap: true,
-        ...(meta && { detail: meta }),
+        ...(tokens && { detail: tokens }),
         selected: state.picked === i,
         action: { name: 'learned-pick', value: state.picked === i ? null : i },
-        hint: state.picked === i ? 'Fold it away' : 'Forget, edit, or move it',
+        hint: state.picked === i ? 'Fold it away' : `${source !== undefined ? `From message ${source}. ` : ''}Edit, forget, or move it`,
       }
     }
     const picked = state.picked !== undefined ? lines[state.picked] : undefined
@@ -264,7 +265,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
                 // About you, which every chat gets.
                 { type: 'button', label: 'Move to About you', action: { name: 'learned-move', value: 'global' } },
                 ...(pickedSource !== undefined
-                  ? [{ type: 'button' as const, label: `#${pickedSource}`, variant: 'ghost' as const, action: { name: 'learned-go', value: pickedSource }, hint: 'Go to the message it came from' }]
+                  ? [{ type: 'button' as const, label: 'Go to message', variant: 'ghost' as const, action: { name: 'learned-go', value: pickedSource }, hint: `Message ${pickedSource}, where it came from` }]
                   : []),
               ],
             },

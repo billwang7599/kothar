@@ -639,8 +639,9 @@ describe('Learned (Memory tab)', () => {
     const list = children[2] as unknown as { maxHeight?: number; children: typeof children }
     expect(list.maxHeight).toBe(240)
     expect(list.children[0]!.items!.map((i) => i.label)).toEqual(['Use tabs', 'Always stack PRs'])
-    // Its ≈tokens and the message it came from, on one line under it.
-    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual(['≈5 · #2', '≈7 · #1'])
+    // Its ≈tokens under it; the message it came from in its tooltip, never as a bare "#2".
+    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual(['≈5', '≈7'])
+    expect(list.children[0]!.items!.map((i) => i.hint)).toEqual(['From message 2. Edit, forget, or move it', 'From message 1. Edit, forget, or move it'])
     expect(list.children[0]!.items!.every((i) => !i.button)).toBe(true)
     expect(badges!.map((b) => b.text)).toEqual(['2', expect.stringMatching(/^≈\d+$/)])
   })
@@ -651,7 +652,8 @@ describe('Learned (Memory tab)', () => {
     t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
     const { children, badges } = await t.view(chatId)
     const list = children[2] as unknown as { children: typeof children }
-    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual(['#2', '#1'])
+    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual([undefined, undefined])
+    expect(JSON.stringify(children)).not.toMatch(/#\d/)
     expect(badges!.map((b) => b.text)).toEqual(['2'])
   })
 
@@ -760,8 +762,9 @@ describe('Learned (Memory tab)', () => {
     const picked = view.children[2] as unknown as typeof view
     expect(picked.children.map((c) => c.type)).toEqual(['list', 'row', 'list'])
     expect(picked.children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
-    // Its message opens from here, by its number.
-    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to About you', '#2'])
+    // Its message opens from here; its number is in the tooltip, not the label.
+    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to About you', 'Go to message'])
+    expect(picked.children[1]!.children![3]).toMatchObject({ action: { name: 'learned-go', value: 2 }, hint: 'Message 2, where it came from' })
     expect(picked.children[2]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
   })
 
