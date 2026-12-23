@@ -55,9 +55,15 @@ streaming in is read 3 seconds after it arrived.
 You set this up once. After that Chrome stays connected through Kothar restarts, Chrome restarts and reboots, and
 never asks again.
 
-1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and pick the folder **Settings → Browser** shows. Chrome's folder picker hides it: press
-   **⌘⇧G** in the picker and paste the path, or click **Show in Finder** first.
+1. Click **Open extensions page** in **Settings → Browser**, and turn on **Developer mode** at the top of the page.
+   (On Windows and Linux, Chrome won't open that page from another app: copy `chrome://extensions` into its address
+   bar.)
+2. Click **Show in Finder** (**Show folder** on Windows and Linux) and drag the Kothar extension folder onto Chrome's
+   extensions page. Chrome adds it straight away.
+
+If dragging doesn't work, open **Can't drag it?**, click **Load unpacked** in Chrome and pick the folder shown there.
+Chrome's folder picker hides it: press **⌘⇧G** in the picker and paste the path (**Ctrl+L** on Linux; on Windows,
+paste it into the picker's address bar).
 
 That's it: the Kothar extension pairs with Kothar by itself and the page turns **Connected**. Kothar lets Chrome ask
 it for the pairing code (a native messaging host that only the Kothar extension can reach), so there's nothing to
@@ -72,7 +78,10 @@ extension's icon in Chrome and paste the code shown there.
   it can't pair by itself, the page says to paste the new code into the Kothar extension.)
 - **Another app is using port …:** often a second copy of Kothar. Quit it and Chrome reconnects, or click **Use
   another port**.
-- **The Kothar extension in Chrome is an older copy:** Kothar updated it, but Chrome hasn't loaded it. Open
+- **Chrome runs an old copy of the Kothar extension from another folder:** Chrome loaded it from somewhere other than
+  Kothar's folder (a copy in Downloads, say), so Kothar's updates never reach it. Add Kothar's folder with the two
+  steps above: it takes the old copy's place, so there's nothing to remove first.
+- **The Kothar extension in Chrome is an older copy:** a very old copy can't reload itself. Open
   `chrome://extensions` and click Kothar's reload button. Newer copies reload themselves.
 
 ## Without the extension
