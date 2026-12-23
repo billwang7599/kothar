@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -445,7 +445,7 @@ describe('the sandbox profile', () => {
     try {
       const { args } = sandboxed('/bin/echo', ['hi'], { writable: [dir] }, 'darwin')
       const profile = args[1] ?? ''
-      expect(profile).toMatch(/\(deny file-read\* \(literal \(param "H0"\)\)\)/)
+      expect(profile).toMatch(/\(deny file-read\* \(subpath \(param "H0"\)\)\)/)
       expect(profile.lastIndexOf('(deny file-read*')).toBeGreaterThan(profile.lastIndexOf('(allow file-write*'))
       expect(args).toEqual(expect.arrayContaining(['-D', `H0=${realPath(file)}`]))
     } finally {
@@ -510,6 +510,29 @@ describe.skipIf(process.platform !== 'darwin')('a sandboxed process', () => {
     const link = join(root, `link-${dirs}`)
     symlinkSync(real, link)
     expect(await writes([link], [join(link, 'a'), join(real, 'b'), join(root, 'c')])).toEqual(['ok', 'ok', 'EPERM'])
+  })
+
+  it("can't read a folder kept from the sandbox (the window's Session Storage), or a hard link to a file in it, and reads the rest", async () => {
+    const [kept, work] = [newDir(), newDir()]
+    writeFileSync(join(kept, '000003.log'), 'secret')
+    writeFileSync(join(work, 'mine.txt'), 'mine')
+    const forget = keepFromSandbox(kept)
+    try {
+      const script = `
+        const fs = require('node:fs')
+        const attempt = (run) => { try { run(); return 'ok' } catch (error) { return error.code } }
+        console.log(JSON.stringify([
+          attempt(() => fs.readFileSync(${JSON.stringify(join(kept, '000003.log'))})),
+          attempt(() => fs.readdirSync(${JSON.stringify(kept)})),
+          attempt(() => { fs.linkSync(${JSON.stringify(join(kept, '000003.log'))}, ${JSON.stringify(join(work, 'linked'))}); fs.readFileSync(${JSON.stringify(join(work, 'linked'))}) }),
+          attempt(() => fs.readFileSync(${JSON.stringify(join(work, 'mine.txt'))})),
+        ]))`
+      const { stdout, stderr } = await fast.run(node, ['-e', script], { cwd, sandbox: { writable: [work] } })
+      if (!stdout) throw new Error(stderr)
+      expect(JSON.parse(stdout)).toEqual(['EPERM', 'EPERM', 'EPERM', 'ok'])
+    } finally {
+      forget()
+    }
   })
 
   it('allows a writable folder that does not exist yet', async () => {

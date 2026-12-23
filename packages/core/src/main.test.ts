@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { defaultGarage, envVar, HIDDEN_ENGINES, registeredAdapters, startCore } from './main.ts'
+import { realPath, sandboxed } from './machine.ts'
 import { BAD_TOKEN_CLOSE_CODE, type Adapter, type CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
 
@@ -102,6 +103,8 @@ it('starts the core from the environment and stops it', async () => {
 
   await kothar.close()
   const again = await startCore({ env, adapters })
+  // A token from an earlier run, still on disk somewhere (an older build's Session Storage), opens nothing.
+  expect(await firstMessage('http://ui.test', kothar.token)).toBe(BAD_TOKEN_CLOSE_CODE)
   await again.close()
   expect(again.token).not.toBe(kothar.token)
   expect(again.token.length).toBeGreaterThanOrEqual(32)
@@ -301,3 +304,14 @@ it('exits at once on a third signal and still kills engines that ignore SIGTERM'
 
 // Returns as soon as the check passes; a busy computer can take seconds to deliver a signal or reap a process.
 const waitFor = (check: () => boolean, timeoutMs = 20_000) => until(check, { timeoutMs, everyMs: 20 })
+
+it("keeps the CLI's token, the file it's written through first, and the host's secrets from every sandbox while it runs", async () => {
+  const garage = tempDir()
+  const secret = tempDir()
+  const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters, secrets: [secret] })
+  const params = () => sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args.filter((arg) => /^H\d+=/.test(arg))
+  const kept = [join(garage, 'cli.json'), join(garage, `cli.json.${process.pid}.tmp`), secret].map(realPath)
+  expect(params().map((param) => param.replace(/^H\d+=/, '')).sort()).toEqual(kept.sort())
+  await kothar.close()
+  expect(params()).toEqual([])
+})

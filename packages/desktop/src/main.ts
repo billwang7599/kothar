@@ -79,6 +79,9 @@ async function start() {
     reveal: async (path) => shell.showItemInFolder(path),
     // The Mac stays awake while a reply, a subagent or a memory summary runs; the display may still sleep.
     keepAwake: powerSaveHold(powerSaveBlocker),
+    // The window's sessionStorage, which Chromium writes here, kept from agents too. The token no longer goes in it
+    // (core-token.ts); an older build's may still sit there, dead since its core stopped, and held messages do.
+    secrets: [join(app.getPath('userData'), 'Session Storage')],
   })
 
   const window = new BrowserWindow({

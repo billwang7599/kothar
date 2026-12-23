@@ -89,12 +89,13 @@ const tempEnv = (tmpDir: string): Record<string, string> => ({
   GOMODCACHE: join(tmpDir, 'cache', 'go-extension'),
 })
 
-// Files no sandboxed command may read, whatever its sandbox: the kothar CLI's token (cli.json in the main folder), which
-// drives the core with no Origin and so could change an agent's own permissions (Allow all). The sandbox
-// otherwise lets reads through everywhere, as engines need them. Set by the core when it writes the file.
+// Files and folders no sandboxed command may read, whatever its sandbox: the kothar CLI's token (cli.json in the main
+// folder), which drives the core with no Origin and so could change an agent's own permissions (Allow all), and what a
+// host names (the desktop app's Session Storage). The sandbox otherwise lets reads through everywhere, as engines need
+// them. Set by the core when it writes the file, and by startCore's secrets.
 const keptFromSandbox = new Set<string>()
 
-/** Keeps path out of every sandbox started from now on (denied on macOS). Returns its undo. */
+/** Keeps path, a file or a folder with everything in it, out of every sandbox started from now on (denied on macOS). Returns its undo. */
 export function keepFromSandbox(path: string) {
   keptFromSandbox.add(path)
   return () => void keptFromSandbox.delete(path)
@@ -117,7 +118,7 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   const kept = filters(sandbox.readOnly ?? [], 'R')
   const secrets = [...keptFromSandbox]
   const hidden = {
-    rules: secrets.map((_, i) => `(deny file-read* (literal (param "H${i}")))`).join(''),
+    rules: secrets.map((_, i) => `(deny file-read* (subpath (param "H${i}")))`).join(''),
     params: secrets.flatMap((path, i) => ['-D', `H${i}=${realPath(path)}`]),
   }
   // The last matching rule wins, so read-only paths come after the writable ones.
