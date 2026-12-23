@@ -675,6 +675,15 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   pinned read-only: new files with other names can appear there, existing ones can't change. A folder holding a symlink
   isn't opened (a symlink can't be pinned). Each such gap is printed once. Not `--die-with-parent`: it SIGKILLs the
   engine as soon as bwrap gets SIGTERM.
+- **Signing out another computer changes memory first, then the file** (`remote-access.ts` `revoke`, server.ts
+  `signedOut`). The token stops working and the device's sockets stop being heard at once, before devices.json is
+  written, so a full disk can't keep a stolen device connected. If the save fails, the reply's `warning` says the
+  device is out until a restart and must be signed out again if one comes first; the save is tried again as devices
+  are seen, and every later write carries it. A signed-out socket is cut 1 s after its close frame rather than ws's
+  30 s, since ws keeps handing on what a client sends until it answers the close. The device is dropped from the file,
+  not kept marked. devices.json is flushed to disk before its rename (an empty one would lock every device out);
+  when each device was last seen goes to devices-seen.json instead, written once a minute without a flush, and read
+  as no hint at all when damaged.
 
   - **Sockets of programs that act for whoever asks are out of sight** (`socketShields`): a read-only mount doesn't
     stop connect(), and a helper outside listening on a socket wrote files for the sandbox (bwrap.test.ts). Hidden:
