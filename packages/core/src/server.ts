@@ -10,6 +10,8 @@ import { cachedSystemFonts } from './system-fonts.ts'
 import { messageOf } from './util.ts'
 import { BAD_TOKEN_CLOSE_CODE, IMAGE_TYPES, type AccessReply, type CoreMessage, type HelloMessage } from './shared.ts'
 import { handleAccessRequest, isAccessRequest, type Caller, type RemoteAccess } from './remote-access.ts'
+import { isPhoneRequest, phoneRequests } from './phone-access.ts'
+import type { TailscaleOptions } from './tailscale.ts'
 
 // Hashing first gives equal lengths, which timingSafeEqual needs, without leaking the token's length.
 const digest = (text: string) => createHash('sha256').update(text).digest()
@@ -24,7 +26,28 @@ const CONTENT_TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
 }
+
+// A phone's device token (phone-access.ts), as an HttpOnly cookie on the Tailscale address only: the page's scripts
+// never see it, it's never in a URL (sockets, pictures and uploads all carry it by themselves), and SameSite=Strict
+// keeps other sites from sending it. __Host- makes the browser refuse it without https, a path of / and no Domain.
+// About 400 days, the longest browsers keep one; every visit starts the count again (GET /device).
+export const DEVICE_COOKIE = '__Host-kothar-device'
+const DEVICE_COOKIE_SECONDS = 400 * 24 * 60 * 60
+const deviceCookie = (token: string) =>
+  `${DEVICE_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${DEVICE_COOKIE_SECONDS}`
+const CLEAR_DEVICE_COOKIE = `${DEVICE_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`
+/** The device cookie a request carries, or ''. */
+export function cookieToken(header: string | undefined): string {
+  for (const part of (header ?? '').split(';')) {
+    const at = part.indexOf('=')
+    if (at > 0 && part.slice(0, at).trim() === DEVICE_COOKIE) return part.slice(at + 1).trim()
+  }
+  return ''
+}
+// The app's shell may be kept by the phone's service worker; everything else the UI fetches has a hashed name.
+const NO_CACHE = new Set(['index.html', 'manifest.webmanifest', 'sw.js'])
 
 const ATTACHMENT_PATH = /^\/chats\/([^/]+)\/attachments\/([^/]+)$/
 const CHAT_IMAGE_PATH = /^\/chats\/([^/]+)\/image$/
@@ -67,20 +90,31 @@ export async function startServer(options: {
   // or logged), which is what keeps them safe there, not the Origin. POST /pair and GET /.well-known/kothar appear,
   // and device sockets get a hello frame first.
   access?: RemoteAccess
+  // Phone access (phone-access.ts), asked for by the window or the CLI: how to open the front door when it's shut (the
+  // desktop app with nothing paired), and where Tailscale and tailscale.json are. Without it, access.phone.* is unknown.
+  phone?: { open: () => RemoteAccess; tailscale: TailscaleOptions; garage: string }
 }) {
-  const { core, port, uiOrigin, token, cliToken, access } = options
+  const { core, port, uiOrigin, token, cliToken } = options
+  let access = options.access
   // Set once the server listens, before any request can arrive.
   let loopbackOrigin = ''
+  let boundPortNow = port
   // Whether a device may come from this Origin: an allowed public one, or this core's own loopback one. Never absent.
   const deviceOrigin = (origin: string | undefined): origin is string =>
     !!access && !!origin && (access.isPublicOrigin(origin) || origin === loopbackOrigin)
   // A token-checked HTTP request's caller, and the Origin its CORS answer names (only ever one that's allowed, never
   // *). The window's token keeps today's rule (any Origin, or none, as an <img> sends) except a public one.
-  const httpCaller = (request: { headers: { origin?: string } }, given: string): { cors: string; device?: string } | undefined => {
+  const httpCaller = (request: { headers: { origin?: string; cookie?: string } }, given: string): { cors: string; device?: string } | undefined => {
     const { origin } = request.headers
     if (access && origin && access.isPublicOrigin(origin)) {
-      const device = access.verify(given)
+      const device = access.verify(given || cookieToken(request.headers.cookie))
       return device ? { cors: origin, device } : undefined
+    }
+    // A phone's picture or file: same-origin GETs name no Origin, so only its cookie says who it is. Taken only while
+    // phone access is on; a cookie can only have been set on the Tailscale address (__Host-, https).
+    if (access && !origin && !given && access.publicOrigins().length > 0) {
+      const device = access.verify(cookieToken(request.headers.cookie))
+      if (device) return { cors: uiOrigin, device }
     }
     if (sameToken(given, token)) return { cors: uiOrigin }
     if (deviceOrigin(origin)) {
@@ -109,7 +143,13 @@ export async function startServer(options: {
     let file = join(uiDir, new URL(request.url ?? '/', 'http://ui').pathname)
     if (!file.startsWith(uiDir + sep) || !existsSync(file) || !statSync(file).isFile()) file = index
     if (!existsSync(file)) return response.writeHead(404).end(`No UI build in ${uiDir}`)
-    response.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' })
+    const name = file.slice(uiDir.length + 1)
+    response.writeHead(200, {
+      'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
+      ...(NO_CACHE.has(name) && { 'cache-control': 'no-cache' }),
+      // The phone's service worker may look after the whole app, from / (sw.js).
+      ...(name === 'sw.js' && { 'service-worker-allowed': '/' }),
+    })
     createReadStream(file).pipe(response)
   }
   let serveMcp: ReturnType<Core['serveMcp']> | undefined
@@ -256,6 +296,7 @@ export async function startServer(options: {
     }
     if (access && url.pathname === '/.well-known/kothar') return serveDescriptor(access, request, response)
     if (access && url.pathname === '/pair') return pair(access, request, response)
+    if (url.pathname === '/device') return serveDevice(request, response)
     serveUi(request, response)
   })
   // That a Kothar core answers here, and which: no token, no secrets. A page from a foreign Origin can't read it.
@@ -269,6 +310,21 @@ export async function startServer(options: {
       ...(origin && { 'access-control-allow-origin': origin, vary: 'Origin' }),
     })
     response.end(request.method === 'HEAD' ? undefined : JSON.stringify(access.descriptor()))
+  }
+  // Whether this browser is a paired phone (its cookie), for the page to choose between the app and pairing. 200 with
+  // this computer's name, starting the cookie's count again; 401 (the cookie cleared) when it isn't; 404 while phone
+  // access is off. Never says which device, or anything about another.
+  const serveDevice = (request: IncomingMessage, response: ServerResponse) => {
+    const { origin } = request.headers
+    if (origin && !(access?.isPublicOrigin(origin) ?? false)) return response.writeHead(403).end()
+    if (request.method !== 'GET') return response.writeHead(405).end()
+    const json = { 'content-type': 'application/json', 'cache-control': 'no-store' }
+    if (!access || access.publicOrigins().length === 0) return response.writeHead(404, json).end(JSON.stringify({ error: 'off' }))
+    const given = cookieToken(request.headers.cookie)
+    if (!given || !access.verify(given)) {
+      return response.writeHead(401, { ...json, ...(given && { 'set-cookie': CLEAR_DEVICE_COOKIE }) }).end(JSON.stringify({ error: 'not-paired' }))
+    }
+    response.writeHead(200, { ...json, 'set-cookie': deviceCookie(given) }).end(JSON.stringify({ name: access.descriptor().name }))
   }
   // A pairing code for a device token (remote-access.ts redeem), only from an Origin a device may use. The body is
   // JSON (so a browser must ask first), small, and must arrive within PAIR_BODY_MS.
@@ -303,7 +359,7 @@ export async function startServer(options: {
     request.on('end', () => {
       clearTimeout(timer)
       if (size > PAIR_BODY_LIMIT || response.headersSent) return
-      let body: { code?: unknown; device?: unknown }
+      let body: { code?: unknown; device?: unknown; cookie?: unknown }
       try {
         body = JSON.parse(Buffer.concat(chunks).toString('utf8')) ?? {}
       } catch {
@@ -320,6 +376,10 @@ export async function startServer(options: {
       if ('error' in result) {
         const status = result.error === 'slow-down' ? 429 : result.error === 'unavailable' ? 503 : 400
         return response.writeHead(status, json).end(JSON.stringify({ error: result.error }))
+      }
+      // A phone (cookie: true, from the Tailscale address): the token goes only into its cookie, never to the page.
+      if (body.cookie === true && access.isPublicOrigin(origin)) {
+        return response.writeHead(200, { ...json, 'set-cookie': deviceCookie(result.token) }).end(JSON.stringify({ deviceId: result.deviceId }))
       }
       response.writeHead(200, json).end(JSON.stringify(result))
     })
@@ -347,7 +407,29 @@ export async function startServer(options: {
 
   // Each device's open sockets, to close when it's signed out.
   const deviceSockets = new Map<string, Set<WebSocket>>()
-  access?.onRevoke((deviceId) => {
+  // The public Origin each device socket came from, to close it once that address is no longer allowed (phone access
+  // turned off, kothar server unexpose).
+  const socketOrigins = new Map<WebSocket, string>()
+  // This computer's own windows, which hear when the paired devices change (a phone just paired).
+  const windows = new Set<WebSocket>()
+  const cutOff = (socket: WebSocket, reason: string) => {
+    signedOut.add(socket)
+    queueMicrotask(() => {
+      socket.close(BAD_TOKEN_CLOSE_CODE, reason)
+      setTimeout(() => socket.terminate(), SIGN_OUT_GRACE_MS).unref()
+    })
+  }
+  const watch = (opened: RemoteAccess) => {
+    opened.onRevoke(revoked)
+    opened.onChange(() => {
+      for (const [socket, origin] of socketOrigins) if (!opened.isPublicOrigin(origin)) cutOff(socket, 'Phone access is off')
+      const warning = opened.unsaved()
+      const list: AccessReply = { type: 'access.devices', devices: opened.devices(), publicOrigins: opened.publicOrigins(), ...(warning && { warning }) }
+      windows.forEach((socket) => send(socket, list))
+    })
+    return opened
+  }
+  const revoked = (deviceId: string) => {
     const sockets = deviceSockets.get(deviceId)
     deviceSockets.delete(deviceId)
     if (!sockets) return
@@ -360,14 +442,24 @@ export async function startServer(options: {
         setTimeout(() => socket.terminate(), SIGN_OUT_GRACE_MS).unref()
       }),
     )
-  })
+  }
+  if (access) watch(access)
+  const phone = options.phone
+    ? phoneRequests({
+        access: () => access,
+        open: () => (access ??= watch(options.phone!.open())),
+        tailscale: options.phone.tailscale,
+        garage: options.phone.garage,
+        corePort: () => boundPortNow,
+      })
+    : undefined
   // Who a new socket is (remote-access.ts Caller), or undefined to refuse it. The window's Origin takes the window's
   // token; no Origin (the CLI) takes only the CLI's; an Origin a device may use takes a device token. A public Origin
   // takes nothing else.
-  const socketCaller = (origin: string | undefined, given: string): Caller | undefined => {
+  const socketCaller = (origin: string | undefined, given: string, cookie: string): Caller | undefined => {
     if (!origin) return cliToken && sameToken(given, cliToken) ? { kind: 'cli' } : undefined
     if (access?.isPublicOrigin(origin)) {
-      const deviceId = access.verify(given)
+      const deviceId = access.verify(given || cookie)
       return deviceId ? { kind: 'device', deviceId } : undefined
     }
     if (origin === uiOrigin && sameToken(given, token)) return { kind: 'window' }
@@ -380,13 +472,22 @@ export async function startServer(options: {
 
   wss.on('connection', (socket, request) => {
     const given = new URL(request.url ?? '/', 'ws://core').searchParams.get('token') ?? ''
-    const caller = socketCaller(request.headers.origin, given)
+    const { origin } = request.headers
+    const caller = socketCaller(origin, given, cookieToken(request.headers.cookie))
     if (!caller) return socket.close(BAD_TOKEN_CLOSE_CODE, 'Missing or wrong token')
     if (caller.kind === 'device') {
       const sockets = deviceSockets.get(caller.deviceId) ?? new Set()
       deviceSockets.set(caller.deviceId, sockets.add(socket))
-      socket.on('close', () => sockets.delete(socket))
+      if (origin && access!.isPublicOrigin(origin)) socketOrigins.set(socket, origin)
+      socket.on('close', () => {
+        sockets.delete(socket)
+        socketOrigins.delete(socket)
+      })
       send(socket, access!.hello())
+    }
+    if (caller.kind === 'window') {
+      windows.add(socket)
+      socket.on('close', () => windows.delete(socket))
     }
     send(socket, {
       type: 'snapshot',
@@ -422,6 +523,12 @@ export async function startServer(options: {
         const message: unknown = JSON.parse(String(data))
         // Pairing and devices: answered here, to this socket only, never through the core (so never logged there).
         // sendAnyway: a device signing itself out still gets the answer.
+        if (isPhoneRequest(message)) {
+          if (!phone || caller.kind === 'device') {
+            return sendAnyway(socket, { type: 'access.error', request: message.type, message: 'Only the computer itself can do that.' })
+          }
+          return void phone(message).then((answer) => send(socket, answer))
+        }
         if (access && isAccessRequest(message)) return sendAnyway(socket, handleAccessRequest(access, caller, message))
         const handled: unknown = core.handle(message as Parameters<Core['handle']>[0], reply)
         if (isThenable(handled)) handled.then(undefined, failed)
@@ -442,6 +549,7 @@ export async function startServer(options: {
   })
 
   const { port: boundPort } = http.address() as AddressInfo
+  boundPortNow = boundPort
   loopbackOrigin = `http://127.0.0.1:${boundPort}`
   serveMcp = core.serveMcp(`http://127.0.0.1:${boundPort}/mcp`)
   return {

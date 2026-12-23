@@ -64,6 +64,7 @@ export const ANCHORS = {
   plan: 'section-plan',
   skills: 'section-skills',
   mcpServers: 'section-mcp-servers',
+  phone: 'section-phone',
 } as const
 
 

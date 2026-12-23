@@ -206,6 +206,18 @@ export function openRemoteAccess(options: {
   const codes = new Map<string, { expiresAt: number; usedAt: number | null }>()
   const attempts: number[] = []
   const revokeListeners = new Set<(deviceId: string) => void>()
+  // Told after a device is added or signed out, or an address allowed or no longer: the window's lists, and sockets from
+  // an address no longer allowed, follow.
+  const changeListeners = new Set<() => void>()
+  const changed = () => {
+    for (const listener of changeListeners) {
+      try {
+        listener()
+      } catch {
+        // A listener's failure never undoes the change.
+      }
+    }
+  }
   const lastWritten = new Map<string, number>()
   // Set while memory is ahead of devices.json: a sign-out that couldn't be saved (a full disk). Memory is what counts
   // until then, and every later write of the file carries it.
@@ -252,6 +264,7 @@ export function openRemoteAccess(options: {
       revokedAt: null,
     }
     write({ ...saved, devices: [...saved.devices, device] })
+    changed()
     return { token, deviceId: device.id }
   }
 
@@ -335,6 +348,7 @@ export function openRemoteAccess(options: {
         }
       }
       trySave()
+      changed()
       return true
     },
     /** Why a sign-out isn't saved yet (a full disk), in words for the user; undefined once it is. */
@@ -343,11 +357,17 @@ export function openRemoteAccess(options: {
       revokeListeners.add(listener)
       return () => void revokeListeners.delete(listener)
     },
+    /** Called after a device is added or signed out, or an address is allowed or no longer. */
+    onChange(listener: () => void) {
+      changeListeners.add(listener)
+      return () => void changeListeners.delete(listener)
+    },
     setPublicOrigin(text: string, allowed: boolean) {
       const origin = publicOrigin(text)
       if (!origin) throw new Error('A public address is an https origin such as https://box.example.ts.net, with nothing after it.')
       const others = saved.publicOrigins.filter((o) => o !== origin)
       write({ ...saved, publicOrigins: allowed ? [...others, origin] : others })
+      changed()
     },
   }
 }

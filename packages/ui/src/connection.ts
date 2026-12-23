@@ -6,12 +6,15 @@ import { receiveDamagedSpaces } from './damaged-spaces.tsx'
 import { isOnline, subscribeOnline } from './online.ts'
 import { outbox } from './chat/outbox.ts'
 import { idleHeld } from './idle-gate.ts'
+import { isPhonePage } from './phone/page.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
 const MAX_RETRY_MS = 10_000
 const TOKEN_KEY = 'kothar.token'
 const CORE_KEY = 'kothar.core'
+// A phone away this long (asleep, in another app) gets a fresh socket when it's back: the old one is likely dead.
+const STALE_AFTER_MS = 30_000
 
 export function coreUrl(
   env: { DEV: boolean; VITE_KOTHAR_CORE_URL?: string },
@@ -22,7 +25,8 @@ export function coreUrl(
   const set = env.VITE_KOTHAR_CORE_URL
   const base = core || set || (env.DEV ? DEV_CORE_URL : `${page.protocol === 'https:' ? 'wss' : 'ws'}://${page.host}`)
   const url = new URL(base)
-  url.searchParams.set('token', token)
+  // A phone has none: its cookie goes by itself (phone/page.ts), so nothing secret is ever in its URLs.
+  if (token) url.searchParams.set('token', token)
   return url.href
 }
 
@@ -176,7 +180,9 @@ export const serverFrames: {
   hello?: { app: string; protocol: number; min: number }
   on?: (message: { type: string }) => void
   send?: (message: { type: string; [key: string]: unknown }) => void
-} = {}
+  // Others that read access.* replies too (Settings → Phone access), each until it unsubscribes.
+  listeners: Set<(message: { type: string }) => void>
+} = { listeners: new Set() }
 const speaks = (h: { protocol: number; min: number }) => h.min <= 1 && h.protocol >= 1
 
 type Frames = {
@@ -293,6 +299,7 @@ export function useCore(dispatch: (action: Action) => void) {
             stopped = true
             socket.close()
           }
+          serverFrames.listeners.forEach((listener) => listener(message))
           return serverFrames.on?.(message)
         }
         if (stopped) return
@@ -303,15 +310,51 @@ export function useCore(dispatch: (action: Action) => void) {
       socket.onclose = (e) => {
         batch.flush()
         const rejected = e.code === BAD_TOKEN_CLOSE_CODE
+        // A phone signed out, or phone access turned off: the page starts again, and says which (phone/start.tsx).
+        if (rejected && phone) return location.reload()
         dispatch({ type: 'connection', connected: false, rejected })
         if (stopped || rejected) return
         timer = setTimeout(connect, retryMs)
         retryMs = Math.min(retryMs * 2, MAX_RETRY_MS)
       }
     }
+    // A phone's socket dies while it sleeps or changes network, and may still read as open for a while after. Back in
+    // front, or back online, it doesn't wait out the backoff: a socket that isn't open is tried again at once, and one
+    // hidden long enough to have gone stale is replaced.
+    const phone = isPhonePage()
+    let hiddenAt = 0
+    const wake = () => {
+      if (stopped || document.hidden) {
+        hiddenAt ||= performance.now()
+        return
+      }
+      const away = hiddenAt ? performance.now() - hiddenAt : 0
+      hiddenAt = 0
+      const socket = socketRef.current
+      if (socket?.readyState === WebSocket.OPEN && away < STALE_AFTER_MS) return
+      if (socket?.readyState === WebSocket.CONNECTING) return
+      clearTimeout(timer)
+      retryMs = MIN_RETRY_MS
+      if (socket?.readyState === WebSocket.OPEN) {
+        // Its close may not come for a long while on a dead network: a new one starts now, and the old one is let go.
+        socket.onclose = socket.onmessage = null
+        socket.close()
+      }
+      connect()
+    }
+    if (phone) {
+      document.addEventListener('visibilitychange', wake)
+      window.addEventListener('online', wake)
+      window.addEventListener('pageshow', wake)
+    }
     connect()
     return () => {
       stopped = true
+      if (phone) {
+        document.removeEventListener('visibilitychange', wake)
+        window.removeEventListener('online', wake)
+        window.removeEventListener('pageshow', wake)
+      }
       stopOnline()
       clearTimeout(timer)
       socketRef.current?.close()

@@ -1727,6 +1727,10 @@ export type AccessRequest =
   | { type: 'access.device.revoke'; deviceId: string }
   // Allows (or with allowed: false, stops allowing) an exact https Origin devices may come from, such as Tailscale Serve's.
   | { type: 'access.origin.set'; origin: string; allowed?: boolean }
+  // Phone access (phone-access.ts): whether phones may open Kothar here over Tailscale, and turning it on or off. The
+  // window and the CLI only; answered with access.phone.
+  | { type: 'access.phone.status' }
+  | { type: 'access.phone.set'; on: boolean }
 
 export type AccessReply =
   | { type: 'access.pairing'; code: string; expiresAt: number }
@@ -1734,6 +1738,11 @@ export type AccessReply =
   // warning: a sign-out that couldn't be saved yet (a full disk), in words to show the user as they are.
   | { type: 'access.devices'; devices: DeviceInfo[]; publicOrigins: string[]; warning?: string }
   | { type: 'access.error'; request: string; message: string }
+  // on: phones may come in, at url. problem: why it couldn't be turned on, or what's wrong now, with the next step.
+  | { type: 'access.phone'; on: boolean; url?: string; problem?: PhoneProblem; warnings?: string[]; devices: DeviceInfo[] }
+
+/** What stands in the way of phone access, in Kothar's own words: a page to open or a command to run, never Tailscale's output. */
+export type PhoneProblem = { kind: string; message: string; link?: string; command?: string }
 
 export type CoreMessage =
   | {
