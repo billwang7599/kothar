@@ -971,14 +971,20 @@ export function openTurns(deps: TurnDeps) {
     }
     return { run, roleRun, editAnywhere }
   }
-  // Why the chat can't start a turn now, on its own model list (an extension's list for the turn only widens it), or
-  // undefined if it can: asked before something is taken out to be sent (Edit), or before a waiting queue is tried.
+  // Why the chat can't start a turn now, or undefined if it can: asked before something is taken out to be sent (Edit),
+  // or before a waiting queue is tried. Its own model first; only if that can't run, the list an extension picks for
+  // the turn (TurnOptions.role), as send would use it.
   const whyCantStart = (chat: Chat) => {
     try {
       startChecks(chat)
       return undefined
-    } catch (error) {
-      return messageOf(error)
+    } catch {
+      try {
+        startChecks(chat, turnOptionsOf(chat).role)
+        return undefined
+      } catch (error) {
+        return messageOf(error)
+      }
     }
   }
 

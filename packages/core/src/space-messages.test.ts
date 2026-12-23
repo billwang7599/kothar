@@ -451,6 +451,38 @@ describe('a space never waits for a reply that will not come', () => {
     expect(again.sessionOf(a).prompt).toContain('Port 4242')
     expect(queuedFrom(again, a, b)).toEqual([])
   })
+
+  it("a sender that can't start a turn keeps the reply queued, counted as sent, and runs it once it can, after a restart too", async () => {
+    const t = await start()
+    const errors: string[] = []
+    t.core.onMessage((m) => void (m.type === 'error' && errors.push(m.message)))
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    await t.userSends(a, 'Ask Payments')
+    const paymentsTurns = t.turns(b)
+    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
+    await t.woken(b, paymentsTurns)
+    await t.replies(a, 'Asked.')
+    // The engine goes off while Payments still answers: Storefront can't start a turn with the reply.
+    t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: false })
+    const turns = t.turns(a)
+    await t.replies(b, 'Port 4242')
+    expect(queuedFrom(t, a, b)).toEqual([{ text: 'Port 4242', report: { chatId: b, name: 'Payments', space: { hops: 1, reply: true } } }])
+    expect(t.turns(a)).toBe(turns)
+    expect(errors).toEqual([expect.stringContaining('"Payments" answered. The answer waits in "Storefront"')])
+    await t.core.close()
+
+    // Not handed over a second time at the next start, and not run while the engine is off.
+    const again = await start({}, [], t.garage)
+    again.core.resume()
+    expect(queuedFrom(again, a, b)).toHaveLength(1)
+    expect(again.turns(a)).toBe(0)
+    again.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
+    await again.woken(a, 0)
+    expect(again.sessionOf(a).prompt).toContain('Port 4242')
+    expect(queuedFrom(again, a, b)).toEqual([])
+    expect(again.turns(a)).toBe(1)
+  })
 })
 
 // Stands in for work an agent starts and doesn't wait on, such as a process that tells the chat when it exits: its
