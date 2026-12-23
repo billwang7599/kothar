@@ -95,7 +95,7 @@ export function createComputers(options: ComputersOptions) {
       windowOrigin: options.windowOrigin,
       local: options.local,
       target,
-      onRemoteOpen: () => setConnection('connected'),
+      onRemoteReady: () => setConnection('connected'),
       onRemoteClose: (code) => {
         const computer = saved(live?.id)
         if (code === 4401 && computer) setConnection('failed', new ComputerError('signed-out', computer.name, via(computer)).info())

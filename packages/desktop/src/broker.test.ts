@@ -12,7 +12,7 @@ const HELLO = JSON.stringify({ type: 'hello', app: '0.7.0', protocol: 1, min: 1 
 type Seen = { method?: string; url?: string; headers: IncomingHttpHeaders; body?: string }
 
 /** A stand-in for a Kothar core on a server: records everything that reaches it. */
-async function fakeServer(options: { onRequest?: (req: IncomingMessage, res: import('node:http').ServerResponse, body: string) => void } = {}) {
+async function fakeServer(options: { onRequest?: (req: IncomingMessage, res: import('node:http').ServerResponse, body: string) => void; signedOut?: boolean } = {}) {
   const requests: Seen[] = []
   const sockets: { seen: Seen; socket: WebSocket }[] = []
   const http: Server = createServer((req, res) => {
@@ -33,6 +33,8 @@ async function fakeServer(options: { onRequest?: (req: IncomingMessage, res: imp
   const wss = new WebSocketServer({ server: http })
   wss.on('connection', (socket, req) => {
     sockets.push({ seen: { url: req.url, headers: req.headers }, socket })
+    // As the real core does for a revoked device: it takes the upgrade, then closes with 4401 before any frame.
+    if (options.signedOut) return socket.close(4401, 'Missing or wrong token')
     socket.send(HELLO)
     socket.on('message', (data, isBinary) => socket.send(isBinary ? data : `echo:${data}`, { binary: isBinary }))
   })
@@ -66,7 +68,7 @@ async function setup(extra: Partial<BrokerOptions> & { serverOptions?: Parameter
     windowOrigin: WINDOW,
     target: () => server.target,
     onRemoteClose: (code) => events.push(`close:${code}`),
-    onRemoteOpen: () => events.push('open'),
+    onRemoteReady: () => events.push('ready'),
     onRemoteFailed: (status) => events.push(`failed:${status}`),
     ...extra,
   })
@@ -138,7 +140,7 @@ describe('the broker’s socket', () => {
     expect(new URL(seen.url!, 'http://x').searchParams.getAll('token')).toEqual([DEVICE])
     expect(seen.headers.origin).toBe(SERVER_ORIGIN)
     expect(seen.url).not.toContain(broker.token)
-    expect(events).toEqual(['open'])
+    expect(events).toEqual(['ready'])
     window.close()
   })
 
@@ -178,7 +180,13 @@ describe('the broker’s socket', () => {
     const windowClosed = closed(window)
     server.sockets[0]!.socket.close(4401, 'Missing or wrong token')
     expect(await windowClosed).toEqual({ code: 4401, reason: 'Missing or wrong token' })
-    expect(events).toEqual(['open', 'close:4401'])
+    expect(events).toEqual(['ready', 'close:4401'])
+  })
+
+  it('reports ready only on the server’s first frame: a socket it takes and then closes with 4401 never is', async () => {
+    const { broker, events } = await setup({ serverOptions: { signedOut: true } })
+    for (let i = 0; i < 2; i++) expect(await closed(windowSocket(broker))).toEqual({ code: 4401, reason: 'Missing or wrong token' })
+    expect(events).toEqual(['close:4401', 'close:4401'])
   })
 
   it('tells the window to try again later when the server drops or can’t be reached', async () => {
@@ -192,7 +200,7 @@ describe('the broker’s socket', () => {
     await server.close()
     const again = windowSocket(broker)
     expect((await closed(again)).code).toBe(1013)
-    expect(events).toEqual(['open', 'close:1006', 'failed:undefined'])
+    expect(events).toEqual(['ready', 'close:1006', 'failed:undefined'])
   })
 
   it('tells the window to try again later while there is no connection', async () => {

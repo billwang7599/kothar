@@ -158,14 +158,16 @@ describe('computers', () => {
 
   it('shows signed out when the server revokes this device', async () => {
     const server = await fakeKothar((port) => `http://127.0.0.1:${port}`)
-    const { c, opened } = computers(folder())
+    const { c, opened, states } = computers(folder())
     const added = await c.add({ kind: 'tailscale', address: `http://127.0.0.1:${server.port}`, code: 'ABCD-1234' })
     await c.connect(added.ok ? added.computer.id : '')
     server.revoke()
-    const window = windowSocketFor(opened.at(-1)!)
-    expect(await closeCode(window)).toBe(4401)
+    // The server takes the socket, then closes it with 4401: never shown as connected, not even for a moment, however
+    // often the window tries.
+    for (let i = 0; i < 2; i++) expect(await closeCode(windowSocketFor(opened.at(-1)!))).toBe(4401)
     await vi.waitFor(() => expect(c.status().connection).toBe('failed'))
     expect(c.status().error).toEqual({ kind: 'signed-out', message: 'Signed out of Bill’s box. Pair it again.' })
+    expect(states.map((s) => s.connection)).not.toContain('connected')
   })
 
   it('pairs over SSH, tunnels, and quitting ends the ssh child', async () => {

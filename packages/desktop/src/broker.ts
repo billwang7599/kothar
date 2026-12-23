@@ -45,7 +45,11 @@ export type BrokerOptions = {
   highWaterBytes?: number
   /** The server's socket closed (4401: signed out) or couldn't open (status: what it answered, if anything). */
   onRemoteClose?: (code: number) => void
-  onRemoteOpen?: () => void
+  /**
+   * The server's first frame arrived (its hello, or a snapshot from a core without one). Not the socket opening: the
+   * server takes the upgrade before it checks the token, and closes a signed-out device's socket with 4401 after.
+   */
+  onRemoteReady?: () => void
   onRemoteFailed?: (status: number | undefined) => void
 }
 
@@ -311,9 +315,9 @@ export async function startBroker(options: BrokerOptions): Promise<Broker> {
         server.on('open', () => {
           opened = true
           if (ended) return server.close(1001)
-          options.onRemoteOpen?.()
           toRemote = pipeMessages(client, server)
           const toWindow = pipeMessages(server, client)
+          server.once('message', () => options.onRemoteReady?.())
           server.on('message', toWindow)
           for (const { data, isBinary } of early) toRemote(data, isBinary)
           early = []
