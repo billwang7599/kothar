@@ -816,18 +816,19 @@ describe("a reply's Copy and ⋯ show while any row of that reply is hovered", (
   test('one write per change of reply; none while the pointer moves within the same reply', () => {
     render({ items: turns })
     over(row(1))
-    const writes = vi.spyOn(Element.prototype, 'setAttribute')
-    const removes = vi.spyOn(Element.prototype, 'removeAttribute')
-    const marks = () =>
-      [...writes.mock.calls, ...removes.mock.calls].filter(([name]) => name === 'data-turn-hover').length
+    const marks: MutationRecord[] = []
+    const watch = new MutationObserver((records) => marks.push(...records))
+    watch.observe(list(), { subtree: true, attributes: true, attributeFilter: ['data-turn-hover'] })
+    const settle = () => marks.push(...watch.takeRecords())
     over(row(1).querySelector('.markdown')!)
     over(list().querySelector('[data-item-kind="steps"],[data-item-kind="tool"]') ?? row(3))
     over(row(3))
-    expect(marks()).toBe(0)
+    settle()
+    expect(marks).toHaveLength(0)
     over(row(5))
-    expect(marks()).toBe(2) // the old bar's mark off, the new one's on
-    writes.mockRestore()
-    removes.mockRestore()
+    settle()
+    expect(marks).toHaveLength(2) // the old bar's mark off, the new one's on
+    watch.disconnect()
   })
 
   test('never stays on: leaving the transcript, the scroll shield taking the pointer, or the feed between rows', () => {

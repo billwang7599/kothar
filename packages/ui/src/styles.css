@@ -1080,7 +1080,7 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 
 /* A reply's Copy and ⋯ (ReplyEnd in chat/transcript-items.tsx) float at the foot of its last row, and show while any
    row of that reply is hovered: the row that holds them, or one before it with no message between, which the transcript
-   marks on the bar (data-turn-hover, turnHoverOver). Never a `:hover ~` rule: each change of :hover made it restyle every
+   marks on the bar (data-turn-hover, turnHover). Never a `:hover ~` rule: each change of :hover made it restyle every
    later row. Unlayered, so they win over COPY_REVEAL's opacity-0. */
 [data-item-kind]:hover .reply-bar > *,
 .reply-bar[data-turn-hover] > * {

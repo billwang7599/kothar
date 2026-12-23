@@ -683,56 +683,45 @@ const ROW_BUTTON_HOVER = 'hover:bg-raised!'
  * hover and the browser's own re-hover after a scroll or a row going) moves the mark, and only when the reply changes.
  * One pointer, so one mark for the whole window.
  */
-const turnHover = { from: null as Element | null, bars: [] as Element[] }
-const startsTurn = (row: Element) => {
-  const kind = row.getAttribute('data-item-kind')
-  return kind === 'user' || kind === 'report'
-}
-/** The transcript row (a child of the feed carrying data-item-kind) a node is in, if any. */
-const rowIn = (feed: Element, node: EventTarget | null) => {
-  let row = node instanceof Element ? node.closest('[data-item-kind]') : null
-  while (row && row.parentElement !== feed) row = row.parentElement?.closest('[data-item-kind]') ?? null
-  return row
-}
+let hoverFrom: Element | null = null
+let hoverBars: Element[] = []
+const startsTurn = (row: Element) => /^(user|report)$/.test(row.getAttribute('data-item-kind')!)
 /**
- * The bars in `from` and the rows after it up to the next message or report: what hovering `from` shows. Its own too
- * (CSS shows that anyway), so moving between rows of one reply leaves the same bars and writes nothing.
+ * The bars in `from` (a transcript row) and the rows after it up to the next message or report: what hovering `from`
+ * shows. Its own too (CSS shows that anyway), so moving between rows of one reply leaves the same bars and writes nothing.
  */
-function barsAfter(from: Element | null): Element[] {
-  if (!from || startsTurn(from)) return []
+function barsAfter(from: Element | null) {
   const bars: Element[] = []
-  for (let row: Element | null = from; row; row = row.nextElementSibling) {
-    if (!row.hasAttribute('data-item-kind')) continue
-    if (row !== from && startsTurn(row)) break
-    for (const bar of row.querySelectorAll('[data-reply-bar]')) bars.push(bar)
+  for (let row = from && !startsTurn(from) ? from : null; row && (row === from || !startsTurn(row)); row = row.nextElementSibling) {
+    bars.push(...row.querySelectorAll('[data-reply-bar]'))
   }
   return bars
 }
 function markTurn(from: Element | null) {
-  if (from === turnHover.from) return
+  if (from === hoverFrom) return
   const bars = barsAfter(from)
-  for (const bar of turnHover.bars) if (!bars.includes(bar)) bar.removeAttribute('data-turn-hover')
-  for (const bar of bars) if (!turnHover.bars.includes(bar)) bar.setAttribute('data-turn-hover', '')
-  turnHover.from = from
-  turnHover.bars = bars
+  // toggleAttribute leaves an attribute that's already as asked alone: no write, no restyle.
+  for (const bar of hoverBars) bar.toggleAttribute('data-turn-hover', bars.includes(bar))
+  for (const bar of bars) bar.toggleAttribute('data-turn-hover', true)
+  hoverFrom = from
+  hoverBars = bars
 }
-/** On the transcript's feed: the pointer came onto a row, or into the feed's gaps. */
-export function turnHoverOver(event: { currentTarget: Element; target: EventTarget | null }) {
-  markTurn(rowIn(event.currentTarget, event.target))
-}
-/** On the transcript's feed: the pointer left for somewhere that isn't one of its rows (the hover shield, the message box,
- * a menu's popup, outside the window). Onto a row, the mouseover that follows moves the mark. */
-export function turnHoverOut(event: { currentTarget: Element; relatedTarget: EventTarget | null }) {
-  if (!rowIn(event.currentTarget, event.relatedTarget)) markTurn(null)
+/**
+ * The transcript feed's mouseover and mouseout: the row the pointer is now on (a child of the feed with data-item-kind),
+ * or none when it went into the feed's gaps or left for something else (the hover shield, the message box, a menu's
+ * popup, outside the window).
+ */
+export function turnHover(event: { type: string; currentTarget: Element; target: EventTarget | null; relatedTarget: EventTarget | null }) {
+  let row = (event.type === 'mouseout' ? event.relatedTarget : event.target) as Element | null
+  while (row && row.parentElement !== event.currentTarget) row = row.parentElement
+  markTurn(row?.hasAttribute('data-item-kind') ? row : null)
 }
 /** A bar that comes while its reply is already hovered (the turn just ended under a still pointer) shows at once. */
 function barMounted(bar: HTMLDivElement | null) {
-  const from = turnHover.from
-  if (!bar || !from?.isConnected) return
-  if (barsAfter(from).includes(bar)) {
-    bar.setAttribute('data-turn-hover', '')
-    turnHover.bars.push(bar)
-  }
+  const from = hoverFrom
+  hoverFrom = null
+  if (bar) markTurn(from)
+  else hoverFrom = from
 }
 
 /**

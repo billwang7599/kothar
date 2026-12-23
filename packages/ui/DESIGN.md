@@ -976,7 +976,7 @@ While the reply runs it has no row; the row comes once, when the turn ends, at t
   (`content-visibility`, `ROW_SKIPS`) clips whatever hangs outside it, so a row hung below would be neither seen nor
   clickable.
 - **It shows while any row of the reply is hovered** (styles.css, `.reply-bar`; the transcript marks the hovered reply's
-  bar, `turnHoverOver`, since a `:hover ~` rule restyles every later row), not only the row it's in, and on
+  bar, `turnHover`, since a `:hover ~` rule restyles every later row), not only the row it's in, and on
   keyboard focus like any message's (`COPY_REVEAL`); always on touch screens. A text the reply goes on after keeps only
   its marks, such as a bookmark set on it before.
 - **Copied says so below the button** (`CopyButton`'s `side="bottom"`), never over the reply's words.
