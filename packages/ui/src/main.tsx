@@ -232,6 +232,9 @@ function Window() {
 type AppProps = { state: State; dispatch: (action: Action) => void; latest: () => State }
 
 // Drawn again only when the quiet state changes; `dispatch` and `latest` never do.
+// A phone narrower than the desktop's least window (360 px) fits the window, not past its edge.
+const SHELL_MIN_WIDTH = `min(${MIN_WINDOW_PX.width}px, 100vw)`
+
 const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   // state.chats are the quiet chats (Window): every field but messages, while a reply streams.
   const chrome = state.chats
@@ -676,8 +679,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
-          // A phone narrower than the desktop's least window (360 px) fits the window, not past its edge.
-          style={{ minWidth: `min(${MIN_WINDOW_PX.width}px, 100vw)` }}
+          style={{ minWidth: SHELL_MIN_WIDTH }}
         >
           <AnimatePresence>
             {overlay && (
