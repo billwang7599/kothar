@@ -62,12 +62,13 @@ export function openPanelHolds(deps: { extensionWithId: (id: string) => Extensio
     settingsClosed(window: object, extensionId: string, place: SettingsPlace) {
       closed(window, SETTINGS, extensionId, place)
     },
-    // A window went away: whatever it showed is let go.
-    windowGone(window: object) {
+    // A window went away: whatever it showed is let go. Returns the panels it showed, as chat, extension and panel ids.
+    windowGone(window: object): [string, string, string][] {
       const shown = windows.get(window)
-      if (!shown) return
+      if (!shown) return []
       windows.delete(window)
       for (const id of new Set([...shown].map(extensionOfKey))) syncId(id)
+      return [...shown].flatMap((key) => (key.startsWith(SETTINGS) ? [] : [key.split('\n').slice(0, 3) as [string, string, string]]))
     },
     // A chat was removed: no window shows its panels any more.
     chatGone(chatId: string) {
@@ -81,6 +82,12 @@ export function openPanelHolds(deps: { extensionWithId: (id: string) => Extensio
         if (!shown.size) windows.delete(window)
       }
       for (const id of ids) syncId(id)
+    },
+    // Whether any window shows the chat's panel, in any place.
+    showing(chatId: string, extensionId: string, panelId: string) {
+      const prefix = `${chatId}\n${extensionId}\n${panelId}\n`
+      for (const shown of windows.values()) for (const key of shown) if (key.startsWith(prefix)) return true
+      return false
     },
     // An extension's code was swapped (or it was turned on again): its new connection hears what's shown now.
     sync,

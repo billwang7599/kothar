@@ -550,6 +550,13 @@ export function openPanels(deps: PanelDeps) {
     answerWait,
     checkWait,
     runCommand,
+    // No window shows the chat's panel any more: host.refresh stops drawing it until a window asks for it again. A tab
+    // the user closed went on being drawn on every refresh, so its extension kept reading for a view nobody saw.
+    panelClosed: (chatId: string, extensionId: string, panelId: string) => {
+      const open = openPanels.get(chatId)
+      if (!open?.delete(`${extensionId}\n${panelId}`)) return
+      if (!open.size) openPanels.delete(chatId)
+    },
     // A removed chat has no panels open.
     forgetChat: (chatId: string) => {
       openPanels.delete(chatId)

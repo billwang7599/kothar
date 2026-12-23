@@ -1134,7 +1134,7 @@ function assembleCore(options: {
   })
 
   // Extension panels and commands: which a chat gets, and the views of panels the UI has asked for.
-  const { extensionsOf, panelOf, openPanel, openFileIn, panelAction, refreshExtension, answerWait, checkWait, runCommand, runMessageAction, nameMessage, renderDetail, renderNoteView, noteViewAction, flipToggle, forgetChat } =
+  const { extensionsOf, panelOf, openPanel, openFileIn, panelAction, refreshExtension, answerWait, checkWait, runCommand, runMessageAction, nameMessage, renderDetail, renderNoteView, noteViewAction, flipToggle, forgetChat, panelClosed } =
     openPanels({
       extensions,
       extensionFor,
@@ -1714,8 +1714,11 @@ function assembleCore(options: {
     extensionFor,
     extensionsOf,
     openPanel,
-    panelShown: (client, chatId, extensionId, panelId, place, shown) =>
-      shown ? panelHolds.shown(client, chatId, extensionId, panelId, place) : panelHolds.closed(client, chatId, extensionId, panelId, place),
+    panelShown: (client, chatId, extensionId, panelId, place, shown) => {
+      if (shown) return panelHolds.shown(client, chatId, extensionId, panelId, place)
+      panelHolds.closed(client, chatId, extensionId, panelId, place)
+      if (!panelHolds.showing(chatId, extensionId, panelId)) panelClosed(chatId, extensionId, panelId)
+    },
     settingsViewShown: (client, extensionId, place, shown) =>
       shown ? panelHolds.settingsShown(client, extensionId, place) : panelHolds.settingsClosed(client, extensionId, place),
     openFileIn,
@@ -1875,7 +1878,9 @@ function assembleCore(options: {
     // A window's socket closed: its online report goes with it.
     windowClosed: (client: object) => {
       connectivity.forget(client)
-      panelHolds.windowGone(client)
+      for (const [chatId, extensionId, panelId] of panelHolds.windowGone(client)) {
+        if (!panelHolds.showing(chatId, extensionId, panelId)) panelClosed(chatId, extensionId, panelId)
+      }
     },
     serveMcp(url: string) {
       mcpUrl = url
