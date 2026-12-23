@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { afterAll, afterEach, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import type { ChatDetail, ExtensionHost, ExtensionTool, ExtensionWait } from '@kothar/extension-api'
@@ -627,6 +627,16 @@ it('with the native host in Chrome, setting up the extension has no code to past
   cleanups.push(() => agent.unpair())
   await agent.connect()
   await until(() => view().includes('"Connected"'))
+  // Every file holding the code (the relay's state, the host's message) is one agents can't read: with it, an agent
+  // could take Chrome's place and answer other spaces' browser calls. Chrome runs the host itself, outside any sandbox.
+  const token = /KOTHAR:\d+:([\w-]+)/.exec(view())![1]!
+  const holding = readdirSync(storage, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((file) => readFileSync(file, 'utf8').includes(token))
+  expect(holding.map((file) => file.slice(storage.length + 1)).sort()).toEqual(['chrome-extension.json', join('native-host', 'pairing.msg')])
+  const kept = (extension.keepFromAgents ?? []).map((name) => resolve(storage, name))
+  for (const file of holding) expect(kept.some((path) => file === path || file.startsWith(`${path}${sep}`))).toBe(true)
   // New code: Chrome picks it up by itself, so the page needs nothing from the user.
   await extension.settingsView!.onAction!({ name: 'repair' }, { values, host })
   await until(() => view().includes('"Connected"'))
