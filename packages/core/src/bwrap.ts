@@ -29,6 +29,12 @@
 // - a per-user folder of an installed program (/tmp/tmux-<uid>): made first, mode 700 as the program makes it, so
 //   it can be covered; the program then uses that folder.
 // - anything else that is missing while its program is installed is a gap, said once.
+// A folder is never covered whole when it is or holds home, a writable path or a read-only one: the tmpfs would hide
+// the user's files and keep the agent's writes there only until the sandbox ends (lost without a word). Only the
+// sockets in it now are covered, and the gap is said. A symlink with a shielded name is followed to what it leads to
+// (one leading nowhere or to a folder is skipped: anyone can make one in /tmp, and bwrap can't mount over nothing).
+// A socket gone between the plan and bwrap's start makes bwrap stop before the engine runs; the machine then plans
+// again and starts once more (machine.ts).
 import { execFileSync } from 'node:child_process'
 import { type Dirent, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, statSync } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join, sep } from 'node:path'
@@ -95,12 +101,16 @@ export function bwrapPlan(
   }: { home: string; runtimeDir?: string; realPath: (path: string) => string } & ShieldOptions,
 ): BwrapPlan {
   const gaps: string[] = []
+  const gapOnce = (text: string) => gaps.includes(text) || gaps.push(text)
+  // The folders the sandbox uses: none is ever covered whole.
+  const used = [home, realPath(home)]
   const writable = [...sandbox.writable, ...(sandbox.tmpDir ? [sandbox.tmpDir] : [])]
   const binds = new Set<string>()
   const folders = new Map<string, Matcher[]>()
   for (const path of writable) {
     const prefix = path.endsWith('*')
     const real = realPath(prefix ? path.slice(0, -1) : path)
+    used.push(prefix ? dirname(real) : real)
     if (!prefix && exists(real)) {
       binds.add(real)
       continue
@@ -139,6 +149,7 @@ export function bwrapPlan(
   for (const path of sandbox.readOnly ?? []) {
     const prefix = path.endsWith('*')
     const real = realPath(prefix ? path.slice(0, -1) : path)
+    used.push(prefix ? dirname(real) : real)
     if (!prefix) {
       if (exists(real)) readOnly.push(real)
       else if (writableNow(real)) gaps.push(`${real} doesn't exist, so it can be created`)
@@ -153,11 +164,13 @@ export function bwrapPlan(
   readOnly.sort((a, b) => depth(a) - depth(b))
 
   // Sockets out of reach: what exists now, and what's missing. Several shields share a folder (/tmp), listed once.
-  const listed = new Map<string, Dirent[]>()
+  // undefined: a folder that's there but can't be listed (LXD's and Incus's are 0711).
+  const listed = new Map<string, Dirent[] | undefined>()
   const list = (folder: string) => {
     if (!listed.has(folder)) listed.set(folder, listFolder(folder))
-    return listed.get(folder)!
+    return listed.get(folder)
   }
+  const inUse = (folder: string) => folder === sep || used.some((path) => within(path, folder))
   // Looked up again on each plan (a program installed meanwhile counts), once per program.
   const found = new Map<string, boolean>()
   const installed = (program: string) => found.get(program) ?? found.set(program, isInstalled(program)).get(program)!
@@ -167,9 +180,16 @@ export function bwrapPlan(
     const prefix = shield.path.endsWith('*')
     const real = realPath(prefix ? shield.path.slice(0, -1) : shield.path)
     if (prefix) {
-      for (const entry of list(dirname(real))) if (entry.name.startsWith(basename(real))) present.add(join(dirname(real), entry.name))
-    } else if (exists(real)) present.add(real)
-    else missing.push({ ...shield, path: real })
+      const entries = list(dirname(real))
+      if (!entries) gapOnce(`${dirname(real)} can't be listed, so sockets there starting ${basename(real)} other than those named aren't hidden`)
+      for (const entry of entries ?? []) {
+        if (!entry.name.startsWith(basename(real))) continue
+        const at = join(dirname(real), entry.name)
+        if (!entry.isSymbolicLink()) present.add(at)
+        else if (leadsToFile(at)) present.add(realPath(at))
+      }
+    } else if (isDir(real) || leadsToFile(real)) present.add(real)
+    else if (!exists(real)) missing.push({ ...shield, path: real })
   }
   const writableAt = (path: string) => mounts.some((mount) => mount.writable && within(path, mount.path))
   const freshArgs: string[] = []
@@ -177,9 +197,9 @@ export function bwrapPlan(
   const boundBack = new Set<string>()
   for (const path of [...fresh].sort((a, b) => depth(a) - depth(b))) {
     const folder = realPath(path)
-    if (folder === sep || within(home, folder) || writableAt(folder) || !isDir(folder) || freshFolders.includes(folder)) continue
+    if (inUse(folder) || writableAt(folder) || !isDir(folder) || freshFolders.includes(folder)) continue
     const entries = list(folder)
-    if (!entries.length && !readable(folder)) continue
+    if (!entries) continue
     freshFolders.push(folder)
     freshArgs.push('--tmpfs', folder)
     for (const entry of entries) {
@@ -210,6 +230,15 @@ export function bwrapPlan(
     gaps.push(`${shield.path} doesn't exist yet, so ${shield.program} could make a socket there that this sandbox reaches`)
   }
   hides.sort((a, b) => depth(a) - depth(b))
+  const hideArgs: string[] = []
+  for (const path of hides) {
+    if (!isDir(path)) hideArgs.push('--ro-bind', '/dev/null', path)
+    else if (!inUse(path)) hideArgs.push('--tmpfs', path)
+    else {
+      gapOnce(`${path} isn't hidden whole, as the sandbox uses it: a socket made there later is reached`)
+      for (const entry of list(path) ?? []) if (entry.isSocket()) hideArgs.push('--ro-bind', '/dev/null', join(path, entry.name))
+    }
+  }
 
   return {
     args: [
@@ -218,7 +247,7 @@ export function bwrapPlan(
       ...(runtimeDir && isDir(runtimeDir) && !unseen(runtimeDir) ? ['--tmpfs', runtimeDir] : []),
       ...mounts.flatMap(({ path, writable }) => [writable ? '--bind' : '--ro-bind', path, path]),
       ...readOnly.flatMap((path) => ['--ro-bind', path, path]),
-      ...hides.flatMap((path) => (isDir(path) ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path])),
+      ...hideArgs,
       ...freshFolders.toReversed().flatMap((folder) => ['--remount-ro', folder]),
       '--',
       command,
@@ -228,17 +257,19 @@ export function bwrapPlan(
   }
 }
 
-const listFolder = (folder: string) => {
+// A folder's entries: none for a missing one, undefined for one that's there but can't be listed.
+const listFolder = (folder: string): Dirent[] | undefined => {
   try {
     return readdirSync(folder, { withFileTypes: true })
-  } catch {
-    return []
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR' ? [] : undefined
   }
 }
-const readable = (folder: string) => {
+// Whether path (a symlink, maybe) leads to something there that isn't a folder: a socket, or a file in its place.
+const leadsToFile = (path: string) => {
   try {
-    readdirSync(folder)
-    return true
+    const stat = statSync(path, { throwIfNoEntry: false })
+    return stat !== undefined && !stat.isDirectory()
   } catch {
     return false
   }
@@ -274,7 +305,8 @@ export function socketShields(env: Record<string, string | undefined>, home: str
   const shields: Shield[] = [
     // Terminal multiplexers: a client can type into any pane, or start a window with any command.
     ...own(uid === undefined ? undefined : join(env.TMUX_TMPDIR && isAbsolute(env.TMUX_TMPDIR) ? env.TMUX_TMPDIR : '/tmp', `tmux-${uid}`), 'tmux', true),
-    ...own(tmux && isAbsolute(tmux) ? dirname(tmux) : undefined, 'tmux'),
+    // $TMUX's socket alone, wherever it is (a project, home, /tmp); its folder only when that is the per-user one.
+    ...own(tmux && isAbsolute(tmux) && basename(dirname(tmux)) === `tmux-${uid}` ? dirname(tmux) : tmux, 'tmux'),
     ...own(env.SCREENDIR, 'screen'),
     { path: '/run/screen', program: 'screen' },
     { path: `/tmp/screens/S-${user}` },
@@ -298,12 +330,18 @@ export function socketShields(env: Record<string, string | undefined>, home: str
     { path: '/run/podman', program: 'podman' },
     ...own(socketOf(env.CONTAINERD_ADDRESS), 'containerd'),
     ...['containerd', 'k3s', 'crio', 'buildkit'].map((name) => ({ path: `/run/${name}`, program: name === 'k3s' ? 'k3s' : name })),
-    ...own(env.LXD_DIR && join(env.LXD_DIR, 'unix.socket*'), 'lxc'),
-    ...own(env.INCUS_DIR && join(env.INCUS_DIR, 'unix.socket*'), 'incus'),
-    ...['/var/snap/lxd/common/lxd', '/var/lib/lxd', '/var/lib/incus'].map((dir) => ({ path: join(dir, 'unix.socket*') })),
+    // Their folder is 0711 (entered, not listed), so the sockets are named outright as well: unix.socket, and
+    // incus-user's unix.socket.user.
+    ...[env.LXD_DIR, env.INCUS_DIR, '/var/snap/lxd/common/lxd', '/var/lib/lxd', '/var/lib/incus']
+      .filter((dir): dir is string => !!dir && isAbsolute(dir))
+      .flatMap((dir) => ['unix.socket', 'unix.socket.user', 'unix.socket*'].map((name) => ({ path: join(dir, name) }))),
+    ...own(socketOf(env.INCUS_SOCKET), 'incus'),
     { path: '/run/lxd' },
     { path: '/run/incus' },
     { path: '/run/libvirt', program: 'libvirtd' },
+    // WSL: init's interop servers, through which a Linux process starts Windows programs (/run/WSL/<pid>_interop).
+    { path: '/run/WSL' },
+    ...(env.WSL_INTEROP && isAbsolute(env.WSL_INTEROP) ? [{ path: env.WSL_INTEROP }] : []),
     // Process managers: pm2 and supervisord start any command they're sent.
     { path: join(pm2, 'rpc.sock'), program: 'pm2' },
     { path: join(pm2, 'pub.sock'), program: 'pm2' },

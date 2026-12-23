@@ -193,7 +193,7 @@ describe('the bwrap plan', () => {
       }
       const { shields, fresh } = socketShields(env, '/home/me', 1000, 'me')
       const paths = shields.map((shield) => shield.path)
-      expect(paths).toEqual(expect.arrayContaining(['/srv/tmux/tmux-1000', '/srv/other', '/srv/docker.sock', '/srv/podman.sock', '/srv/pm2/rpc.sock', '/run/docker.sock', '/tmp/zellij-1000']))
+      expect(paths).toEqual(expect.arrayContaining(['/srv/tmux/tmux-1000', '/srv/other/default', '/srv/docker.sock', '/srv/podman.sock', '/srv/pm2/rpc.sock', '/run/docker.sock', '/tmp/zellij-1000']))
       expect(paths).not.toContain('/tmp/tmux-1000')
       expect(paths.filter((path) => !path.startsWith('/'))).toEqual([])
       expect(paths).not.toContain('relative')

@@ -179,6 +179,9 @@ function linuxSandboxed(command: string, args: string[], sandbox: Sandbox, linux
  * Whether Linux can sandbox here, looked up once when first asked: bwrap found and able to make a sandbox. Says why not
  * once, on the console, so a server's log shows that commands run unsandboxed only with Allow all.
  */
+// A sandboxed command: what runs instead, with its arguments and environment.
+type Jailed = ReturnType<typeof sandboxed>
+
 export function linuxSandboxOf(env: Record<string, string | undefined>, home: string, uid: number | undefined, user: string) {
   const bwrap = findBwrap(env)
   const works = bwrapWorks(bwrap)
@@ -312,7 +315,64 @@ export function createLocalMachine({
   const running = new Set<{ kill(): void; settled: Promise<void> }>()
 
   function spawnProcess(command: string, args: string[], options: SpawnOptions): EngineProcess {
-    const jailed = options.sandbox && sandboxed(command, args, options.sandbox, platform, linuxOf())
+    const plan = () => (options.sandbox ? sandboxed(command, args, options.sandbox, platform, linuxOf()) : undefined)
+    const jailed = plan()
+    if (!jailed || jailed.command !== linuxOf()?.bwrap) return spawnOnce(command, args, options, jailed)
+    return startedAgainIfGone(command, args, options, jailed, plan)
+  }
+
+  // bwrap stops before the engine runs when a path it mounts over is gone by then: a covered socket that went away
+  // since the plan (.NET's come and go with every process). Exactly that failure is planned again and started once
+  // more, with the input sent so far; nothing else is retried. pid is the first start's until a second one is made.
+  function startedAgainIfGone(command: string, args: string[], options: SpawnOptions, jailed: Jailed, plan: () => Jailed | undefined): EngineProcess {
+    let proc = spawnOnce(command, args, options, jailed)
+    // The input, kept until the engine is known to run (its first output), to send again.
+    let sent: string[] | undefined = []
+    let stdinClosed = false
+    let killed = false
+    let retried = false
+    const stdoutListeners: ((chunk: string) => void)[] = []
+    const exitListeners: ((code: number | null, stderrTail: string) => void)[] = []
+    const wire = (current: EngineProcess, planned: Jailed) => {
+      current.onStdout((chunk) => {
+        sent = undefined
+        for (const listener of stdoutListeners) listener(chunk)
+      })
+      current.onExit((code, stderr) => {
+        const gone = /^bwrap: Can't create file at (.+): [^:\n]+$/.exec(stderr.trim())?.[1]
+        const covered = planned.args.some((arg, i) => arg === gone && planned.args[i - 1] === '/dev/null')
+        const again = !retried && !killed && sent && code === 1 && covered ? plan() : undefined
+        if (!again) return exitListeners.forEach((listener) => listener(code, stderr))
+        retried = true
+        proc = spawnOnce(command, args, options, again)
+        wire(proc, again)
+        for (const data of sent!) proc.write(data)
+        if (stdinClosed) proc.closeStdin()
+      })
+    }
+    wire(proc, jailed)
+    return {
+      get pid() {
+        return proc.pid
+      },
+      write: (data) => {
+        sent?.push(data)
+        proc.write(data)
+      },
+      closeStdin: () => {
+        stdinClosed = true
+        proc.closeStdin()
+      },
+      kill: () => {
+        killed = true
+        proc.kill()
+      },
+      onStdout: (listener) => stdoutListeners.push(listener),
+      onExit: (listener) => exitListeners.push(listener),
+    }
+  }
+
+  function spawnOnce(command: string, args: string[], options: SpawnOptions, jailed: Jailed | undefined): EngineProcess {
     const child = spawn(jailed ? jailed.command : command, jailed ? jailed.args : args, {
       cwd: options.cwd,
       env: engineEnv({ ...jailed?.env, ...options.env }),
