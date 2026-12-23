@@ -119,3 +119,8 @@ test('a long file name cut in the middle is read whole, as one piece, by a scree
   expect(read.filter((text) => !!text && name.includes(text))).toEqual([name])
   expect(shown.querySelector('.sr-only')!.textContent).toBe(name)
 })
+
+test('the box lays out Arabic or Hebrew right to left, from what is typed (dir="auto")', () => {
+  renderBox([])
+  expect(container.querySelector('textarea')!.getAttribute('dir')).toBe('auto')
+})

@@ -377,9 +377,12 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               <span className="@max-[480px]:hidden">{placeholder}</span>
             </span>
           )}
+          {/* dir="auto": Arabic or Hebrew runs right to left, from its first strong letter. Empty, it's left to right,
+              so the placeholder and the working layer above still line up with the caret. */}
           <textarea
             ref={attachBox}
             aria-label="Message"
+            dir="auto"
             {...slash.boxProps}
             onFocus={() => {
               touched.current = true
