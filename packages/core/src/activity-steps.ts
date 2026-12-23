@@ -6,6 +6,7 @@
 // (a page script) after them with its size, so a step's label never holds 18,000 characters.
 import type { Extension } from '@kothar/extension-api'
 import type { Activity } from './activity.ts'
+import { messageOf } from './util.ts'
 
 // A field longer than this, or on more than one line, goes after the short ones and shows only as its size in a label.
 const SHORT_FIELD_CHARS = 120
@@ -40,8 +41,6 @@ export function readableInput(input: Record<string, unknown>): string {
   }
   return [...(short.length ? [short.join('\n')] : []), ...long].join('\n\n') || '(no input)'
 }
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 type Step = { owner: string; name: string; input: Record<string, unknown>; result?: unknown; error?: string; done: boolean }
 // The agent's calls to one extension's tools in one chat that run now, and the steps they took. Two at once (the agent
@@ -94,7 +93,7 @@ export function openToolSteps(activity: Activity) {
         call.result = result
         return result
       } catch (error) {
-        call.error = errorText(error)
+        call.error = messageOf(error)
         throw error
       } finally {
         if (--batch.open === 0) {
@@ -113,7 +112,7 @@ export function openToolSteps(activity: Activity) {
       return {
         done(outcome: { result?: unknown; error?: unknown }) {
           step.done = true
-          if ('error' in outcome) step.error = errorText(outcome.error)
+          if ('error' in outcome) step.error = messageOf(outcome.error)
           else step.result = outcome.result
         },
       }
