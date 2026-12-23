@@ -67,7 +67,11 @@ function fakeTailscale() {
       return { code: 0, stdout: '', stderr: '' }
     },
   }
-  return { machine, calls }
+  // Serves Kothar under another name too (an old machine name): only Tailscale's admin can take that down.
+  const addOldName = (host: string, target: string) => {
+    config = { TCP: { ...config.TCP, 443: { HTTPS: true } }, Web: { ...config.Web, [`${host}:443`]: { Handlers: { '/': { Proxy: target } } } } }
+  }
+  return { machine, calls, addOldName }
 }
 
 async function kothar(garage: string, argv: string[], extra: Partial<ServerIo> = {}) {
@@ -183,6 +187,57 @@ it('exposes on Tailscale with the real core port, lets devices come from that ad
   expect(down.code).toBe(0)
   expect(t.calls).toContainEqual(['serve', '--https=443', '--set-path=/', 'off'])
   expect(access.publicOrigins()).toEqual([])
+})
+
+it('unexpose forgets an address already taken down in Tailscale by hand, so status stops calling it stale', async () => {
+  const { garage, access } = await start()
+  const t = fakeTailscale()
+  expect((await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })).code).toBe(0)
+  // The user took it down in Tailscale themselves: nothing of Kothar's is left there.
+  await t.machine.run('tailscale', ['serve', '--https=443', '--set-path=/', 'off'], { cwd: '/' })
+  expect((await kothar(garage, ['server', 'status'], { tailscale: t.machine, platform: 'linux' })).err).toContain('Not shared on Tailscale any more')
+  const down = await kothar(garage, ['server', 'unexpose'], { tailscale: t.machine, platform: 'linux' })
+  expect(down.code).toBe(0)
+  expect(access.publicOrigins()).toEqual([])
+  expect((await kothar(garage, ['server', 'status'], { tailscale: t.machine, platform: 'linux' })).err).not.toContain('Not shared on Tailscale any more')
+})
+
+it('unexpose keeps an address Tailscale still serves Kothar on, and forgets only the gone ones', async () => {
+  const { garage, access, port } = await start()
+  const t = fakeTailscale()
+  expect((await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })).code).toBe(0)
+  // Tailscale still sends an old machine name to this core: unexpose can't take that down, so a device may still
+  // come from it. Another saved address is long gone.
+  t.addOldName('old.tail1234.ts.net', `http://127.0.0.1:${port}`)
+  access.setPublicOrigin('https://old.tail1234.ts.net', true)
+  access.setPublicOrigin('https://gone.tail1234.ts.net:8443', true)
+  const down = await kothar(garage, ['server', 'unexpose'], { tailscale: t.machine, platform: 'linux' })
+  expect(down.code).toBe(0)
+  expect(access.publicOrigins()).toEqual(['https://old.tail1234.ts.net'])
+})
+
+it('when Tailscale is missing or signed out, unexpose still stops devices coming through it and says what is left', async () => {
+  const { garage, access } = await start()
+  const t = fakeTailscale()
+  expect((await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })).code).toBe(0)
+  const signedOut: Pick<Machine, 'run'> = {
+    run: async (_command, args) =>
+      args[0] === 'status' ? { code: 0, stdout: JSON.stringify({ BackendState: 'NeedsLogin', AuthURL: '' }), stderr: '' } : { code: 1, stdout: '', stderr: '' },
+  }
+  const out = await kothar(garage, ['server', 'unexpose'], { tailscale: signedOut, platform: 'linux' })
+  expect(out.code).toBe(1)
+  expect(access.publicOrigins()).toEqual([])
+  expect(out.err).toContain('signed out')
+  expect(out.err).toContain('No computer can reach Kothar through Tailscale now')
+  // Still remembered, so the entry can be found and taken down once Tailscale is back.
+  expect(publishedPorts(garage)).not.toEqual([])
+
+  const missing: Pick<Machine, 'run'> = { run: async () => ({ code: 127, stdout: '', stderr: '' }) }
+  access.setPublicOrigin(`https://${NAME}`, true)
+  const gone = await kothar(garage, ['server', 'unexpose'], { tailscale: missing, platform: 'linux' })
+  expect(gone.code).toBe(0)
+  expect(access.publicOrigins()).toEqual([])
+  expect(publishedPorts(garage)).toEqual([])
 })
 
 it('after the core port changed, expose takes down the old entry first and remembers the new port', async () => {

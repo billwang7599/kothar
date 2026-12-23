@@ -544,7 +544,7 @@ async function removeEntries(options: TailscaleOptions, bin: string, ports: numb
 export async function unpublishCore(
   options: TailscaleOptions,
   { corePort, port, oldCorePorts = [] }: { corePort: number; port?: number; oldCorePorts?: readonly number[] },
-): Promise<Result<{ removed: number[]; warnings: string[] }>> {
+): Promise<Result<{ removed: number[]; warnings: string[]; live: string[] }>> {
   const bad = checkPorts(corePort, port)
   if (bad) return fail(bad)
   const at = await ready(options)
@@ -557,15 +557,20 @@ export async function unpublishCore(
   const taken = await removeEntries(options, at.bin, ours)
   if (!taken.ok) return taken
   const { removed } = taken
-  if (removed.length === 0) return { ok: true, removed, warnings: exposures(before.uses, at.dnsName).warnings }
+  if (removed.length === 0) return { ok: true, removed, warnings: exposures(before.uses, at.dnsName).warnings, live: liveOrigins(before.uses) }
   const after = await readServe(options, at.bin, corePort, oldCorePorts)
   if (!after.ok) return after
   const left = exposures(after.uses, at.dnsName)
   if (left.kothar.some((exposure) => removed.includes(exposure.port)) || staleEntries(after.uses, at.dnsName).some((p) => removed.includes(p))) {
     return fail(failure('unknown'))
   }
-  return { ok: true, removed, warnings: left.warnings }
+  return { ok: true, removed, warnings: left.warnings, live: liveOrigins(after.uses) }
 }
+
+// Every address (an Origin, no trailing slash) where Serve still sends / to this core, under any name: the only ones a
+// device may still come from.
+const liveOrigins = (uses: PortUse[]) =>
+  uses.filter((use) => use.host && use.handlers.some((handler) => handler.kothar)).map((use) => new URL(httpsUrl(use.host!, use.port)).origin)
 
 // --- Which core port Kothar published with ---
 

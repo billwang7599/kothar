@@ -305,7 +305,6 @@ const failureText = (failure: TailscaleFailure) =>
 
 // The origin a device's Mac sends for a published address (no trailing slash).
 const originOf = (url: string) => new URL(url).origin
-const portOfOrigin = (origin: string) => Number(new URL(origin).port || 443)
 
 async function expose(ask: Ask, io: ServerIo, garage: string, port?: number) {
   // Kothar answers only once the server's front door is open, so it's checked before Tailscale changes anything.
@@ -330,15 +329,26 @@ async function expose(ask: Ask, io: ServerIo, garage: string, port?: number) {
 async function unexpose(ask: Ask, io: ServerIo, garage: string) {
   const before = await ask({ type: 'access.devices.list' }, 'access.devices')
   const result = await unpublishCore(tailscaleOptions(io), { corePort: corePort(garage), oldCorePorts: publishedPorts(garage) })
+  // Devices may come only from an address Tailscale still sends to Kothar. One taken down by hand in Tailscale is
+  // forgotten too, not just the ones removed here. When Tailscale can't be read, every address is forgotten: that only
+  // ever shuts devices out, and expose lets them in again.
+  const live = new Set(result.ok ? result.live : [])
+  for (const origin of before.publicOrigins.filter((o) => !live.has(o))) {
+    await ask({ type: 'access.origin.set', origin, allowed: false }, 'access.devices')
+  }
+  if (!result.ok && result.failure.kind === 'not-installed') {
+    // Nothing can be shared through a Tailscale that isn't there.
+    savePublishedPorts(garage, [])
+    io.stdout("Kothar wasn't shared on Tailscale (it isn't installed here).\n")
+    return EXIT_OK
+  }
   if (!result.ok) {
+    // tailscale.json stays, so the entry can still be found and taken down once Tailscale answers again.
     io.stderr(failureText(result.failure) + '\n')
+    io.stderr("No computer can reach Kothar through Tailscale now, but its entry may still be in Tailscale. Run kothar server unexpose again once Tailscale is back.\n")
     return EXIT_FAILED
   }
   savePublishedPorts(garage, [])
-  // Devices may no longer come from an address that's gone.
-  for (const origin of before.publicOrigins.filter((o) => result.removed.includes(portOfOrigin(o)))) {
-    await ask({ type: 'access.origin.set', origin, allowed: false }, 'access.devices')
-  }
   io.stdout(result.removed.length ? 'Kothar is no longer shared on Tailscale. Your other Tailscale sharing is as it was.\n' : 'Kothar wasn\'t shared on Tailscale.\n')
   for (const warning of result.warnings) io.stderr(warning + '\n')
   return EXIT_OK

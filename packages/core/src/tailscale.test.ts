@@ -485,7 +485,7 @@ describe('unpublishCore', () => {
       },
     }
     const t = fakeTailscale({ config: structuredClone(others) })
-    expect(await unpublishCore(t.options, { corePort: CORE })).toEqual({ ok: true, removed: [443], warnings: [] })
+    expect(await unpublishCore(t.options, { corePort: CORE })).toEqual({ ok: true, removed: [443], warnings: [], live: [] })
     expect(t.changes()).toEqual([['serve', '--https=443', '--set-path=/', 'off']])
     expect(t.config()).toEqual({
       TCP: { 8443: { HTTPS: true }, 22: { TCPForward: '127.0.0.1:22' } },
@@ -503,20 +503,20 @@ describe('unpublishCore', () => {
 
   it("does nothing when Kothar isn't published, even if something else is", async () => {
     const t = fakeTailscale({ config: { Web: { [`${NAME}:443`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:4318' } } } } } })
-    expect(await unpublishCore(t.options, { corePort: CORE })).toEqual({ ok: true, removed: [], warnings: [] })
+    expect(await unpublishCore(t.options, { corePort: CORE })).toEqual({ ok: true, removed: [], warnings: [], live: [] })
     expect(t.changes()).toEqual([])
   })
 
   it("leaves a foreground serve or another name's entry alone, and warns about the old name", async () => {
     const t = fakeTailscale({ config: { ...kotharOn(443, 'old.tail1234.ts.net'), Foreground: { s1: kotharOn(8443) } } })
     const result = await unpublishCore(t.options, { corePort: CORE })
-    expect(result).toMatchObject({ ok: true, removed: [], warnings: [expect.stringMatching(/old name/)] })
+    expect(result).toMatchObject({ ok: true, removed: [], warnings: [expect.stringMatching(/old name/)], live: ['https://old.tail1234.ts.net'] })
     expect(t.changes()).toEqual([])
   })
 
   it('can take down one port only', async () => {
     const t = fakeTailscale({ config: { TCP: { ...kotharOn(443).TCP, ...kotharOn(8443).TCP }, Web: { ...kotharOn(443).Web, ...kotharOn(8443).Web } } })
-    expect(await unpublishCore(t.options, { corePort: CORE, port: 8443 })).toMatchObject({ ok: true, removed: [8443] })
+    expect(await unpublishCore(t.options, { corePort: CORE, port: 8443 })).toMatchObject({ ok: true, removed: [8443], live: [`https://${NAME}`] })
     expect(t.changes()).toEqual([['serve', '--https=8443', '--set-path=/', 'off']])
     expect(await publishedCore(t.options, { corePort: CORE })).toMatchObject({ kothar: [{ port: 443 }] })
   })
