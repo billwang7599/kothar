@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { bwrapPlan, bwrapWorks, findBwrap, onPath, socketShields } from './bwrap.ts'
-import { createLocalMachine, realPath, sandboxed } from './machine.ts'
+import { createLocalMachine, linuxSandboxOf, realPath, sandboxed } from './machine.ts'
 import { until } from './test-wait.ts'
 
 const root = realPath(mkdtempSync(join(tmpdir(), 'kothar-bwrap-')))
@@ -25,10 +25,15 @@ const listening = (path: string) => new Promise<{ close(): void }>((resolve) => 
 const plan = (sandbox: Parameters<typeof bwrapPlan>[2], runtimeDir?: string) =>
   bwrapPlan('/bin/true', [], sandbox, { home, realPath, ...(runtimeDir && { runtimeDir }) })
 // The mounts, as [flag, path] pairs, after the base ones and before the command (where it lands, for a two-path flag).
+// A mode (--perms) is left out.
 const mounts = (args: string[]) => {
   const start = args.indexOf('--unshare-pid') + 1
   const pairs: [string, string][] = []
   for (let i = start; args[i] !== '--'; ) {
+    if (args[i] === '--perms') {
+      i += 2
+      continue
+    }
     const one = ['--tmpfs', '--remount-ro'].includes(args[i]!)
     pairs.push([args[i]!, args[i + (one ? 1 : 2)]!])
     i += one ? 2 : 3
@@ -120,6 +125,25 @@ describe('the bwrap plan', () => {
       ])
       expect(args[args.indexOf(join(dir, 'supervisor.sock')) - 1]).toBe('/dev/null')
       expect(gaps).toEqual([])
+    })
+
+    it('gives a covered folder and the runtime folder mode 700 when bwrap can, as tmux refuses one others can read; never a fresh one', () => {
+      const tmp = newDir()
+      const run = newDir()
+      const runtime = newDir()
+      mkdirSync(join(tmp, 'tmux-1000'))
+      mkdirSync(join(tmp, 'screens'))
+      const options = { runtimeDir: runtime, fresh: [run], shields: [{ path: join(tmp, 'tmux-1000'), program: 'tmux', folder: true as const }, { path: join(tmp, 'screens') }] }
+      const { args } = shielded({ writable: [] }, { ...options, perms: true })
+      const modes = args.flatMap((arg, i) => (arg === '--tmpfs' ? [[args[i - 2] === '--perms' ? args[i - 1] : 'none', args[i + 1]]] : []))
+      expect(modes).toEqual([
+        ['none', run],
+        ['0700', runtime],
+        ['0700', join(tmp, 'tmux-1000')],
+        ['0700', join(tmp, 'screens')],
+      ])
+      // A bwrap older than 0.5.0 refuses --perms, so without it the plan has none.
+      expect(shielded({ writable: [] }, options).args).not.toContain('--perms')
     })
 
     it('covers every name matching a prefix, and nothing else', () => {
@@ -413,6 +437,25 @@ describe('the bwrap plan', () => {
     expect(broken.ok).toBe(false)
   })
 
+  it('finds out once whether bwrap takes --perms, and still sandboxes with one too old for it (before 0.5.0)', () => {
+    // Stand-ins: a new one runs anything, an old one stops at --perms as bwrap 0.4 does at an option it doesn't know.
+    const stand = (old: boolean) => {
+      const dir = newDir()
+      const script = join(dir, 'bwrap')
+      const refuse = old ? `case " $* " in *" --perms "*) echo "bwrap: Unknown option --perms" >&2; exit 1;; esac\n` : ''
+      writeFileSync(script, `#!/bin/sh\necho x >> ${JSON.stringify(join(dir, 'calls'))}\n${refuse}exit 0\n`, { mode: 0o755 })
+      return { script, calls: () => readFileSync(join(dir, 'calls'), 'utf8').split('\n').filter(Boolean).length }
+    }
+    const recent = stand(false)
+    expect(bwrapWorks(recent.script)).toEqual({ ok: true, perms: true })
+    expect(recent.calls()).toBe(1)
+    const old = stand(true)
+    expect(bwrapWorks(old.script)).toEqual({ ok: true, perms: false })
+    expect(old.calls()).toBe(2)
+    expect(linuxSandboxOf({ KOTHAR_BWRAP: old.script }, home, 1000, 'me')?.perms).toBe(false)
+    expect(linuxSandboxOf({ KOTHAR_BWRAP: recent.script }, home, 1000, 'me')?.perms).toBe(true)
+  })
+
   describe('a covered socket gone before bwrap starts', () => {
     // A stand-in bwrap: the first call fails as bwrap does when a path it mounts over is gone (and removes it, as the
     // program did), later ones run the command after `--`. Each call is counted.
@@ -604,7 +647,7 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
     const guarded = createLocalMachine({
       platform: 'linux',
       killGraceMs: 200,
-      linux: { bwrap: bwrap!, home, runtimeDir: runtime, shields, fresh: [run2], installed: () => true },
+      linux: { bwrap: bwrap!, home, runtimeDir: runtime, shields, fresh: [run2], installed: () => true, perms: works.ok && works.perms },
     })
     const helpers: { kill(): void }[] = []
     afterAll(() => helpers.forEach((helper) => helper.kill()))
@@ -681,6 +724,11 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
       await helper(join(tmp, 'tmux-1000', 'default'), join(out, 'written'))
       expect(await ask(join(tmp, 'tmux-1000', 'default'), guarded)).toBe('ENOENT')
       expect(existsSync(join(out, 'written'))).toBe(false)
+    })
+
+    it.skipIf(!(works.ok && works.perms))('sees a covered folder and the runtime folder as its own, mode 700, so tmux can start there', async () => {
+      const script = `const fs = require('node:fs'); console.log(JSON.stringify([${JSON.stringify(join(tmp, 'tmux-1000'))}, ${JSON.stringify(runtime)}].map((p) => (fs.statSync(p).mode & 0o777).toString(8))))`
+      expect(await guardedRun(script, { writable: [] })).toEqual(['700', '700'])
     })
 
     it("can't reach a helper started after it, in a folder that didn't exist yet", async () => {
