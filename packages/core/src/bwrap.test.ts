@@ -270,6 +270,68 @@ describe('the bwrap plan', () => {
       }
     })
 
+    it('covers whole a folder pinned read-only in a folder opened for a new name, but not one in a writable path', async () => {
+      for (const writable of ['job-*', 'notyet']) {
+        const tmp = newDir()
+        const work = newDir()
+        mkdirSync(join(tmp, 'tmux-1000'))
+        mkdirSync(join(work, 'src'))
+        const socket = await listening(join(tmp, 'tmux-1000', 'default'))
+        try {
+          const shields = [{ path: join(tmp, 'tmux-1000'), program: 'tmux', folder: true as const }, { path: join(work, 'src') }]
+          const { args } = shielded({ writable: [join(tmp, writable), work] }, { shields })
+          expect(mounts(args)).toContainEqual(['--ro-bind', join(tmp, 'tmux-1000')])
+          expect(mounts(args).filter(([flag]) => flag === '--tmpfs')).toEqual([['--tmpfs', join(tmp, 'tmux-1000')]])
+        } finally {
+          socket.close()
+        }
+      }
+    })
+
+    it("covers tmux's own per-user folder whole in a writable /tmp, made first if missing, but no other folder there", async () => {
+      const tmp = newDir()
+      mkdirSync(join(tmp, 'tmux-1000'))
+      mkdirSync(join(tmp, 'zellij-1000'))
+      mkdirSync(join(tmp, 'elsewhere'))
+      symlinkSync(join(tmp, 'elsewhere'), join(tmp, 'tmux-1001'))
+      const socket = await listening(join(tmp, 'zellij-1000', 'session'))
+      try {
+        const shields = [
+          { path: join(tmp, 'tmux-1000'), program: 'tmux', folder: true as const },
+          { path: join(tmp, 'tmux-1002'), program: 'tmux', folder: true as const },
+          { path: join(tmp, 'tmux-1001'), program: 'tmux', folder: true as const },
+          { path: join(tmp, 'zellij-1000'), program: 'zellij', folder: true as const },
+        ]
+        const { args } = shielded({ writable: [tmp] }, { shields, installed: () => true })
+        expect(mounts(args).filter(([flag]) => flag === '--tmpfs')).toEqual([
+          ['--tmpfs', join(tmp, 'tmux-1000')],
+          ['--tmpfs', join(tmp, 'tmux-1002')],
+        ])
+        expect(statSync(join(tmp, 'tmux-1002')).mode & 0o777).toBe(0o700)
+        expect(mounts(args)).toContainEqual(['--ro-bind', join(tmp, 'zellij-1000', 'session')])
+      } finally {
+        socket.close()
+      }
+    })
+
+    it('leaves an ordinary file with a shielded name in a writable path alone, so writes to it stay, and covers it elsewhere', async () => {
+      const work = newDir()
+      const other = newDir()
+      writeFileSync(join(work, 'plain.sock'), '')
+      writeFileSync(join(other, 'plain.sock'), '')
+      const socket = await listening(join(work, 'real.sock'))
+      try {
+        const shields = [{ path: join(work, 'plain.sock') }, { path: join(work, 'real.sock') }, { path: join(other, 'plain.sock') }]
+        const { args } = shielded({ writable: [work] }, { shields })
+        expect(mounts(args).filter(([flag]) => flag === '--ro-bind')).toEqual([
+          ['--ro-bind', join(work, 'real.sock')],
+          ['--ro-bind', join(other, 'plain.sock')],
+        ])
+      } finally {
+        socket.close()
+      }
+    })
+
     it("names LXD's and Incus's sockets outright, as their folder can be entered but not listed, and says what a prefix there misses", async () => {
       const dir = newDir()
       const socket = await listening(join(dir, 'unix.socket'))
