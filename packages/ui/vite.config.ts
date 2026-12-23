@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -10,6 +11,8 @@ const { version } = JSON.parse(readFileSync(new URL('../desktop/package.json', i
 export default defineConfig({
   define: { __KOTHAR_VERSION__: JSON.stringify(version) },
   plugins: [react(), tailwindcss(), frameLibraries()],
+  // Markdown's structuredClone polyfill always defers to the browser's own one in Kothar's window: skip its copy.
+  resolve: { alias: { '@ungap/structured-clone': fileURLToPath(new URL('./src/structured-clone.ts', import.meta.url)) } },
   server: { port: Number(process.env.KOTHAR_UI_PORT ?? 4318), strictPort: true },
   build: {
     // Electron's Chromium, and every browser the app opens in, preloads modules itself: Vite's stand-in is dead code.
