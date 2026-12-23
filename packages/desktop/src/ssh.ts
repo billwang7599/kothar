@@ -216,8 +216,15 @@ export function sshTunnel(options: TunnelOptions) {
   let child: ChildProcess | undefined
   let exited: Promise<void> = Promise.resolve()
   let current: TunnelState = { state: 'connecting' }
-  // Aborted to cut a wait short: wake() after sleep, or stop().
+  // Aborted to cut a wait short: wake() after sleep, or stop(). Every abort is followed by a new one (cutShort), so
+  // the waits after it still wait: an aborted signal would make each later wait return at once, and the probe loop
+  // would spin without a pause until ssh came up or 30 s passed.
   let nap = new AbortController()
+  const cutShort = () => {
+    const cut = nap
+    nap = new AbortController()
+    cut.abort()
+  }
   // wake() asked for a new try now rather than after the backoff.
   let hurry = false
   let wasReady = false
@@ -301,7 +308,6 @@ export function sshTunnel(options: TunnelOptions) {
         hurry = false
         continue
       }
-      nap = new AbortController()
       await wait(BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)]!, nap.signal)
       if (hurry) {
         hurry = false
@@ -327,7 +333,7 @@ export function sshTunnel(options: TunnelOptions) {
         kill(child)
       } else {
         hurry = true
-        nap.abort()
+        cutShort()
       }
     },
     /** Stops ssh (only the child this tunnel started) and waits until it has exited. */

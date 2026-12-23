@@ -246,6 +246,61 @@ describe('the SSH tunnel', () => {
     expect(seen.states.map((s) => s.state)).toEqual(['connecting', 'ready'])
   })
 
+  // A wait as the real one: a probe's (under a second) is recorded and goes on at once; a backoff ends only by wake().
+  function pacedWait(probeWaits: boolean[]) {
+    return (ms: number, signal: AbortSignal) => {
+      if (ms >= 1_000) return new Promise<void>((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve())))
+      // Whether this wait would return at once (an already aborted signal): a probe loop without a pause.
+      probeWaits.push(signal.aborted)
+      return soon()
+    }
+  }
+
+  it('still waits between probes after waking during a backoff, rather than spinning', async () => {
+    const corePort = await fakeCore()
+    const { runner } = fakeSsh('refused')
+    const seen = watch()
+    const probeWaits: boolean[] = []
+    const t = sshTunnel({
+      address: { host: 'box', port: 22, remotePort: corePort },
+      runner,
+      // Kothar answers only after a few probes, as when ssh takes a moment to log in.
+      probe: async (port) => probeWaits.length >= 5 && answers(`http://127.0.0.1:${port}`),
+      onState: seen.onState,
+      wait: pacedWait(probeWaits),
+    })
+    cleanups.push(() => t.stop())
+    await seen.next('reconnecting')
+    runner.env!.FAKE_SSH_MODE = 'tunnel'
+    const ready = seen.next('ready')
+    await t.wake()
+    await ready
+    expect(probeWaits.length).toBeGreaterThanOrEqual(5)
+    expect(probeWaits).not.toContain(true)
+  })
+
+  it('still waits between probes after waking while connecting', async () => {
+    const corePort = await fakeCore()
+    const { runner } = fakeSsh('tunnel')
+    const seen = watch()
+    const probeWaits: boolean[] = []
+    let woken: Promise<void> | undefined
+    const t = sshTunnel({
+      address: { host: 'box', port: 22, remotePort: corePort },
+      runner,
+      probe: async (port) => {
+        if (probeWaits.length === 1) woken ??= t.wake()
+        return probeWaits.length >= 5 && answers(`http://127.0.0.1:${port}`)
+      },
+      onState: seen.onState,
+      wait: pacedWait(probeWaits),
+    })
+    cleanups.push(() => t.stop())
+    await seen.next('ready')
+    await woken
+    expect(probeWaits).not.toContain(true)
+  })
+
   it('stops for good, with a message, when the host key needs checking', async () => {
     const { runs, seen } = await tunnel('hostkey')
     expect(await seen.next('failed')).toEqual({ state: 'failed', error: 'host-key-unknown' })
