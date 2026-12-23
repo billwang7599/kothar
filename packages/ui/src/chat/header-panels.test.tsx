@@ -6,7 +6,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import { ExtensionViewer as LateExtensionViewer } from '../extension-viewer.tsx'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { panelKey, type ChatView, type State } from '../state.ts'
@@ -14,6 +15,9 @@ import { panelIcon } from '../icon-visibility.ts'
 import { sideItems } from '../panel-sides.ts'
 import { revealLater, takeReveal } from '../search.tsx'
 import { ChatHeader } from './header.tsx'
+
+// Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.
+beforeAll(async () => void (await LateExtensionViewer.late.start()))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

@@ -1,16 +1,14 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ComponentProps, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { useHighlightLines } from './code-colours.ts'
 import { HtmlFrame } from './html-frame.tsx'
-import type { Icicle as IcicleChart } from './extension-icicle.tsx'
-import { lateView } from './late.ts'
 import { Breadcrumb } from './extension-breadcrumb.tsx'
 import { SortControl } from './extension-sort.tsx'
 import { Search } from './extension-search.tsx'
 import { Markdown } from './markdown.tsx'
-import { MarkdownEditor } from './markdown-editor.tsx'
+import { Icicle, LoadingBox, MarkdownEditor } from './extension-viewer.tsx'
 import { windowChatFileUrl, windowExtensionFileUrl } from './connection.ts'
 import { Dots } from './chat/parts.tsx'
 import { Callout } from './banners.tsx'
@@ -30,11 +28,14 @@ import { HeadingRenameContext, NameField, renameKeys } from './name-field.tsx'
 import { Slider, SliderWarning, useSliderValue } from './slider.tsx'
 import { WithMore } from './settings/rows.tsx'
 import { reducedMotion } from './reduced-motion.ts'
+import { revealLater } from './search.tsx'
+import type { ClientMessage, PanelPlace } from '@kothar/core/shared'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
 
 // Still here for the files that load this one anyway (tests, Marketplace, Settings); launch code imports them from
 // extension-links.ts.
 export { MarketplaceLinkContext, SettingsLinkContext, whileStale } from './extension-links.ts'
+export { Icicle } from './extension-viewer.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -75,14 +76,14 @@ const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
 export { SEARCH_VIEW_MS } from './extension-search.tsx'
 
-/**
- * The icicle chart (extension-icicle.tsx), loaded late (late.ts): only a view that draws one, such as Memory's map,
- * needs it. Fetched once the window is idle after launch, so it's almost always in when one first shows; sooner, it
- * draws the moment its file lands.
- */
-export const Icicle = lateView<ComponentProps<typeof IcicleChart>>(() => import('./extension-icicle.tsx').then(({ Icicle }) => Icicle), { idle: true })
 
 type Act = (action: ExtensionAction) => void
+// A view's children, drawn in order.
+const nodes = (children: ExtensionView[], act: Act) => children.map((child, i) => <Node key={i} node={child} act={act} />)
+// Opens the extension's own popup panel that a button, row or item names (its popup), if it names one.
+const openOwnPopup = (extension: string | undefined, popup: string | undefined) => {
+  if (popup && extension) openPopup(extensionTabId(extension, popup))
+}
 // Saves one of the extension's space settings, for a panel's switches and pickers.
 type SetValue = (key: string, value: string | number | boolean) => void
 const SetValueContext = createContext<SetValue | undefined>(undefined)
@@ -210,9 +211,7 @@ function ScrollStack({ node, act }: { node: Extract<ExtensionView, { type: 'stac
       style={{ maxHeight: node.maxHeight }}
       data-max-height={node.maxHeight}
     >
-      {node.children.map((child, i) => (
-        <Node key={i} node={child} act={act} />
-      ))}
+      {nodes(node.children, act)}
     </div>
   )
 }
@@ -246,6 +245,11 @@ function SettingPicker({ node }: { node: Extract<ExtensionView, { type: 'picker'
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 export const fresh = (hint: string | undefined, ...shown: (string | undefined)[]) =>
   hint && !shown.some((text) => text !== undefined && same(hint, text)) ? hint : undefined
+// A button with its hint, unless the hint only repeats its label.
+const withHint = (button: ReactElement, hint: string | undefined, label: string | undefined) => {
+  const own = fresh(hint, label)
+  return own ? <Hint text={own}>{button}</Hint> : button
+}
 
 function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
   return hint ? (
@@ -456,9 +460,7 @@ function Card({ node, act }: { node: Extract<ExtensionView, { type: 'card' }>; a
       </div>
       {open && (
         <div className="flex flex-col gap-8 pt-8">
-          {node.children.map((child, i) => (
-            <Node key={i} node={child} act={act} />
-          ))}
+          {nodes(node.children, act)}
         </div>
       )}
     </div>
@@ -489,7 +491,7 @@ function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { typ
       className={`flex w-full min-w-0 flex-col gap-4 text-left ${grouped ? `${GROUPED_CARD} px-8 py-8` : 'rounded px-6 py-4 hover:bg-raised/50'}`}
       onClick={() => {
         act(action)
-        if (node.popup && extension) openPopup(extensionTabId(extension, node.popup))
+        openOwnPopup(extension, node.popup)
       }}
     >
       <span className="flex min-w-0 items-start gap-6">
@@ -550,9 +552,7 @@ function GroupStack({ node, act }: { node: Extract<ExtensionView, { type: 'stack
       </h3>
       <InGroupContext.Provider value={true}>
         <div className={`flex min-w-0 flex-col ${gapOf(node.gap)}`}>
-          {node.children.map((child, i) => (
-            <Node key={i} node={child} act={act} />
-          ))}
+          {nodes(node.children, act)}
         </div>
       </InGroupContext.Provider>
     </section>
@@ -634,9 +634,7 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
         <div className={`flex min-w-0 flex-col gap-6 pt-4 ${fills(node) ? 'min-h-0 flex-1' : ''}`}>
           {/* A section inside this one is drawn as usual, not as another card of the group. */}
           <InGroupContext.Provider value={false}>
-            {node.children.map((child, i) => (
-              <Node key={i} node={child} act={act} />
-            ))}
+            {nodes(node.children, act)}
           </InGroupContext.Provider>
         </div>
       )}
@@ -684,7 +682,7 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
         onClick={async () => {
           if (node.confirm && !(await confirm(node.confirm))) return
           act(node.action)
-          if (node.popup && extension) openPopup(extensionTabId(extension, node.popup))
+          openOwnPopup(extension, node.popup)
         }}
       >
         <PanelIcon icon={node.icon} title={node.label} />
@@ -707,14 +705,13 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
           if (!path) return
           act({ name: node.action.name, value: path })
         }
-        if (node.popup && extension) openPopup(extensionTabId(extension, node.popup))
+        openOwnPopup(extension, node.popup)
       }}
     >
       {node.label}
     </Button>
   )
-  const own = fresh(node.hint, node.label)
-  return own ? <Hint text={own}>{button}</Hint> : button
+  return withHint(button, node.hint, node.label)
 }
 
 // The arrows move along a list's rows; up from the first goes back to a search box above it.
@@ -903,7 +900,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                     }}
                     onClick={() => {
                       act(item.action!)
-                      if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
+                      openOwnPopup(extension, item.popup)
                     }}
                     {...(renameable && renameKeys<HTMLButtonElement>(() => setRenaming(item.key)))}
                   >
@@ -1398,7 +1395,7 @@ function ViewMenu({ node, act }: { node: Extract<ExtensionView, { type: 'menu' }
       if (!path) return
       act({ name: item.action.name, value: path })
     }
-    if (item.popup && extension) openPopup(extensionTabId(extension, item.popup))
+    openOwnPopup(extension, item.popup)
   }
   const ticks = entries.some((item) => item.checked !== undefined)
   return (
@@ -1443,8 +1440,7 @@ function CopyText({ node }: { node: Extract<ExtensionView, { type: 'copy' }> }) 
       {result ?? node.label}
     </Button>
   )
-  const own = fresh(node.hint, node.label)
-  return own ? <Hint text={own}>{button}</Hint> : button
+  return withHint(button, node.hint, node.label)
 }
 
 // Saves text as a file through the browser's own download.
@@ -1484,18 +1480,14 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
       if (node.group) return <GroupStack node={node} act={act} />
       return (
         <div className={`flex min-w-0 flex-col ${gapOf(node.gap)} ${fills(node) ? 'flex-1' : ''}`}>
-          {node.children.map((child, i) => (
-            <Node key={i} node={child} act={act} />
-          ))}
+          {nodes(node.children, act)}
         </div>
       )
     case 'row':
       return (
         // A search box in a row (beside a sort) takes the room the rest leave.
         <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>[data-search]]:min-w-160 [&>[data-search]]:flex-1`}>
-          {node.children.map((child, i) => (
-            <Node key={i} node={child} act={act} />
-          ))}
+          {nodes(node.children, act)}
         </div>
       )
     case 'heading':
@@ -1624,8 +1616,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
           {node.label}
         </Button>
       )
-      const own = fresh(node.hint, node.label)
-      return own ? <Hint text={own}>{button}</Hint> : button
+      return withHint(button, node.hint, node.label)
     }
     default:
       return null
@@ -1737,13 +1728,15 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
 type ViewerProps = {
   view?: ExtensionView
   error?: string
-  act: Act
+  act?: Act
   set?: SetValue
   reveal?: Reveal
   extension?: string
   showMessage?: ShowMessage
   name?: string
   retry?: () => void
+  /** A panel's view: retry, act, set, reveal and showMessage go to the core for it, unless given. */
+  panel?: { chatId: string; id: string; place: PanelPlace; send: (m: ClientMessage) => void }
 }
 
 // How long a panel may take to draw before it shows it's loading, so a quick one never flashes.
@@ -1757,14 +1750,13 @@ function Loading() {
     return () => clearTimeout(timer)
   }, [])
   return (
-    <div className="flex min-h-24 items-start py-4" aria-busy="true" data-loading>
-      <span className="sr-only">Loading…</span>
+    <LoadingBox>
       {late && (
         <span aria-hidden="true" data-loading-dots>
           <Dots label="Loading" className="text-faint" />
         </span>
       )}
-    </div>
+    </LoadingBox>
   )
 }
 
@@ -1788,7 +1780,16 @@ function Failed({ name, error, retry }: { name?: string; error: string; retry?: 
 }
 
 
-export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry }: ViewerProps) {
+export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry, panel }: ViewerProps) {
+  if (panel && extension) {
+    const { chatId, id, place, send } = panel
+    retry ??= () => send({ type: 'extension.panel.get', chatId, extension, panel: id, place })
+    act ??= (action) => send({ type: 'extension.panel.action', chatId, extension, panel: id, action })
+    set ??= (key, value) => send({ type: 'extension.space.set', chatId, extension, key, value })
+    reveal ??= (path) => send({ type: 'reveal', path })
+    showMessage ??= (entry) => revealLater({ chatId, entry })
+  }
+  act ??= () => {}
   // Which renamable heading's field is open (HeadingRenameContext), by its rename action.
   const [renaming, setRenaming] = useState<string | undefined>(undefined)
   if (error) return <Failed name={name} error={error} retry={retry} />

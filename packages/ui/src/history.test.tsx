@@ -3,7 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import type { ChatEntry, ChatState, ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { Chat, HELD_ROWS, heldFrames } from './chat.tsx'
 import { KEEP_VIEWS } from './chat/transcript-window.ts'
@@ -11,6 +12,9 @@ import { FLASH_MS, revealLater } from './search.tsx'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 import { foldSteps, initialState, panelKey, reduce, type ChatView, type State } from './state.ts'
+
+// Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.
+beforeAll(async () => void (await LateExtensionViewer.late.start()))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

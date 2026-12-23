@@ -3,13 +3,17 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import type { ChatDetail, ExtensionContext, ExtensionHost, ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage } from '@kothar/core/shared'
 import { CARD, PLAN_FILE, SHOW_PLAN, WAIT_TEXT, createPlanExtension } from '../../../extensions/plan/index.ts'
 import { Waits } from './chat/above-composer.tsx'
 import { NoteView, PENDING_MS } from './chat/note-view.tsx'
 import { noteViewKey, type ChatView } from './state.ts'
+
+// Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.
+beforeAll(async () => void (await LateExtensionViewer.late.start()))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
