@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { readCliAccess } from '@kothar/core/cli-access'
+import { defaultGarage } from '@kothar/core/garage-path'
 import type { ChatState, ClientMessage, CoreMessage } from '@kothar/core/shared'
 import WebSocket from 'ws'
 
@@ -16,9 +16,10 @@ export class CliError extends Error {
   }
 }
 
-// The garage as the core picks it: KOTHAR_GARAGE, else the app's folder under Application Support.
-export const garageOf = (env: Record<string, string | undefined>, home = homedir()) =>
-  env.KOTHAR_GARAGE || join(home, 'Library', 'Application Support', 'Kothar')
+// The garage as the core picks it (garage-path.ts): KOTHAR_GARAGE, else the app's folder under Application Support on
+// a Mac, else the XDG data folder (a Linux server).
+export const garageOf = (env: Record<string, string | undefined>, home = homedir(), platform: NodeJS.Platform = process.platform) =>
+  env.KOTHAR_GARAGE || defaultGarage(home, platform, env)
 
 const NOT_RUNNING = "Kothar isn't running. Open Kothar first, then try again."
 
@@ -30,10 +31,11 @@ export type Connection = {
   close: () => void
 }
 
-export async function connect(garage: string): Promise<Connection> {
+// notRunning: what to say when no core answers (a server says how to start one).
+export async function connect(garage: string, notRunning = NOT_RUNNING): Promise<Connection> {
   const access = readCliAccess(garage)
   // No cli.json: no core is running on this garage.
-  if (!access) throw new CliError(NOT_RUNNING)
+  if (!access) throw new CliError(notRunning)
   // No Origin header: the core takes the CLI's token only from a socket without one.
   const socket = new WebSocket(`ws://127.0.0.1:${access.port}/?token=${encodeURIComponent(access.token)}`)
   const chats = new Map<string, ChatState>()
@@ -96,7 +98,7 @@ export async function connect(garage: string): Promise<Connection> {
       reject(
         new CliError(
           (error as NodeJS.ErrnoException).code === 'ECONNREFUSED'
-            ? NOT_RUNNING
+            ? notRunning
             : error.message,
         ),
       ),

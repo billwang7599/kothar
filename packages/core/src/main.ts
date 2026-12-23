@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Extension } from '@kothar/extension-api'
 import { antigravity } from './adapters/antigravity.ts'
@@ -14,6 +14,7 @@ import { seedNewInstall } from './chat-store.ts'
 import { cliAccessFiles, newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
 import { enginePath } from './engine-path.ts'
+import { defaultGarage } from './garage-path.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
@@ -38,23 +39,7 @@ export function envVar(env: Record<string, string | undefined>, name: string): s
   return env[`KOTHAR_${name}`]
 }
 
-/**
- * Kothar's garage: `~/Library/Application Support/Kothar` on macOS. Elsewhere (a Linux server) the XDG data folder,
- * `$XDG_DATA_HOME/kothar`, else `~/.local/share/kothar`; a garage already at the macOS path (made before Linux had
- * its own) is kept, so nothing goes missing.
- */
-export function defaultGarage(
-  home = homedir(),
-  platform: NodeJS.Platform = process.platform,
-  env: Record<string, string | undefined> = {},
-  exists: (path: string) => boolean = existsSync,
-) {
-  const mac = join(home, 'Library', 'Application Support', 'Kothar')
-  if (platform === 'darwin' || exists(mac)) return mac
-  // The spec ignores a relative XDG_DATA_HOME.
-  const data = env.XDG_DATA_HOME && isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : join(home, '.local', 'share')
-  return join(data, 'kothar')
-}
+export { defaultGarage } from './garage-path.ts'
 
 /**
  * The engines Kothar offers. The fake engine (scripted replies, no model) is for development and tests only: it's

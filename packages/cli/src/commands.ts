@@ -3,6 +3,7 @@ import { basename, resolve } from 'node:path'
 import { parseArgs, type ParseArgsConfig } from 'node:util'
 import type { ChatEntry, ChatState, CoreMessage } from '@kothar/core/shared'
 import { CliError, connect, garageOf, type Connection } from './client.ts'
+import { runServer, type ServerIo } from './server-commands.ts'
 
 // The kothar CLI: drives a running Kothar from a terminal or a script, over the same WebSocket the window uses.
 // Exit codes, for scripts: EXIT below.
@@ -44,10 +45,13 @@ Usage:
   kothar stop <chat> [--force]              stop the running turn
   kothar approve <chat> [request]           approve a pending permission request
   kothar deny <chat> [request]              deny one
+  kothar server <command>                   run Kothar as a server for your other
+                                            computers (kothar server --help)
 
 <chat> is a chat's id, the start of one, or a space's name. Home is "home".
 Kothar must be running; the CLI finds it through Kothar's main folder
-(KOTHAR_GARAGE, else ~/Library/Application Support/Kothar).
+(KOTHAR_GARAGE, else ~/Library/Application Support/Kothar on a Mac and
+~/.local/share/kothar on Linux).
 
 send --wait exits 0 when the turn ends, 1 if it failed, 3 when it stops at a
 permission request or question (the chat keeps waiting; use approve or deny, or
@@ -76,8 +80,9 @@ const COMMANDS: Record<string, { options: Options; positionals: [number, number]
   deny: { options: {}, positionals: [1, 2] },
 }
 
-export async function run(argv: string[], io: Io): Promise<number> {
+export async function run(argv: string[], io: Io | ServerIo): Promise<number> {
   const [command, ...rest] = argv
+  if (command === 'server') return runServer(rest, io)
   if (!command || command === 'help' || command === '--help' || command === '-h') {
     io.stdout(HELP)
     return command ? EXIT.ok : EXIT.usage
