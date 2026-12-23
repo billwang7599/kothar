@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { GROUPS_FILE, openGroups, parseGroups } from './groups.ts'
-import { MAX_GROUP_NAME, type CoreMessage } from './shared.ts'
+import { GROUPS_FILE, openGroups, parseGroups, RESTORED_GROUP } from './groups.ts'
+import { MAX_GROUP_NAME, type ChatInfo, type CoreMessage } from './shared.ts'
 
 const dirs: string[] = []
 afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })))
@@ -28,6 +28,10 @@ describe('parseGroups', () => {
   })
 })
 
+// Spaces in sidebar order, each in the group given.
+const spaces = (groups: (string | undefined)[]) =>
+  groups.map((group, order) => ({ id: `s${order}`, name: `S${order}`, order, ...(group ? { group } : {}) }) as ChatInfo)
+
 describe('openGroups', () => {
   it('creates, renames, moves and removes groups in groups.json, telling everyone', () => {
     const dir = garage()
@@ -49,9 +53,31 @@ describe('openGroups', () => {
     expect(openGroups({ garage: dir, broadcast: () => {} }).list()).toEqual([{ id: a.id, name: 'Renamed' }])
   })
 
-  it('starts empty from a broken file', () => {
+  it('keeps a damaged file aside, never over one kept earlier, and rebuilds the groups spaces still name', () => {
     const dir = garage()
-    writeFileSync(join(dir, GROUPS_FILE), '{oops')
-    expect(openGroups({ garage: dir, broadcast: () => {} }).list()).toEqual([])
+    const now = () => new Date('2026-12-23T06:00:00.000Z')
+    const aside = join(dir, `${GROUPS_FILE}.damaged-2026-12-23T06-00-00-000Z`)
+    writeFileSync(aside, 'kept earlier')
+    const damaged = '{"groups":[{"id":"a298a4bf","name":"Wo'
+    writeFileSync(join(dir, GROUPS_FILE), damaged)
+    const sent: CoreMessage[] = []
+    const groups = openGroups({ garage: dir, broadcast: (m) => sent.push(m), now })
+    expect(groups.list()).toEqual([])
+    expect(readFileSync(aside, 'utf8')).toBe('kept earlier')
+    expect(readFileSync(`${aside}-2`, 'utf8')).toBe(damaged)
+    groups.rebuild(spaces(['a298a4bf', undefined, 'bb12', 'a298a4bf', 'Bad id']))
+    expect(groups.list()).toEqual([
+      { id: 'a298a4bf', name: RESTORED_GROUP },
+      { id: 'bb12', name: `${RESTORED_GROUP} 2` },
+    ])
+    expect(sent.at(-1)).toEqual({ type: 'groups.updated', groups: groups.list() })
+    expect(JSON.parse(readFileSync(join(dir, GROUPS_FILE), 'utf8'))).toEqual({ groups: groups.list() })
+    // Only once, and never for a file that read fine.
+    groups.rebuild(spaces(['cc']))
+    expect(openGroups({ garage: dir, broadcast: () => {} }).list()).toHaveLength(2)
+    const fine = openGroups({ garage: dir, broadcast: () => {} })
+    fine.rebuild(spaces(['dd']))
+    expect(fine.list()).toHaveLength(2)
+    expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([])
   })
 })

@@ -368,7 +368,7 @@ function assembleCore(options: {
     if (!isEnabled(engine)) throw new Error(`${engineLabel(engine)} is off. Turn it on in Settings.`)
   }
   // Sidebar groups of spaces (groups.json).
-  const spaceGroups = openGroups({ garage, broadcast })
+  const spaceGroups = openGroups({ garage, broadcast, now })
   const chatsDir = join(garage, 'chats')
   mkdirSync(chatsDir, { recursive: true })
   const {
@@ -1197,6 +1197,8 @@ function assembleCore(options: {
     newSpacePermissions: () => profiles.forNewSpace(),
   })
   loadAll()
+  // A damaged groups.json: the groups spaces still name come back, in sidebar order, for the user to rename.
+  spaceGroups.rebuild([...chats.values()].map((c) => c.info))
   // A space Kothar quit on before its reply to another space went back: the reply (or why none comes) is queued now.
   for (const chat of [...chats.values()]) {
     spaceMessages.restarted(chat, (to, message) => setQueue(to, [...to.queue, { id: randomUUID().slice(0, 8), ...message }]))
