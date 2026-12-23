@@ -432,6 +432,7 @@ test('removing the server shown fails and the window stays: lists forget nothing
   expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBe('{"main":"box"}')
   expect(localStorage.getItem('kothar.computers.removing')).toBe('["s1"]')
   expect(container.querySelector('[data-computers-failed]')?.textContent).toBe('Couldn’t save your computers.')
+  push({ computers: [box, vps], current: 's1', connection: 'connected' })
   await removeFromMenu('box')
   expect(bridge.remove).toHaveBeenCalledTimes(2)
   expect(container.querySelector('[data-computers-failed]')).toBeNull()
