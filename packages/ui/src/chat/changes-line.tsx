@@ -8,17 +8,28 @@
 // (main.tsx), as find's does. What's open is kept per chat until reload, so a row that scrolls away and back is as it
 // was.
 import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
-import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import type { ExtensionAction } from '@kothar/extension-api'
 import type { ChangeItem, ClientMessage, CoreMessage, NoteViewInfo } from '@kothar/core/shared'
 import { Button, Chevron, Hint, MOTION } from '../controls.tsx'
-import { DiffView } from '../diff-view.tsx'
+import type { DiffView as Diff } from '../diff-view.tsx'
+import { lateView } from '../late.ts'
 import { HoverGlide, GLIDE_ROW } from '../hover-glide.tsx'
 import { SPRING } from '../motion-tokens.ts'
 import { Icon } from '../panel-icons.tsx'
 import type { BuiltinIcon } from '@kothar/core/shared'
 import type { PanelView } from '../state.ts'
 import { NoteView } from './note-view.tsx'
+
+/**
+ * The diff view (diff-view.tsx), loaded late (late.ts): the changes line opens a file's diff only on a click, or for one
+ * left open at launch, whose patch is asked of the core anyway. Fetched once the window is idle; until it's in, the same
+ * Loading… line the patch shows while it's on its way, so nothing new flashes. If it fails, Try again in its place.
+ */
+const DiffView = lateView<ComponentProps<typeof Diff>>(() => import('../diff-view.tsx').then(({ DiffView }) => DiffView), {
+  idle: true,
+  fallback: () => <div className="px-6 pb-4 text-sm text-faint">Loading…</div>,
+})
 
 /** Lines a file's diff shows before "more lines". */
 const DIFF_LINES = 20
