@@ -14,7 +14,7 @@ import {
   type UsageWindow,
 } from '../shared.ts'
 import { cleanUsage } from '../usage.ts'
-import { isoOf } from '../util.ts'
+import { isoOf, messageOf } from '../util.ts'
 import { onJsonLines } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
 import { codexServers, readSetupFiles } from './setup.ts'
@@ -863,7 +863,7 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
             )
             .then((result) => void ourTurn(String(result?.turn?.id)))
             .catch((error) => {
-              if (!exited) endTurn(error instanceof Error ? error.message : String(error))
+              if (!exited) endTurn(messageOf(error))
             })
         },
         // Codex takes a steered message into the running turn at its next step (turn/steer).

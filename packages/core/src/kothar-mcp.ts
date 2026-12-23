@@ -10,7 +10,7 @@ import { searchChats } from './search.ts'
 import type { ModelPick } from './models.ts'
 import { MAX_SPACE_HOPS } from './space-messages.ts'
 import { subagentName, type Answers, type ChatInfo, type ChatState, type ModelRole, type Question } from './shared.ts'
-import { isRecord } from './util.ts'
+import { isRecord, messageOf } from './util.ts'
 
 const READ_CHAT_DEFAULT_LAST = 20
 
@@ -367,7 +367,7 @@ export function openKotharMcp(hub: Hub) {
         const text = typeof result === 'string' ? result : JSON.stringify(result)
         return { content: [{ type: 'text' as const, text }] }
       } catch (error) {
-        const text = error instanceof Error ? error.message : String(error)
+        const text = messageOf(error)
         return { isError: true, content: [{ type: 'text' as const, text }] }
       }
     }
