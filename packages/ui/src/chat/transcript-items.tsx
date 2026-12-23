@@ -586,10 +586,9 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
   const editable = editing && entry !== undefined && chat.status === 'idle'
   // Quotes it starts with show as cards above its text, as they did in the message box.
   const { quotes, rest } = splitQuotes(item.text)
-  const save = (text: string) => {
-    send({ type: 'chat.editMessage', chatId: chat.id, entry: entry!, text })
-    setEditing(false)
-  }
+  // The box stays open with what was typed: an accepted edit removes this message (and this row with it), while a
+  // refused one (the chat can't start, messages queued) leaves it here beside the toast saying why, to send again.
+  const save = (text: string) => send({ type: 'chat.editMessage', chatId: chat.id, entry: entry!, text })
   return (
     <>
       <div className={`flex flex-col items-end gap-6 self-end ${editable ? 'w-full max-w-[85%]' : 'max-w-[85%]'}`}>
