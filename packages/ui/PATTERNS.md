@@ -431,6 +431,8 @@ with paths and ids. Hidden by default, never unreachable.
 - A toast (`showToast`) reports something the user did or something that broke. It says what happened in plain
   words and offers one action (Retry, Undo, Open). It never shows an exception message ("Cannot read properties of
   undefined"); that goes to the log, behind a "Details" link.
+- When the toast's words alone leave the user stuck, a short `detail` line under them says what to do (the sandbox
+  refusal on Linux: install or update bubblewrap, then restart Kothar). The full reason stays in the log.
 - Toasts stack at the right, above everything below the chat's transcript (`data-toasts-above`: waits, queue, the
   box) and the ↓ button's lane over it (`JUMP_LANE_PX`), so they never cover a button you might want.
 - Toasts sit above popups too, and their button works there: a toast raised from a popup (a theme's Undo over the

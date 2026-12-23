@@ -180,13 +180,15 @@ type Jailed = ReturnType<typeof sandboxed>
 
 /**
  * Whether Linux can sandbox here, looked up once when first asked: bwrap found and able to make a sandbox. Says why not
- * once, on the console, so a server's log shows that commands run unsandboxed only with Allow all.
+ * once, on the console, so a server's log shows that commands run unsandboxed only with Allow all, and hands why short
+ * to whyNot, for the user (bwrap.ts NO_BWRAP_HINT).
  */
-export function linuxSandboxOf(env: Record<string, string | undefined>, home: string, uid: number | undefined, user: string) {
+export function linuxSandboxOf(env: Record<string, string | undefined>, home: string, uid: number | undefined, user: string, whyNot?: (hint: string) => void) {
   const bwrap = findBwrap(env)
   const works = bwrapWorks(bwrap)
   if (!works.ok) {
     console.warn(`Kothar can't sandbox agents on this system: ${works.why}. Sends are refused unless a chat uses Allow all.`)
+    whyNot?.(works.hint)
     return undefined
   }
   const said = new Set<string>()
@@ -300,15 +302,17 @@ export function createLocalMachine({
   runTimeoutMs?: number
   platform?: NodeJS.Platform
   sleepClock?: SleepClock
-  linux?: LinuxSandbox | null | (() => LinuxSandbox | undefined)
+  linux?: LinuxSandbox | null | ((whyNot?: (hint: string) => void) => LinuxSandbox | undefined)
 } = {}) {
   let linuxSandbox: LinuxSandbox | undefined | null = typeof linux === 'function' ? null : (linux ?? null)
   let looked = typeof linux !== 'function' && linux !== undefined
+  let whyNoSandbox: string | undefined
   const linuxOf = () => {
     if (platform !== 'linux') return undefined
     if (!looked) {
       looked = true
-      linuxSandbox = typeof linux === 'function' ? linux() : linuxSandboxOf(process.env, homedir(), process.getuid?.(), userInfo().username)
+      const whyNot = (hint: string) => void (whyNoSandbox = hint)
+      linuxSandbox = typeof linux === 'function' ? linux(whyNot) : linuxSandboxOf(process.env, homedir(), process.getuid?.(), userInfo().username, whyNot)
     }
     return linuxSandbox ?? undefined
   }
@@ -479,6 +483,9 @@ export function createLocalMachine({
   return {
     get canSandbox() {
       return platform === 'darwin' || linuxOf() !== undefined
+    },
+    get whyNoSandbox() {
+      return linuxOf() === undefined ? whyNoSandbox : undefined
     },
     spawn: spawnProcess,
     run,

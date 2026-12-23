@@ -410,17 +410,27 @@ export const onPath = (env: Record<string, string | undefined>) => {
  * One check, with --perms: it came in bubblewrap 0.5.0 (2021) with mounting over a socket, so a bwrap that doesn't know
  * it (0.4: Ubuntu 20.04, Debian 11, RHEL 8) is too old (top of this file).
  */
-export function bwrapWorks(bwrap: string | undefined): { ok: true } | { ok: false; why: string } {
-  if (!bwrap) return { ok: false, why: 'bubblewrap (bwrap) isn’t installed' }
+/**
+ * Why Kothar can't sandbox, short for the user's toast (no path, no bwrap output: those stay in `why`, on the console).
+ * Linux looks once per server start, so each says to restart Kothar once bubblewrap is fixed.
+ */
+export const NO_BWRAP_HINT = {
+  missing: 'Install bubblewrap 0.5.0 or newer, then restart Kothar.',
+  old: 'bubblewrap is too old here. Update it to 0.5.0 or newer, then restart Kothar.',
+  broken: 'bubblewrap can’t make a sandbox here. The server’s log says why.',
+}
+
+export function bwrapWorks(bwrap: string | undefined): { ok: true } | { ok: false; why: string; hint: string } {
+  if (!bwrap) return { ok: false, why: 'bubblewrap (bwrap) isn’t installed', hint: NO_BWRAP_HINT.missing }
   try {
     execFileSync(bwrap, [...BASE, '--perms', '0700', '--tmpfs', '/tmp', '--', 'true'], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 5000 })
     return { ok: true }
   } catch (error) {
     const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim()
     if (/^bwrap: Unknown option --perms$/m.test(stderr)) {
-      return { ok: false, why: `bubblewrap (${bwrap}) is too old: Kothar needs 0.5.0 or newer. Install a newer one, or point KOTHAR_BWRAP to it` }
+      return { ok: false, why: `bubblewrap (${bwrap}) is too old: Kothar needs 0.5.0 or newer. Install a newer one, or point KOTHAR_BWRAP to it`, hint: NO_BWRAP_HINT.old }
     }
-    return { ok: false, why: `bubblewrap (${bwrap}) can’t make a sandbox here: ${stderr || (error as Error).message}` }
+    return { ok: false, why: `bubblewrap (${bwrap}) can’t make a sandbox here: ${stderr || (error as Error).message}`, hint: NO_BWRAP_HINT.broken }
   }
 }
 
