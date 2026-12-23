@@ -296,6 +296,8 @@ describe('Settings → Phone access through the window', () => {
     await until(() => window.messages.some((m) => m.type === 'access.devices' && (m.devices as unknown[]).length === 1), { what: 'devices' })
     const phone = socketTo(port, { origin: PUBLIC, headers: cookie(token) })
     await typesOf(phone, 2)
+    // And sees it connected.
+    await until(() => window.messages.some((m) => m.type === 'access.devices' && (m.devices as { lastSeenAt: number | null }[])[0]?.lastSeenAt !== null), { what: 'last seen' })
 
     const off = await ask(window, { type: 'access.phone.set', on: false }, 'access.phone')
     expect(off).toMatchObject({ on: false, devices: [expect.objectContaining({ name: 'iPhone' })] })

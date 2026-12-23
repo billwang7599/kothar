@@ -419,13 +419,18 @@ export async function startServer(options: {
       setTimeout(() => socket.terminate(), SIGN_OUT_GRACE_MS).unref()
     })
   }
+  // The paired devices, to every window of this computer's (Settings → Phone access lists them).
+  const tellWindows = (opened: RemoteAccess) => {
+    if (windows.size === 0) return
+    const warning = opened.unsaved()
+    const list: AccessReply = { type: 'access.devices', devices: opened.devices(), publicOrigins: opened.publicOrigins(), ...(warning && { warning }) }
+    windows.forEach((socket) => send(socket, list))
+  }
   const watch = (opened: RemoteAccess) => {
     opened.onRevoke(revoked)
     opened.onChange(() => {
       for (const [socket, origin] of socketOrigins) if (!opened.isPublicOrigin(origin)) cutOff(socket, 'Phone access is off')
-      const warning = opened.unsaved()
-      const list: AccessReply = { type: 'access.devices', devices: opened.devices(), publicOrigins: opened.publicOrigins(), ...(warning && { warning }) }
-      windows.forEach((socket) => send(socket, list))
+      tellWindows(opened)
     })
     return opened
   }
@@ -484,6 +489,8 @@ export async function startServer(options: {
         socketOrigins.delete(socket)
       })
       send(socket, access!.hello())
+      // Its "last seen" is now.
+      tellWindows(access!)
     }
     if (caller.kind === 'window') {
       windows.add(socket)
