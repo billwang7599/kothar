@@ -10,18 +10,10 @@ per micro-interaction, then an [audit](#audit-and-backlog) of where the app fall
 
 ## How sure we are
 
-The research behind the design doc (the two Kothar reports of 2026-12-04, "Design philosophy research for Kothar"
-and "For a calm, minimal macOS desktop app UI…") is **thin on motion**. It gives three rules, and only these are
-sourced:
-
-1. A spring with **bounce 0** is the safe default ([Apple, WWDC23](https://developer.apple.com/videos/play/wwdc2023/10158/)).
-2. Things that open many times a day **don't animate open or closed** (a third-party review of Raycast; no timings
-   measured).
-3. Motion's springs and Apple's springs use different numbers, and the research found no conversion. Motion also
-   accepts Apple's form (`visualDuration` and `bounce`), so we write springs that way and skip the conversion.
-
-**Every duration, distance and curve below is our own choice**, picked to feel quick and calm. None is a
-measurement of Raycast, Spotlight, Apple or Hermès. Change them freely, but change the token, not the call site.
+Only two rules are sourced: a spring with **bounce 0** is the safe default
+([Apple, WWDC23](https://developer.apple.com/videos/play/wwdc2023/10158/)), written in Apple's form (`visualDuration`
+and `bounce`), and things that open many times a day **don't animate open or closed** (Raycast). **Every duration,
+distance and curve below is our own choice.** Change them freely, but change the token, not the call site.
 
 ## Motion tokens
 
@@ -425,24 +417,19 @@ These come from the [signature ideas](DESIGN.md#signature-ideas): moments only K
 
 ## Audit and backlog
 
-Read from the code on 2026-12-04; nothing was changed. **Delight** is how much a user would notice (1–3), **effort**
-is the size of the change (XS under an hour, S a day, M a few days). Ranked by delight per effort; each line is one
-small PR.
+Gaps still open, first found on 2026-12-04; done ones are removed. **Delight** is how much a user would notice (1–3),
+**effort** the size of the change (XS under an hour, S a day, M a few days). Ranked by delight per effort; each line
+is one small PR.
 
 | # | Gap today | Entry | Delight | Effort |
 |---|---|---|---|---|
-| 1 | ~~Hover blinks between rows in the sidebar, selects, ⌘O and Settings nav~~ Done; extension lists and dropdown menus left | [01] | 3 | S: `HoverGlide` in extension-view.tsx's lists and the dropdown menus |
-| 2 | ~~⌘O's keyboard highlight jumps~~ Done | [05] | 3 | XS |
-| 3 | ~~Panel tabs' underline fades per tab instead of sliding~~ Done | [04] | 3 | XS |
+| 1 | Hover glide: extension lists and dropdown menus still light per row | [01] | 3 | S: `HoverGlide` in extension-view.tsx's lists and the dropdown menus |
 | 4 | The open row's accent edge switches in place in the sidebar and popup lists | [04] | 2 | S |
 | 5 | Copy and save swap to a check at once; it doesn't draw | [10] | 2 | XS |
 | 6 | The Inbox count changes at once | [20] | 2 | S |
-| 7 | ~~Stop's stopping blink is a smooth loop; Stop appears at once~~ Done: stepped blink; Send and Stop share one slot and crossfade | [17] | 2 | XS |
-| 8 | ~~Chat images' loading placeholder uses `animate-pulse`, which does nothing here~~ Done | [12] | 1 | XS |
-| 9 | ~~Menus and tooltips still rise 4 px on open~~ Done | [07] | 1 | XS |
 | 10 | Chevrons turn over 120 ms, off the token scale | [08] | 1 | XS |
-| 11 | Rows have no held (pressed) state (~~icon buttons~~ done) | [03] | 1 | XS |
-| 12 | ~~Dragging a space shows a see-through row and a line instead of rows making room~~ Done for spaces; groups and a styled drag image left | [19] | 3 | M |
+| 11 | Rows have no held (pressed) state | [03] | 1 | XS |
+| 12 | Dragging: groups and a styled drag image (spaces are done) | [19] | 3 | M |
 | 13 | Waiting for you has no one-time amber pulse | [23] | 2 | S |
 | 14 | Errors appear with no settle, and refused key presses give no sign | [11] | 2 | S |
 | 15 | Mouse clicks never teach their keys | [25] | 2 | M |
