@@ -102,8 +102,8 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
   let action: ReactNode
   if (failed) {
     tone = 'error'
-    const why = failureOf(failed.id)?.error
-    words = `Couldn't install ${failed.name}. ${why ? marketFailure(why, online).sentence : ''}`.trim()
+    // Failed means its failure count went past the one sent, so it has a failure.
+    words = `Couldn't install ${failed.name}. ${marketFailure(failureOf(failed.id)!.error, online)}`
     action = (
       <>
         <Button variant="ghost" size="small" onClick={() => notNow([failed.id])}>

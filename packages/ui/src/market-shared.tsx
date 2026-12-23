@@ -15,22 +15,21 @@ export const fromRepo = (repo: string) =>
 // The Marketplace has no All: it's split by category, and a search looks through every one of them.
 export type MarketKindFilter = CatalogKind
 
-// The core's network failures read "Couldn't reach <what>: <reason>" (marketplace.ts), the reason being Node's own words.
-const UNREACHABLE = /^Couldn't reach [^:]*: /
-const TOO_LONG = 'it took too long'
-
 /**
  * A Marketplace failure (the list, an install or an update) in plain words, never an exception (DESIGN.md → Never an
- * exception message): a network failure says what to do, from whether the computer says it's online; any other reason
- * (GitHub's hourly limit, say) is already a sentence and stays. detail is the raw reason, which only the list's Details
- * shows; a reason the sentence already says (it took too long) has none.
+ * exception message). The core's network failures read "Couldn't reach <what>: <reason>" (marketplace.ts), the reason
+ * being Node's own words: those say what to do, from whether the computer says it's online. Any other reason (GitHub's
+ * hourly limit, say) is already a sentence and stays. Only the list shows the raw reason, under Details
+ * (CatalogFailed). Kept small: it's in launch code, through the moved-out notice and Home's suggestions.
  */
-export function marketFailure(error: string, online: boolean): { sentence: string; detail?: string } {
-  if (!UNREACHABLE.test(error)) return { sentence: error }
-  const reason = error.replace(UNREACHABLE, '')
-  if (!online) return { sentence: "You're offline. Try again once you're back online.", detail: reason }
-  if (reason === TOO_LONG) return { sentence: 'The Marketplace took too long to answer. Try again.' }
-  return { sentence: "Couldn't reach the Marketplace. Check your connection and try again.", detail: reason }
+export function marketFailure(error: string, online: boolean) {
+  return !error.startsWith("Couldn't reach ")
+    ? error
+    : !online
+      ? "You're offline. Try again once you're back online."
+      : error.endsWith(': it took too long')
+        ? 'The Marketplace took too long. Try again.'
+        : "Couldn't reach the Marketplace. Check your connection and try again."
 }
 
 /** What Uninstall asks: what goes and what stays. Nothing installed can be put back without installing it again. */

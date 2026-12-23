@@ -686,6 +686,9 @@ const addKey = (extension: string) => `add:${extension}`
 const installedIds = (market: Market, extension: string) =>
   new Set((market.extensions?.find((e) => e.id === extension)?.market?.items ?? []).filter((i) => i.installed).map((i) => i.id))
 
+// The core's network failures: "Couldn't reach <what>: <reason>" (marketplace.ts), the reason being Node's own words.
+const UNREACHABLE = /^Couldn't reach [^:]*: /
+
 /** Why the catalog didn't load, in plain words, with what still works and a way to ask again. */
 function CatalogFailed({ error, listed, connected, retry }: {
   error: string
@@ -694,7 +697,11 @@ function CatalogFailed({ error, listed, connected, retry }: {
   retry: () => void
 }) {
   // The computer says it's offline: say so plainly, rather than a guess about the connection.
-  const { sentence, detail } = marketFailure(error, useOnline())
+  const online = useOnline()
+  const sentence = marketFailure(error, online)
+  // The raw reason, under Details: only for a network failure, and not when the sentence already says it took too long.
+  const reason = UNREACHABLE.test(error) ? error.replace(UNREACHABLE, '') : ''
+  const detail = reason && (!online || reason !== 'it took too long') ? reason : ''
   return (
     <div className="flex flex-col items-start gap-8 border-b px-14 py-12" role="alert">
       <ErrorText>
@@ -1460,7 +1467,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
         )}
       </div>
       {busy && <Progress label={row.installed ? `Updating ${row.name}` : `Installing ${row.name}`} />}
-      {failure && !busy && <ErrorText>{marketFailure(failure.error, online).sentence}</ErrorText>}
+      {failure && !busy && <ErrorText>{marketFailure(failure.error, online)}</ErrorText>}
       {/* Installed and on, but its code failed as Kothar started it: said here as on its Settings page, so a Restart that
           seemed to do nothing isn't a mystery. */}
       {community && !off && community.loadError !== undefined && <ErrorText>Couldn't start: {community.loadError}</ErrorText>}

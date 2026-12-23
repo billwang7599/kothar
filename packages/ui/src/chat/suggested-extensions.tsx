@@ -145,7 +145,7 @@ export function SuggestedExtensions(props: SuggestedExtensionsProps) {
                   <span className="text-sm text-muted" data-suggested-line>
                     {status ?? s.line}
                   </span>
-                  {failed && <ErrorText>Couldn’t install it. {marketFailure(failureOf(s.id)?.error ?? '', !offline).sentence}</ErrorText>}
+                  {failed && <ErrorText>Couldn’t install it. {marketFailure(failureOf(s.id)!.error, !offline)}</ErrorText>}
                 </button>
                 <Switch
                   label={s.name}

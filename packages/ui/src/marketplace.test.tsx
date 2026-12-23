@@ -576,7 +576,7 @@ test('a failed install or update says why in plain words: offline, too slow, or 
   expect(row('Nord')!.textContent).not.toContain('fetch failed')
   onLine.mockReturnValue(true)
   show(failed("Couldn't reach manifest.json in someone/nord: it took too long"), sent)
-  expect(row('Nord')!.textContent).toContain('The Marketplace took too long to answer. Try again.')
+  expect(row('Nord')!.textContent).toContain('The Marketplace took too long. Try again.')
   const limit = "Available again at 1:33 AM (in about 5 minutes): GitHub's hourly limit on Marketplace look-ups is used up."
   show(failed(limit), sent)
   expect(row('Nord')!.textContent).toContain(limit)
