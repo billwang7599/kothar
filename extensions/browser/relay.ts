@@ -87,7 +87,8 @@ export const REFUSED = new Set([
 //  - off: Browser is turned off.
 //  - unpaired: Chrome was never connected.
 //  - newCode: it was, but the user made a new pairing code since, so the extension in Chrome holds the old one.
-//  - closed: it's paired, and Chrome isn't running (or the Kothar extension in it is off); it reconnects on its own.
+//  - closed: it's paired, and Chrome isn't running (it reconnects on its own), or the extension in it lost its
+//    connection (reloading the extension, or Set up again in Settings → Browser, brings it back).
 //  - portBusy: another app, or another copy of Kothar, holds the port Chrome connects to.
 export type RelayState = 'connected' | 'unpaired' | 'newCode' | 'closed' | 'portBusy'
 export function notConnected(state: RelayState | 'off', port = DEFAULT_PORT): string {
@@ -107,7 +108,12 @@ export function notConnected(state: RelayState | 'off', port = DEFAULT_PORT): st
         "to quit it; Chrome then reconnects on its own (Kothar's Settings → Browser says when)."
       )
     default:
-      return "Chrome isn't open, or the Kothar extension in it is turned off. Ask the user to open Chrome: it reconnects on its own."
+      // Chrome open with the extension stuck off its connection reads the same to Kothar as Chrome closed, so both.
+      return (
+        "Chrome isn't connected to Kothar. Ask the user to open Chrome if it's closed: it reconnects on its own. If it's " +
+        "open, Kothar's extension in it lost its connection: ask them to click its reload button on chrome://extensions, " +
+        "or use Set up again in Kothar's Settings → Browser."
+      )
   }
 }
 // The extension's connection was refused for its token: the user made a new code. Closed with this, not a 401, so the

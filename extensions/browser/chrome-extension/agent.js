@@ -21,6 +21,15 @@ const RETRY_MIN_MS = 1000
 const RETRY_MAX_MS = 5000
 const RETRY_SLOW_AFTER_MS = 3 * 60_000
 const RETRY_SLOW_MS = 30_000
+// A try that hasn't opened in this long is given up and another planned. Chrome can leave a socket CONNECTING with no
+// connection behind it (seen after Kothar went away and came back); without a limit every later try, the alarm's too,
+// sees that socket and does nothing, so Chrome never connects again until the extension is reloaded. A local
+// connection opens in milliseconds, so the limit never cuts a real one short.
+const CONNECT_TIMEOUT_MS = 10_000
+// The alarm that wakes a stopped service worker to try again (background.js): every half minute, since a retry planned
+// with a timer is lost when Chrome stops the worker.
+export const RECONNECT_ALARM = 'kothar-reconnect'
+const ALARM_MINUTES = 0.5
 // How Kothar closes a connection whose pairing code it doesn't take (relay.ts WRONG_CODE).
 const WRONG_CODE = 4001
 // Kothar's native messaging host (relay.ts NATIVE_HOST): Kothar registers it with Chrome, and it answers with the
@@ -134,6 +143,14 @@ export function errorText(error) {
     if (typeof parsed?.message === 'string') return parsed.message
   } catch {}
   return text
+}
+
+// Makes the reconnect alarm unless it's there already at its period. background.js runs this on every wake: creating it
+// each time would push it a full period away again, and an older copy's minute alarm is made anew at the half minute.
+export async function keepAlarm(chrome) {
+  const alarm = await chrome.alarms.get(RECONNECT_ALARM).catch(() => undefined)
+  if (alarm?.periodInMinutes === ALARM_MINUTES) return
+  await chrome.alarms.create(RECONNECT_ALARM, { periodInMinutes: ALARM_MINUTES })
 }
 
 export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Date.now }) {
@@ -415,8 +432,15 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     }
   }
 
+  // A try ends when its socket is made, or after CONNECT_TIMEOUT_MS when reading the code (Chrome's storage, Kothar's
+  // host) never answers, so one stuck try can't keep every later one waiting on it.
   function connect() {
-    return (connecting ??= open().finally(() => (connecting = undefined)))
+    if (connecting) return connecting
+    const tried = Promise.race([open(), new Promise((resolve) => setTimer(resolve, CONNECT_TIMEOUT_MS))])
+    const mine = tried.finally(() => {
+      if (connecting === mine) connecting = undefined
+    })
+    return (connecting = mine)
   }
 
   async function open() {
@@ -425,9 +449,20 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     // Unpaired from the popup, it stays so until a code is pasted.
     if (!unpaired) pairing ??= await fromKothar()
     if (!pairing) return void (status = 'unpaired')
+    // A try that outlived its time may end after a later one made its socket.
+    if (socket && socket.readyState <= 1) return
     status = 'connecting'
     const ws = new WebSocket(`ws://127.0.0.1:${pairing.port}/extension?token=${encodeURIComponent(pairing.token)}`)
     socket = ws
+    setTimer(() => {
+      if (socket !== ws || ws.readyState !== 0) return
+      socket = undefined
+      ws.onclose = null
+      try {
+        ws.close()
+      } catch {}
+      lost()
+    }, CONNECT_TIMEOUT_MS)
     ws.onopen = () => {
       status = 'connected'
       retryMs = RETRY_MIN_MS
@@ -444,26 +479,31 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     ws.onclose = (event) => {
       if (socket !== ws) return
       socket = undefined
-      clearInterval(keepalive)
-      // The debugger stays only while Kothar is there to use it.
-      for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
-      attached.clear()
-      watched.clear()
-      // A browser_cdp call that turned every event on is gone with the connection, so its off never comes.
-      allEvents.clear()
-      // Kothar refused this code (the user made a new one): Kothar is asked for the new one, which the next try uses;
-      // without an answer it keeps trying the old one in case it's put back, saying so.
-      if (event?.code === WRONG_CODE) status = 'wrongCode'
-      else status = status === 'connected' || status === 'connecting' ? 'offline' : status
-      failingSince ??= now()
-      // A refused code, or a port nothing answers on for a while (Kothar moved, or isn't running): Kothar may have a new
-      // code. Not while the user unpaired: then only a pasted code pairs it.
-      const ask = event?.code === WRONG_CODE || now() - askedAt >= ASK_AGAIN_MS
-      if (ask) void chrome.storage.local.get('unpaired').then(({ unpaired }) => (unpaired ? undefined : fromKothar()))
-      if (now() - failingSince >= RETRY_SLOW_AFTER_MS) retryMs = RETRY_SLOW_MS
-      setTimer(() => void connect(), retryMs)
-      retryMs = Math.min(retryMs * 2, Math.max(retryMs, RETRY_MAX_MS))
+      lost(event)
     }
+  }
+
+  // The socket closed, or its try was given up: what it held goes, and the next try is planned.
+  function lost(event) {
+    clearInterval(keepalive)
+    // The debugger stays only while Kothar is there to use it.
+    for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
+    attached.clear()
+    watched.clear()
+    // A browser_cdp call that turned every event on is gone with the connection, so its off never comes.
+    allEvents.clear()
+    // Kothar refused this code (the user made a new one): Kothar is asked for the new one, which the next try uses;
+    // without an answer it keeps trying the old one in case it's put back, saying so.
+    if (event?.code === WRONG_CODE) status = 'wrongCode'
+    else status = status === 'connected' || status === 'connecting' ? 'offline' : status
+    failingSince ??= now()
+    // A refused code, or a port nothing answers on for a while (Kothar moved, or isn't running): Kothar may have a new
+    // code. Not while the user unpaired: then only a pasted code pairs it.
+    const ask = event?.code === WRONG_CODE || now() - askedAt >= ASK_AGAIN_MS
+    if (ask) void chrome.storage.local.get('unpaired').then(({ unpaired }) => (unpaired ? undefined : fromKothar()))
+    if (now() - failingSince >= RETRY_SLOW_AFTER_MS) retryMs = RETRY_SLOW_MS
+    setTimer(() => void connect(), retryMs)
+    retryMs = Math.min(retryMs * 2, Math.max(retryMs, RETRY_MAX_MS))
   }
 
   function disconnect() {
