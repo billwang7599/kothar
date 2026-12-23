@@ -5,7 +5,7 @@
 // Text from a server or about one (names, addresses, errors, versions, warnings) is untrusted: it's only ever drawn as
 // React text, never HTML or a link, and plain() strips control characters and caps its length here.
 import { serverFrames } from '../connection.ts'
-import { forgetAsking, notRemoved, settleRemovals } from './removing.ts'
+import { clearNotRemoved, forgetAsking, notRemoved, settleRemovals } from './removing.ts'
 import type { Computer, ComputerProblem, Connection, ServersBridge, ServersState } from './types.ts'
 
 const COMPUTERS_KEY = 'kothar.computers'
@@ -64,7 +64,7 @@ export function versionOf(hello: typeof serverFrames.hello): Version | undefined
 export type DeviceRow = { id: string; name: string; createdAt: number; lastSeenAt: number | null }
 export type Devices = { rows?: DeviceRow[]; warning?: string; error?: string; asked: boolean }
 
-/** notRemoved: ids of servers whose remove failed after the window's reload (removing.ts), still listed. */
+/** notRemoved: ids of servers whose remove, asked while the window showed them, failed (removing.ts): still listed. */
 export type ComputersSnapshot = ServersState & { loaded: boolean; version?: Version; devices: Devices; notRemoved?: string[] }
 
 let snapshot: ComputersSnapshot = { computers: [], current: null, connection: 'here', loaded: false, devices: { asked: false } }
@@ -89,6 +89,12 @@ function takeState(raw: unknown) {
     else localStorage.removeItem(COMPUTERS_KEY)
   } catch {}
   set({ ...state, error: state.error, loaded: true, notRemoved: notRemoved() })
+}
+
+/** Remove or a switch picked: the section stops saying an earlier remove failed (notRemoved). */
+export function dismissNotRemoved() {
+  clearNotRemoved()
+  if (snapshot.notRemoved?.length) set({ notRemoved: [] })
 }
 
 function takeFrame(message: { type: string }) {

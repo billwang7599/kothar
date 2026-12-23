@@ -11,7 +11,7 @@ import { NameField } from '../name-field.tsx'
 import { Icon } from '../panel-icons.tsx'
 import { onServer } from '../connection.ts'
 import { removeAndForget } from './removing.ts'
-import { askDevices, read, signOut, subscribe, type ComputersSnapshot } from './store.ts'
+import { askDevices, dismissNotRemoved, read, signOut, subscribe, type ComputersSnapshot } from './store.ts'
 import type { AddInput, Computer } from './types.ts'
 
 const ROW = 'flex h-control w-full min-w-0 items-center gap-8 pr-8 pl-7 text-left'
@@ -67,13 +67,14 @@ export default function ComputersSection() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [devicesOpen, setDevicesOpen] = useState(false)
   const shown = snapshot.computers.find((c) => c.id === snapshot.current)
-  // A remove of the server the window showed that failed after the reload: still listed, and said here.
+  // A remove of the server the window showed that failed, said by the next page: still listed. Goes on Remove or a switch.
   const unremoved = snapshot.computers.find((c) => snapshot.notRemoved?.includes(c.id))
   // A switch that failed (the computer was removed meanwhile: not-found) says why; an overtaken one returns ok. So does
   // a remove that failed (servers.json couldn't be saved).
   const [failed, setFailed] = useState<string | null>(null)
   const connect = (id: string | null) => {
     setFailed(null)
+    dismissNotRemoved()
     void servers()
       ?.connect(id)
       .then((result) => !result.ok && setFailed(String(result.error?.message ?? 'Couldn’t switch.').slice(0, 300)))
@@ -97,6 +98,7 @@ export default function ComputersSection() {
   ]
   const remove = async (computer: Computer) => {
     setFailed(null)
+    dismissNotRemoved()
     const problem = await removeComputer(computer)
     if (problem) setFailed(problem)
   }
@@ -188,7 +190,8 @@ export default function ComputersSection() {
 /**
  * Removes a computer from this Mac, after asking. Once it's gone, forgets what this Mac kept for it (removing.ts): its
  * unsent drafts and held messages, never This Mac's or another server's. The server the window shows is forgotten by
- * the next page, whether or not the answer reaches this one. A remove that failed forgets nothing and returns why.
+ * the next page, whether or not the answer reaches this one. A remove that failed forgets nothing and returns why; for
+ * the server shown, the next page says so too.
  */
 export async function removeComputer(computer: Computer): Promise<string | undefined> {
   const ok = await confirm({

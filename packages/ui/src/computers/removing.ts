@@ -5,9 +5,11 @@
 // desktop doesn't wait for that reload, so its answer and its new list may reach this page or not. Either way this page
 // still holds that server's data open: its IndexedDB connections (outbox.ts, kept-uploads.ts) block a delete, and it
 // saves its drafts as it goes (drafts.ts pagehide). So the id is noted here first, a page never settles the server it
-// shows, and a list from the desktop that no longer has it finishes the job: the next page's, or this one's for any
-// other server. Only ids noted here are ever forgotten, and only when a list really came: never on a list that failed
-// to load or came back malformed, never This Mac's keys or a listed server's.
+// shows, and a list from the desktop finishes the job: the next page's, or this one's for any other server. No longer
+// listed, it's forgotten; still listed, the remove failed, and the section says so. A failed answer clears the note
+// at once only for a server not shown; for the one shown it can land on a page about to go, so the note stays. Only
+// ids noted here are ever forgotten, and only when a list really came: never on a list that failed to load or came
+// back malformed, never This Mac's keys or a listed server's.
 import { forgetComputer, shownComputer } from '../computer-key.ts'
 import type { Result } from './types.ts'
 
@@ -15,9 +17,11 @@ export const REMOVING_KEY = 'kothar.computers.removing'
 
 /** Removes asked on this page and not answered yet: a list seen meanwhile still has them. */
 const asking = new Set<string>()
-/** Noted ids a list still had once no remove was running: removes that failed after the reload, for the section to say. */
+/** Noted ids a list still had once no remove was running: removes of the server shown that failed, for the section to say. */
 const failedRemoves = new Set<string>()
 export const notRemoved = () => [...failedRemoves]
+/** The user removes or switches again: the old "Couldn't remove" is done with. */
+export const clearNotRemoved = () => failedRemoves.clear()
 
 function noted(): string[] {
   try {
@@ -37,7 +41,7 @@ function note(ids: string[]) {
 
 /**
  * Asks the desktop to remove a computer. Gone: forgets what this Mac kept for it. Not gone: forgets nothing and
- * returns why, for the section to say.
+ * returns why, for the section to say; for the server this page shows, the note is left for the next page.
  */
 export async function removeAndForget(id: string, remove: (id: string) => Promise<Result> | undefined): Promise<string | undefined> {
   note([...noted().filter((other) => other !== id), id])
@@ -52,13 +56,16 @@ export async function removeAndForget(id: string, remove: (id: string) => Promis
     forgetComputer(id)
     return undefined
   }
-  note(noted().filter((other) => other !== id))
+  // Failed. For the server this page shows, the desktop may already be reloading the window, so this answer can reach
+  // a page that's about to go: the note stays for the next page's list to say so (still listed) or finish it (gone).
+  // Any other server: the note goes now. Either way this page says why, in case it stays.
+  if (id !== shownComputer()) note(noted().filter((other) => other !== id))
   return String(result?.error?.message ?? 'Couldn’t remove it. Try again.').slice(0, 300)
 }
 
 /**
  * A list from the desktop (its raw `computers`, before cleanState): each noted id no longer in it is forgotten; one
- * still in it wasn't removed (the remove failed after the reload) and is let go, kept in notRemoved() for the section
+ * still in it wasn't removed (the remove of the server shown failed) and is let go, kept in notRemoved() for the section
  * to say. The server this page shows, and removes still running, are left for later. Anything but an array changes
  * nothing.
  */
