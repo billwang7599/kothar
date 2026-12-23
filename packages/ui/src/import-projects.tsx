@@ -151,6 +151,21 @@ export const serverKey = (server: Pick<SetupServer, 'file' | 'name'>) => `${serv
 /** A path with the home folder as ~, when the path says where home is (/Users/x or /home/x). */
 const shortPath = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~')
 
+const SECRET_WORD = 'key|token|secret|password|passwd|pwd|auth|credential'
+const SECRETS: [RegExp, string][] = [
+  // A URL's password: postgres://user:pw@host
+  [/(\/\/[^/\s:@]+:)[^@\s/]+@/g, '$1•••@'],
+  // name=value where the name says secret: ?api_key=…, --token=…, TOKEN=…
+  [new RegExp(`((?:^|[?&;\\s])[\\w.-]*(?:${SECRET_WORD})[\\w.-]*=)[^&\\s]+`, 'gi'), '$1•••'],
+  // A flag that says secret, then its value: --api-key abc
+  [new RegExp(`((?:^|\\s)--?[\\w-]*(?:${SECRET_WORD})[\\w-]*\\s+)(?!-)\\S+`, 'gi'), '$1•••'],
+  // Well-known token shapes, wherever they are.
+  [/\b(?:gh[pousr]_|github_pat_|sk-|sk_live_|xox[abpr]-|glpat-|AKIA|AIza)[\w-]{6,}/g, '•••'],
+]
+
+/** A server's command line or address as shown: any password, key or token in it masked. Its secrets never show. */
+export const masked = (text: string) => SECRETS.reduce((shown, [find, put]) => shown.replace(find, put), text)
+
 const kindOf = (server: SetupServer) =>
   server.transport === 'stdio' ? `runs ${(server.command ?? '').split('/').at(-1)}` : server.transport === 'sse' ? 'remote (SSE)' : 'remote'
 
@@ -405,7 +420,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                               label={server.name}
                               checked={picks.picked(serverKey(server))}
                               toggle={() => picks.toggle(serverKey(server))}
-                              detail={server.transport === 'stdio' ? [server.command, ...(server.args ?? [])].join(' ') : server.url}
+                              detail={masked(server.transport === 'stdio' ? [server.command, ...(server.args ?? [])].join(' ') : (server.url ?? ''))}
                               badges={
                                 <>
                                   <span className="shrink-0 text-xs text-faint">{kindOf(server)}</span>

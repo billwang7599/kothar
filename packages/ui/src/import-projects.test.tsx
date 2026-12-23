@@ -11,7 +11,7 @@ import { CARRYOVER_PROMPT, type CarryOver, type ChatInfo, type ClientMessage, ty
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
 import { foundText } from './setup-parts.tsx'
 import { CARRYOVER_PERMISSIONS_NOTE, readText, receiveCarryover, resetCarryover } from './carryover.tsx'
-import { ImportSetupDialog, PERMISSIONS_NOTE, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
+import { ImportSetupDialog, masked, PERMISSIONS_NOTE, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import mainSource from './main.tsx?raw'
 import { NameDialog } from './sidebar.tsx'
 
@@ -406,4 +406,20 @@ test('an answer without the headings can go to AGENTS.md whole, only if ticked',
   click(whole)
   click(button('Import selected')!)
   expect(lastImport(sent)).toMatchObject({ carryover: { about: [], rules: [], text: 'You like Go.' } })
+})
+
+test('a password, key or token in a server’s command line or address never shows', () => {
+  expect(masked('/usr/local/bin/pg-mcp postgres://me:hunter2@localhost/db')).toBe('/usr/local/bin/pg-mcp postgres://me:•••@localhost/db')
+  expect(masked('https://mcp.example.com/sse?api_key=abc123&team=x')).toBe('https://mcp.example.com/sse?api_key=•••&team=x')
+  expect(masked('npx -y server --token=abc123 --port 3000')).toBe('npx -y server --token=••• --port 3000')
+  expect(masked('npx -y server --api-key abc123 -v')).toBe('npx -y server --api-key ••• -v')
+  expect(masked('npx -y server ghp_abcdefghijkl1234')).toBe('npx -y server •••')
+  // What isn't a secret stays as it is.
+  expect(masked('npx -y @modelcontextprotocol/server-github')).toBe('npx -y @modelcontextprotocol/server-github')
+  expect(masked('https://mcp.linear.app/sse')).toBe('https://mcp.linear.app/sse')
+  open()
+  const server = { name: 'pg', file: '/h/.claude.json', transport: 'stdio' as const, command: 'pg-mcp', args: ['postgres://me:hunter2@localhost/db'], engines: ['claude-code'] }
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: { ...EMPTY_SETUP, servers: [server] } }))
+  expect(dialog()!.textContent).not.toContain('hunter2')
+  expect(dialog()!.textContent).toContain('postgres://me:•••@localhost/db')
 })
