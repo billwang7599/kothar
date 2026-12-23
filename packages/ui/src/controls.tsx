@@ -1435,10 +1435,12 @@ const escClaims = new Set<EscClaim>()
 /**
  * Lets an inline form inside a dialog take Esc (Radix hears it on the document first): Esc in the ref's element cancels
  * the form, asking first when dirty and ask is given. A dirty form also makes the dialog ask before it closes.
+ * around: Esc anywhere in the element's holder too, for a form drawn with controls of its own beside it (Choose steps'
+ * switches above its note), which are as much a part of it.
  */
 export function useEscCancels<T extends HTMLElement = HTMLElement>(
   cancel: () => void,
-  { active = true, dirty = false, ask }: { active?: boolean; dirty?: boolean; ask?: string | ConfirmRequest } = {},
+  { active = true, dirty = false, ask, around = false }: { active?: boolean; dirty?: boolean; ask?: string | ConfirmRequest; around?: boolean } = {},
 ) {
   const ref = useRef<T | null>(null)
   const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
@@ -1448,7 +1450,7 @@ export function useEscCancels<T extends HTMLElement = HTMLElement>(
   useEffect(() => {
     if (!active) return
     const claim: EscClaim = {
-      node: () => ref.current,
+      node: () => (around ? (ref.current?.parentElement ?? null) : ref.current),
       cancel: () => {
         latest.current.cancel()
         setTimeout(() => opener?.isConnected && !ref.current?.contains(document.activeElement) && opener.focus(), 0)
@@ -1460,7 +1462,7 @@ export function useEscCancels<T extends HTMLElement = HTMLElement>(
     }
     escClaims.add(claim)
     return () => void escClaims.delete(claim)
-  }, [active, opener])
+  }, [active, opener, around])
   return ref
 }
 

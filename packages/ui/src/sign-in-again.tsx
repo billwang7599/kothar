@@ -1,7 +1,7 @@
 // Signing a saved account in again after its login expired: one button, then the sign-in's progress in place (a link
 // to the sign-in page, a code to paste when the engine asks for one, Cancel). The chat's failed turn and the Accounts
 // page both use it, so they say the same thing.
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { m, useReducedMotionConfig } from 'motion/react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
 import { Button, ErrorText, MOTION, motionTransition, useEscCancels } from './controls.tsx'
@@ -29,8 +29,22 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
   const login = accounts.login?.accountId === account.id ? accounts.login : undefined
   const busy = !!accounts.login && !login
   const [code, setCode] = useState('')
-  const cancel = () => send({ type: 'account.cancelLogin', engine })
   const codeRef = useEscCancels<HTMLFormElement>(() => setCode(''), { active: code !== '', dirty: code.trim() !== '' })
+  // The button this user pressed here to start the sign-in: the code box, which comes when the sign-in page's address
+  // does (a while after the press), takes focus only then, and only if focus is still on that button or fell to the page
+  // as it went. A sign-in started elsewhere (another window) never moves focus, nor one the user has moved on from.
+  const pressed = useRef<HTMLElement | null>(null)
+  const cancel = () => {
+    pressed.current = null
+    send({ type: 'account.cancelLogin', engine })
+  }
+  const codeBox = (box: HTMLInputElement | null) => {
+    const by = pressed.current
+    if (!box || !by) return
+    pressed.current = null
+    const active = document.activeElement
+    if (!active || active === document.body || active === by) box.focus({ preventScroll: true })
+  }
   const submitCode = (e: FormEvent) => {
     e.preventDefault()
     if (!code.trim()) return
@@ -47,7 +61,10 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
             size={size}
             variant="primary"
             disabled={!connected || busy}
-            onClick={() => send({ type: 'account.signInAgain', engine, accountId: account.id })}
+            onClick={(e) => {
+              pressed.current = e.currentTarget
+              send({ type: 'account.signInAgain', engine, accountId: account.id })
+            }}
           >
             {label}
           </Button>
@@ -77,6 +94,7 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
           {login.url && !login.noCode && (
             <form ref={codeRef} className="flex min-w-0 gap-6" onSubmit={submitCode}>
               <input
+                ref={codeBox}
                 className="w-120"
                 value={code}
                 placeholder="Paste code"

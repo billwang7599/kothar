@@ -669,9 +669,28 @@ const HAND_ON_MS = 10_000
  * again by itself first (note-view.tsx), and that hands focus back. With a ring only if it had one as it was pressed
  * (by keyboard), where the browser lets us say.
  */
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/**
+ * A form a press drew in the button's place (Edit → its fields, Choose steps → its switches and note): what the keyboard
+ * goes to, so the next key types into it and Esc reaches its cancel. The first of the run of controls that weren't on
+ * screen at the press and end in the new form's first field (the steps' switches drawn above Choose steps' note); none
+ * when no new form is there, and then the hand-on goes on as before.
+ */
+function firstOfNewForm(scope: HTMLElement, had: WeakSet<Element>) {
+  const all = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[inert]'))
+  let at = all.findIndex((el) => !had.has(el) && !!el.closest('form'))
+  if (at < 0) return undefined
+  while (at > 0 && !had.has(all[at - 1]!)) at--
+  return all[at]
+}
+
 let endWatch: (() => void) | undefined
+// The button being watched: a form it opens hands focus back to it, even where the click left focus on the page (Safari).
+let watched: HTMLElement | undefined
 function handFocusOnIfGone(button: HTMLElement) {
   endWatch?.()
+  watched = button
   const panel = button.closest<HTMLElement>(PANEL)
   // Where a button of the same name is looked for: the nearest of its old holders still on screen, within its card or
   // panel (a view drawn again replaces the holders closest to the button).
@@ -684,6 +703,8 @@ function handFocusOnIfGone(button: HTMLElement) {
   const dialog = button.closest('[role=dialog], [role=alertdialog]')
   const lost = () => !document.activeElement || document.activeElement === document.body
   const ring = button.matches(':focus-visible')
+  // What could take focus as it was pressed: a form drawn in the button's place is told apart from what was there.
+  const had = new WeakSet(outer ? outer.querySelectorAll(FOCUSABLE) : [])
   // Back on the button once nothing holds it off: not while it or its card is inert or it's disabled, nor under a popup.
   const takesFocus = () =>
     !button.closest('[inert]') &&
@@ -713,7 +734,12 @@ function handFocusOnIfGone(button: HTMLElement) {
     if (!lost() || (dialog && !dialog.isConnected)) return
     const scope = holders.find((el) => el.isConnected)
     const again = scope ? [...scope.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find((b) => b.textContent === label) : undefined
-    if (again) again.focus({ preventScroll: true })
+    const opened = scope && firstOfNewForm(scope, had)
+    // A row's own button, where the pressed one was a row's extra button (Processes → Stop): the row it acted on.
+    const row = scope?.closest('li')?.querySelector<HTMLElement>('button[data-row]:not([disabled])')
+    if (opened) opened.focus({ preventScroll: true, focusVisible: ring } as FocusOptions)
+    else if (again) again.focus({ preventScroll: true })
+    else if (row) row.focus({ preventScroll: true, focusVisible: ring } as FocusOptions)
     else if (panel?.isConnected) focusPanel(panel)
     else if (box?.isConnected) focusOpenComposer()
   }
@@ -739,6 +765,7 @@ function handFocusOnIfGone(button: HTMLElement) {
     clearTimeout(timer)
     document.removeEventListener('focusin', moved, true)
     if (endWatch === end) endWatch = undefined
+    if (watched === button) watched = undefined
   }
   endWatch = end
   watchHolders()
@@ -1138,12 +1165,24 @@ function RowButton({ button, act }: { button: NonNullable<ExtensionListItem['but
       aria-label={button.label}
       aria-pressed={button.pressed}
       data-icon-button={button.icon}
-      onClick={() => act(button.action)}
+      onClick={(e) => {
+        act(button.action)
+        handFocusOnIfGone(e.currentTarget)
+      }}
     >
       <PanelIcon icon={button.icon} title={button.label} />
     </Button>
   ) : (
-    <Button size="small" variant="ghost" className="shrink-0" aria-pressed={button.pressed} onClick={() => act(button.action)}>
+    <Button
+      size="small"
+      variant="ghost"
+      className="shrink-0"
+      aria-pressed={button.pressed}
+      onClick={(e) => {
+        act(button.action)
+        handFocusOnIfGone(e.currentTarget)
+      }}
+    >
       {button.label}
     </Button>
   )
@@ -1188,29 +1227,49 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   const formNode = useRef<HTMLFormElement | null>(null)
   const leave = () => {
     if (!cancel) return
-    cancelled.current = formNode.current?.contains(document.activeElement) ? 'inside' : 'outside'
+    cancelled.current = formNode.current?.parentElement?.contains(document.activeElement) ? 'inside' : 'outside'
     act(cancel.action)
   }
-  const ref = useEscCancels<HTMLFormElement>(leave, { active: !!cancel, dirty, ask: cancel?.confirm ?? 'Discard what you typed?' })
-  const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
+  // Esc anywhere in what the form was drawn with (Choose steps' switches above its note) does what its cancel does.
+  const ref = useEscCancels<HTMLFormElement>(leave, { active: !!cancel, dirty, ask: cancel?.confirm ?? 'Discard what you typed?', around: true })
+  // What opened it: where focus was, or the button just pressed where the click left focus on the page (Safari).
+  const [opener] = useState(() =>
+    typeof document === 'undefined' ? null : document.activeElement && document.activeElement !== document.body ? (document.activeElement as HTMLElement) : (watched ?? null),
+  )
   useEffect(() => {
     formNode.current = ref.current
     const panel = ref.current?.closest<HTMLElement>(PANEL)
+    // Outside a dialog nothing else hears Esc for the form, so it claims the key itself, on its holder (where the
+    // switches drawn beside it are too), before the dock's own Esc or the chat's stop. In a dialog Radix asks first.
+    const holder = ref.current?.parentElement
+    const onEscape = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) escapeClaimed(e)
+    }
+    holder?.addEventListener('keydown', onEscape)
+    // Where the button that opened it is looked for once the view is drawn again without the form: the nearest of the
+    // form's holders still on screen, within its card or panel, as the hand-on looks (Edit drawn anew is a new button).
+    const outer = ref.current?.closest<HTMLElement>('[data-note-view]') ?? panel
+    const holders: HTMLElement[] = []
+    for (let el = ref.current?.parentElement; el && outer?.contains(el); el = el.parentElement) holders.push(el)
+    const label = opener && opener !== document.body ? opener.textContent : null
     return () => {
+      holder?.removeEventListener('keydown', onEscape)
       const how = cancelled.current
-      if (!how || !panel) return
+      if (!how || !outer) return
       const lost = () => !document.activeElement || document.activeElement === document.body
       const restore = (always: boolean) => {
         if (!always && !lost()) return
-        if (opener && opener !== document.body && opener.isConnected && !opener.closest('[inert]')) opener.focus()
-        if ((document.activeElement !== opener || lost()) && panel.isConnected) focusPanel(panel)
+        const again = (opener?.isConnected ? opener : undefined) ??
+          (label ? [...(holders.find((el) => el.isConnected)?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? [])].find((b) => b.textContent === label) : undefined)
+        if (again && !again.closest('[inert]')) again.focus()
+        if ((document.activeElement !== again || lost()) && panel?.isConnected) focusPanel(panel)
       }
       // Again once a confirm that asked first has closed and handed focus back to the field that's gone.
       setTimeout(() => restore(how === 'inside'), 0)
       setTimeout(() => restore(false), 250)
     }
   }, [opener, ref])
-  // Outside a dialog nothing else hears Esc for the form, so it claims the key itself, before the dock's own Esc.
+  // Esc is heard on the form's holder (above).
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
     // In a multi-line box Enter adds a line, so ⌘Enter (Ctrl+Enter off a Mac) submits, as the diff's comment box does.
     // A one-line field already submits on Enter, the browser's own way.
@@ -1218,11 +1277,6 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
       e.preventDefault()
       e.currentTarget.requestSubmit()
       return
-    }
-    if (e.key !== 'Escape' || !cancel || e.defaultPrevented || e.nativeEvent.isComposing) return
-    if (escapeClaimed(e.nativeEvent)) {
-      e.preventDefault()
-      e.stopPropagation()
     }
   }
   const back = async () => {
