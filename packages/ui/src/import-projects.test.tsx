@@ -123,7 +123,7 @@ test('suggestions list newest first with their engines; git repos and unlooked f
   expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', CARRY])
 })
 
-test('importing sends the picked folders in one setup.import, then shows what it did, and Done opens the last space', () => {
+test('importing sends the picked folders in one setup.import, then shows what it did, and Done opens the newest project’s space', () => {
   const { sent, closed, opened } = open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
   click(box('notes'))
@@ -136,7 +136,7 @@ test('importing sends the picked folders in one setup.import, then shows what it
   expect(dialog()!.querySelector('[aria-label="Left out"]')!.textContent).toBe('x: already linked')
   click(button('Done')!)
   expect(closed()).toBe(1)
-  expect(opened).toEqual(['s2'])
+  expect(opened).toEqual(['s1'])
 })
 
 test('MCP servers, skills and instructions show in their own groups, all picked, with warnings inline', () => {

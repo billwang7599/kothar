@@ -324,10 +324,11 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
       ...(carry.picked && { carryover: carry.picked }),
     })
   }
+  // Into the newest project (spaces are made in the list's order, newest first): what they were just working on.
   const finish = () => {
-    const last = summary?.spaces.at(-1)
+    const newest = summary?.spaces[0]
     close()
-    if (last) openChat?.(last)
+    if (newest) openChat?.(newest)
   }
   const looking = folders === undefined && !projects.rows.length
   const projectServers = projects.rows.length > 0 ? (setup?.projectServers ?? []) : []
