@@ -655,11 +655,16 @@ const HAND_ON_MS = 10_000
  * focus was on the page (Safari doesn't focus a clicked button), the next key would go nowhere and Tab would start over
  * at the sidebar. A button of the same name drawn again in the same card or panel (the card back with an error under it)
  * takes it; else the panel itself, or in the chat the message box. Never once the user has put focus somewhere else,
- * never while the button is still there, and not when the popup it was in has closed (that hands focus back itself).
+ * never while the button is still there, and not when the popup, card or panel it was in has gone as a whole (the popup
+ * hands focus back itself; another chat's box takes it).
  */
 function handFocusOnIfGone(button: HTMLElement) {
   const panel = button.closest<HTMLElement>(PANEL)
-  const scope = button.closest<HTMLElement>('[data-note-view]') ?? panel
+  // Where a button of the same name is looked for: the nearest of its old holders still on screen, within its card or
+  // panel (a view drawn again replaces the holders closest to the button).
+  const outer = button.closest<HTMLElement>('[data-note-view]') ?? panel
+  const holders: HTMLElement[] = []
+  for (let el = button.parentElement; el && outer?.contains(el); el = el.parentElement) holders.push(el)
   const label = button.textContent
   const dialog = button.closest('[role=dialog], [role=alertdialog]')
   const until = performance.now() + HAND_ON_MS
@@ -672,8 +677,10 @@ function handFocusOnIfGone(button: HTMLElement) {
       if (waiting && performance.now() < until) requestAnimationFrame(check)
       return
     }
-    if (!lost() || (dialog && !dialog.isConnected)) return
-    const again = scope?.isConnected ? [...scope.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find((b) => b.textContent === label) : undefined
+    // The whole card or panel went (another chat opened): not this button's to hand on.
+    if (!lost() || (dialog && !dialog.isConnected) || (outer && !outer.isConnected)) return
+    const scope = holders.find((el) => el.isConnected)
+    const again = scope ? [...scope.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find((b) => b.textContent === label) : undefined
     if (again) again.focus({ preventScroll: true })
     else if (panel?.isConnected) focusPanel(panel)
     else focusOpenComposer()
