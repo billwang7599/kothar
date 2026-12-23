@@ -57,6 +57,20 @@ const isDir = (path: string) => {
     return false
   }
 }
+const lstatOf = (path: string) => {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false })
+  } catch {
+    return undefined
+  }
+}
+const statOf = (path: string) => {
+  try {
+    return statSync(path, { throwIfNoEntry: false })
+  } catch {
+    return undefined
+  }
+}
 const exists = (path: string) => {
   try {
     return lstatSync(path, { throwIfNoEntry: false }) !== undefined
@@ -103,7 +117,7 @@ export function bwrapPlan(
   const gaps: string[] = []
   const gapOnce = (text: string) => gaps.includes(text) || gaps.push(text)
   // The folders the sandbox uses: none is ever covered whole.
-  const used = [home, realPath(home)]
+  const used = [home]
   const writable = [...sandbox.writable, ...(sandbox.tmpDir ? [sandbox.tmpDir] : [])]
   const binds = new Set<string>()
   const folders = new Map<string, Matcher[]>()
@@ -176,20 +190,29 @@ export function bwrapPlan(
   const installed = (program: string) => found.get(program) ?? found.set(program, isInstalled(program)).get(program)!
   const present = new Set<string>()
   const missing: Shield[] = []
+  // Many shields share a folder (/tmp, /run, /var/lib), resolved once; a shield itself only when it's a symlink.
+  const realFolders = new Map<string, string>()
+  const realFolder = (folder: string) => realFolders.get(folder) ?? realFolders.set(folder, realPath(folder)).get(folder)!
   for (const shield of shields) {
     const prefix = shield.path.endsWith('*')
-    const real = realPath(prefix ? shield.path.slice(0, -1) : shield.path)
+    const path = prefix ? shield.path.slice(0, -1) : shield.path
+    const folder = realFolder(dirname(path))
+    const real = join(folder, basename(path))
     if (prefix) {
-      const entries = list(dirname(real))
-      if (!entries) gapOnce(`${dirname(real)} can't be listed, so sockets there starting ${basename(real)} other than those named aren't hidden`)
+      const entries = list(folder)
+      if (!entries) gapOnce(`${folder} can't be listed, so sockets there starting ${basename(real)} other than those named aren't hidden`)
       for (const entry of entries ?? []) {
         if (!entry.name.startsWith(basename(real))) continue
-        const at = join(dirname(real), entry.name)
+        const at = join(folder, entry.name)
         if (!entry.isSymbolicLink()) present.add(at)
         else if (leadsToFile(at)) present.add(realPath(at))
       }
-    } else if (isDir(real) || leadsToFile(real)) present.add(real)
-    else if (!exists(real)) missing.push({ ...shield, path: real })
+      continue
+    }
+    const stat = lstatOf(real)
+    if (!stat) missing.push({ ...shield, path: real })
+    else if (!stat.isSymbolicLink()) present.add(real)
+    else if (statOf(real)) present.add(realPath(real))
   }
   const writableAt = (path: string) => mounts.some((mount) => mount.writable && within(path, mount.path))
   const freshArgs: string[] = []
