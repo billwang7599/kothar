@@ -619,7 +619,7 @@ export function savePublishedPorts(garage: string, corePorts: number[]) {
 export async function retireOldEntries(
   options: TailscaleOptions,
   { corePort, oldCorePorts }: { corePort: number; oldCorePorts: readonly number[] },
-): Promise<Result<{ removed: number[]; live: string[] }>> {
+): Promise<Result<{ removed: number[]; live: string[]; failure?: TailscaleFailure }>> {
   const bad = checkPorts(corePort)
   if (bad) return fail(bad)
   const old = oldCorePorts.filter((p) => p !== corePort)
@@ -629,18 +629,23 @@ export async function retireOldEntries(
   let now = await readServe(options, at.bin, corePort, old)
   if (!now.ok) return now
   const removed: number[] = []
+  // Once one port came down, a later failure still returns what came down (with the failure), so its address is
+  // forgotten now and not left allowed until the next unexpose. live is then from the last read that worked.
+  let live = liveOrigins(now.uses)
+  const stopped = (failure: TailscaleFailure) => (removed.length > 0 ? { ok: true as const, removed, live, failure } : fail(failure))
   for (const port of staleEntries(now.uses, at.dnsName)) {
     // The first read may be seconds old by now (tailscale can be slow to answer): read once more right before.
     now = await readServe(options, at.bin, corePort, old)
-    if (!now.ok) return now
+    if (!now.ok) return stopped(now.failure)
+    live = liveOrigins(now.uses)
     if (!staleEntries(now.uses, at.dnsName).includes(port)) continue
     const taken = await removeEntries(options, at.bin, [port])
-    if (!taken.ok) return taken
+    if (!taken.ok) return stopped(taken.failure)
     removed.push(port)
   }
   if (removed.length > 0) {
     now = await readServe(options, at.bin, corePort, old)
-    if (!now.ok) return now
+    if (!now.ok) return stopped(now.failure)
   }
   return { ok: true, removed, live: liveOrigins(now.uses) }
 }

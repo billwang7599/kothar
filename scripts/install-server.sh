@@ -11,7 +11,7 @@
 #
 # What goes where:
 #   ~/.local/lib/kothar-server/<version>/   the server (current -> the one in use; the one before it is kept, older
-#                                           versions are removed)
+#                                           versions are removed once the new one answers, never with --no-start)
 #   ~/.local/bin/kothar                     the kothar command (a two-line launcher this script writes)
 #   ~/.config/systemd/user/kothar-server.service, or ~/Library/LaunchAgents/com.kothar.server.plist
 # Kothar's own data (chats, settings, paired computers) stays in its main folder and is never touched here.
@@ -159,11 +159,14 @@ fi
 
 # --- Older versions ---
 
-# Keeps the version now in use and the one it replaced (a running server may still be on it until it restarts), and
-# removes older Kothar versions. Only when the version in use changed, only real folders right inside $lib holding a
-# Kothar build (a VERSION file and lib/kothar.mjs, neither a link), and never through a link: if $lib or a folder above
-# it in ~/.local is a link, nothing is removed.
+# Keeps the version now in use and the one it replaced, and removes older Kothar versions. Runs only once the service
+# has restarted and answered as this version (a server never restarted, after --no-start or without systemd, still runs
+# from an older folder), and only when the version in use changed. Only real folders right inside $lib holding a Kothar
+# build (a VERSION file and lib/kothar.mjs, neither a link), and never through a link: if $lib or a folder above it in
+# ~/.local is a link, nothing is removed.
+# With "count", removes nothing and sets older to how many it would remove.
 prune() {
+  older=0
   for parent in "$HOME/.local" "$HOME/.local/lib" "$lib"; do
     [ ! -L "$parent" ] || return 0
   done
@@ -176,7 +179,10 @@ prune() {
     [ ! "$old" -ef "$lib/current" ] || continue
     [ -f "$old/VERSION" ] && [ ! -L "$old/VERSION" ] && [ -f "$old/lib/kothar.mjs" ] && [ ! -L "$old/lib" ] && [ ! -L "$old/lib/kothar.mjs" ] || continue
     old_version=$(tr -d ' \n' <"$old/VERSION" 2>/dev/null || true)
-    if [ "$dry" = 1 ]; then
+    older=$((older + 1))
+    if [ "${1:-}" = count ]; then
+      :
+    elif [ "$dry" = 1 ]; then
       say "Would remove Kothar server ${old_version:-$name} ($old)"
     else
       rm -rf -- "${old:?}"
@@ -184,7 +190,6 @@ prune() {
     fi
   done
 }
-if [ "$previous" != "$version" ]; then prune; fi
 
 # --- The kothar command ---
 
@@ -265,20 +270,42 @@ fi
 
 # --- Done ---
 
-[ "$dry" = 0 ] || exit 0
+# Older versions stay when the server isn't confirmed on this one: it may still run from one of them.
+keep_old() {
+  [ "$previous" != "$version" ] || return 0
+  prune count
+  if [ "$older" -gt 0 ]; then say "Kept older Kothar server versions: $1"; fi
+}
+if [ "$dry" = 1 ]; then
+  if [ "$start" = 0 ]; then keep_old "the service isn't restarted, so a running server may still use one."; elif [ "$previous" != "$version" ]; then prune; fi
+  exit 0
+fi
 if [ "$start" = 0 ]; then
+  keep_old "the service wasn't restarted, so a running server may still use one."
   say "Installed. The service is off; start it when you like."
   exit 0
 fi
 tries=0
-until "$bin" server status 2>/dev/null; do
+until answer=$("$bin" server status 2>/dev/null); do
   tries=$((tries + 1))
   if [ "$tries" -ge 30 ]; then
+    keep_old "the new one didn't answer."
     warn "Kothar's server didn't answer after 15 s. See why with: journalctl --user -u $UNIT_NAME (Linux) or ~/Library/Logs/Kothar/server.log (macOS)"
     exit 1
   fi
   sleep 0.5
 done
+say "$answer"
+case "$answer" in
+  "Kothar server $version" | "Kothar server $version "* | "Kothar server $version
+"*) ;;
+  *)
+    keep_old "the server that answered isn't $version."
+    warn "The Kothar server that answered isn't $version. Is another one running on its port? Stop it, then run: systemctl --user restart $UNIT_NAME (Linux) or launchctl kickstart -k gui/$(id -u)/$AGENT_LABEL (macOS)"
+    exit 1
+    ;;
+esac
+if [ "$previous" != "$version" ]; then prune; fi
 say ''
 say 'Next, on your Mac: add this computer in Kothar over SSH (no code needed),'
 say 'or share it on Tailscale with: kothar server expose --tailscale, then kothar server pair'

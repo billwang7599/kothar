@@ -203,15 +203,17 @@ async function retireOldTailscale(garage: string, port: number, access: RemoteAc
   const old = publishedPorts(garage).filter((p) => p !== port)
   if (old.length === 0) return
   const result = await retireOldEntries({ machine, cwd: home }, { corePort: port, oldCorePorts: old })
-  if (!result.ok) {
-    console.error(`Kothar's port changed from ${old.join(', ')} to ${port}, and its old Tailscale address couldn't be taken down: ${result.failure.message}`)
-    return
-  }
+  const failed = (failure: { message: string }) =>
+    console.error(`Kothar's port changed from ${old.join(', ')} to ${port}, and its old Tailscale address couldn't be taken down: ${failure.message}`)
+  if (!result.ok) return failed(result.failure)
   // Only what this clean-up handled: an expose that ran meanwhile saved the new port and its address, and they stay.
+  // An address whose entry came down is forgotten even when a later one failed.
   const live = new Set(result.live)
   for (const origin of access.publicOrigins()) {
     if (result.removed.includes(Number(new URL(origin).port || 443)) && !live.has(origin)) access.setPublicOrigin(origin, false)
   }
+  // The old ports stay saved, so the next start tries what's left again.
+  if (result.failure) return failed(result.failure)
   savePublishedPorts(garage, publishedPorts(garage).filter((p) => !old.includes(p)))
   if (result.removed.length) {
     console.log(`Kothar's port changed from ${old.join(', ')} to ${port}, so its old Tailscale address was taken down. Share it again: kothar server expose --tailscale`)

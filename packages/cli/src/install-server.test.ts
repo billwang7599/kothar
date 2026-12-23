@@ -31,7 +31,8 @@ function build(version = '9.9.9') {
   mkdirSync(join(root, 'lib'), { recursive: true })
   mkdirSync(join(root, 'extensions', 'home'), { recursive: true })
   writeFileSync(join(root, 'VERSION'), `${version}\n`)
-  writeFileSync(join(root, 'lib', 'kothar.mjs'), `if (process.argv[2] === 'server') console.log('Kothar server ${version}')\n`)
+  // KOTHAR_FAKE_RUNNING: the version a server left running from before answers with.
+  writeFileSync(join(root, 'lib', 'kothar.mjs'), `if (process.argv[2] === 'server') console.log('Kothar server ' + (process.env.KOTHAR_FAKE_RUNNING || '${version}'))\n`)
   writeFileSync(join(root, 'extensions', 'home', 'index.ts'), 'export default {}\n')
   cpSync(serviceDir, join(root, 'service'), { recursive: true })
   return root
@@ -195,6 +196,49 @@ it('keeps the version in use and the one before it, and removes only older Kotha
   expect(m.run(['--from', build('1.0.1')], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
   expect(readdirSync(lib).sort()).toEqual(['1.0.1', '1.0.2', 'current'])
   expect(readlinkSync(join(lib, 'current'))).toBe('1.0.1')
+})
+
+it('keeps every older version while the service is not restarted: --no-start, or no systemd to reach', () => {
+  const m = machine({ linger: 'yes', bwrap: 'works' })
+  const lib = join(m.home, '.local', 'lib', 'kothar-server')
+  expect(m.run(['--from', build('1.0.0')], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  // The server started above still runs from 1.0.0.
+  for (const version of ['1.1.0', '1.2.0']) {
+    const { code, out } = m.run(['--from', build(version), '--no-start'], { KOTHAR_INSTALL_OS: 'Linux' })
+    expect(code).toBe(0)
+    expect(out).not.toContain('Removed')
+    if (version === '1.2.0') expect(out).toContain("Kept older Kothar server versions: the service wasn't restarted, so a running server may still use one.")
+  }
+  expect(readdirSync(lib).sort()).toEqual(['1.0.0', '1.1.0', '1.2.0', 'current'])
+  const dry = m.run(['--from', build('1.3.0'), '--no-start', '--dry-run'], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(dry.out).not.toContain('Would remove')
+  expect(dry.out).toContain('Kept older Kothar server versions')
+
+  // systemd out of reach: nothing restarted, so nothing removed either.
+  fake(m.bin, 'systemctl', 'exit 1')
+  const { code, out, err } = m.run(['--from', build('1.3.0')], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(code).toBe(0)
+  expect(err).toContain("can't reach your systemd user manager")
+  expect(out).toContain('Kept older Kothar server versions')
+  expect(readdirSync(lib).sort()).toEqual(['1.0.0', '1.1.0', '1.2.0', '1.3.0', 'current'])
+
+  // Restarted and answering as the new version: now the older ones go.
+  fake(m.bin, 'systemctl', 'exit 0')
+  const done = m.run(['--from', build('1.4.0')], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(done.code).toBe(0)
+  expect(done.out).not.toContain('Kept older')
+  expect(readdirSync(lib).sort()).toEqual(['1.3.0', '1.4.0', 'current'])
+})
+
+it('keeps older versions when the server that answers after the restart is not the new version', () => {
+  const m = machine({ linger: 'yes', bwrap: 'works' })
+  const lib = join(m.home, '.local', 'lib', 'kothar-server')
+  for (const version of ['1.0.0', '1.0.1']) expect(m.run(['--from', build(version)], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  const { code, out, err } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Linux', KOTHAR_FAKE_RUNNING: '1.0.1' })
+  expect(code).toBe(1)
+  expect(out).toContain("Kept older Kothar server versions: the server that answered isn't 1.0.2.")
+  expect(err).toContain("The Kothar server that answered isn't 1.0.2.")
+  expect(readdirSync(lib).sort()).toEqual(['1.0.0', '1.0.1', '1.0.2', 'current'])
 })
 
 it('removes only real folders right inside kothar-server that hold a Kothar build, whatever their names', () => {

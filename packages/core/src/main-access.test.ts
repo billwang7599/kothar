@@ -257,3 +257,39 @@ it('runs no tailscale at start when nothing was shared, or on a desktop with not
   await desktop.kothar.retired
   expect(t.calls).toEqual([])
 })
+
+it('when one old Tailscale entry comes down and the next fails, forgets the address that came down and says what failed', async () => {
+  const garage = tempDir()
+  writeFileSync(join(garage, 'devices.json'), JSON.stringify({ devices: [], publicOrigins: ['https://box.tail1234.ts.net', 'https://box.tail1234.ts.net:8443'] }))
+  savePublishedPorts(garage, [4400, 4401])
+  const web: Record<string, unknown> = {
+    'box.tail1234.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:4400' } } },
+    'box.tail1234.ts.net:8443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:4401' } } },
+  }
+  const offs: string[] = []
+  const machine: Pick<Machine, 'run'> = {
+    run: async (_command, args) => {
+      if (args[0] === 'status') return { code: 0, stdout: JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'box.tail1234.ts.net.', CapMap: { https: null } } }), stderr: '' }
+      if (args[1] === 'status') return { code: 0, stdout: JSON.stringify({ Web: web }), stderr: '' }
+      if (args.at(-1) === 'off') {
+        const port = /^--https=(\d+)$/.exec(args[1]!)![1]!
+        // The first take-down works; the second one fails.
+        if (offs.length > 0) return { code: 1, stdout: '', stderr: 'boom' }
+        offs.push(port)
+        delete web[`box.tail1234.ts.net:${port}`]
+      }
+      return { code: 0, stdout: '', stderr: '' }
+    },
+  }
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  cleanups.push(() => errors.mockRestore())
+  const { kothar } = await start({ garage, server: true, tailscale: machine })
+  await kothar.retired
+  expect(offs).toHaveLength(1)
+  const gone = offs[0] === '443' ? 'https://box.tail1234.ts.net' : `https://box.tail1234.ts.net:${offs[0]}`
+  const left = ['https://box.tail1234.ts.net', 'https://box.tail1234.ts.net:8443'].filter((o) => o !== gone)
+  expect(kothar.access!.publicOrigins()).toEqual(left)
+  expect(errors.mock.calls.flat().join('\n')).toContain("couldn't be taken down")
+  // Kept, so the next start tries the one left again.
+  expect(publishedPorts(garage)).toEqual([4400, 4401])
+})
