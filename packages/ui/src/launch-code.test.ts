@@ -41,3 +41,16 @@ test("the icicle chart loads late: no window code imports extension-icicle.tsx's
   expect(importing).toEqual([])
   expect(readFileSync(new URL('extension-viewer.tsx', here), 'utf8')).toContain("import('./extension-icicle.tsx')")
 })
+
+test('Search (⌘O) and the command palette load late: no window code imports search.tsx or command-palette.tsx for its code', () => {
+  const late = ['search.tsx', 'command-palette.tsx']
+  const importing = sources.filter((f) => {
+    if (late.includes(f)) return false
+    const text = readFileSync(new URL(f, here), 'utf8')
+    return late.some((name) => new RegExp(`^import (?!type )[^']*from '(\\.\\.?/)+${name.replace('.', '\\.')}'`, 'm').test(text))
+  })
+  expect(importing).toEqual([])
+  // command-palette.tsx itself reads search.tsx's shell, which is fine: both are late.
+  expect(readFileSync(new URL('palette-views.tsx', here), 'utf8')).toContain("import('./search.tsx')")
+  expect(readFileSync(new URL('palette-views.tsx', here), 'utf8')).toContain("import('./command-palette.tsx')")
+})

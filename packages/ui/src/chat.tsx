@@ -43,7 +43,7 @@ import {
   answeredByCard,
   workerRequests,
 } from './state.ts'
-import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
+import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './reveal.ts'
 import { useCardsInView } from './chat/cards-in-view.ts'
 import { ArchivedNote, EngineNote, OfflineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { isOnline, useOffline } from './online.ts'

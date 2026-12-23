@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionMenuItem, ExtensionView } from '@kothar/extension-api'
 import { Popover } from 'radix-ui'
-import { commandScore } from './command-palette.tsx'
+import { commandScore } from './command-score.ts'
 import { Button, confirm, Hint } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ExtensionIdContext } from './extension-id.ts'

@@ -8,7 +8,7 @@ import { memo, useCallback, useRef, useState, type KeyboardEvent, type RefObject
 import type { ClientMessage, CoreMessage, FindHit } from '@kothar/core/shared'
 import { Button, Hint, MOTION } from '../controls.tsx'
 import { Icon } from '../panel-icons.tsx'
-import { revealLater } from '../search.tsx'
+import { revealLater } from '../reveal.ts'
 import { formatBinding, useShortcuts } from '../shortcuts.ts'
 import { viewTo } from './view-owner.ts'
 

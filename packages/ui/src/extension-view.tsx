@@ -28,7 +28,7 @@ import { HeadingRenameContext, NameField, renameKeys } from './name-field.tsx'
 import { Slider, SliderWarning, useSliderValue } from './slider.tsx'
 import { WithMore } from './settings/rows.tsx'
 import { reducedMotion } from './reduced-motion.ts'
-import { revealLater } from './search.tsx'
+import { revealLater } from './reveal.ts'
 import type { ClientMessage, PanelPlace } from '@kothar/core/shared'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
 
