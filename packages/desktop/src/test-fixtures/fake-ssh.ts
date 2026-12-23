@@ -6,7 +6,7 @@ import { connect, createServer } from 'node:net'
 const args = process.argv.slice(2)
 const log = process.env.FAKE_SSH_LOG
 if (log) appendFileSync(log, JSON.stringify({ pid: process.pid, args }) + '\n')
-const mode = process.env.FAKE_SSH_MODE ?? 'tunnel'
+const mode = process.env.FAKE_SSH_MODE ?? (args.includes('-L') ? 'tunnel' : 'pair')
 const fail = (text: string, code = 255) => {
   process.stderr.write(text + '\r\n')
   process.exit(code)
