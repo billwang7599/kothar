@@ -588,7 +588,7 @@ goes there instead.
 - **A finger lands on the nearest control.** Squares never overlap a neighbour: a tap on any visible part of a button
   hits that button, and two neighbours split the space between them. So on touch, small neighbours sit 44 px apart
   centre to centre: `gap-20` between 24 px icons (a reply's bar, a message's ⋯ and Copy, a panel or popup header), a
-  code block's buttons at `FINGER_RIGHT`, the fold chevron 22 px before the row's ⋯, a 12 px gap in the composer's
+  code block's buttons at `FINGER_RIGHT`, the fold chevron 22 px before the row's ⋯ and 12 px after its name, a 12 px gap in the composer's
   right group; and a square never reaches into the row above: the Spaces label is 44 px tall around New group, the
   composer's bottom row 44 px under the box; an extension row's buttons that wrap leave 20 px between lines; a reply's
   bar sits 10 px up in a 10 px taller end, since a row clips what hangs outside it. `phone:check`'s `fairFingers` goes

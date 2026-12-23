@@ -73,8 +73,9 @@ const LABEL_ACTION =
 // px, not rem: the app's root font is 13px. Tailwind needs the classes in full.
 const FOLD_SLOT_WIDE = '@min-[216px]:min-w-[33px]'
 const MENU_SLOT_WIDE = 'hidden @min-[216px]:block w-[26px] shrink-0'
-// On a touch screen the fold toggle keeps 44 px between its centre and the ⋯'s, so their finger squares don't overlap.
-const FOLD_BESIDE_MENU = { marginRight: 22 }
+// On a touch screen the fold toggle keeps 44 px between its centre and the ⋯'s, so their finger squares don't overlap,
+// and 12 px from the row's name, so its square (20 px wide, 44 px around) stops where the row starts.
+const FOLD_BESIDE_MENU = { marginLeft: 12, marginRight: 22 }
 
 // The groups move among themselves, as one more group of the shared reorder's items (no space's place is this).
 const GROUPS = '\u0000groups'
