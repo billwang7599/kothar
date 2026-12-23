@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ComputerError } from './computer-errors.ts'
-import { cleanName, cleanPort, serverOrigin, serverStore, sshHost } from './servers.ts'
+import { cleanName, cleanPort, isToken, serverOrigin, serverStore, sshHost } from './servers.ts'
 
 const TOKEN = 'dev1ce-t0ken-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
 const dirs: string[] = []
@@ -85,6 +85,17 @@ describe('servers.json', () => {
     const store = serverStore(file, { log: () => {} })
     expect(store.saved()).toBe(true)
     expect(existsSync(file)).toBe(true)
+  })
+
+  it('takes a token with a routing id, as the server does, and round-trips it', () => {
+    const file = join(folder(), 'servers.json')
+    const routed = `r0uting_id-1.${TOKEN}`
+    expect(isToken(routed)).toBe(true)
+    const box = serverStore(file).add({ kind: 'tailscale', name: 'box', origin: 'https://b.ts.net', token: routed, deviceId: 'd' })
+    expect(serverStore(file).secret(box.id)?.token).toBe(routed)
+    // Exactly <routing id>.<secret>: nothing else with a dot.
+    for (const bad of [`a.b.${TOKEN}`, `.${TOKEN}`, `${TOKEN}.`, `${'r'.repeat(65)}.${TOKEN}`, `r!.${TOKEN}`, 'route.short'])
+      expect(isToken(bad), bad).toBe(false)
   })
 
   it('refuses a token or name that is not one', () => {

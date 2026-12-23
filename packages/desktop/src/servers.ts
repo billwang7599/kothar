@@ -38,7 +38,9 @@ export type NewComputer = SavedComputer extends infer S ? (S extends SavedComput
 const MAX_NAME = 64
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
-const TOKEN = /^[A-Za-z0-9_-]{16,512}$/
+// A device token as the server issued it: base64url, or `<routing id>.<secret>` (the form a later hosted router reads;
+// the server compares only the secret: tokenSecret in packages/core/src/remote-access.ts). Exactly one dot at most.
+const TOKEN = /^(?:[A-Za-z0-9_-]{1,64}\.)?[A-Za-z0-9_-]{16,512}$/
 const DEVICE_ID = /^[A-Za-z0-9_-]{1,128}$/
 
 /** A name the user typed, tidied: 1 to 64 characters, no control characters. */
