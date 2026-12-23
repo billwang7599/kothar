@@ -122,8 +122,14 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
     params: secrets.flatMap((path, i) => ['-D', `H${i}=${realPath(path)}`]),
   }
   // The session's own key folder, inside one kept from every sandbox: given back to this one alone, after the denials.
-  const own = sandbox.own
-    ? { rule: `(allow file-read* (subpath (param "O")))`, params: ['-D', `O=${realPath(sandbox.own)}`] }
+  // Resolving its real path looks at the folder it's in too (Codex does so with CODEX_HOME as it starts), so that one's
+  // metadata is given back as well; its listing and the other sessions' folders stay denied.
+  const ownPath = sandbox.own && realPath(sandbox.own)
+  const own = ownPath
+    ? {
+        rule: `(allow file-read-metadata (literal (param "OP")))(allow file-read* (subpath (param "O")))`,
+        params: ['-D', `OP=${dirname(ownPath)}`, '-D', `O=${ownPath}`],
+      }
     : { rule: '', params: [] }
   // The last matching rule wins, so read-only paths come after the writable ones.
   const profile =

@@ -552,7 +552,7 @@ describe.skipIf(process.platform !== 'darwin')('a sandboxed process', () => {
     }
   })
 
-  it("reads and writes its own key folder, and can't read another session's next to it", async () => {
+  it("reads, writes and resolves its own key folder, and can't read another session's next to it", async () => {
     const keys = newDir()
     const [mine, theirs] = [join(keys, 'mine'), join(keys, 'theirs')]
     for (const dir of [mine, theirs]) {
@@ -569,10 +569,12 @@ describe.skipIf(process.platform !== 'darwin')('a sandboxed process', () => {
           attempt(() => fs.writeFileSync(${JSON.stringify(join(mine, 'config'))}, 'x')),
           attempt(() => fs.readFileSync(${JSON.stringify(join(theirs, 'token'))})),
           attempt(() => fs.readdirSync(${JSON.stringify(keys)})),
+          attempt(() => fs.realpathSync.native(${JSON.stringify(mine)})),
+          attempt(() => fs.realpathSync.native(${JSON.stringify(theirs)})),
         ]))`
       const { stdout, stderr } = await fast.run(node, ['-e', script], { cwd, sandbox: { writable: [], own: mine } })
       if (!stdout) throw new Error(stderr)
-      expect(JSON.parse(stdout)).toEqual(['ok', 'ok', 'EPERM', 'EPERM'])
+      expect(JSON.parse(stdout)).toEqual(['ok', 'ok', 'EPERM', 'EPERM', 'ok', 'EPERM'])
     } finally {
       forget()
     }
