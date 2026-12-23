@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import type { ExtensionManifest, ExtensionUse } from '@kothar/extension-api'
 import {
@@ -71,6 +71,53 @@ export function installedExtensions(garage: string): CommunityInstall[] {
         return []
       }
     })
+}
+
+// The names writeItem gives a swap's new copy (<id>.<hex>.tmp) and the old one it moves aside (<id>.<hex>.old).
+const SWAP_NAME = /^(.+)\.[0-9a-f]{8}\.(tmp|old)$/
+
+/**
+ * Finishes Marketplace installs and updates cut off part way (Kothar quit or crashed during writeItem's swap), before
+ * anything reads what's installed. In <garage>/community/ and <garage>/themes/ only, and only the names writeItem makes:
+ * an old copy moved aside with no installed folder beside it is moved back; one beside an installed folder is a
+ * finished update's leftover and goes, as does a new copy that never moved in. A link is never followed or deleted
+ * (someone may have linked the folder they work on); an extension's own data in <garage>/extensions/ isn't looked at.
+ * Whatever can't be cleaned is left for the next start; it never stops Kothar starting.
+ */
+export function finishInterruptedInstalls(garage: string) {
+  for (const root of [communityDir(garage), join(garage, 'themes')]) {
+    let names: string[]
+    try {
+      names = readdirSync(root).sort()
+    } catch {
+      continue
+    }
+    const swaps = names.flatMap((name) => {
+      const match = SWAP_NAME.exec(name)
+      return match && isItemId(match[1]) ? [{ name, id: match[1], old: match[2] === 'old' }] : []
+    })
+    // Old copies first, newest first (an old copy an earlier update couldn't remove may still be beside it), so a new
+    // copy is only removed once nothing could still need it.
+    const at = (name: string) => {
+      try {
+        return String((JSON.parse(readFileSync(join(root, name, RECORD), 'utf8')) as InstallRecord).installedAt)
+      } catch {
+        return ''
+      }
+    }
+    const order = (swap: { name: string; old: boolean }) => (swap.old ? `1${at(swap.name)}` : '0')
+    for (const { name, id, old } of swaps.sort((a, b) => order(b).localeCompare(order(a)))) {
+      const path = join(root, name)
+      try {
+        const stat = lstatSync(path)
+        const installed = lstatSync(join(root, id), { throwIfNoEntry: false })
+        if (old && !installed && (stat.isDirectory() || stat.isSymbolicLink())) renameSync(path, join(root, id))
+        else if (stat.isDirectory()) rmSync(path, { recursive: true, force: true })
+      } catch (error) {
+        console.error(`Couldn't finish the cut-off install at ${path}: ${messageOf(error)}`)
+      }
+    }
+  }
 }
 
 // What's installed is plain files: <garage>/themes/<id>/theme.json, each with its installed.json. Themes installed by
@@ -281,21 +328,43 @@ export function openMarketplace(options: {
     return [...found.values()].sort((a, b) => a.theme.name.localeCompare(b.theme.name))
   }
 
-  // Writes the files and installed.json into a fresh folder, then swaps it in for the old one.
+  // Writes the files and installed.json into a fresh folder, then swaps it in for the old one: the old one is moved
+  // aside first and deleted only once the new one is in, so a quit or a failed move never leaves neither. A swap cut off
+  // part way is finished at the next start (finishInterruptedInstalls).
   function writeItem(dir: string, files: Record<string, Buffer>, written: InstallRecord) {
     const before = readRecord(dir)
     const record: InstallRecord = { ...written, firstInstalledAt: before?.firstInstalledAt ?? before?.installedAt ?? written.installedAt }
     mkdirSync(join(dir, '..'), { recursive: true })
-    const fresh = `${dir}.${randomBytes(4).toString('hex')}.tmp`
+    const hex = randomBytes(4).toString('hex')
+    const fresh = `${dir}.${hex}.tmp`
+    const aside = `${dir}.${hex}.old`
     mkdirSync(fresh)
+    let movedAside = false
     try {
       for (const [name, bytes] of Object.entries(files)) writeFileSync(join(fresh, name), bytes)
       writeFileSync(join(fresh, RECORD), `${JSON.stringify(record, null, 2)}\n`)
-      rmSync(dir, { recursive: true, force: true })
+      if (lstatSync(dir, { throwIfNoEntry: false })) {
+        renameSync(dir, aside)
+        movedAside = true
+      }
       renameSync(fresh, dir)
     } catch (error) {
-      rmSync(fresh, { recursive: true, force: true })
+      try {
+        if (movedAside) renameSync(aside, dir)
+        rmSync(fresh, { recursive: true, force: true })
+      } catch (cleanup) {
+        // Left for the next start to put back; the error that matters is the first one.
+        console.error(`Couldn't undo the update of ${dir}: ${messageOf(cleanup)}`)
+      }
       throw error
+    }
+    // The update has worked; an old copy that won't go is removed at the next start.
+    if (movedAside) {
+      try {
+        rmSync(aside, { recursive: true, force: true })
+      } catch (error) {
+        console.error(`Couldn't remove the old copy at ${aside}: ${messageOf(error)}`)
+      }
     }
   }
 

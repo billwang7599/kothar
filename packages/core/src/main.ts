@@ -16,6 +16,7 @@ import { openCore } from './core.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
+import { finishInterruptedInstalls } from './marketplace.ts'
 import { retireCommunityCopies } from './moved-out.ts'
 import { startServer } from './server.ts'
 import type { Adapter, Machine } from './shared.ts'
@@ -103,6 +104,8 @@ export async function startCore(
   const defaultEngine = engine ?? adapters[0]?.id ?? ''
   const marketplaceUrl = envVar(env, 'MARKETPLACE_URL')
   const githubToken = envVar(env, 'GITHUB_TOKEN')
+  // A Marketplace install or update cut off by a quit or crash is finished before anything reads what's installed.
+  finishInterruptedInstalls(garage)
   // Home, built in again: a copy installed from the Marketplace while it was out is uninstalled before it can load.
   if (!options.extensions) retireCommunityCopies(garage, extensions.map((extension) => extension.id))
   const community = options.extensions ? [] : await loadCommunityExtensions(
