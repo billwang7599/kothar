@@ -358,9 +358,15 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
   const [own, setOwn] = useState(false)
   if (!text && own) setOwn(false)
   const shut = useCallback(() => setOwn(false), [])
+  const shown = !!text && (whenCut ? own : (open ?? own))
+  // The tooltip's portal and box mount the first time it opens and stay: a closed one renders nothing in them, and
+  // every row's icon buttons carry one, so never-hovered ones skip two Presence trees each. Root and Trigger always
+  // render, so the trigger itself never remounts (focus, refs and its own state survive the first hover).
+  const [used, setUsed] = useState(false)
+  if (shown && !used) setUsed(true)
   return (
     <Tooltip.Root
-      open={!!text && (whenCut ? own : (open ?? own))}
+      open={shown}
       onOpenChange={(next) => {
         const showing = !!text && next && (!whenCut || isCut(trigger.current))
         setOwn(showing)
@@ -383,11 +389,13 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
       >
         {children}
       </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content asChild side={side} align={align} sideOffset={6} collisionPadding={8}>
-          <HintBubble>{text}</HintBubble>
-        </Tooltip.Content>
-      </Tooltip.Portal>
+      {(used || shown) && (
+        <Tooltip.Portal>
+          <Tooltip.Content asChild side={side} align={align} sideOffset={6} collisionPadding={8}>
+            <HintBubble>{text}</HintBubble>
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      )}
     </Tooltip.Root>
   )
 }

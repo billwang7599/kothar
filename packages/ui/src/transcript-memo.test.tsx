@@ -102,7 +102,8 @@ const workFolder = { defaultPath: '/work', canSandbox: true }
 
 test('a streamed chunk redraws no transcript row', () => {
   render({ draft: 'The' })
-  expect(rendered.rows).toBeGreaterThanOrEqual(40)
+  // A row whose ⋯ offers more than Delete builds its list only as it opens, so it isn't counted here.
+  expect(rendered.rows).toBeGreaterThanOrEqual(39)
   rendered.rows = 0
   for (const draft of ['The reply', 'The reply grows', 'The reply grows word by word']) render({ draft })
   expect(rendered.rows).toBe(0)
