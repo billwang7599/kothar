@@ -822,7 +822,8 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
   Cancel) where its switch would be, so the switch never flashes back halfway.
 - **Cancel is not a failure.** Cancelling goes straight back to "needs you", with no error.
 - **Never an exception message.** A raw error ("TypeError: fetch failed") becomes a sentence ("Couldn't reach
-  Notion."); the raw text goes to the log.
+  Notion."); the raw text goes to the log. The Marketplace's failures (its list, an install, an update) all take their
+  words from `marketFailure` (market-shared.tsx); only the list keeps the raw reason, under Details.
 - **Success is quiet.** No toast, no tool list, no explanation of where the token is kept.
 - **Moving between states** rises the new notice in by 4 px over `--base`; with Reduce Motion it just changes.
 

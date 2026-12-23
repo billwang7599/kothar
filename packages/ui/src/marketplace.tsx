@@ -17,7 +17,7 @@ import { HoverGlide } from './hover-glide.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
 import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, type ItemView, type MarketItem } from './market-item.tsx'
-import { askedPick, clearAskedPick, extensionStatus, turnOnExtension, uninstallQuestion, UsesList, type MarketKindFilter } from './market-shared.tsx'
+import { askedPick, clearAskedPick, extensionStatus, marketFailure, turnOnExtension, uninstallQuestion, UsesList, type MarketKindFilter } from './market-shared.tsx'
 import { checkLocal } from './local-install.ts'
 import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -686,8 +686,6 @@ const addKey = (extension: string) => `add:${extension}`
 const installedIds = (market: Market, extension: string) =>
   new Set((market.extensions?.find((e) => e.id === extension)?.market?.items ?? []).filter((i) => i.installed).map((i) => i.id))
 
-const UNREACHABLE = /^Couldn't reach [^:]*: /
-
 /** Why the catalog didn't load, in plain words, with what still works and a way to ask again. */
 function CatalogFailed({ error, listed, connected, retry }: {
   error: string
@@ -695,27 +693,21 @@ function CatalogFailed({ error, listed, connected, retry }: {
   connected: boolean
   retry: () => void
 }) {
-  const offline = UNREACHABLE.test(error)
   // The computer says it's offline: say so plainly, rather than a guess about the connection.
-  const online = useOnline()
-  const sentence = offline
-    ? online
-      ? "Couldn't reach the Marketplace. Check your connection and try again."
-      : "You're offline. Try again once you're back online."
-    : error
+  const { sentence, detail } = marketFailure(error, useOnline())
   return (
     <div className="flex flex-col items-start gap-8 border-b px-14 py-12" role="alert">
       <ErrorText>
         {sentence}
         {listed && " What's installed is listed below."}
       </ErrorText>
-      {offline && (
+      {detail && (
         <details className="group ml-15 text-sm text-muted">
           <summary className="flex min-h-24 w-fit list-none items-center gap-6 hover:text-text">
             <Chevron />
             Details
           </summary>
-          <p className="mt-4 wrap-break-word">{error.replace(UNREACHABLE, '')}</p>
+          <p className="mt-4 wrap-break-word">{detail}</p>
         </details>
       )}
       <Button size="small" disabled={!connected} onClick={retry}>
@@ -1380,6 +1372,7 @@ type DetailProps = {
 function Detail({ row, busy, market, connected, send, install, restart, running }: DetailProps) {
   const { theme: inUse } = useAppearance()
   const failure = market.marketFailures[marketKey(row.type, row.id)]
+  const online = useOnline()
   const update = outdated(row)
   const canInstall = row.listed && row.latest !== undefined
   // Listed, but its latest release couldn't be read (GitHub's hourly limit, say): Install stays where it is, disabled,
@@ -1467,7 +1460,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
         )}
       </div>
       {busy && <Progress label={row.installed ? `Updating ${row.name}` : `Installing ${row.name}`} />}
-      {failure && !busy && <ErrorText>{failure.error}</ErrorText>}
+      {failure && !busy && <ErrorText>{marketFailure(failure.error, online).sentence}</ErrorText>}
       {/* Installed and on, but its code failed as Kothar started it: said here as on its Settings page, so a Restart that
           seemed to do nothing isn't a mystery. */}
       {community && !off && community.loadError !== undefined && <ErrorText>Couldn't start: {community.loadError}</ErrorText>}

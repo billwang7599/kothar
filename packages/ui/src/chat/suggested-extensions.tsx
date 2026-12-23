@@ -10,7 +10,7 @@ import { Fragment, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { confirm, ErrorText, GROUP, Hint, MOTION, SPRING, Switch, type ConfirmRequest } from '../controls.tsx'
-import { extensionStatus, fromRepo, showInMarketplace, turnOnExtension } from '../market-shared.tsx'
+import { extensionStatus, fromRepo, marketFailure, showInMarketplace, turnOnExtension } from '../market-shared.tsx'
 import { setCommunityExtensions } from '../settings/community.tsx'
 import { WithMore } from '../settings/rows.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
@@ -145,7 +145,7 @@ export function SuggestedExtensions(props: SuggestedExtensionsProps) {
                   <span className="text-sm text-muted" data-suggested-line>
                     {status ?? s.line}
                   </span>
-                  {failed && <ErrorText>Couldn’t install it. {failureOf(s.id)?.error}</ErrorText>}
+                  {failed && <ErrorText>Couldn’t install it. {marketFailure(failureOf(s.id)?.error ?? '', !offline).sentence}</ErrorText>}
                 </button>
                 <Switch
                   label={s.name}

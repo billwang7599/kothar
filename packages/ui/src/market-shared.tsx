@@ -15,6 +15,24 @@ export const fromRepo = (repo: string) =>
 // The Marketplace has no All: it's split by category, and a search looks through every one of them.
 export type MarketKindFilter = CatalogKind
 
+// The core's network failures read "Couldn't reach <what>: <reason>" (marketplace.ts), the reason being Node's own words.
+const UNREACHABLE = /^Couldn't reach [^:]*: /
+const TOO_LONG = 'it took too long'
+
+/**
+ * A Marketplace failure (the list, an install or an update) in plain words, never an exception (DESIGN.md → Never an
+ * exception message): a network failure says what to do, from whether the computer says it's online; any other reason
+ * (GitHub's hourly limit, say) is already a sentence and stays. detail is the raw reason, which only the list's Details
+ * shows; a reason the sentence already says (it took too long) has none.
+ */
+export function marketFailure(error: string, online: boolean): { sentence: string; detail?: string } {
+  if (!UNREACHABLE.test(error)) return { sentence: error }
+  const reason = error.replace(UNREACHABLE, '')
+  if (!online) return { sentence: "You're offline. Try again once you're back online.", detail: reason }
+  if (reason === TOO_LONG) return { sentence: 'The Marketplace took too long to answer. Try again.' }
+  return { sentence: "Couldn't reach the Marketplace. Check your connection and try again.", detail: reason }
+}
+
 /** What Uninstall asks: what goes and what stays. Nothing installed can be put back without installing it again. */
 export function uninstallQuestion({ kind, name, local, inUse }: { kind: CatalogKind; name: string; local?: boolean; inUse?: boolean }) {
   const again = local ? 'Reinstalling copies it from its folder again.' : 'Installing it again downloads it afresh.'
