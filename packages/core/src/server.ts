@@ -63,6 +63,9 @@ export async function startServer(options: {
   // It's a loopback server that checks Origin and token.
   const http = createServer({ requestTimeout: 0 }, (request, response) => {
     const url = new URL(request.url ?? '/', 'http://core')
+    // A URL with the window's token (a picture, a PDF, an upload) never goes in Chromium's disk cache, where any program
+    // could read it with the token in its key. Every answer to one, a refusal too.
+    if (url.searchParams.has('token')) response.setHeader('cache-control', 'no-store')
     if (serveMcp && url.pathname === '/mcp') {
       return void serveMcp(request, response).catch(() => response.headersSent || response.writeHead(500).end())
     }
@@ -121,7 +124,7 @@ export async function startServer(options: {
       const cors = { 'access-control-allow-origin': uiOrigin }
       if (!sameToken(url.searchParams.get('token') ?? '', token)) return response.writeHead(401, cors).end()
       return void cachedSystemFonts().then((fonts) =>
-        response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors }).end(JSON.stringify(fonts)),
+        response.writeHead(200, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(fonts)),
       )
     }
     // A picture a chat's reply shows inline (core.chatImage): only from the chat's own places, only picture types.
@@ -143,7 +146,6 @@ export async function startServer(options: {
         // An SVG opened on its own runs nothing and loads nothing; through <img>, as the window shows it, it never
         // could. The UI shares this origin in the desktop app.
         'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
-        'cache-control': 'no-cache',
         ...cors,
       })
       if (request.method === 'HEAD') return response.end()
@@ -168,7 +170,6 @@ export async function startServer(options: {
         'x-content-type-options': 'nosniff',
         // As an attachment's PDF: the UI shares this origin in the desktop app, so nothing in it may run as Kothar.
         'content-security-policy': 'sandbox',
-        'cache-control': 'no-cache',
         ...cors,
       })
       if (request.method === 'HEAD') return response.end()
@@ -185,7 +186,6 @@ export async function startServer(options: {
         'content-type': found.mimeType,
         'x-content-type-options': 'nosniff',
         'content-security-policy': 'sandbox',
-        'cache-control': 'no-cache',
         'access-control-allow-origin': uiOrigin,
       })
       if (request.method === 'HEAD') return response.end()
