@@ -593,8 +593,9 @@
     max-width: 68ch;
   }
 
+  /* The start side, so a right-to-left list (dir in markdown.tsx) indents on the right, where its markers hang. */
   .markdown :is(ul, ol) {
-    padding-left: 20px;
+    padding-inline-start: 20px;
   }
 
   .markdown ul {
@@ -623,7 +624,7 @@
 
   .markdown .task-check {
     position: absolute;
-    left: -19px;
+    inset-inline-start: -19px;
     top: calc((1lh - 14px) / 2);
     display: grid;
     place-items: center;
@@ -907,8 +908,8 @@
   }
 
   .markdown blockquote {
-    padding-left: 12px;
-    border-left: 2px solid var(--accent);
+    padding-inline-start: 12px;
+    border-inline-start: 2px solid var(--accent);
     color: var(--muted);
   }
 

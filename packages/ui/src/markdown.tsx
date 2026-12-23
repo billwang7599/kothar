@@ -88,16 +88,18 @@ const itemText = (node: HastEl): string =>
 const isCheckbox = (node: HastEl | undefined) => node?.tagName === 'input' && node.properties?.type === 'checkbox'
 // Each block of text takes its direction from its own first letters, so Arabic or Hebrew reads right to left in a reply
 // that's otherwise English; code always reads left to right, and inline code keeps its own run inside such a line.
+// A list or quote takes it as a whole, so its indent, markers and bar move to the right with it (styles.css uses the
+// start side): its paragraphs get none of their own, since the browser skips any child with its own when it reads one.
 // Set here, in a pass the parse makes anyway, so drawing a reply adds nothing.
 const DIRECTIONS: Record<string, 'auto' | 'ltr'> = {
-  ...Object.fromEntries(['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'td', 'th'].map((tag) => [tag, 'auto'])),
+  ...Object.fromEntries(['p', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'td', 'th'].map((tag) => [tag, 'auto'])),
   pre: 'ltr',
   code: 'ltr',
 }
 const trimTaskItems = (node: HastEl) => {
   for (const child of node.children ?? []) {
     const dir = child.tagName && DIRECTIONS[child.tagName]
-    if (dir) (child.properties ??= {}).dir = dir
+    if (dir && !(child.tagName === 'p' && (node.tagName === 'li' || node.tagName === 'blockquote'))) (child.properties ??= {}).dir = dir
     const classes = child.properties?.className
     if (child.tagName === 'li' && Array.isArray(classes) && classes.includes('task-list-item')) {
       const first = child.children?.find((c) => c.type === 'element')

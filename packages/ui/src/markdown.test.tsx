@@ -188,7 +188,7 @@ test('draws a tight task list with themed, read-only checkboxes and no gap befor
   const html = render('- [ ] **Old flow** or new\n- [x] done')
   expect(html).not.toContain('<input')
   expect(html).toContain(
-    '<li class="task-list-item" dir="auto"><span class="task-check" role="checkbox" aria-label="Old flow or new" aria-checked="false" aria-readonly="true"></span><strong>Old flow</strong> or new</li>',
+    '<li class="task-list-item"><span class="task-check" role="checkbox" aria-label="Old flow or new" aria-checked="false" aria-readonly="true"></span><strong>Old flow</strong> or new</li>',
   )
   expect(html).toMatch(/<span class="task-check" role="checkbox" aria-label="done" aria-checked="true" aria-readonly="true" data-checked="true"><svg[^>]*>.*?<\/svg><\/span>done<\/li>/)
 })
@@ -196,20 +196,23 @@ test('draws a tight task list with themed, read-only checkboxes and no gap befor
 test('draws a loose task list the same way, with the checkbox inside the first paragraph', () => {
   const html = render('- [ ] first\n\n- [x] second\n  - [ ] nested')
   expect(html).not.toContain('<input')
-  expect(html).toContain('<li class="task-list-item" dir="auto">\n<p dir="auto"><span class="task-check" role="checkbox" aria-label="first" aria-checked="false" aria-readonly="true"></span>first</p>')
-  expect(html).toMatch(/<p dir="auto"><span class="task-check"[^>]*data-checked="true"><svg[^>]*>.*?<\/svg><\/span>second<\/p>/)
-  expect(html).toContain('<li class="task-list-item" dir="auto"><span class="task-check" role="checkbox" aria-label="nested" aria-checked="false" aria-readonly="true"></span>nested</li>')
+  expect(html).toContain('<li class="task-list-item">\n<p><span class="task-check" role="checkbox" aria-label="first" aria-checked="false" aria-readonly="true"></span>first</p>')
+  expect(html).toMatch(/<p><span class="task-check"[^>]*data-checked="true"><svg[^>]*>.*?<\/svg><\/span>second<\/p>/)
+  expect(html).toContain('<li class="task-list-item"><span class="task-check" role="checkbox" aria-label="nested" aria-checked="false" aria-readonly="true"></span>nested</li>')
 })
 
 test('leaves plain list items and text starting with a space alone', () => {
   const html = render('- plain\n- `[ ]` code')
   expect(html).not.toContain('task-check')
-  expect(html).toContain('<li dir="auto">plain</li>')
+  expect(html).toContain('<li>plain</li>')
 })
 
 test('each block of text takes its own direction; code always reads left to right', () => {
   const html = render('# כותרת\n\nשלום עולם, with English.\n\n- פריט\n\n> ציטוט\n\n| א |\n|---|\n| ב |\n\n```\nconst a = 1\n```\n\nRun `npm test` now.')
-  for (const tag of ['h1', 'p', 'li', 'blockquote', 'th', 'td']) expect(html, tag).toMatch(new RegExp(`<${tag}[^>]* dir="auto"`))
+  for (const tag of ['h1', 'p', 'ul', 'blockquote', 'th', 'td']) expect(html, tag).toMatch(new RegExp(`<${tag}[^>]* dir="auto"`))
+  // A list or quote takes its direction as a whole, so its indent and markers follow: nothing inside has its own.
+  expect(html).toContain('<li>פריט</li>')
+  expect(html).toMatch(/<blockquote dir="auto">\s*<p>ציטוט<\/p>/)
   expect(html).toMatch(/<pre[^>]* dir="ltr"/)
   expect(html).toContain('<code dir="ltr">npm test</code>')
 })
