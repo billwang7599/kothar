@@ -44,15 +44,13 @@ const skills: ExtensionInfo = {
   market: { kind: 'skill', items: [] },
 }
 
-let openSettings = () => {}
-
 // The sidebar's Settings button, Settings and the Marketplace, handing over as main.tsx does.
 function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [back, setBack] = useState(false)
   const [marketplace, setMarketplace] = useState(false)
   const [fromSettings, setFromSettings] = useState(false)
-  openSettings = () => {
+  const openSettings = () => {
     setBack(false)
     setSettingsOpen(true)
   }
