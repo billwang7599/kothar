@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -249,6 +249,90 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
   it('takes any path as it is, quotes, spaces and newlines included', async () => {
     const odd = newDir(`we"ird \\ (dir)\n--bind / /`)
     expect(await run(tryWrites([join(odd, 'a'), join(root, 'escaped')]), { writable: [odd] })).toEqual(['ok', 'EROFS'])
+  })
+
+  // A program outside the sandbox that writes files when asked over a Unix socket, as tmux, Docker or pm2 can: the
+  // read-only mounts don't stop connect(), so the sandbox must not see the socket at all.
+  describe('sockets of programs outside it', () => {
+    const tmp = newDir('tmp')
+    const run2 = newDir('run2')
+    const shields = [
+      { path: join(tmp, 'tmux-1000'), program: 'tmux', folder: true },
+      { path: join(tmp, 'late-1000'), program: 'late', folder: true },
+      { path: join(run2, 'docker.sock'), program: 'docker' },
+      { path: join(run2, 'podman'), program: 'podman' },
+    ]
+    const guarded = createLocalMachine({
+      platform: 'linux',
+      killGraceMs: 200,
+      linux: { bwrap: bwrap!, home, runtimeDir: runtime, shields, fresh: [run2], installed: () => true },
+    })
+    const helpers: { kill(): void }[] = []
+    afterAll(() => helpers.forEach((helper) => helper.kill()))
+    // Listens on socket (making its folder, as tmux does) and writes out with what it's sent; resolves once listening.
+    const helper = (socket: string, out: string) =>
+      new Promise<void>((resolve, reject) => {
+        const script = `
+          const fs = require('node:fs'), net = require('node:net'), path = require('node:path')
+          const [socket, out] = process.argv.slice(1)
+          fs.mkdirSync(path.dirname(socket), { recursive: true, mode: 0o700 })
+          try { fs.unlinkSync(socket) } catch {}
+          net.createServer((c) => c.on('data', (d) => { fs.writeFileSync(out, String(d)); c.end('done') })).listen(socket, () => console.log('up'))`
+        const child = spawn(process.execPath, ['-e', script, socket, out], { stdio: ['ignore', 'pipe', 'inherit'] })
+        helpers.push(child)
+        child.stdout.once('data', () => resolve())
+        child.once('exit', (code) => reject(new Error(`helper exited ${code}`)))
+      })
+    // Waits for a line on stdin, then asks socket to write; prints 'done' or the error code.
+    const client = (socket: string) => `
+      const net = require('node:net')
+      console.log('ready')
+      process.stdin.once('data', () => {
+        const c = net.connect(${JSON.stringify(socket)})
+        c.on('connect', () => c.write('escaped')); c.on('data', (d) => { console.log(String(d)); c.end() })
+        c.on('error', (e) => console.log(e.code))
+      })`
+    const ask = async (socket: string, machine: typeof guarded, before?: () => Promise<void>) => {
+      const proc = machine.spawn(node, ['-e', client(socket)], { cwd: root, sandbox: { writable: [] } })
+      let out = ''
+      proc.onStdout((chunk) => (out += chunk))
+      await until(() => out.includes('ready'))
+      await before?.()
+      proc.write('go\n')
+      await until(() => out.trim().split('\n').length > 1)
+      proc.kill()
+      return out.trim().split('\n')[1]
+    }
+
+    it('reaches such a helper on the old plan, which is the hole (control)', async () => {
+      const dir = newDir()
+      await helper(join(dir, 'sock'), join(dir, 'written'))
+      expect(await ask(join(dir, 'sock'), machine)).toBe('done')
+      expect(readFileSync(join(dir, 'written'), 'utf8')).toBe('escaped')
+    })
+
+    it("can't reach a helper whose socket folder was there when it started", async () => {
+      const out = newDir()
+      await helper(join(tmp, 'tmux-1000', 'default'), join(out, 'written'))
+      expect(await ask(join(tmp, 'tmux-1000', 'default'), guarded)).toBe('ENOENT')
+      expect(existsSync(join(out, 'written'))).toBe(false)
+    })
+
+    it("can't reach a helper started after it, in a folder that didn't exist yet", async () => {
+      const out = newDir()
+      const socket = join(tmp, 'late-1000', 'default')
+      expect(await ask(socket, guarded, () => helper(socket, join(out, 'written')))).toBe('ENOENT')
+      expect(existsSync(join(out, 'written'))).toBe(false)
+    })
+
+    it("can't reach a service socket made in a shared folder after it started, nor one there before", async () => {
+      const out = newDir()
+      await helper(join(run2, 'podman', 'podman.sock'), join(out, 'early'))
+      expect(await ask(join(run2, 'podman', 'podman.sock'), guarded)).toBe('ENOENT')
+      const late = join(run2, 'docker.sock')
+      expect(await ask(late, guarded, () => helper(late, join(out, 'late')))).toBe('ENOENT')
+      expect(existsSync(join(out, 'early')) || existsSync(join(out, 'late'))).toBe(false)
+    })
   })
 
   it('gets SIGTERM first, so it can stop cleanly', async () => {
