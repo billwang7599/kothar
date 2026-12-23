@@ -133,3 +133,53 @@ test('a card drawn again with the same buttons (a failed click, its reason under
   await frames()
   expect(document.activeElement).toBe(button('Approve'))
 })
+
+// Counts the frames the page asks for; the test's own waits go to the browser past the count.
+function countFrames() {
+  const ask = window.requestAnimationFrame
+  const counted = { n: 0 }
+  window.requestAnimationFrame = (cb) => {
+    counted.n++
+    return ask(cb)
+  }
+  const wait = () =>
+    act(async () => {
+      for (let i = 0; i < 3; i++) await new Promise<void>((done) => ask(() => done()))
+    })
+  return Object.assign(counted, { wait, done: () => void (window.requestAnimationFrame = ask) })
+}
+
+test('a button that stays: nothing keeps asking for frames after the press', async () => {
+  await show(await cardOf(plan('proposed')))
+  button('Approve')!.focus()
+  act(() => button('Approve')!.click())
+  await show(await cardOf(plan('proposed')))
+  await frames()
+  const counted = countFrames()
+  try {
+    await counted.wait()
+    await counted.wait()
+    expect(counted.n).toBe(0)
+  } finally {
+    counted.done()
+  }
+  expect(document.activeElement).toBe(button('Approve'))
+})
+
+test('two presses leave one watch: a change on the page wakes it once', async () => {
+  await show(await cardOf(plan('proposed')))
+  button('Approve')!.focus()
+  act(() => button('Approve')!.click())
+  act(() => button('Approve')!.click())
+  await frames()
+  const counted = countFrames()
+  const change = document.createElement('div')
+  try {
+    document.body.append(change)
+    await counted.wait()
+    expect(counted.n).toBe(1)
+  } finally {
+    counted.done()
+    change.remove()
+  }
+})

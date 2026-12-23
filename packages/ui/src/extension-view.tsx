@@ -657,8 +657,15 @@ const HAND_ON_MS = 10_000
  * takes it; else the panel itself, or in the chat the message box. Never once the user has put focus somewhere else,
  * never while the button is still there, not when the popup it was in has closed (it hands focus back itself), and
  * never to another chat's box (one opened since).
+ *
+ * Nothing runs while nothing changes: it looks again only in the frame after the button's line of holders up to the
+ * page gains or loses a child (the button dropped, a card drawn anew, a closing confirm leaving the page), and stops
+ * when focus goes elsewhere or after HAND_ON_MS. Those holders' own children only, not everything below them: a reply
+ * streaming in the chat wakes it once per new message, not per word. One press is watched at a time.
  */
+let endWatch: (() => void) | undefined
 function handFocusOnIfGone(button: HTMLElement) {
+  endWatch?.()
   const panel = button.closest<HTMLElement>(PANEL)
   // Where a button of the same name is looked for: the nearest of its old holders still on screen, within its card or
   // panel (a view drawn again replaces the holders closest to the button).
@@ -669,16 +676,23 @@ function handFocusOnIfGone(button: HTMLElement) {
   // The open chat's message box as the button was pressed: another chat's box (one opened since) never takes it.
   const box = document.querySelector('[data-composer] textarea')
   const dialog = button.closest('[role=dialog], [role=alertdialog]')
-  const until = performance.now() + HAND_ON_MS
   const lost = () => !document.activeElement || document.activeElement === document.body
+  // Still where the press left it: on the button, the page, or a confirm that's closing.
+  const waiting = (active: Element | null) => active === button || lost() || !!active?.closest('[data-state="closed"]')
+  let frame = 0
+  const watchHolders = () => {
+    observer.disconnect()
+    for (let el = button.parentElement; el; el = el.parentElement) observer.observe(el, { childList: true })
+  }
   const check = () => {
+    frame = 0
     if (button.isConnected) {
-      const active = document.activeElement
-      // Still where the press left it (on the button, the page, or a confirm that's closing): look again next frame.
-      const waiting = active === button || lost() || !!active?.closest('[data-state="closed"]')
-      if (waiting && performance.now() < until) requestAnimationFrame(check)
+      if (!waiting(document.activeElement)) end()
+      // Moved to new holders without being dropped: watch those.
+      else watchHolders()
       return
     }
+    end()
     if (!lost() || (dialog && !dialog.isConnected)) return
     const scope = holders.find((el) => el.isConnected)
     const again = scope ? [...scope.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find((b) => b.textContent === label) : undefined
@@ -686,7 +700,28 @@ function handFocusOnIfGone(button: HTMLElement) {
     else if (panel?.isConnected) focusPanel(panel)
     else if (box?.isConnected) focusOpenComposer()
   }
-  requestAnimationFrame(check)
+  // A frame later, as before: the view and any closing confirm have settled and handed focus where they hand it.
+  const soon = () => {
+    if (!frame) frame = requestAnimationFrame(check)
+  }
+  const observer = new MutationObserver(soon)
+  // The user putting focus somewhere else ends it at once (focus falling to the page fires no focusin).
+  const moved = (e: FocusEvent) => {
+    if (!waiting(e.target as Element)) end()
+  }
+  const timer = setTimeout(() => end(), HAND_ON_MS)
+  function end() {
+    observer.disconnect()
+    if (frame) cancelAnimationFrame(frame)
+    frame = 0
+    clearTimeout(timer)
+    document.removeEventListener('focusin', moved, true)
+    if (endWatch === end) endWatch = undefined
+  }
+  endWatch = end
+  watchHolders()
+  document.addEventListener('focusin', moved, true)
+  soon()
 }
 
 // A button: asks first or picks a path where it says to, then sends its action, then opens a popup where it says to.
