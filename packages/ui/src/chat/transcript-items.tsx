@@ -45,12 +45,15 @@ const INTERRUPTED = 'Interrupted'
 
 // A name or label never wraps: one too long for the row ends in "…", once what's beside it has given way first (that
 // takes flex-1 from a zero basis, so it only gets the room left over). With a detail beside it, a label stops at 70%
-// of the row, so the detail keeps some room (as a tool's real name always does); a short label is never cut.
+// of the row (45% when the detail says why it failed), so the detail keeps some room (as a tool's real name always
+// does); a short label is never cut.
 const TOOL_NAME = 'min-w-0 max-w-[70%] truncate font-mono text-sm leading-[normal] font-semibold'
 const TOOL_INPUT = 'min-w-0 flex-1 truncate font-mono text-sm leading-[normal] text-muted'
 // A known Kothar tool: a plain label, what it was about, and its real name kept in view beside them.
 const TOOL_LABEL = 'min-w-0 truncate text-sm leading-[normal] font-semibold'
 const SHARES_ROW = 'max-w-[70%]'
+// A failed call's detail is why it failed, which is what the user needs there: its label gives way sooner.
+const SHARES_ROW_WITH_WHY = 'max-w-[45%]'
 const TOOL_DETAIL = 'min-w-0 flex-1 truncate text-sm leading-[normal] text-muted'
 const TOOL_REAL_NAME = `${BODY} border-t pl-26 font-mono text-xs text-faint`
 const TOOL_STATE_WORDS = { waiting: 'Waiting for approval', error: 'Failed', stopped: 'Stopped' }
@@ -1158,7 +1161,7 @@ function ItemBody(props: ItemProps) {
             <>
               {label ? (
                 <>
-                  <span className={`${TOOL_LABEL} ${label.detail ? SHARES_ROW : ''} ${running}`}>{label.label}</span>
+                  <span className={`${TOOL_LABEL} ${label.detail ? (why ? SHARES_ROW_WITH_WHY : SHARES_ROW) : ''} ${running}`}>{label.label}</span>
                   <span className={TOOL_DETAIL}>{label.detail}</span>
                 </>
               ) : (

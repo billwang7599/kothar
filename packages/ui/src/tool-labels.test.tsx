@@ -252,6 +252,19 @@ describe('the tool row', () => {
     expect(label().className).not.toMatch(/max-w/)
   })
 
+  test('a failed call’s label gives way sooner, so the reason beside Failed has most of the row', () => {
+    const long = 'web-dev-server-for-the-very-long-named-monorepo-package-frontend'
+    render({ ...startProcess('error', 'Home has no work folder, so processes can’t run here.'), input: { command: 'sleep 900', name: long } } as Item)
+    expect(label().className).toMatch(/max-w-\[45%\]/)
+    expect(label().className).not.toMatch(/max-w-\[70%\]/)
+    expect(label().className).toMatch(/\btruncate\b/)
+    // A failed call with nothing to say, and one that didn't fail, keep the 70% cap beside their arguments.
+    render({ ...startProcess('error', ''), input: { command: 'sleep 900', name: long } } as Item)
+    expect(label().className).toMatch(/max-w-\[70%\]/)
+    render({ ...startProcess('done', '{"id":"p1"}'), input: { command: 'sleep 900', name: long } } as Item)
+    expect(label().className).toMatch(/max-w-\[70%\]/)
+  })
+
   test('any other tool keeps the plain row', () => {
     render({ kind: 'tool', toolId: 't1', name: 'Bash', summary: 'ls -la', input: { command: 'ls -la' }, state: 'done', output: 'a' })
     const row = container.querySelector('button[aria-expanded]')!

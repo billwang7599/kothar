@@ -1029,7 +1029,8 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   yes, failed, denied or stopped, it leads with the plain verb (**Start process web**), so a red **Failed** never sits
   beside "Started". A failed call's detail is the error's first line in place of its arguments (open, the row still
   has them). A label or tool name never wraps: too long, it ends in "…" once the detail beside it has given way, and
-  stops at 70% of the row while a detail shares it; a short one is never cut.
+  stops at 70% of the row while a detail shares it, or at 45% when that detail is why the call failed (the reason
+  is what the user needs there); a short one is never cut.
 - **No pill for what Allow all let through.** A step's verdict pill (Allowed, Allowed automatically, Denied) is left off
   a call Kothar allowed without asking in a chat set to Allow all, where every call is: the header already says Allow
   all. Denied and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.
