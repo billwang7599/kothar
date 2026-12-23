@@ -777,6 +777,54 @@ describe('Learned (Memory tab)', () => {
     expect(t.lines(chatId).map((l) => l.text)).toEqual(['Always stack PRs'])
   })
 
+  it('Forget shows "Forgot: … · Undo"; Undo puts the rule back in its place, topic and sources, and off the dismissed list', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '## Git\n- Always stack PRs (from 1)\n- Never force-push (from 3, 4)\n- Use tabs (from 2)\n')
+    await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
+    await t.panelAction(chatId, { name: 'learned-delete' })
+    const state = () => JSON.parse(readFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), 'utf8'))
+    expect(state().dismissed).toEqual(['Never force-push'])
+    const drawn = JSON.stringify(await t.drawn(chatId, 'memory'))
+    expect(drawn).toContain('Forgot: Never force-push')
+    expect(drawn).toContain('learned-undo-forget')
+    await t.panelAction(chatId, { name: 'learned-undo-forget' })
+    expect(t.lines(chatId)).toEqual([
+      { text: 'Always stack PRs', from: [1], topic: 'Git' },
+      { text: 'Never force-push', from: [3, 4], topic: 'Git' },
+      { text: 'Use tabs', from: [2], topic: 'Git' },
+    ])
+    expect(state().dismissed ?? []).toEqual([])
+    expect(JSON.stringify(await t.drawn(chatId, 'memory'))).not.toContain('Forgot:')
+  })
+
+  it('Undo keeps what changed since (a new rule, a reorder) and leaves a dismissal this Forget didn’t make', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    // Dismissed before, by an earlier Forget of the same words.
+    writeFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), JSON.stringify({ dismissed: ['Use tabs'] }))
+    await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
+    await t.panelAction(chatId, { name: 'learned-delete' })
+    // The agent learned something meanwhile, ahead of the rest.
+    t.writeLearned(chatId, '- Run the tests first (from 5)\n- Always stack PRs (from 1)\n')
+    await t.panelAction(chatId, { name: 'learned-undo-forget' })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Run the tests first', 'Always stack PRs', 'Use tabs'])
+    expect(JSON.parse(readFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), 'utf8')).dismissed).toEqual(['Use tabs'])
+  })
+
+  it('the Forgot line goes at the next thing done in Learned, and Undo then does nothing', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
+    await t.panelAction(chatId, { name: 'learned-delete' })
+    await t.panelAction(chatId, { name: 'learned-pick', value: 0 })
+    expect(JSON.stringify(await t.drawn(chatId, 'memory'))).not.toContain('Forgot:')
+    await t.panelAction(chatId, { name: 'learned-undo-forget' })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Always stack PRs'])
+  })
+
   it('Memory has no Context section and no message actions: marking a message is Bookmarks’', async () => {
     const t = await start()
     expect((t.memory.panels ?? []).filter((p) => (p.placement as string) === 'context')).toEqual([])

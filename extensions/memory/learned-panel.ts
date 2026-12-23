@@ -75,7 +75,23 @@ const TIDY_LINE = { long: TIDY_LONG, unsorted: TIDY_UNSORTED, covered: TIDY_COVE
 // The setting (Settings → Memory) for whether Learned starts unfolded in a chat that hasn't folded it itself.
 export const LEARNED_OPEN_KEY = 'learnedOpen'
 
-type State = { picked?: number; editing?: boolean; error?: string }
+// forgot: the rule Forget just took out, for its Undo: where it stood (the rule before it, else its place), and whether
+// this Forget put it on the dismissed list (only then does Undo take it off).
+type Forgot = { line: LearnedLine; at: number; after?: string; dismissed: boolean }
+type State = { picked?: number; editing?: boolean; error?: string; forgot?: Forgot }
+
+/**
+ * Undo of a Forget, against the list as it is now (the agent may have learned something, or Tidy run, since): the rule
+ * goes back after the rule it followed, else at its old place, with its topic and sources; nothing else changes. A
+ * rule that's back already (the agent noted it again) isn't added twice.
+ */
+export function unforget(lines: LearnedLine[], forgot: Forgot): LearnedLine[] {
+  const key = normalized(forgot.line.text)
+  if (lines.some((line) => normalized(line.text) === key)) return lines
+  const before = forgot.after === undefined ? -1 : lines.findIndex((line) => normalized(line.text) === normalized(forgot.after!))
+  const at = before >= 0 ? before + 1 : Math.min(forgot.at, lines.length)
+  return [...lines.slice(0, at), forgot.line, ...lines.slice(at)]
+}
 
 export function createLearnedSection(deps: LearnedPanelDeps) {
   const states = new Map<string, State>()
@@ -296,6 +312,18 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
           ),
         }))
       : listOf(rules, 'Learned')
+    // After Forget: a quiet "Forgot: … · Undo" line, the chat's Remembered card's look, until the next thing done in
+    // the panel; gone by itself once the rule is back (Undo, or the agent noted it again).
+    const forgot = state.forgot && !lines.some((line) => normalized(line.text) === normalized(state.forgot!.line.text)) ? state.forgot : undefined
+    const forgotLine: ExtensionView[] = forgot
+      ? [
+          {
+            type: 'list',
+            label: 'Forgotten',
+            items: [{ key: 'forgot', label: `Forgot: ${forgot.line.text}`, wrap: true, button: { label: 'Undo', action: { name: 'learned-undo-forget' }, hint: 'Remember it again' } }],
+          },
+        ]
+      : []
     const progress = deps.tidying(chat.id)
     const preview = progress ? undefined : deps.preview(context, chat)
     const offer = progress || preview ? undefined : tidyOffer(lines, readState(deps.storage(context, chat)), deps.global?.(context) ?? '')
@@ -345,6 +373,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         small(LEARNED_ABOUT),
         ...(rules.length ? [] : [small('Nothing learned yet. Give a rule like “always run the tests”.')]),
         ...(rules.length > 1 && !preview ? [sortView(sortOptions(counts), order, 'learned-sort')] : []),
+        ...forgotLine,
         // The rules (or Tidy's preview of them), with a picked one's controls under it, scroll inside past
         // LIST_MAX_HEIGHT.
         ...list,
@@ -365,6 +394,9 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       writeLines(storage, next)
       deps.changed(chat.id)
     }
+    // The Forgot line lasts until the next thing done in the panel (no timer): Undo uses it, anything else ends it.
+    const forgot = state.forgot
+    state.forgot = undefined
     switch (action.name) {
       case 'learned-pick': {
         const i = typeof action.value === 'number' ? action.value : undefined
@@ -420,12 +452,27 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         Object.assign(state, { editing: false, error: undefined })
         break
       }
-      case 'learned-delete':
+      case 'learned-delete': {
         if (!picked || isUserPin(picked)) break
+        const at = state.picked!
+        const wasDismissed = (readState(storage).dismissed ?? []).some((d) => normalized(d) === normalized(picked.text))
         dismiss(storage, picked.text)
-        save(lines.filter((_, i) => i !== state.picked))
+        save(lines.filter((_, i) => i !== at))
         state.picked = undefined
+        state.forgot = { line: picked, at, ...(at > 0 && { after: lines[at - 1]!.text }), dismissed: !wasDismissed }
         break
+      }
+      case 'learned-undo-forget': {
+        if (!forgot) break
+        if (forgot.dismissed) {
+          const current = readState(storage)
+          const key = normalized(forgot.line.text)
+          writeState(storage, { ...current, dismissed: (current.dismissed ?? []).filter((d) => normalized(d) !== key) })
+        }
+        const next = unforget(lines, forgot)
+        if (next !== lines) save(next)
+        break
+      }
       case 'learned-move':
         if (!picked || isUserPin(picked)) break
         host.addInstruction(picked.text)
