@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import type { EditDiff } from '@kothar/extension-api'
 import { languageOfPath, useColours } from '../code-colours.ts'
-import { paintDiff, type DiffLine, type Painted } from '../diff-view.tsx'
+import { paintDiff, type DiffLine, type Painted } from '../diff-paint.ts'
 import { PathLabel } from '../path-label.tsx'
 import { foldKey, useFold } from './folds.ts'
 
