@@ -885,8 +885,9 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
           <span>
             Showing {count(bodyOf(shown))} of {count(bodyOf(lines))} lines
           </span>
-          {/* The rest in one go while that's cheap (off-screen blocks cost little); past that, a page at a time. */}
-          <Button size="small" onClick={() => setLimit(bodyOf(lines) - bodyOf(shown) <= SHOW_ALL ? Infinity : bodyOf(shown) + page)}>
+          {/* The rest in one go while that's cheap (off-screen blocks cost little); past that, a page at a time. Never
+              without a limit: the file may be far longer the next time it's drawn. */}
+          <Button size="small" onClick={() => setLimit(bodyOf(shown) + (bodyOf(lines) - bodyOf(shown) <= SHOW_ALL ? SHOW_ALL : page))}>
             {bodyOf(lines) - bodyOf(shown) <= SHOW_ALL ? 'Show all' : 'Show more'}
           </Button>
         </div>

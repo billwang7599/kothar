@@ -73,6 +73,15 @@ test('with up to 10,000 lines left Show all brings them in at once; past that, S
   expect(more()!.textContent).toBe('Show all')
 })
 
+test('after Show all, a file that grows far longer still stops at a limit', () => {
+  draw(diff({ text: big(300), maxLines: 400 }))
+  showMore()
+  expect(more()).toBeNull()
+  draw(diff({ text: big(6_000), maxLines: 400 }))
+  expect(host.querySelector('[data-diff-more]')!.textContent).toContain('Showing 10,400 of 12,000 lines')
+  expect(more()!.textContent).toBe('Show all')
+})
+
 test('Show more leaves the blocks already drawn as they are and adds the new ones', () => {
   draw(diff())
   const before = blocks()
