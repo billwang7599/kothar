@@ -606,7 +606,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
             <div className="flex items-start gap-6">
               {actions}
               {menu('mt-6', more)}
-              <CopyButton label="Copy message" text={item.text} className="mt-6" />
+              <CopyButton label="Copy message" text={item.text} className={`mt-6 ${ROW_BUTTON_HOVER}`} />
               {marks}
               <div className="min-w-0 rounded-[12px_12px_4px_12px] bg-raised px-12 py-8 text-body shadow-raised leading-[1.5] whitespace-pre-wrap [word-break:break-word]" data-find-text>
                 {quotes.length > 0 && (
@@ -669,6 +669,10 @@ type ReplyEndProps = Pick<ItemProps, 'chat' | 'connected' | 'send' | 'messageAct
   children: ReactNode
 }
 
+/** A message's Copy takes the same `--raised` fill under the pointer as the ⋯ and extensions' buttons beside it, not the
+ * fainter ink wash Copy uses on lifted surfaces (a code block, a card), so the row lights one way. */
+const ROW_BUTTON_HOVER = 'hover:bg-raised!'
+
 /**
  * A finished reply's last row, with the reply's Copy, ⋯ and extensions' buttons at its foot, after whatever ends it (an
  * error, Interrupted, a card, its steps). They float over the space under the reply (DESIGN.md → A reply's Copy and ⋯),
@@ -681,7 +685,7 @@ function ReplyEnd({ text, chat, connected, send, messageActions, children }: Rep
     <div className="relative flex flex-col pb-(--reply-end-room)" data-reply-end>
       {children}
       {text && <div className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
-        <CopyButton label="Copy reply" side="bottom" text={() => replyText(live.current ?? chat, text)} />
+        <CopyButton label="Copy reply" side="bottom" className={ROW_BUTTON_HOVER} text={() => replyText(live.current ?? chat, text)} />
         {text.entry !== undefined && (
           <MessageMenu label="More for this reply" items={[deleteItem(chat, text.entry, 'talk', send)]} connected={connected} />
         )}

@@ -775,6 +775,17 @@ describe('one Copy and ⋯ row per reply', () => {
   const copies = () => list().querySelectorAll<HTMLButtonElement>('button[aria-label="Copy reply"]')
   const menus = () => list().querySelectorAll('button[aria-label="More for this reply"]')
 
+  test("a message's Copy lights with the same fill as the ⋯ beside it (reply action hovers)", () => {
+    render({ items: pieces })
+    const more = list().querySelector<HTMLButtonElement>('button[aria-label="More for this reply"]')!
+    expect(more.className).toMatch(/hover:bg-raised/)
+    for (const label of ['Copy reply', 'Copy message']) {
+      expect(list().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.className).toMatch(/hover:bg-raised!/)
+    }
+    // A code block's Copy floats on a lifted chip, where the ink wash still shows on any theme.
+    expect(list().querySelector<HTMLButtonElement>('button[aria-label="Copy code"]')!.className).not.toMatch(/bg-raised/)
+  })
+
   test('a reply with text, a tool call and more text draws one row, under its last text', () => {
     render({ items: pieces })
     expect(copies()).toHaveLength(1)
@@ -2338,7 +2349,7 @@ describe('Try again', () => {
   test('one click sends the latest failed turn again, once, then the button goes', () => {
     const sent: ClientMessage[] = []
     render(failedChat('API Error: 529 Overloaded', { errorKind: 'overloaded' }), (m) => sent.push(m))
-    expect(container.textContent).toContain('overloaded right now')
+    expect(container.textContent).toContain('having trouble right now')
     act(() => button('Try again')!.click())
     expect(button('Try again')).toBeUndefined()
     act(() => button('Try again')?.click())
