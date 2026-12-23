@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -16,6 +17,11 @@ const newDir = (name = `dir-${++dirs}`) => {
   return dir
 }
 const home = newDir('home')
+// A Unix socket someone listens on at path, until closed.
+const listening = (path: string) => new Promise<{ close(): void }>((resolve) => {
+  const server = createServer((c) => c.end())
+  server.listen(path, () => resolve(server))
+})
 const plan = (sandbox: Parameters<typeof bwrapPlan>[2], runtimeDir?: string) =>
   bwrapPlan('/bin/true', [], sandbox, { home, realPath, ...(runtimeDir && { runtimeDir }) })
 // The mounts, as [flag, path] pairs, after the base ones and before the command (where it lands, for a two-path flag).
@@ -195,6 +201,69 @@ describe('the bwrap plan', () => {
       expect(socketShields({}, '/home/me', 1000, 'me').shields.map((shield) => shield.path)).toContain('/home/me/.pm2/pub.sock')
     })
 
+    it("covers $TMUX's socket alone, and its folder only when that is tmux's own per-user one", () => {
+      const paths = (TMUX: string) => socketShields({ TMUX }, '/home/me', 1000, 'me').shields.map((shield) => shield.path)
+      expect(paths('/home/me/project/tmux.sock,1,0')).toContain('/home/me/project/tmux.sock')
+      expect(paths('/home/me/project/tmux.sock,1,0')).not.toContain('/home/me/project')
+      expect(paths('/home/me/tmux.sock,1,0')).not.toContain('/home/me')
+      expect(paths('/tmp/tmux.sock,1,0')).not.toContain('/tmp')
+      expect(paths('/srv/tmux-1000/default,1,0')).toContain('/srv/tmux-1000')
+    })
+
+    it("never covers a folder that is or holds home, a writable path or a read-only one: hides the sockets in it, says the gap", async () => {
+      const outer = newDir()
+      const work = join(outer, 'project')
+      const locked = newDir()
+      mkdirSync(work)
+      writeFileSync(join(work, 'code.txt'), '')
+      const sockets = await Promise.all([join(work, 'zellij.sock'), join(outer, 'screen.sock'), join(locked, 'pm2.sock')].map(listening))
+      try {
+        const shields = [{ path: work }, { path: outer }, { path: locked }, { path: home }]
+        const { args, gaps } = shielded({ writable: [work], readOnly: [join(locked, 'x')] }, { shields })
+        expect(mounts(args).filter(([flag]) => flag === '--tmpfs')).toEqual([])
+        expect(mounts(args)).toEqual(expect.arrayContaining([['--ro-bind', join(work, 'zellij.sock')], ['--ro-bind', join(outer, 'screen.sock')]]))
+        expect(args[args.indexOf(join(work, 'zellij.sock')) - 1]).toBe('/dev/null')
+        expect(mounts(args).map(([, path]) => path)).not.toContain(join(work, 'code.txt'))
+        expect(gaps).toEqual(expect.arrayContaining([`${work} isn't hidden whole, as the sandbox uses it: a socket made there later is reached`]))
+      } finally {
+        for (const socket of sockets) socket.close()
+      }
+    })
+
+    it("names LXD's and Incus's sockets outright, as their folder can be entered but not listed, and says what a prefix there misses", async () => {
+      const dir = newDir()
+      const socket = await listening(join(dir, 'unix.socket'))
+      chmodSync(dir, 0o311)
+      try {
+        const { shields, fresh } = socketShields({ INCUS_DIR: dir }, home, 1000, 'me')
+        const { args, gaps } = shielded({ writable: [] }, { shields, fresh })
+        expect(mounts(args)).toContainEqual(['--ro-bind', join(dir, 'unix.socket')])
+        expect(gaps).toContain(`${dir} can't be listed, so sockets there starting unix.socket other than those named aren't hidden`)
+      } finally {
+        chmodSync(dir, 0o700)
+        socket.close()
+      }
+      const paths = socketShields({}, home, 1000, 'me').shields.map((shield) => shield.path)
+      expect(paths).toEqual(expect.arrayContaining(['/var/lib/incus/unix.socket', '/var/lib/incus/unix.socket.user', '/var/snap/lxd/common/lxd/unix.socket']))
+    })
+
+    it('skips a symlink that leads nowhere or to a folder, and covers where the others lead', () => {
+      const dir = newDir()
+      const target = join(newDir(), 'socket')
+      writeFileSync(target, '')
+      symlinkSync(join(dir, 'nowhere'), join(dir, 'vscode-ipc-dangling'))
+      symlinkSync(home, join(dir, 'vscode-ipc-home'))
+      symlinkSync(target, join(dir, 'vscode-ipc-real'))
+      symlinkSync(join(dir, 'nowhere'), join(dir, 'tmux.sock'))
+      const { args } = shielded({ writable: [] }, { shields: [{ path: join(dir, 'vscode-ipc-*') }, { path: join(dir, 'tmux.sock') }] })
+      expect(mounts(args)).toEqual([['--ro-bind', target]])
+    })
+
+    it("hides WSL's interop sockets, through which a Linux process starts Windows programs", () => {
+      const paths = socketShields({ WSL_INTEROP: '/run/WSL/8_interop' }, '/home/me', 1000, 'me').shields.map((shield) => shield.path)
+      expect(paths).toEqual(expect.arrayContaining(['/run/WSL', '/run/WSL/8_interop']))
+    })
+
     it('finds installed programs on the PATH', () => {
       const bin = newDir()
       writeFileSync(join(bin, 'tmux'), '')
@@ -223,6 +292,47 @@ describe('the bwrap plan', () => {
     expect(bwrapWorks(undefined)).toEqual({ ok: false, why: 'bubblewrap (bwrap) isn’t installed' })
     const broken = bwrapWorks(join(bin, 'bwrap'))
     expect(broken.ok).toBe(false)
+  })
+
+  describe('a covered socket gone before bwrap starts', () => {
+    // A stand-in bwrap: the first call fails as bwrap does when a path it mounts over is gone (and removes it, as the
+    // program did), later ones run the command after `--`. Each call is counted.
+    const fakeBwrap = (failAt: string) => {
+      const dir = newDir()
+      const script = join(dir, 'bwrap')
+      writeFileSync(
+        script,
+        `#!/bin/sh
+echo x >> ${JSON.stringify(join(dir, 'calls'))}
+if [ ! -e ${JSON.stringify(join(dir, 'failed'))} ]; then
+  touch ${JSON.stringify(join(dir, 'failed'))}; rm -f ${JSON.stringify(failAt)}
+  echo "bwrap: Can't create file at ${failAt}: Read-only file system" >&2; exit 1
+fi
+while [ "$1" != "--" ]; do shift; done; shift; exec "$@"
+`,
+        { mode: 0o755 },
+      )
+      return { bwrap: script, calls: () => readFileSync(join(dir, 'calls'), 'utf8').split('\n').filter(Boolean).length }
+    }
+
+    it('plans again and starts once more, its input sent again', async () => {
+      const dir = newDir()
+      const socket = join(dir, 'dotnet-diagnostic-1-2-socket')
+      writeFileSync(socket, '')
+      const fake = fakeBwrap(socket)
+      const machine = createLocalMachine({ platform: 'linux', linux: { bwrap: fake.bwrap, home, shields: [{ path: join(dir, 'dotnet-diagnostic-*') }] } })
+      const result = await machine.run('/bin/cat', [], { cwd: root, sandbox: { writable: [] }, input: 'the prompt' })
+      expect(result).toMatchObject({ code: 0, stdout: 'the prompt' })
+      expect(fake.calls()).toBe(2)
+    })
+
+    it("doesn't retry any other failure", async () => {
+      const fake = fakeBwrap(join(newDir(), 'not-planned'))
+      const machine = createLocalMachine({ platform: 'linux', linux: { bwrap: fake.bwrap, home } })
+      const result = await machine.run('/bin/cat', [], { cwd: root, sandbox: { writable: [] }, input: 'x' })
+      expect(result.code).toBe(1)
+      expect(fake.calls()).toBe(1)
+    })
   })
 
   it('makes a Linux machine without a working bwrap refuse to sandbox, never run unsandboxed', () => {
@@ -469,6 +579,27 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
       expect(await ask(late, guarded, () => helper(late, join(out, 'late')))).toBe('ENOENT')
       expect(existsSync(join(out, 'early')) || existsSync(join(out, 'late'))).toBe(false)
     })
+  })
+
+  it("keeps its writes with a tmux socket in its project or in home, where the whole folder was covered before", async () => {
+    for (const where of ['project', 'home']) {
+      const outer = newDir()
+      const work = join(outer, 'project')
+      mkdirSync(work)
+      writeFileSync(join(work, 'code.txt'), 'the project')
+      const socket = await listening(join(where === 'home' ? outer : work, 'tmux.sock'))
+      try {
+        const shielded = createLocalMachine({
+          platform: 'linux',
+          linux: { bwrap: bwrap!, home: outer, ...socketShields({ TMUX: `${join(where === 'home' ? outer : work, 'tmux.sock')},1,0` }, outer, 1000, 'me'), installed: () => true },
+        })
+        const result = await shielded.run('/bin/sh', ['-c', `cat ${work}/code.txt && echo saved > ${work}/new.txt`], { cwd: root, sandbox: { writable: [work] }, timeoutMs: 20_000 })
+        expect(result.stdout).toBe('the project')
+        expect(readFileSync(join(work, 'new.txt'), 'utf8')).toBe('saved\n')
+      } finally {
+        socket.close()
+      }
+    }
   })
 
   it("with this computer's own shields, keeps name lookups and the files in /run, and hides every runtime folder", async () => {
