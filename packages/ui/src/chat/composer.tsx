@@ -115,6 +115,8 @@ type ComposerProps = {
   pending: Pending[]
   unattach: (removed: Pending[]) => void
   attach: (files: File[]) => Promise<void>
+  /** Uploads a file whose upload failed again, in its chip. */
+  retry?: (file: Pending) => void
   canSend: boolean
   canQueue: boolean
   canChange: boolean
@@ -357,7 +359,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
         // The intro's dots draw this box's border as the app comes in (intro-field.ts).
         data-hairline="outline"
       >
-        {pending.length > 0 && <PendingFiles pending={pending} unattach={unattach} />}
+        {pending.length > 0 && <PendingFiles pending={pending} unattach={unattach} retry={props.retry} />}
         {pastedFileShown && (
           <p className="px-8 pt-6 text-sm text-faint" role="status" data-big-paste>
             Pasted as a file · {formatBinding('Mod+Z')} puts it in the box
@@ -682,38 +684,52 @@ const ComposerMore = memo(function ComposerMore({ canAttach, attach, modes = [],
 /** A waiting file's size, or how far its upload has got; amber once it's large. */
 function sizeText(p: Pending) {
   if (p.lost) return 'Not uploaded'
+  if (p.failed) return 'Couldn’t upload'
   return p.progress === undefined ? formatBytes(p.size) : `Uploading ${Math.floor(p.progress * 100)}% of ${formatBytes(p.size)}`
 }
 
 /** What the box says of a file whose upload a reload cut off, when its file couldn't be found again. */
 export const lostText = (name: string) => `${name} didn't finish uploading before the reload. Attach it again.`
 
+/** What the box says of a file whose upload failed: the core's reason when it refused it. */
+export const failedText = ({ name, failed }: Pick<Pending, 'name' | 'failed'>) =>
+  `Couldn’t upload ${name}.${failed?.reason ? ` ${failed.reason}` : ''}`
+
+/** Why a message can't go yet, said of the first waiting file that holds it back (never "still uploading" of one that failed). */
+export function notReadyText(p: Pending) {
+  if (p.lost) return lostText(p.name)
+  if (p.failed) return `${p.name} didn’t upload. ${p.failed.retry ? 'Try again or remove it' : 'Remove it'} to send; your message stays in the box.`
+  return `${p.name} is still uploading. Send once it's done.`
+}
+
 /** The files waiting to be sent: each with its size, their total when there are several, and warnings for large ones. */
-const PendingFiles = memo(function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (removed: Pending[]) => void }) {
+type PendingFilesProps = { pending: Pending[]; unattach: (removed: Pending[]) => void; retry?: (file: Pending) => void }
+
+const PendingFiles = memo(function PendingFiles({ pending, unattach, retry }: PendingFilesProps) {
   const { total, warnings } = attachmentNotes(pending)
   return (
     <div className="flex flex-col gap-6 px-8 pt-8">
       <ul className="flex flex-wrap gap-6" aria-label="Attachments">
         {pending.map((p) => (
-          <li key={p.id} className="relative min-w-0">
+          <li key={p.id} className="relative min-w-0" data-file-id={p.id}>
             {p.preview ? (
               <Hint text={p.name}>
                 <div className="relative size-48">
-                  <img src={p.preview} alt={p.name} className="block size-48 rounded-lg border object-cover shadow-raised" />
+                  <img src={p.preview} alt={p.name} className={`block size-48 rounded-lg border object-cover shadow-raised ${p.lost || p.failed ? 'border-red' : ''}`} />
                   <span
                     className={`absolute inset-x-2 bottom-2 truncate rounded bg-backdrop px-3 text-center text-[10px] leading-[1.4] ${isLarge(p) ? 'text-amber' : 'text-white'}`}
                     data-size
                   >
-                    {p.lost ? 'Not uploaded' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
+                    {p.lost ? 'Not uploaded' : p.failed ? 'Failed' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
                   </span>
                 </div>
               </Hint>
             ) : (
               <Hint text={p.name} whenCut>
-                <div className={`${FILE_CHIP} min-h-48 bg-bg py-4 pr-20 shadow-raised`}>
+                <div className={`${FILE_CHIP} min-h-48 bg-bg py-4 pr-20 shadow-raised ${p.lost || p.failed ? 'border-red' : ''}`}>
                   <span className="flex min-w-0 flex-1 flex-col gap-2 leading-[1.35]">
                     <FileName name={p.name} className="text-ui" />
-                    <span className={`truncate text-sm ${p.lost ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
+                    <span className={`truncate text-sm ${p.lost || p.failed ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
                       {sizeText(p)}
                     </span>
                   </span>
@@ -742,14 +758,35 @@ const PendingFiles = memo(function PendingFiles({ pending, unattach }: { pending
           {warning}
         </p>
       ))}
+      {/* One line under the files for each that didn't upload, outside their scrolling list so it's never out of sight:
+          why, and Try again while the same file can still go (a picture's chip is too small to hold it). */}
       {pending
-        .filter((p) => p.lost)
+        .filter((p) => p.lost || p.failed)
         .map((p) => (
-          <div key={p.id} className="flex min-w-0 items-center gap-8" role="status">
-            <p className="min-w-0 flex-1 text-sm text-red wrap-break-word">{lostText(p.name)}</p>
-            <Button size="small" variant="ghost" className="shrink-0" aria-label={`Remove ${p.name}`} onClick={() => unattach([p])}>
-              Remove
-            </Button>
+          <div key={p.id} className="flex min-w-0 items-center gap-8" role="status" data-unsent>
+            <p className="min-w-0 flex-1 text-sm text-red wrap-break-word">{p.lost ? lostText(p.name) : failedText(p)}</p>
+            {p.failed?.retry && retry ? (
+              <Button
+                size="small"
+                variant="ghost"
+                className="shrink-0"
+                aria-label={`Try uploading ${p.name} again`}
+                onClick={(e) => {
+                  // The button goes as the upload starts: its chip comes into view (it may be below the list's fold),
+                  // and focus goes to the message box rather than the page (never to ×, where a second Enter would remove it).
+                  const at = e.currentTarget.closest('[data-composer]')
+                  retry(p)
+                  at?.querySelector(`[data-file-id="${CSS.escape(p.id)}"]`)?.scrollIntoView?.({ block: 'nearest' })
+                  at?.querySelector('textarea')?.focus()
+                }}
+              >
+                Try again
+              </Button>
+            ) : (
+              <Button size="small" variant="ghost" className="shrink-0" aria-label={`Remove ${p.name}`} onClick={() => unattach([p])}>
+                Remove
+              </Button>
+            )}
           </div>
         ))}
     </div>

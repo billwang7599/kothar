@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+// The message box's files: a failed upload keeps its chip with Try again, and what Send says while one holds it back.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Composer, notReadyText } from './chat/composer.tsx'
+import type { ChatView, modelMenu } from './state.ts'
+import type { Pending } from './chat/attachments.tsx'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+beforeEach(() => {
+  localStorage.clear()
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+const MENU = { value: undefined, choices: [], levels: [], thinking: undefined, runnable: true } as unknown as ReturnType<typeof modelMenu>
+const CHAT = { id: 'c1', name: 'demo', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'idle', items: [], draft: '', queue: [] } as unknown as ChatView
+
+function renderBox(pending: Pending[], { connected = true } = {}) {
+  const retry = vi.fn()
+  const unattach = vi.fn()
+  const submit = vi.fn(() => false)
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Tooltip.Provider>
+            <Composer
+              chat={CHAT}
+              connected={connected}
+              pending={pending}
+              unattach={unattach}
+              attach={async () => {}}
+              retry={retry}
+              canSend={connected}
+              canQueue={false}
+              canChange={connected}
+              steers={false}
+              questionWaits={false}
+              menu={MENU}
+              setModel={() => {}}
+              stop={() => {}}
+              submit={submit}
+              interrupt={() => {}}
+            />
+          </Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+  return { retry, unattach, submit }
+}
+
+const failed: Pending = { id: 'f', name: 'big-recording.mov', mimeType: 'video/quicktime', size: 11_000_000, failed: { retry: true } }
+const refused: Pending = { ...failed, id: 'r', name: 'huge.bin', failed: { reason: 'The file is 300 MB, bigger than the largest attachment, 200 MB (change it in Settings).', retry: false } }
+const picture: Pending = { id: 'p', name: 'shot.png', mimeType: 'image/png', size: 12_000_000, preview: 'blob:x', failed: { retry: true } }
+
+test('a failed upload keeps its chip, marked, with a line under the files that offers Try again', () => {
+  const { retry, unattach } = renderBox([failed])
+  const chip = container.querySelector('ul[aria-label="Attachments"] li')!
+  expect(chip.textContent).toContain('Couldn’t upload')
+  const line = container.querySelector('[data-unsent]')!
+  expect(line.textContent).toContain('Couldn’t upload big-recording.mov.')
+  // The line sits outside the files' list, so a scrolled list never hides it.
+  expect(line.closest('ul')).toBeNull()
+  act(() => line.querySelector<HTMLButtonElement>('button[aria-label="Try uploading big-recording.mov again"]')!.click())
+  expect(retry).toHaveBeenCalledWith(failed)
+  // The button goes as the upload starts, so focus goes to the box, not the page.
+  expect(document.activeElement).toBe(container.querySelector('textarea'))
+  act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Remove big-recording.mov"]')!.click())
+  expect(unattach).toHaveBeenCalledWith([failed])
+})
+
+test("a file the core refused shows the core's reason and Remove, not Try again", () => {
+  renderBox([refused])
+  const line = container.querySelector('[data-unsent]')!
+  expect(line.textContent).toContain('Couldn’t upload huge.bin. The file is 300 MB, bigger than the largest attachment')
+  expect(line.querySelector('button')!.textContent).toBe('Remove')
+})
+
+test('a failed picture, whose chip is too small for a button, gets Try again on the line under the files', () => {
+  renderBox([picture])
+  expect(container.querySelector('[data-size]')!.textContent).toBe('Failed')
+  expect(container.querySelector('button[aria-label="Try uploading shot.png again"]')).not.toBeNull()
+})
+
+test('Send held back by a failed file says it failed, never that it is still uploading', () => {
+  expect(notReadyText(failed)).toBe('big-recording.mov didn’t upload. Try again or remove it to send; your message stays in the box.')
+  expect(notReadyText(refused)).toBe('huge.bin didn’t upload. Remove it to send; your message stays in the box.')
+  expect(notReadyText({ ...failed, failed: undefined, progress: 0.4 })).toBe("big-recording.mov is still uploading. Send once it's done.")
+})

@@ -56,7 +56,7 @@ import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
 import { engineCommands } from './chat/slash-skills.tsx'
-import { Composer, lostText } from './chat/composer.tsx'
+import { Composer, notReadyText } from './chat/composer.tsx'
 import { FindInChat } from './chat/find.tsx'
 import { onRowsResized, ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
 import { note, recordScroll, recording, stopRecording } from './chat/scroll-recorder.ts'
@@ -447,7 +447,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // Messages this window held while the computer was offline (chat/outbox.ts), shown as queued; the socket sends them
   // once it's open and the computer is back online (connection.ts).
   const heldSends = useHeld(chat.id)
-  const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
+  const { pending, attach, unattach, sent, restore, retry } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
   const restored = chat.restored
@@ -1422,7 +1422,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (!canAttach || (text.trim() === '' && !pending.length)) return false
     const still = pending.find((p) => !uploadOf(p))
     if (still) {
-      props.notify(still.lost ? lostText(still.name) : `${still.name} is still uploading. Send once it's done.`)
+      props.notify(notReadyText(still))
       return false
     }
     const attachments = pending.flatMap((p) => uploadOf(p) ?? [])
@@ -1482,7 +1482,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
   const unarchive = () => send({ type: 'chat.archive', chatId: chat.id, archived: false })
   // The composer is memoized: its handlers keep their identity across draws (quiet.ts), and run the latest version.
-  const steady = useSteady({ submit, interrupt, stop, setModel, attach, unattach })
+  const steady = useSteady({ submit, interrupt, stop, setModel, attach, unattach, retry })
   const permissions = useMemo(
     () => ({
       above: line.slice(1),
@@ -1880,6 +1880,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
               pending={pending}
               unattach={steady.unattach}
               attach={steady.attach}
+              retry={steady.retry}
               canSend={canSend}
               canQueue={canQueue}
               canChange={canChange}

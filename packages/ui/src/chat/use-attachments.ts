@@ -2,6 +2,9 @@
 // is refused; small files are read in and ride the message as base64; bigger ones stream to the core at once
 // (uploadFile), with progress on their chip. Large ones get a warning (attachmentNotes), and a huge one (possible only
 // with the limit past it, or none) is attached only once the user confirms.
+// A failed upload keeps its chip, marked, with Try again (retry) while the file is still at hand: held in this window,
+// or kept (for a chat) in the keeper across a reload. A file the core refused for its size can't go as it is, so it
+// gets no Try again and is let go at once.
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import {
   HUGE_ATTACHMENT_BYTES,
@@ -28,8 +31,10 @@ export type AttachmentDeps = {
   keeper?: UploadKeeper
 }
 const WINDOW_DEPS: AttachmentDeps = { upload: uploadFile, drop: dropUpload, confirm, keeper: keptUploads }
-/** Cut-off uploads being looked up again, so two mounts don't restart one twice. */
+/** Cut-off or failed uploads being looked up again, so two mounts (or two clicks) don't restart one twice. */
 const resuming = new Set<string>()
+/** The files of uploads started in this window, by their file's id, until they're uploaded or let go: Try again's. */
+const held = new Map<string, Blob>()
 
 /** What a waiting file sends: its contents inline or its upload's id; undefined while it's still uploading. */
 export function uploadOf(p: Pending): Upload | undefined {
@@ -71,6 +76,7 @@ const readBase64 = (file: Blob) =>
 export function letGo(removed: Pending[], drop: boolean, deps: Pick<AttachmentDeps, 'drop' | 'keeper'> = WINDOW_DEPS) {
   for (const p of removed) {
     deps.keeper?.forget(p.id)
+    held.delete(p.id)
     if (p.preview) URL.revokeObjectURL(p.preview)
     uploading.get(p.id)?.abort()
     uploading.delete(p.id)
@@ -105,45 +111,72 @@ export function useAttachments(
 
   const update = (id: string, change: Partial<Pending>) =>
     setPending((list) => list.map((p) => (p.id === id ? { ...p, ...change } : p)))
-  /** Streams a waiting file to the core, held by the keeper (for a chat) until it's there. */
-  const stream = (id: string, file: Blob, name: string, preview: string | undefined) => {
-    if (chatId !== undefined) deps.keeper?.keep(id, file)
+  /**
+   * Streams a waiting file to the core, held (and for a chat, kept by the keeper: keep, unless it already is) until
+   * it's there. A failure leaves the chip, marked; one the core refused for its size lets the file go.
+   */
+  const stream = (id: string, file: Blob, keep = true) => {
+    held.set(id, file)
+    if (keep && chatId !== undefined) deps.keeper?.keep(id, file)
     const upload = deps.upload(file, (progress) => update(id, { progress }))
     uploading.set(id, upload)
     void upload.done.then(
       ({ id: uploadId }) => {
-        deps.keeper?.forget(id)
-        // Removed while it streamed: the core keeps it only until it's told.
+        // Removed while it streamed: the core keeps it only until it's told (and letGo let go of the file).
         if (!uploading.delete(id)) return deps.drop(uploadId)
+        held.delete(id)
+        deps.keeper?.forget(id)
         update(id, { uploadId, progress: undefined })
       },
       (error: unknown) => {
-        deps.keeper?.forget(id)
         if (!uploading.delete(id)) return
-        if (preview) URL.revokeObjectURL(preview)
-        setPending((list) => list.filter((p) => p.id !== id))
-        // The core's own refusal (its limit changed since attach) says why; anything else, just that it failed.
-        notify(error instanceof UploadRefused ? `${name}: ${error.message}` : `Could not upload ${name}`)
+        // The core's own refusal (its limit changed since attach) says why, and the same file would be refused again.
+        const refused = error instanceof UploadRefused
+        if (refused) {
+          held.delete(id)
+          deps.keeper?.forget(id)
+        }
+        update(id, { progress: undefined, failed: { ...(refused && { reason: error.message }), retry: !refused } })
       },
     )
   }
+  /** Shows a found file's upload starting again on its chip, with a fresh preview if the reload took the old one. */
+  const restart = (id: string, file: Blob) => {
+    const p = pendingOf(key).find((q) => q.id === id)
+    if (!p) return
+    const preview = p.preview ?? (IMAGE_TYPES.includes(p.mimeType) ? URL.createObjectURL(file) : undefined)
+    update(id, { preview, progress: 0, failed: undefined, lost: undefined })
+    stream(id, file, false)
+  }
+  /** Looks for a file the window no longer holds (a reload let go of it) in the keeper; missing, its chip is lost. */
+  const find = (id: string, keeper: UploadKeeper) => {
+    resuming.add(id)
+    void keeper.get(id).then((file) => {
+      resuming.delete(id)
+      if (!pendingOf(key).some((q) => q.id === id)) return
+      if (!file) return update(id, { lost: true, failed: undefined, progress: undefined })
+      restart(id, file)
+    })
+  }
   useEffect(() => {
     if (chatId === undefined || !deps.keeper) return
-    const keeper = deps.keeper
     for (const p of pendingOf(chatId)) {
       if (!cutOff(p) || uploading.has(p.id) || resuming.has(p.id)) continue
-      resuming.add(p.id)
-      void keeper.get(p.id).then((file) => {
-        resuming.delete(p.id)
-        if (!pendingOf(chatId).some((q) => q.id === p.id)) return
-        if (!file) return setPendingOf(chatId, (list) => list.map((q) => (q.id === p.id ? { ...q, lost: true, progress: undefined } : q)))
-        const preview = IMAGE_TYPES.includes(p.mimeType) ? URL.createObjectURL(file) : undefined
-        setPendingOf(chatId, (list) => list.map((q) => (q.id === p.id ? { ...q, preview, progress: 0 } : q)))
-        stream(p.id, file, p.name, preview)
-      })
+      find(p.id, deps.keeper)
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per chat, after a reload
   }, [chatId])
+  /** Try again: the same file uploads again in the same chip. Once only, however many clicks; × stops it. */
+  const retry = (file: Pending) => {
+    const p = pendingOf(key).find((q) => q.id === file.id)
+    if (!p?.failed?.retry || uploading.has(p.id) || resuming.has(p.id)) return
+    const kept = held.get(p.id)
+    if (kept) return restart(p.id, kept)
+    const keeper = chatId === undefined ? undefined : deps.keeper
+    if (!keeper) return update(p.id, { lost: true, failed: undefined })
+    update(p.id, { failed: undefined, progress: 0 })
+    find(p.id, keeper)
+  }
   const unattach = (removed: Pending[]) => {
     forget(removed, true)
     const ids = new Set(removed.map((p) => p.id))
@@ -184,7 +217,7 @@ export function useAttachments(
           continue
         }
         setPending((list) => [...list, { ...base, progress: 0 }])
-        stream(id, file, name, preview)
+        stream(id, file)
       } catch {
         if (preview) URL.revokeObjectURL(preview)
         notify(`Could not read ${name}`)
@@ -203,7 +236,7 @@ export function useAttachments(
     })
     if (added.length) setPending((list) => [...list, ...added])
   }
-  return { pending, attach, unattach, sent, restore }
+  return { pending, attach, unattach, sent, restore, retry }
 }
 
 /**

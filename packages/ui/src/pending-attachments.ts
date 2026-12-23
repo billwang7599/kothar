@@ -32,8 +32,11 @@ function previewOf(p: Stored) {
   }
 }
 
-/** A file whose upload a reload cut off, until its file is found again (use-attachments.ts) or found missing. */
-export const cutOff = (p: Omit<Pending, 'preview'>) => p.base64 === undefined && p.uploadId === undefined && !p.lost
+/**
+ * A file whose upload a reload cut off, until its file is found again (use-attachments.ts) or found missing. One whose
+ * upload failed isn't: it waits, kept, for Try again or ×.
+ */
+export const cutOff = (p: Omit<Pending, 'preview'>) => p.base64 === undefined && p.uploadId === undefined && !p.lost && !p.failed
 
 function load(chatId: string): Pending[] {
   const stored = readAll()[chatId]
