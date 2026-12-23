@@ -303,12 +303,15 @@ export function closeOnSignals(close: (force?: boolean) => Promise<void>, { term
 }
 
 /**
- * Whether this process runs under a service manager: our own units set KOTHAR_SERVICE=1, and systemd sets
- * INVOCATION_ID and JOURNAL_STREAM for every service. Its output then goes to a log that keeps it (systemd's journal),
- * so no secret is ever printed.
+ * Whether this process runs under a service manager, whose log keeps its output (systemd's journal), so the window's
+ * token must never be printed. Our own units set KOTHAR_SERVICE=1: always a service. systemd sets INVOCATION_ID and
+ * JOURNAL_STREAM for every service, but a terminal started by one (GNOME Terminal is a systemd user service) passes them
+ * on to its shells, so with stdout on a real terminal they don't count: a terminal isn't a log.
  */
-export function runsAsService(env: Record<string, string | undefined>) {
-  return env.KOTHAR_SERVICE === '1' || !!env.INVOCATION_ID || !!env.JOURNAL_STREAM
+export function runsAsService(env: Record<string, string | undefined>, { stdoutIsTerminal = false }: { stdoutIsTerminal?: boolean } = {}) {
+  if (env.KOTHAR_SERVICE === '1') return true
+  if (stdoutIsTerminal) return false
+  return !!env.INVOCATION_ID || !!env.JOURNAL_STREAM
 }
 
 /**
@@ -336,7 +339,7 @@ export async function runCoreProcess({ server = false }: { server?: boolean } = 
     const run = await runRestartable((restart) =>
       startCore({ env, restart, server: asServer, ...(process.platform === 'darwin' && { keepAwake: caffeinateHold }) }),
     )
-    for (const line of startLines(run.current(), { server: asServer, service: runsAsService(env) })) console.log(line)
+    for (const line of startLines(run.current(), { server: asServer, service: runsAsService(env, { stdoutIsTerminal: process.stdout.isTTY === true }) })) console.log(line)
     closeOnSignals(run.close, process.platform === 'linux' ? { termWaitMs: Number(env.KOTHAR_TERM_WAIT_MS) || TERM_WAIT_MS } : {})
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)

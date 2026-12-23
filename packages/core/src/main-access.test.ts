@@ -137,6 +137,16 @@ it('knows it runs as a service from its own unit or from systemd', () => {
   expect(runsAsService({ JOURNAL_STREAM: '8:123' })).toBe(true)
 })
 
+it('still prints the link in a terminal started by a systemd user service (GNOME Terminal), but never in our own unit', () => {
+  // GNOME Terminal runs as a systemd user service and passes these on to every shell it opens.
+  const gnome = { INVOCATION_ID: 'abc', JOURNAL_STREAM: '8:123' }
+  expect(runsAsService(gnome, { stdoutIsTerminal: true })).toBe(false)
+  // Output going anywhere but a terminal may be the journal, which keeps it: no token there.
+  expect(runsAsService(gnome, { stdoutIsTerminal: false })).toBe(true)
+  expect(runsAsService({ KOTHAR_SERVICE: '1' }, { stdoutIsTerminal: true })).toBe(true)
+  expect(runsAsService({}, { stdoutIsTerminal: false })).toBe(false)
+})
+
 // A pretend tailscale whose Serve config has Kothar's entry for an old core port, 4400, on 443.
 function oldEntryTailscale() {
   const calls: string[][] = []
