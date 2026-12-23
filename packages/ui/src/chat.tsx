@@ -1,7 +1,7 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
 // the right sidebar (right-sidebar.tsx) beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent as ReactWheelEvent } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
 import { draftOf, draftQuotesOf, saveDraft, saveDraftQuotes, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
@@ -178,6 +178,8 @@ function exactTopIn(list: HTMLElement, el: HTMLElement) {
 const halfDevicePx = () => 0.5 / (globalThis.devicePixelRatio || 1)
 /** Within this of the bottom, the view follows new output down. */
 export const FOLLOW_PX = 16
+/** How long after the last scroll (or the pointer's last move) the transcript's rows take the pointer again. */
+const SCROLL_HOVER_MS = 150
 
 type TranscriptRowProps = Omit<ComponentProps<typeof TurnSteps>, 'steps'> & {
   row: ReturnType<typeof foldSteps>[number]
@@ -802,9 +804,105 @@ export const Chat = memo(function Chat(props: ChatProps) {
     measure()
     keepWindowSoon(true)
   }
+  /**
+   * While the transcript scrolls under a still pointer, a clear layer over its view takes the pointer (the shield):
+   * each row sliding under it changed :hover, and the next scroll event's reads of the layout (the end, the jump
+   * button's gap, the eye) restyled the transcript for it mid-frame, two thirds of plain scrolling's style work. One
+   * layer switched on and off, not the rows: pointer-events set on the rows restyled every row each time it changed.
+   * A sideways swipe over a code block or table that scrolls sideways is passed on to it (passSideways). Not while a
+   * button is down (a text selection being dragged keeps its events) or the pointer just moved
+   * (it's on its way to something); back SCROLL_HOVER_MS after the last scroll, or at once when the pointer moves.
+   */
+  const hover = useRef({ timer: 0, at: 0, moved: -Infinity, pressed: false, view: -1, rescue: null as { x: number; y: number } | null })
+  const shieldRef = useRef<HTMLDivElement>(null)
+  const holdHover = () => {
+    const shield = shieldRef.current
+    const list = listRef.current
+    const h = hover.current
+    const now = performance.now()
+    if (!shield || !list || h.pressed || now - h.moved < SCROLL_HOVER_MS) return
+    h.at = now
+    if (h.timer) return
+    // As tall as the view inside its padding, set when that changes: any taller and it would add room to scroll into.
+    if (h.view !== list.clientHeight) {
+      h.view = list.clientHeight
+      const pad = getComputedStyle(list)
+      const px = `${Math.max(0, h.view - (parseFloat(pad.paddingTop) || 0) - (parseFloat(pad.paddingBottom) || 0))}px`
+      Object.assign(shield.style, { height: px, marginBottom: `-${px}` })
+    }
+    shield.style.pointerEvents = 'auto'
+    const done = () => {
+      const wait = h.at + SCROLL_HOVER_MS - performance.now()
+      h.timer = wait > 0 ? window.setTimeout(done, wait) : 0
+      if (!h.timer) releaseHover()
+    }
+    h.timer = window.setTimeout(done, SCROLL_HOVER_MS)
+  }
+  const releaseHover = () => {
+    const h = hover.current
+    window.clearTimeout(h.timer)
+    h.timer = 0
+    if (shieldRef.current?.style.pointerEvents) shieldRef.current.style.pointerEvents = ''
+  }
+  /** A press: rows take the pointer again at once, and it keeps them while it lasts. */
+  const pressed = (e: ReactPointerEvent<HTMLElement>) => {
+    const h = hover.current
+    // Pressed on a row the pointer went through as the scroll stopped: its click is passed on to that row (clicked).
+    h.rescue = h.timer && e.target === shieldRef.current ? { x: e.clientX, y: e.clientY } : null
+    releaseHover()
+    if (h.pressed) return
+    h.pressed = true
+    const up = () => {
+      h.pressed = false
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+  }
+  /** The click of a press that landed on the transcript itself while its rows ignored the pointer, given to the row. */
+  const clicked = (e: ReactMouseEvent<HTMLElement>) => {
+    const at = hover.current.rescue
+    hover.current.rescue = null
+    if (!at || e.target !== e.currentTarget) return
+    const el = document.elementFromPoint(at.x, at.y)
+    if (!el || el === e.currentTarget || !contentRef.current?.contains(el)) return
+    // The click itself is the init: its position, keys, button and count (a click bubbles and can be cancelled).
+    el.dispatchEvent(new MouseEvent('click', e.nativeEvent))
+  }
+  /**
+   * A sideways wheel or swipe that reached the transcript itself because its rows ignored the pointer: given to the
+   * code block or table under the pointer, as it would have gone with the rows taking it, for the rest of that swipe.
+   */
+  const sideways = useRef<{ el: HTMLElement; at: number } | null>(null)
+  const passSideways = (e: ReactWheelEvent<HTMLElement>) => {
+    if (e.target !== shieldRef.current || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+    const now = performance.now()
+    let to = sideways.current
+    if (!to || now - to.at > SCROLL_HOVER_MS) {
+      sideways.current = null
+      const content = contentRef.current
+      if (!hover.current.timer || !content) return
+      releaseHover()
+      const under = document.elementFromPoint(e.clientX, e.clientY)
+      let el = under instanceof HTMLElement && content.contains(under) ? under : null
+      while (el && el !== content && el.scrollWidth <= el.clientWidth) el = el.parentElement
+      if (!el || el === content) return
+      to = sideways.current = { el, at: now }
+    }
+    to.at = now
+    to.el.scrollLeft += e.deltaX
+  }
+  const pointerMoved = (e: ReactPointerEvent<HTMLElement>) => {
+    // A move of the pointer itself, not one the browser makes up for what slid under it.
+    if (!e.movementX && !e.movementY) return
+    hover.current.moved = performance.now()
+    if (hover.current.timer) releaseHover()
+  }
   const scrolled = () => {
     const list = listRef.current
     if (!list) return
+    holdHover()
     recordScroll(workFolder.debugMode === true, chat.id, send)
     const top = list.scrollTop
     const end = list.scrollHeight - list.clientHeight
@@ -1529,6 +1627,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           onWheel={(event) => {
             recordScroll(workFolder.debugMode === true, chat.id, send)
             if (recording()) note('wheel', { dy: event.deltaY, mode: event.deltaMode })
+            passSideways(event)
             userScrolls(event.deltaY)
           }}
           onTouchStart={() => userScrolls()}
@@ -1539,7 +1638,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
             stopGlide()
             letGo()
           }}
+          onPointerDownCapture={pressed}
+          onPointerMove={pointerMoved}
+          onClick={clicked}
         >
+          {/* Takes the pointer while the view scrolls (holdHover); otherwise lets it through. No height in the flow. */}
+          <div ref={shieldRef} className="pointer-events-none sticky top-0 z-30 shrink-0" aria-hidden="true" data-hover-shield="" />
           <div
             className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10"
             ref={contentRef}
