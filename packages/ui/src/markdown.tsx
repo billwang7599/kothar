@@ -86,8 +86,18 @@ const itemText = (node: HastEl): string =>
       ? (node.value ?? '')
       : (node.children ?? []).map(itemText).join('').replace(/\s+/g, ' ').trim()
 const isCheckbox = (node: HastEl | undefined) => node?.tagName === 'input' && node.properties?.type === 'checkbox'
+// Each block of text takes its direction from its own first letters, so Arabic or Hebrew reads right to left in a reply
+// that's otherwise English; code always reads left to right, and inline code keeps its own run inside such a line.
+// Set here, in a pass the parse makes anyway, so drawing a reply adds nothing.
+const DIRECTIONS: Record<string, 'auto' | 'ltr'> = {
+  ...Object.fromEntries(['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'td', 'th'].map((tag) => [tag, 'auto'])),
+  pre: 'ltr',
+  code: 'ltr',
+}
 const trimTaskItems = (node: HastEl) => {
   for (const child of node.children ?? []) {
+    const dir = child.tagName && DIRECTIONS[child.tagName]
+    if (dir) (child.properties ??= {}).dir = dir
     const classes = child.properties?.className
     if (child.tagName === 'li' && Array.isArray(classes) && classes.includes('task-list-item')) {
       const first = child.children?.find((c) => c.type === 'element')
@@ -213,9 +223,13 @@ const components: Components = {
   table: ({ node: _node, ...props }) => <FadingTable {...props} />,
 }
 
+// A table or code block wider than the column scrolls sideways; then, and only then, it's a Tab stop, so the keyboard
+// can scroll it too. Its edge fade already knows whether it's wider (useEdgeFade), so this reads no layout of its own.
+const SCROLLS = 'Scrolls sideways'
+
 function FadingTable(props: ComponentProps<'table'>) {
-  const [ref] = useEdgeFade<HTMLTableElement>()
-  return <table {...props} ref={ref} className="edge-fade" />
+  const [ref, overflows] = useEdgeFade<HTMLTableElement>()
+  return <table {...props} ref={ref} className="edge-fade" {...(overflows && { tabIndex: 0, 'aria-label': SCROLLS })} />
 }
 
 /** A display formula, which scrolls sideways on its own when it's wider than the column. */
@@ -415,7 +429,14 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
         </Hint>
       )}
       {text && <CopyButton text={text} label="Copy code" className={`absolute ${top} right-6 border bg-elevated shadow-floating`} />}
-      <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined} style={height ? { maxHeight: height } : undefined}>
+      <pre
+        {...props}
+        ref={ref}
+        className="edge-fade"
+        data-wrap={wrap || undefined}
+        style={height ? { maxHeight: height } : undefined}
+        tabIndex={overflows && !wrap ? 0 : undefined}
+      >
         {body}
       </pre>
       {folds && (

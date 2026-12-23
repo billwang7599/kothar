@@ -47,14 +47,14 @@ test('never renders raw HTML', () => {
 
 test('<br> in a table cell or paragraph is a line break', () => {
   const html = render('| grid |\n|---|\n| `1 2 3`<br>`4 5 6`<br/>`7 8 9` |\n\none<BR />two')
-  expect(html).toContain('<td><code>1 2 3</code><br/>\n<code>4 5 6</code><br/>\n<code>7 8 9</code></td>')
+  expect(html).toContain('<td dir="auto"><code dir="ltr">1 2 3</code><br/>\n<code dir="ltr">4 5 6</code><br/>\n<code dir="ltr">7 8 9</code></td>')
   expect(html).toContain('one<br/>\ntwo')
   expect(html).not.toContain('&lt;br')
 })
 
 test('<br> inside code stays literal', () => {
   const html = render('`a<br>b`\n\n```\nx<br>y\n```')
-  expect(html).toContain('<code>a&lt;br&gt;b</code>')
+  expect(html).toContain('<code dir="ltr">a&lt;br&gt;b</code>')
   expect(html).toContain('x&lt;br&gt;y')
 })
 
@@ -160,7 +160,7 @@ test('leaves dollar amounts as text', () => {
 test('leaves math in code as code', () => {
   const html = render('Run `echo $x$` then:\n\n```\n$$\na_1\n$$\n```')
   expect(html).not.toContain('katex')
-  expect(html).toContain('<code>echo $x$</code>')
+  expect(html).toContain('<code dir="ltr">echo $x$</code>')
   expect(html).toContain('$$\na_1\n$$')
 })
 
@@ -188,7 +188,7 @@ test('draws a tight task list with themed, read-only checkboxes and no gap befor
   const html = render('- [ ] **Old flow** or new\n- [x] done')
   expect(html).not.toContain('<input')
   expect(html).toContain(
-    '<li class="task-list-item"><span class="task-check" role="checkbox" aria-label="Old flow or new" aria-checked="false" aria-readonly="true"></span><strong>Old flow</strong> or new</li>',
+    '<li class="task-list-item" dir="auto"><span class="task-check" role="checkbox" aria-label="Old flow or new" aria-checked="false" aria-readonly="true"></span><strong>Old flow</strong> or new</li>',
   )
   expect(html).toMatch(/<span class="task-check" role="checkbox" aria-label="done" aria-checked="true" aria-readonly="true" data-checked="true"><svg[^>]*>.*?<\/svg><\/span>done<\/li>/)
 })
@@ -196,13 +196,20 @@ test('draws a tight task list with themed, read-only checkboxes and no gap befor
 test('draws a loose task list the same way, with the checkbox inside the first paragraph', () => {
   const html = render('- [ ] first\n\n- [x] second\n  - [ ] nested')
   expect(html).not.toContain('<input')
-  expect(html).toContain('<li class="task-list-item">\n<p><span class="task-check" role="checkbox" aria-label="first" aria-checked="false" aria-readonly="true"></span>first</p>')
-  expect(html).toMatch(/<p><span class="task-check"[^>]*data-checked="true"><svg[^>]*>.*?<\/svg><\/span>second<\/p>/)
-  expect(html).toContain('<li class="task-list-item"><span class="task-check" role="checkbox" aria-label="nested" aria-checked="false" aria-readonly="true"></span>nested</li>')
+  expect(html).toContain('<li class="task-list-item" dir="auto">\n<p dir="auto"><span class="task-check" role="checkbox" aria-label="first" aria-checked="false" aria-readonly="true"></span>first</p>')
+  expect(html).toMatch(/<p dir="auto"><span class="task-check"[^>]*data-checked="true"><svg[^>]*>.*?<\/svg><\/span>second<\/p>/)
+  expect(html).toContain('<li class="task-list-item" dir="auto"><span class="task-check" role="checkbox" aria-label="nested" aria-checked="false" aria-readonly="true"></span>nested</li>')
 })
 
 test('leaves plain list items and text starting with a space alone', () => {
   const html = render('- plain\n- `[ ]` code')
   expect(html).not.toContain('task-check')
-  expect(html).toContain('<li>plain</li>')
+  expect(html).toContain('<li dir="auto">plain</li>')
+})
+
+test('each block of text takes its own direction; code always reads left to right', () => {
+  const html = render('# כותרת\n\nשלום עולם, with English.\n\n- פריט\n\n> ציטוט\n\n| א |\n|---|\n| ב |\n\n```\nconst a = 1\n```\n\nRun `npm test` now.')
+  for (const tag of ['h1', 'p', 'li', 'blockquote', 'th', 'td']) expect(html, tag).toMatch(new RegExp(`<${tag}[^>]* dir="auto"`))
+  expect(html).toMatch(/<pre[^>]* dir="ltr"/)
+  expect(html).toContain('<code dir="ltr">npm test</code>')
 })
