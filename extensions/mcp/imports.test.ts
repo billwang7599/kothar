@@ -141,6 +141,19 @@ describe('importing', () => {
     expect(await p.tab.view('add-own')).toContain('Import from other apps…')
   })
 
+  it('masks a password, key or token in a server’s command line or address in the import list', async () => {
+    const home = temp('kothar-mcp-masked-')
+    writeFileSync(
+      join(home, '.claude.json'),
+      JSON.stringify({ mcpServers: { pg: { command: 'pg-mcp', args: ['postgres://me:hunter2@localhost/db'] }, api: { url: 'https://mcp.example.com/sse?api_key=abc123' } } }),
+    )
+    const listed = await page(home, []).tab.view('import')
+    expect(listed).not.toContain('hunter2')
+    expect(listed).not.toContain('abc123')
+    expect(listed).toContain('postgres://me:•••@localhost/db')
+    expect(listed).toContain('api_key=•••')
+  })
+
   it('says so when no app has any server', async () => {
     const p = page(temp('kothar-mcp-empty-'), [])
     expect(p.tab.offer()).toBeUndefined()

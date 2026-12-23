@@ -279,6 +279,18 @@ export const kindOf = (draft: Pick<Draft, 'transport' | 'command'>) =>
 
 // An environment variable or header that holds a secret by its name.
 export const secretName = (name: string) => /key|token|secret|password|passwd|credential|auth|cookie|session|pat$/i.test(name)
+// A server's command line or address as shown, with any password, key or token in it masked: a URL's password,
+// a secret-named value (?api_key=…, --token=…) or flag's value (--api-key abc), and well-known token shapes. The app's
+// Import from your setup masks the same way (ui import-projects.tsx).
+const SECRET_WORD = 'key|token|secret|password|passwd|pwd|auth|credential'
+const SECRETS: [RegExp, string][] = [
+  [/(\/\/[^/\s:@]+:)[^@\s/]+@/g, '$1•••@'],
+  [new RegExp(`((?:^|[?&;\\s])[\\w.-]*(?:${SECRET_WORD})[\\w.-]*=)[^&\\s]+`, 'gi'), '$1•••'],
+  [new RegExp(`((?:^|\\s)--?[\\w-]*(?:${SECRET_WORD})[\\w-]*\\s+)(?!-)\\S+`, 'gi'), '$1•••'],
+  [/\b(?:gh[pousr]_|github_pat_|sk-|sk_live_|xox[abpr]-|glpat-|AKIA|AIza)[\w-]{6,}/g, '•••'],
+]
+export const masked = (text: string) => SECRETS.reduce((shown, [find, put]) => shown.replace(find, put), text)
+
 // A value a README leaves for the user to fill in: <your-token>, ${API_KEY}, YOUR_API_KEY, xxx, ….
 export const placeholder = (value: string) =>
   !value.trim() || /^<.*>$|^\$\{.*\}$|^\{\{.*\}\}$|^your[_\s-]|[_-]here$|^x{3,}$|^\.\.\.$|^…$|^(?:Bearer\s+)?(?:<.*>|\$\{.*\}|YOUR[_-].*|x{3,})$/i.test(value.trim())
