@@ -160,7 +160,7 @@ describe.each(['extension', 'theme'] as const)('updating a Marketplace %s', (kin
   })
 })
 
-describe.each(['extension', 'theme'] as const)('uninstalling a %s', (kind) => {
+describe.each(['extension', 'theme'] as const)('uninstalling: %s', (kind) => {
   const folderOf = (garage: string) => join(garage, kind === 'extension' ? 'community' : 'themes')
   const uninstall = (garage: string, id: string) => openMarketplace({ garage, url: CATALOG_URL, fetch: vi.fn() }).uninstall(kind, id)
 
