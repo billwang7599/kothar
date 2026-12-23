@@ -1,5 +1,5 @@
 # Builds Kothar on a Mac, signs and notarizes it, and publishes a GitHub Release with the DMG, plus the zip and
-# latest-mac.yml that auto-update reads (CONTRIBUTING.md, "Releasing"). A pushed v* tag releases; running it by hand (Actions → Release → Run workflow) is a dry run that builds,
+# latest-mac.yml that auto-update reads (docs/releasing.md). A pushed v* tag releases; running it by hand (Actions → Release → Run workflow) is a dry run that builds,
 # signs, notarizes and verifies, keeps the DMG as a workflow artifact for a week, and publishes nothing.
 name: Release
 on:

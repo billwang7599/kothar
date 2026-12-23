@@ -92,7 +92,7 @@ jobs:
         working-directory: bench
       - run: npm run build -w @kothar/ui
       - run: node scripts/check-browsers.mjs --browsers webkit,firefox
-  # The accessibility check (CONTRIBUTING.md → Checks): axe-core and the keyboard paths on every main surface, light and
+  # The accessibility check (docs/testing.md, Accessibility): axe-core and the keyboard paths on every main surface, light and
   # dark, in headless Chromium, with the fake engine. axe lives in bench/ and is loaded by the check, never bundled.
   a11y:
     runs-on: ubuntu-latest

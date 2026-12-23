@@ -32,13 +32,13 @@ started it, under the same switches: its per-chat settings apply. The only thing
 is start subagents itself. So "run this in a subagent" works for any tool you write.
 
 Leave a tool out of subagents (`offered: (caller) => !caller.worker`) only when it makes no sense there, such as a tool
-that hands the user a plan to approve in their own chat. Core extensions that do this today:
+that hands the user a plan to approve in their own chat. Extensions that do this today:
 
 | Tool | Extension | Why not in a subagent |
 |---|---|---|
 | `submit_plan` | Plan | It hands the plan in to the user's own chat for approval. |
 | `create_chat` | Home | Only Home makes spaces. |
-| `deep_research` | Research | Not to its own research subagents: research doesn't nest. Any other subagent can run it. |
+| `deep_research` | Research (community) | Not to its own research subagents: research doesn't nest. Any other subagent can run it. |
 
 ## Writing tools an agent can combine
 

@@ -12,7 +12,7 @@ process of their own: message types, the host and hook tables and a small valida
 process: it loads its main.mjs and serves it on the local socket Kothar made for it. Kothar uses them only when
 `KOTHAR_EXTENSION_RPC=1`; see [docs/extension-protocol.md](../../docs/extension-protocol.md).
 
-Every built-in extension in [`extensions/`](../../extensions/README.md) is written against this file alone, and so is
+Every core extension in [`extensions/`](../../extensions/README.md) is written against this file alone, and so is
 every community extension.
 
 ## Using it

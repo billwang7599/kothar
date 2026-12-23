@@ -1269,7 +1269,7 @@ export const workerRequests = (chats: ChatView[], chatId: string): WorkerRequest
  * Reconnect's wait: a turn cut off by a network error, held until the connection is back. The user needn't act on it
  * (it continues by itself), so it never badges the Inbox, and the box says it waits for the connection. Known by id
  * since an extension's wait can't yet say it needs no answer (a gap in the extension API, like the defaults in
- * CONTRIBUTING's Decisions); Reconnect is a built-in part of Kothar.
+ * docs/decisions.md); Reconnect is a built-in part of Kothar.
  */
 const CONNECTION_WAIT = 'reconnect'
 const waitsForConnection = (wait: { extension: string; goesOn?: boolean }) => wait.extension === CONNECTION_WAIT && !wait.goesOn

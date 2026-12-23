@@ -61,7 +61,7 @@ CHROME=<…> node bench/browser/trace.ts /real/hn
 ```
 
 `--tools` picks tools (`kothar,kothar-direct,playwright,devtools,agent-browser`), `--pages` picks `synthetic`, `real`
-or `all`. On kothar-ci, wrap each run in `node scripts/ci-lock.mjs browser -- …` (CONTRIBUTING.md, Performance) and
+or `all`. On kothar-ci, wrap each run in `node scripts/ci-lock.mjs browser -- …` ([docs/performance.md](../../docs/performance.md)) and
 use its Chromium: `CHROME=/opt/ms-playwright/chromium-1255/chrome-linux64/chrome`.
 
 ## What's fair and what isn't

@@ -76,8 +76,8 @@ export function runningFrom(chat: Pick<Chat, 'entries' | 'status' | 'held'>): nu
   return start < 0 ? 0 : groupStart(chat.entries, start)
 }
 
-// forget: an agent removing messages from its own chat, with the user's leave each time (see CONTRIBUTING.md,
-// Decisions). It takes what Delete takes per message, through the same removal.
+// forget: an agent removing messages from its own chat, with the user's leave each time (see docs/decisions.md).
+// It takes what Delete takes per message, through the same removal.
 
 // The most ids one call may name, ranges counted out, and the most lines its card lists.
 const FORGET_MAX_IDS = 5000
