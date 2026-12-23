@@ -11,6 +11,13 @@ export { isRecord } from './shared.ts'
 /** Text with every regex special character escaped, so it matches itself. */
 export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** An engine's epoch time (seconds, or milliseconds when that large) as an ISO date; undefined when it isn't one. */
+export const isoOf = (epoch: unknown) => {
+  const seconds = Number(epoch)
+  if (!Number.isFinite(seconds) || seconds <= 0) return undefined
+  return new Date(seconds < 1e12 ? seconds * 1000 : seconds).toISOString()
+}
+
 /** An error's message, or the thrown value as text. */
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 

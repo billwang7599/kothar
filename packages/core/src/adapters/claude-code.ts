@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { type AccountStatus, type Adapter, isRecord, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow, type EditDiff } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
+import { isoOf } from '../util.ts'
 import { onJsonLines } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
 import { commandsFrom, jsonOf, readCommands, readSetupFiles, serversFromMap } from './setup.ts'
@@ -338,13 +339,6 @@ async function authStatus(machine: Machine, accountDir?: string): Promise<Accoun
   } catch {
     return { signedIn: false }
   }
-}
-
-// Claude Code gives resets in seconds since the epoch.
-const isoOf = (epoch: unknown) => {
-  const seconds = Number(epoch)
-  if (!Number.isFinite(seconds) || seconds <= 0) return undefined
-  return new Date(seconds < 1e12 ? seconds * 1000 : seconds).toISOString()
 }
 
 // The file a permission request touches: the edited or read file, or for a search, its folder joined with its file
