@@ -1,0 +1,250 @@
+#!/bin/sh
+# Installs Kothar's server for your user and starts it as a service: a systemd user service on Linux, a launchd agent
+# on macOS. No sudo; it never changes anything outside your home folder. Running it again changes nothing that's
+# already right.
+#
+#   sh install-server.sh --from kothar-server-0.6.0.tar.gz   (or --from <the unpacked folder>)
+#   sh install-server.sh --from … --dry-run                  says what it would do and writes nothing
+#   sh install-server.sh --from … --no-start                 installs, but leaves the service off
+#
+# There's no download yet: build the server from a clone with `npm run package:server` and copy the .tar.gz here.
+#
+# What goes where:
+#   ~/.local/lib/kothar-server/<version>/   the server (current -> the one in use)
+#   ~/.local/bin/kothar                     the kothar command (a two-line launcher this script writes)
+#   ~/.config/systemd/user/kothar-server.service, or ~/Library/LaunchAgents/com.kothar.server.plist
+# Kothar's own data (chats, settings, paired computers) stays in its main folder and is never touched here.
+set -eu
+
+NODE_MAJOR=26
+MARKER='# kothar-server launcher (made by install-server.sh)'
+UNIT_NAME=kothar-server.service
+AGENT_LABEL=com.kothar.server
+
+say() { printf '%s\n' "$*"; }
+warn() { printf '%s\n' "$*" >&2; }
+die() {
+  warn "$1"
+  exit "${2:-1}"
+}
+
+from=''
+dry=0
+start=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --from)
+      [ $# -ge 2 ] || die 'install-server: --from needs a file or folder.' 2
+      from=$2
+      shift 2
+      ;;
+    --from=*)
+      from=${1#--from=}
+      shift
+      ;;
+    --dry-run)
+      dry=1
+      shift
+      ;;
+    --no-start)
+      start=0
+      shift
+      ;;
+    -h | --help)
+      sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *) die "install-server: unknown option $1. Run with --help." 2 ;;
+  esac
+done
+
+[ -n "$from" ] || die "There's no Kothar server download yet. Build one from a clone with: npm run package:server
+Copy the .tar.gz it makes to this computer, then run: sh install-server.sh --from kothar-server-<version>.tar.gz" 2
+
+: "${HOME:?install-server: HOME isn't set.}"
+os=${KOTHAR_INSTALL_OS:-$(uname -s)}
+case "$os" in
+  Linux | Darwin) ;;
+  *) die "Kothar's server runs on Linux or macOS, not $os." ;;
+esac
+
+# --- Node.js ---
+
+node_bin=$(command -v node 2>/dev/null || true)
+[ -n "$node_bin" ] || die "Kothar's server needs Node.js $NODE_MAJOR or newer, and there's none here. Install it (nodejs.org), then run this again."
+node_version=$("$node_bin" -p 'process.versions.node' 2>/dev/null || echo 0)
+[ "${node_version%%.*}" -ge "$NODE_MAJOR" ] 2>/dev/null ||
+  die "Kothar's server needs Node.js $NODE_MAJOR or newer; this one is $node_version. Update it (nodejs.org), then run this again."
+# The service starts with a short PATH, so the launcher names this node by its full path.
+case "$node_bin" in
+  /*) ;;
+  *) node_bin=$(cd "$(dirname "$node_bin")" && pwd)/$(basename "$node_bin") ;;
+esac
+
+# --- The server to install ---
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/kothar-install.XXXXXX")
+cleanup() { rm -rf "${work:?}"; }
+trap cleanup EXIT INT TERM
+
+if [ -d "$from" ]; then
+  src=$(cd "$from" && pwd)
+elif [ -f "$from" ]; then
+  case "$from" in
+    *.tar.gz | *.tgz) ;;
+    *) die "install-server: $from isn't a .tar.gz from npm run package:server." 2 ;;
+  esac
+  mkdir "$work/unpacked"
+  tar -xzf "$from" -C "$work/unpacked" || die "install-server: couldn't unpack $from."
+  src="$work/unpacked/kothar-server"
+else
+  die "install-server: $from doesn't exist." 2
+fi
+for need in VERSION lib/kothar.mjs service/kothar-server.service service/com.kothar.server.plist; do
+  [ -e "$src/$need" ] || die "install-server: $from isn't a Kothar server build (it has no $need)."
+done
+version=$(tr -d ' \n' <"$src/VERSION")
+case "$version" in
+  '' | *[!0-9A-Za-z.+-]*) die "install-server: $from has a version Kothar can't read." ;;
+esac
+
+lib="$HOME/.local/lib/kothar-server"
+dest="$lib/$version"
+bin="$HOME/.local/bin/kothar"
+changed=0
+
+# Puts the file $1 at $2 with mode $3 only when it differs, atomically; sets changed=1 when it does (or would).
+put() {
+  if [ -f "$2" ] && cmp -s "$1" "$2"; then return 0; fi
+  changed=1
+  if [ "$dry" = 1 ]; then
+    say "Would write $2"
+    return 0
+  fi
+  mkdir -p "$(dirname "$2")"
+  cp "$1" "$2.tmp.$$"
+  chmod "$3" "$2.tmp.$$"
+  mv -f "$2.tmp.$$" "$2"
+}
+
+# --- Copy the server in ---
+
+if [ -d "$dest" ] && diff -rq "$src" "$dest" >/dev/null 2>&1; then
+  say "Kothar server $version is already installed."
+elif [ "$dry" = 1 ]; then
+  say "Would install Kothar server $version in $dest"
+  changed=1
+else
+  mkdir -p "$lib"
+  rm -rf "${dest:?}.new.$$"
+  cp -R "$src" "$dest.new.$$"
+  if [ -d "$dest" ]; then mv "$dest" "$dest.old.$$"; fi
+  mv "$dest.new.$$" "$dest"
+  rm -rf "${dest:?}.old.$$"
+  say "Installed Kothar server $version in $dest"
+  changed=1
+fi
+if [ "$(readlink "$lib/current" 2>/dev/null || true)" != "$version" ]; then
+  if [ "$dry" = 1 ]; then say "Would use $version as the current server"; else ln -sfn "$version" "$lib/current"; fi
+  changed=1
+fi
+
+# --- The kothar command ---
+
+if [ -e "$bin" ] && ! grep -qF "$MARKER" "$bin" 2>/dev/null; then
+  die "$bin is already there and isn't Kothar's server launcher. Move it, then run this again."
+fi
+quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+{
+  say '#!/bin/sh'
+  say "$MARKER"
+  say "KOTHAR_EXTENSIONS_DIR=$(quote "$lib/current/extensions") exec $(quote "$node_bin") $(quote "$lib/current/lib/kothar.mjs") \"\$@\""
+} >"$work/kothar"
+put "$work/kothar" "$bin" 755
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) warn "Note: ~/.local/bin isn't on your PATH. Add it to run kothar by name (the service doesn't need it)." ;;
+esac
+
+# --- Checks for Linux's sandbox ---
+
+if [ "$os" = Linux ]; then
+  bwrap_bin=$(command -v bwrap 2>/dev/null || true)
+  if [ -z "$bwrap_bin" ]; then
+    warn "Bubblewrap isn't installed, so Kothar will refuse every send. Install it: sudo apt install bubblewrap (or your system's package)."
+  elif ! "$bwrap_bin" --ro-bind / / --dev /dev --proc /proc true >/dev/null 2>&1; then
+    if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then
+      warn "Ubuntu's AppArmor stops bubblewrap, so Kothar will refuse every send. Allow it once: printf 'abi <abi/4.0>,\\ninclude <tunables/global>\\nprofile bwrap $bwrap_bin flags=(unconfined) {\\n  userns,\\n}\\n' | sudo tee /etc/apparmor.d/bwrap && sudo systemctl reload apparmor"
+    else
+      warn "Bubblewrap can't make a sandbox here (user namespaces are off, or this is a container), so Kothar will refuse every send. Turn on unprivileged user namespaces: sudo sysctl -w kernel.unprivileged_userns_clone=1"
+    fi
+  fi
+fi
+
+# --- The service ---
+
+install_changed=$changed
+changed=0
+if [ "$os" = Linux ]; then
+  unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT_NAME"
+  put "$src/service/kothar-server.service" "$unit" 644
+  if [ "$dry" = 1 ] && [ "$changed" = 1 ]; then cat "$src/service/kothar-server.service"; fi
+  if [ "$changed" = 1 ] || [ "$install_changed" = 1 ]; then verb=restart; else verb=start; fi
+  if [ "$dry" = 1 ]; then
+    say "Would run: systemctl --user daemon-reload, enable $UNIT_NAME$([ "$start" = 1 ] && printf ', %s it' "$verb")"
+  elif ! systemctl --user show-environment >/dev/null 2>&1; then
+    warn "This login can't reach your systemd user manager, so the service wasn't started. From a normal SSH login run: systemctl --user daemon-reload && systemctl --user enable --now $UNIT_NAME"
+    start=0
+  else
+    systemctl --user daemon-reload
+    systemctl --user enable --quiet "$UNIT_NAME"
+    if [ "$start" = 1 ]; then systemctl --user "$verb" "$UNIT_NAME"; fi
+  fi
+  if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)" = no ]; then
+    warn "Lingering is off, so Kothar stops when you log out. To keep it running, once: sudo loginctl enable-linger $(id -un)"
+  fi
+else
+  agent_dir="$HOME/Library/LaunchAgents"
+  plist="$agent_dir/$AGENT_LABEL.plist"
+  [ "$dry" = 1 ] || mkdir -p "$HOME/Library/Logs/Kothar"
+  # @HOME@ filled in without sed, so a home folder with any character in its name is fine.
+  fill() { HOME_PATH=$HOME awk '{ while ((i = index($0, "@HOME@")) > 0) $0 = substr($0, 1, i - 1) ENVIRON["HOME_PATH"] substr($0, i + 6); print }' "$1"; }
+  fill "$src/service/com.kothar.server.plist" >"$work/agent.plist"
+  put "$work/agent.plist" "$plist" 644
+  domain="gui/$(id -u)"
+  if [ "$start" = 0 ]; then
+    :
+  elif [ "$dry" = 1 ]; then
+    say "Would load $AGENT_LABEL with launchctl"
+  elif launchctl print "$domain/$AGENT_LABEL" >/dev/null 2>&1; then
+    if [ "$changed" = 1 ]; then
+      launchctl bootout "$domain/$AGENT_LABEL" 2>/dev/null || true
+      launchctl bootstrap "$domain" "$plist"
+    elif [ "$install_changed" = 1 ]; then
+      launchctl kickstart -k "$domain/$AGENT_LABEL"
+    fi
+  else
+    launchctl bootstrap "$domain" "$plist"
+  fi
+  warn "On a Mac, the server uses the same main folder and port as the Kothar app, so only one can run at a time. Use it on a Mac you don't run the app on."
+fi
+
+# --- Done ---
+
+[ "$dry" = 0 ] || exit 0
+if [ "$start" = 0 ]; then
+  say "Installed. The service is off; start it when you like."
+  exit 0
+fi
+tries=0
+until "$bin" server status 2>/dev/null; do
+  tries=$((tries + 1))
+  if [ "$tries" -ge 30 ]; then
+    warn "Kothar's server didn't answer after 15 s. See why with: journalctl --user -u $UNIT_NAME (Linux) or ~/Library/Logs/Kothar/server.log (macOS)"
+    exit 1
+  fi
+  sleep 0.5
+done
+say ''
+say 'Next, on your Mac: add this computer in Kothar over SSH (no code needed),'
+say 'or share it on Tailscale with: kothar server expose --tailscale, then kothar server pair'
