@@ -170,6 +170,11 @@ and there's no broker, no ssh and no file read.
   `<ui>/#token=<core token>`. Device tokens never reach the page: `window.kothar.servers` (the preload) returns
   computers and states without them, and answers only the window's own main frame.
 
+- **In the window** (`packages/ui/src/computers/`, loaded on demand): a quiet This Mac row in the sidebar's footer until
+  it's opened or a server is listed, then This Mac, each server with its status dot, and Add a computer (over SSH or
+  Tailscale). A state short of connected shows under the server's row with Back to This Mac. While the window shows a
+  server, the Mac's folder and file pickers aren't offered (they'd give Mac paths), and paths are typed instead.
+
 `node scripts/bench-broker.ts` (in this folder) measures the delay the broker adds to a streamed reply.
 
 ## Updates
