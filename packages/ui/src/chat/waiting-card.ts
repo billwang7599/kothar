@@ -51,11 +51,47 @@ export function handOnFrom(card: HTMLElement) {
     }
     const pane = card.closest('[data-chat-pane]') ?? document
     const next = [...pane.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`)].find((other) => other !== card && other.isConnected)
-    if (next) return focusCard(next)
+    if (next) return landOn(next)
     if (!focusOpenComposer()) return
     const box = document.activeElement
-    if (box instanceof HTMLTextAreaElement) handedOn = { box, text: box.value, at: Date.now() }
+    if (!(box instanceof HTMLTextAreaElement)) return
+    handedOn = { box, text: box.value, at: Date.now() }
+    // A draft waiting there isn't sent by the Enter that answered the card.
+    ignoreHeld(box, ['Enter'])
   })
+}
+
+/** How long what focus was just handed to ignores the answering keys: long enough for the second press of a double one. */
+const UNREAD_MS = 500
+
+/** Focus handed on to a card the user hasn't read yet: the key that answered the last one can't answer it unseen. */
+function landOn(card: HTMLElement) {
+  focusCard(card)
+  ignoreHeld(card, ['Enter', ' '])
+}
+
+/**
+ * The key that answered a card may still be down (a held Enter presses again and again) or pressed twice, and would
+ * press whatever focus went to: these keys do nothing in it until they're let go and UNREAD_MS has passed. Over once
+ * focus leaves it or a press of one gets through.
+ */
+function ignoreHeld(target: HTMLElement, keys: string[]) {
+  const from = Date.now()
+  const over = new AbortController()
+  const options = { capture: true, signal: over.signal }
+  let ignored = false
+  const press = (e: KeyboardEvent) => {
+    if (!keys.includes(e.key)) return
+    // Space presses a button as it comes up, so an ignored press is ignored both ways.
+    if (e.type === 'keydown') ignored = e.repeat || Date.now() - from < UNREAD_MS
+    if (ignored) {
+      e.preventDefault()
+      e.stopPropagation()
+    } else if (e.type === 'keydown') over.abort()
+  }
+  target.addEventListener('keydown', press, options)
+  target.addEventListener('keyup', press, options)
+  target.addEventListener('focusout', (e) => !target.contains(e.relatedTarget as Node | null) && over.abort(), options)
 }
 
 /**
@@ -77,7 +113,7 @@ export function takeHandOn(card: HTMLElement) {
   if (document.activeElement !== from.box || from.box.value !== from.text) return
   // A card in the open chat (the Inbox hands on to its own rows).
   if (!card.closest('[data-chat-pane]') || card.closest('[data-popup]')) return
-  focusCard(card)
+  landOn(card)
 }
 
 /** The key's action: the open chat's waiting card, else the Inbox when something waits elsewhere. */

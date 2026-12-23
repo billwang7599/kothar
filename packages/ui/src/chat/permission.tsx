@@ -75,10 +75,10 @@ export type PromptProps = {
   apart?: boolean
 }
 
-/** The words a waiting card's landing button shows for the key that jumps to it, or undefined while it has none. */
 /** What Approve answers: this request only; the same one asks again next time. */
 const ONCE = 'Only this once'
 
+/** The words a waiting card's landing button shows for the key that jumps to it, or undefined while it has none. */
 export const jumpHint = (keys: string | null | undefined) => (keys ? `${formatBinding(keys)} brings you here from anywhere` : undefined)
 
 export function PermissionPrompt({ permission, chat, connected, send, space, select, fromWorker, apart }: PromptProps) {

@@ -429,9 +429,9 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const accounts = state.accounts.find((a) => a.engine === selected?.engine)
   const activeAccount = accounts?.accounts.find((a) => a.id === accounts.active)
   const signedIn = activeAccount?.signedIn ?? engine?.signedIn
-  // Whether an engine can take a message, for the message box (EngineBlockContext); the same test as the banner's.
   // What approval cards read to say why they ask: the quiet chats, unchanged while a reply streams, and Settings.
   const permissionView = useMemo(() => ({ chats: chrome, workFolder: state.workFolder }), [chrome, state.workFolder])
+  // Whether an engine can take a message, for the message box (EngineBlockContext); the same test as the banner's.
   const engineBlock = useCallback((id: string | undefined) => engineBlockOf(state.engines, state.accounts, id), [state.engines, state.accounts])
 
   const connected = state.connected

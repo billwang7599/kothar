@@ -67,6 +67,57 @@ test('Approve by keyboard lands on the next waiting card, then on the message bo
   expect(document.activeElement).toBe(box())
 })
 
+const key = (type: 'keydown' | 'keyup', key: string, repeat = false) => {
+  const e = new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true })
+  act(() => void document.activeElement!.dispatchEvent(e))
+  return e.defaultPrevented
+}
+
+// A held Enter presses whatever has focus again and again, and a double press lands its second one on the next card.
+test("the key that answered a card can't answer the next one unread", async () => {
+  const now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  pane(['r1', 'r2'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw(['r2'])
+  expect(document.activeElement).toBe(approve('r2'))
+  // A quick second press, Enter or Space (which presses as it comes up).
+  expect(key('keydown', 'Enter')).toBe(true)
+  expect(key('keydown', ' ')).toBe(true)
+  // Tab still works meanwhile.
+  expect(key('keydown', 'Tab')).toBe(false)
+  // Still held long after: ignored until it's let go.
+  clock.mockReturnValue(now + 5000)
+  expect(key('keyup', ' ')).toBe(true)
+  expect(key('keydown', 'Enter', true)).toBe(true)
+  expect(key('keyup', 'Enter')).toBe(true)
+  // A fresh press answers.
+  expect(key('keydown', 'Enter')).toBe(false)
+  clock.mockRestore()
+})
+
+test("the key that answered the last card can't send a draft waiting in the message box", async () => {
+  pane(['r1'])
+  box().value = 'half a thought'
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw([])
+  expect(document.activeElement).toBe(box())
+  expect(key('keydown', 'Enter')).toBe(true)
+  expect(key('keydown', ' ')).toBe(false)
+})
+
+test('a late ask that takes focus is guarded the same way', async () => {
+  pane(['r1'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw([])
+  await redraw(['r2'])
+  expect(document.activeElement).toBe(approve('r2'))
+  expect(key('keydown', 'Enter')).toBe(true)
+})
+
 // An engine that asks one thing at a time sends its next ask only once this one's answered: it arrives a moment after
 // focus went to the message box.
 test('the next ask, arriving just after the hand-on, takes focus from the message box', async () => {
