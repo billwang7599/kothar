@@ -12,7 +12,10 @@ const fail = (text: string, code = 255) => {
   process.exit(code)
 }
 
-if (mode === 'pair') {
+// An ssh older than 8.7 (FAKE_SSH_OLD): it stops at ForkAfterAuthentication, as real ssh does at an unknown option.
+if (process.env.FAKE_SSH_OLD && args.some((arg) => /^ForkAfterAuthentication=/i.test(arg)))
+  fail('command-line: line 0: Bad configuration option: forkafterauthentication')
+else if (mode === 'pair') {
   process.stdout.write((process.env.FAKE_SSH_REPLY ?? '') + '\n')
   process.exit(0)
 } else if (mode === 'hostkey') fail('No ED25519 host key is known for box and you have requested strict checking.\nHost key verification failed.')

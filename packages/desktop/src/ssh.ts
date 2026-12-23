@@ -7,7 +7,12 @@
 // - BatchMode=yes: ssh never asks for a password, a passphrase or an unknown host key, so nothing hangs waiting for a
 //   prompt no one sees. Host key checking stays as the user has it (never turned off): an unknown or changed key ends
 //   in a plain message telling them to check it in Terminal. For v1, keys and ssh-agent only.
-// - Only the child Kothar started is ever stopped, by its handle.
+// - Only the child Kothar started is ever stopped, by its handle. So the user's ~/.ssh/config may not turn it into
+//   something else: no connection sharing (ControlMaster=no, ControlPath=none: else the forward can live in a master
+//   ssh Kothar didn't start, which stopping the child leaves open), no going into the background
+//   (ForkAfterAuthentication=no), no RemoteCommand in place of ours, and never the agent or X11 forwarded (-a -x).
+//   Checked with `ssh -G` (OpenSSH 9.6): the user's LocalForward, RemoteForward and DynamicForward still apply (and
+//   ClearAllForwardings would drop Kothar's -L too), so a forward of theirs that fails ends in a plain message.
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:net'
 import { ComputerError, type ComputerErrorKind } from './computer-errors.ts'
@@ -24,25 +29,46 @@ export type SshRunner = {
 const PAIR_TIMEOUT_MS = 30_000
 const MAX_OUT = 64 * 1024
 const MAX_ERR = 16 * 1024
-// What Kothar asks of ssh every time: no prompts, and a bound on how long a dead host is waited for.
-const BASE_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15']
+// What Kothar asks of ssh every time: no prompts, a bound on how long a dead host is waited for, and the child stays
+// the one process Kothar started (see the top of this file). Each is in every OpenSSH a supported macOS (13+, 9.0)
+// ships: ControlMaster and ControlPath=none since 4.2, RemoteCommand since 7.6 (and =none since 7.7, as scp passes
+// it), -a and -x always.
+const BASE_OPTIONS = [
+  '-a',
+  '-x',
+  '-o', 'BatchMode=yes',
+  '-o', 'ConnectTimeout=15',
+  '-o', 'ControlMaster=no',
+  '-o', 'ControlPath=none',
+  '-o', 'RemoteCommand=none',
+]
+// ForkAfterAuthentication came in OpenSSH 8.7 (2021); an older ssh (one from Homebrew or MacPorts on PATH, say) stops
+// at an option it doesn't know. It can't read that option from a config file either, so without it nothing can fork
+// such an ssh into the background, and it's simply left out: see olderSsh.
+const NO_FORK = ['-o', 'ForkAfterAuthentication=no']
+
+export type SshArgsOptions = { /** false for an ssh older than 8.7. */ noFork?: boolean }
 
 function destination(address: SshAddress) {
   return { host: sshHost(address.host), port: cleanPort(address.port, 22), remotePort: cleanPort(address.remotePort, 4317) }
 }
 
-export function pairArgs(address: SshAddress) {
-  const { host, port } = destination(address)
-  return ['-T', ...BASE_OPTIONS, '-p', String(port), '--', host, 'kothar', 'server', 'pair', '--issue', '--json']
+function options({ noFork = true }: SshArgsOptions) {
+  return noFork ? [...BASE_OPTIONS, ...NO_FORK] : BASE_OPTIONS
 }
 
-export function tunnelArgs(address: SshAddress, localPort: number) {
+export function pairArgs(address: SshAddress, extra: SshArgsOptions = {}) {
+  const { host, port } = destination(address)
+  return ['-T', ...options(extra), '-p', String(port), '--', host, 'kothar', 'server', 'pair', '--issue', '--json']
+}
+
+export function tunnelArgs(address: SshAddress, localPort: number, extra: SshArgsOptions = {}) {
   const { host, port, remotePort } = destination(address)
   const local = cleanPort(localPort, 0)
   return [
     '-N',
     '-T',
-    ...BASE_OPTIONS,
+    ...options(extra),
     '-o',
     'ExitOnForwardFailure=yes',
     '-o',
@@ -71,6 +97,13 @@ export function sshFailure(stderr: string, code: number | null): ComputerErrorKi
   return 'unreachable'
 }
 
+/** ssh stopped at ForkAfterAuthentication: it's older than 8.7, and gets the same arguments without it. */
+const olderSsh = (stderr: string) => /Bad configuration option: forkafterauthentication/i.test(stderr)
+// The runners whose ssh is older than 8.7, found the first time it says so; the rest of the run leaves it out.
+const DEFAULT_RUNNER: SshRunner = {}
+const older = new WeakSet<SshRunner>()
+const argsFor = (runner: SshRunner): SshArgsOptions => ({ noFork: !older.has(runner) })
+
 // A user who has to act (check a key, add a key) gets a message and no retries; the rest are retried.
 const NEEDS_THE_USER = new Set<string>(['host-key-changed', 'host-key-unknown', 'ssh-auth', 'ssh-missing', 'server-newer', 'server-older'])
 
@@ -93,8 +126,8 @@ function collect(child: ChildProcess, limit: number, stream: 'stdout' | 'stderr'
 }
 
 /** Pairs over SSH: the server's Kothar issues this device a token, through the user's own SSH login. */
-export async function pairOverSsh(address: SshAddress, name: string, runner: SshRunner = {}): Promise<{ token: string; deviceId: string }> {
-  const args = pairArgs(address)
+export async function pairOverSsh(address: SshAddress, name: string, runner: SshRunner = DEFAULT_RUNNER): Promise<{ token: string; deviceId: string }> {
+  const args = pairArgs(address, argsFor(runner))
   const child = run(runner, args)
   const stdout = collect(child, MAX_OUT, 'stdout')
   const stderr = collect(child, MAX_ERR, 'stderr')
@@ -111,6 +144,10 @@ export async function pairOverSsh(address: SshAddress, name: string, runner: Ssh
       if (isToken(reply.token) && isDeviceId(reply.deviceId)) return { token: reply.token, deviceId: reply.deviceId }
     } catch {}
     throw new ComputerError('pair-failed', name, 'ssh')
+  }
+  if (code === 255 && olderSsh(stderr()) && !older.has(runner)) {
+    older.add(runner)
+    return pairOverSsh(address, name, runner)
   }
   const kind = sshFailure(stderr(), code)
   // ssh itself exits 255; anything else is the remote command's own exit (kothar there failed or isn't installed).
@@ -197,9 +234,11 @@ export function sshTunnel(options: TunnelOptions) {
     setTimeout(() => target.exitCode === null && target.signalCode === null && target.kill('SIGKILL'), 3_000).unref()
   }
 
-  async function once(): Promise<ComputerErrorKind | 'forward-failed' | undefined> {
+  const runner = options.runner ?? DEFAULT_RUNNER
+
+  async function once(): Promise<ComputerErrorKind | 'forward-failed' | 'older-ssh' | undefined> {
     const port = await pickPort()
-    const started = run(options.runner ?? {}, tunnelArgs(options.address, port))
+    const started = run(runner, tunnelArgs(options.address, port, argsFor(runner)))
     child = started
     const stderr = collect(started, MAX_ERR, 'stderr')
     let missing = false
@@ -240,6 +279,10 @@ export function sshTunnel(options: TunnelOptions) {
     await exited
     if (stopped) return undefined
     if (missing) return 'ssh-missing'
+    if (!ready && olderSsh(stderr()) && !older.has(runner)) {
+      older.add(runner)
+      return 'older-ssh'
+    }
     return ready ? 'unreachable' : sshFailure(stderr(), exitCode)
   }
 
@@ -249,6 +292,7 @@ export function sshTunnel(options: TunnelOptions) {
       wasReady = false
       const failure = await once()
       if (stopped || !failure) break
+      if (failure === 'older-ssh') continue // the same again without ForkAfterAuthentication, at once
       if (failure === 'forward-failed') continue // another program took the port first: try a new one now
       if (NEEDS_THE_USER.has(failure)) return set({ state: 'failed', error: failure })
       if (wasReady) attempt = 0

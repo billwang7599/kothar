@@ -86,7 +86,9 @@ describe('ssh arguments', () => {
     const args = tunnelArgs({ host: 'me@box', port: 2222, remotePort: 4317 }, 50123)
     expect(args).toEqual([
       '-N', '-T',
+      '-a', '-x',
       '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
+      '-o', 'ControlMaster=no', '-o', 'ControlPath=none', '-o', 'RemoteCommand=none', '-o', 'ForkAfterAuthentication=no',
       '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
       '-L', '127.0.0.1:50123:127.0.0.1:4317',
       '-p', '2222',
@@ -94,6 +96,15 @@ describe('ssh arguments', () => {
     ])
     expect(args.join(' ')).not.toMatch(/StrictHostKeyChecking|UserKnownHostsFile|ProxyCommand/)
     expect(pairArgs({ host: 'box', port: 22, remotePort: 4317 }).slice(-7)).toEqual(['--', 'box', 'kothar', 'server', 'pair', '--issue', '--json'])
+  })
+
+  it('keep the child the one ssh Kothar started, whatever ~/.ssh/config says (no sharing, forking or forwarding)', () => {
+    for (const args of [pairArgs({ host: 'box', port: 22, remotePort: 4317 }), tunnelArgs({ host: 'box', port: 22, remotePort: 4317 }, 50123)]) {
+      const before = args.slice(0, args.indexOf('--'))
+      expect(before).toEqual(expect.arrayContaining(['-a', '-x', 'ControlMaster=no', 'ControlPath=none', 'ForkAfterAuthentication=no', 'RemoteCommand=none']))
+    }
+    // An ssh older than 8.7 doesn't know ForkAfterAuthentication: the same, without it.
+    expect(tunnelArgs({ host: 'box', port: 22, remotePort: 4317 }, 50123, { noFork: false }).join(' ')).not.toContain('ForkAfterAuthentication')
   })
 
   it('refuses a hostile host or port before ssh ever starts', async () => {
@@ -138,6 +149,13 @@ describe('pairing over SSH', () => {
   it('refuses a reply that isn’t a token', async () => {
     const { runner } = fakeSsh('pair', { FAKE_SSH_REPLY: '{"error":"not running"}' })
     expect(await kindOf(() => pairOverSsh({ host: 'box', port: 22, remotePort: 4317 }, 'box', runner))).toBe('pair-failed')
+  })
+
+  it('works with an ssh older than 8.7, asking it once with ForkAfterAuthentication', async () => {
+    const { runner, runs } = fakeSsh('pair', { FAKE_SSH_OLD: '1', FAKE_SSH_REPLY: JSON.stringify({ token: TOKEN, deviceId: 'dev1' }) })
+    expect(await pairOverSsh({ host: 'box', port: 22, remotePort: 4317 }, 'box', runner)).toEqual({ token: TOKEN, deviceId: 'dev1' })
+    expect(await pairOverSsh({ host: 'box', port: 22, remotePort: 4317 }, 'box', runner)).toEqual({ token: TOKEN, deviceId: 'dev1' })
+    expect(runs().map((r) => r.args.includes('ForkAfterAuthentication=no'))).toEqual([true, false, false])
   })
 
   it('says so when there is no ssh', async () => {
@@ -215,6 +233,17 @@ describe('the SSH tunnel', () => {
     answering = true
     await seen.next('ready')
     expect(runs()).toHaveLength(2)
+  })
+
+  it('comes up through an ssh older than 8.7', async () => {
+    const corePort = await fakeCore()
+    const { runner, runs } = fakeSsh('tunnel', { FAKE_SSH_OLD: '1' })
+    const seen = watch()
+    const t = sshTunnel({ address: { host: 'box', port: 22, remotePort: corePort }, runner, probe: (port) => answers(`http://127.0.0.1:${port}`), onState: seen.onState, wait: soon })
+    cleanups.push(() => t.stop())
+    await seen.next('ready')
+    expect(runs().map((r) => r.args.includes('ForkAfterAuthentication=no'))).toEqual([true, false])
+    expect(seen.states.map((s) => s.state)).toEqual(['connecting', 'ready'])
   })
 
   it('stops for good, with a message, when the host key needs checking', async () => {
