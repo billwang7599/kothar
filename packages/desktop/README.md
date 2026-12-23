@@ -133,6 +133,36 @@ No question for quits already decided or not the user's: the update notice's Res
 Electron sends on macOS only for `NSWorkspaceWillPowerOffNotification`). A logout while the question is open closes it
 and quits.
 
+## Computers
+
+The window can show a Kothar running on the user's own server instead of this Mac (self-host; the server side is
+`kothar server …`). Nothing of it runs until a server is added: with no `servers.json`, start costs one `existsSync`,
+and there's no broker, no ssh and no file read.
+
+- **The list** (`src/servers.ts`): `servers.json` in the app's userData folder, mode `0600`, written to a temp file and
+  renamed. Each entry holds the device token its server issued. A damaged file is kept aside as
+  `servers.damaged-<time>.json` and the list starts empty.
+- **Pairing**: over Tailscale (`src/pairing.ts`), `GET /.well-known/kothar`, then `POST /pair` with the one-time code;
+  https only, except to this Mac's loopback, and redirects are never followed. Over SSH (`src/ssh.ts`), the user's own
+  `ssh … -- <host> kothar server pair --issue --json`, the token read from stdout.
+- **SSH**: the host is checked (never a leading `-`, spaces or control characters) and comes after `--`; ssh runs from
+  an argument list, never a shell, with `BatchMode=yes`, so it never prompts: keys and ssh-agent only, and an unknown or
+  changed host key ends in a message to check it in Terminal (host key checking is never turned off). The tunnel is
+  `ssh -N -L 127.0.0.1:<free port>:127.0.0.1:<server port>` with `ExitOnForwardFailure` and `ServerAliveInterval`; it
+  starts again with backoff after a drop, at once when the Mac wakes and the link is dead, and ends with the app or
+  when the window switches away. Only the child Kothar started is stopped.
+- **The broker** (`src/broker.ts`): while the window shows a server, a relay on `127.0.0.1:<random port>` carries its
+  socket and file routes there, adding the device token and the Origin that server expects. It takes only the window:
+  exact Host and Origin, and its own token on every socket and request, before anything is sent on; only the core's
+  known routes; no cookies, hop-by-hop or `Tailscale-User-*` headers; capped messages with backpressure. Fonts come
+  from this Mac's core, since the window draws with the Mac's fonts.
+- **The window** never leaves its own page. Switching (`src/computers.ts`) reloads it as
+  `<ui>/?computer=<id>#token=<broker token>&core=ws://127.0.0.1:<broker port>`; This Mac is the core's own
+  `<ui>/#token=<core token>`. Device tokens never reach the page: `window.kothar.servers` (the preload) returns
+  computers and states without them, and answers only the window's own main frame.
+
+`node scripts/bench-broker.ts` (in this folder) measures the delay the broker adds to a streamed reply.
+
 ## Updates
 
 The packaged app checks GitHub Releases (`src/updates.ts`, with `electron-updater`), reading `latest-mac.yml` from the
