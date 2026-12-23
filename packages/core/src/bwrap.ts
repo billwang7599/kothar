@@ -35,10 +35,10 @@
 // in home outside every writable path (~/.screen), or pinned read-only in a folder opened for a new name
 // (/tmp/tmux-<uid> beside /tmp/job-*), is still covered whole; so is tmux's own per-user folder in a writable /tmp,
 // unless reached through a symlink: it holds only tmux's sockets. In a writable path an ordinary file with a shielded
-// name is left alone (/dev/null over it would swallow writes); only a real socket is covered. A symlink with a shielded name is followed only to a socket, or,
-// for a named shield, to a folder (a moved SCREENDIR); it is skipped when it leads to an ordinary file (covering that
-// would hide it, or swallow writes to it), nowhere (bwrap can't mount over nothing), or, for a name ending in `*`, to a
-// folder (anyone can make one in /tmp).
+// name is left alone (/dev/null over it would swallow writes); only a real socket is covered. A symlink with a
+// shielded name is followed only to a socket, or, for a named shield, to a folder (a moved SCREENDIR); it is skipped
+// when it leads to an ordinary file (covering that would hide it, or swallow writes to it), nowhere (bwrap can't mount
+// over nothing), or, for a name ending in `*`, to a folder (anyone can make one in /tmp).
 // A socket gone between the plan and bwrap's start makes bwrap stop before the engine runs; the machine then plans
 // again and starts once more (machine.ts).
 import { execFileSync } from 'node:child_process'
@@ -195,9 +195,10 @@ export function bwrapPlan(
   const holdsUsed = (folder: string) => folder === sep || used.some((path) => within(path, folder))
   const inUse = (folder: string) => holdsUsed(folder) || writableNow(folder)
   // tmux's own per-user folders (folder: true, named tmux-<uid>, not reached through a symlink): they hold only tmux's
-  // sockets, so they're covered whole even inside a writable path (/tmp itself, say), only never when used.
+  // sockets, so they're covered whole even inside a writable path (/tmp itself, say), but never when they are or hold
+  // a path the sandbox uses.
   const tmuxOwn = new Set<string>()
-  const isTmuxOwn = (shield: Shield, path: string) => shield.folder === true && /^tmux-\d+$/.test(basename(path))
+  const isTmuxOwn = (shield: Shield, path: string) => shield.folder === true && shield.program === 'tmux' && /^tmux-\d+$/.test(basename(path))
   // Looked up again on each plan (a program installed meanwhile counts), once per program.
   const found = new Map<string, boolean>()
   const installed = (program: string) => found.get(program) ?? found.set(program, isInstalled(program)).get(program)!
