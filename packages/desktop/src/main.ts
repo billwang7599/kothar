@@ -11,6 +11,7 @@ import { createUpdates, type Updates } from './updates.ts'
 import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
 import { quitGate } from './quit-confirm.ts'
 import { tokenForRequest } from './core-token.ts'
+import { keptFromAgents } from './kept-from-agents.ts'
 
 // The packaged app is one bundled main.mjs with the UI, preload, icon and built-in extensions beside it (see
 // scripts/stage.mjs); from the repo, each sits where the source tree has it.
@@ -79,9 +80,9 @@ async function start() {
     reveal: async (path) => shell.showItemInFolder(path),
     // The Mac stays awake while a reply, a subagent or a memory summary runs; the display may still sleep.
     keepAwake: powerSaveHold(powerSaveBlocker),
-    // The window's sessionStorage, which Chromium writes here, kept from agents too. The token no longer goes in it
-    // (core-token.ts); an older build's may still sit there, dead since its core stopped, and held messages do.
-    secrets: [join(app.getPath('userData'), 'Session Storage')],
+    // The app's own folder (kept-from-agents.ts): the window's token no longer goes in its Session Storage
+    // (core-token.ts), but an older build's may still sit there, dead since its core stopped.
+    secrets: keptFromAgents(app.getPath('userData'), app.getPath('home')),
   })
 
   const window = new BrowserWindow({
