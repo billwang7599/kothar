@@ -147,16 +147,22 @@ and there's no broker, no ssh and no file read.
   `ssh … -- <host> kothar server pair --issue --json`, the token read from stdout.
 - **SSH**: the host is checked (never a leading `-`, spaces or control characters) and comes after `--`; ssh runs from
   an argument list, never a shell, with `BatchMode=yes`, so it never prompts: keys and ssh-agent only, and an unknown or
-  changed host key ends in a message to check it in Terminal (host key checking is never turned off). The tunnel is
-  `ssh -N -L 127.0.0.1:<free port>:127.0.0.1:<server port>` with `ExitOnForwardFailure` and `ServerAliveInterval`; it
-  starts again with backoff after a drop, at once when the Mac wakes and the link is dead, and ends with the app or
-  when the window switches away. Only the child Kothar started is stopped.
+  changed host key ends in a message to check it in Terminal (host key checking is never turned off). The user's
+  `~/.ssh/config` can't turn that child into something else: `-a -x`, `ControlMaster=no`, `ControlPath=none`,
+  `RemoteCommand=none` and `ForkAfterAuthentication=no` (left out, once ssh says it doesn't know it, for an ssh older
+  than 8.7). The tunnel is `ssh -N -L 127.0.0.1:<free port>:127.0.0.1:<server port>` with `ExitOnForwardFailure` and
+  `ServerAliveInterval`; it starts again with backoff after a drop, at once when the Mac wakes and the link is dead,
+  and ends with the app or when the window switches away. A forward that fails gets a new port at once twice at most,
+  then the same backoff with a message (the user's own `LocalForward` for that host, held by another ssh, fails every
+  time). Only the child Kothar started is stopped.
 - **The broker** (`src/broker.ts`): while the window shows a server, a relay on `127.0.0.1:<random port>` carries its
   socket and file routes there, adding the device token and the Origin that server expects. It takes only the window:
   exact Host and Origin, and its own token on every socket and request, before anything is sent on; only the core's
   known routes; no cookies, hop-by-hop or `Tailscale-User-*` headers; capped messages with backpressure. Fonts come
   from this Mac's core, since the window draws with the Mac's fonts.
-- **The window** never leaves its own page. Switching (`src/computers.ts`) reloads it as
+- **The window** never leaves its own page. Switches (`src/computers.ts`) run one at a time and the last one asked
+  wins; quitting waits for the one running. The computer shown last is saved only as a hint: if `servers.json` can't
+  be written, switching still works. Switching reloads it as
   `<ui>/?computer=<id>#token=<broker token>&core=ws://127.0.0.1:<broker port>`; This Mac is the core's own
   `<ui>/#token=<core token>`. Device tokens never reach the page: `window.kothar.servers` (the preload) returns
   computers and states without them, and answers only the window's own main frame.
