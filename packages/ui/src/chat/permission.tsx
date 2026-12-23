@@ -5,8 +5,9 @@ import { Button, CHAT_NOUN, Chevron, Hint } from '../controls.tsx'
 import { Menu } from '../menu.tsx'
 import type { ChatView, Permission } from '../state.ts'
 import { BODY } from './parts.tsx'
+import { EditDiffs } from './edit-diff.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
-import { askReason, askWords, CARD_CLASS, CARD_FOCUS, handOnFrom, PermissionViewContext, WAITING_CARD } from './waiting-card.ts'
+import { askReason, askWords, diffsAsked, CARD_CLASS, CARD_FOCUS, handOnFrom, PermissionViewContext, WAITING_CARD } from './waiting-card.ts'
 import { MUTED_ROW, ROW_GAP6 } from '../shared-classes.ts'
 
 export const VERDICTS = { allowed: 'Allowed', denied: 'Denied', cancelled: 'Cancelled' }
@@ -69,6 +70,9 @@ export type PromptProps = {
   select?: (chatId: string) => void
   // Set in a space, on the requests of a worker below it.
   fromWorker?: boolean
+  // Drawn away from its step (the Inbox, a subagent's card over the message box): the card shows the edit's diff
+  // itself, as the step does above it in the chat.
+  apart?: boolean
 }
 
 /** The words a waiting card's landing button shows for the key that jumps to it, or undefined while it has none. */
@@ -77,7 +81,7 @@ const ONCE = 'Only this once'
 
 export const jumpHint = (keys: string | null | undefined) => (keys ? `${formatBinding(keys)} brings you here from anywhere` : undefined)
 
-export function PermissionPrompt({ permission, chat, connected, send, space, select, fromWorker }: PromptProps) {
+export function PermissionPrompt({ permission, chat, connected, send, space, select, fromWorker, apart }: PromptProps) {
   // Set once this window answers: as the answer's buttons leave, focus goes on to the next card or the message box
   // (handOnFrom), never when another window answered.
   const answered = useRef(false)
@@ -97,6 +101,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
   const words = askWords(permission, chat)
   // An edit's or read's path is in the lead line: inside the folders from its folder, anywhere else whole.
   const placed = permission.toolKind === 'edit' || permission.toolKind === 'read'
+  const diffs = apart ? diffsAsked(chat, permission.requestId) : undefined
   const reason = askReason(permission, chat, useContext(PermissionViewContext))
   const answerable = !space && chat.status === 'waiting'
   const danger = !!permission.buttons?.danger
@@ -137,6 +142,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
       </div>
       {/* The request's own summary, unless the lead line already says it: an edit's or read's path is there. */}
       {permission.summary !== words.code && !(placed && (permission.path === undefined || permission.summary === permission.path)) && <pre className="rounded border bg-bg px-10 py-8">{permission.summary}</pre>}
+      {diffs && <EditDiffs diffs={diffs.diffs} chatId={chat.id} toolId={diffs.toolId} />}
       <details className="group">
         <summary className="flex w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
           <Chevron />

@@ -149,6 +149,15 @@ export function askWords(p: Permission, chat: ChatView): AskWords {
   }
 }
 
+/**
+ * The change an edit asks to make, as its engine gave it when the step started (the step's own diffs, which the chat
+ * draws above its card); undefined when the engine gave none, or the request belongs to no step.
+ */
+export function diffsAsked(chat: ChatView, requestId: string) {
+  const step = chat.items.find((i) => i.kind === 'tool' && i.permission?.requestId === requestId)
+  return step?.kind === 'tool' && step.diffs?.length ? { diffs: step.diffs, toolId: step.toolId } : undefined
+}
+
 /** The lead line as one line of plain text. */
 export const askText = ({ what, code, where }: AskWords) => [what, code, where].filter(Boolean).join(' ')
 
