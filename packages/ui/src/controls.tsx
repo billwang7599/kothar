@@ -1031,9 +1031,10 @@ export function Chevron() {
   )
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
+/** An error's line: a red dot and text. quiet: the same line muted, for one the user needn't act on (a usage limit). */
+export function ErrorText({ children, quiet }: { children: ReactNode; quiet?: boolean }) {
   return (
-    <div className="flex min-w-0 items-baseline gap-8 text-ui text-red before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current">
+    <div className={`flex min-w-0 items-baseline gap-8 text-ui ${quiet ? 'text-muted' : 'text-red'} before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current`}>
       <span className="min-w-0 wrap-break-word">{children}</span>
     </div>
   )

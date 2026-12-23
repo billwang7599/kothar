@@ -2430,7 +2430,8 @@ describe('Try again', () => {
       // The reset passes while the chat is open: Try again comes back by itself, and the words no longer name a time.
       act(() => void vi.advanceTimersByTime(5_000))
       expect(button('Try again')).toBeDefined()
-      expect(container.textContent).toContain('usage limit was reached. Try again once it has reset.')
+      expect(container.textContent).toContain('usage limit was reached.')
+      expect(container.textContent).not.toContain('Try again once')
       // Another failed turn, before its reset: Switch account brings Try again back, as the next account may work.
       const next = '2026-11-28T11:00:00.000Z'
       const again = failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt: next })

@@ -100,6 +100,19 @@ describe('a turn error in plain words', () => {
     expect(details.querySelector('button[aria-label="Copy error"]')).not.toBeNull()
   })
 
+  test('a usage limit reads muted, with no advice to retry; an error the user must act on stays red', () => {
+    item({ kind: 'error', text: "You've hit your limit · resets 5am", errorKind: 'rate_limit' })
+    const line = [...container.querySelectorAll('div')].find((d) => d.textContent === 'This engine’s usage limit was reached.')!
+    expect(line.className).toContain('text-muted')
+    expect(line.className).not.toContain('text-red')
+    expect(container.textContent).not.toMatch(/try again/i)
+    act(() => root.unmount())
+    root = createRoot(container)
+    item({ kind: 'error', text: 'Invalid API key · Please run /login' })
+    const red = [...container.querySelectorAll('span')].find((d) => d.textContent?.startsWith('This engine’s sign-in'))!.parentElement!
+    expect(red.className).toContain('text-red')
+  })
+
   test('an error arriving in a live turn is announced; one loaded from history is not', () => {
     const error: Item = { kind: 'error', text: 'fetch failed' }
     item(error, { status: 'running' })

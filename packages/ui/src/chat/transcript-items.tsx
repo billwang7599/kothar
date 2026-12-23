@@ -182,7 +182,7 @@ function RetryButtons({ stopped, actions, className = '' }: { stopped: boolean; 
 function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions }) {
   const [announce] = useState(live)
   const reduced = useReducedMotionConfig()
-  const { sentence, details } = errorWords(item.text, item.errorKind, failed?.resetsAt)
+  const { sentence, details, quiet } = errorWords(item.text, item.errorKind, failed?.resetsAt)
   if (failed?.signedIn) {
     // The expired login is back: a quiet line in its place, faded in over the error it replaces.
     return (
@@ -208,7 +208,7 @@ function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error'
   }
   return (
     <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
-      <ErrorText>{sentence}</ErrorText>
+      <ErrorText quiet={quiet}>{sentence}</ErrorText>
       {failed && <RetryButtons stopped={false} actions={failed} className="ml-15" />}
       {details && (
         <details className="group ml-15 min-w-0">
