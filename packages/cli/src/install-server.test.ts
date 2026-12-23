@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -157,6 +157,100 @@ it('leaves a kothar command that is not its own alone', () => {
   expect(code).toBe(1)
   expect(err).toContain("isn't Kothar's server launcher")
   expect(readFileSync(join(m.home, '.local', 'bin', 'kothar'), 'utf8')).toBe('#!/bin/sh\necho mine\n')
+})
+
+it('refuses someone else\'s kothar command before installing anything', () => {
+  const m = machine({ linger: 'yes', bwrap: 'works' })
+  expect(m.run(['--from', build('1.0.0')], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  const lib = join(m.home, '.local', 'lib', 'kothar-server')
+  writeFileSync(join(m.home, '.local', 'bin', 'kothar'), '#!/bin/sh\necho mine\n', { mode: 0o755 })
+  const before = snapshot(m.home)
+  m.resetLog()
+  const { code, err, calls } = m.run(['--from', build('1.0.1')], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(code).toBe(1)
+  expect(err).toContain("isn't Kothar's server launcher")
+  // Nothing moved: no new version copied in, current still the old one, no service touched.
+  expect(readdirSync(lib).sort()).toEqual(['1.0.0', 'current'])
+  expect(readlinkSync(join(lib, 'current'))).toBe('1.0.0')
+  expect(snapshot(m.home)).toEqual(before)
+  expect(calls).toEqual([])
+})
+
+// The folder a version lives in, with the files a Kothar server build has.
+function installed(lib: string, name: string, version = name) {
+  mkdirSync(join(lib, name, 'lib'), { recursive: true })
+  writeFileSync(join(lib, name, 'VERSION'), `${version}\n`)
+  writeFileSync(join(lib, name, 'lib', 'kothar.mjs'), '\n')
+}
+
+it('keeps the version in use and the one before it, and removes only older Kothar versions', () => {
+  const m = machine({ linger: 'yes', bwrap: 'works' })
+  const lib = join(m.home, '.local', 'lib', 'kothar-server')
+  for (const version of ['1.0.0', '1.0.1', '1.0.2']) expect(m.run(['--from', build(version)], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  expect(readdirSync(lib).sort()).toEqual(['1.0.1', '1.0.2', 'current'])
+  // Installing the same version again removes nothing: the one before it stays.
+  expect(m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  expect(readdirSync(lib).sort()).toEqual(['1.0.1', '1.0.2', 'current'])
+  // Back to an older one: it and the one it replaces stay.
+  expect(m.run(['--from', build('1.0.1')], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  expect(readdirSync(lib).sort()).toEqual(['1.0.1', '1.0.2', 'current'])
+  expect(readlinkSync(join(lib, 'current'))).toBe('1.0.1')
+})
+
+it('removes only real folders right inside kothar-server that hold a Kothar build, whatever their names', () => {
+  const m = machine({ linger: 'yes', bwrap: 'works' })
+  const lib = join(m.home, '.local', 'lib', 'kothar-server')
+  expect(m.run(['--from', build('1.0.0')], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  // Old Kothar versions with odd names: all go.
+  for (const name of ['0.9.0', '-rf', 'a b', '* ', "it's"]) installed(lib, name, '0.9.0')
+  // Not Kothar's, or not safe to follow: all stay.
+  mkdirSync(join(lib, 'notes'))
+  writeFileSync(join(lib, 'notes', 'todo.txt'), 'keep\n')
+  mkdirSync(join(lib, 'version-only'))
+  writeFileSync(join(lib, 'version-only', 'VERSION'), '0.1.0\n')
+  writeFileSync(join(lib, 'a-file'), 'keep\n')
+  const elsewhere = join(m.base, 'elsewhere')
+  installed(elsewhere, '0.8.0')
+  symlinkSync(join(elsewhere, '0.8.0'), join(lib, 'linked'))
+  // VERSION itself a link to a Kothar file elsewhere: not a Kothar build here.
+  mkdirSync(join(lib, 'linked-version', 'lib'), { recursive: true })
+  writeFileSync(join(lib, 'linked-version', 'lib', 'kothar.mjs'), '\n')
+  symlinkSync(join(elsewhere, '0.8.0', 'VERSION'), join(lib, 'linked-version', 'VERSION'))
+
+  const { code, out } = m.run(['--from', build('1.0.1')], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(code).toBe(0)
+  expect(out).toContain('Removed Kothar server 0.9.0')
+  expect(readdirSync(lib).sort()).toEqual(['1.0.0', '1.0.1', 'a-file', 'current', 'linked', 'linked-version', 'notes', 'version-only'])
+  expect(readFileSync(join(lib, 'notes', 'todo.txt'), 'utf8')).toBe('keep\n')
+  expect(existsSync(join(elsewhere, '0.8.0', 'VERSION'))).toBe(true)
+})
+
+it('removes nothing when kothar-server is itself a link, and says on a dry run what it would remove', () => {
+  const m = machine({ linger: 'yes', bwrap: 'works' })
+  const real = join(m.base, 'real-lib')
+  mkdirSync(real)
+  mkdirSync(join(m.home, '.local', 'lib'), { recursive: true })
+  symlinkSync(real, join(m.home, '.local', 'lib', 'kothar-server'))
+  for (const version of ['1.0.0', '1.0.1', '1.0.2']) expect(m.run(['--from', build(version)], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  expect(readdirSync(real).sort()).toEqual(['1.0.0', '1.0.1', '1.0.2', 'current'])
+
+  const d = machine({ linger: 'yes', bwrap: 'works' })
+  const lib = join(d.home, '.local', 'lib', 'kothar-server')
+  for (const version of ['1.0.0', '1.0.1']) d.run(['--from', build(version)], { KOTHAR_INSTALL_OS: 'Linux' })
+  installed(lib, '0.9.0')
+  const dry = d.run(['--from', build('1.0.2'), '--dry-run'], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(dry.code).toBe(0)
+  expect(dry.out).toContain('Would remove Kothar server 0.9.0')
+  expect(dry.out).toContain('Would remove Kothar server 1.0.0')
+  expect(readdirSync(lib).sort()).toEqual(['0.9.0', '1.0.0', '1.0.1', 'current'])
+})
+
+it('stops before touching anything when HOME is empty', () => {
+  const m = machine()
+  const { code, err } = m.run(['--from', build()], { KOTHAR_INSTALL_OS: 'Linux', HOME: '' })
+  expect(code).not.toBe(0)
+  expect(err).toContain('needs HOME to be set')
+  expect(readdirSync(m.home)).toEqual([])
 })
 
 it('refuses a Node.js that is too old', () => {

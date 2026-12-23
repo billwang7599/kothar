@@ -10,7 +10,8 @@
 # There's no download yet: build the server from a clone with `npm run package:server` and copy the .tar.gz here.
 #
 # What goes where:
-#   ~/.local/lib/kothar-server/<version>/   the server (current -> the one in use)
+#   ~/.local/lib/kothar-server/<version>/   the server (current -> the one in use; the one before it is kept, older
+#                                           versions are removed)
 #   ~/.local/bin/kothar                     the kothar command (a two-line launcher this script writes)
 #   ~/.config/systemd/user/kothar-server.service, or ~/Library/LaunchAgents/com.kothar.server.plist
 # Kothar's own data (chats, settings, paired computers) stays in its main folder and is never touched here.
@@ -51,7 +52,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) die "install-server: unknown option $1. Run with --help." 2 ;;
@@ -127,6 +128,11 @@ put() {
   mv -f "$2.tmp.$$" "$2"
 }
 
+# Someone else's kothar command is checked before anything is copied, so a refusal leaves everything as it was.
+if [ -e "$bin" ] || [ -L "$bin" ]; then
+  grep -qF "$MARKER" "$bin" 2>/dev/null || die "$bin is already there and isn't Kothar's server launcher. Move it, then run this again."
+fi
+
 # --- Copy the server in ---
 
 if [ -d "$dest" ] && diff -rq "$src" "$dest" >/dev/null 2>&1; then
@@ -144,16 +150,44 @@ else
   say "Installed Kothar server $version in $dest"
   changed=1
 fi
-if [ "$(readlink "$lib/current" 2>/dev/null || true)" != "$version" ]; then
+previous=$(readlink "$lib/current" 2>/dev/null || true)
+previous=${previous%/}
+if [ "$previous" != "$version" ]; then
   if [ "$dry" = 1 ]; then say "Would use $version as the current server"; else ln -sfn "$version" "$lib/current"; fi
   changed=1
 fi
 
+# --- Older versions ---
+
+# Keeps the version now in use and the one it replaced (a running server may still be on it until it restarts), and
+# removes older Kothar versions. Only when the version in use changed, only real folders right inside $lib holding a
+# Kothar build (a VERSION file and lib/kothar.mjs, neither a link), and never through a link: if $lib or a folder above
+# it in ~/.local is a link, nothing is removed.
+prune() {
+  for parent in "$HOME/.local" "$HOME/.local/lib" "$lib"; do
+    [ ! -L "$parent" ] || return 0
+  done
+  [ -d "$lib" ] || return 0
+  for old in "$lib"/* "$lib"/.[!.]* "$lib"/..?*; do
+    [ -d "$old" ] && [ ! -L "$old" ] || continue
+    name=${old##*/}
+    [ "$name" != current ] && [ "$name" != "$version" ] && [ "$name" != "$previous" ] || continue
+    # However current is spelled, never the folder it points to.
+    [ ! "$old" -ef "$lib/current" ] || continue
+    [ -f "$old/VERSION" ] && [ ! -L "$old/VERSION" ] && [ -f "$old/lib/kothar.mjs" ] && [ ! -L "$old/lib" ] && [ ! -L "$old/lib/kothar.mjs" ] || continue
+    old_version=$(tr -d ' \n' <"$old/VERSION" 2>/dev/null || true)
+    if [ "$dry" = 1 ]; then
+      say "Would remove Kothar server ${old_version:-$name} ($old)"
+    else
+      rm -rf -- "${old:?}"
+      say "Removed Kothar server ${old_version:-$name} ($old)"
+    fi
+  done
+}
+if [ "$previous" != "$version" ]; then prune; fi
+
 # --- The kothar command ---
 
-if [ -e "$bin" ] && ! grep -qF "$MARKER" "$bin" 2>/dev/null; then
-  die "$bin is already there and isn't Kothar's server launcher. Move it, then run this again."
-fi
 quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 {
   say '#!/bin/sh'
