@@ -103,5 +103,3 @@ export function openPrompts({ settings, saveSettings, changed }: PromptsDeps) {
   }
   return { textOf, edited, toolAsSent, infoOf, set }
 }
-
-export type Prompts = ReturnType<typeof openPrompts>

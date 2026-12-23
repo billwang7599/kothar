@@ -120,5 +120,3 @@ export function openToolSteps(activity: Activity) {
     },
   }
 }
-
-export type ToolSteps = ReturnType<typeof openToolSteps>
