@@ -647,18 +647,20 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
 export const NEEDS_DESKTOP = 'Needs the desktop app'
 
 // How long after a press a button the new view drops still hands focus on: the view comes back from the core in well
-// under this, and the user has moved on long before it.
-const HAND_ON_MS = 5000
+// under this (a chat card waits for it up to 8 s, note-view.tsx), and the user has moved on long before it.
+const HAND_ON_MS = 10_000
 
 /**
  * After a press: if the new view drops the button (Approve, as a plan card turns Approved) while it had focus, or while
  * focus was on the page (Safari doesn't focus a clicked button), the next key would go nowhere and Tab would start over
- * at the sidebar. Focus goes to the button's panel, or in the chat to the message box. Never once the user has put focus
- * somewhere else, never while the button is still there, and not when the popup it was in has closed (that hands focus
- * back itself).
+ * at the sidebar. A button of the same name drawn again in the same card or panel (the card back with an error under it)
+ * takes it; else the panel itself, or in the chat the message box. Never once the user has put focus somewhere else,
+ * never while the button is still there, and not when the popup it was in has closed (that hands focus back itself).
  */
 function handFocusOnIfGone(button: HTMLElement) {
   const panel = button.closest<HTMLElement>(PANEL)
+  const scope = button.closest<HTMLElement>('[data-note-view]') ?? panel
+  const label = button.textContent
   const dialog = button.closest('[role=dialog], [role=alertdialog]')
   const until = performance.now() + HAND_ON_MS
   const lost = () => !document.activeElement || document.activeElement === document.body
@@ -671,7 +673,9 @@ function handFocusOnIfGone(button: HTMLElement) {
       return
     }
     if (!lost() || (dialog && !dialog.isConnected)) return
-    if (panel?.isConnected) focusPanel(panel)
+    const again = scope?.isConnected ? [...scope.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find((b) => b.textContent === label) : undefined
+    if (again) again.focus({ preventScroll: true })
+    else if (panel?.isConnected) focusPanel(panel)
     else focusOpenComposer()
   }
   requestAnimationFrame(check)

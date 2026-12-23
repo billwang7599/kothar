@@ -117,3 +117,19 @@ test('a button the new view keeps keeps focus', async () => {
   await frames()
   expect(document.activeElement).toBe(button('Approve'))
 })
+
+test('a card drawn again with the same buttons (a failed click, its reason under them) puts focus back on the button', async () => {
+  const waiting = await cardOf(plan('proposed'))
+  await show(waiting)
+  button('Approve')!.focus()
+  const pressed = button('Approve')!
+  act(() => pressed.click())
+  if (waiting.type !== 'stack') throw new Error('The card is a stack')
+  const choices = waiting.children.at(-1)!
+  const error: ExtensionView = { type: 'text', text: 'The chat moved on', tone: 'error', small: true }
+  await show({ ...waiting, children: [...waiting.children.slice(0, -1), { type: 'stack', children: [choices, error] }] })
+  // Drawn again in a new place, it's a new button: the old one is gone.
+  expect(pressed.isConnected).toBe(false)
+  await frames()
+  expect(document.activeElement).toBe(button('Approve'))
+})
