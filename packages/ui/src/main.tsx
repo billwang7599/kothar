@@ -459,16 +459,22 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const [marketplace, setMarketplace] = useState(false)
   // Opened from Settings, the Marketplace takes its place, and closing it (Esc, ×) goes back to the same Settings page.
   const fromSettings = useRef(false)
-  // Settings is back from the Marketplace it opened: its Add… button takes focus again, not the window.
-  const [settingsBack, setSettingsBack] = useState(false)
+  // Settings is back from the Marketplace it opened: its Add… button takes focus again, not the window; or the row
+  // whose link opened it, by that link (a skill's row).
+  const [settingsBack, setSettingsBack] = useState<boolean | string>(false)
   // The category the Marketplace opens on: Skills from the / picker's Browse skills…, else the one picked last.
   const [marketKind, setMarketKind] = useState<MarketKindFilter>()
+  // The entry it opens on, from a kothar:marketplace/skill/<id> link.
+  const [marketId, setMarketId] = useState<string>()
+  const backTo = useRef<string | undefined>(undefined)
   const openMarketplace = useCallback(
-    async (kind?: 'tool' | 'skill') => {
+    async (kind?: 'tool' | 'skill', id?: string) => {
       if (!marketplaceOn && !kind) return openSettings('marketplace#section-marketplace')
       const ask = settingsOpen && unsavedChanges()
       if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
       setMarketKind(kind)
+      setMarketId(id)
+      backTo.current = id && `kothar:marketplace/${kind}/${id}`
       fromSettings.current = settingsOpen
       setSettingsOpen(false)
       setSettingsBack(false)
@@ -483,14 +489,15 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   useProvideSlashSkills(useMemo(() => ({ skills: slashSkillsOf(extensions), browse: browseSkills }), [extensions, browseSkills]))
   // From Settings: on an extension's tab (its page's Open Skills), else All.
   const openMarketplaceOn = useCallback(
-    (kind?: unknown) => void openMarketplace(kind === 'tool' || kind === 'skill' ? kind : undefined),
+    (kind?: unknown, id?: string) => void openMarketplace(kind === 'tool' || kind === 'skill' ? kind : undefined, id),
     [openMarketplace],
   )
   const closeMarketplace = useCallback(() => {
     setMarketplace(false)
     setMarketKind(undefined)
+    setMarketId(undefined)
     if (fromSettings.current) {
-      setSettingsBack(true)
+      setSettingsBack(backTo.current ?? true)
       setSettingsOpen(true)
     }
     fromSettings.current = false
@@ -863,6 +870,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
           <Marketplace
             open={marketplace}
             startKind={marketKind}
+            startId={marketId}
             close={closeMarketplace}
             market={market}
             connected={connected}

@@ -222,8 +222,16 @@ type SettingsProps = Omit<PageProps, 'openPage'> & {
   page: SettingsPage
   openPage: (page: SettingsPage) => void
   close: () => void
-  // Back from the Marketplace it opened (Add skills…, Add servers…): the button that opened it takes focus again.
-  back?: boolean
+  // Back from the Marketplace it opened (Add skills…, Add servers…): the button that opened it takes focus again; a
+  // link (a skill's row), the row or link with that url.
+  back?: boolean | string
+}
+
+// What takes focus back from the Marketplace: the row or link whose url opened it, else the Add… button.
+function backFocus(back: true | string) {
+  const page = document.querySelector(`[data-popup="${SETTINGS_POPUP}"]`)
+  const links = page ? [...page.querySelectorAll<HTMLElement>('[data-link]')] : []
+  return links.find((el) => el.dataset.link === back) ?? page?.querySelector<HTMLElement>('[data-open-market-tab]') ?? null
 }
 
 export function SettingsDialog({ open, page, openPage, close, back = false, ...props }: SettingsProps) {
@@ -270,7 +278,7 @@ export function SettingsDialog({ open, page, openPage, close, back = false, ...p
       id={open ? SETTINGS_POPUP : undefined}
       title="Settings"
       onClose={requestClose}
-      firstFocus={back ? () => document.querySelector<HTMLElement>(`[data-popup="${SETTINGS_POPUP}"] [data-open-market-tab]`) : undefined}
+      firstFocus={back ? () => backFocus(back) : undefined}
     >
                 <Tabs.Root
                   className="flex min-h-0 min-w-0 flex-1 bg-bg max-[600px]:flex-col"

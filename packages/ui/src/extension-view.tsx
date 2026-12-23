@@ -93,20 +93,32 @@ type Reveal = (path: string) => void
 const RevealContext = createContext<Reveal | undefined>(undefined)
 
 const SETTINGS_LINK = /^kothar:settings\/([^#]+)(?:#(.+))?$/
-const MARKETPLACE_LINK = /^kothar:marketplace\/(tool|skill)$/
+// A skill's id is what skillId makes of its name: lowercase letters, digits and dashes, nothing to decode. Anything
+// else after skill/ isn't a link Kothar opens, so it stays plain text.
+const MARKETPLACE_LINK = /^kothar:marketplace\/(?:tool|skill(?:\/([a-z0-9][a-z0-9-]{0,63}))?)$/
+
+// What a kothar: link does here, when the window can open it: a Settings page, or the Marketplace (only ever opened on
+// a page: a link can't install, switch or change anything). undefined for a web address, or where it can't be opened.
+function useKotharLinks(): (url: string) => (() => void) | undefined {
+  const open = useContext(SettingsLinkContext)
+  const openMarket = useContext(MarketplaceLinkContext)
+  return (url) => {
+    const settings = url.match(SETTINGS_LINK)
+    const market = url.match(MARKETPLACE_LINK)
+    if (settings) return open && (() => open(settings[1]!, settings[2]))
+    if (market) return openMarket && (() => openMarket(url.startsWith('kothar:marketplace/tool') ? 'tool' : 'skill', market[1]))
+  }
+}
+const isKotharLink = (url: string) => url.startsWith('kothar:')
 
 // small: a list row's link, in the row's smaller text.
 function Link({ text, url, small = false }: { text: string; url: string; small?: boolean }) {
-  const open = useContext(SettingsLinkContext)
-  const openMarket = useContext(MarketplaceLinkContext)
-  const settings = url.match(SETTINGS_LINK)
-  const market = url.match(MARKETPLACE_LINK)
+  const go = useKotharLinks()(url)
   const size = small ? ' text-xs' : ''
-  const go = settings ? open && (() => open(settings[1]!, settings[2])) : market ? openMarket && (() => openMarket(market[1] as 'tool' | 'skill')) : undefined
-  if (settings || market) {
+  if (isKotharLink(url)) {
     if (!go) return <span className={`w-fit text-muted${size}`}>{text}</span>
     return (
-      <button type="button" className={`min-h-24 w-fit text-left text-accent hover:underline${size}`} onClick={go}>
+      <button type="button" className={`min-h-24 w-fit text-left text-accent hover:underline${size}`} data-link={url} onClick={go}>
         {text}
       </button>
     )
@@ -900,6 +912,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
   const [renaming, setRenaming] = useState<string | undefined>(undefined)
   // The row whose field just closed: its button takes focus back as it's drawn again.
   const refocus = useRef<string | undefined>(undefined)
+  const linkOf = useKotharLinks()
   const endRename = (key: string, text?: string) => {
     refocus.current = key
     setRenaming(undefined)
@@ -988,6 +1001,8 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
           </>
         )
         const row = 'flex w-full min-w-0 items-center gap-8 rounded px-6 py-4 text-left'
+        // A row with url follows it instead of sending its action; one this window can't open is plain, as a link is.
+        const go = item.url === undefined ? undefined : linkOf(item.url)
         const actions = item.button || item.link
         const renameable = canRename(item)
         const li = (
@@ -1022,9 +1037,10 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 <RenameField item={item} end={(text) => endRename(item.key, text)} />
               ) : (
               <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
-                {item.action ? (
+                {(item.url === undefined ? item.action : go) ? (
                   <button
                     data-row
+                    data-link={item.url}
                     className={`${row} ${grouped ? ROW_PRESSED : ROW_PRESSABLE} ${renameable ? ROW_WASH_WITH_PENCIL : ''}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
@@ -1035,6 +1051,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                       el.focus({ preventScroll: true })
                     }}
                     onClick={() => {
+                      if (go) return go()
                       act(item.action!)
                       openOwnPopup(extension, item.popup)
                     }}

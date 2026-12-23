@@ -166,3 +166,15 @@ it('Settings → Skills lists the skills by name, each with its switch, the firs
   await t.settingsAct('off', 'skill-00')
   expect(list().items[0]!.button).toMatchObject({ pressed: false, action: { name: 'on', value: 'skill-00' } })
 })
+
+it("Settings → Skills: each skill's row opens its pane in the Marketplace by a link; only the switch sends an action", async () => {
+  const t = tab()
+  await t.act(ADD_ITEM, 'write', { name: 'Tidy imports', description: 'Sorts imports', body: 'Do it' })
+  type Item = { key: string; url?: string; action?: unknown; button?: { switch?: boolean } }
+  const list = () => all(t.settings()).find((v) => v.type === 'list') as unknown as { items: Item[] }
+  const row = list().items[0]!
+  expect(row.url).toBe('kothar:marketplace/skill/tidy-imports')
+  // The link only opens a page: the row sends nothing, and the switch is still the one thing that changes it.
+  expect(row).not.toHaveProperty('action')
+  expect(row.button?.switch).toBe(true)
+})

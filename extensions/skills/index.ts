@@ -60,7 +60,8 @@ export const linkItem = (dir: string) => `link:${dir}`
 export const shadowedItem = (skill: { linked?: string; id: string }) => `shadowed:${skill.linked}:${skill.id}`
 export const invalidLinkedItem = (dir: string) => `invalid:${dir}`
 
-// A short word for where a skill came from, for its badge: the engine's name, or GitHub, Folder, File, Agent, By hand.
+// A short word for where a skill came from, for its badge: the engine's name, or GitHub, Folder, File, Made by agent,
+// By hand, Yours, Linked.
 export function sourceBadge(source: string) {
   for (const word of ['GitHub', 'Folder', 'File']) if (source.startsWith(`${word} `)) return word
   if (source.startsWith('Made by an agent')) return 'Made by agent'
@@ -76,6 +77,8 @@ export const sourceLine = (source: string) => (/^(Made by|Added|Written|Linked) 
 
 // How many skills Settings → Skills lists by name.
 export const SHOWN_SKILLS = 8
+// The ids a kothar:marketplace/skill/<id> link takes: those skillId makes.
+const SKILL_LINK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 const looksBinary = (data: Buffer) => data.subarray(0, 8000).includes(0)
 
@@ -783,7 +786,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           ...(broken ? [`${broken} invalid`] : []),
         ].join(', ')
         // The skills themselves, as Settings → MCP servers lists its servers: each by name with its switch, the first
-        // SHOWN_SKILLS of them; the rest are in Add skills….
+        // SHOWN_SKILLS of them; the rest are in Add skills…. Clicking a row opens its pane in the Marketplace; only the
+        // switch turns it on or off. (Shadowed and invalid ones, whose ids have a colon, aren't listed here.)
         const shown = skills.slice(0, SHOWN_SKILLS)
         const rows: ExtensionView[] = shown.length
           ? [
@@ -793,6 +797,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
                 items: shown.map((skill) => ({
                   key: skill.id,
                   label: skill.title,
+                  ...(SKILL_LINK_ID.test(skill.id) && { url: `kothar:marketplace/skill/${skill.id}` }),
                   button: { label: skill.title, switch: true, pressed: skill.on, action: { name: skill.on ? 'off' : 'on', value: skill.id } },
                 })),
               },

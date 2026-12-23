@@ -728,6 +728,8 @@ type DialogProps = Props & {
   open: boolean
   /** The category it opens on, such as Skills from the / picker's Browse skills…; else the one picked last, or the first. */
   startKind?: MarketKindFilter
+  /** The entry in startKind it opens on, picked, such as a skill from its row in Settings; the list if there's none. */
+  startId?: string
   close: () => void
   /** For the Restart button beside an extension that starts when Kothar restarts, and how many chats it would stop. */
   restart?: RestartState
@@ -761,6 +763,9 @@ export function MarketplaceDialog(props: DialogProps) {
   const [show, setShow] = useState<ShowFilter>('all')
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string>()
+  // A skill or MCP server asked for as it opened: if its tab's rows come without it (deleted, renamed), the tab opens
+  // on its list instead, never on some other entry's pane.
+  const [asking, setAsking] = useState<string>()
   const [view, setView] = useState<MarketView>(savedView)
   const [order, setOrder] = useState<MarketOrder>(savedOrder)
   const [folder, setFolder] = useState<FolderMode | null>(null)
@@ -806,14 +811,16 @@ export function MarketplaceDialog(props: DialogProps) {
   const [wasOpen, setWasOpen] = useState(false)
   if (open !== wasOpen) {
     setWasOpen(open)
-    // An entry asked for (showInMarketplace) opens in its category, picked; read only here, so a re-render reads it again.
-    const asked = askedPick()
+    // An entry asked for (startId, showInMarketplace) opens in its category, picked; read only here, so a re-render
+    // reads it again.
+    const asked = props.startId && props.startKind ? { kind: props.startKind, id: props.startId } : askedPick()
     const pick = asked && kinds.includes(asked.kind) ? asked : undefined
     if (open) {
       setKind(pick?.kind ?? startKind)
       setShow('all')
       setQuery('')
       setPicked(pick && marketKey(pick.kind, pick.id))
+      setAsking(pick && isSectionKind(pick.kind) ? marketKey(pick.kind, pick.id) : undefined)
       // An entry asked for opens on its detail; otherwise on the list.
       setDrilled(!!pick)
       setFolder(null)
@@ -861,6 +868,12 @@ export function MarketplaceDialog(props: DialogProps) {
   const rows = found ? found.flatMap((group) => group.rows) : shownRows(market, kind, show, query, order)
   const add = searching ? undefined : addOf(market, kind)
   const adding = !!add && picked === addKey(add.extension)
+  if (asking && (picked !== asking || searching)) setAsking(undefined)
+  else if (asking && sectionRunning(market, kind) && !rows.some((row) => marketKey(row.type, row.id) === asking)) {
+    setAsking(undefined)
+    setPicked(undefined)
+    setDrilled(false)
+  }
   const selected = adding ? undefined : (rows.find((row) => marketKey(row.type, row.id) === picked) ?? rows[0])
   // After an action in the Add pane, the row it added (one the user now has that they didn't) is picked, so they see it.
   const [watching, setWatching] = useState<{ extension: string; kind: ExtensionMarketKind; had: Set<string> }>()

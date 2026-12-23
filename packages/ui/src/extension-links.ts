@@ -8,8 +8,9 @@ import { createContext } from 'react'
 export type OpenSettingsLink = (page: string, anchor?: string) => void
 export const SettingsLinkContext = createContext<OpenSettingsLink | undefined>(undefined)
 // Opens the Marketplace on one of its lists, as Settings' Add servers… and Add skills… buttons do: what a link to
-// kothar:marketplace/tool (MCP servers) or kothar:marketplace/skill does. Without it, such a link is plain text.
-export type OpenMarketplaceLink = (kind: 'tool' | 'skill') => void
+// kothar:marketplace/tool (MCP servers) or kothar:marketplace/skill does; with id (kothar:marketplace/skill/<id>), on
+// that skill's pane, or on the list if it's gone. Without it, such a link is plain text.
+export type OpenMarketplaceLink = (kind: 'tool' | 'skill', id?: string) => void
 export const MarketplaceLinkContext = createContext<OpenMarketplaceLink | undefined>(undefined)
 
 /**

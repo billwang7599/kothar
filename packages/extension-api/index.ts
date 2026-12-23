@@ -1273,6 +1273,10 @@ export type ExtensionListItem = {
   link?: { text: string; url: string }
   selected?: boolean
   action?: ExtensionAction
+  // Clicking the row (or Enter on it) opens this kothar: link, as a link view's url does, such as
+  // kothar:marketplace/skill/<id> for a row that stands for one skill; action and popup are then ignored. Where the
+  // link can't be opened the row is plain. The row's button (such as its switch) stays apart.
+  url?: string
   // Also opens this extension's popup panel (ExtensionPanel.placement 'popup') with this id, after the row's action is
   // sent, as a button's popup does. For a row that stands for something long, such as a diff, a report or a log: the
   // right sidebar is a menu, so the row opens the thing in a popup instead of unfolding it there.
@@ -1405,7 +1409,10 @@ export type ExtensionView =
       keys?: string
     }
   // url: a web address (opens in the browser), kothar:settings/<page>#<anchor> (a Settings page), or
-  // kothar:marketplace/tool or kothar:marketplace/skill (the Marketplace on its MCP servers or Skills list).
+  // kothar:marketplace/tool or kothar:marketplace/skill (the Marketplace on its MCP servers or Skills list), or
+  // kothar:marketplace/skill/<id> (on that skill's pane; on the Skills list if there's no such skill). An id is a
+  // skill's as Kothar makes it: lowercase letters, digits and dashes, at most 64. A kothar: link of any other shape is
+  // drawn as plain text. A link only opens a page: it never installs, switches or changes anything.
   | { type: 'link'; text: string; url: string }
   // reorder: the user can move the rows: each gets a grip at its start to drag it by (the other rows slide out of the
   // way), and ⌥↑ / ⌥↓ (Alt elsewhere) move the focused row. When a row lands somewhere new, the panel gets this action
