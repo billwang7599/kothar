@@ -10,6 +10,7 @@ import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
 import { ChatActions } from './chat/chat-actions.tsx'
 import { macPickers, onServer, useCore } from './connection.ts'
+import { computerKey } from './computer-key.ts'
 import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { dropLocalChecks, localChecked } from './local-install.ts'
@@ -85,7 +86,7 @@ followWindowFocus()
 if (window.kothar) void import('./tab-wrap.ts').then((m) => m.wrapTabAtEnds())
 retireSetupKeys()
 
-const SELECTED_KEY = 'kothar.selectedChat'
+const SELECTED_KEY = computerKey('kothar.selectedChat')
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const NO_PANELS: PanelTab[] = []
 const NO_COMMANDS: CommandInfo[] = []

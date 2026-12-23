@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { type Side, sideOf } from './panel-sides.ts'
+import { computerKey } from './computer-key.ts'
 
 /**
  * Which tab each sidebar shows. The right: an extension's panel as `extension:<extension>/<panel>`, or none saved yet
@@ -12,7 +13,7 @@ import { type Side, sideOf } from './panel-sides.ts'
  * A saved tab whose panel is gone stays saved; the sidebars show their first tab meanwhile.
  */
 const KEYS: Record<Side, string> = { right: 'kothar.panelTab', left: 'kothar.leftPanelTab' }
-export const SPACE_KEY = 'kothar.spaceTabs'
+export const SPACE_KEY = computerKey('kothar.spaceTabs')
 // Spaces remembered at most; the oldest chosen go first. Deleted spaces leave sooner (pruneSpaceTabs).
 const MAX_SPACES = 200
 type SpaceTabs = Record<string, Partial<Record<Side, string>>>

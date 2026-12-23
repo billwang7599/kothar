@@ -38,7 +38,7 @@ test("showing a server neither shows nor deletes This Mac's drafts, quotes and s
   m.drafts.saveDraft('main', 'mac home')
   m.drafts.saveDraft('aaaa1111', 'long unsent text on the Mac')
   m.drafts.saveDraftQuotes('aaaa1111', [{ text: 'quoted on the Mac' }])
-  m.drafts.stashDraft('aaaa1111', { text: 'stashed on the Mac' } as never)
+  m.drafts.stashDraft('aaaa1111', { text: 'stashed on the Mac', quotes: [] })
   show('srv1')
   m = await load()
   expect(m.drafts.draftOf('main')).toBe('')

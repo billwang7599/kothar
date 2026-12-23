@@ -1,4 +1,5 @@
 import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
+import { computerKey } from './computer-key.ts'
 
 type Answer = (error?: string, current?: string) => void
 const waiting = new Map<string, Answer>()
@@ -27,7 +28,7 @@ export function dropWaiting() {
 
 // An unsaved AGENTS.md edit: what was typed, and the file's text it was typed over.
 type AgentsDraft = { text: string; base: string }
-const draftKey = (path: string) => `kothar.agentsDraft.${path}`
+const draftKey = (path: string) => computerKey(`kothar.agentsDraft.${path}`)
 
 export function loadAgentsDraft(path: string): AgentsDraft | undefined {
   try {

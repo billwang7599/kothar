@@ -7,7 +7,8 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { coreUrl, macPickers, readCore, serverFrames } from '../connection.ts'
 import { SidebarFooter } from '../sidebar.tsx'
-import ComputersSection from './section.tsx'
+import { ConfirmDialog } from '../controls.tsx'
+import ComputersSection, { removeComputer } from './section.tsx'
 import { cleanState, plain, resetForTests, versionOf } from './store.ts'
 import type { ServersBridge, ServersState } from './types.ts'
 
@@ -195,6 +196,68 @@ test('the paired computers list shows the warning as written and signs a compute
   expect(sent).toEqual([{ type: 'access.devices.list' }])
   await act(async () => serverFrames.on?.({ type: 'access.devices', devices: [{ id: 'dev-2', name: 'Work Mac', createdAt: 1, lastSeenAt: null }], publicOrigins: [], warning: 'Couldn’t save the sign-out yet.' } as never))
   expect(text()).not.toContain('Work Mac') // the list shows only once opened from the menu
+})
+
+test('Pair again for the server shown, once paired, opens it again with its new key', async () => {
+  const { bridge } = fakeServers({ computers: [box], current: 's1', connection: 'failed', error: { kind: 'signed-out', message: 'Signed out of box. Pair it again.' } })
+  await draw(<ComputersSection />)
+  await act(async () => button('Pair again')!.click())
+  expect(container.querySelector<HTMLInputElement>('[aria-label="SSH host"]')!.value).toBe('me@box')
+  await act(async () => button('Pair')!.click())
+  expect(bridge.add).toHaveBeenCalledWith({ kind: 'ssh', host: 'me@box' })
+  expect(bridge.connect).toHaveBeenCalledWith('s1')
+})
+
+test('adding a new computer doesn’t switch to it', async () => {
+  const { bridge } = fakeServers({ computers: [], current: null, connection: 'here' })
+  await draw(<ComputersSection />)
+  await act(async () => button('Add a computer')!.click())
+  const host = container.querySelector<HTMLInputElement>('[aria-label="SSH host"]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(host, 'me@box')
+    host.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => button('Pair')!.click())
+  expect(bridge.connect).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['failed', { kind: 'unreachable', message: 'Can’t reach box.' }, undefined, true],
+  ['failed', { kind: 'forward-failed', message: 'Couldn’t open the link to box.' }, undefined, true],
+  ['connected', undefined, { type: 'hello', app: '0.4.0', protocol: 0, min: 0 }, true],
+  ['connected', undefined, { type: 'hello', app: '0.9.0', protocol: 2, min: 2 }, true],
+  ['failed', { kind: 'signed-out', message: 'Signed out of box. Pair it again.' }, undefined, false],
+  ['connecting', undefined, undefined, false],
+  ['reconnecting', { kind: 'unreachable', message: 'Can’t reach box.' }, undefined, false],
+] as const)('%s (%o, hello %o): Try again %s, and it connects to the same computer', async (connection, error, hello, offered) => {
+  const { bridge } = fakeServers({ computers: [box], current: 's1', connection, ...(error && { error }) })
+  await draw(<ComputersSection />)
+  if (hello) await act(async () => serverFrames.on?.(((serverFrames.hello = hello), hello)))
+  expect(!!button('Try again')).toBe(offered)
+  if (!offered) return
+  await act(async () => button('Try again')!.click())
+  expect(bridge.connect).toHaveBeenCalledWith('s1')
+})
+
+test('removing a computer asks, then forgets only its unsent drafts on this Mac', async () => {
+  const { bridge } = fakeServers({ computers: [box, vps], current: null, connection: 'here' })
+  localStorage.setItem('kothar.drafts', '{"main":"mac"}')
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  localStorage.setItem('kothar@s2:kothar.drafts', '{"main":"vps"}')
+  sessionStorage.setItem('kothar@s1:kothar.outbox', '[]')
+  await draw(<ConfirmDialog />)
+  let done: Promise<void> | undefined
+  await act(async () => void (done = removeComputer(box)))
+  expect(document.body.textContent).toContain('unsent drafts for it are deleted')
+  // Nothing goes before the answer.
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).not.toBeNull()
+  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Remove')!.click())
+  await act(async () => done)
+  expect(bridge.remove).toHaveBeenCalledWith('s1')
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBeNull()
+  expect(sessionStorage.getItem('kothar@s1:kothar.outbox')).toBeNull()
+  expect(localStorage.getItem('kothar@s2:kothar.drafts')).toBe('{"main":"vps"}')
+  expect(localStorage.getItem('kothar.drafts')).toBe('{"main":"mac"}')
 })
 
 test('server text is plain and capped; the window never stores a token from the desktop', () => {

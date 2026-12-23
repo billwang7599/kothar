@@ -10,6 +10,7 @@ import { MoreMenu, type MenuItem } from '../menu.tsx'
 import { NameField } from '../name-field.tsx'
 import { Icon } from '../panel-icons.tsx'
 import { onServer } from '../connection.ts'
+import { forgetComputer } from '../computer-key.ts'
 import { askDevices, read, signOut, subscribe, type ComputersSnapshot } from './store.ts'
 import type { AddInput, Computer } from './types.ts'
 
@@ -41,6 +42,16 @@ export function stateText(snapshot: ComputersSnapshot, computer: Computer): stri
   if (snapshot.connection === 'failed') return snapshot.error?.message ?? `Can’t reach ${computer.name}.`
   if (snapshot.connection === 'reconnecting') return snapshot.error?.message ?? 'Reconnecting…'
   return 'Connecting…'
+}
+
+/**
+ * Whether the shown server's state offers Try again: a link that failed, or a server on another Kothar version once
+ * one side is updated. Connecting to the computer shown starts its link again and reloads the window (the desktop's
+ * connect). Signed out offers Pair again instead.
+ */
+export function retries(snapshot: ComputersSnapshot) {
+  if (snapshot.version && !snapshot.version.fits) return true
+  return snapshot.connection === 'failed' && snapshot.error?.kind !== 'signed-out'
 }
 
 /** What to do next after a failed pairing, when the desktop's message doesn't say it already. */
@@ -81,15 +92,7 @@ export default function ComputersSection() {
       : []),
     { label: 'Remove from this Mac', danger: true, run: () => void remove(computer) },
   ]
-  const remove = async (computer: Computer) => {
-    const ok = await confirm({
-      text: `Remove ${computer.name} from this Mac?`,
-      body: 'Its chats stay on the server. To open it again, pair it again.',
-      ok: 'Remove',
-      danger: true,
-    })
-    if (ok) await servers()?.remove(computer.id)
-  }
+  const remove = (computer: Computer) => removeComputer(computer)
 
   return (
     <section aria-label="Computers" className="flex flex-col gap-1" data-computers>
@@ -140,6 +143,11 @@ export default function ComputersSection() {
                     <Button size="small" variant="ghost" onClick={() => connect(null)}>
                       Back to This Mac
                     </Button>
+                    {retries(snapshot) && (
+                      <Button size="small" variant="ghost" onClick={() => connect(computer.id)}>
+                        Try again
+                      </Button>
+                    )}
                     {snapshot.error?.kind === 'signed-out' && (
                       <Button size="small" variant="ghost" onClick={() => setAdding(computer.kind)}>
                         Pair again
@@ -170,6 +178,24 @@ export default function ComputersSection() {
   )
 }
 
+/**
+ * Removes a computer from this Mac, after asking, and forgets what this Mac kept for it (computer-key.ts): its unsent
+ * drafts and held messages, never This Mac's or another server's. Forgotten before the desktop reloads the window off
+ * it too, in case that reload comes first.
+ */
+export async function removeComputer(computer: Computer) {
+  const ok = await confirm({
+    text: `Remove ${computer.name} from this Mac?`,
+    body: 'Its chats stay on the server, and unsent drafts for it are deleted. To open it again, pair it again.',
+    ok: 'Remove',
+    danger: true,
+  })
+  if (!ok) return
+  forgetComputer(computer.id)
+  const result = await servers()?.remove(computer.id)
+  if (result?.ok) forgetComputer(computer.id)
+}
+
 /** Add a computer: over SSH (you@host, port optional) or over Tailscale (address and a one-time code). */
 export function AddComputer({ kind, setKind, close, again }: { kind: AddInput['kind']; setKind: (kind: AddInput['kind']) => void; close: () => void; again?: Computer }) {
   const [host, setHost] = useState(again?.kind === 'ssh' ? again.address.replace(/:\d+$/, '') : '')
@@ -189,6 +215,8 @@ export function AddComputer({ kind, setKind, close, again }: { kind: AddInput['k
     setBusy(false)
     if (result.ok) {
       close()
+      // Pair again for the computer shown: its new key is saved, so open it again with it.
+      if (again) void bridge.connect(result.computer?.id ?? again.id)
       return
     }
     // Typed values stay as they are, so a fix is one edit away.
