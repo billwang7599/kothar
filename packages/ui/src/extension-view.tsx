@@ -12,7 +12,7 @@ import { Icicle, LoadingBox, MarkdownEditor } from './extension-viewer.tsx'
 import { windowChatFileUrl, windowExtensionFileUrl } from './connection.ts'
 import { Dots } from './chat/parts.tsx'
 import { Callout } from './banners.tsx'
-import { DiffView } from './diff-view.tsx'
+import { DiffInPage, DiffView } from './diff-view.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { PathLabel } from './path-label.tsx'
 import { PanelIcon } from './panel-icons.tsx'
@@ -586,9 +586,14 @@ function useGoTo(goTo: string | undefined) {
   )
 }
 
+// A file's section in a review (a section holding a diff): its header sticks while its diff scrolls by under it, on
+// the popup's own colour, solid in Glass too (DESIGN.md, Glass), as a pull request review's file headers do.
+const STUCK = { background: 'linear-gradient(var(--color-elevated), var(--color-elevated)), var(--glass-base, var(--color-elevated))' }
+
 function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
   const goTo = useGoTo(node.goTo)
   const grouped = useContext(InGroupContext)
+  const reads = !grouped && node.children.some((child) => child.type === 'diff' && !child.fill)
   const [open, setOpen] = useState(node.open ?? true)
   // A redraw that changes open (a Collapse all) sets it, as the user's own folds do; one that doesn't leaves theirs.
   const [given, setGiven] = useState(node.open)
@@ -620,7 +625,7 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
       aria-label={node.title}
       data-section
     >
-      <div className="flex min-w-0 items-center gap-4">
+      <div className={`flex min-w-0 items-center gap-4 ${reads ? 'sticky top-0 z-1 py-4' : ''}`} style={reads ? STUCK : undefined} data-stuck={reads || undefined}>
         <span className={TITLE_ROW}>
           {fresh(node.hint, node.title) ? (
             <Hint text={node.hint} align="start">
@@ -647,7 +652,7 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
         <div className={`flex min-w-0 flex-col gap-6 pt-4 ${fills(node) ? 'min-h-0 flex-1' : ''}`}>
           {/* A section inside this one is drawn as usual, not as another card of the group. */}
           <InGroupContext.Provider value={false}>
-            {nodes(node.children, act)}
+            <DiffInPage.Provider value={reads}>{nodes(node.children, act)}</DiffInPage.Provider>
           </InGroupContext.Provider>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { memo, startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { createContext, memo, startTransition, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import type { ExtensionAction, ExtensionDiffAnnotation, ExtensionDiffComment, ExtensionView } from '@kothar/extension-api'
 import { Button, Hint, showToast } from './controls.tsx'
@@ -409,6 +409,13 @@ function Gutter({ children }: { children: (armed: boolean, arm: () => void) => R
 
 const hinted = (armed: boolean, text: string | undefined, button: ReactElement) => (armed && text ? <Hint text={text}>{button}</Hint> : button)
 
+/**
+ * True where a diff reads as part of the page around it, such as a review's file section in a popup: it grows to its
+ * full length and the page scrolls, as a pull request review does, instead of scrolling in a box of its own. A diff in
+ * the chat keeps its box.
+ */
+export const DiffInPage = createContext(false)
+
 // Rows a block holds. The browser skips laying out and painting a block while it's off screen (content-visibility),
 // sized meanwhile from its rows (ROW px each, wrapping aside), then by the height it last had; React draws one again only
 // when something it shows changed (sig, or a line's paint), so Show more draws just the new rows.
@@ -431,6 +438,8 @@ const Block = memo(
 
 export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const lines = useMemo(() => parsedOf(node.text).lines, [node.text])
+  // In a review's section the page scrolls; a diff that fills its column scrolls in its own box, as before.
+  const inPage = useContext(DiffInPage) && !node.fill
   const page = node.maxLines ?? MAX_DIFF_LINES
   const [limit, setLimit] = useState(page)
   const [draft, setDraftState] = useState<Draft | undefined>(() => drafts.get(node.key))
@@ -846,7 +855,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   return (
     <div
       ref={box}
-      className={`scroll-inset scroll-inset-tight flex min-w-0 flex-col overflow-x-hidden overflow-y-auto rounded border bg-bg font-mono text-xs leading-[1.5] ${node.fill ? 'min-h-0 flex-1' : 'max-h-480'}`}
+      className={`flex min-w-0 flex-col rounded border bg-bg font-mono text-xs leading-[1.5] ${node.fill ? 'min-h-0 flex-1' : ''} ${inPage ? '[&_[tabindex]]:scroll-mt-40' : 'scroll-inset scroll-inset-tight overflow-x-hidden overflow-y-auto'} ${inPage || node.fill ? '' : 'max-h-480'}`}
       data-diff={node.key}
       onKeyDown={boxKeys}
     >
