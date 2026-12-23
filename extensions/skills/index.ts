@@ -63,12 +63,16 @@ export const invalidLinkedItem = (dir: string) => `invalid:${dir}`
 // A short word for where a skill came from, for its badge: the engine's name, or GitHub, Folder, File, Agent, By hand.
 export function sourceBadge(source: string) {
   for (const word of ['GitHub', 'Folder', 'File']) if (source.startsWith(`${word} `)) return word
-  if (source.startsWith('Made by an agent')) return 'Agent'
+  if (source.startsWith('Made by an agent')) return 'Made by agent'
   if (source === 'Added by hand') return 'By hand'
   if (source === WRITTEN) return 'Yours'
   if (source.startsWith('Linked folder ')) return 'Linked'
   return source
 }
+
+// Where a skill came from, as its pane says it under the description: "From Claude Code", "From GitHub a/b"; a source
+// that already says how it came ("Made by an agent in Work", "Added by hand", "Written in Kothar") as it is.
+export const sourceLine = (source: string) => (/^(Made by|Added|Written|Linked) /.test(source) ? source : `From ${source}`)
 
 const looksBinary = (data: Buffer) => data.subarray(0, 8000).includes(0)
 
@@ -264,14 +268,15 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         skill.on
           ? { text: 'Agents see it', tone: 'success' as const }
           : { text: 'Off', tone: 'warning' as const, hint: "Agents don't see it" },
-        { text: sourceBadge(skill.source), tone: 'muted' as const, hint: skill.source },
+        // No hint: the line under the description says the whole source.
+        { text: sourceBadge(skill.source), tone: 'muted' as const },
       ],
       children: [
         { type: 'text', text: skill.description },
         ...(skill.title !== skill.id
           ? [{ type: 'text' as const, text: `Type /${skill.id} to use it`, small: true, tone: 'faint' as const }]
           : []),
-        { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
+        { type: 'text', text: sourceLine(skill.source), tone: 'faint', small: true },
         folderRow(skill.dir, home),
         ...(editing === skill.id
           ? [editForm(skill)]
@@ -298,13 +303,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               action: { name: skill.on ? 'off' : 'on', value: skill.id },
               hint: skill.on ? 'Its files stay' : 'Agents read it when a task fits',
             },
-            {
-              type: 'button',
-              label: 'Delete',
-              variant: 'ghost',
-              action: { name: 'delete', value: skill.id },
-              confirm: { text: `Delete ${skill.title}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
-            },
+            // No Delete: the Marketplace's Uninstall above the pane removes the skill the same way (the library's
+            // remove), after the same kind of confirm.
           ],
         },
       ],

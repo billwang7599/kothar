@@ -44,6 +44,7 @@ function tab() {
     items: () => market.items([], context),
     pane: async (item: string) => market.render(item, context),
     act: (item: string, name: string, value?: unknown) => market.onAction!({ name, ...(value !== undefined && { value: value as never }) }, item, context),
+    uninstall: (item: string) => market.uninstall!(item, context),
   }
 }
 
@@ -98,7 +99,9 @@ it("an installed skill's pane edits its description and instructions, keeping th
   const dir = join(t.storage.dir, 'skills', 'pdf')
   write(join(dir, 'SKILL.md'), '---\nname: pdf\ndescription: >\n  Reads PDFs\n  and forms\nlicense: MIT\nmetadata:\n  version: 2\n---\n\n# PDF\n\nOld steps.\n')
   let pane = await t.pane('pdf')
-  expect(buttonsOf(pane)).toEqual(expect.arrayContaining(['Edit', 'Turn off', 'Delete']))
+  expect(buttonsOf(pane)).toEqual(expect.arrayContaining(['Edit', 'Turn off']))
+  // Removing it is the Marketplace's Uninstall, above the pane: no second way in the card.
+  expect(buttonsOf(pane)).not.toContain('Delete')
   expect(formsOf(pane)).toEqual([])
 
   await t.act('pdf', 'edit', 'pdf')
@@ -126,4 +129,21 @@ it("an installed skill's pane edits its description and instructions, keeping th
 
 it('editedSkillText adds a description after name when there was none', () => {
   expect(editedSkillText('---\nname: x\n---\nold', 'New one', 'Body')).toBe('---\nname: x\ndescription: "New one"\n---\n\nBody\n')
+})
+
+it("a skill made in Kothar says where it came from once, and the Marketplace's Uninstall is how it goes", async () => {
+  const t = tab()
+  await t.act(ADD_ITEM, 'write', { name: 'tidy', description: 'Tidies', body: 'Do it' })
+  const pane = await t.pane('tidy')
+  const texts = all(pane).flatMap((v) => (v.type === 'text' ? [v.text] : []))
+  expect(texts).toContain(WRITTEN)
+  expect(texts.join('\n')).not.toMatch(/From (Written|Made by|Added)/)
+  const card = all(pane).find((v) => v.type === 'card' && v.title === 'tidy') as Extract<ExtensionView, { type: 'card' }>
+  expect(card.badges?.find((b) => b.text === 'Yours')).toEqual({ text: 'Yours', tone: 'muted' })
+  expect(buttonsOf(pane)).not.toContain('Delete')
+  // Uninstall does what the card's Delete did: the library removes the skill's folder.
+  const dir = join(t.storage.dir, 'skills', 'tidy')
+  expect(existsSync(dir)).toBe(true)
+  await t.uninstall('tidy')
+  expect(existsSync(dir)).toBe(false)
 })
