@@ -61,7 +61,7 @@ done
 [ -n "$from" ] || die "There's no Kothar server download yet. Build one from a clone with: npm run package:server
 Copy the .tar.gz it makes to this computer, then run: sh install-server.sh --from kothar-server-<version>.tar.gz" 2
 
-: "${HOME:?install-server: HOME isn't set.}"
+: "${HOME:?install-server needs HOME to be set}"
 os=${KOTHAR_INSTALL_OS:-$(uname -s)}
 case "$os" in
   Linux | Darwin) ;;
