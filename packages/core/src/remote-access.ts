@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto'
-import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, fchmodSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AccessReply, AccessRequest, DeviceInfo, HelloMessage, KotharDescriptor, PairError } from './shared.ts'
 
@@ -8,7 +8,11 @@ import type { AccessReply, AccessRequest, DeviceInfo, HelloMessage, KotharDescri
 // it. Whoever gets through can run commands on this machine, so each computer gets a device token of its own:
 //
 // - devices.json in the main folder, beside cli.json, holds only sha256 hashes of tokens, never a token. This core is
-//   its only writer (the CLI and the window ask it over their socket), 0600, written to a temp file and renamed.
+//   its only writer (the CLI and the window ask it over their socket), 0600, written to a temp file, flushed to disk
+//   and renamed, so a power cut leaves the old file or the new one, never an empty one that locks every device out.
+//   A signed-out device is dropped from it, not kept.
+// - When each device was last seen goes to devices-seen.json instead: written often, so not flushed, and only a hint,
+//   so a damaged one is ignored.
 // - A device token comes from a one-time pairing code (POST /pair, for Tailscale) or straight from a socket that's
 //   already trusted (the CLI over SSH: SSH proved who the user is). Codes live in memory only: at least 40 random
 //   bits, 10 minutes, single use, and redeem attempts are limited for the whole core, since behind Serve every
@@ -21,6 +25,8 @@ import type { AccessReply, AccessRequest, DeviceInfo, HelloMessage, KotharDescri
 // paired, and the reason is in `damaged` until the user fixes or moves the file and restarts the core.
 
 export const DEVICES_FILE = 'devices.json'
+/** When each device was last seen, by id: a hint, kept apart so devices.json is rarely written. */
+export const SEEN_FILE = 'devices-seen.json'
 /** The wire-protocol major the hello frame and /.well-known/kothar carry. */
 export const PROTOCOL = 1
 /** The oldest protocol major a client may speak to this core. */
@@ -31,6 +37,8 @@ export const PAIR_ATTEMPTS_PER_MINUTE = 5
 const MINUTE = 60_000
 // lastSeenAt is written at most this often per device, so an image-heavy chat doesn't rewrite the file per picture.
 const LAST_SEEN_WRITE_MS = MINUTE
+// A sign-out that couldn't be saved is tried again at most this often, as devices are seen.
+const RETRY_SAVE_MS = MINUTE
 // Used and expired codes are remembered this long, so a late try says "used" or "expired" rather than "bad-code".
 const SPENT_CODE_MS = 60 * MINUTE
 const MAX_DEVICE_NAME = 100
@@ -87,6 +95,42 @@ export function publicOrigin(text: string): string | undefined {
   return url.origin
 }
 
+/**
+ * Writes a whole private file: 0600 from the start, to `<file>.tmp` first, then renamed over it. The temp file is
+ * removed when a write fails (a full disk). `durable` flushes it to disk before the rename, so a power cut can't leave
+ * the new name on an empty file; a hint rewritten every minute skips that.
+ */
+function saveFile(file: string, text: string, durable: boolean) {
+  const temp = `${file}.tmp`
+  try {
+    // Never through a link left at the temp name.
+    const fd = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600)
+    try {
+      // A temp file left by a crash keeps the mode it had.
+      fchmodSync(fd, 0o600)
+      writeFileSync(fd, text)
+      if (durable) fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(temp, file)
+  } catch (error) {
+    rmSync(temp, { force: true })
+    throw error
+  }
+}
+
+/** devices-seen.json: when each device was last seen. Anything unreadable is no hint at all. */
+function loadSeen(file: string): Record<string, number> {
+  try {
+    const json: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    if (typeof json !== 'object' || json === null || Array.isArray(json)) return {}
+    return Object.fromEntries(Object.entries(json).filter(([, at]) => typeof at === 'number' && Number.isFinite(at)))
+  } catch {
+    return {}
+  }
+}
+
 type Device = { id: string; name: string; tokenHash: string; createdAt: number; lastSeenAt: number | null; revokedAt: number | null }
 type Saved = { devices: Device[]; publicOrigins: string[] }
 
@@ -123,7 +167,8 @@ function load(file: string): Saved | { damaged: string } {
   if (publicOrigins !== undefined && (!Array.isArray(publicOrigins) || !publicOrigins.every((o) => typeof o === 'string' && publicOrigin(o) === o))) {
     return { damaged: `${file} has an address Kothar can't read.` }
   }
-  return { devices, publicOrigins: publicOrigins ?? [] }
+  // A file from before sign-outs dropped the device keeps it marked: it's gone all the same.
+  return { devices: devices.filter((d) => d.revokedAt === null), publicOrigins: publicOrigins ?? [] }
 }
 
 export type RemoteAccess = ReturnType<typeof openRemoteAccess>
@@ -139,6 +184,7 @@ export function openRemoteAccess(options: {
 }) {
   const { app, name, now = Date.now } = options
   const file = join(options.garage, DEVICES_FILE)
+  const seenFile = join(options.garage, SEEN_FILE)
   const loaded = load(file)
   const damaged = 'damaged' in loaded ? loaded.damaged : undefined
   let saved: Saved = 'damaged' in loaded ? { devices: [], publicOrigins: [] } : loaded
@@ -146,34 +192,55 @@ export function openRemoteAccess(options: {
   const byHash = new Map<string, Device>()
   const index = () => {
     byHash.clear()
-    for (const device of saved.devices) if (device.revokedAt === null) byHash.set(device.tokenHash, device)
+    for (const device of saved.devices) byHash.set(device.tokenHash, device)
   }
   index()
+  if (!damaged) {
+    const seen = loadSeen(seenFile)
+    for (const device of saved.devices) {
+      const at = seen[device.id]
+      if (at !== undefined && at > (device.lastSeenAt ?? -Infinity)) device.lastSeenAt = at
+    }
+  }
   // Pairing codes by hash: when each expires, and when it was used (null: not yet).
   const codes = new Map<string, { expiresAt: number; usedAt: number | null }>()
   const attempts: number[] = []
   const revokeListeners = new Set<(deviceId: string) => void>()
   const lastWritten = new Map<string, number>()
+  // Set while memory is ahead of devices.json: a sign-out that couldn't be saved (a full disk). Memory is what counts
+  // until then, and every later write of the file carries it.
+  let unsaved: string | undefined
+  let lastTry = -Infinity
 
   const refuseIfDamaged = () => {
     if (damaged) throw new Error(`${damaged} Fix or move it, then restart Kothar. Until then no other computer can connect.`)
   }
-  // The whole file each time, to a temp file renamed over it; the mode is set again since a temp file left by a crash
-  // keeps the mode it had. Memory changes only once the file is written.
+  const text = (next: Saved) => JSON.stringify(next, null, 2) + '\n'
+  // The whole file each time (saveFile). Adding a device or an address changes memory only once the file is written,
+  // so a token is never handed out that a restart would forget. The file written is memory's, sign-outs included.
   const write = (next: Saved) => {
     refuseIfDamaged()
-    const temp = `${file}.${process.pid}.tmp`
-    writeFileSync(temp, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 })
-    chmodSync(temp, 0o600)
-    renameSync(temp, file)
+    saveFile(file, text(next), true)
     saved = next
+    unsaved = undefined
     index()
+  }
+  // Saves what memory holds (after a sign-out); a failure is kept in `unsaved` rather than thrown.
+  const trySave = () => {
+    lastTry = now()
+    try {
+      saveFile(file, text(saved), true)
+      unsaved = undefined
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      unsaved = `Kothar couldn't save the sign-out${code === 'ENOSPC' ? ' (the disk is full)' : code ? ` (${code})` : ''}. The device is signed out now, but if Kothar restarts before the sign-out is saved, it could get back in: sign it out again then.`
+    }
   }
   const forgetSpentCodes = (at: number) => {
     for (const [hash, code] of codes) if (at - Math.max(code.expiresAt, code.usedAt ?? 0) > SPENT_CODE_MS) codes.delete(hash)
   }
   const addDevice = (deviceName: string): Redeemed => {
-    if (saved.devices.filter((d) => d.revokedAt === null).length >= MAX_DEVICES) throw new Error('Too many devices. Sign one out first.')
+    if (saved.devices.length >= MAX_DEVICES) throw new Error('Too many devices. Sign one out first.')
     const token = randomBytes(32).toString('base64url')
     const at = now()
     const device: Device = {
@@ -206,11 +273,13 @@ export function openRemoteAccess(options: {
       if (at - (lastWritten.get(device.id) ?? -Infinity) >= LAST_SEEN_WRITE_MS) {
         lastWritten.set(device.id, at)
         try {
-          write(saved)
+          const seen = Object.fromEntries(saved.devices.flatMap((d) => (d.lastSeenAt === null ? [] : [[d.id, d.lastSeenAt]])))
+          saveFile(seenFile, JSON.stringify(seen) + '\n', false)
         } catch {
           // Last seen is a hint; a full disk mustn't lock the user out.
         }
       }
+      if (unsaved && at - lastTry >= RETRY_SAVE_MS) trySave()
       return device.id
     },
     hello: (): HelloMessage => ({ type: 'hello', app, protocol: PROTOCOL, min: MIN_PROTOCOL }),
@@ -246,18 +315,30 @@ export function openRemoteAccess(options: {
     },
     /** A device token straight away, for a socket already trusted to make one (the CLI over SSH). */
     issue: (deviceName: string): Redeemed => (refuseIfDamaged(), addDevice(deviceName)),
-    devices: (): DeviceInfo[] =>
-      saved.devices
-        .filter((d) => d.revokedAt === null)
-        .map(({ id, name, createdAt, lastSeenAt }) => ({ id, name, createdAt, lastSeenAt })),
-    /** Signs a device out: its token stops working on every route at once, and its live sockets are closed. */
+    devices: (): DeviceInfo[] => saved.devices.map(({ id, name, createdAt, lastSeenAt }) => ({ id, name, createdAt, lastSeenAt })),
+    /**
+     * Signs a device out: its token stops working on every route at once, its live sockets are closed, and it's
+     * dropped from devices.json. Memory goes first, so a full disk can't keep a stolen device connected; if the save
+     * then fails, `unsaved()` says so, and it's tried again (as devices are seen, and with every later write).
+     */
     revoke(deviceId: string): boolean {
-      const device = saved.devices.find((d) => d.id === deviceId && d.revokedAt === null)
+      const device = saved.devices.find((d) => d.id === deviceId)
       if (!device) return false
-      write({ ...saved, devices: saved.devices.map((d) => (d === device ? { ...d, revokedAt: now() } : d)) })
-      for (const listener of revokeListeners) listener(deviceId)
+      saved = { ...saved, devices: saved.devices.filter((d) => d !== device) }
+      index()
+      lastWritten.delete(deviceId)
+      for (const listener of revokeListeners) {
+        try {
+          listener(deviceId)
+        } catch {
+          // One listener's failure mustn't keep the others from closing sockets, or the sign-out from being saved.
+        }
+      }
+      trySave()
       return true
     },
+    /** Why a sign-out isn't saved yet (a full disk), in words for the user; undefined once it is. */
+    unsaved: () => unsaved,
     onRevoke(listener: (deviceId: string) => void) {
       revokeListeners.add(listener)
       return () => void revokeListeners.delete(listener)
@@ -300,7 +381,10 @@ export const isAccessRequest = (message: unknown): message is AccessRequest =>
  */
 export function handleAccessRequest(access: RemoteAccess, caller: Caller, message: AccessRequest): AccessReply {
   const request = message.type
-  const devicesReply = (): AccessReply => ({ type: 'access.devices', devices: access.devices(), publicOrigins: access.publicOrigins() })
+  const devicesReply = (): AccessReply => {
+    const warning = access.unsaved()
+    return { type: 'access.devices', devices: access.devices(), publicOrigins: access.publicOrigins(), ...(warning && { warning }) }
+  }
   try {
     if (caller.kind === 'device' && !DEVICE_MAY.has(request)) {
       return { type: 'access.error', request, message: 'Only the server itself can do that.' }

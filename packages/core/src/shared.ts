@@ -1731,7 +1731,8 @@ export type AccessRequest =
 export type AccessReply =
   | { type: 'access.pairing'; code: string; expiresAt: number }
   | { type: 'access.device.issued'; token: string; deviceId: string }
-  | { type: 'access.devices'; devices: DeviceInfo[]; publicOrigins: string[] }
+  // warning: a sign-out that couldn't be saved yet (a full disk), in words to show the user as they are.
+  | { type: 'access.devices'; devices: DeviceInfo[]; publicOrigins: string[]; warning?: string }
   | { type: 'access.error'; request: string; message: string }
 
 export type CoreMessage =

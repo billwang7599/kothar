@@ -40,6 +40,10 @@ const UPLOADS_PATH = /^\/uploads(?:\/([0-9a-f]{32}))?$/
 // POST /pair's body is a code and a name: anything bigger isn't one.
 const PAIR_BODY_LIMIT = 4096
 const PAIR_BODY_MS = 10_000
+// How long a signed-out device's socket may take to answer the close before it's cut. ws would wait 30 s, and keep
+// handing on what the device sends meanwhile; its messages are dropped from the sign-out on, so this only frees the
+// socket, after the close frame and any last reply have gone out.
+const SIGN_OUT_GRACE_MS = 1000
 
 export async function startServer(options: {
   core: Core
@@ -53,8 +57,12 @@ export async function startServer(options: {
   // Other computers' way in (remote-access.ts). Without it, everything below is exactly as before: one window token
   // from the window's Origin, the CLI's token from no Origin. With it, a device token is also taken from an Origin in
   // its exact allowlist (Tailscale Serve's https address) or from this core's own loopback origin (how an SSH tunnel
-  // arrives), on the WebSocket and every route that checks a token; the window's and CLI's tokens are never taken from
-  // a public origin. POST /pair and GET /.well-known/kothar appear, and device sockets get a hello frame first.
+  // arrives), on the WebSocket and every route that checks a token. A request that names a public Origin never gets in
+  // with the window's or the CLI's token. One that names no Origin isn't known to be local, though: a program that
+  // isn't a browser can leave Origin out through Serve, and then the window's token still opens the HTTP routes and
+  // the CLI's the socket, as they do today. Those two tokens are secrets kept on this computer (never shown, printed
+  // or logged), which is what keeps them safe there, not the Origin. POST /pair and GET /.well-known/kothar appear,
+  // and device sockets get a hello frame first.
   access?: RemoteAccess
 }) {
   const { core, port, uiOrigin, token, cliToken, access } = options
@@ -310,8 +318,14 @@ export async function startServer(options: {
         'Origin not allowed',
       ),
   })
-  const send = (socket: WebSocket, message: CoreMessage | HelloMessage | AccessReply) => {
+  // Sockets of signed-out devices: nothing they send is handled, and nothing more is sent to them but the reply to the
+  // request that signed them out.
+  const signedOut = new WeakSet<WebSocket>()
+  const sendAnyway = (socket: WebSocket, message: CoreMessage | HelloMessage | AccessReply) => {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
+  }
+  const send = (socket: WebSocket, message: CoreMessage | HelloMessage | AccessReply) => {
+    if (!signedOut.has(socket)) sendAnyway(socket, message)
   }
 
   core.onMessage((message) => wss.clients.forEach((socket) => send(socket, message)))
@@ -321,8 +335,16 @@ export async function startServer(options: {
   access?.onRevoke((deviceId) => {
     const sockets = deviceSockets.get(deviceId)
     deviceSockets.delete(deviceId)
-    // After the current message's reply, so a device signing itself out still hears it.
-    if (sockets) queueMicrotask(() => sockets.forEach((socket) => socket.close(BAD_TOKEN_CLOSE_CODE, 'Signed out')))
+    if (!sockets) return
+    // At once: ws hands on messages until the other side answers the close, which a client may never do.
+    for (const socket of sockets) signedOut.add(socket)
+    // The close after the current message's reply, so a device signing itself out still hears it.
+    queueMicrotask(() =>
+      sockets.forEach((socket) => {
+        socket.close(BAD_TOKEN_CLOSE_CODE, 'Signed out')
+        setTimeout(() => socket.terminate(), SIGN_OUT_GRACE_MS).unref()
+      }),
+    )
   })
   // Who a new socket is (remote-access.ts Caller), or undefined to refuse it. The window's Origin takes the window's
   // token; no Origin (the CLI) takes only the CLI's; an Origin a device may use takes a device token. A public Origin
@@ -378,12 +400,14 @@ export async function startServer(options: {
     const reply = (message: CoreMessage) => send(socket, message)
     const failed = (error: unknown) => send(socket, { type: 'error', message: messageOf(error) })
     socket.on('message', (data) => {
+      if (signedOut.has(socket)) return
       try {
         // Async handlers reject rather than throw, such as one naming a chat that's gone (a second window, a window
         // reconnecting after a restart, a subagent just discarded); left uncaught, that rejection would end the core.
         const message: unknown = JSON.parse(String(data))
         // Pairing and devices: answered here, to this socket only, never through the core (so never logged there).
-        if (access && isAccessRequest(message)) return send(socket, handleAccessRequest(access, caller, message))
+        // sendAnyway: a device signing itself out still gets the answer.
+        if (access && isAccessRequest(message)) return sendAnyway(socket, handleAccessRequest(access, caller, message))
         const handled: unknown = core.handle(message as Parameters<Core['handle']>[0], reply)
         if (isThenable(handled)) handled.then(undefined, failed)
       } catch (error) {

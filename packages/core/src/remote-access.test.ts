@@ -1,6 +1,7 @@
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
-import { connect as netConnect } from 'node:net'
+import { connect as netConnect, type Socket } from 'node:net'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +11,7 @@ import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
 import {
   DEVICES_FILE,
+  SEEN_FILE,
   PAIR_ATTEMPTS_PER_MINUTE,
   PAIRING_CODE_MS,
   normalizeCode,
@@ -52,6 +54,8 @@ describe('device tokens', () => {
     expect(JSON.parse(text).devices[0]).toMatchObject({ id: deviceId, name: 'My Mac', revokedAt: null })
     expect(readdirSync(garage)).toEqual([DEVICES_FILE])
     expect(access.verify(token)).toBe(deviceId)
+    expect(statSync(join(garage, SEEN_FILE)).mode & 0o777).toBe(0o600)
+    expect(readFileSync(join(garage, SEEN_FILE), 'utf8')).not.toContain(token)
     expect(access.verify(token + 'x')).toBeUndefined()
     expect(access.verify('')).toBeUndefined()
     const again = openRemoteAccess({ garage, app: '0.6.0', name: 'box' })
@@ -77,11 +81,12 @@ describe('device tokens', () => {
     expect(access.devices().map((d) => d.id)).toEqual([b.deviceId])
   })
 
-  it('marks a device seen, writing at most once a minute', () => {
+  it('marks a device seen in its own file, writing at most once a minute, never rewriting devices.json', () => {
     const time = clock()
     const { garage, access } = open(undefined, time.now)
     const { token, deviceId } = access.issue('a')
-    const saved = () => JSON.parse(readFileSync(join(garage, DEVICES_FILE), 'utf8')).devices[0].lastSeenAt
+    const devicesText = readFileSync(join(garage, DEVICES_FILE), 'utf8')
+    const saved = () => JSON.parse(readFileSync(join(garage, SEEN_FILE), 'utf8'))[deviceId]
     access.verify(token)
     expect(saved()).toBe(time.now())
     const first = time.now()
@@ -92,7 +97,32 @@ describe('device tokens', () => {
     time.advance(60_000)
     access.verify(token)
     expect(saved()).toBe(time.now())
-    expect(deviceId).toBeTruthy()
+    expect(readFileSync(join(garage, DEVICES_FILE), 'utf8')).toBe(devicesText)
+    // A new core reads it back; a damaged hint is no hint, and locks nobody out.
+    expect(openRemoteAccess({ garage, app: '0.6.0', name: 'box' }).devices()[0]!.lastSeenAt).toBe(time.now())
+    for (const broken of ['', '{', 'null', '[1]', '{"x": "y"}']) {
+      writeFileSync(join(garage, SEEN_FILE), broken)
+      const again = openRemoteAccess({ garage, app: '0.6.0', name: 'box' })
+      expect(again.damaged, broken).toBeUndefined()
+      expect(again.verify(token), broken).toBe(deviceId)
+    }
+  })
+
+  it('drops a signed-out device from devices.json, hash and all', () => {
+    const { garage, access } = open()
+    const a = access.issue('a')
+    const b = access.issue('b')
+    access.revoke(a.deviceId)
+    const text = readFileSync(join(garage, DEVICES_FILE), 'utf8')
+    expect(text).not.toContain(a.deviceId)
+    expect(JSON.parse(text).devices.map((d: { id: string }) => d.id)).toEqual([b.deviceId])
+    // A file that still lists one marked signed out (as this branch first wrote them) lets it in nowhere.
+    const marked = JSON.parse(text)
+    marked.devices.push({ ...marked.devices[0], id: 'ab'.repeat(8), tokenHash: 'cd'.repeat(32), revokedAt: 5 })
+    writeFileSync(join(garage, DEVICES_FILE), JSON.stringify(marked))
+    const again = openRemoteAccess({ garage, app: '0.6.0', name: 'box' })
+    expect(again.devices().map((d) => d.id)).toEqual([b.deviceId])
+    expect(again.revoke('ab'.repeat(8))).toBe(false)
   })
 
   it('reads a public routing prefix before one dot and compares only the secret', () => {
@@ -218,6 +248,62 @@ function socketTo(port: number, token: string | undefined, origin?: string, head
   cleanups.push(() => socket.terminate())
   return { socket, messages, raw, closed, refused }
 }
+
+// A WebSocket client by hand that never answers a close frame (ws's own client always does), to see what the server
+// does with a device that keeps talking after it's signed out.
+type Raw = { frames: { opcode: number; data: Buffer }[]; ended: Promise<void>; sendText: (text: string) => void; socket: Socket }
+async function rawSocketTo(port: number, token: string, origin: string): Promise<Raw> {
+  const socket = netConnect({ host: '127.0.0.1', port })
+  cleanups.push(() => void socket.destroy())
+  const frames: Raw['frames'] = []
+  const ended = new Promise<void>((resolve) => socket.once('close', () => resolve()))
+  socket.on('error', () => {})
+  await new Promise((resolve) => socket.once('connect', resolve))
+  socket.write(
+    `GET /?token=${encodeURIComponent(token)} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n` +
+      `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\nOrigin: ${origin}\r\n\r\n`,
+  )
+  let buffer = Buffer.alloc(0)
+  let upgraded = false
+  socket.on('data', (chunk: Buffer) => {
+    buffer = Buffer.concat([buffer, chunk])
+    if (!upgraded) {
+      const end = buffer.indexOf('\r\n\r\n')
+      if (end < 0) return
+      upgraded = true
+      buffer = buffer.subarray(end + 4)
+    }
+    // Server frames are never masked.
+    for (;;) {
+      if (buffer.length < 2) return
+      let length = buffer[1]! & 0x7f
+      let at = 2
+      if (length === 126) {
+        if (buffer.length < 4) return
+        length = buffer.readUInt16BE(2)
+        at = 4
+      } else if (length === 127) {
+        if (buffer.length < 10) return
+        length = Number(buffer.readBigUInt64BE(2))
+        at = 10
+      }
+      if (buffer.length < at + length) return
+      frames.push({ opcode: buffer[0]! & 0x0f, data: buffer.subarray(at, at + length) })
+      buffer = buffer.subarray(at + length)
+    }
+  })
+  const sendText = (text: string) => {
+    const payload = Buffer.from(text)
+    const mask = randomBytes(4)
+    const head =
+      payload.length < 126
+        ? Buffer.from([0x81, 0x80 | payload.length])
+        : Buffer.from([0x81, 0x80 | 126, payload.length >> 8, payload.length & 0xff])
+    socket.write(Buffer.concat([head, mask, payload.map((byte, i) => byte ^ mask[i % 4]!)]))
+  }
+  return { frames, ended, sendText, socket }
+}
+const textFrames = (raw: Raw) => raw.frames.filter((f) => f.opcode === 1).map((f) => JSON.parse(String(f.data)) as { type: string })
 
 const firstTypes = async (opened: Opened, count: number) => {
   await until(() => opened.messages.length >= count, { what: `${count} messages` })
@@ -364,6 +450,55 @@ describe('the server with remote access', () => {
       for (const route of ROUTES(token)) expect((await call(port, route.method, route.path, { origin })).status, route.path).toBe(401)
     }
     expect(bystander.socket.readyState).toBe(WebSocket.OPEN)
+  })
+
+  it('drops everything a signed-out device sends, even one that never answers the close, and cuts it off soon', async () => {
+    const { access, port, core } = await serve()
+    const mac = access.issue('Mac')
+    const phone = access.issue('Phone')
+    const raw = await rawSocketTo(port, mac.token, PUBLIC)
+    await until(() => textFrames(raw).length >= 2, { what: 'hello and snapshot' })
+    const bystander = socketTo(port, phone.token, PUBLIC)
+    await firstTypes(bystander, 2)
+    const window = socketTo(port, WINDOW_TOKEN, UI)
+    await firstTypes(window, 1)
+    const workFolder = core.workFolder()
+    const handled = vi.spyOn(core, 'handle')
+
+    access.revoke(mac.deviceId)
+    await until(() => raw.frames.some((f) => f.opcode === 8), { what: 'the close frame' })
+    expect(raw.frames.find((f) => f.opcode === 8)!.data.readUInt16BE(0)).toBe(BAD_TOKEN_CLOSE_CODE)
+    // It ignores the close and goes on: a command for the core, and signing out the other device.
+    raw.sendText(JSON.stringify({ type: 'workFolder.set', path: join(tempGarage(), 'stolen') }))
+    raw.sendText(JSON.stringify({ type: 'access.device.revoke', deviceId: phone.deviceId }))
+    raw.sendText(JSON.stringify({ type: 'access.devices.list' }))
+    // ws alone would hand those on for 30 s; the server cuts the socket well inside this wait.
+    await raw.ended
+    expect(handled).not.toHaveBeenCalled()
+    expect(core.workFolder()).toEqual(workFolder)
+    expect(access.devices().map((d) => d.id)).toEqual([phone.deviceId])
+    expect(textFrames(raw).filter((m) => m.type.startsWith('access.'))).toEqual([])
+    // The other device's socket and the window's are untouched and still answered.
+    expect(bystander.socket.readyState).toBe(WebSocket.OPEN)
+    expect(window.socket.readyState).toBe(WebSocket.OPEN)
+    const before = bystander.messages.length
+    bystander.socket.send(JSON.stringify({ type: 'access.devices.list' }))
+    await until(() => bystander.messages.slice(before).some((m) => m.type === 'access.devices'), { what: 'the list' })
+  })
+
+  it('answers a device that signs itself out, even one that never answers the close, then cuts it off', async () => {
+    const { access, port } = await serve()
+    const mac = access.issue('Mac')
+    const other = access.issue('Phone')
+    const raw = await rawSocketTo(port, mac.token, PUBLIC)
+    await until(() => textFrames(raw).length >= 2, { what: 'hello and snapshot' })
+    raw.sendText(JSON.stringify({ type: 'access.device.revoke', deviceId: mac.deviceId }))
+    await raw.ended
+    const replies = textFrames(raw).filter((m) => m.type.startsWith('access.'))
+    expect(replies).toEqual([{ type: 'access.devices', devices: [expect.objectContaining({ id: other.deviceId })], publicOrigins: [PUBLIC] }])
+    // The reply came before the close.
+    const order = raw.frames.map((f) => f.opcode)
+    expect(order.lastIndexOf(1)).toBeLessThan(order.indexOf(8))
   })
 
   it('pairs once per code, even when two redeems arrive together', async () => {
