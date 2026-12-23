@@ -50,7 +50,7 @@ it('removes the file once the queue is empty, and reads none from a missing or b
   expect(readQueue(d)).toEqual([{ id: 'ok', text: 'kept' }])
 })
 
-it('flushes the queue to disk before it replaces the old file, so a power cut can't leave it empty', () => {
+it('flushes the queue to disk before it replaces the old file, so a power cut can’t leave it empty', () => {
   const d = dir()
   const before = flushed.count
   saveQueue(d, [{ id: 'a', text: 'one' }])

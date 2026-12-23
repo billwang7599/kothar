@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import type { Chat } from './chat.ts'
+import { writeFileAtomic } from './util.ts'
 import { bySpaceOrder, MAX_GROUP_NAME, type ChatInfo, type CoreMessage, type SpaceGroup } from './shared.ts'
 
 // Space groups: named folders the user sorts spaces into in the sidebar. Purely visual: a group changes no space's
@@ -52,11 +53,15 @@ function groupName(name: unknown): string {
 
 export function openGroups({ garage, broadcast, now = () => new Date() }: { garage: string; broadcast: (message: CoreMessage) => void; now?: () => Date }) {
   const file = join(garage, GROUPS_FILE)
-  const read = readGroups(existsSync(file) ? readFileSync(file, 'utf8') : undefined)
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
+  // A groups.json that's there but empty (a power cut before an older version's save reached the disk) holds nothing
+  // to keep, but its groups are gone all the same: rebuild brings back the ones spaces still name. No file is no groups.
+  const empty = text !== undefined && text.trim() === ''
+  const read = empty ? [] : readGroups(text)
   let groups = read ?? []
   // A groups.json that won't read (a disk error, a sync tool, a hand edit) is kept aside, never over one kept earlier,
   // rather than written over by the next change; rebuild then brings back the groups spaces still name.
-  let damaged = false
+  let damaged = empty
   if (!read) {
     const stamp = now().toISOString().replace(/[:.]/g, '-')
     let aside = `${file}.damaged-${stamp}`
@@ -69,11 +74,10 @@ export function openGroups({ garage, broadcast, now = () => new Date() }: { gara
     damaged = true
   }
 
+  // Flushed to disk before it replaces the old file. A save that fails throws and changes nothing, in memory or on disk.
   const save = (next: SpaceGroup[]) => {
+    writeFileAtomic(file, JSON.stringify({ groups: next }, null, 2) + '\n')
     groups = next
-    const temp = `${file}.${randomBytes(4).toString('hex')}.tmp`
-    writeFileSync(temp, JSON.stringify({ groups }, null, 2) + '\n')
-    renameSync(temp, file)
     broadcast({ type: 'groups.updated', groups })
   }
   const find = (id: unknown) => {
@@ -90,11 +94,17 @@ export function openGroups({ garage, broadcast, now = () => new Date() }: { gara
      */
     rebuild(chats: ChatInfo[]) {
       if (!damaged) return
-      damaged = false
       const named = chats.filter((info) => !info.parentId && !info.extension).sort(bySpaceOrder).map((info) => info.group)
       const missing = [...new Set(named)].filter((id): id is string => typeof id === 'string' && /^[a-z0-9]{1,32}$/.test(id) && !groups.some((g) => g.id === id))
-      if (!missing.length) return
-      save([...groups, ...missing.map((id, i) => ({ id, name: i ? `${RESTORED_GROUP} ${i + 1}` : RESTORED_GROUP }))])
+      if (missing.length) {
+        try {
+          save([...groups, ...missing.map((id, i) => ({ id, name: i ? `${RESTORED_GROUP} ${i + 1}` : RESTORED_GROUP }))])
+        } catch {
+          // Can't be written now (it runs at startup, which mustn't stop for it); the spaces keep the ids they name.
+          return
+        }
+      }
+      damaged = false
     },
     has: (id: string | undefined) => id !== undefined && groups.some((g) => g.id === id),
 

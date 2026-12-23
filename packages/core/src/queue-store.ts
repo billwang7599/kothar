@@ -1,21 +1,22 @@
 // A chat's queued messages on disk (<chat>/queue.json), so a quit or a crash doesn't lose them: what the user queued
 // with Option+Enter, a worker's report waiting for its busy lead, and a worker's first message waiting for a slot.
 // turn.ts writes it whenever the queue changes (setQueue); the chat's loader reads it back. No file means none queued.
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { QueuedMessage } from './shared.ts'
 import { attachmentsHere } from './attachment-paths.ts'
-import { isRecord } from './util.ts'
+import { isRecord, writeFileAtomic } from './util.ts'
 
 export const QUEUE_FILE = 'queue.json'
 
-/** Writes a chat's queue, or removes the file when it's empty. Written beside it first, then renamed over it. */
+/**
+ * Writes a chat's queue, or removes the file when it's empty. Written beside it and flushed to disk first, then renamed
+ * over it, so a power cut can't leave it empty. Runs when the queue changes, never per streamed word.
+ */
 export function saveQueue(dir: string, queue: readonly QueuedMessage[]) {
   const file = join(dir, QUEUE_FILE)
   if (!queue.length) return rmSync(file, { force: true })
-  const temp = `${file}.${process.pid}.tmp`
-  writeFileSync(temp, JSON.stringify(queue, null, 2) + '\n')
-  renameSync(temp, file)
+  writeFileAtomic(file, JSON.stringify(queue, null, 2) + '\n')
 }
 
 /**

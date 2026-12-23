@@ -134,4 +134,17 @@ describe('openGroups', () => {
     expect(sent).toEqual([])
     expect(readdirSync(dir)).toEqual([GROUPS_FILE])
   })
+
+  it('doesn’t stop startup when the rebuilt groups can’t be written, and tries again with the next rebuild', () => {
+    const dir = garage()
+    writeFileSync(join(dir, GROUPS_FILE), '')
+    const groups = openGroups({ garage: dir, broadcast: () => {} })
+    rmSync(join(dir, GROUPS_FILE))
+    mkdirSync(join(dir, GROUPS_FILE, 'x'), { recursive: true })
+    expect(() => groups.rebuild(spaces(['bb12']))).not.toThrow()
+    expect(groups.list()).toEqual([])
+    rmSync(join(dir, GROUPS_FILE), { recursive: true })
+    groups.rebuild(spaces(['bb12']))
+    expect(groups.list()).toEqual([{ id: 'bb12', name: RESTORED_GROUP }])
+  })
 })
