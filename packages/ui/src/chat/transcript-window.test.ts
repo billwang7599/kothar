@@ -108,3 +108,79 @@ describe('the plan', () => {
     expect(move).toEqual({ kind: 'jump', after: 50 + Math.floor(0.5 * 850) })
   })
 })
+
+/** Rows that count how often their place is read, as chat.tsx's read the page only when asked. */
+function counted(rows: RowBox[]) {
+  const reads = { n: 0 }
+  const lazy = rows.map((r): RowBox => ({
+    ...(r.turn !== undefined && { turn: r.turn }),
+    part: r.part,
+    get top() {
+      reads.n++
+      return r.top
+    },
+    get bottom() {
+      reads.n++
+      return r.bottom
+    },
+    get boxTop() {
+      reads.n++
+      return r.boxTop
+    },
+  }))
+  return { lazy, reads }
+}
+/** Rows of uneven heights (40-400px), a turn at some, as a long chat's are. */
+function uneven(count: number, part: RowBox['part'], y: number, firstEntry: number, seed: number): RowBox[] {
+  let at = y
+  let entry = firstEntry
+  let s = seed
+  const next = () => (s = (s * 1103515245 + 12345) % 2 ** 31) / 2 ** 31
+  return Array.from({ length: count }, () => {
+    const height = 40 + Math.round(next() * 360)
+    const turn = next() < 0.4 ? (entry += 1 + Math.floor(next() * 6)) : undefined
+    const row: RowBox = { ...(turn !== undefined && { turn }), part, top: at, bottom: at + height, boxTop: at - 8 }
+    at += height + 10
+    return row
+  })
+}
+
+describe('the plan on a long loaded chat', () => {
+  test('reads the places of a few rows each step, not every loaded row', () => {
+    const rows = uneven(3000, 'tail', 0, 0, 7)
+    const end = rows.at(-1)!.bottom
+    for (const top of [0, end / 3, end / 2, end - VIEW]) {
+      const { lazy, reads } = counted(rows)
+      const move = plan(base(lazy, top, { end: 20_000, tailKeep: 40 }))
+      expect(move).toEqual(plan(base(rows, top, { end: 20_000, tailKeep: 40 })))
+      expect(reads.n).toBeLessThan(60)
+    }
+    const windowRows = uneven(1500, 'window', 0, 0, 3)
+    const tailRows = uneven(200, 'tail', windowRows.at(-1)!.bottom + 5000, 9000, 5)
+    const both = [...windowRows, ...tailRows]
+    const layout = (r: RowBox[], top: number) =>
+      base(r, top, { window: { from: 0, to: windowRows.at(-1)!.turn ?? 8000 }, gap: { top: windowRows.at(-1)!.bottom + 10, px: 4990 }, tailFrom: 9000, end: 9800 })
+    for (const top of [windowRows[700]!.top, windowRows[100]!.top]) {
+      const { lazy, reads } = counted(both)
+      expect(plan(layout(lazy, top))).toEqual(plan(layout(both, top)))
+      expect(reads.n).toBeLessThan(60)
+    }
+  })
+
+  test('finds the same rows to let go of as going through every row would', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const rows = uneven(400, 'tail', 0, 0, seed)
+      const end = rows.at(-1)!.bottom
+      for (const top of [end * 0.3, end * 0.6, end * 0.9]) {
+        const keep = KEEP_VIEWS * VIEW
+        const drop = Math.max(DROP_VIEWS * VIEW, keep + VIEW)
+        const move = plan(base(rows, top, { end: 10_000, tailKeep: 40 }))
+        // Every row looked at, as plan() did before it halved.
+        const above = rows.filter((r) => r.turn !== undefined && r.turn > 0 && r.bottom < top - keep).at(-1)
+        const below = rows.find((r) => r.turn !== undefined && r.turn > 0 && r.top > top + VIEW + keep)
+        if (rows[0]!.top < top - drop && above) expect(move).toMatchObject({ kind: 'unload', where: 'above', to: above.turn })
+        else if (move?.kind === 'unload') expect(move).toMatchObject({ where: 'gap', from: below!.turn })
+      }
+    }
+  })
+})
