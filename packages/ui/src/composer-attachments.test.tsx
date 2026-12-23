@@ -109,3 +109,13 @@ test('many files scroll in a list held to about two rows, padded for the × butt
   // jsdom lays nothing out, so the list never overflows here: no Tab stop of its own until it does (useEdgeFade).
   expect(list.getAttribute('tabindex')).toBeNull()
 })
+
+test('a long file name cut in the middle is read whole, as one piece, by a screen reader', () => {
+  const name = 'notes-3-long-long-long-file.txt'
+  renderBox([{ id: 'n', name, mimeType: 'text/plain', size: 10, base64: '' }])
+  const shown = container.querySelector('ul[data-attachments] li')!
+  const read = [...shown.querySelectorAll('span')].filter((s) => !s.closest('[aria-hidden="true"]') && s.children.length === 0).map((s) => s.textContent)
+  // Only the whole name: never the two halves the eye sees.
+  expect(read.filter((text) => !!text && name.includes(text))).toEqual([name])
+  expect(shown.querySelector('.sr-only')!.textContent).toBe(name)
+})

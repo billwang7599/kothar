@@ -68,8 +68,9 @@ export function PaperclipIcon() {
 
 /**
  * A long name cut in the middle, so its end and extension stay in sight: "5f767441-841a…4c1.zip". The start shrinks
- * first; the end (the extension and the 3 characters before it) never does. A name that fits shows whole, and its
- * text is the whole name either way.
+ * first; the end (the extension and the 3 characters before it) never does. A name that fits shows whole. A screen
+ * reader gets the whole name as one piece of hidden text: it read the two shown halves as two ("notes-0-f ile.txt"),
+ * and an aria-label on a span with no role is often ignored.
  */
 export function FileName({ name, className = '' }: { name: string; className?: string }) {
   const dot = name.lastIndexOf('.')
@@ -78,8 +79,9 @@ export function FileName({ name, className = '' }: { name: string; className?: s
   if (name.length <= keep + 8) return <span className={`truncate ${className}`}>{name}</span>
   return (
     <span className={`flex min-w-0 whitespace-pre ${className}`}>
-      <span className="truncate">{name.slice(0, -keep)}</span>
-      <span className="shrink-0">{name.slice(-keep)}</span>
+      <span className="sr-only">{name}</span>
+      <span className="truncate" aria-hidden="true">{name.slice(0, -keep)}</span>
+      <span className="shrink-0" aria-hidden="true">{name.slice(-keep)}</span>
     </span>
   )
 }

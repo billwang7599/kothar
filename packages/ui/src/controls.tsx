@@ -171,12 +171,16 @@ type HintProps = Omit<ComponentProps<typeof Tooltip.Trigger>, 'asChild'> & {
   children: ReactElement
 }
 
-/** Whether el, or an element inside it that clips its overflow, has more text than it shows. */
+/**
+ * Whether el, or an element inside it that clips its overflow, has more text than it shows. Text only for screen
+ * readers (sr-only, clipped to a pixel on purpose) isn't cut.
+ */
 function isCut(el: Element | null) {
   if (!el) return false
   return [el, ...el.querySelectorAll('*')].some(
     (e) =>
       e instanceof HTMLElement &&
+      !e.classList.contains('sr-only') &&
       getComputedStyle(e).overflowX !== 'visible' &&
       (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1),
   )
