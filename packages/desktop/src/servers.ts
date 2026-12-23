@@ -32,7 +32,8 @@ export type Computer = {
 }
 
 type State = { servers: SavedComputer[]; current: string | null }
-export type NewComputer = Omit<SavedComputer, 'id' | 'addedAt'>
+// Omit over each kind of the union, so a new one keeps its kind's own fields.
+export type NewComputer = SavedComputer extends infer S ? (S extends SavedComputer ? Omit<S, 'id' | 'addedAt'> : never) : never
 
 const MAX_NAME = 64
 // eslint-disable-next-line no-control-regex

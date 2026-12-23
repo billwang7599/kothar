@@ -1,17 +1,19 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, powerSaveBlocker, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, Menu, nativeTheme, Notification, powerMonitor, powerSaveBlocker, shell } from 'electron'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import electronUpdater from 'electron-updater'
 import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
 import { fixPath } from './shell-path.ts'
 import { powerSaveHold } from './keep-awake.ts'
-import { leavesSrcdoc } from './frame-guard.ts'
+import { fromAppWindow, leavesSrcdoc } from './frame-guard.ts'
 import { editMenu } from './context-menu.ts'
 import { createUpdates, type Updates } from './updates.ts'
 import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
 import { quitGate } from './quit-confirm.ts'
 import { tokenForRequest } from './core-token.ts'
 import { keptFromAgents } from './kept-from-agents.ts'
+import { createComputers, type AddInput } from './computers.ts'
 
 // The packaged app is one bundled main.mjs with the UI, preload, icon and built-in extensions beside it (see
 // scripts/stage.mjs); from the repo, each sits where the source tree has it.
@@ -200,6 +202,8 @@ async function start() {
     if (closing) return void confirmForceQuit()
     if (!quit.mayQuit()) return
     if (kothar.core.chats().some((c) => c.status !== 'idle')) window.webContents.send('quitting')
+    // A server's SSH tunnel and the broker end with the app (ssh is signalled here, not left behind).
+    void computers.close().catch((error: unknown) => console.warn('[computers]', error))
     closing = kothar.close().finally(() => {
       closed = true
       if (installUpdate) installAndQuit()
@@ -217,6 +221,8 @@ async function start() {
   powerMonitor.on('shutdown', () => {
     if (quit.allow()) app.quit()
   })
+  // An SSH tunnel whose link died while the Mac slept starts again now, rather than after ssh notices.
+  powerMonitor.on('resume', () => computers.wake())
   window.on('session-end', () => quit.allow())
   app.on('window-all-closed', () => app.quit())
   app.on('second-instance', () => {
@@ -241,6 +247,37 @@ async function start() {
         quit.allow()
       })
     : undefined
+
+  // Computers (computers.ts): the servers this Mac paired with. The window reaches the one it shows through the
+  // broker, a guarded door on 127.0.0.1; device tokens stay here. Only the window's own main frame may ask.
+  const computers = createComputers({
+    dir: app.getPath('userData'),
+    windowOrigin: kothar.uiUrl,
+    local: { base: kothar.uiUrl, origin: kothar.uiUrl, token: kothar.token },
+    // This Mac's page carries no token: it asks the shell for it (core-token.ts).
+    localUrl: `${kothar.uiUrl}/`,
+    device: hostname().replace(/\.local$/, ''),
+    open: (url) => {
+      if (!window.isDestroyed()) void window.loadURL(url).catch((error: unknown) => console.warn('[computers]', error))
+    },
+    onChange: (state) => {
+      if (!window.isDestroyed()) window.webContents.send('servers-changed', state)
+    },
+  })
+  process.on('exit', () => computers.closeNow())
+  const fromWindow =
+    <A extends unknown[], R>(handle: (...args: A) => R) =>
+    (event: IpcMainInvokeEvent, ...args: A) => {
+      if (!fromAppWindow(event, window.webContents, kothar.uiUrl)) throw new Error('Not allowed')
+      return handle(...args)
+    }
+  ipcMain.handle('servers-list', fromWindow(() => computers.list()))
+  ipcMain.handle('servers-status', fromWindow(() => computers.status()))
+  ipcMain.handle('servers-add', fromWindow((input: AddInput) => computers.add(input)))
+  ipcMain.handle('servers-rename', fromWindow((id: unknown, name: unknown) => computers.rename(id, name)))
+  ipcMain.handle('servers-remove', fromWindow((id: unknown) => computers.remove(id)))
+  ipcMain.handle('servers-connect', fromWindow((id: unknown) => computers.connect(id ?? null)))
+  ipcMain.handle('servers-disconnect', fromWindow(() => computers.connect(null)))
 
   const pickFolder = async (title = 'New space from folder') => {
     const result = await dialog.showOpenDialog(window, { title, properties: ['openDirectory', 'createDirectory'] })
@@ -427,7 +464,8 @@ async function start() {
   ipcMain.on('core-token', (event) => {
     event.returnValue = tokenForRequest(event, { window: window.webContents, uiUrl: kothar.uiUrl, token: kothar.token })
   })
-  await window.loadURL(`${kothar.uiUrl}/`)
+  // This Mac, or the computer the window showed when Kothar quit (servers.json is read only if it exists).
+  await window.loadURL(await computers.startUrl())
 }
 
 // The updater (updates.ts), in the packaged app only: an unpackaged run has no app-update.yml, and Squirrel.Mac would
