@@ -10,7 +10,8 @@ import { BUNDLED } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { detectAuth } from './detect.ts'
 import { ADD_OWN, marketSection } from './market.ts'
-import { nameOfPackage, parsePaste, placeholder, serverFromDraft, words } from './paste.ts'
+import { MASKED_LINE_CASES } from '@kothar/core/masked-line-cases'
+import { maskedArgs, maskedParts, nameOfPackage, parsePaste, placeholder, serverFromDraft, words } from './paste.ts'
 import { openRuntimes, runtimeOf, type Runtimes } from './runtime.ts'
 import { pageAction, renderPage, type PageDeps, type PageState } from './settings-view.ts'
 import { openStore } from './store.ts'
@@ -296,5 +297,21 @@ describe('the Settings page', () => {
     await until(() => runtimes.status(p.store.server('memory')!)?.state === 'present')
     expect(runtimes.status(p.store.server('memory')!)).toEqual({ state: 'present' })
     expect(p.view()).not.toContain('Needs Node.js')
+  })
+})
+
+// The same table the core's copy (Import from your setup) runs, so the two can't drift apart.
+describe('a server’s line as the tab and the paste preview show it', () => {
+  it.each(MASKED_LINE_CASES)('%j shows as %s', (parts, shown) => {
+    expect(maskedParts(parts)).toBe(shown)
+  })
+  it('masks each argument on its own, for the Activity’s quoted line', () => {
+    expect(maskedArgs(['server', '--password', 'two words', 'ghp_abcdefghijkl1234'])).toEqual(['server', '--password', '•••', '•••'])
+  })
+  it('stays fast on a very long argument', () => {
+    const long = ['key', 'a', '-', '=', ':', '@', '/', '://'].map((piece) => piece.repeat(20_000))
+    const started = performance.now()
+    for (const arg of long) maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`])
+    expect(performance.now() - started).toBeLessThan(500)
   })
 })

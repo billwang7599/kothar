@@ -154,6 +154,18 @@ describe('importing', () => {
     expect(listed).toContain('api_key=•••')
   })
 
+  it('masks a header’s token in the import list, and the imported server keeps its real values', async () => {
+    const home = temp('kothar-mcp-header-')
+    const args = ['mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer abc123def456']
+    writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { remote: { command: 'npx', args } } }))
+    const p = page(home, [])
+    const listed = await p.tab.view('import')
+    expect(listed).not.toContain('abc123def456')
+    expect(listed).toContain('Authorization: Bearer •••')
+    await p.tab.act('import', 'importRun')
+    expect(p.store.servers()[0]).toMatchObject({ command: 'npx', args })
+  })
+
   it('says so when no app has any server', async () => {
     const p = page(temp('kothar-mcp-empty-'), [])
     expect(p.tab.offer()).toBeUndefined()

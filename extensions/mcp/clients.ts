@@ -11,6 +11,7 @@ import { Client, SSEClientTransport, StreamableHTTPClientTransport, Unauthorized
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { masked, type CachedTool, type ServerConfig, type Store } from './store.ts'
 import { counted } from './names.ts'
+import { maskedArgs, maskedParts } from './paste.ts'
 import { messageOf } from './util.ts'
 
 export const MAX_CRASHES = 5
@@ -105,9 +106,10 @@ export function openClients(deps: ClientsDeps) {
 
   // What a server runs or reaches, as the user and the Activity see it (secrets masked by record).
   // Words with spaces or quotes are quoted, as a shell would need them, so the command reads as it runs.
-  const quote = (word: string) => (/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`)
+  // Secrets in its own arguments or address are masked here too (paste.ts maskedArgs), since they aren't stored secrets.
+  const quote = (word: string) => (/^[\w@%+=:,./•-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`)
   const describe = (server: ServerConfig) =>
-    server.transport === 'stdio' ? [server.command!, ...(server.args ?? [])].map(quote).join(' ') : `${server.transport.toUpperCase()} ${server.url}`
+    server.transport === 'stdio' ? maskedArgs([server.command!, ...(server.args ?? [])]).map(quote).join(' ') : `${server.transport.toUpperCase()} ${maskedParts([server.url!])}`
 
   const transportOf = (server: ServerConfig) => {
     const secrets = store.secrets(server.id)

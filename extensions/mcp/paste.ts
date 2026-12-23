@@ -279,17 +279,124 @@ export const kindOf = (draft: Pick<Draft, 'transport' | 'command'>) =>
 
 // An environment variable or header that holds a secret by its name.
 export const secretName = (name: string) => /key|token|secret|password|passwd|credential|auth|cookie|session|pat$/i.test(name)
-// A server's command line or address as shown, with any password, key or token in it masked: a URL's password,
-// a secret-named value (?api_key=…, --token=…) or flag's value (--api-key abc), and well-known token shapes. The app's
-// Import from your setup masks the same way (ui import-projects.tsx).
-const SECRET_WORD = 'key|token|secret|password|passwd|pwd|auth|credential'
-const SECRETS: [RegExp, string][] = [
-  [/(\/\/[^/\s:@]+:)[^@\s/]+@/g, '$1•••@'],
-  [new RegExp(`((?:^|[?&;\\s])[\\w.-]*(?:${SECRET_WORD})[\\w.-]*=)[^&\\s]+`, 'gi'), '$1•••'],
-  [new RegExp(`((?:^|\\s)--?[\\w-]*(?:${SECRET_WORD})[\\w-]*\\s+)(?!-)\\S+`, 'gi'), '$1•••'],
-  [/\b(?:gh[pousr]_|github_pat_|sk-|sk_live_|xox[abpr]-|glpat-|AKIA|AIza)[\w-]{6,}/g, '•••'],
-]
-export const masked = (text: string) => SECRETS.reduce((shown, [find, put]) => shown.replace(find, put), text)
+// A server's command line or address as shown, each argument's password, key or token masked: a URL's user or
+// password, a secret-named value (?api_key=…, --token=…), a flag's value (--api-key abc), a secret header
+// (--header Authorization: Bearer abc) and well-known token shapes. A copy of the core's (packages/core/src/setup-detect.ts
+// maskedParts, which the app's Import from your setup uses), since an extension can't import the core; both run the same
+// table of cases (packages/core/src/masked-line-cases.ts). Only string scans and anchored, linear patterns: a very long
+// argument stays fast. A secret inside a URL's path (https://host/<token>/mcp) can't be told from a path, so it shows.
+const MASK = '•••'
+const SECRET_WORD = /key|token|secret|password|passwd|pwd|auth|credential/i
+// A header whose value is a secret: Authorization, Cookie, X-API-Key, ….
+const SECRET_HEADER = /key|token|secret|password|passwd|credential|auth|cookie|session/i
+// An auth scheme ahead of the secret, kept readable: Bearer abc → Bearer •••.
+const SCHEME = /^(?:bearer|basic|token|bot|digest)$/i
+// A stand-in for a value, not the value: ${AUTH_HEADER}, $TOKEN, <your-token>, {{key}}.
+const standIn = (value: string) => /^\$\{[^}]*\}$|^\$[A-Za-z_]\w*$|^<[^>]*>$|^\{\{[^}]*\}\}$/.test(value)
+// Well-known token shapes, wherever they are.
+const TOKEN_SHAPE = /\b(?:gh[pousr]_|github_pat_|sk-|sk_live_|xox[abpr]-|glpat-|AKIA|AIza)[\w-]{6,}/g
+
+// A secret value masked: a stand-in stays, and so does an auth scheme ahead of it.
+function hidden(value: string) {
+  const text = value.trim()
+  if (!text || standIn(text)) return value
+  const space = text.search(/\s/)
+  if (space > 0 && SCHEME.test(text.slice(0, space))) {
+    const rest = text.slice(space).trim()
+    return `${text.slice(0, space)} ${standIn(rest) ? rest : MASK}`
+  }
+  return MASK
+}
+
+// A header argument (Authorization: Bearer abc): its value masked when the name says secret. `more` says the value
+// comes in the next argument (Authorization: then Bearer then abc, or a bare scheme).
+function header(arg: string): { shown: string; more: boolean } {
+  const colon = arg.indexOf(':')
+  const name = arg.slice(0, colon).trim()
+  if (colon < 1 || !/^[\w-]+$/.test(name) || !SECRET_HEADER.test(name)) return { shown: arg, more: false }
+  const value = arg.slice(colon + 1)
+  if (!value.trim() || SCHEME.test(value.trim())) return { shown: arg, more: true }
+  return { shown: `${arg.slice(0, colon + 1)}${value.match(/^\s*/)![0]}${hidden(value)}`, more: false }
+}
+
+// A URL's user and password (postgres://me:pw@host, https://tok3n@host) and secret-named query values masked.
+function url(arg: string) {
+  const start = arg.indexOf('://')
+  if (start < 0) return arg
+  const head = arg.slice(0, start + 3)
+  let rest = arg.slice(start + 3)
+  const at = rest.lastIndexOf('@')
+  if (at > 0) {
+    const info = rest.slice(0, at)
+    const colon = info.indexOf(':')
+    const user = colon < 0 ? info : info.slice(0, colon)
+    const password = colon < 0 ? undefined : info.slice(colon + 1)
+    // An @ further along the path (https://host/@scope), or host:port before it, isn't a user.
+    const inPath = /[/?#\s]/.test(user) || (password !== undefined && (/^\d*(?:[/?#]|$)/.test(password) || /[?#\s]/.test(password)))
+    if (!inPath && password !== undefined) rest = `${user}:${standIn(password) ? password : MASK}${rest.slice(at)}`
+    // A user with no password is a token when it looks like one: long, or letters with digits.
+    else if (!inPath && !standIn(user) && (user.length >= 20 || (user.length >= 8 && /\d/.test(user) && /[a-z]/i.test(user)))) rest = `${MASK}${rest.slice(at)}`
+  }
+  const query = rest.indexOf('?')
+  if (query < 0) return head + rest
+  const params = rest
+    .slice(query + 1)
+    .split(/([&;#])/)
+    .map((piece) => {
+      const eq = piece.indexOf('=')
+      return eq > 0 && SECRET_WORD.test(piece.slice(0, eq)) ? piece.slice(0, eq + 1) + hidden(piece.slice(eq + 1)) : piece
+    })
+  return head + rest.slice(0, query + 1) + params.join('')
+}
+
+// One argument on its own: name=value where the name says secret (--token=…, API_KEY=…), else any URL in it.
+function plain(arg: string) {
+  const eq = arg.indexOf('=')
+  const name = arg.slice(0, eq)
+  if (eq > 0 && /^-{0,2}[\w.-]+$/.test(name) && SECRET_WORD.test(name)) return `${name}=${hidden(arg.slice(eq + 1))}`
+  return url(arg)
+}
+
+/** A command and its arguments (or an address alone), each argument with its secrets masked. */
+export function maskedArgs(parts: string[]): string[] {
+  let next: 'flag' | 'header' | 'value' | undefined
+  const shown = parts.map((arg) => {
+    const after = next
+    next = undefined
+    if (after === 'value') {
+      if (SCHEME.test(arg)) {
+        next = 'value'
+        return arg
+      }
+      return hidden(arg)
+    }
+    if (after === 'flag' && !arg.startsWith('-')) return hidden(arg)
+    if (after === 'header') {
+      const one = header(arg)
+      if (one.more) next = 'value'
+      if (one.shown !== arg || one.more) return one.shown
+    }
+    if (arg === '-H' || arg === '--header') {
+      next = 'header'
+      return arg
+    }
+    const inline = /^(-H|--header=)(.+)$/s.exec(arg)
+    if (inline) {
+      const one = header(inline[2]!)
+      if (one.more) next = 'value'
+      return inline[1]! + one.shown
+    }
+    if (/^--?[\w-]+$/.test(arg) && SECRET_WORD.test(arg)) {
+      next = 'flag'
+      return arg
+    }
+    return plain(arg)
+  })
+  return shown.map((arg) => arg.replace(TOKEN_SHAPE, MASK))
+}
+
+/** A command and its arguments (or an address alone) as one line to show, secrets masked. */
+export const maskedParts = (parts: string[]) => maskedArgs(parts).join(' ')
 
 // A value a README leaves for the user to fill in: <your-token>, ${API_KEY}, YOUR_API_KEY, xxx, ….
 export const placeholder = (value: string) =>

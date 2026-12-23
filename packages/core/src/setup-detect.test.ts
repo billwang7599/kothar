@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { openImportProjects } from './import-projects.ts'
 import { localMachine } from './machine.ts'
-import { attentionOf, joinSetups, maskedLine, missingPrograms } from './setup-detect.ts'
+import { MASKED_LINE_CASES } from './masked-line-cases.ts'
+import { attentionOf, joinSetups, maskedLine, maskedParts, missingPrograms } from './setup-detect.ts'
 import type { Adapter, Machine, UserSetup } from './shared.ts'
 
 const roots: string[] = []
@@ -55,18 +56,23 @@ describe('what a server needs', () => {
 })
 
 describe('a server’s line as Import lists it', () => {
-  const run = (...args: string[]) => maskedLine({ name: 's', file: '/f', transport: 'stdio', command: args[0]!, args: args.slice(1) })
-  const reach = (url: string) => maskedLine({ name: 's', file: '/f', transport: 'http', url })
-  it('masks a password, key or token', () => {
-    expect(run('/usr/local/bin/pg-mcp', 'postgres://me:hunter2@localhost/db')).toBe('/usr/local/bin/pg-mcp postgres://me:•••@localhost/db')
-    expect(reach('https://mcp.example.com/sse?api_key=abc123&team=x')).toBe('https://mcp.example.com/sse?api_key=•••&team=x')
-    expect(run('npx', '-y', 'server', '--token=abc123', '--port', '3000')).toBe('npx -y server --token=••• --port 3000')
-    expect(run('npx', '-y', 'server', '--api-key', 'abc123', '-v')).toBe('npx -y server --api-key ••• -v')
-    expect(run('npx', '-y', 'server', 'ghp_abcdefghijkl1234')).toBe('npx -y server •••')
+  it.each(MASKED_LINE_CASES)('%j shows as %s', (parts, shown) => {
+    expect(maskedParts(parts)).toBe(shown)
   })
-  it('leaves what isn’t a secret', () => {
-    expect(run('npx', '-y', '@modelcontextprotocol/server-github')).toBe('npx -y @modelcontextprotocol/server-github')
-    expect(reach('https://mcp.linear.app/sse')).toBe('https://mcp.linear.app/sse')
+  it('masks a command or an address the same way', () => {
+    expect(maskedLine({ name: 's', file: '/f', transport: 'stdio', command: 'server', args: ['--password', 'two words'] })).toBe('server --password •••')
+    expect(maskedLine({ name: 's', file: '/f', transport: 'http', url: 'https://tok3nvalue@host/mcp' })).toBe('https://•••@host/mcp')
+  })
+  it('stays fast on a very long argument', () => {
+    const long = ['key', 'a', '-', '=', ':', '@', '/', '://'].map((piece) => piece.repeat(20_000))
+    const started = performance.now()
+    for (const arg of long) maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`])
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+  it('only changes what’s shown: the server keeps its real values', async () => {
+    const server = { name: 's', file: '/f', transport: 'stdio' as const, command: 'npx', args: ['mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer abc123def456'] }
+    const setup = await joinSetups([{ id: 'claude-code' }], [{ mcpServers: [server] }], { machine: localMachine, home: newHome(), prompted: [] })
+    expect(setup.servers[0]).toMatchObject({ args: ['mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer abc123def456'], shown: 'npx mcp-remote https://x.dev/mcp --header Authorization: Bearer •••' })
   })
 })
 
