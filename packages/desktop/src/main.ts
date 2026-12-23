@@ -85,6 +85,8 @@ async function start() {
     // The app's own folder (kept-from-agents.ts): the window's token no longer goes in its Session Storage
     // (core-token.ts), but an older build's may still sit there, dead since its core stopped.
     secrets: keptFromAgents(app.getPath('userData'), app.getPath('home')),
+    // What other computers are told (hello, /.well-known/kothar): the bundled app can't read the desktop package.json.
+    version: app.getVersion(),
   })
 
   const window = new BrowserWindow({
