@@ -203,7 +203,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **kothar-ci's cleanup deletes only direct children of the jobs folder or of /tmp** (`scripts/ci-job.mjs`), resolved
   and checked before each delete, with job names limited to letters, digits, `.`, `_` and `-`. An empty shell variable
   once turned a scoped `rm` into one that wiped the server's home folder; don't replace it with a shell script.
-
+- **An idle extension's own memory is its anonymous pages, not its private ones** (`bench/perf/extension-process.ts`):
+  a page of Node's binary counts as private whenever no other process has it mapped, which once moved the number from
+  19.9 to 42.7 MB with the same resident size. Don't go back to `Private_Clean + Private_Dirty`.
 - **An extension's `host.callTool` calls fold under the agent's call that ran them** (`activity-steps.ts`): one
   Activity event per agent call, sent when it ends, so a page read through Browser is one step, not six with an
   18,000-character script in view. Don't go back to one event per call; a call outside any agent call still gets one.
