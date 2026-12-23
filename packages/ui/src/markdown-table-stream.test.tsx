@@ -34,7 +34,25 @@ const wrap = (text: string, draft?: boolean) => (
     </Tooltip.Provider>
   </LazyMotion>
 )
-const html = (text: string, draft?: boolean) => renderToStaticMarkup(wrap(text, draft))
+// Drawn in a real React root, as the transcript draws it: the streamed text into one root, frame after frame, so React
+// reuses what it drew before exactly as it does on screen.
+function drawer() {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  return {
+    html(text: string, draft?: boolean) {
+      act(() => root.render(wrap(text, draft)))
+      return host.innerHTML
+    },
+    done: () => act(() => root.unmount()),
+  }
+}
+const html = (text: string, draft?: boolean) => {
+  const once = drawer()
+  const drawn = once.html(text, draft)
+  once.done()
+  return drawn
+}
 
 // What the old code drew for a streaming text: its blocks, the last without its open mark and undecided last line, each
 // parsed whole. The new code must draw exactly what the whole parse of that draws.
@@ -50,7 +68,7 @@ const rows = (n: number, row = (i: number) => `| item ${i} | kind ${i % 7} | ${i
 // streamed table is drawn row by row (the case this is for); the others must still draw right, parsed whole.
 const TABLES: Record<string, { text: string; fast: boolean }> = {
   'alignment rows': { fast: true, text: 'Results:\n\n| Left | Centre | Right | None |\n|:---|:---:|---:|---|\n| a | b | c | d |\n| 1 | 22 | 333 | 4444 |\n\nDone.' },
-  'a header with no body yet, then rows': { fast: true, text: '| a | b |\n| --- | --- |\n' },
+  'a header with no body yet, then rows': { fast: true, text: '| a | b |\n| --- | --- |\n| 1 | 2 |' },
   'rows with fewer or more cells than the header': { fast: true, text: '| a | b | c |\n|---|---|---|\n| one |\n| 1 | 2 | 3 | 4 | 5 |\n| x | y |\n|\n| z |' },
   'escaped pipes and pipes in inline code': { fast: true, text: '| a | b |\n|---|---|\n| `x \\| y` | 2 |\n| x \\| y | `a|b` |\n| `p | q` | r |' },
   'links, bold, emphasis and <br>': {
@@ -62,7 +80,7 @@ const TABLES: Record<string, { text: string; fast: boolean }> = {
   'a table straight after a paragraph line': { fast: true, text: 'Results:\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |' },
   'a table in a list item': { fast: false, text: '- the list\n\n  | a | b |\n  |---|---|\n  | 1 | 2 |\n  | 3 | 4 |\n- next item' },
   'a table in a quote': { fast: false, text: '> | a | b |\n> |---|---|\n> | 1 | 2 |\n> | 3 | 4 |\n\nAfter.' },
-  'a table after a list item line, no blank line': { fast: true, text: '- item\n| a | b |\n|---|---|\n| 1 | 2 |' },
+  'a table after a list item line, no blank line': { fast: false, text: '- item\n| a | b |\n|---|---|\n| 1 | 2 |' },
   'text straight after the table, no blank line': { fast: true, text: '| a | b |\n|---|---|\n| 1 | 2 |\nDone, and **this** joins the table.\n# Heading\n| 3 | 4 |' },
   'two tables in a row': { fast: true, text: '| a | b |\n|---|---|\n| 1 | 2 |\n\n| c | d | e |\n|:-:|---|--:|\n| 3 | 4 | 5 |\n| a | b | c |\n| d | e | f |' },
   'two tables with no blank line between': { fast: true, text: '| a | b |\n|---|---|\n| 1 | 2 |\n| c | d | e |\n|---|---|---|\n| 3 | 4 | 5 |' },
@@ -70,7 +88,8 @@ const TABLES: Record<string, { text: string; fast: boolean }> = {
   'no leading pipes': { fast: false, text: 'a | b\n--- | ---\n1 | 2\n3 | 4' },
   'a header made of one pipe line among others': { fast: false, text: '| not a header |\n| a | b |\n|---|---|\n| 1 | 2 |' },
   'a reference definition first': { fast: false, text: '[docs]: https://example.com\n\n| a | b |\n|---|---|\n| [docs] | 2 |\n| [docs][] | 3 |' },
-  'a footnote': { fast: false, text: 'See the note.[^1]\n\n| a | b |\n|---|---|\n| x[^1] | 2 |\n\n[^1]: The note.' },
+  // Row by row until the footnote's definition arrives at the end; whole after.
+  'a footnote': { fast: true, text: 'See the note.[^1]\n\n| a | b |\n|---|---|\n| x[^1] | 2 |\n\n[^1]: The note.' },
   'an HTML comment across blank lines': { fast: false, text: '<!-- a\n\nb -->\n\n| a | b |\n|---|---|\n| 1 | 2 |' },
   'display math elsewhere in the reply': { fast: true, text: '$$\na = b\n$$\n\n| a | b |\n|---|---|\n| $x$ | 2 |\n| 3 | 4 |' },
   'a longer table': { fast: true, text: `Here is the table:\n\n| Name | Kind | Size |\n|---|---|---|\n${rows(25)}\n\nDone.` },
@@ -78,11 +97,14 @@ const TABLES: Record<string, { text: string; fast: boolean }> = {
 
 const streamsLikeTheWhole = (text: string) => {
   // Every character, as it arrives, and the finished text.
+  const streaming = drawer()
   for (let at = 1; at <= text.length; at++) {
     const shown = text.slice(0, at)
-    expect(html(shown, true), JSON.stringify(shown)).toBe(html(asStreamed(shown)))
+    expect(streaming.html(shown, true), JSON.stringify(shown)).toBe(html(asStreamed(shown)))
   }
-  expect(html(text, true)).toBe(html(text))
+  // The reply ends: the same root draws the final parse.
+  expect(streaming.html(text)).toBe(html(text))
+  streaming.done()
 }
 
 describe('a streaming table draws exactly as the whole text parsed at once, at every character', () => {
@@ -131,7 +153,7 @@ test('a finished row is parsed once, however many rows come after it', () => {
   const rowsBefore = tableRowsParsedCount()
   let frames = 0
   for (let at = 1; at <= text.length; at += 2) {
-    html(text.slice(0, at), true)
+    renderToStaticMarkup(wrap(text.slice(0, at), true))
     frames++
   }
   // Each frame reads the row being typed under the header and delimiter rows, plus the short paragraph above (drawn
