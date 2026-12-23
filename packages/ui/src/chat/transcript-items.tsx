@@ -689,6 +689,10 @@ type ReplyEndProps = Pick<ItemProps, 'chat' | 'connected' | 'send' | 'messageAct
 const ROW_BUTTON_HOVER = 'hover:bg-raised!'
 // A reply's Copy, ⋯ and extension actions: 44 px apart on a touch screen, so each finger square (touch-hit) is its own.
 const FINGER_GAP = BY_FINGER ? 'gap-20' : 'gap-2'
+// On touch the bar's finger squares reach 10 px under it, and a row clips what hangs outside it (content-visibility),
+// so the end's room grows by 10 px and the bar sits that far up: a tap just under Copy is still Copy's.
+const END_ROOM_FINGER = { paddingBottom: 'calc(var(--reply-end-room) + 10px)' }
+const BAR_FINGER = { bottom: 10 }
 const BUBBLE_AFTER_ICONS = { marginLeft: -14 }
 
 /**
@@ -750,9 +754,9 @@ function barMounted(bar: HTMLDivElement | null) {
 function ReplyEnd({ text, chat, connected, send, messageActions, children }: ReplyEndProps) {
   const live = useContext(LiveChat)
   return (
-    <div className="relative flex flex-col pb-(--reply-end-room)" data-reply-end>
+    <div style={BY_FINGER ? END_ROOM_FINGER : undefined} className="relative flex flex-col pb-(--reply-end-room)" data-reply-end>
       {children}
-      {text && <div ref={barMounted} className={`reply-bar absolute bottom-0 left-0 flex h-24 items-center ${FINGER_GAP}`} data-reply-bar>
+      {text && <div ref={barMounted} style={BY_FINGER ? BAR_FINGER : undefined} className={`reply-bar absolute bottom-0 left-0 flex h-24 items-center ${FINGER_GAP}`} data-reply-bar>
         <CopyButton label="Copy reply" side="bottom" className={ROW_BUTTON_HOVER} text={() => replyText(live.current ?? chat, text)} />
         {text.entry !== undefined && (
           <MessageMenu label="More for this reply" items={[deleteItem(chat, text.entry, 'talk', send)]} connected={connected} />

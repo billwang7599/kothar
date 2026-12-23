@@ -590,7 +590,9 @@ goes there instead.
   centre to centre: `gap-20` between 24 px icons (a reply's bar, a message's ⋯ and Copy, a panel or popup header), a
   code block's buttons at `FINGER_RIGHT`, the fold chevron 22 px before the row's ⋯, a 12 px gap in the composer's
   right group; and a square never reaches into the row above: the Spaces label is 44 px tall around New group, the
-  composer's bottom row 44 px under the box. `phone:check`'s `fairFingers` goes over every pair on the main screens.
+  composer's bottom row 44 px under the box; an extension row's buttons that wrap leave 20 px between lines; a reply's
+  bar sits 10 px up in a 10 px taller end, since a row clips what hangs outside it. `phone:check`'s `fairFingers` goes
+  over every pair on the main screens.
 - **Nothing waits on hover.** What a mouse reveals on hover shows at rest on a touch screen (`[@media(hover:none)]:opacity-100`,
   as the sidebar's ⋯ and a reply's Copy already did). Tooltips don't open on touch, so a tooltip never holds the only way
   to something.
