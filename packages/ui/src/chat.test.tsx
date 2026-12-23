@@ -765,6 +765,107 @@ test('messages, replies, their code, tool output and permission input each copy 
   ])
 })
 
+describe("a reply's Copy and ⋯ show while any row of that reply is hovered", () => {
+  const turns: Item[] = [
+    { kind: 'user', text: 'Go', entry: 0 },
+    { kind: 'text', text: 'First I look.', entry: 1 },
+    tool('done', 'a.txt'),
+    { kind: 'text', text: 'Then I fix it.', entry: 3 },
+    { kind: 'user', text: 'Next', entry: 4 },
+    { kind: 'text', text: 'Second answer.', entry: 5 },
+    { kind: 'report', chatId: 'w1', name: 'Look', text: 'done', entry: 6 },
+    { kind: 'text', text: 'After the report.', entry: 7 },
+  ]
+  const row = (entry: number) => list().querySelector<HTMLElement>(`[data-item-kind][data-entry="${entry}"]`)!
+  const bars = () => [...list().querySelectorAll<HTMLElement>('[data-reply-bar]')]
+  const shown = () => bars().map((bar) => bar.hasAttribute('data-turn-hover'))
+  const over = (target: Element, from: Element | null = null) =>
+    act(() => void target.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: from })))
+  const out = (target: Element, to: Element | null) =>
+    act(() => void target.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: to })))
+  afterEach(() => {
+    // The mark is one for the window: leave none behind for the next test.
+    const feed = container.querySelector('[role="feed"]')
+    if (feed) out(feed, null)
+  })
+
+  test('no general-sibling rule drives it: each :hover change made the browser restyle every later row', () => {
+    const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).not.toMatch(/:hover[^{},]*~/)
+    expect(css).toMatch(/\[data-item-kind\]:hover \.reply-bar > \*,\s*\.reply-bar\[data-turn-hover\] > \* \{\s*opacity: 1;\s*\}/)
+  })
+
+  test('from any earlier row of the reply; never past a message or a report', () => {
+    render({ items: turns })
+    expect(bars()).toHaveLength(3)
+    expect(shown()).toEqual([false, false, false])
+    over(row(1).querySelector('.markdown')!)
+    expect(shown()).toEqual([true, false, false])
+    over(row(5))
+    expect(shown()).toEqual([false, true, false])
+    // A message or report starts the next turn: hovering it shows no reply's row.
+    over(row(4))
+    expect(shown()).toEqual([false, false, false])
+    over(row(6))
+    expect(shown()).toEqual([false, false, false])
+    // The row that holds the bar: CSS's :hover shows it, and the mark is on too, so moving within the reply writes nothing.
+    over(row(7))
+    expect(shown()).toEqual([false, false, true])
+  })
+
+  test('one write per change of reply; none while the pointer moves within the same reply', () => {
+    render({ items: turns })
+    over(row(1))
+    const writes = vi.spyOn(Element.prototype, 'setAttribute')
+    const removes = vi.spyOn(Element.prototype, 'removeAttribute')
+    const marks = () =>
+      [...writes.mock.calls, ...removes.mock.calls].filter(([name]) => name === 'data-turn-hover').length
+    over(row(1).querySelector('.markdown')!)
+    over(list().querySelector('[data-item-kind="steps"],[data-item-kind="tool"]') ?? row(3))
+    over(row(3))
+    expect(marks()).toBe(0)
+    over(row(5))
+    expect(marks()).toBe(2) // the old bar's mark off, the new one's on
+    writes.mockRestore()
+    removes.mockRestore()
+  })
+
+  test('never stays on: leaving the transcript, the scroll shield taking the pointer, or the feed between rows', () => {
+    render({ items: turns })
+    const feed = container.querySelector('[role="feed"]')!
+    over(row(1))
+    out(row(1), null) // out of the window
+    expect(shown()).toEqual([false, false, false])
+    over(row(1))
+    out(row(1), container.querySelector('[data-hover-shield]'))
+    expect(shown()).toEqual([false, false, false])
+    over(row(1))
+    over(feed) // the gap between rows
+    expect(shown()).toEqual([false, false, false])
+    // Out of one row onto another of the same reply keeps it; the mouseover that follows decides.
+    over(row(1))
+    out(row(1), row(3))
+    expect(shown()).toEqual([true, false, false])
+  })
+
+  test('a turn that ends under a still pointer shows its row at once', () => {
+    render({ status: 'running', items: turns.slice(0, 4) })
+    expect(bars()).toHaveLength(0)
+    over(row(1))
+    render({ status: 'idle', items: turns.slice(0, 4) })
+    expect(shown()).toEqual([true])
+  })
+
+  test('keyboard focus and an open menu still show it without the pointer (COPY_REVEAL, MoreMenu)', () => {
+    render({ items: turns })
+    const [copy, more] = [...bars()[0]!.querySelectorAll('button')]
+    expect(copy!.className).toMatch(/focus-visible:opacity-100/)
+    expect(more!.className).toMatch(/focus-visible:opacity-100/)
+    expect(more!.className).toMatch(/data-\[state=open\]:opacity-100/)
+    expect(copy!.className).toMatch(/\[@media\(hover:none\)\]:opacity-100/)
+  })
+})
+
 describe('one Copy and ⋯ row per reply', () => {
   const pieces: Item[] = [
     { kind: 'user', text: 'Go', entry: 0 },

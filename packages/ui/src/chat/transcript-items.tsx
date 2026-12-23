@@ -675,6 +675,67 @@ type ReplyEndProps = Pick<ItemProps, 'chat' | 'connected' | 'send' | 'messageAct
 const ROW_BUTTON_HOVER = 'hover:bg-raised!'
 
 /**
+ * A reply's Copy and ⋯ show while any row of that reply is hovered (DESIGN.md → A reply's Copy and ⋯): the row that
+ * holds them by CSS (`[data-item-kind]:hover .reply-bar`), a row before it with no message or report between by this
+ * mark, `data-turn-hover` on the bar. It was two `:hover ~` rules, and each change of :hover (rows sliding under a still
+ * pointer as the view scrolls, the scroll's hover shield) made the browser restyle every later row: ~9× the style work
+ * of a wheel scroll. Now the transcript's one mouseover/mouseout pair (the events that follow :hover, a tap's sticky
+ * hover and the browser's own re-hover after a scroll or a row going) moves the mark, and only when the reply changes.
+ * One pointer, so one mark for the whole window.
+ */
+const turnHover = { from: null as Element | null, bars: [] as Element[] }
+const startsTurn = (row: Element) => {
+  const kind = row.getAttribute('data-item-kind')
+  return kind === 'user' || kind === 'report'
+}
+/** The transcript row (a child of the feed carrying data-item-kind) a node is in, if any. */
+const rowIn = (feed: Element, node: EventTarget | null) => {
+  let row = node instanceof Element ? node.closest('[data-item-kind]') : null
+  while (row && row.parentElement !== feed) row = row.parentElement?.closest('[data-item-kind]') ?? null
+  return row
+}
+/**
+ * The bars in `from` and the rows after it up to the next message or report: what hovering `from` shows. Its own too
+ * (CSS shows that anyway), so moving between rows of one reply leaves the same bars and writes nothing.
+ */
+function barsAfter(from: Element | null): Element[] {
+  if (!from || startsTurn(from)) return []
+  const bars: Element[] = []
+  for (let row: Element | null = from; row; row = row.nextElementSibling) {
+    if (!row.hasAttribute('data-item-kind')) continue
+    if (row !== from && startsTurn(row)) break
+    for (const bar of row.querySelectorAll('[data-reply-bar]')) bars.push(bar)
+  }
+  return bars
+}
+function markTurn(from: Element | null) {
+  if (from === turnHover.from) return
+  const bars = barsAfter(from)
+  for (const bar of turnHover.bars) if (!bars.includes(bar)) bar.removeAttribute('data-turn-hover')
+  for (const bar of bars) if (!turnHover.bars.includes(bar)) bar.setAttribute('data-turn-hover', '')
+  turnHover.from = from
+  turnHover.bars = bars
+}
+/** On the transcript's feed: the pointer came onto a row, or into the feed's gaps. */
+export function turnHoverOver(event: { currentTarget: Element; target: EventTarget | null }) {
+  markTurn(rowIn(event.currentTarget, event.target))
+}
+/** On the transcript's feed: the pointer left for somewhere that isn't one of its rows (the hover shield, the message box,
+ * a menu's popup, outside the window). Onto a row, the mouseover that follows moves the mark. */
+export function turnHoverOut(event: { currentTarget: Element; relatedTarget: EventTarget | null }) {
+  if (!rowIn(event.currentTarget, event.relatedTarget)) markTurn(null)
+}
+/** A bar that comes while its reply is already hovered (the turn just ended under a still pointer) shows at once. */
+function barMounted(bar: HTMLDivElement | null) {
+  const from = turnHover.from
+  if (!bar || !from?.isConnected) return
+  if (barsAfter(from).includes(bar)) {
+    bar.setAttribute('data-turn-hover', '')
+    turnHover.bars.push(bar)
+  }
+}
+
+/**
  * A finished reply's last row, with the reply's Copy, ⋯ and extensions' buttons at its foot, after whatever ends it (an
  * error, Interrupted, a card, its steps). They float over the space under the reply (DESIGN.md → A reply's Copy and ⋯),
  * which every reply's end keeps inside its own box (`--reply-end-room`, 26 px at the default text size, the turn's rhythm; a row skipping drawing off screen clips
@@ -685,7 +746,7 @@ function ReplyEnd({ text, chat, connected, send, messageActions, children }: Rep
   return (
     <div className="relative flex flex-col pb-(--reply-end-room)" data-reply-end>
       {children}
-      {text && <div className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
+      {text && <div ref={barMounted} className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
         <CopyButton label="Copy reply" side="bottom" className={ROW_BUTTON_HOVER} text={() => replyText(live.current ?? chat, text)} />
         {text.entry !== undefined && (
           <MessageMenu label="More for this reply" items={[deleteItem(chat, text.entry, 'talk', send)]} connected={connected} />
