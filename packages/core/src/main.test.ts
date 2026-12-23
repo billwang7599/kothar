@@ -73,8 +73,18 @@ it('hides pi but keeps its adapter', () => {
   expect(HIDDEN_ENGINES.map((a) => a.id)).toEqual(['pi'])
 })
 
-it('keeps the garage in Application Support/Kothar', () => {
-  expect(defaultGarage('/Users/someone')).toBe('/Users/someone/Library/Application Support/Kothar')
+it('keeps the garage in Application Support/Kothar on macOS', () => {
+  expect(defaultGarage('/Users/someone', 'darwin')).toBe('/Users/someone/Library/Application Support/Kothar')
+  expect(defaultGarage('/Users/someone', 'darwin', { XDG_DATA_HOME: '/data' }, () => false)).toBe('/Users/someone/Library/Application Support/Kothar')
+})
+
+it('keeps the garage in the XDG data folder on Linux, unless one is already at the macOS path', () => {
+  const none = () => false
+  expect(defaultGarage('/home/me', 'linux', {}, none)).toBe('/home/me/.local/share/kothar')
+  expect(defaultGarage('/home/me', 'linux', { XDG_DATA_HOME: '/srv/data' }, none)).toBe('/srv/data/kothar')
+  expect(defaultGarage('/home/me', 'linux', { XDG_DATA_HOME: 'relative' }, none)).toBe('/home/me/.local/share/kothar')
+  const old = (path: string) => path === '/home/me/Library/Application Support/Kothar'
+  expect(defaultGarage('/home/me', 'linux', { XDG_DATA_HOME: '/srv/data' }, old)).toBe('/home/me/Library/Application Support/Kothar')
 })
 
 it('starts the core from the environment and stops it', async () => {

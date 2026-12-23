@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Extension } from '@kothar/extension-api'
 import { antigravity } from './adapters/antigravity.ts'
@@ -36,8 +36,23 @@ export function envVar(env: Record<string, string | undefined>, name: string): s
   return env[`KOTHAR_${name}`]
 }
 
-/** Kothar's garage: `~/Library/Application Support/Kothar`. */
-export const defaultGarage = (home = homedir()) => join(home, 'Library', 'Application Support', 'Kothar')
+/**
+ * Kothar's garage: `~/Library/Application Support/Kothar` on macOS. Elsewhere (a Linux server) the XDG data folder,
+ * `$XDG_DATA_HOME/kothar`, else `~/.local/share/kothar`; a garage already at the macOS path (made before Linux had
+ * its own) is kept, so nothing goes missing.
+ */
+export function defaultGarage(
+  home = homedir(),
+  platform: NodeJS.Platform = process.platform,
+  env: Record<string, string | undefined> = {},
+  exists: (path: string) => boolean = existsSync,
+) {
+  const mac = join(home, 'Library', 'Application Support', 'Kothar')
+  if (platform === 'darwin' || exists(mac)) return mac
+  // The spec ignores a relative XDG_DATA_HOME.
+  const data = env.XDG_DATA_HOME && isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : join(home, '.local', 'share')
+  return join(data, 'kothar')
+}
 
 /**
  * The engines Kothar offers. The fake engine (scripted replies, no model) is for development and tests only: it's
@@ -95,7 +110,7 @@ export async function startCore(
   const extensionsDir = options.extensionsDir ?? STOCK_EXTENSIONS_DIR
   const { extensions, brokenExtensions } = options.extensions ? { extensions: options.extensions, brokenExtensions: [] } : await loadExtensions(extensionsDir)
   const port = Number(envVar(env, 'PORT') ?? 4317)
-  const garage = envVar(env, 'GARAGE') ?? defaultGarage(home)
+  const garage = envVar(env, 'GARAGE') ?? defaultGarage(home, process.platform, env)
   const uiUrl = uiDir ? `http://127.0.0.1:${port}` : (envVar(env, 'UI_ORIGIN') ?? 'http://localhost:4318')
   const token = envVar(env, 'TOKEN') || randomBytes(32).toString('base64url')
   if (options.startProfile !== null) seedNewInstall(garage, options.startProfile ?? NEW_INSTALL_PROFILE, extensions)
