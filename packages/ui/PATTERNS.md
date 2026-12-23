@@ -64,8 +64,7 @@ extensions.
   one quiet subtitle line
 ```
 
-- **Name:** never truncated; it wraps. **Proposed:** `ExtensionListItem.label` wraps by default (today it's cut
-  unless `wrap: true`).
+- **Name:** never truncated; it wraps (`ExtensionListItem.label` wraps by default; `oneLine` is the one exception).
 - **Subtitle:** at most one short line (`description`), plain words. Long text belongs to the detail or the options
   page.
 - **Detail column:** one short value: a count, a time or a status (`detail`). Not two.
@@ -87,8 +86,8 @@ One short line about it
 - Every toggle row opens a page, even when the page holds only the description and a Learn more link, so all rows
   behave the same.
 - The full description and the wiki link live at the top of that page.
-- Extensions draw this with `ExtensionListItem.button.switch` (proposed by MCPTOGGLE); the core draws it with
-  `SettingRow` + `Switch` (settings/rows.tsx). Today clicking a `SettingRow`'s name flips its switch; that goes.
+- Extensions draw this with `ExtensionListItem.button.switch`; the core draws it with `NavRow` or `SettingRow` +
+  `Switch` (settings/rows.tsx), where a click on the name never flips the switch.
 - In a narrow list the switch stays at the row's end and the name wraps beside it, never a switch on a line of its
   own. The switch is the state: don't add an "On"/"Approved" word beside every row; a word marks only the exception
   (such as "Sent back" on a plan step turned off).
@@ -532,8 +531,7 @@ Run it on every PR that changes what the user sees, and say in the PR which item
 
 ## Why
 
-- **Why an Actions button and not only ⌘K.** A row of four text buttons was the most common clutter in the audit
-  (2026-12-04). Hiding them behind a key alone fails new users, as Raycast found; a labelled button that shows ⌘K
+- **Why an Actions button and not only ⌘K.** A row of four text buttons was the most common clutter. Hiding them behind a key alone fails new users, as Raycast found; a labelled button that shows ⌘K
   teaches the key while it works for the mouse. ⋯ on rows opens the same list, so nobody learns two.
 - **Why no animation on menus and ⌘O.** They open dozens of times a day; any delay there is felt every time.
   Raycast does the same. Popups opened less often get a short fade so they don't feel abrupt.
