@@ -8,15 +8,10 @@
 // rateLimits is the account's main limits, the same ones its sessions report (account/rateLimits/updated); each other
 // bucket in rateLimitsByLimitId is a model with limits of its own.
 import type { LimitsReport, UsageLimit, UsageWindow } from '../shared.ts'
+import { isoOf } from '../util.ts'
 
-const DAY_MINUTES = 24 * 60
+export const DAY_MINUTES = 24 * 60
 const WEEK_MINUTES = 7 * DAY_MINUTES
-
-const isoOf = (epoch: unknown) => {
-  const seconds = Number(epoch)
-  if (!Number.isFinite(seconds) || seconds <= 0) return undefined
-  return new Date(seconds < 1e12 ? seconds * 1000 : seconds).toISOString()
-}
 
 /** A window's length in words, as Codex's own status shows it: "5-hour", "Weekly", "Daily", "30-day". */
 function lengthWords(minutes: number | undefined, slot: 'primary' | 'secondary') {
