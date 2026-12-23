@@ -1,7 +1,7 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MarketplaceLinkContext, SettingsLinkContext } from './extension-view.tsx'
+import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
 import { findReplied } from './chat/find.tsx'
 import { changesDiffed } from './chat/changes-line.tsx'

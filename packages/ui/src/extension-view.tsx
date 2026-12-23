@@ -30,6 +30,11 @@ import { HeadingRenameContext, NameField, renameKeys } from './name-field.tsx'
 import { Slider, SliderWarning, useSliderValue } from './slider.tsx'
 import { WithMore } from './settings/rows.tsx'
 import { reducedMotion } from './reduced-motion.ts'
+import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
+
+// Still here for the files that load this one anyway (tests, Marketplace, Settings); launch code imports them from
+// extension-links.ts.
+export { MarketplaceLinkContext, SettingsLinkContext, whileStale } from './extension-links.ts'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -85,16 +90,7 @@ const SetValueContext = createContext<SetValue | undefined>(undefined)
 type Reveal = (path: string) => void
 const RevealContext = createContext<Reveal | undefined>(undefined)
 
-// Opens a page of Kothar's Settings, and scrolls to the element with id anchor on it: what a link to
-// kothar:settings/<page>#<anchor> does (such as the Inspector's Edit, to an extension's prompt). Without it (in tests,
-// say) such a link is plain text.
-type OpenSettingsLink = (page: string, anchor?: string) => void
-export const SettingsLinkContext = createContext<OpenSettingsLink | undefined>(undefined)
 const SETTINGS_LINK = /^kothar:settings\/([^#]+)(?:#(.+))?$/
-// Opens the Marketplace on one of its lists, as Settings' Add servers… and Add skills… buttons do: what a link to
-// kothar:marketplace/tool (MCP servers) or kothar:marketplace/skill does. Without it, such a link is plain text.
-type OpenMarketplaceLink = (kind: 'tool' | 'skill') => void
-export const MarketplaceLinkContext = createContext<OpenMarketplaceLink | undefined>(undefined)
 const MARKETPLACE_LINK = /^kothar:marketplace\/(tool|skill)$/
 
 // small: a list row's link, in the row's smaller text.
@@ -1791,11 +1787,6 @@ function Failed({ name, error, retry }: { name?: string; error: string; retry?: 
   )
 }
 
-/**
- * Spread on what holds a view or panel drawn from another chat while this chat's own is on its way (state.ts follow):
- * it shows, so nothing blinks, but can't be clicked or typed in, and reads as busy.
- */
-export const whileStale = (stale: boolean | undefined) => (stale ? { inert: true, 'aria-busy': true } : {})
 
 export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry }: ViewerProps) {
   // Which renamable heading's field is open (HeadingRenameContext), by its rename action.
