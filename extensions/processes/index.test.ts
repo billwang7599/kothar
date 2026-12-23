@@ -241,6 +241,16 @@ describe('the tools', () => {
     expect(t.spawned.at(-1)?.sandbox).toBeUndefined()
   })
 
+  it('refuse to start in Home, saying plainly why and what to do instead', async () => {
+    const t = await start()
+    const refused = t.tool('start_process', { command: 'sleep 300' }, 'main')
+    await expect(refused).rejects.toThrow(/^Home has no work folder, so processes can’t run here\. Open a space with a folder, or make one/)
+    expect(t.spawned).toEqual([])
+    // Agents learn it from the tool itself, so they say so in words instead of trying.
+    const described = t.made.extension.tools!.find((tool) => tool.name === 'start_process')!.description
+    expect(described).toMatch(/Home has no work folder/)
+  })
+
   it('refuse a folder outside the space, a duplicate, and an unknown id', async () => {
     const t = await start()
     await expect(t.tool('start_process', { command: 'sleep 300', cwd: tempDir() })).rejects.toThrow(/inside the space/)

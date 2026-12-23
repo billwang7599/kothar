@@ -118,20 +118,91 @@ const LABELS: Record<string, Labeler> = {
   read_skill: (a) => labeled(text(a.name) ? `Read skill ${text(a.name)}` : 'Read skill'),
   read_skill_file: (a) => labeled('Read skill file', [text(a.name), text(a.file)].filter(Boolean).join(' / ') || undefined),
   create_skill: (a) => labeled('Made skill', text(a.name)),
+  // Learned (Memory)
+  learn: (a) => labeled('Learned', text(a.text)),
+  forget_learned: (a) => labeled('Forgot learned line', text(a.line)),
+  // MCP servers
+  mcp_servers: (a) =>
+    a.action === 'set'
+      ? labeled(`Turned ${a.on === false ? 'off' : 'on'} MCP server`, text(a.server))
+      : labeled('Checked MCP servers'),
   // Deep research
   deep_research: (a) => labeled('Started deep research', text(a.question)),
 }
 
+// Every label above leads with what the call did, in the past tense. A call that hasn't done it (still running or
+// waiting for a yes, or it failed, was denied or stopped) leads with the plain verb instead: "Start process web",
+// never "Started process web" over a red Failed.
+export const PLAIN_VERBS: Readonly<Record<string, string>> = {
+  Started: 'Start',
+  Sent: 'Send',
+  Read: 'Read',
+  Listed: 'List',
+  Stopped: 'Stop',
+  Merged: 'Merge',
+  Squashed: 'Squash',
+  Discarded: 'Discard',
+  Kept: 'Keep',
+  Reviewed: 'Review',
+  Created: 'Create',
+  Opened: 'Open',
+  'Looked up': 'Look up',
+  Searched: 'Search',
+  Asked: 'Ask',
+  Wrote: 'Write',
+  Deleted: 'Delete',
+  Typed: 'Type',
+  Scrolled: 'Scroll',
+  Waited: 'Wait',
+  Dragged: 'Drag',
+  Clicked: 'Click',
+  Did: 'Do',
+  Took: 'Take',
+  Checked: 'Check',
+  Uploaded: 'Upload',
+  Ran: 'Run',
+  Showed: 'Show',
+  Made: 'Make',
+  Updated: 'Update',
+  Submitted: 'Submit',
+  Learned: 'Learn',
+  Forgot: 'Forget',
+  Turned: 'Turn',
+}
+
+const PAST = new RegExp(`^(${Object.keys(PLAIN_VERBS).join('|')})(?= |$)`)
+
 /**
  * The friendly label for a known Kothar tool call, or undefined for any other tool (engine tools, other MCP
- * servers, Kothar tools without a label yet), which keep today's row. chatName turns a chat id into its name.
+ * servers, Kothar tools without a label yet), which keep today's row. chatName turns a chat id into its name. done:
+ * whether the call did what it says (its row is done); otherwise the label leads with the plain verb.
  */
-export function toolLabel(name: string, input: unknown, chatName: (chatId: string) => string = (id) => id): ToolLabel | undefined {
+export function toolLabel(name: string, input: unknown, chatName: (chatId: string) => string = (id) => id, done = true): ToolLabel | undefined {
   const bare = kotharToolName(name)
   const labeler = bare === undefined ? undefined : LABELS[bare]
   if (!labeler) return undefined
   const args = input && typeof input === 'object' && !Array.isArray(input) ? (input as Args) : {}
-  return labeler(args, chatName)
+  const said = labeler(args, chatName)
+  return done ? said : { ...said, label: said.label.replace(PAST, (verb) => PLAIN_VERBS[verb]!) }
+}
+
+/** The tools that have a label, for tests. */
+export const LABELED_TOOLS: readonly string[] = Object.keys(LABELS)
+
+/**
+ * Why a call failed, in one line, from its output: the error's first line, without the wrapping some engines add
+ * (<tool_use_error>, "Error:"). Undefined when the output says nothing.
+ */
+export function failureLine(output: string): string | undefined {
+  for (const raw of output.split('\n')) {
+    const line = raw
+      .replace(/<\/?tool_use_error>/g, '')
+      .replace(/^\s*(?:MCP error -?\d+:\s*)?(?:Error:\s*)?/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (line) return line
+  }
+  return undefined
 }
 
 /**
