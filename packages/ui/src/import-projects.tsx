@@ -346,7 +346,8 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
       ...(carry.picked && { carryover: carry.picked }),
     })
   }
-  // Into the newest project (spaces are made in the list's order, newest first): what they were just working on.
+  // Into the top picked project: the core makes spaces in the list's order (folders added with Add folder… first, then
+  // suggestions newest first) and lists only those it made, so an unticked or failed one is passed over.
   const finish = () => {
     const newest = summary?.spaces[0]
     close()

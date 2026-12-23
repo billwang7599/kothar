@@ -139,6 +139,20 @@ test('importing sends the picked folders in one setup.import, then shows what it
   expect(opened).toEqual(['s1'])
 })
 
+test('Done opens the top picked project: an added folder first, and never an unticked newest one', async () => {
+  // The user's own folder (Add folder…, even one another space already uses) lists first, so it's made first.
+  const { sent, opened } = open({ chats: [{ ...space('older'), folders: ['/a/added'] }], pickFolders: async () => ['/a/added'] })
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
+  await act(async () => button('Add folder…')!.click())
+  click(box('app'))
+  click(button('Import selected')!)
+  expect(lastImport(sent)).toMatchObject({ folders: ['/a/added', '/Users/me/Documents/site'] })
+  // The core makes them in that order and lists only those it made (a failed one is left out), so the first is it.
+  act(() => receiveImported({ type: 'setup.imported', spaces: ['s-added', 's-site'], done: ['Made 2 spaces'], skipped: [] }))
+  click(button('Done')!)
+  expect(opened).toEqual(['s-added'])
+})
+
 test('MCP servers, skills and instructions show in their own groups, all picked, with warnings inline', () => {
   const { sent } = open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: SETUP }))
