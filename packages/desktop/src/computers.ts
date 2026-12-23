@@ -43,6 +43,8 @@ export type ComputersOptions = {
   ssh?: SshRunner
   fetch?: typeof fetch
   log?: (line: string) => void
+  /** Tests pass one that fails. */
+  startBroker?: typeof startBroker
 }
 
 type Live = { id: string; tunnel?: ReturnType<typeof sshTunnel> }
@@ -90,8 +92,9 @@ export function createComputers(options: ComputersOptions) {
     return { base: `http://127.0.0.1:${port}`, origin: `http://127.0.0.1:${computer.ssh.remotePort}`, token: computer.token }
   }
 
+  const launchBroker = options.startBroker ?? startBroker
   const ensureBroker = () =>
-    (starting ??= startBroker({
+    (starting ??= launchBroker({
       windowOrigin: options.windowOrigin,
       local: options.local,
       target,
@@ -106,7 +109,14 @@ export function createComputers(options: ComputersOptions) {
         if (!computer || connection === 'failed' || live?.tunnel) return
         setConnection('reconnecting', new ComputerError('unreachable', computer.name, 'tailscale').info())
       },
-    }).then((started) => (broker = started)))
+    }).then(
+      (started) => (broker = started),
+      (problem: unknown) => {
+        // A start that failed isn't kept: the next connect tries again.
+        starting = undefined
+        throw problem
+      },
+    ))
 
   const onTunnel = (id: string, computer: SavedComputer) => (tunnel: TunnelState) => {
     if (live?.id !== id) return

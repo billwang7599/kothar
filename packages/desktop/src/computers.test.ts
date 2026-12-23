@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
+import { startBroker } from './broker.ts'
 import { createComputers, type ServersState } from './computers.ts'
 
 const FAKE_SSH = fileURLToPath(new URL('test-fixtures/fake-ssh.ts', import.meta.url))
@@ -58,7 +59,7 @@ async function fakeKothar(expectedOrigin: (port: number) => string) {
   return { port, sockets, revoke: () => (token = 'revoked') }
 }
 
-function computers(dir: string, extra: { ssh?: Record<string, string> } = {}) {
+function computers(dir: string, extra: { ssh?: Record<string, string>; startBroker?: typeof startBroker } = {}) {
   const opened: string[] = []
   const states: ServersState[] = []
   const log: string[] = []
@@ -73,6 +74,7 @@ function computers(dir: string, extra: { ssh?: Record<string, string> } = {}) {
     onChange: (state) => states.push(state),
     ssh: { path: process.execPath, prefix: [FAKE_SSH], env: { ...process.env, FAKE_SSH_LOG: sshLog, ...extra.ssh } },
     log: (line) => log.push(line),
+    ...(extra.startBroker && { startBroker: extra.startBroker }),
   })
   cleanups.push(() => c.close())
   const sshRuns = () =>
@@ -213,6 +215,20 @@ describe('computers', () => {
     expect(await second.c.remove(id)).toEqual({ ok: true })
     expect(second.opened.at(-1)).toBe(LOCAL_URL)
     expect(second.c.state()).toEqual({ computers: [], current: null, connection: 'here' })
+  })
+
+  it('starts the broker again after it once failed to start', async () => {
+    const server = await fakeKothar((port) => `http://127.0.0.1:${port}`)
+    let starts = 0
+    const { c, opened } = computers(folder(), {
+      startBroker: (options) => (++starts === 1 ? Promise.reject(new Error('EADDRINUSE')) : startBroker(options)),
+    })
+    const added = await c.add({ kind: 'tailscale', address: `http://127.0.0.1:${server.port}`, code: 'ABCD-1234' })
+    const id = added.ok ? added.computer.id : ''
+    expect(await c.connect(id)).toMatchObject({ ok: false })
+    expect(await c.connect(id)).toEqual({ ok: true })
+    expect(await firstMessage(windowSocketFor(opened.at(-1)!))).toBe(HELLO)
+    expect(starts).toBe(2)
   })
 
   it('renames', async () => {
