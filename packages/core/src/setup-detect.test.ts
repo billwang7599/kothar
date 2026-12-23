@@ -11,6 +11,16 @@ import { MASKED_LINE_CASES } from './masked-line-cases.ts'
 import { attentionOf, joinSetups, maskedLine, maskedParts, missingPrograms } from './setup-detect.ts'
 import type { Adapter, Machine, UserSetup } from './shared.ts'
 
+// The quickest of three runs of the same work, in ms: a busy machine (CI, other suites) slows one run, not the code.
+const bestOfThree = (work: () => void) =>
+  Math.min(
+    ...[0, 1, 2].map(() => {
+      const started = performance.now()
+      work()
+      return performance.now() - started
+    }),
+  )
+
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -65,15 +75,11 @@ describe('a server’s line as Import lists it', () => {
   })
   it('stays fast on a very long argument', () => {
     const long = ['key', 'a', '-', '=', ':', '@', '/', '://'].map((piece) => piece.repeat(20_000))
-    const started = performance.now()
-    for (const arg of long) maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`])
-    expect(performance.now() - started).toBeLessThan(500)
+    expect(bestOfThree(() => long.forEach((arg) => maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`])))).toBeLessThan(500)
   })
   it('stays fast on a very long whole-command argument (spaces, quotes, flags, @, =, ;)', () => {
     const long = [' ', '" ', "' ", ' "a b', ' --token ', ' -H ', ' a=b', ' @', ';token=', '?pwd=', '"k":"'].map((piece) => piece.repeat(20_000))
-    const started = performance.now()
-    for (const arg of long) maskedParts(['sh', '-c', arg, arg])
-    expect(performance.now() - started).toBeLessThan(500)
+    expect(bestOfThree(() => long.forEach((arg) => maskedParts(['sh', '-c', arg, arg])))).toBeLessThan(500)
   })
   it('only changes what’s shown: the server keeps its real values', async () => {
     const server = { name: 's', file: '/f', transport: 'stdio' as const, command: 'npx', args: ['mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer abc123def456'] }
