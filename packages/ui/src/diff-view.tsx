@@ -1,4 +1,5 @@
-import { memo, startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import type { ExtensionAction, ExtensionDiffAnnotation, ExtensionDiffComment, ExtensionView } from '@kothar/extension-api'
 import { Button, Hint, showToast } from './controls.tsx'
 import { Callout, type NoticeTone } from './banners.tsx'
@@ -383,6 +384,21 @@ export function resetDiffViewForTests() {
 const COMMENT_HINT = 'Comment on this line (C). Shift-click another, or Shift+↑/↓, to take the lines between.'
 const openHint = (line: number) => `Open line ${line} in your editor (O)`
 
+/**
+ * A line's gutter, whose buttons get their hints the first time the pointer reaches one of them and keep them from then
+ * on, so each button is the same element for the rest of its life. A hint on every button cost a 20,000-line diff
+ * ~100 ms and ~25 MB to open; a hint on the cursor's line alone swapped the button mid-press (the press focuses the
+ * line, which moves the cursor), so the first click never landed. Arming swaps them once, as the pointer arrives, before
+ * any press can start. One per line, not per button: each costs ~0.5 KB on a page of 800 lines.
+ */
+function Gutter({ children }: { children: (armed: boolean, arm: () => void) => ReactNode }) {
+  const [armed, setArmed] = useState(false)
+  // flushSync: armed before a press that follows at once (a fast mouse, or a touch's pointerenter just ahead of it).
+  return children(armed, () => !armed && flushSync(() => setArmed(true)))
+}
+
+const hinted = (armed: boolean, text: string | undefined, button: ReactElement) => (armed && text ? <Hint text={text}>{button}</Hint> : button)
+
 export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const lines = useMemo(() => parsedOf(node.text).lines, [node.text])
   const page = node.maxLines ?? MAX_DIFF_LINES
@@ -693,11 +709,12 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
           const takes = can(i)
           const number = line.new ?? line.old
           const name = takes ? `Comment on ${lineName(line)}` : undefined
-          const plus = (
+          const plus = (arm: () => void) => (
             <button
               type="button"
               tabIndex={-1}
               aria-label={name}
+              onPointerEnter={arm}
               data-comment-plus
               className="absolute top-1/2 left-0 z-1 flex size-24 -translate-y-1/2 items-center justify-center surface-over rounded-sm border bg-panel font-sans text-sm text-accent opacity-0 shadow-raised group-hover/line:opacity-100 group-focus/line:opacity-100 motion-safe:transition-opacity"
               onClick={(e) => {
@@ -710,11 +727,12 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
           )
           const opens = !!node.open && commentable(line) && number !== undefined
           const target = opens ? newLineAt(shown, i) : undefined
-          const numberLink = (
+          const numberLink = (arm: () => void) => (
             <button
               type="button"
               tabIndex={-1}
               aria-label={target === undefined ? undefined : openHint(target)}
+              onPointerEnter={arm}
               data-open-line={target}
               className="flex shrink-0 cursor-pointer items-start justify-end px-4 text-faint select-none hover:text-accent hover:underline"
               style={numberWidth}
@@ -725,6 +743,22 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
             >
               {number}
             </button>
+          )
+          const gutter = (armed: boolean, arm: () => void) => (
+            <>
+              {node.comment && (
+                <span className="relative w-24 shrink-0" data-comment-gutter>
+                  {takes && hinted(armed, COMMENT_HINT, plus(arm))}
+                </span>
+              )}
+              {opens ? (
+                hinted(armed, target === undefined ? undefined : openHint(target), numberLink(arm))
+              ) : (
+                <span aria-hidden="true" className="shrink-0 px-4 text-right text-faint select-none" style={numberWidth}>
+                  {number ?? ''}
+                </span>
+              )}
+            </>
           )
           return (
             <div key={i} role="listitem" className="min-w-0">
@@ -741,18 +775,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
                   onFocus: () => i !== at && setCursor(i),
                 })}
               >
-                {node.comment && (
-                  <span className="relative w-24 shrink-0" data-comment-gutter>
-                    {takes && (i === at ? <Hint text={COMMENT_HINT}>{plus}</Hint> : plus)}
-                  </span>
-                )}
-                {opens ? (
-                  i === at && target !== undefined ? <Hint text={openHint(target)}>{numberLink}</Hint> : numberLink
-                ) : (
-                  <span aria-hidden="true" className="shrink-0 px-4 text-right text-faint select-none" style={numberWidth}>
-                    {number ?? ''}
-                  </span>
-                )}
+                {takes || opens ? <Gutter>{gutter}</Gutter> : gutter(false, () => {})}
                 <LineCode line={line} painted={painted.get(i)} />
               </div>
               {inline.get(i)?.map((k) => <Problem key={`p${k}`} a={node.annotations![k]!} k={k} node={node} act={act} />)}
