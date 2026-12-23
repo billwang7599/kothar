@@ -20,7 +20,7 @@ import { activeAccount } from '../usage-limits.ts'
 import { UsageMeter } from './usage-meter.tsx'
 
 const WARNING_CHIP =
-  'inline-flex min-h-24 shrink-0 items-center rounded-full bg-warning-bg px-8 text-xs text-amber hover:brightness-95'
+  'inline-flex min-h-24 shrink-0 items-center rounded-full bg-warning-bg px-8 text-xs text-amber transition-shadow'
 export const EDITS_ANYWHERE_HINT =
   'This chat runs without the work folder’s sandbox: its agents may edit files anywhere, asking you first. Click to ' +
   'change it from the shield in the chat’s message box.'
@@ -144,7 +144,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
       </div>
       {allowsAll(...line, workFolder) ? (
         !props.shieldShown && <Hint text={ALLOW_ALL_HINT}>
-          <button className={WARNING_CHIP} aria-label="Allow all is on: change permissions" onClick={openPermissionMenu}>
+          <button className={WARNING_CHIP} data-warning-chip aria-label="Allow all is on: change permissions" onClick={openPermissionMenu}>
             Allow all
           </button>
         </Hint>
@@ -160,6 +160,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
         >
           <button
             className={WARNING_CHIP}
+            data-warning-chip
             aria-label={`${workFolder.canSandbox ? 'Edits anywhere' : 'Not sandboxed'}: change permissions`}
             onClick={openPermissionMenu}
           >

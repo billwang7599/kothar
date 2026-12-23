@@ -27,3 +27,10 @@ test('a switch shades one step under the pointer, off and on, from the styleshee
   // At rest it's the faint grey at 50%, so hover is a step deeper.
   expect(css).toMatch(/--switch-off:\s*color-mix\(in srgb, var\(--faint\) 50%, transparent\)/)
 })
+
+test('an amber chip (Allow all, the shield on Allow all) takes the ink wash under the pointer and while open, as a shadow (N-03)', () => {
+  const rule = /\[data-warning-chip\]:is\(:hover:not\(:disabled\), \[data-state='open'\]\)\s*\{([^}]*)\}/.exec(css)
+  expect(rule).not.toBeNull()
+  // A shadow, not a background, so the amber stays under it and nothing is laid out again.
+  expect(rule![1]).toMatch(/box-shadow:\s*inset 0 0 0 99px var\(--color-wash\)/)
+})
