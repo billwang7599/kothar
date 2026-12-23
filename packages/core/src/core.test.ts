@@ -193,7 +193,7 @@ function snapshot(dir: string): Record<string, string> {
 const withoutRules = (instructions = '') =>
   instructions
     .split('\n\n')
-    .filter((part) => !part.startsWith(WRITE_RULES) && !part.startsWith(FOLDER_RULES) && part !== FILE_RULES && part !== PROCESS_RULES && part !== WORKER_END_RULES)
+    .filter((part) => !part.startsWith(WRITE_RULES) && !part.startsWith(FOLDER_RULES) && part !== FILE_RULES && part !== PROCESS_RULES && part !== BROWSER_LAUNCH_RULES && part !== WORKER_END_RULES)
     .join('\n\n')
 const chatOf = (core: Core, id: string) => core.chats().find((c) => c.id === id)
 const statusOf = (core: Core, id: string) => core.chats().find((p) => p.id === id)?.status
@@ -203,7 +203,7 @@ const entriesOf = (core: Core, id: string) => core.chats().find((p) => p.id === 
 const types = (entries: ChatEntry[]) => entries.map((e) => e.type)
 const chatFile = (t: { garage: string }, id: string) => join(t.garage, 'chats', id, 'chat.json')
 const rulesOf = (t: { garage: string }, folder: string) =>
-  `${WRITE_RULES}\nYour work folder: ${join(t.garage, 'work', folder)}\n${BROWSER_LAUNCH_RULES}`
+  `${WRITE_RULES}\nYour work folder: ${join(t.garage, 'work', folder)}`
 const byId = (chats: ChatState[]) => chats.toSorted((a, b) => a.id.localeCompare(b.id))
 
 beforeEach(() => {
@@ -3311,7 +3311,7 @@ describe('history', () => {
     expect(prompt.length).toBeLessThan(WINDOW_MAX_CHARS + 500)
     expect(prompt).not.toMatch(/^\d+\+\d+\|/m)
     expect(prompt.endsWith('New message from the user:\n\nnext')).toBe(true)
-    expect(t.calls[0]?.options.instructions).toBe([MAIN.instructions, rulesOf(t, 'home'), FILE_RULES, PROCESS_RULES].join('\n\n'))
+    expect(t.calls[0]?.options.instructions).toBe([MAIN.instructions, rulesOf(t, 'home'), FILE_RULES, PROCESS_RULES, BROWSER_LAUNCH_RULES].join('\n\n'))
     expect(readFileSync(join(garage, 'chats', 'main', 'summaries.jsonl'), 'utf8')).toBe(
       '{"id":0,"n":1,"text":"old","at":"x"}\n',
     )
@@ -3341,7 +3341,7 @@ describe('history', () => {
     await until(() => statusOf(t.core, 'main') === 'idle')
     expect(t.calls[1]?.prompt).toBe('This is the conversation so far:\n\nVIEW OF 2\n\nNew message from the user:\n\ntwo')
     expect(t.calls[1]?.options.instructions).toBe(
-      [MAIN.instructions, rulesOf(t, 'home'), FILE_RULES, PROCESS_RULES, 'READ THE VIEW (false)'].join('\n\n'),
+      [MAIN.instructions, rulesOf(t, 'home'), FILE_RULES, PROCESS_RULES, BROWSER_LAUNCH_RULES, 'READ THE VIEW (false)'].join('\n\n'),
     )
     expect(seen.at(-1)).toEqual({ chat: 'main', count: 2, tools: false })
 

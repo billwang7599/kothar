@@ -1489,25 +1489,20 @@ function assembleCore(options: {
   })
 
   // "What you can use" (core-prompts.ts): the tools the chat's session is offered over Kothar's MCP server, grouped by
-  // Kothar's own and each extension's, with what each extension is for, after the nudge to combine them. Made from
-  // extensions' names and descriptions, so a community extension is listed like a built-in one.
+  // Kothar's own and each extension's, after the nudge to use them. Some engines (Claude Code) show an agent only the
+  // tools' names until it looks one up, so a community extension's line says what it is for (its description's first
+  // sentence). Kothar's own need no such line: their names say it, and those with rules send instructions of their own.
   const toolboxOf = (chat: Chat, listing = false) => {
     const offered: { name: string; extension?: string }[] = mcp.toolsFor(chat.info.id, { listing })
     const own = offered.filter((tool) => !tool.extension).map((tool) => tool.name)
     const groups: ToolboxGroup[] = []
     const starts = own.includes('spawn_subagent')
-    if (starts) {
-      groups.push({
-        name: 'Subagents',
-        about: 'hand a whole task to a new chat below this one, which works while you talk and reports back.',
-        tools: ['spawn_subagent', ...['review_subagent', 'stop_chat'].filter((name) => own.includes(name))],
-      })
-    }
+    if (starts) groups.push({ name: 'Subagents', about: '', tools: ['spawn_subagent', ...['review_subagent', 'stop_chat'].filter((name) => own.includes(name))] })
     const reach = ['list_chats', 'read_chat', 'send_message', ...(starts ? [] : ['stop_chat'])].filter((name) => own.includes(name))
     if (reach.length) groups.push({ name: 'Chats', about: 'read and message the chats this one can reach.', tools: reach })
     for (const extension of extensions) {
       const tools = offered.filter((tool) => tool.extension === extension.id).map((tool) => tool.name)
-      if (tools.length) groups.push({ name: extension.name, about: firstSentence(extension.description), tools })
+      if (tools.length) groups.push({ name: extension.name, about: community.has(extension.id) ? firstSentence(extension.description) : '', tools })
     }
     return groups.length ? toolboxText(corePrompts.textOf('combine'), groups) : undefined
   }
@@ -1579,7 +1574,7 @@ function assembleCore(options: {
     return toolCostOf({
       chat: { id: chat.info.id, name: chat.info.name, engine, engineName: engineLabel(engine) },
       instructions: previewSections(chat),
-      tools: takesMcp(engine) ? mcp.toolsFor(chat.info.id, { listing: true, aliases: true }) : [],
+      tools: takesMcp(engine) ? mcp.toolsFor(chat.info.id, { listing: true }) : [],
       pending,
       ...(engineOn && !noTools && { engineTools: engineOn.on }),
       extensionName: nameOf,

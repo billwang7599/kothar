@@ -37,12 +37,13 @@ describe('buildInstructions', () => {
     })
     expect(instructions.split('\n\n')).toEqual([
       'ROLE',
-      `${WRITE_RULES}\nYour work folder: /work/space\n${BROWSER_LAUNCH_RULES}`,
+      `${WRITE_RULES}\nYour work folder: /work/space`,
       `${CHECKOUT_RULES}\n- /code/a: /work/space/a (branch space/a)\n- /code/b: /work/space/b (branch space/b)`,
       `${FOLDER_RULES}\n- /docs: Edit in place. Write in it directly.\n- /ref: Read only.\n` +
         "- /garage/x: Read only: inside Kothar's main folder (~/garage).",
       FILE_RULES,
       PROCESS_RULES,
+      BROWSER_LAUNCH_RULES,
       'EXTENSION ONE',
       'EXTENSION TWO',
       'WORKERS',

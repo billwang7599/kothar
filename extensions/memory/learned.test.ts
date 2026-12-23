@@ -327,7 +327,7 @@ describe('injection', () => {
     writeFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), JSON.stringify({ on: false }))
     const off = t.send(chatId, 'hi')
     expect(off.options.instructions).not.toContain('Always run the tests')
-    expect(off.options.instructions).not.toContain('Note to Learned with learn on your own')
+    expect(off.options.instructions).not.toContain('Call learn on your own')
     off.end('ok')
 
     const d = await start({ settings: { learned: false } })
@@ -801,7 +801,7 @@ describe('Notice rules (Settings → Memory)', () => {
     expect(t.learnCalls).toEqual([])
     expect(t.lines(chatId)).toEqual([])
     // The pin tool still works and is still offered.
-    expect(t.send(chatId, 'next').options.instructions).toContain('Note to Learned with learn on your own')
+    expect(t.send(chatId, 'next').options.instructions).toContain('Call learn on your own')
   })
 
   it('an existing install keeps it on, and one that turned it off keeps it off', async () => {

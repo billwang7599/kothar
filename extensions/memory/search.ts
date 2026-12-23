@@ -14,11 +14,9 @@ const SNIPPET_BEFORE = 60
 const HITS_COUNTED = 5
 
 export const SEARCH_INSTRUCTIONS =
-  'search(query) finds exact words in your whole saved history, messages and summary lines, tool output too; all ' +
-  'words must match, "quotes" match a phrase. To find a specific detail (a name, an error, a decision), search ' +
-  'first, then zoom on the hits; a hit in a tool call names its reply, to zoom with tools=true. No hits? Try a ' +
-  'synonym or fewer words, then walk down the summary tree with zoom. For broad questions ("what happened last ' +
-  'week") use zoom and date.'
+  'To find a specific detail (a name, an error, a decision), search first: it finds exact words anywhere in your ' +
+  'memory, tool output too. Then zoom on the hits; with none, try a synonym or fewer words, then walk down the ' +
+  'summary tree with zoom. For broad questions ("what happened last week") use zoom and date.'
 
 // One term of a query: what it matches, and whether it was a quoted phrase.
 type Term = { text: string; pattern: RegExp }

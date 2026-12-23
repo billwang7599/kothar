@@ -33,26 +33,25 @@ export const SHOW_TOOL = 'show_browser'
 const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: string, fallback: string) =>
   typeof host?.prompt === 'function' ? host.prompt(id) : fallback
 
+// The habits and rules an agent needs before it looks a tool up (Claude Code shows only tools' names until then); how
+// each tool works is in its own description.
 export const BROWSER_INSTRUCTIONS =
-  'Browser (the browser_* tools): open a page with browser_open and read it from the snapshot it returns; act on it ' +
-  'with browser_act and browser_type by the refs in the snapshot (e12), and each returns only what changed. Do several ' +
-  "actions in one browser_act call with steps, and wait for what's slow with its wait action rather than taking " +
-  'snapshots until it shows. A long page comes in parts: call browser_snapshot with the cursor it gives, read less ' +
-  'of it (one element, what is on screen, or only the controls), or find text on it with browser_find. Take a ' +
-  'screenshot only when how it looks matters. browser_console and browser_network show the page\'s console and ' +
-  "requests. browser_eval runs JavaScript in your tab, and browser_cdp sends it a DevTools command, for what the other tools can't do. You get a tab of your " +
-  "own; other chats in this space have theirs, so leave tabs browser_tabs marks as another chat's alone. Close the " +
-  'tabs you opened when you are done with them. Your tabs stay open between messages. Downloads are saved in the ' +
-  "space's downloads folder; the result of the call that set one off says where. Sites never show the user a prompt: " +
-  'asks for notifications, location, camera, microphone or the clipboard are turned down. When a page needs the user (a ' +
-  `sign-in, CAPTCHA, 2FA, payment, or anything you shouldn't do for them), call ${HAND_OFF_TOOL}: they do it ` +
-  'themselves in their own Chrome. Never ask them for passwords or codes, in the chat or anywhere else. To show them ' +
-  `something on a page, call ${SHOW_TOOL}.`
+  "Browser (the browser_* tools): check web pages with these, not a browser you start yourself. Open a page with " +
+  'browser_open and act on it by the refs in its snapshot. Do several actions in one browser_act call with steps, ' +
+  "and wait for what's slow with its wait action rather than taking snapshots until it shows. On a long page, read " +
+  'less of it (browser_snapshot) or find text with browser_find; take a screenshot only when how it looks matters. ' +
+  "browser_eval and browser_cdp are for what the other tools can't do. " +
+  "You get a tab of your own, kept between messages; leave tabs browser_tabs marks as another chat's alone, and " +
+  "close the tabs you opened when you are done. Downloads go to the space's downloads folder. Sites' asks for " +
+  'notifications, location, camera, microphone or the clipboard are turned down, never shown to the user. When a ' +
+  'page needs the user (a sign-in, CAPTCHA, 2FA, ' +
+  `payment, or anything you shouldn't do for them), call ${HAND_OFF_TOOL}: they do it themselves in their own ` +
+  'Chrome, and you carry on signed in. Never ask them for passwords or codes, in the chat or anywhere else. To show ' +
+  `them something on a page, call ${SHOW_TOOL}.`
 
 export const YOUR_CHROME_INSTRUCTIONS =
-  "The browser is the user's own Chrome: your tabs are in Kothar's own window there (or its blue Kothar tab group), " +
-  "with the user's logins, and you can't see or touch their other tabs. If a site wants a sign-in, the user signs in " +
-  `there themselves through ${HAND_OFF_TOOL}, and you carry on signed in.`
+  "The browser is the user's own Chrome, with their logins: your tabs are in Kothar's own window there (or its blue " +
+  "Kothar tab group), and you can't see or touch their other tabs."
 
 // All an agent gets while Browser is on but Chrome has never connected: no tools yet, just why, kept to one line.
 export const NOT_CONNECTED_NOTE =

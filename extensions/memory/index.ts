@@ -71,6 +71,7 @@ import {
   summaryFileOf,
   zoom,
   ZOOM_INSTRUCTIONS,
+  ZOOM_PAGE_CHARS,
   type Summaries,
 } from './tree.ts'
 
@@ -779,9 +780,10 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       {
         name: 'zoom',
         description:
-          'Open a line of your memory. zoom(id, n) gives the two lines of n/2 under line id+n; zoom(id, 1) gives ' +
-          'message id whole, in pages (offset and limit pick a part). tools: true with n=1 adds the tool calls and ' +
-          "output of reply id's turn, left out otherwise.",
+          'Open a line of your memory. zoom(id, n) gives the two lines of n/2 under line id+n; any block works, n a ' +
+          'power of 2 and id a multiple of n, so you can zoom out too. zoom(id, 1) gives message id whole, in pages ' +
+          `of ${ZOOM_PAGE_CHARS.toLocaleString('en-US')} characters (offset and limit pick a part). tools: true with ` +
+          "n=1 adds the tool calls and output of reply id's turn, left out otherwise.",
         inputSchema: {
           type: 'object',
           properties: {

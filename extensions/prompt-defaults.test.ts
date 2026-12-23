@@ -1,6 +1,7 @@
 // Moving the built-in extensions' hidden text onto named prompts must not change a byte of what agents are sent.
 // prompt-defaults.golden.json holds that text as the extensions sent it before the move (captured from their source
 // then); every prompt's default, and what each hook sends with no edits, must match it exactly.
+// A default changed on purpose since (a shorter text) is updated here in the same change.
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ChatSummary, Extension, ExtensionContext, ExtensionHost } from '@kothar/extension-api'

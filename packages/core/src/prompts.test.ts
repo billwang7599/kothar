@@ -77,6 +77,7 @@ describe('sections of what is sent', () => {
       ['core', 'Folder modes', undefined],
       ['core', 'Showing files', undefined],
       ['core', 'Stopping processes', undefined],
+      ['core', 'Starting Chrome yourself', undefined],
       ['core', 'What you can use', undefined],
       ['extension', 'Instructions', 'one'],
       ['extension', 'Instructions', 'two'],
