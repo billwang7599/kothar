@@ -1,8 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, realpathSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { bwrapPlan, bwrapWorks, findBwrap } from './bwrap.ts'
+import { bwrapPlan, bwrapWorks, findBwrap, onPath, type ShieldOptions, socketShields } from './bwrap.ts'
 import type { EngineProcess, Machine, Sandbox, SpawnOptions } from './shared.ts'
 
 const KILL_GRACE_MS = 5000
@@ -116,8 +116,9 @@ export function keepListFromSandbox(list: () => string[]) {
 /** Every path kept from sandboxes started now: keepFromSandbox's and keepListFromSandbox's, once each. */
 export const keptPaths = () => [...new Set([...keptFromSandbox, ...[...keptLists].flatMap((list) => list())])]
 
-// How Linux sandboxes, where it can: bwrap's path, and the home and runtime folders it plans around (bwrap.ts).
-export type LinuxSandbox = { bwrap: string; home: string; runtimeDir?: string; gap?: (text: string) => void }
+// How Linux sandboxes, where it can: bwrap's path, the home and runtime folders it plans around, and the sockets of
+// programs outside it keeps out of reach (bwrap.ts).
+export type LinuxSandbox = { bwrap: string; home: string; runtimeDir?: string; gap?: (text: string) => void } & ShieldOptions
 
 export function sandboxed(command: string, args: string[], sandbox: Sandbox, platform: NodeJS.Platform, linux?: LinuxSandbox) {
   if (platform === 'linux' && linux) return linuxSandboxed(command, args, sandbox, linux)
@@ -166,7 +167,8 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
 function linuxSandboxed(command: string, args: string[], sandbox: Sandbox, linux: LinuxSandbox) {
   const { tmpDir } = sandbox
   if (tmpDir) mkdirSync(tmpDir, { recursive: true })
-  const plan = bwrapPlan(command, args, sandbox, { home: linux.home, ...(linux.runtimeDir && { runtimeDir: linux.runtimeDir }), realPath })
+  const { bwrap: _, gap: __, ...options } = linux
+  const plan = bwrapPlan(command, args, sandbox, { ...options, realPath })
   for (const gap of plan.gaps) linux.gap?.(gap)
   return { command: linux.bwrap, args: plan.args, env: tmpDir ? tempEnv(tmpDir) : {} }
 }
@@ -175,7 +177,7 @@ function linuxSandboxed(command: string, args: string[], sandbox: Sandbox, linux
  * Whether Linux can sandbox here, looked up once when first asked: bwrap found and able to make a sandbox. Says why not
  * once, on the console, so a server's log shows that commands run unsandboxed only with Allow all.
  */
-export function linuxSandboxOf(env: Record<string, string | undefined>, home: string, uid: number | undefined) {
+export function linuxSandboxOf(env: Record<string, string | undefined>, home: string, uid: number | undefined, user: string) {
   const bwrap = findBwrap(env)
   const works = bwrapWorks(bwrap)
   if (!works.ok) {
@@ -189,7 +191,7 @@ export function linuxSandboxOf(env: Record<string, string | undefined>, home: st
     console.warn(`Kothar's Linux sandbox: ${text}.`)
   }
   const runtimeDir = env.XDG_RUNTIME_DIR || (uid !== undefined ? `/run/user/${uid}` : undefined)
-  return { bwrap: bwrap!, home, gap, ...(runtimeDir && { runtimeDir }) }
+  return { bwrap: bwrap!, home, gap, ...(runtimeDir && { runtimeDir }), ...socketShields(env, home, uid, user), installed: onPath(env) }
 }
 
 function engineEnv(extra: Record<string, string> = {}) {
@@ -301,7 +303,7 @@ export function createLocalMachine({
     if (platform !== 'linux') return undefined
     if (!looked) {
       looked = true
-      linuxSandbox = typeof linux === 'function' ? linux() : linuxSandboxOf(process.env, homedir(), process.getuid?.())
+      linuxSandbox = typeof linux === 'function' ? linux() : linuxSandboxOf(process.env, homedir(), process.getuid?.(), userInfo().username)
     }
     return linuxSandbox ?? undefined
   }

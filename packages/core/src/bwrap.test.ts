@@ -1,9 +1,9 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { bwrapPlan, bwrapWorks, findBwrap } from './bwrap.ts'
+import { bwrapPlan, bwrapWorks, findBwrap, onPath, socketShields } from './bwrap.ts'
 import { createLocalMachine, realPath, sandboxed } from './machine.ts'
 import { until } from './test-wait.ts'
 
@@ -18,11 +18,15 @@ const newDir = (name = `dir-${++dirs}`) => {
 const home = newDir('home')
 const plan = (sandbox: Parameters<typeof bwrapPlan>[2], runtimeDir?: string) =>
   bwrapPlan('/bin/true', [], sandbox, { home, realPath, ...(runtimeDir && { runtimeDir }) })
-// The mounts, as [flag, path] pairs, after the base ones and before the command.
+// The mounts, as [flag, path] pairs, after the base ones and before the command (where it lands, for a two-path flag).
 const mounts = (args: string[]) => {
   const start = args.indexOf('--unshare-pid') + 1
   const pairs: [string, string][] = []
-  for (let i = start; args[i] !== '--'; i += args[i] === '--tmpfs' ? 2 : 3) pairs.push([args[i]!, args[i + 1]!])
+  for (let i = start; args[i] !== '--'; ) {
+    const one = ['--tmpfs', '--remount-ro'].includes(args[i]!)
+    pairs.push([args[i]!, args[i + (one ? 1 : 2)]!])
+    i += one ? 2 : 3
+  }
   return pairs
 }
 
@@ -91,6 +95,112 @@ describe('the bwrap plan', () => {
     const runtime = newDir()
     expect(mounts(plan({ writable: [] }, runtime).args)).toEqual([['--tmpfs', runtime]])
     expect(mounts(plan({ writable: [] }, join(root, 'missing')).args)).toEqual([])
+  })
+
+  describe('sockets of programs outside', () => {
+    const shielded = (sandbox: Parameters<typeof bwrapPlan>[2], options: Omit<Parameters<typeof bwrapPlan>[3], 'home' | 'realPath'>) =>
+      bwrapPlan('/bin/true', [], sandbox, { home, realPath, ...options })
+
+    it('covers a socket folder with an empty tmpfs and a socket with /dev/null, after everything else', () => {
+      const dir = newDir()
+      mkdirSync(join(dir, 'tmux-1000'))
+      writeFileSync(join(dir, 'supervisor.sock'), '')
+      const { args, gaps } = shielded({ writable: [dir] }, { shields: [{ path: join(dir, 'tmux-1000') }, { path: join(dir, 'supervisor.sock') }] })
+      expect(mounts(args)).toEqual([
+        ['--bind', dir],
+        ['--tmpfs', join(dir, 'tmux-1000')],
+        ['--ro-bind', join(dir, 'supervisor.sock')],
+      ])
+      expect(args[args.indexOf(join(dir, 'supervisor.sock')) - 1]).toBe('/dev/null')
+      expect(gaps).toEqual([])
+    })
+
+    it('covers every name matching a prefix, and nothing else', () => {
+      const dir = newDir()
+      for (const name of ['vscode-ipc-1.sock', 'vscode-ipc-2.sock', 'vscode-typescript1000']) writeFileSync(join(dir, name), '')
+      const { args } = shielded({ writable: [] }, { shields: [{ path: join(dir, 'vscode-ipc-*') }] })
+      expect(mounts(args).map(([, path]) => path).sort()).toEqual([join(dir, 'vscode-ipc-1.sock'), join(dir, 'vscode-ipc-2.sock')])
+    })
+
+    it("makes an installed program's missing folder, mode 700 as it would, so it can be covered; says what it can't cover", () => {
+      const dir = newDir()
+      const shields = [
+        { path: join(dir, 'tmux-1000'), program: 'tmux', folder: true as const },
+        { path: join(dir, 'emacs1000'), program: 'emacs', folder: true as const },
+        { path: join(dir, 'docker.sock'), program: 'docker' },
+        { path: join(dir, 'pm2.sock'), program: 'pm2' },
+      ]
+      const { args, gaps } = shielded({ writable: [] }, { shields, installed: (program) => program !== 'emacs' && program !== 'pm2' })
+      expect(mounts(args)).toEqual([['--tmpfs', join(dir, 'tmux-1000')]])
+      expect(statSync(join(dir, 'tmux-1000')).mode & 0o777).toBe(0o700)
+      expect(existsSync(join(dir, 'emacs1000'))).toBe(false)
+      expect(gaps).toEqual([`${join(dir, 'docker.sock')} doesn't exist yet, so docker could make a socket there that this sandbox reaches`])
+    })
+
+    it('makes a shared folder fresh: an empty tmpfs, what was there bound back read-only, shielded entries left out', () => {
+      const run = newDir()
+      mkdirSync(join(run, 'postgresql'))
+      mkdirSync(join(run, 'user', '1000'), { recursive: true })
+      mkdirSync(join(run, 'podman'))
+      writeFileSync(join(run, 'docker.sock'), '')
+      symlinkSync('/dev/shm', join(run, 'shm'))
+      const shields = [{ path: join(run, 'docker.sock') }, { path: join(run, 'podman') }, { path: join(run, 'user') }, { path: join(run, 'containerd'), program: 'containerd' }]
+      const { args, gaps } = shielded({ writable: [] }, { shields, fresh: [run], runtimeDir: join(run, 'user', '1000'), installed: () => true })
+      expect(mounts(args)).toEqual([
+        ['--tmpfs', run],
+        ['--ro-bind-try', join(run, 'postgresql')],
+        ['--symlink', join(run, 'shm')],
+        ['--remount-ro', run],
+      ])
+      expect(args[args.indexOf(join(run, 'shm')) - 1]).toBe('/dev/shm')
+      expect(gaps).toEqual([])
+    })
+
+    it('covers a shielded folder inside one bound back into a fresh folder', () => {
+      const run = newDir()
+      mkdirSync(join(run, 'screen', 'S-me'), { recursive: true })
+      const { args } = shielded({ writable: [] }, { shields: [{ path: join(run, 'screen', 'S-me') }], fresh: [run] })
+      expect(mounts(args)).toEqual([
+        ['--tmpfs', run],
+        ['--ro-bind-try', join(run, 'screen')],
+        ['--tmpfs', join(run, 'screen', 'S-me')],
+        ['--remount-ro', run],
+      ])
+    })
+
+    it('never makes home, a folder holding it, or one the sandbox writes fresh', () => {
+      const work = newDir()
+      mkdirSync(join(work, 'inner'))
+      const { args } = shielded({ writable: [work] }, { fresh: [home, root, join(work, 'inner')] })
+      expect(mounts(args)).toEqual([['--bind', work]])
+    })
+
+    it('follows where the environment moves them, and ignores relative paths', () => {
+      const env = {
+        TMUX_TMPDIR: '/srv/tmux',
+        TMUX: '/srv/other/default,123,0',
+        DOCKER_HOST: 'unix:///srv/docker.sock',
+        CONTAINER_HOST: 'unix:///srv/podman.sock',
+        PM2_HOME: '/srv/pm2',
+        ZELLIJ_SOCKET_DIR: 'relative',
+        EMACS_SOCKET_NAME: 'server',
+      }
+      const { shields, fresh } = socketShields(env, '/home/me', 1000, 'me')
+      const paths = shields.map((shield) => shield.path)
+      expect(paths).toEqual(expect.arrayContaining(['/srv/tmux/tmux-1000', '/srv/other', '/srv/docker.sock', '/srv/podman.sock', '/srv/pm2/rpc.sock', '/run/docker.sock', '/tmp/zellij-1000']))
+      expect(paths).not.toContain('/tmp/tmux-1000')
+      expect(paths.filter((path) => !path.startsWith('/'))).toEqual([])
+      expect(paths).not.toContain('relative')
+      expect(fresh).toEqual(expect.arrayContaining(['/run', '/srv/pm2']))
+      expect(socketShields({}, '/home/me', 1000, 'me').shields.map((shield) => shield.path)).toContain('/home/me/.pm2/pub.sock')
+    })
+
+    it('finds installed programs on the PATH', () => {
+      const bin = newDir()
+      writeFileSync(join(bin, 'tmux'), '')
+      expect(onPath({ PATH: bin })('tmux')).toBe(true)
+      expect(onPath({ PATH: bin })('kothar-no-such-program')).toBe(false)
+    })
   })
 
   it('is what a Linux machine runs a sandboxed command with, temp folder made and set', () => {
@@ -257,8 +367,8 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
     const tmp = newDir('tmp')
     const run2 = newDir('run2')
     const shields = [
-      { path: join(tmp, 'tmux-1000'), program: 'tmux', folder: true },
-      { path: join(tmp, 'late-1000'), program: 'late', folder: true },
+      { path: join(tmp, 'tmux-1000'), program: 'tmux', folder: true as const },
+      { path: join(tmp, 'late-1000'), program: 'late', folder: true as const },
       { path: join(run2, 'docker.sock'), program: 'docker' },
       { path: join(run2, 'podman'), program: 'podman' },
     ]
@@ -292,6 +402,11 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
         c.on('connect', () => c.write('escaped')); c.on('data', (d) => { console.log(String(d)); c.end() })
         c.on('error', (e) => console.log(e.code))
       })`
+    const guardedRun = async (script: string, sandbox: Parameters<typeof guarded.run>[2]['sandbox']) => {
+      const result = await guarded.run(node, ['-e', script], { cwd: root, sandbox, timeoutMs: 20_000 })
+      if (!result.stdout) throw new Error(result.stderr)
+      return JSON.parse(result.stdout)
+    }
     const ask = async (socket: string, machine: typeof guarded, before?: () => Promise<void>) => {
       const proc = machine.spawn(node, ['-e', client(socket)], { cwd: root, sandbox: { writable: [] } })
       let out = ''
@@ -303,6 +418,27 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
       proc.kill()
       return out.trim().split('\n')[1]
     }
+
+    it('still reaches sockets it should: a database in a fresh folder, an ssh agent, and its own', async () => {
+      const out = newDir()
+      const postgres = join(run2, 'postgresql', '.s.PGSQL.5432')
+      await helper(postgres, join(out, 'db'))
+      const agent = join(tmp, 'ssh-XXXX', 'agent.1')
+      await helper(agent, join(out, 'agent'))
+      expect(await ask(postgres, guarded)).toBe('done')
+      expect(await ask(agent, guarded)).toBe('done')
+      // A build's own server and client, in its writable folder and its temp folder.
+      const work = newDir()
+      const own = (socket: string) => `
+        const net = require('node:net'), fs = require('node:fs')
+        net.createServer((c) => c.on('data', (d) => c.end('ok ' + d))).listen(${JSON.stringify(socket)}, () => {
+          const c = net.connect(${JSON.stringify(socket)}); c.on('connect', () => c.write('hi'))
+          c.on('data', (d) => { console.log(JSON.stringify(String(d))); process.exit(0) })
+        })`
+      const sandbox = { writable: [work], tmpDir: join(work, '.tmp') }
+      expect(await guardedRun(own(join(work, 'test.sock')), sandbox)).toBe('ok hi')
+      expect(await guardedRun(own(join(work, '.tmp', 'test.sock')), sandbox)).toBe('ok hi')
+    })
 
     it('reaches such a helper on the old plan, which is the hole (control)', async () => {
       const dir = newDir()
@@ -333,6 +469,21 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
       expect(await ask(late, guarded, () => helper(late, join(out, 'late')))).toBe('ENOENT')
       expect(existsSync(join(out, 'early')) || existsSync(join(out, 'late'))).toBe(false)
     })
+  })
+
+  it("with this computer's own shields, keeps name lookups and the files in /run, and hides every runtime folder", async () => {
+    const real = createLocalMachine({
+      platform: 'linux',
+      linux: { bwrap: bwrap!, home, ...socketShields(process.env, home, process.getuid?.(), 'kothar-test'), installed: () => false },
+    })
+    const script = `
+      const fs = require('node:fs')
+      require('node:dns').lookup('localhost', (error, address) => console.log(JSON.stringify([
+        error ? error.code : 'ok', fs.existsSync('/run/user'), fs.readFileSync('/etc/resolv.conf', 'utf8').length > 0,
+        fs.readdirSync('/run').length > 0, fs.statSync('/run').isDirectory(),
+      ])))`
+    const result = await real.run(node, ['-e', script], { cwd: root, sandbox: { writable: [] }, timeoutMs: 20_000 })
+    expect(JSON.parse(result.stdout || result.stderr)).toEqual(['ok', false, true, true, true])
   })
 
   it('gets SIGTERM first, so it can stop cleanly', async () => {

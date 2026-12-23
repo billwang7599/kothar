@@ -17,9 +17,21 @@
 // session D-Bus socket, through which a sandboxed command can ask the user's systemd to run anything outside the
 // sandbox (tested: StartTransientUnit wrote a file outside it). The macOS profile leaves its like open (launchd,
 // Apple Events), as it allows everything but writes; docs/decisions.md.
+//
+// Read-only mounts don't stop connect() on a Unix socket, so a program outside that runs commands or writes files when
+// asked over one (tmux, an editor server, Docker, pm2...) would write for the sandbox. Their sockets are kept out of
+// sight (socketShields): an existing socket folder gets an empty tmpfs over it, an existing socket /dev/null (connect
+// is refused). A mount can't cover what doesn't exist on the read-only root, so for a socket that may appear later:
+// - in a shared folder made fresh (/run, pm2's home): a tmpfs over the folder with what was there bound back, read-only,
+//   minus the shielded entries. Anything made there later stays out of sight, as does an entry deleted and made again
+//   outside (the kernel then drops the bind, leaving the tmpfs's empty stand-in). Too slow for /tmp: bwrap's cost per
+//   bind grows with the mounts already made (460 entries took 160 ms against 5, and it stops at 9,000 arguments).
+// - a per-user folder of an installed program (/tmp/tmux-<uid>): made first, mode 700 as the program makes it, so
+//   it can be covered; the program then uses that folder.
+// - anything else that is missing while its program is installed is a gap, said once.
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs'
-import { basename, delimiter, dirname, join, sep } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, statSync } from 'node:fs'
+import { basename, delimiter, dirname, isAbsolute, join, sep } from 'node:path'
 import type { Sandbox } from './shared.ts'
 import { within } from './util.ts'
 
@@ -50,6 +62,21 @@ const exists = (path: string) => {
 export type BwrapPlan = { args: string[]; gaps: string[] }
 
 /**
+ * A socket, or a folder of them, a program outside listens on that the sandbox must not reach. path may end in `*`:
+ * every name starting so in its folder. program: whose it is; if path is missing while that program is installed,
+ * a folder is made (mode 700) and covered, anything else is a gap.
+ */
+export type Shield = { path: string; program?: string; folder?: true }
+
+export type ShieldOptions = {
+  shields?: Shield[]
+  // Shared folders made fresh (see the top of this file), when they exist and aren't home or above it.
+  fresh?: string[]
+  // Whether a program is on the PATH. Without it, nothing missing is made or reported.
+  installed?: (program: string) => boolean
+}
+
+/**
  * The bwrap arguments that run command in sandbox. realPath resolves symlinks of a path that may not exist (machine.ts).
  * home: a folder that is home or holds it is never opened for a name that doesn't exist yet (that would let every new
  * file in it through), and runtimeDir is hidden when it exists.
@@ -58,7 +85,14 @@ export function bwrapPlan(
   command: string,
   args: string[],
   sandbox: Sandbox,
-  { home, runtimeDir, realPath }: { home: string; runtimeDir?: string; realPath: (path: string) => string },
+  {
+    home,
+    runtimeDir,
+    realPath,
+    shields = [],
+    fresh = [],
+    installed = () => false,
+  }: { home: string; runtimeDir?: string; realPath: (path: string) => string } & ShieldOptions,
 ): BwrapPlan {
   const gaps: string[] = []
   const writable = [...sandbox.writable, ...(sandbox.tmpDir ? [sandbox.tmpDir] : [])]
@@ -118,17 +152,87 @@ export function bwrapPlan(
   }
   readOnly.sort((a, b) => depth(a) - depth(b))
 
+  // Sockets out of reach: what exists now, and what's missing.
+  const present = new Set<string>()
+  const missing: Shield[] = []
+  for (const shield of shields) {
+    const prefix = shield.path.endsWith('*')
+    const real = realPath(prefix ? shield.path.slice(0, -1) : shield.path)
+    if (prefix) {
+      for (const entry of list(dirname(real))) if (entry.name.startsWith(basename(real))) present.add(join(dirname(real), entry.name))
+    } else if (exists(real)) present.add(real)
+    else missing.push({ ...shield, path: real })
+  }
+  const writableAt = (path: string) => mounts.some((mount) => mount.writable && within(path, mount.path))
+  const freshArgs: string[] = []
+  const freshFolders: string[] = []
+  const boundBack = new Set<string>()
+  for (const path of [...fresh].sort((a, b) => depth(a) - depth(b))) {
+    const folder = realPath(path)
+    if (folder === sep || within(home, folder) || writableAt(folder) || !isDir(folder) || freshFolders.includes(folder)) continue
+    const entries = list(folder)
+    if (!entries.length && !readable(folder)) continue
+    freshFolders.push(folder)
+    freshArgs.push('--tmpfs', folder)
+    for (const entry of entries) {
+      const at = join(folder, entry.name)
+      if (present.has(at) || missing.some((shield) => shield.path === at)) continue
+      boundBack.add(at)
+      if (!entry.isSymbolicLink()) freshArgs.push('--ro-bind-try', at, at)
+      else {
+        try {
+          freshArgs.push('--symlink', readlinkSync(at), at)
+        } catch {}
+      }
+    }
+  }
+  // Under a fresh folder, out of sight unless its first part there was bound back.
+  const unseen = (path: string) =>
+    freshFolders.some((folder) => path !== folder && within(path, folder) && !boundBack.has(join(folder, path.slice(folder.length + 1).split(sep)[0]!)))
+  const hides: string[] = [...present].filter((path) => !unseen(path))
+  for (const shield of missing) {
+    if (unseen(shield.path) || !shield.program || !installed(shield.program)) continue
+    if (shield.folder && isDir(dirname(shield.path))) {
+      try {
+        mkdirSync(shield.path, { mode: 0o700 })
+        hides.push(shield.path)
+        continue
+      } catch {}
+    }
+    gaps.push(`${shield.path} doesn't exist yet, so ${shield.program} could make a socket there that this sandbox reaches`)
+  }
+  hides.sort((a, b) => depth(a) - depth(b))
+
   return {
     args: [
       ...BASE,
-      ...(runtimeDir && isDir(runtimeDir) ? ['--tmpfs', runtimeDir] : []),
+      ...freshArgs,
+      ...(runtimeDir && isDir(runtimeDir) && !unseen(runtimeDir) ? ['--tmpfs', runtimeDir] : []),
       ...mounts.flatMap(({ path, writable }) => [writable ? '--bind' : '--ro-bind', path, path]),
       ...readOnly.flatMap((path) => ['--ro-bind', path, path]),
+      ...hides.flatMap((path) => (isDir(path) ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path])),
+      ...freshFolders.toReversed().flatMap((folder) => ['--remount-ro', folder]),
       '--',
       command,
       ...args,
     ],
     gaps,
+  }
+}
+
+const list = (folder: string) => {
+  try {
+    return readdirSync(folder, { withFileTypes: true })
+  } catch {
+    return []
+  }
+}
+const readable = (folder: string) => {
+  try {
+    readdirSync(folder)
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -138,6 +242,76 @@ export function findBwrap(env: Record<string, string | undefined>): string | und
   if (named !== undefined) return named && existsSync(named) ? named : undefined
   const dirs = [...(env.PATH ?? '').split(delimiter).filter(Boolean), '/usr/bin', '/bin']
   return dirs.map((dir) => join(dir, 'bwrap')).find((path) => existsSync(path))
+}
+
+// A path from an address like DOCKER_HOST's: unix:///run/x.sock, or a plain absolute path.
+const socketOf = (address: string | undefined) => {
+  const path = address?.replace(/^unix:\/\//, '')
+  return path && isAbsolute(path) ? path : undefined
+}
+
+/**
+ * What socketShields keeps out of reach: the programs that run commands or write files for whoever reaches their
+ * socket, where their documentation puts it, and where the environment moves it. The runtime folder (session bus,
+ * rootless Docker and Podman, user libvirt, zellij, Emacs, VS Code when XDG_RUNTIME_DIR is set) is hidden on its own.
+ */
+export function socketShields(env: Record<string, string | undefined>, home: string, uid: number | undefined, user: string) {
+  // tmux: TMUX_TMPDIR or /tmp; zellij, Emacs and Neovim: TMPDIR or /tmp.
+  const temps = [...new Set(['/tmp', env.TMPDIR].filter((dir): dir is string => !!dir && isAbsolute(dir)))]
+  const pm2 = env.PM2_HOME && isAbsolute(env.PM2_HOME) ? env.PM2_HOME : join(home, '.pm2')
+  // Only absolute paths: a relative one would be taken from Kothar's folder, not the program's.
+  const own = (path: string | undefined, program: string, folder?: true): Shield[] =>
+    path && isAbsolute(path) ? [{ path, program, ...(folder && { folder }) }] : []
+  const tmux = env.TMUX?.split(',')[0]
+  const shields: Shield[] = [
+    // Terminal multiplexers: a client can type into any pane, or start a window with any command.
+    ...own(uid === undefined ? undefined : join(env.TMUX_TMPDIR && isAbsolute(env.TMUX_TMPDIR) ? env.TMUX_TMPDIR : '/tmp', `tmux-${uid}`), 'tmux', true),
+    ...own(tmux && isAbsolute(tmux) ? dirname(tmux) : undefined, 'tmux'),
+    ...own(env.SCREENDIR, 'screen'),
+    { path: '/run/screen', program: 'screen' },
+    { path: `/tmp/screens/S-${user}` },
+    { path: join(home, '.screen') },
+    ...temps.flatMap((dir) => (uid === undefined ? [] : own(join(dir, `zellij-${uid}`), 'zellij', true))),
+    ...own(env.ZELLIJ_SOCKET_DIR, 'zellij'),
+    // Editor servers: Emacs evaluates Lisp, Neovim runs commands, VS Code's server installs extensions.
+    ...temps.flatMap((dir) => (uid === undefined ? [] : own(join(dir, `emacs${uid}`), 'emacs', true))),
+    ...own(socketOf(env.EMACS_SOCKET_NAME), 'emacs'),
+    ...temps.flatMap((dir) => own(join(dir, `nvim.${user}`), 'nvim', true)),
+    ...temps.flatMap((dir) => [{ path: join(dir, 'vscode-ipc-*') }, { path: join(dir, 'vscode-git-*') }]),
+    // Runtimes that load code into a running process for whoever asks: .NET's diagnostic port, and a JVM's attach
+    // socket once something has attached (the signal that opens a new one can't leave the process namespace).
+    ...temps.flatMap((dir) => [{ path: join(dir, 'dotnet-diagnostic-*') }, { path: join(dir, '.java_pid*') }]),
+    // Containers and VMs: a container run with the user's files (or /) mounted writes anything.
+    ...own(socketOf(env.DOCKER_HOST), 'docker'),
+    { path: '/run/docker.sock', program: 'docker' },
+    { path: '/run/docker', program: 'docker' },
+    { path: join(home, '.docker', 'desktop') },
+    ...own(socketOf(env.CONTAINER_HOST), 'podman'),
+    { path: '/run/podman', program: 'podman' },
+    ...own(socketOf(env.CONTAINERD_ADDRESS), 'containerd'),
+    ...['containerd', 'k3s', 'crio', 'buildkit'].map((name) => ({ path: `/run/${name}`, program: name === 'k3s' ? 'k3s' : name })),
+    ...own(env.LXD_DIR && join(env.LXD_DIR, 'unix.socket*'), 'lxc'),
+    ...own(env.INCUS_DIR && join(env.INCUS_DIR, 'unix.socket*'), 'incus'),
+    ...['/var/snap/lxd/common/lxd', '/var/lib/lxd', '/var/lib/incus'].map((dir) => ({ path: join(dir, 'unix.socket*') })),
+    { path: '/run/lxd' },
+    { path: '/run/incus' },
+    { path: '/run/libvirt', program: 'libvirtd' },
+    // Process managers: pm2 and supervisord start any command they're sent.
+    { path: join(pm2, 'rpc.sock'), program: 'pm2' },
+    { path: join(pm2, 'pub.sock'), program: 'pm2' },
+    { path: '/tmp/supervisor.sock', program: 'supervisord' },
+    { path: '/run/supervisor.sock', program: 'supervisord' },
+    // Every user's runtime folder: ours holds the session bus, the others' aren't ours to see.
+    { path: '/run/user' },
+  ]
+  const fresh = ['/run', pm2, ...['/var/snap/lxd/common/lxd', '/var/lib/lxd', '/var/lib/incus'], ...(env.LXD_DIR ? [env.LXD_DIR] : []), ...(env.INCUS_DIR ? [env.INCUS_DIR] : [])]
+  return { shields, fresh: fresh.filter((dir) => isAbsolute(dir)) }
+}
+
+/** Whether program is on env's PATH (or in /usr/bin, /usr/local/bin, /snap/bin). */
+export const onPath = (env: Record<string, string | undefined>) => {
+  const dirs = [...new Set([...(env.PATH ?? '').split(delimiter).filter(Boolean), '/usr/local/bin', '/usr/bin', '/bin', '/snap/bin'])]
+  return (program: string) => dirs.some((dir) => existsSync(join(dir, program)))
 }
 
 /**
