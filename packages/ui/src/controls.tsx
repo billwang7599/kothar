@@ -1289,15 +1289,17 @@ export type Tag = { label: string; hint?: string; warning?: boolean; added?: boo
 
 /**
  * A row of tags, read as a list named by label ("What Git asks for"). Each tag keeps its words on one line, so the row
- * wraps only between tags. A tag with a hint can be focused to read it, as on hover.
+ * wraps only between tags. A tag with a hint can be focused to read it, as on hover: the row is one Tab stop (its first
+ * such tag), and ← → move between them, so six tags aren't six Tab presses on the way to what's after them.
  */
 export function Tags({ label, tags }: { label: string; tags: readonly Tag[] }) {
+  const first = tags.findIndex((t) => t.hint)
   return (
-    <ul className="flex flex-wrap gap-6" aria-label={label} data-tags>
-      {tags.map(({ label: text, hint, warning, added }) => {
+    <ul className="flex flex-wrap gap-6" aria-label={label} data-tags onKeyDown={moveBetweenTags}>
+      {tags.map(({ label: text, hint, warning, added }, i) => {
         const tag = (
           <span
-            tabIndex={hint ? 0 : undefined}
+            tabIndex={hint ? (i === first ? 0 : -1) : undefined}
             className={`inline-flex items-center gap-6 rounded-full border px-8 py-2 text-xs leading-[1.5] whitespace-nowrap transition-[color,background-color,border-color] duration-(--fast) ease-(--ease) hover:bg-wash focus-visible:bg-wash ${warning ? 'border-permission-border text-amber' : 'text-muted hover:text-text focus-visible:text-text'}`}
             data-tag={warning ? 'warning' : ''}
           >
@@ -1310,6 +1312,16 @@ export function Tags({ label, tags }: { label: string; tags: readonly Tag[] }) {
       })}
     </ul>
   )
+}
+
+/** ← → (Home, End) between a row's focusable tags. */
+function moveBetweenTags(e: ReactKeyboardEvent<HTMLElement>) {
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[tabindex]')]
+  const i = all.indexOf(e.target as HTMLElement)
+  const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key]
+  if (i < 0 || to === undefined || !all[to]) return
+  e.preventDefault()
+  all[to].focus()
 }
 
 // text: the question, as the dialog's title; body: what follows it, such as what goes; tags: what it asks to use, as

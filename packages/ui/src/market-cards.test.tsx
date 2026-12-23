@@ -352,8 +352,9 @@ test('the install confirmation shows what an extension asks for as tags, never a
   for (const tag of tags) {
     expect(tag.className).toContain('whitespace-nowrap')
     expect(tag.hasAttribute('data-hint')).toBe(true)
-    expect(tag.getAttribute('tabindex')).toBe('0')
   }
+  // One Tab stop for the row; ← → reach the rest.
+  expect(tags.map((tag) => tag.getAttribute('tabindex'))).toEqual(['0', '-1'])
   expect(dialog()!.textContent).not.toContain('Uses:')
   expect(dialog()!.textContent).not.toContain('Adds panels')
   expect(dialog()!.textContent).not.toContain('•')

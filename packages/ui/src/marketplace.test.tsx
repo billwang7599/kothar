@@ -111,7 +111,7 @@ const type = (input: HTMLInputElement, value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
-const search = () => document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
+const search = () => document.querySelector('input[type="search"][aria-label^="Search"]') as HTMLInputElement
 
 test('opens as its own window, asks the core for the catalog and shows skeleton rows while it loads', () => {
   const sent = show({ marketFailures: {} })

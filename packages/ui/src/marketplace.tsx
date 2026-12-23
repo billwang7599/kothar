@@ -748,6 +748,8 @@ export function MarketplaceDialog(props: DialogProps) {
   // With the switch off there's no catalog: Skills or Tools only, and nothing is asked of the Marketplace.
   const market = useMemo<Market>(() => (catalogOn ? props.market : { ...props.market, catalog: undefined }), [catalogOn, props.market])
   const kinds = kindsShown(catalogOn)
+  // The search box's words, said the same way in its placeholder and its label.
+  const searchWords = catalogOn ? 'Search the Marketplace' : 'Search skills and MCP servers'
   const asked = props.startKind ?? savedKind()
   const startKind = asked && kinds.includes(asked) ? asked : kinds[0]!
   const { catalog } = market
@@ -999,8 +1001,8 @@ export function MarketplaceDialog(props: DialogProps) {
         <input
           type="search"
           className="h-control min-w-160 flex-1 basis-160 rounded border bg-panel px-8"
-          placeholder={catalogOn ? 'Search the Marketplace' : 'Search skills and MCP servers'}
-          aria-label="Search the marketplace"
+          placeholder={searchWords}
+          aria-label={searchWords}
           // ↑↓ here move the list's pick, so a screen reader is told which item that is.
           aria-controls={MARKET_LIST_ID}
           aria-activedescendant={selected ? optionId(selected) : undefined}

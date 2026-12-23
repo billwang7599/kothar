@@ -213,8 +213,9 @@ test('turning community extensions on warns about the risks first; turning them 
   expect(confirmText()).not.toContain('•')
   const tags = dialog.querySelector('ul[data-tags][aria-label="What turning them on allows"]')!
   expect([...tags.querySelectorAll('li')].map((t) => t.textContent)).toEqual(['Your files', 'Settings', 'Network', 'Not reviewed', 'Updates can change it'])
-  // Each tag has a tooltip, so each is a Tab stop; the tooltip never repeats the tag's own words, and stays short.
-  for (const tag of tags.querySelectorAll('li > *')) expect(tag.getAttribute('tabindex')).toBe('0')
+  // Each tag has a tooltip, so each can take focus: the row is one Tab stop (its first tag) and ← → reach the rest; the
+  // tooltip never repeats the tag's own words, and stays short.
+  expect([...tags.querySelectorAll('li > *')].map((tag) => tag.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1'])
   for (const { label, hint } of COMMUNITY_TAGS) {
     expect(hint!.toLowerCase()).not.toContain(label.toLowerCase())
     expect(hint!.split(' ').length).toBeLessThanOrEqual(8)
@@ -499,7 +500,8 @@ test('an extension that uses Browser says so with a Browser tag in the install c
   expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Network', 'Browser'])
   const tag = [...document.querySelectorAll('[data-confirm] [data-tag]')].find((t) => t.textContent === 'Browser')!
   expect(tag.getAttribute('data-tag')).toBe('warning')
-  expect(tag.getAttribute('tabindex')).toBe('0')
+  // Focusable for its tooltip, by ← → within the row (one Tab stop for the row).
+  expect(tag.getAttribute('tabindex')).toBe('-1')
   expect(confirmText()).not.toContain('signed-in Chrome')
   await answer(false)
 })
@@ -516,7 +518,7 @@ test('an extension that runs in the background says so with a tag in the install
   // A muted tag like most uses, focusable for its tooltip.
   const tag = [...document.querySelectorAll('[data-confirm] [data-tag]')].find((t) => t.textContent === 'Runs in background')!
   expect(tag.getAttribute('data-tag')).toBe('')
-  expect(tag.getAttribute('tabindex')).toBe('0')
+  expect(tag.getAttribute('tabindex')).toBe('-1')
   await answer(false)
 })
 
