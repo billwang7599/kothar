@@ -4,16 +4,15 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import type { ChatView, State } from './state.ts'
 import { RightSidebar, opensWith } from './right-sidebar.tsx'
 import { NAV_LABEL, SECTION_LABEL } from './controls.tsx'
 import { fitTabs, moveKeys, withoutTabHeading } from './panel-tabs.tsx'
-import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-// Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in, so none of them
-// depends on an earlier test having drawn a panel first (the shuffled test pass).
+// Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.
 beforeAll(async () => void (await LateExtensionViewer.late.start()))
 
 describe('fitTabs', () => {
