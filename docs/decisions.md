@@ -686,9 +686,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     outright as their folder is 0711, `LXD_DIR`, `INCUS_DIR`, `INCUS_SOCKET`), libvirt (/run/libvirt), WSL's interop
     servers (/run/WSL, `WSL_INTEROP`: they start Windows programs), pm2 (`PM2_HOME` or ~/.pm2) and supervisord; the
     temp ones in /tmp and Kothar's `TMPDIR`. An existing folder gets an empty tmpfs, a socket /dev/null, except a folder
-    that is or holds home, a writable path or a read-only one, or lies inside a writable path (a tmpfs there hid the
-    project, and the agent's writes vanished when it ended): only its sockets are covered, and the gap is said. A
-    folder in home outside every writable path (~/.screen, ~/.docker/desktop) is still covered whole. A symlink with a
+    that is or holds home, a writable path or a read-only one, or can be written (the deepest mount over it is
+    writable; a tmpfs there hid the project, and the agent's writes vanished when it ended): only its sockets are
+    covered, and the gap is said. A folder in home outside every writable path (~/.screen, ~/.docker/desktop), one
+    pinned read-only in a folder opened for a new name (/tmp/tmux-<uid> beside /tmp/job-*), and tmux's own per-user
+    folder in a writable /tmp (it holds only tmux's sockets; never one reached through a symlink) are still covered
+    whole. In a writable path an ordinary file with a shielded name is left alone and only a real socket gets
+    /dev/null, so writes to the file stay. A folder made fresh is never one under a mount, as a pin laid over its tmpfs
+    would undo it. A symlink with a
     shielded name is followed only to a socket, or, for a named shield, to a folder (a moved `SCREENDIR`); it is
     skipped when it leads to an ordinary file (covering it would hide the file and swallow writes), nowhere (bwrap
     can't mount over nothing), or, for a name ending in `*`, to a folder (anyone can make one in /tmp). A covered socket gone before bwrap mounts over it (.NET's come and go) stops bwrap before the engine runs:

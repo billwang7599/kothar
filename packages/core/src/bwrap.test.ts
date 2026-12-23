@@ -288,6 +288,19 @@ describe('the bwrap plan', () => {
       }
     })
 
+    it('never makes fresh a folder pinned in an opened one (the pin would undo it), and names its sockets instead', async () => {
+      const dir = newDir()
+      mkdirSync(join(dir, 'lxd'))
+      const socket = await listening(join(dir, 'lxd', 'unix.socket'))
+      try {
+        const { args } = shielded({ writable: [join(dir, 'notyet')] }, { shields: [{ path: join(dir, 'lxd', 'unix.socket') }], fresh: [join(dir, 'lxd')] })
+        expect(mounts(args).filter(([flag]) => flag === '--tmpfs')).toEqual([])
+        expect(mounts(args).at(-1)).toEqual(['--ro-bind', join(dir, 'lxd', 'unix.socket')])
+      } finally {
+        socket.close()
+      }
+    })
+
     it("covers tmux's own per-user folder whole in a writable /tmp, made first if missing, but no other folder there", async () => {
       const tmp = newDir()
       mkdirSync(join(tmp, 'tmux-1000'))

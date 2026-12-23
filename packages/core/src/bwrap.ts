@@ -29,10 +29,13 @@
 // - a per-user folder of an installed program (/tmp/tmux-<uid>): made first, mode 700 as the program makes it, so
 //   it can be covered; the program then uses that folder.
 // - anything else that is missing while its program is installed is a gap, said once.
-// A folder is never covered whole when it is or holds home, a writable path or a read-only one, or lies inside a
-// writable path: the tmpfs would hide the user's files and keep the agent's writes there only until the sandbox ends
-// (lost without a word). Only the sockets in it now are covered, and the gap is said. A folder in home outside every
-// writable path (~/.screen) is still covered whole. A symlink with a shielded name is followed only to a socket, or,
+// A folder is never covered whole when it is or holds home, a writable path or a read-only one, or can be written (the
+// deepest mount over it is writable): the tmpfs would hide the user's files and keep the agent's writes there only
+// until the sandbox ends (lost without a word). Only the sockets in it now are covered, and the gap is said. A folder
+// in home outside every writable path (~/.screen), or pinned read-only in a folder opened for a new name
+// (/tmp/tmux-<uid> beside /tmp/job-*), is still covered whole; so is tmux's own per-user folder in a writable /tmp,
+// unless reached through a symlink: it holds only tmux's sockets. In a writable path an ordinary file with a shielded
+// name is left alone (/dev/null over it would swallow writes); only a real socket is covered. A symlink with a shielded name is followed only to a socket, or,
 // for a named shield, to a folder (a moved SCREENDIR); it is skipped when it leads to an ordinary file (covering that
 // would hide it, or swallow writes to it), nowhere (bwrap can't mount over nothing), or, for a name ending in `*`, to a
 // folder (anyone can make one in /tmp).
@@ -187,9 +190,14 @@ export function bwrapPlan(
     if (!listed.has(folder)) listed.set(folder, listFolder(folder))
     return listed.get(folder)
   }
-  const writableAt = (path: string) => mounts.some((mount) => mount.writable && within(path, mount.path))
-  // Is or holds a path the sandbox uses, or lies inside a writable one.
-  const inUse = (folder: string) => folder === sep || used.some((path) => within(path, folder)) || writableAt(folder)
+  // Is or holds a path the sandbox uses, or can be written now (the deepest mount over it is writable: a folder pinned
+  // read-only in an opened one can't be, so nothing the agent writes there is lost).
+  const holdsUsed = (folder: string) => folder === sep || used.some((path) => within(path, folder))
+  const inUse = (folder: string) => holdsUsed(folder) || writableNow(folder)
+  // tmux's own per-user folders (folder: true, named tmux-<uid>, not reached through a symlink): they hold only tmux's
+  // sockets, so they're covered whole even inside a writable path (/tmp itself, say), only never when used.
+  const tmuxOwn = new Set<string>()
+  const isTmuxOwn = (shield: Shield, path: string) => shield.folder === true && /^tmux-\d+$/.test(basename(path))
   // Looked up again on each plan (a program installed meanwhile counts), once per program.
   const found = new Map<string, boolean>()
   const installed = (program: string) => found.get(program) ?? found.set(program, isInstalled(program)).get(program)!
@@ -216,8 +224,10 @@ export function bwrapPlan(
     }
     const stat = lstatOf(real)
     if (!stat) missing.push({ ...shield, path: real })
-    else if (!stat.isSymbolicLink()) present.add(real)
-    else {
+    else if (!stat.isSymbolicLink()) {
+      present.add(real)
+      if (stat.isDirectory() && isTmuxOwn(shield, real)) tmuxOwn.add(real)
+    } else {
       const target = statOf(real)
       if (target?.isSocket() || target?.isDirectory()) present.add(realPath(real))
     }
@@ -227,7 +237,8 @@ export function bwrapPlan(
   const boundBack = new Set<string>()
   for (const path of [...fresh].sort((a, b) => depth(a) - depth(b))) {
     const folder = realPath(path)
-    if (inUse(folder) || !isDir(folder) || freshFolders.includes(folder)) continue
+    // Not under any mount either: one bound later (a pin too) would be laid over the tmpfs, undoing it.
+    if (inUse(folder) || mounts.some((mount) => within(folder, mount.path)) || !isDir(folder) || freshFolders.includes(folder)) continue
     const entries = list(folder)
     if (!entries) continue
     freshFolders.push(folder)
@@ -254,6 +265,7 @@ export function bwrapPlan(
       try {
         mkdirSync(shield.path, { mode: 0o700 })
         hides.push(shield.path)
+        if (isTmuxOwn(shield, shield.path)) tmuxOwn.add(shield.path)
         continue
       } catch {}
     }
@@ -262,8 +274,10 @@ export function bwrapPlan(
   hides.sort((a, b) => depth(a) - depth(b))
   const hideArgs: string[] = []
   for (const path of hides) {
-    if (!isDir(path)) hideArgs.push('--ro-bind', '/dev/null', path)
-    else if (!inUse(path)) hideArgs.push('--tmpfs', path)
+    if (!isDir(path)) {
+      // In a writable path, only a real socket: /dev/null over an ordinary file would swallow the agent's writes to it.
+      if (!writableNow(path) || statOf(path)?.isSocket()) hideArgs.push('--ro-bind', '/dev/null', path)
+    } else if (!inUse(path) || (tmuxOwn.has(path) && !holdsUsed(path))) hideArgs.push('--tmpfs', path)
     else {
       gapOnce(`${path} isn't hidden whole, as the sandbox uses it: a socket made there later is reached`)
       for (const entry of list(path) ?? []) if (entry.isSocket()) hideArgs.push('--ro-bind', '/dev/null', join(path, entry.name))
