@@ -588,7 +588,7 @@ function useGoTo(goTo: string | undefined) {
 
 // A file's section in a review (a section holding a diff): its header sticks while its diff scrolls by under it, on
 // the popup's own colour, solid in Glass too (DESIGN.md, Glass), as a pull request review's file headers do.
-const STUCK = { background: 'linear-gradient(var(--color-elevated), var(--color-elevated)), var(--glass-base, var(--color-elevated))' }
+const STUCK = { background: 'linear-gradient(var(--elevated, var(--panel)), var(--elevated, var(--panel))), var(--glass-base, var(--elevated, var(--panel)))' }
 
 function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 'section' }>; act: Act }) {
   const goTo = useGoTo(node.goTo)
