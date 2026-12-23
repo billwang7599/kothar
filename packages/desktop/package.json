@@ -12,9 +12,11 @@
   },
   "dependencies": {
     "@kothar/core": "*",
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "ws": "^8.22.1"
   },
   "devDependencies": {
+    "@types/ws": "^8.18.2",
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
     "rolldown": "^1.2.16"
