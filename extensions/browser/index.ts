@@ -517,6 +517,8 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     },
   })
 
+  // Only while Chrome has never connected: Settings → Browser then shows Cancel in place of Connect Chrome, and says
+  // nothing more at the top (packages/ui's BROWSER_WAITING is this same text).
   const NEEDS_CHROME = 'Connect Chrome to start'
   // Whether it's on (started), so its page can say what to do while it's off.
   let started = false
@@ -656,7 +658,9 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       case 'switchOff':
         return stack([
           heading,
-          { type: 'notice', tone: 'info', busy: true, text: `In ${name}, turn on Allow remote debugging. Kothar connects as soon as it’s on.`, buttons: [button('Cancel', 'cancel')] },
+          // Never connected: the page's own Cancel, where Connect Chrome was, turns Browser back off. Setting up again
+          // after it connected once, this one stops only the waiting, so Browser stays on.
+          { type: 'notice', tone: 'info', busy: true, text: `In ${name}, turn on Allow remote debugging. Kothar connects as soon as it’s on.`, ...(direct.everConnected && { buttons: [button('Cancel', 'cancel')] }) },
           { type: 'section', title: 'Page didn’t open?', open: false, children: switchSteps },
           otherRoute(),
         ])
@@ -838,7 +842,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     needs: () => {
       if (route === 'direct') {
         const state = direct?.state
-        if (state === 'notSetUp' || state === 'switchOff') return NEEDS_CHROME
+        if (state === 'notSetUp' || state === 'switchOff') return direct?.everConnected ? 'Turn on Chrome’s switch' : NEEDS_CHROME
         if (state === 'asking') return 'Click Allow in Chrome'
         if (state === 'refused') return 'Chrome didn’t let Kothar in'
         if (state === 'tooOld') return 'Chrome is too old: update it or use the extension'

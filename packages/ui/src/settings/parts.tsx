@@ -21,7 +21,9 @@ export const BROWSER_MORE =
 const MORE: Partial<Record<OwnPage, string>> = { browser: BROWSER_MORE }
 /** Browser is off until the user connects Chrome once: turning it on is that first step, so it's a button that says so. */
 export const BROWSER_TURN_ON = 'Connect Chrome'
-const TURN_ON: Partial<Record<OwnPage, string>> = { browser: BROWSER_TURN_ON }
+// What Browser's `needs` says only while Chrome has never connected (extensions/browser/index.ts NEEDS_CHROME).
+export const BROWSER_WAITING = 'Connect Chrome to start'
+const TURN_ON: Partial<Record<OwnPage, { label: string; waiting: string }>> = { browser: { label: BROWSER_TURN_ON, waiting: BROWSER_WAITING } }
 
 /** A page of its own, such as Settings → Browser: the part's whole page, as a community extension's sub-page has. */
 export function PartPage({ page, extensions, connected, send, openMarketplace }: PageProps & { page: OwnPage }) {
@@ -29,7 +31,7 @@ export function PartPage({ page, extensions, connected, send, openMarketplace }:
   return (
     <section id={OWN_PAGE_ANCHORS[page]} aria-label={part?.name ?? page} className="flex scroll-mt-12 flex-col rounded transition-colors">
       {part ? (
-        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" more={MORE[page]} turnOn={TURN_ON[page]} />
+        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" more={MORE[page]} turnOn={TURN_ON[page]?.label} waiting={TURN_ON[page]?.waiting} />
       ) : (
         <p className="text-sm text-muted">{connected ? 'This part of Kothar isn’t loaded.' : 'Connecting to Kothar…'}</p>
       )}
