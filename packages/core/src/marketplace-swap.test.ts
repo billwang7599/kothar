@@ -65,7 +65,7 @@ async function installed(kind: 'extension' | 'theme') {
   const garage = join(tempDir(), 'garage')
   mkdirSync(garage)
   const repo = kind === 'extension' ? 'someone/hello-ext' : 'someone/themes'
-  const filesOf = (version: string) =>
+  const filesOf = (version: string): Record<string, string> =>
     kind === 'extension'
       ? { 'manifest.json': manifestOf(version), 'main.mjs': `export default { id: '${ID}' } // ${version}` }
       : { 'nord.json': JSON.stringify({ ...nord, version }) }
