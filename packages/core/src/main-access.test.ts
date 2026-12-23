@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { readCliAccess } from './cli-access.ts'
-import { runsAsService, startCore, startLines } from './main.ts'
+import { runsAsService, startCore, startLines, TERM_WAIT_MS, termWaitFor } from './main.ts'
 import type { AccessReply, Machine } from './shared.ts'
 import { publishedPorts, savePublishedPorts } from './tailscale.ts'
 
@@ -145,6 +145,21 @@ it('still prints the link in a terminal started by a systemd user service (GNOME
   expect(runsAsService(gnome, { stdoutIsTerminal: false })).toBe(true)
   expect(runsAsService({ KOTHAR_SERVICE: '1' }, { stdoutIsTerminal: true })).toBe(true)
   expect(runsAsService({}, { stdoutIsTerminal: false })).toBe(false)
+})
+
+it('stops running turns 10 s after a SIGTERM on Linux and as our macOS service, and waits for them in a Mac terminal or the app', () => {
+  // launchd SIGKILLs our agent after its ExitTimeOut, which skips the exit handler that stops engines.
+  expect(termWaitFor('darwin', { KOTHAR_SERVICE: '1' })).toBe(TERM_WAIT_MS)
+  expect(termWaitFor('darwin', { KOTHAR_SERVICE: '1' }, { stdoutIsTerminal: true })).toBe(TERM_WAIT_MS)
+  expect(termWaitFor('darwin', { KOTHAR_SERVICE: '1', KOTHAR_TERM_WAIT_MS: '300' })).toBe(300)
+  // `kothar` in a terminal, the desktop app: nobody's SIGKILL is coming, so a SIGTERM still waits as before.
+  expect(termWaitFor('darwin', {}, { stdoutIsTerminal: true })).toBeUndefined()
+  expect(termWaitFor('darwin', {})).toBeUndefined()
+  expect(termWaitFor('darwin', { KOTHAR_TERM_WAIT_MS: '300' })).toBeUndefined()
+  // Linux: always, as before.
+  expect(termWaitFor('linux', {}, { stdoutIsTerminal: true })).toBe(TERM_WAIT_MS)
+  expect(termWaitFor('linux', { KOTHAR_TERM_WAIT_MS: '300' })).toBe(300)
+  expect(termWaitFor('win32', { KOTHAR_SERVICE: '1' })).toBeUndefined()
 })
 
 // A pretend tailscale whose Serve config has Kothar's entry for an old core port, 4400, on 443.

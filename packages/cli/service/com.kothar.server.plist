@@ -28,6 +28,10 @@
     <key>SuccessfulExit</key>
     <false/>
   </dict>
+  <!-- Without it launchd SIGKILLs the server 5 s after asking it to stop, which skips stopping its engines. The server
+       stops running turns 10 s after the request and gives them up to 60 s to end; the Linux unit allows 90 s too. -->
+  <key>ExitTimeOut</key>
+  <integer>90</integer>
   <key>ThrottleInterval</key>
   <integer>5</integer>
   <key>StandardOutPath</key>

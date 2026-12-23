@@ -269,9 +269,19 @@ export async function runRestartable(start: (restart: () => void) => ReturnType<
 }
 
 // How long a SIGTERM waits for running turns to end on their own before stopping them as a second signal would, on
-// Linux. A service manager sends SIGTERM once and nobody is there to press Ctrl+C again; systemd SIGKILLs after 90 s,
-// which skips the exit handler that stops engines, and turns can take up to the core's 60 s stop grace to end.
+// Linux and for our macOS service. A service manager sends SIGTERM once and nobody is there to press Ctrl+C again;
+// systemd and launchd SIGKILL after 90 s (TimeoutStopSec, ExitTimeOut), which skips the exit handler that stops engines,
+// and turns can take up to the core's 60 s stop grace to end.
 export const TERM_WAIT_MS = 10_000
+
+/**
+ * termWaitMs for closeOnSignals: on Linux always, on macOS only as our launchd service. `kothar` in a Mac terminal and
+ * the desktop app keep waiting for running turns after a SIGTERM, as before.
+ */
+export function termWaitFor(platform: string, env: Record<string, string | undefined>, { stdoutIsTerminal = false }: { stdoutIsTerminal?: boolean } = {}) {
+  if (platform !== 'linux' && !(platform === 'darwin' && runsAsService(env, { stdoutIsTerminal }))) return undefined
+  return Number(env.KOTHAR_TERM_WAIT_MS) || TERM_WAIT_MS
+}
 
 /**
  * Stops the core on SIGINT, SIGTERM or SIGHUP: the first asks running turns to end, a second stops them, a third
@@ -341,8 +351,10 @@ export async function runCoreProcess({ server = false }: { server?: boolean } = 
     const run = await runRestartable((restart) =>
       startCore({ env, restart, server: asServer, ...(process.platform === 'darwin' && { keepAwake: caffeinateHold }) }),
     )
-    for (const line of startLines(run.current(), { server: asServer, service: runsAsService(env, { stdoutIsTerminal: process.stdout.isTTY === true }) })) console.log(line)
-    closeOnSignals(run.close, process.platform === 'linux' ? { termWaitMs: Number(env.KOTHAR_TERM_WAIT_MS) || TERM_WAIT_MS } : {})
+    const stdoutIsTerminal = process.stdout.isTTY === true
+    for (const line of startLines(run.current(), { server: asServer, service: runsAsService(env, { stdoutIsTerminal }) })) console.log(line)
+    const termWaitMs = termWaitFor(process.platform, env, { stdoutIsTerminal })
+    closeOnSignals(run.close, termWaitMs === undefined ? {} : { termWaitMs })
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exit(1)

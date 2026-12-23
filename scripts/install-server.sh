@@ -222,6 +222,13 @@ fi
 
 # --- The service ---
 
+# Older versions stay when the server isn't confirmed on this one: it may still run from one of them.
+keep_old() {
+  [ "$previous" != "$version" ] || return 0
+  prune count
+  if [ "$older" -gt 0 ]; then say "Kept older Kothar server versions: $1"; fi
+}
+
 install_changed=$changed
 changed=0
 if [ "$os" = Linux ]; then
@@ -251,31 +258,42 @@ else
   fill "$src/service/com.kothar.server.plist" >"$work/agent.plist"
   put "$work/agent.plist" "$plist" 644
   domain="gui/$(id -u)"
+  # $1: the launchctl command that failed, to run again.
+  mac_start_failed() {
+    keep_old "the new one didn't start."
+    die "launchd couldn't start Kothar's server (its reason is above). Try again with: $1"
+  }
   if [ "$start" = 0 ]; then
     :
   elif [ "$dry" = 1 ]; then
     say "Would load $AGENT_LABEL with launchctl"
   elif launchctl print "$domain/$AGENT_LABEL" >/dev/null 2>&1; then
     if [ "$changed" = 1 ]; then
+      # bootout only asks the old server to stop and returns at once. Until it has gone, launchctl print still finds it
+      # and bootstrap fails, so wait: the plist gives it 90 s before launchd kills it (5 s under a plist from before).
       launchctl bootout "$domain/$AGENT_LABEL" 2>/dev/null || true
-      launchctl bootstrap "$domain" "$plist"
+      waits=0
+      while launchctl print "$domain/$AGENT_LABEL" >/dev/null 2>&1; do
+        waits=$((waits + 1))
+        if [ "$waits" -gt 200 ]; then
+          keep_old "the old server didn't stop."
+          die "The old Kothar server still hadn't stopped after 100 s, so the new one wasn't started. Once launchctl print $domain/$AGENT_LABEL no longer finds it, run: launchctl bootstrap $domain $plist"
+        fi
+        sleep 0.5
+      done
+      launchctl bootstrap "$domain" "$plist" || mac_start_failed "launchctl bootstrap $domain $plist"
     elif [ "$install_changed" = 1 ]; then
-      launchctl kickstart -k "$domain/$AGENT_LABEL"
+      # kickstart -k returns only once the old server has gone, so the wait for the new one below starts after it.
+      launchctl kickstart -k "$domain/$AGENT_LABEL" || mac_start_failed "launchctl kickstart -k $domain/$AGENT_LABEL"
     fi
   else
-    launchctl bootstrap "$domain" "$plist"
+    launchctl bootstrap "$domain" "$plist" || mac_start_failed "launchctl bootstrap $domain $plist"
   fi
   warn "On a Mac, the server uses the same main folder and port as the Kothar app, so only one can run at a time. Use it on a Mac you don't run the app on."
 fi
 
 # --- Done ---
 
-# Older versions stay when the server isn't confirmed on this one: it may still run from one of them.
-keep_old() {
-  [ "$previous" != "$version" ] || return 0
-  prune count
-  if [ "$older" -gt 0 ]; then say "Kept older Kothar server versions: $1"; fi
-}
 if [ "$dry" = 1 ]; then
   if [ "$start" = 0 ]; then keep_old "the service isn't restarted, so a running server may still use one."; elif [ "$previous" != "$version" ]; then prune; fi
   exit 0

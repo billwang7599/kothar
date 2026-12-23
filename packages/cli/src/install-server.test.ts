@@ -61,12 +61,24 @@ function machine({ linger = 'no', bwrap }: { linger?: string; bwrap?: 'works' | 
   writeFileSync(log, '')
   fake(bin, 'systemctl', `echo "systemctl $*" >> '${log}'`)
   fake(bin, 'loginctl', `echo "loginctl $*" >> '${log}'; echo ${linger}`)
-  // launchctl print succeeds once something was bootstrapped, as launchd does.
+  // launchctl print succeeds once something was bootstrapped, as launchd does. As on a real Mac, bootout returns while
+  // the old server is still stopping: print still finds it (the next KOTHAR_FAKE_STOPPING prints, none by default) and
+  // bootstrap fails meanwhile. KOTHAR_FAKE_KICKSTART=fail: kickstart fails.
   fake(bin, 'launchctl', `echo "launchctl $*" >> '${log}'
+stopping='${base}/stopping'
 case "$1" in
-  print) [ -f '${base}/loaded' ] ;;
-  bootstrap) touch '${base}/loaded' ;;
-  bootout) rm -f '${base}/loaded' ;;
+  print)
+    if [ -f "$stopping" ]; then
+      n=$(cat "$stopping")
+      if [ "$n" -gt 0 ] 2>/dev/null; then echo $((n - 1)) > "$stopping"; exit 0; fi
+      rm -f "$stopping"
+    fi
+    [ -f '${base}/loaded' ] ;;
+  bootstrap)
+    if [ -f "$stopping" ] || [ -f '${base}/loaded' ]; then echo 'Bootstrap failed: 5: Input/output error' >&2; exit 5; fi
+    touch '${base}/loaded' ;;
+  bootout) rm -f '${base}/loaded'; echo "$KOTHAR_FAKE_STOPPING" > "$stopping" ;;
+  kickstart) [ "$KOTHAR_FAKE_KICKSTART" != fail ] || { echo 'Could not kickstart service: 1: Operation not permitted' >&2; exit 1; } ;;
 esac`)
   if (bwrap) fake(bin, 'bwrap', bwrap === 'works' ? 'exit 0' : 'exit 1')
   const run = (args: string[], env: Record<string, string> = {}) => {
@@ -361,9 +373,63 @@ it('installs on macOS as a launchd agent with the home folder filled in, and loa
   const plist = readFileSync(join(m.home, 'Library', 'LaunchAgents', 'com.kothar.server.plist'), 'utf8')
   expect(plist).toContain(`<string>${m.home}/.local/bin/kothar</string>`)
   expect(plist).not.toContain('@HOME@')
+  // launchd's own default kills the server 5 s after asking it to stop, before it can stop its engines.
+  expect(plist).toMatch(/<key>ExitTimeOut<\/key>\s*<integer>90<\/integer>/)
   expect(first.calls.some((c) => /^launchctl bootstrap gui\/\d+ /.test(c))).toBe(true)
   m.resetLog()
   const second = m.run(['--from', build()], { KOTHAR_INSTALL_OS: 'Darwin' })
   expect(second.code).toBe(0)
   expect(second.calls.filter((c) => !c.startsWith('launchctl print'))).toEqual([])
+})
+
+// A Mac that installed 1.0.0 and 1.0.1, its plist an older one than the build's (so the next install reloads it), and
+// a sleep that only notes its calls.
+function macWithOldPlist() {
+  const m = machine()
+  for (const version of ['1.0.0', '1.0.1']) expect(m.run(['--from', build(version)], { KOTHAR_INSTALL_OS: 'Darwin' }).code).toBe(0)
+  const plist = join(m.home, 'Library', 'LaunchAgents', 'com.kothar.server.plist')
+  writeFileSync(plist, `${readFileSync(plist, 'utf8')}<!-- an older plist -->\n`)
+  const sleeps = join(m.base, 'sleeps.log')
+  writeFileSync(sleeps, '')
+  fake(m.bin, 'sleep', `echo "sleep $*" >> '${sleeps}'`)
+  m.resetLog()
+  return { ...m, lib: join(m.home, '.local', 'lib', 'kothar-server'), sleeps: () => readFileSync(sleeps, 'utf8').trim().split('\n').filter(Boolean) }
+}
+
+it('on macOS, waits for the old server to stop after bootout before loading the new one, then removes older versions', () => {
+  const m = macWithOldPlist()
+  const { code, err, calls } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Darwin', KOTHAR_FAKE_STOPPING: '3' })
+  expect(err).not.toContain('Bootstrap failed')
+  expect(code).toBe(0)
+  const launchd = calls.filter((c) => c.startsWith('launchctl ')).map((c) => c.split(' ')[1])
+  expect(launchd).toEqual(['print', 'bootout', 'print', 'print', 'print', 'print', 'bootstrap'])
+  expect(m.sleeps()).toEqual(Array(3).fill('sleep 0.5'))
+  expect(readdirSync(m.lib).sort()).toEqual(['1.0.1', '1.0.2', 'current'])
+})
+
+it('on macOS, keeps older versions and says what to run when the old server never stops', () => {
+  const m = macWithOldPlist()
+  const { code, out, err, calls } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Darwin', KOTHAR_FAKE_STOPPING: '1000' })
+  expect(code).toBe(1)
+  expect(err).toMatch(/The old Kothar server still hadn't stopped after 100 s, so the new one wasn't started\. Once launchctl print gui\/\d+\/com\.kothar\.server no longer finds it, run: launchctl bootstrap gui\/\d+ \S+com\.kothar\.server\.plist$/m)
+  expect(out).toContain("Kept older Kothar server versions: the old server didn't stop.")
+  expect(calls.some((c) => c.startsWith('launchctl bootstrap'))).toBe(false)
+  // A little over the plist's 90 s: 200 waits, half a second apart.
+  expect(m.sleeps()).toEqual(Array(200).fill('sleep 0.5'))
+  expect(readdirSync(m.lib).sort()).toEqual(['1.0.0', '1.0.1', '1.0.2', 'current'])
+})
+
+it('on macOS, keeps older versions and says what to run when launchd cannot restart the server', () => {
+  const m = machine()
+  const lib = join(m.home, '.local', 'lib', 'kothar-server')
+  for (const version of ['1.0.0', '1.0.1']) expect(m.run(['--from', build(version)], { KOTHAR_INSTALL_OS: 'Darwin' }).code).toBe(0)
+  m.resetLog()
+  // Only the server changed, not the plist: kickstart -k restarts it.
+  const { code, out, err, calls } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Darwin', KOTHAR_FAKE_KICKSTART: 'fail' })
+  expect(calls.some((c) => c.startsWith('launchctl kickstart -k '))).toBe(true)
+  expect(code).toBe(1)
+  expect(err).toContain('Could not kickstart service')
+  expect(err).toMatch(/launchd couldn't start Kothar's server \(its reason is above\)\. Try again with: launchctl kickstart -k gui\/\d+\/com\.kothar\.server$/m)
+  expect(out).toContain("Kept older Kothar server versions: the new one didn't start.")
+  expect(readdirSync(lib).sort()).toEqual(['1.0.0', '1.0.1', '1.0.2', 'current'])
 })
