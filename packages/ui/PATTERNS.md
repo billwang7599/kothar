@@ -87,7 +87,9 @@ One short line about it
   behave the same.
 - The full description and the wiki link live at the top of that page.
 - Extensions draw this with `ExtensionListItem.button.switch`; the core draws it with `NavRow` or `SettingRow` +
-  `Switch` (settings/rows.tsx), where a click on the name never flips the switch.
+  `Switch` (settings/rows.tsx), where a click on the name never flips the switch. A row whose options live elsewhere
+  takes `url` instead of `action`: Settings → Skills' rows open the skill's pane in the Marketplace
+  (`kothar:marketplace/skill/<id>`), and Esc comes back to the row.
 - In a narrow list the switch stays at the row's end and the name wraps beside it, never a switch on a line of its
   own. The switch is the state: don't add an "On"/"Approved" word beside every row; a word marks only the exception
   (such as "Sent back" on a plan step turned off).
