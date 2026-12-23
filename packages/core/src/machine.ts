@@ -272,7 +272,7 @@ export function spawnFailure(error: NodeJS.ErrnoException, command: string): str
   return error.message
 }
 
-const missingCommand = (command: string) =>
+export const missingCommand = (command: string) =>
   `Kothar couldn't find ${command}. It may have been uninstalled or moved: install it again, then try once more.`
 
 // sandbox-exec's words when the command it should run isn't there (macOS: "sandbox-exec: execvp() of 'claude' failed:
