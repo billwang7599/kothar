@@ -86,3 +86,14 @@ export async function pairOverHttps(input: { address: unknown; code: unknown; de
   if (response.status === 400 && kind) throw new ComputerError(kind, name)
   throw new ComputerError('pair-failed', name)
 }
+
+/** Whether a Kothar server answers at `origin` (an SSH tunnel's port); throws only for one on another protocol. */
+export async function answers(origin: string, fetcher: Fetch = fetch): Promise<boolean> {
+  try {
+    await discover(origin, fetcher)
+    return true
+  } catch (error) {
+    if (error instanceof ComputerError && (error.kind === 'server-newer' || error.kind === 'server-older')) throw error
+    return false
+  }
+}

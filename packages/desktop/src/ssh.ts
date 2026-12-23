@@ -1,0 +1,305 @@
+// SSH, for a server without Tailscale: pairing runs `kothar server pair --issue --json` there through the user's own
+// ssh, and the tunnel (`ssh -N -L 127.0.0.1:<free port>:127.0.0.1:<server port>`) carries the window's traffic. ssh is
+// the user's, with their keys, agent and ~/.ssh/config; Kothar adds only what it must:
+//
+// - The host was checked by sshHost (servers.ts) and comes after `--`, so ssh can only read it as the destination.
+//   Spawned with an argument list, never a shell. Nothing secret is ever in argv: the token comes back on stdout.
+// - BatchMode=yes: ssh never asks for a password, a passphrase or an unknown host key, so nothing hangs waiting for a
+//   prompt no one sees. Host key checking stays as the user has it (never turned off): an unknown or changed key ends
+//   in a plain message telling them to check it in Terminal. For v1, keys and ssh-agent only.
+// - Only the child Kothar started is ever stopped, by its handle.
+import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
+import { createServer } from 'node:net'
+import { ComputerError, type ComputerErrorKind } from './computer-errors.ts'
+import { cleanPort, isDeviceId, isToken, sshHost, type SshAddress } from './servers.ts'
+
+export type SshRunner = {
+  /** The ssh program (default ssh on PATH), and anything before its own arguments (tests run a fake with node). */
+  path?: string
+  prefix?: string[]
+  env?: NodeJS.ProcessEnv
+  spawn?: typeof nodeSpawn
+}
+
+const PAIR_TIMEOUT_MS = 30_000
+const MAX_OUT = 64 * 1024
+const MAX_ERR = 16 * 1024
+// What Kothar asks of ssh every time: no prompts, and a bound on how long a dead host is waited for.
+const BASE_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15']
+
+function destination(address: SshAddress) {
+  return { host: sshHost(address.host), port: cleanPort(address.port, 22), remotePort: cleanPort(address.remotePort, 4317) }
+}
+
+export function pairArgs(address: SshAddress) {
+  const { host, port } = destination(address)
+  return ['-T', ...BASE_OPTIONS, '-p', String(port), '--', host, 'kothar', 'server', 'pair', '--issue', '--json']
+}
+
+export function tunnelArgs(address: SshAddress, localPort: number) {
+  const { host, port, remotePort } = destination(address)
+  const local = cleanPort(localPort, 0)
+  return [
+    '-N',
+    '-T',
+    ...BASE_OPTIONS,
+    '-o',
+    'ExitOnForwardFailure=yes',
+    '-o',
+    'ServerAliveInterval=15',
+    '-o',
+    'ServerAliveCountMax=3',
+    '-L',
+    `127.0.0.1:${local}:127.0.0.1:${remotePort}`,
+    '-p',
+    String(port),
+    '--',
+    host,
+  ]
+}
+
+/** What ssh's stderr (or exit) means, as a kind; the text itself never leaves this file. */
+export function sshFailure(stderr: string, code: number | null): ComputerErrorKind | 'forward-failed' {
+  if (/REMOTE HOST IDENTIFICATION HAS CHANGED|host key for .* has changed/i.test(stderr)) return 'host-key-changed'
+  if (/Host key verification failed|No .*host key is known|authenticity of host/i.test(stderr)) return 'host-key-unknown'
+  if (/Permission denied|Too many authentication failures|no more authentication methods/i.test(stderr)) return 'ssh-auth'
+  if (/Could not resolve hostname|Name or service not known|nodename nor servname/i.test(stderr)) return 'host-not-found'
+  if (/cannot listen to port|Address already in use|forwarding failed|Could not request local forwarding/i.test(stderr)) return 'forward-failed'
+  if (/Connection refused|timed out|No route to host|Network is unreachable|Connection closed|Connection reset|Broken pipe/i.test(stderr))
+    return 'unreachable'
+  if (code === 127 || /command not found|No such file or directory/i.test(stderr)) return 'kothar-missing'
+  return 'unreachable'
+}
+
+// A user who has to act (check a key, add a key) gets a message and no retries; the rest are retried.
+const NEEDS_THE_USER = new Set<string>(['host-key-changed', 'host-key-unknown', 'ssh-auth', 'ssh-missing', 'server-newer', 'server-older'])
+
+function run(runner: SshRunner, args: string[]) {
+  const spawn = runner.spawn ?? nodeSpawn
+  return spawn(runner.path ?? 'ssh', [...(runner.prefix ?? []), ...args], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: runner.env ?? process.env,
+    windowsHide: true,
+  })
+}
+
+function collect(child: ChildProcess, limit: number, stream: 'stdout' | 'stderr') {
+  let text = ''
+  child[stream]?.setEncoding('utf8')
+  child[stream]?.on('data', (chunk: string) => {
+    if (text.length < limit) text += chunk.slice(0, limit - text.length)
+  })
+  return () => text
+}
+
+/** Pairs over SSH: the server's Kothar issues this device a token, through the user's own SSH login. */
+export async function pairOverSsh(address: SshAddress, name: string, runner: SshRunner = {}): Promise<{ token: string; deviceId: string }> {
+  const args = pairArgs(address)
+  const child = run(runner, args)
+  const stdout = collect(child, MAX_OUT, 'stdout')
+  const stderr = collect(child, MAX_ERR, 'stderr')
+  const timer = setTimeout(() => child.kill('SIGKILL'), PAIR_TIMEOUT_MS)
+  const code = await new Promise<number | null | 'missing'>((resolve) => {
+    child.once('error', (error: NodeJS.ErrnoException) => resolve(error.code === 'ENOENT' ? 'missing' : null))
+    child.once('close', (exit) => resolve(exit))
+  }).finally(() => clearTimeout(timer))
+  if (code === 'missing') throw new ComputerError('ssh-missing', name, 'ssh')
+  if (code === 0) {
+    const last = stdout().trim().split('\n').at(-1) ?? ''
+    try {
+      const reply = JSON.parse(last) as { token?: unknown; deviceId?: unknown }
+      if (isToken(reply.token) && isDeviceId(reply.deviceId)) return { token: reply.token, deviceId: reply.deviceId }
+    } catch {}
+    throw new ComputerError('pair-failed', name, 'ssh')
+  }
+  const kind = sshFailure(stderr(), code)
+  // ssh itself exits 255; anything else is the remote command's own exit (kothar there failed or isn't installed).
+  if (code !== 255 && kind === 'unreachable') throw new ComputerError(code === 127 ? 'kothar-missing' : 'pair-failed', name, 'ssh')
+  throw new ComputerError(kind === 'forward-failed' ? 'unreachable' : kind, name, 'ssh')
+}
+
+/** A port on 127.0.0.1 that's free right now (ssh may still lose it to another program: then it's tried again). */
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number }
+      server.close(() => resolve(port))
+    })
+  })
+}
+
+export type TunnelState =
+  | { state: 'connecting' }
+  | { state: 'ready'; port: number }
+  | { state: 'reconnecting'; error: ComputerErrorKind }
+  | { state: 'failed'; error: ComputerErrorKind }
+  | { state: 'stopped' }
+
+export type TunnelOptions = {
+  address: SshAddress
+  runner?: SshRunner
+  /** Whether a Kothar server answers through the tunnel's port; throws a ComputerError for a wrong protocol. */
+  probe: (port: number) => Promise<boolean>
+  onState: (state: TunnelState) => void
+  freePort?: () => Promise<number>
+  /** Waits; the tunnel's only timer. Tests pass one that returns at once. */
+  wait?: (ms: number, signal: AbortSignal) => Promise<void>
+  /** How long a started ssh may take before the server answers through it. */
+  readyWithinMs?: number
+}
+
+const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
+const PROBE_MS = [50, 100, 200, 400, 500]
+
+const realWait = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve()
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        resolve()
+      },
+      { once: true },
+    )
+  })
+
+/**
+ * Keeps an SSH tunnel to the server up: starts ssh, waits until Kothar answers through it, and after a drop (or the
+ * Mac waking with the link dead) starts it again with backoff. Problems the user must fix stop it with a message.
+ */
+export function sshTunnel(options: TunnelOptions) {
+  const wait = options.wait ?? realWait
+  const pickPort = options.freePort ?? freePort
+  const readyWithin = options.readyWithinMs ?? 30_000
+  let stopped = false
+  let child: ChildProcess | undefined
+  let exited: Promise<void> = Promise.resolve()
+  let current: TunnelState = { state: 'connecting' }
+  // Aborted to cut a wait short: wake() after sleep, or stop().
+  let nap = new AbortController()
+  // wake() asked for a new try now rather than after the backoff.
+  let hurry = false
+  let wasReady = false
+
+  const set = (state: TunnelState) => {
+    if (stopped && state.state !== 'stopped') return
+    current = state
+    options.onState(state)
+  }
+  const kill = (target: ChildProcess | undefined) => {
+    if (!target || target.exitCode !== null || target.signalCode !== null) return
+    target.kill('SIGTERM')
+    // ssh ends on SIGTERM; if it somehow doesn't, it isn't left behind.
+    setTimeout(() => target.exitCode === null && target.signalCode === null && target.kill('SIGKILL'), 3_000).unref()
+  }
+
+  async function once(): Promise<ComputerErrorKind | 'forward-failed' | undefined> {
+    const port = await pickPort()
+    const started = run(options.runner ?? {}, tunnelArgs(options.address, port))
+    child = started
+    const stderr = collect(started, MAX_ERR, 'stderr')
+    let missing = false
+    let done = false
+    let exitCode: number | null = null
+    exited = new Promise<void>((resolve) => {
+      started.once('error', (error: NodeJS.ErrnoException) => {
+        missing = error.code === 'ENOENT'
+        done = true
+        resolve()
+      })
+      started.once('close', (code) => {
+        exitCode = code
+        done = true
+        resolve()
+      })
+    })
+    if (stopped) kill(started)
+    // Until Kothar answers through it, or ssh gives up, or it takes too long.
+    const deadline = Date.now() + readyWithin
+    let ready = false
+    for (let i = 0; !done && !stopped && Date.now() < deadline; i++) {
+      try {
+        ready = await options.probe(port)
+      } catch (error) {
+        kill(started)
+        await exited
+        return error instanceof ComputerError ? error.kind : 'unreachable'
+      }
+      if (ready) break
+      await Promise.race([wait(PROBE_MS[Math.min(i, PROBE_MS.length - 1)]!, nap.signal), exited])
+    }
+    if (ready && !done && !stopped) {
+      wasReady = true
+      set({ state: 'ready', port })
+      await exited
+    } else kill(started)
+    await exited
+    if (stopped) return undefined
+    if (missing) return 'ssh-missing'
+    return ready ? 'unreachable' : sshFailure(stderr(), exitCode)
+  }
+
+  async function loop() {
+    let attempt = 0
+    while (!stopped) {
+      wasReady = false
+      const failure = await once()
+      if (stopped || !failure) break
+      if (failure === 'forward-failed') continue // another program took the port first: try a new one now
+      if (NEEDS_THE_USER.has(failure)) return set({ state: 'failed', error: failure })
+      if (wasReady) attempt = 0
+      set({ state: 'reconnecting', error: failure })
+      if (hurry) {
+        hurry = false
+        continue
+      }
+      nap = new AbortController()
+      await wait(BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)]!, nap.signal)
+      if (hurry) {
+        hurry = false
+        attempt = 0
+      }
+    }
+  }
+
+  set({ state: 'connecting' })
+  const running = loop()
+
+  return {
+    state: () => current,
+    /** The tunnel's local port while it's up. */
+    port: () => (current.state === 'ready' ? current.port : undefined),
+    /** After the Mac wakes: a tunnel that no longer answers starts again now, and a backoff wait ends early. */
+    async wake() {
+      if (stopped) return
+      if (current.state === 'ready') {
+        const alive = await options.probe(current.port).catch(() => false)
+        if (alive) return
+        hurry = true
+        kill(child)
+      } else {
+        hurry = true
+        nap.abort()
+      }
+    },
+    /** Stops ssh (only the child this tunnel started) and waits until it has exited. */
+    async stop() {
+      stopped = true
+      nap.abort()
+      kill(child)
+      await exited
+      await running
+      set({ state: 'stopped' })
+    },
+    /** For process exit: signals the child without waiting. */
+    stopNow() {
+      stopped = true
+      nap.abort()
+      if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
+    },
+  }
+}
