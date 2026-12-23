@@ -183,3 +183,50 @@ test('two presses leave one watch: a change on the page wakes it once', async ()
     change.remove()
   }
 })
+
+// Chrome drops focus to the page as the card goes inert while it waits; a test page doesn't, so the tests drop it.
+const dropFocus = () => (document.activeElement as HTMLElement | null)?.blur()
+
+test('a button the answer keeps takes focus back once the card takes input again (Chrome dropped it as the card waited)', async () => {
+  await show(await cardOf(plan('proposed')))
+  button('Approve')!.focus()
+  act(() => button('Approve')!.click())
+  expect(container.querySelector('[data-note-view]')!.hasAttribute('inert')).toBe(true)
+  dropFocus()
+  await frames()
+  // Still waiting: nothing takes focus yet.
+  expect(document.activeElement).toBe(document.body)
+  await show(await cardOf(plan('proposed')))
+  expect(container.querySelector('[data-note-view]')!.hasAttribute('inert')).toBe(false)
+  await frames()
+  expect(document.activeElement).toBe(button('Approve'))
+})
+
+test('a popup over the card when it takes input again: the button leaves focus alone', async () => {
+  await show(await cardOf(plan('proposed')))
+  button('Approve')!.focus()
+  act(() => button('Approve')!.click())
+  dropFocus()
+  const popup = document.createElement('div')
+  popup.setAttribute('role', 'dialog')
+  popup.dataset.state = 'open'
+  try {
+    document.body.append(popup)
+    await show(await cardOf(plan('proposed')))
+    await frames()
+    expect(document.activeElement).toBe(document.body)
+  } finally {
+    popup.remove()
+  }
+})
+
+test('once another chat is open, the card taking input again leaves focus alone', async () => {
+  await show(await cardOf(plan('proposed')))
+  button('Approve')!.focus()
+  act(() => button('Approve')!.click())
+  dropFocus()
+  composer.replaceChildren(document.createElement('textarea'))
+  await show(await cardOf(plan('proposed')))
+  await frames()
+  expect(document.activeElement).toBe(document.body)
+})

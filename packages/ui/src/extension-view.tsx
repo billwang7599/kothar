@@ -662,6 +662,12 @@ const HAND_ON_MS = 10_000
  * page gains or loses a child (the button dropped, a card drawn anew, a closing confirm leaving the page), and stops
  * when focus goes elsewhere or after HAND_ON_MS. Those holders' own children only, not everything below them: a reply
  * streaming in the chat wakes it once per new message, not per word. One press is watched at a time.
+ *
+ * A chat card is inert while it waits for the answer, and Chrome drops focus to the page then. If the answer keeps the
+ * button, it takes focus back once the card takes input again (inert going on and off a holder wakes the watch too),
+ * unless a popup or sheet now covers it or another chat is open. An answer slower than HAND_ON_MS: the card takes input
+ * again by itself first (note-view.tsx), and that hands focus back. With a ring only if it had one as it was pressed
+ * (by keyboard), where the browser lets us say.
  */
 let endWatch: (() => void) | undefined
 function handFocusOnIfGone(button: HTMLElement) {
@@ -677,17 +683,28 @@ function handFocusOnIfGone(button: HTMLElement) {
   const box = document.querySelector('[data-composer] textarea')
   const dialog = button.closest('[role=dialog], [role=alertdialog]')
   const lost = () => !document.activeElement || document.activeElement === document.body
+  const ring = button.matches(':focus-visible')
+  // Back on the button once nothing holds it off: not while it or its card is inert or it's disabled, nor under a popup.
+  const takesFocus = () =>
+    !button.closest('[inert]') &&
+    !(button as HTMLButtonElement).disabled &&
+    ![...document.querySelectorAll('[role=dialog], [role=alertdialog]')].some((d) => !d.contains(button) && d.getAttribute('data-state') !== 'closed')
   // Still where the press left it: on the button, the page, or a confirm that's closing.
   const waiting = (active: Element | null) => active === button || lost() || !!active?.closest('[data-state="closed"]')
   let frame = 0
   const watchHolders = () => {
     observer.disconnect()
-    for (let el = button.parentElement; el; el = el.parentElement) observer.observe(el, { childList: true })
+    observer.observe(button, { attributeFilter: ['disabled'] })
+    for (let el = button.parentElement; el; el = el.parentElement) observer.observe(el, { childList: true, attributeFilter: ['inert'] })
   }
   const check = () => {
     frame = 0
     if (button.isConnected) {
       if (!waiting(document.activeElement)) end()
+      else if (held && lost() && takesFocus() && box === document.querySelector('[data-composer] textarea')) {
+        end()
+        button.focus({ preventScroll: true, focusVisible: ring } as FocusOptions)
+      }
       // Moved to new holders without being dropped: watch those.
       else watchHolders()
       return
@@ -704,7 +721,12 @@ function handFocusOnIfGone(button: HTMLElement) {
   const soon = () => {
     if (!frame) frame = requestAnimationFrame(check)
   }
-  const observer = new MutationObserver(soon)
+  // Whether the card has waited (been inert) since the press: only then is focus on the page its doing, not the user's.
+  let held = false
+  const observer = new MutationObserver((records) => {
+    if (records.some((r) => r.attributeName === 'inert')) held = true
+    soon()
+  })
   // The user putting focus somewhere else ends it at once (focus falling to the page fires no focusin).
   const moved = (e: FocusEvent) => {
     if (!waiting(e.target as Element)) end()
