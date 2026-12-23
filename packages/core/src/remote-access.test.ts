@@ -43,6 +43,39 @@ function clock(start = 1_000_000) {
 
 const open = (garage = tempGarage(), now = clock().now) => ({ garage, access: openRemoteAccess({ garage, app: '0.6.0', name: 'box', now }) })
 
+describe('a phone’s two halves', () => {
+  it('acts only with both, reads with the cookie’s half, keeps only hashes, and comes back in a new core', () => {
+    const { garage, access } = open()
+    const { code } = access.createPairingCode()
+    const phone = access.redeemPhone(code, 'iPhone') as { deviceId: string; read: string; key: string }
+    expect(phone).toEqual({ deviceId: expect.any(String), read: expect.any(String), key: expect.any(String) })
+    expect(access.verifyPhone(phone.read, phone.key)).toBe(phone.deviceId)
+    expect(access.verifyRead(phone.read)).toBe(phone.deviceId)
+    expect(access.verifyPhone(phone.read, '')).toBeUndefined()
+    expect(access.verifyPhone('', phone.key)).toBeUndefined()
+    expect(access.verifyPhone(phone.key, phone.read)).toBeUndefined()
+    expect(access.verifyPhone(phone.read, phone.key + 'x')).toBeUndefined()
+    expect(access.verifyRead(phone.key)).toBeUndefined()
+    // A phone is never a device token, nor a device token a phone.
+    expect(access.verify(phone.read)).toBeUndefined()
+    expect(access.verify(`${phone.read}:${phone.key}`)).toBeUndefined()
+    const mac = access.issue('Mac')
+    expect(access.verifyRead(mac.token)).toBeUndefined()
+    expect(access.verifyPhone(mac.token, '')).toBeUndefined()
+    const text = readFileSync(join(garage, DEVICES_FILE), 'utf8')
+    expect(text).not.toContain(phone.read)
+    expect(text).not.toContain(phone.key)
+    const again = openRemoteAccess({ garage, app: '0.6.0', name: 'box' })
+    expect(again.verifyPhone(phone.read, phone.key)).toBe(phone.deviceId)
+    expect(JSON.stringify(again.devices())).not.toMatch(/readHash|tokenHash|[0-9a-f]{64}/)
+    // Signed out, neither half works, now or after a restart.
+    again.revoke(phone.deviceId)
+    expect(again.verifyPhone(phone.read, phone.key)).toBeUndefined()
+    expect(again.verifyRead(phone.read)).toBeUndefined()
+    expect(openRemoteAccess({ garage, app: '0.6.0', name: 'box' }).verifyRead(phone.read)).toBeUndefined()
+  })
+})
+
 describe('device tokens', () => {
   it('keeps only hashes, at 0600, written whole, and reads them back in a new core', () => {
     const { garage, access } = open()

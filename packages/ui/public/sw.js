@@ -2,13 +2,18 @@
 // keeps the app's shell, so opening Kothar from the Home Screen while the computer sleeps says so plainly instead of
 // showing the browser's error page.
 //
-// It keeps only the page itself and the built files under /assets/ (hashed names, so a kept one never goes stale) and
-// the icons. Nothing else: never a chat, a picture, an upload, /device or /pair, and never anything with a token. The
-// page is asked of the computer first and the kept copy used only when it can't be reached.
+// It handles only a navigation to the app's own page (/ or /index.html), and keeps that answer only when it really is
+// the app's HTML; plus the built files under /assets/ (hashed names, so a kept one never goes stale) and the icons.
+// Everything else goes straight to the network, untouched and never kept: a chat's attachment, picture or file
+// (/chats/…, which a phone opens as a page of its own), /device, /pair, /uploads, /extensions/, /mcp, /fonts,
+// /.well-known/, and anything with a query. The page is asked of the computer first and the kept copy used only when
+// it can't be reached.
 //
 // Notifications come next, here: a 'push' listener that shows one, and 'notificationclick' that opens its chat.
-const SHELL = 'kothar-shell-1'
+// 2: a -1 copy of the page may be a chat's attachment, kept by an older version of this file.
+const SHELL = 'kothar-shell-2'
 const KEEP = 400
+const PAGES = new Set(['/', '/index.html'])
 const STATIC = new Set(['/manifest.webmanifest', '/favicon.svg', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png'])
 
 self.addEventListener('install', () => self.skipWaiting())
@@ -20,6 +25,10 @@ self.addEventListener('activate', (event) => {
       .then(() => self.clients.claim()),
   )
 })
+
+// Whether a navigation's answer is the app's page itself: this origin's own HTML, not a redirect or an error.
+const isAppPage = (response) =>
+  response.ok && response.type === 'basic' && !response.redirected && (response.headers.get('content-type') ?? '').startsWith('text/html')
 
 // Keeps a copy, dropping the oldest once there are more than KEEP (each release's built files are new names).
 async function keep(key, response) {
@@ -35,10 +44,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin || url.search) return
   if (request.mode === 'navigate') {
+    if (!PAGES.has(url.pathname)) return
     event.respondWith(
       fetch(request).then(
         (response) => {
-          if (response.ok) event.waitUntil(keep('/', response.clone()))
+          if (isAppPage(response)) event.waitUntil(keep('/', response.clone()))
           return response
         },
         () => caches.match('/').then((kept) => kept ?? Response.error()),

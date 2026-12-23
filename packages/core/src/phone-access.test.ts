@@ -1,6 +1,7 @@
 // Phone access (phone-access.ts, server.ts): a phone pairs once over the Tailscale address and from then on is known
-// only by an HttpOnly cookie; the window turns it on and off with a fake Tailscale. Never a real Tailscale.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+// by two halves, an HttpOnly cookie (which alone only reads) and a key its page keeps (sent in a header or the
+// socket's subprotocol); the window turns it on and off with a fake Tailscale. Never a real Tailscale.
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +13,7 @@ import { openCore } from './core.ts'
 import { missingCommand } from './machine.ts'
 import { DEVICES_FILE, openRemoteAccess, PAIRING_CODE_MS, type RemoteAccess } from './remote-access.ts'
 import { cookieToken, DEVICE_COOKIE, startServer } from './server.ts'
-import { BAD_TOKEN_CLOSE_CODE, type Machine } from './shared.ts'
+import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, type Machine } from './shared.ts'
 import { PUBLISHED_FILE } from './tailscale.ts'
 import { until } from './test-wait.ts'
 
@@ -106,7 +107,10 @@ function call(port: number, method: string, path: string, options: { origin?: st
   })
 }
 
-/** Pairs as a phone does (cookie: true, from the Tailscale address) and returns the answer and the cookie it set. */
+/**
+ * Pairs as a phone does (cookie: true, from the Tailscale address) and returns the answer, the cookie it set (`read`)
+ * and the key the page keeps.
+ */
 async function phonePair(port: number, code: string, origin = PUBLIC) {
   const answer = await call(port, 'POST', '/pair', {
     origin,
@@ -114,15 +118,23 @@ async function phonePair(port: number, code: string, origin = PUBLIC) {
     body: JSON.stringify({ code, device: 'iPhone', cookie: true }),
   })
   const setCookie = ([] as string[]).concat(answer.headers['set-cookie'] ?? [])
-  return { answer, setCookie, token: cookieToken(setCookie[0]?.split(';')[0]) }
+  const key = answer.status === 200 ? String(JSON.parse(answer.body).key ?? '') : ''
+  return { answer, setCookie, read: cookieToken(setCookie[0]?.split(';')[0]), key }
 }
 
-const cookie = (token: string) => ({ cookie: `${DEVICE_COOKIE}=${token}` })
+const cookie = (read: string) => ({ cookie: `${DEVICE_COOKIE}=${read}` })
+/** Both halves on an HTTP request, as the page sends them. */
+const both = (p: { read: string; key: string }) => ({ ...cookie(p.read), [DEVICE_KEY_HEADER]: p.key })
+/** The socket's subprotocols for a key, as the page offers them. */
+const offer = (key: string) => [DEVICE_PROTOCOL, key]
 
 type Opened = { socket: WebSocket; messages: { type: string; [key: string]: unknown }[]; closed: Promise<number>; refused: Promise<number | undefined> }
-function socketTo(port: number, options: { token?: string; origin?: string; headers?: Record<string, string> } = {}): Opened {
+function socketTo(port: number, options: { token?: string; origin?: string; headers?: Record<string, string>; protocols?: string[] } = {}): Opened {
   const query = options.token === undefined ? '' : `?token=${encodeURIComponent(options.token)}`
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/${query}`, { ...(options.origin && { origin: options.origin }), headers: options.headers ?? {} })
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/${query}`, options.protocols ?? [], {
+    ...(options.origin && { origin: options.origin }),
+    headers: options.headers ?? {},
+  })
   const messages: Opened['messages'] = []
   socket.on('message', (data) => messages.push(JSON.parse(String(data))))
   socket.on('error', () => {})
@@ -149,46 +161,54 @@ async function ask(opened: Opened, message: object, type: string) {
   return opened.messages.slice(before).find((m) => m.type === type)!
 }
 
-describe('a phone pairs once and is known by its cookie', () => {
-  it('puts the token only in an HttpOnly, Secure, SameSite=Strict __Host- cookie, never in the answer', async () => {
+describe('a phone pairs once and is known by its two halves', () => {
+  it('puts one half only in an HttpOnly, Secure, SameSite=Strict __Host- cookie, the other in the answer', async () => {
     const { port, access, garage } = await serve({ access: 'on' })
     const { code } = access().createPairingCode()
-    const { answer, setCookie, token } = await phonePair(port, code)
+    const { answer, setCookie, read, key } = await phonePair(port, code)
     expect(answer.status).toBe(200)
-    expect(JSON.parse(answer.body)).toEqual({ deviceId: expect.any(String) })
-    expect(answer.body).not.toContain(token)
+    expect(JSON.parse(answer.body)).toEqual({ deviceId: expect.any(String), key: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) })
+    expect(answer.body).not.toContain(read)
+    expect(key).not.toBe(read)
     expect(setCookie).toHaveLength(1)
     expect(setCookie[0]).toMatch(/^__Host-kothar-device=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=\d+$/)
-    expect(access().verify(token)).toBeTruthy()
-    // Stored only as a hash.
-    expect(readFileSync(join(garage, DEVICES_FILE), 'utf8')).not.toContain(token)
+    expect(access().verifyPhone(read, key)).toBeTruthy()
+    // Neither half, nor both run together, passes as a device token.
+    for (const given of [read, key, `${read}:${key}`]) expect(access().verify(given)).toBeUndefined()
+    // Stored only as hashes.
+    const saved = readFileSync(join(garage, DEVICES_FILE), 'utf8')
+    expect(saved).not.toContain(read)
+    expect(saved).not.toContain(key)
   })
 
-  it('opens the socket and the app’s routes with the cookie alone, with nothing in any URL', async () => {
+  it('opens the socket and the app’s routes with both halves, with nothing in any URL', async () => {
     const { port, access } = await serve({ access: 'on' })
-    const { token } = await phonePair(port, access().createPairingCode().code)
-    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(token) })
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
     expect(await typesOf(phone, 2)).toEqual(['hello', 'snapshot'])
-    // A picture asks with no Origin (a same-origin <img>), an upload's delete with the Tailscale address.
-    expect((await call(port, 'GET', '/chats/nope/image?path=x.png', { headers: cookie(token) })).status).toBe(404)
-    expect((await call(port, 'GET', '/fonts', { origin: PUBLIC, headers: cookie(token) })).status).toBe(200)
-    expect((await call(port, 'DELETE', `/uploads/${'0'.repeat(32)}`, { origin: PUBLIC, headers: cookie(token) })).status).toBe(204)
+    // The core names back only the protocol, never the key.
+    expect(phone.socket.protocol).toBe(DEVICE_PROTOCOL)
+    // A picture asks with no Origin (a same-origin <img>), by the cookie alone; an upload's delete with the Tailscale
+    // address and both halves.
+    expect((await call(port, 'GET', '/chats/nope/image?path=x.png', { headers: cookie(paired.read) })).status).toBe(404)
+    expect((await call(port, 'GET', '/fonts', { origin: PUBLIC, headers: cookie(paired.read) })).status).toBe(200)
+    expect((await call(port, 'DELETE', `/uploads/${'0'.repeat(32)}`, { origin: PUBLIC, headers: both(paired) })).status).toBe(204)
     // Without it, every one of them is refused.
     expect((await call(port, 'GET', '/chats/nope/image?path=x.png')).status).toBe(401)
     expect((await call(port, 'GET', '/fonts', { origin: PUBLIC })).status).toBe(401)
     expect(await socketTo(port, { origin: PUBLIC }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
   })
 
-  it('refuses the cookie from any other Origin, and with no Origin on the socket', async () => {
+  it('refuses both halves from any other Origin, and with no Origin on the socket', async () => {
     const { port, access } = await serve({ access: 'on' })
-    const { token } = await phonePair(port, access().createPairingCode().code)
+    const paired = await phonePair(port, access().createPairingCode().code)
     for (const origin of ['https://evil.example', `${PUBLIC}.evil.com`, 'http://mac.tail1234.ts.net', 'https://other.tail1234.ts.net']) {
-      expect(await socketTo(port, { origin, headers: cookie(token) }).refused, origin).toBe(403)
-      expect((await call(port, 'GET', '/device', { origin, headers: cookie(token) })).status, origin).toBe(403)
-      expect((await call(port, 'GET', '/fonts', { origin, headers: cookie(token) })).status, origin).toBe(401)
+      expect(await socketTo(port, { origin, headers: cookie(paired.read), protocols: offer(paired.key) }).refused, origin).toBe(403)
+      expect((await call(port, 'GET', '/device', { origin, headers: both(paired) })).status, origin).toBe(403)
+      expect((await call(port, 'GET', '/fonts', { origin, headers: both(paired) })).status, origin).toBe(401)
     }
     // No Origin on a socket is the CLI's way in, which takes only the CLI's token.
-    expect(await socketTo(port, { headers: cookie(token) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    expect(await socketTo(port, { headers: cookie(paired.read), protocols: offer(paired.key) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
   })
 
   it('never pairs from a wrong Origin, and a code is good once and for ten minutes', async () => {
@@ -215,6 +235,7 @@ describe('a phone pairs once and is known by its cookie', () => {
     for (const given of [WINDOW_TOKEN, CLI_TOKEN]) {
       expect(await socketTo(port, { origin: PUBLIC, token: given }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
       expect(await socketTo(port, { origin: PUBLIC, headers: cookie(given) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+      expect(await socketTo(port, { origin: PUBLIC, protocols: offer(given) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
       expect((await call(port, 'GET', `/fonts?token=${given}`, { origin: PUBLIC })).status).toBe(401)
       expect((await call(port, 'GET', '/device', { headers: cookie(given) })).status).toBe(401)
       expect((await call(port, 'GET', '/chats/nope/image?path=x.png', { headers: cookie(given) })).status).toBe(401)
@@ -228,40 +249,125 @@ describe('a phone pairs once and is known by its cookie', () => {
     expect(wrong.status).toBe(401)
     // A cookie that no longer works is cleared.
     expect(String(wrong.headers['set-cookie'])).toContain('Max-Age=0')
-    const { token } = await phonePair(port, access().createPairingCode().code)
-    const paired = await call(port, 'GET', '/device', { origin: PUBLIC, headers: cookie(token) })
+    const halves = await phonePair(port, access().createPairingCode().code)
+    const paired = await call(port, 'GET', '/device', { origin: PUBLIC, headers: both(halves) })
     expect(paired.status).toBe(200)
     expect(JSON.parse(paired.body)).toEqual({ name: 'mac' })
     expect(paired.headers['cache-control']).toBe('no-store')
     // Each visit starts the cookie's count again.
-    expect(String(paired.headers['set-cookie'])).toContain(`${DEVICE_COOKIE}=${token};`)
+    expect(String(paired.headers['set-cookie'])).toContain(`${DEVICE_COOKIE}=${halves.read};`)
+  })
+
+  it('sends a phone holding only one half back to pairing: 401, and the cookie cleared', async () => {
+    const { port, access } = await serve({ access: 'on' })
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const cookieOnly = await call(port, 'GET', '/device', { origin: PUBLIC, headers: cookie(paired.read) })
+    expect(cookieOnly.status).toBe(401)
+    expect(String(cookieOnly.headers['set-cookie'])).toContain('Max-Age=0')
+    const keyOnly = await call(port, 'GET', '/device', { origin: PUBLIC, headers: { [DEVICE_KEY_HEADER]: paired.key } })
+    expect(keyOnly.status).toBe(401)
+    expect(keyOnly.headers['set-cookie']).toBeUndefined()
+    // Another phone's key with this one's cookie is no better.
+    const other = await phonePair(port, access().createPairingCode().code)
+    expect((await call(port, 'GET', '/device', { origin: PUBLIC, headers: both({ read: paired.read, key: other.key }) })).status).toBe(401)
+  })
+})
+
+describe('another program on another port of the same name gets only the cookie', () => {
+  // A cookie is scoped to a host, not a port: the phone's browser sends Kothar's to anything served on, say,
+  // https://mac.tail1234.ts.net:8443. That program can replay it from its own server with a forged Origin. It must not
+  // be enough for anything that acts.
+  it('refuses the socket, uploads and /device to the cookie alone, even with the right Origin', async () => {
+    const { port, access } = await serve({ access: 'on' })
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const stolen = { origin: PUBLIC, headers: cookie(paired.read) }
+    expect(await socketTo(port, stolen).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    expect(await socketTo(port, { ...stolen, protocols: [DEVICE_PROTOCOL] }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    expect(await socketTo(port, { ...stolen, protocols: offer('x'.repeat(43)) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    expect(await socketTo(port, { ...stolen, protocols: offer(paired.read) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    expect((await call(port, 'POST', '/uploads', { ...stolen, body: 'hello' })).status).toBe(401)
+    expect((await call(port, 'DELETE', `/uploads/${'0'.repeat(32)}`, stolen)).status).toBe(401)
+    expect((await call(port, 'GET', '/device', stolen)).status).toBe(401)
+    // Nor as a token, in a URL.
+    expect(await socketTo(port, { origin: PUBLIC, token: paired.read }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    expect((await call(port, 'DELETE', `/uploads/${'0'.repeat(32)}?token=${paired.read}`, { origin: PUBLIC })).status).toBe(401)
+    // Nothing it tried signed the phone out or changed it.
+    expect(access().verifyPhone(paired.read, paired.key)).toBeTruthy()
+  })
+
+  it('refuses the page’s half alone, by header, subprotocol or URL', async () => {
+    const { port, access } = await serve({ access: 'on' })
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const keyOnly = { origin: PUBLIC, headers: { [DEVICE_KEY_HEADER]: paired.key } }
+    expect(await socketTo(port, { origin: PUBLIC, protocols: offer(paired.key) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    expect(await socketTo(port, { origin: PUBLIC, token: paired.key }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    expect((await call(port, 'POST', '/uploads', { ...keyOnly, body: 'hello' })).status).toBe(401)
+    expect((await call(port, 'DELETE', `/uploads/${'0'.repeat(32)}`, keyOnly)).status).toBe(401)
+    expect((await call(port, 'GET', '/device', keyOnly)).status).toBe(401)
+    expect((await call(port, 'GET', '/chats/nope/image?path=x.png', keyOnly)).status).toBe(401)
+  })
+
+  it('takes both halves for the socket, an upload and /device', async () => {
+    const { port, access } = await serve({ access: 'on' })
+    const paired = await phonePair(port, access().createPairingCode().code)
+    expect(await typesOf(socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) }), 2)).toEqual(['hello', 'snapshot'])
+    const sent = await call(port, 'POST', '/uploads', { origin: PUBLIC, headers: { ...both(paired), 'content-type': 'application/octet-stream' }, body: 'hello' })
+    expect(sent.status).toBe(200)
+    const { id } = JSON.parse(sent.body) as { id: string }
+    expect((await call(port, 'DELETE', `/uploads/${id}`, { origin: PUBLIC, headers: both(paired) })).status).toBe(204)
+    expect((await call(port, 'GET', '/device', { origin: PUBLIC, headers: both(paired) })).status).toBe(200)
+    // The upload's preflight lets the page's header through.
+    const preflight = await call(port, 'OPTIONS', '/uploads', { origin: PUBLIC })
+    expect(String(preflight.headers['access-control-allow-headers'])).toContain(DEVICE_KEY_HEADER)
+  })
+
+  it('keeps the app’s page out of any frame, and only the page', async () => {
+    const uiDir = tempGarage()
+    writeFileSync(join(uiDir, 'index.html'), '<!doctype html><title>Kothar</title>')
+    writeFileSync(join(uiDir, 'app.js'), '')
+    const garage = tempGarage()
+    const core = openCore({ garage, adapters: [createFakeAdapter(undefined, 0)], defaultEngine: 'fake', machine: sandboxingMachine })
+    cleanups.push(() => core.close())
+    const server = await startServer({ core, port: 0, uiOrigin: UI, token: WINDOW_TOKEN, uiDir })
+    cleanups.push(() => server.close())
+    for (const path of ['/', '/index.html', '/anything']) {
+      const page = await call(server.port, 'GET', path)
+      expect(page.headers['content-security-policy'], path).toBe("frame-ancestors 'none'")
+      expect(page.headers['x-frame-options'], path).toBe('DENY')
+    }
+    const script = await call(server.port, 'GET', '/app.js')
+    expect(script.headers['content-security-policy']).toBeUndefined()
+    expect(script.headers['x-frame-options']).toBeUndefined()
   })
 })
 
 describe('signing a phone out and turning phone access off', () => {
-  it('a signed-out phone is cut off at once, everywhere', async () => {
+  it('a signed-out phone is cut off at once, everywhere, both halves', async () => {
     const { port, access } = await serve({ access: 'on' })
-    const { token, answer } = await phonePair(port, access().createPairingCode().code)
-    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(token) })
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
     await typesOf(phone, 2)
-    access().revoke(JSON.parse(answer.body).deviceId)
+    access().revoke(JSON.parse(paired.answer.body).deviceId)
     expect(await phone.closed).toBe(BAD_TOKEN_CLOSE_CODE)
-    expect((await call(port, 'GET', '/device', { headers: cookie(token) })).status).toBe(401)
-    expect((await call(port, 'GET', '/chats/nope/image?path=x.png', { headers: cookie(token) })).status).toBe(401)
-    expect(await socketTo(port, { origin: PUBLIC, headers: cookie(token) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    expect((await call(port, 'GET', '/device', { origin: PUBLIC, headers: both(paired) })).status).toBe(401)
+    expect((await call(port, 'GET', '/chats/nope/image?path=x.png', { headers: cookie(paired.read) })).status).toBe(401)
+    expect((await call(port, 'DELETE', `/uploads/${'0'.repeat(32)}`, { origin: PUBLIC, headers: both(paired) })).status).toBe(401)
+    expect(await socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
   })
 
   it('off shuts every phone out at once, though they stay paired', async () => {
     const { port, access } = await serve({ access: 'on' })
-    const { token } = await phonePair(port, access().createPairingCode().code)
-    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(token) })
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
     await typesOf(phone, 2)
     access().setPublicOrigin(PUBLIC, false)
     expect(await phone.closed).toBe(BAD_TOKEN_CLOSE_CODE)
-    expect(await socketTo(port, { origin: PUBLIC, headers: cookie(token) }).refused).toBe(403)
-    // A picture by cookie alone is refused too, and the page hears it's off.
-    expect((await call(port, 'GET', '/chats/nope/image?path=x.png', { headers: cookie(token) })).status).toBe(401)
-    expect((await call(port, 'GET', '/device', { headers: cookie(token) })).status).toBe(404)
+    expect(await socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) }).refused).toBe(403)
+    // A picture by cookie alone is refused too, as is an upload with both, and the page hears it's off.
+    expect((await call(port, 'GET', '/chats/nope/image?path=x.png', { headers: cookie(paired.read) })).status).toBe(401)
+    expect((await call(port, 'DELETE', `/uploads/${'0'.repeat(32)}`, { origin: PUBLIC, headers: both(paired) })).status).toBe(403)
+    expect((await call(port, 'GET', '/device', { origin: PUBLIC, headers: both(paired) })).status).toBe(403)
+    expect((await call(port, 'GET', '/device', { headers: both(paired) })).status).toBe(404)
     expect(access().devices()).toHaveLength(1)
   })
 })
@@ -291,10 +397,10 @@ describe('Settings → Phone access through the window', () => {
     expect(JSON.parse(readFileSync(join(garage, PUBLISHED_FILE), 'utf8'))).toEqual({ corePorts: [port] })
     // A code to pair with, from the window only.
     const pairing = await ask(window, { type: 'access.pairing.create' }, 'access.pairing')
-    const { token } = await phonePair(port, String(pairing.code))
+    const paired = await phonePair(port, String(pairing.code))
     // The window hears the new device at once.
     await until(() => window.messages.some((m) => m.type === 'access.devices' && (m.devices as unknown[]).length === 1), { what: 'devices' })
-    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(token) })
+    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
     await typesOf(phone, 2)
     // And sees it connected.
     await until(() => window.messages.some((m) => m.type === 'access.devices' && (m.devices as { lastSeenAt: number | null }[])[0]?.lastSeenAt !== null), { what: 'last seen' })
@@ -327,8 +433,8 @@ describe('Settings → Phone access through the window', () => {
 
   it('a phone can’t turn it on or off, or make codes', async () => {
     const { port, access, tailscale } = await serve({ access: 'on' })
-    const { token } = await phonePair(port, access().createPairingCode().code)
-    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(token) })
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
     await typesOf(phone, 2)
     for (const message of [{ type: 'access.phone.set', on: false }, { type: 'access.phone.status' }]) {
       expect(await ask(phone, message, 'access.error')).toMatchObject({ message: 'Only the computer itself can do that.' })

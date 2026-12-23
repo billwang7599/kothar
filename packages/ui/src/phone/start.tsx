@@ -1,5 +1,5 @@
 // A phone's first screen (loaded only on a phone page: phone/page.ts). It asks the computer whether this browser is
-// paired (GET /device, by its cookie) and then shows the app, the pairing screen, or why it can't:
+// paired (GET /device, by its cookie and its key: phone/page.ts) and then shows the app, the pairing screen, or why it can't:
 //
 // - paired: the app, as on the computer, over the same socket.
 // - not paired: one code field. On an iPhone or iPad in the browser, first the step to add Kothar to the Home Screen:
@@ -9,10 +9,13 @@
 //   tried again by itself when the phone comes back to it or back online.
 //
 // A code never pairs by itself: the code a QR link carries (#pair=…) only fills the field, so opening the link in the
-// wrong place never spends it. The device token is never seen here: POST /pair puts it in an HttpOnly cookie.
+// wrong place never spends it. POST /pair puts one half of the phone's credential in an HttpOnly cookie and gives the
+// page the other, its key. A phone left with one half (the cookie cleared, or the key) gets 401 and pairs again.
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Root } from 'react-dom/client'
+import { DEVICE_KEY_HEADER } from '@kothar/core/shared'
 import { Button, ErrorText } from '../controls.tsx'
+import { deviceKey, keepDeviceKey } from './page.ts'
 
 export type Gate =
   | { kind: 'paired'; name: string }
@@ -25,7 +28,8 @@ export type Gate =
 export async function checkDevice(fetcher: typeof fetch = fetch): Promise<Gate> {
   let response: Response
   try {
-    response = await fetcher('/device', { cache: 'no-store', credentials: 'same-origin' })
+    const key = deviceKey()
+    response = await fetcher('/device', { cache: 'no-store', credentials: 'same-origin', headers: key ? { [DEVICE_KEY_HEADER]: key } : {} })
   } catch {
     return { kind: 'unreachable' }
   }
@@ -33,7 +37,11 @@ export async function checkDevice(fetcher: typeof fetch = fetch): Promise<Gate> 
     const body = (await response.json().catch(() => ({}))) as { name?: unknown }
     return { kind: 'paired', name: typeof body.name === 'string' ? body.name : 'your computer' }
   }
-  if (response.status === 401) return { kind: 'pair' }
+  // The server has cleared the cookie, if any; a key left alone is no use either.
+  if (response.status === 401) {
+    keepDeviceKey('')
+    return { kind: 'pair' }
+  }
   if (response.status === 404) return { kind: 'off' }
   // Tailscale answered for the computer, but nothing listens behind it: Kothar isn't running there.
   if (response.status === 502) return { kind: 'not-running' }
@@ -77,7 +85,7 @@ const PAIR_ERRORS: Record<string, string> = {
   unavailable: 'Your computer can’t pair right now. Open Settings → Phone access there.',
 }
 
-/** Trades the code for this device's cookie. Undefined when paired; otherwise why not, in plain words. */
+/** Trades the code for this device's cookie and key. Undefined when paired; otherwise why not, in plain words. */
 export async function pair(code: string, device: string, fetcher: typeof fetch = fetch): Promise<string | undefined> {
   let response: Response
   try {
@@ -90,7 +98,11 @@ export async function pair(code: string, device: string, fetcher: typeof fetch =
   } catch {
     return 'Can’t reach your computer. Check that it’s awake and Tailscale is on here.'
   }
-  if (response.ok) return undefined
+  if (response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { key?: unknown }
+    if (typeof body.key === 'string' && body.key && keepDeviceKey(body.key)) return undefined
+    return 'This browser won’t keep Kothar’s sign-in. Turn off private browsing, then pair with a new code.'
+  }
   if (response.status === 403) return 'Phone access is off on your computer. Turn it on in Settings → Phone access there.'
   const body = (await response.json().catch(() => ({}))) as { error?: unknown }
   return PAIR_ERRORS[String(body.error)] ?? 'Couldn’t pair. Try again.'

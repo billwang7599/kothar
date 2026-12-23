@@ -6,7 +6,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { coreUrl, serverFrames } from '../connection.ts'
-import { isPhonePage } from './page.ts'
+import { deviceKey, isPhonePage, keepDeviceKey } from './page.ts'
+import { DEVICE_KEY_HEADER } from '@kothar/core/shared'
 import { addFirst, checkDevice, deviceName, OutOfReach, pair, PairScreen } from './start.tsx'
 import { PhonePage } from '../settings/phone.tsx'
 import { pairLink, read, reset, take } from '../settings/phone-store.ts'
@@ -31,6 +32,7 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   reset()
+  localStorage.clear()
   serverFrames.send = undefined
   serverFrames.listeners.clear()
   vi.restoreAllMocks()
@@ -62,21 +64,37 @@ describe('which pages are phones', () => {
 describe('the phone’s first screen', () => {
   const answer = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
 
-  test('asks the computer whether this browser is paired', async () => {
-    expect(await checkDevice(answer(200, { name: 'mac' }))).toEqual({ kind: 'paired', name: 'mac' })
+  test('asks the computer whether this browser is paired, sending the page’s key in a header', async () => {
+    keepDeviceKey('page-key')
+    const paired = answer(200, { name: 'mac' })
+    expect(await checkDevice(paired)).toEqual({ kind: 'paired', name: 'mac' })
+    const [url, init] = (paired as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!
+    expect(url).toBe('/device')
+    expect((init as RequestInit).headers).toEqual({ [DEVICE_KEY_HEADER]: 'page-key' })
+    expect(deviceKey()).toBe('page-key')
+    // Not paired (the computer has cleared the cookie, if any): a key left alone is dropped too, so it pairs afresh.
     expect(await checkDevice(answer(401))).toEqual({ kind: 'pair' })
+    expect(deviceKey()).toBe('')
     expect(await checkDevice(answer(404))).toEqual({ kind: 'off' })
     expect(await checkDevice(answer(502))).toEqual({ kind: 'not-running' })
     const down = vi.fn(async () => Promise.reject(new TypeError('Load failed'))) as unknown as typeof fetch
     expect(await checkDevice(down)).toEqual({ kind: 'unreachable' })
   })
 
-  test('pairs with cookie: true and says every refusal in plain words', async () => {
-    const fetcher = answer(200, { deviceId: 'd1' })
+  test('pairs with cookie: true, keeps the key, and says every refusal in plain words', async () => {
+    const fetcher = answer(200, { deviceId: 'd1', key: 'page-key' })
     expect(await pair('KOTHAR-AAAAA-BBBBB', 'iPhone', fetcher)).toBeUndefined()
     const [url, init] = (fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!
     expect(url).toBe('/pair')
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({ code: 'KOTHAR-AAAAA-BBBBB', device: 'iPhone', cookie: true })
+    expect(deviceKey()).toBe('page-key')
+    // An answer without a key, or a browser that won't keep it, isn't paired.
+    expect(await pair('x', 'iPhone', answer(200, { deviceId: 'd1' }))).toMatch(/won’t keep/)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    expect(await pair('x', 'iPhone', answer(200, { deviceId: 'd1', key: 'k2' }))).toMatch(/won’t keep/)
+    vi.mocked(Storage.prototype.setItem).mockRestore()
     expect(await pair('x', 'iPhone', answer(400, { error: 'used' }))).toMatch(/already used/)
     expect(await pair('x', 'iPhone', answer(400, { error: 'expired' }))).toMatch(/ran out/)
     expect(await pair('x', 'iPhone', answer(400, { error: 'bad-code' }))).toMatch(/isn’t right/)
@@ -107,7 +125,7 @@ describe('the phone’s first screen', () => {
   })
 
   test('in the Home Screen app it pairs, then starts the app', async () => {
-    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"deviceId":"d1"}', { status: 200 }))
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"deviceId":"d1","key":"k"}', { status: 200 }))
     const done = vi.fn()
     render(<PairScreen platform={{ userAgent: IPHONE, maxTouchPoints: 5, standalone: true }} initialCode="" done={done} />)
     const input = container.querySelector<HTMLInputElement>('[aria-label="Pairing code"]')!

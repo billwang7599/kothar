@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { closeSync, constants, fchmodSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AccessReply, AccessRequest, DeviceInfo, HelloMessage, KotharDescriptor, PairError } from './shared.ts'
@@ -131,7 +131,18 @@ function loadSeen(file: string): Record<string, number> {
   }
 }
 
-type Device = { id: string; name: string; tokenHash: string; createdAt: number; lastSeenAt: number | null; revokedAt: number | null }
+// A phone (pairPhone) has two halves instead of one token: `read`, in its HttpOnly cookie, and `key`, which its page
+// keeps. readHash is sha256(read); tokenHash is sha256(`${read}:${key}`), so only both together act (verifyPhone), and
+// a phone's halves never pass as a device token (verify).
+type Device = {
+  id: string
+  name: string
+  tokenHash: string
+  readHash?: string
+  createdAt: number
+  lastSeenAt: number | null
+  revokedAt: number | null
+}
 type Saved = { devices: Device[]; publicOrigins: string[] }
 
 const isDevice = (value: unknown): value is Device => {
@@ -141,6 +152,7 @@ const isDevice = (value: unknown): value is Device => {
     typeof d.id === 'string' && /^[0-9a-f]{16,64}$/.test(d.id) &&
     typeof d.name === 'string' &&
     typeof d.tokenHash === 'string' && /^[0-9a-f]{64}$/.test(d.tokenHash) &&
+    (d.readHash === undefined || (typeof d.readHash === 'string' && /^[0-9a-f]{64}$/.test(d.readHash))) &&
     typeof d.createdAt === 'number' &&
     (d.lastSeenAt === null || typeof d.lastSeenAt === 'number') &&
     (d.revokedAt === null || typeof d.revokedAt === 'number')
@@ -173,6 +185,8 @@ function load(file: string): Saved | { damaged: string } {
 
 export type RemoteAccess = ReturnType<typeof openRemoteAccess>
 export type Redeemed = { token: string; deviceId: string }
+/** A phone's two halves: `read` for its HttpOnly cookie, `key` for its page to keep. */
+export type PhoneRedeemed = { deviceId: string; read: string; key: string }
 
 export function openRemoteAccess(options: {
   garage: string
@@ -188,11 +202,16 @@ export function openRemoteAccess(options: {
   const loaded = load(file)
   const damaged = 'damaged' in loaded ? loaded.damaged : undefined
   let saved: Saved = 'damaged' in loaded ? { devices: [], publicOrigins: [] } : loaded
-  // Live devices by token hash: the one lookup every request makes.
+  // Live devices by token hash: the one lookup every request makes. Phones by their read half's hash instead.
   const byHash = new Map<string, Device>()
+  const byRead = new Map<string, Device>()
   const index = () => {
     byHash.clear()
-    for (const device of saved.devices) byHash.set(device.tokenHash, device)
+    byRead.clear()
+    for (const device of saved.devices) {
+      if (device.readHash) byRead.set(device.readHash, device)
+      else byHash.set(device.tokenHash, device)
+    }
   }
   index()
   if (!damaged) {
@@ -251,21 +270,63 @@ export function openRemoteAccess(options: {
   const forgetSpentCodes = (at: number) => {
     for (const [hash, code] of codes) if (at - Math.max(code.expiresAt, code.usedAt ?? 0) > SPENT_CODE_MS) codes.delete(hash)
   }
-  const addDevice = (deviceName: string): Redeemed => {
+  const addDevice = (deviceName: string, hashes: Pick<Device, 'tokenHash' | 'readHash'>): string => {
     if (saved.devices.length >= MAX_DEVICES) throw new Error('Too many devices. Sign one out first.')
-    const token = randomBytes(32).toString('base64url')
-    const at = now()
     const device: Device = {
       id: randomBytes(8).toString('hex'),
       name: cleanName(deviceName),
-      tokenHash: sha256(token),
-      createdAt: at,
+      ...hashes,
+      createdAt: now(),
       lastSeenAt: null,
       revokedAt: null,
     }
     write({ ...saved, devices: [...saved.devices, device] })
     changed()
-    return { token, deviceId: device.id }
+    return device.id
+  }
+  const addToken = (deviceName: string): Redeemed => {
+    const token = randomBytes(32).toString('base64url')
+    return { token, deviceId: addDevice(deviceName, { tokenHash: sha256(token) }) }
+  }
+  const addPhone = (deviceName: string): PhoneRedeemed => {
+    const read = randomBytes(32).toString('base64url')
+    const key = randomBytes(32).toString('base64url')
+    return { read, key, deviceId: addDevice(deviceName, { tokenHash: sha256(`${read}:${key}`), readHash: sha256(read) }) }
+  }
+  // Marks a device seen now, writing devices-seen.json at most once a minute for it.
+  const seen = (device: Device) => {
+    const at = now()
+    device.lastSeenAt = at
+    if (at - (lastWritten.get(device.id) ?? -Infinity) >= LAST_SEEN_WRITE_MS) {
+      lastWritten.set(device.id, at)
+      try {
+        const seenAt = Object.fromEntries(saved.devices.flatMap((d) => (d.lastSeenAt === null ? [] : [[d.id, d.lastSeenAt]])))
+        saveFile(seenFile, JSON.stringify(seenAt) + '\n', false)
+      } catch {
+        // Last seen is a hint; a full disk mustn't lock the user out.
+      }
+    }
+    if (unsaved && at - lastTry >= RETRY_SAVE_MS) trySave()
+    return device.id
+  }
+  // A phone by its read half (its cookie), or undefined.
+  const phoneOf = (read: string) => (!damaged && read ? byRead.get(sha256(read)) : undefined)
+  // Spends a code, or says why not. Synchronous from check to write, so two redeems of one code can't both win. Every
+  // attempt counts toward the core's limit, right or wrong.
+  const spend = (typed: string): PairError | undefined => {
+    const at = now()
+    while (attempts.length && at - attempts[0]! >= MINUTE) attempts.shift()
+    if (attempts.length >= PAIR_ATTEMPTS_PER_MINUTE) return 'slow-down'
+    attempts.push(at)
+    if (damaged) return 'unavailable'
+    forgetSpentCodes(at)
+    const code = codes.get(sha256(normalizeCode(typed)))
+    if (!code) return 'bad-code'
+    if (code.usedAt !== null) return 'used'
+    if (at >= code.expiresAt) return 'expired'
+    // Spent before the write: a code is good once, even if saving the device then fails.
+    code.usedAt = at
+    return undefined
   }
 
   return {
@@ -280,20 +341,22 @@ export function openRemoteAccess(options: {
       const secret = tokenSecret(given)
       if (!secret) return undefined
       const device = byHash.get(sha256(secret))
-      if (!device) return undefined
-      const at = now()
-      device.lastSeenAt = at
-      if (at - (lastWritten.get(device.id) ?? -Infinity) >= LAST_SEEN_WRITE_MS) {
-        lastWritten.set(device.id, at)
-        try {
-          const seen = Object.fromEntries(saved.devices.flatMap((d) => (d.lastSeenAt === null ? [] : [[d.id, d.lastSeenAt]])))
-          saveFile(seenFile, JSON.stringify(seen) + '\n', false)
-        } catch {
-          // Last seen is a hint; a full disk mustn't lock the user out.
-        }
-      }
-      if (unsaved && at - lastTry >= RETRY_SAVE_MS) trySave()
-      return device.id
+      return device && seen(device)
+    },
+    /**
+     * The phone both halves belong to (its cookie's and its page's), or undefined: what the socket, uploads and GET
+     * /device need. The cookie alone reaches any program on another port of the same name, so it never acts.
+     */
+    verifyPhone(read: string, key: string): string | undefined {
+      const device = phoneOf(read)
+      if (!device || !key) return undefined
+      if (!timingSafeEqual(Buffer.from(sha256(`${read}:${key}`), 'hex'), Buffer.from(device.tokenHash, 'hex'))) return undefined
+      return seen(device)
+    },
+    /** The phone a cookie belongs to, for what a picture or a file link asks (nothing that acts), or undefined. */
+    verifyRead(read: string): string | undefined {
+      const device = phoneOf(read)
+      return device && seen(device)
     },
     hello: (): HelloMessage => ({ type: 'hello', app, protocol: PROTOCOL, min: MIN_PROTOCOL }),
     descriptor: (): KotharDescriptor => ({ app, protocol: PROTOCOL, min: MIN_PROTOCOL, name, pairing: 'code' }),
@@ -307,27 +370,18 @@ export function openRemoteAccess(options: {
       codes.set(sha256(normalizeCode(code)), { expiresAt, usedAt: null })
       return { code, expiresAt }
     },
-    /**
-     * Trades a code for a device token. Synchronous from check to write, so two redeems of one code can't both win.
-     * Every attempt counts toward the core's limit, right or wrong.
-     */
+    /** Trades a code for a device token (spend). */
     redeem(typed: string, deviceName: string): Redeemed | { error: PairError } {
-      const at = now()
-      while (attempts.length && at - attempts[0]! >= MINUTE) attempts.shift()
-      if (attempts.length >= PAIR_ATTEMPTS_PER_MINUTE) return { error: 'slow-down' }
-      attempts.push(at)
-      if (damaged) return { error: 'unavailable' }
-      forgetSpentCodes(at)
-      const code = codes.get(sha256(normalizeCode(typed)))
-      if (!code) return { error: 'bad-code' }
-      if (code.usedAt !== null) return { error: 'used' }
-      if (at >= code.expiresAt) return { error: 'expired' }
-      // Spent before the write: a code is good once, even if saving the device then fails.
-      code.usedAt = at
-      return addDevice(deviceName)
+      const error = spend(typed)
+      return error ? { error } : addToken(deviceName)
+    },
+    /** Trades a code for a phone's two halves (spend): one for its cookie, one for its page. */
+    redeemPhone(typed: string, deviceName: string): PhoneRedeemed | { error: PairError } {
+      const error = spend(typed)
+      return error ? { error } : addPhone(deviceName)
     },
     /** A device token straight away, for a socket already trusted to make one (the CLI over SSH). */
-    issue: (deviceName: string): Redeemed => (refuseIfDamaged(), addDevice(deviceName)),
+    issue: (deviceName: string): Redeemed => (refuseIfDamaged(), addToken(deviceName)),
     devices: (): DeviceInfo[] => saved.devices.map(({ id, name, createdAt, lastSeenAt }) => ({ id, name, createdAt, lastSeenAt })),
     /**
      * Signs a device out: its token stops working on every route at once, its live sockets are closed, and it's

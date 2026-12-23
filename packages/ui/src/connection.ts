@@ -1,12 +1,12 @@
 import { startTransition, useCallback, useEffect, useRef } from 'react'
-import { BAD_TOKEN_CLOSE_CODE, type ClientMessage, type SystemFont } from '@kothar/core/shared'
+import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, type ClientMessage, type SystemFont } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
 import { receiveDamagedSpaces } from './damaged-spaces.tsx'
 import { isOnline, subscribeOnline } from './online.ts'
 import { outbox } from './chat/outbox.ts'
 import { idleHeld } from './idle-gate.ts'
-import { isPhonePage } from './phone/page.ts'
+import { deviceKey, isPhonePage } from './phone/page.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
@@ -25,7 +25,8 @@ export function coreUrl(
   const set = env.VITE_KOTHAR_CORE_URL
   const base = core || set || (env.DEV ? DEV_CORE_URL : `${page.protocol === 'https:' ? 'wss' : 'ws'}://${page.host}`)
   const url = new URL(base)
-  // A phone has none: its cookie goes by itself (phone/page.ts), so nothing secret is ever in its URLs.
+  // A phone has none: its cookie goes by itself and its key in a header or subprotocol (phone/page.ts), so nothing
+  // secret is ever in its URLs.
   if (token) url.searchParams.set('token', token)
   return url.href
 }
@@ -78,14 +79,20 @@ export function uploadFile(file: Blob, onProgress: (fraction: number) => void): 
   })
   request.open('POST', uploadUrl(windowCoreUrl()))
   request.setRequestHeader('content-type', 'application/octet-stream')
+  const key = phoneKey()
+  if (key) request.setRequestHeader(DEVICE_KEY_HEADER, key)
   request.send(file)
   return { done, abort: () => request.abort() }
 }
 
+/** A phone's key (phone/page.ts), or '' anywhere else. */
+const phoneKey = () => (isPhonePage() ? deviceKey() : '')
+
 /** Tells the core a streamed file won't be sent after all, so it's deleted now rather than swept a day later. */
 export function dropUpload(id: string) {
   const url = uploadUrl(windowCoreUrl(), id)
-  void fetch(url, { method: 'DELETE' }).catch(() => {})
+  const key = phoneKey()
+  void fetch(url, { method: 'DELETE', headers: key ? { [DEVICE_KEY_HEADER]: key } : {} }).catch(() => {})
 }
 
 /** Where a picture a chat's reply shows is served (core.chatImage); the core finds the path in the chat's places. */
@@ -271,7 +278,9 @@ export function useCore(dispatch: (action: Action) => void) {
     const stopOnline = subscribeOnline(reportOnline)
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     const connect = () => {
-      const socket = new WebSocket(coreUrl(ENV, location, token, core))
+      // A phone offers its key as the subprotocol after DEVICE_PROTOCOL; the core names back only DEVICE_PROTOCOL.
+      const key = phone ? deviceKey() : ''
+      const socket = new WebSocket(coreUrl(ENV, location, token, core), key ? [DEVICE_PROTOCOL, key] : undefined)
       socketRef.current = socket
       serverFrames.send = (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m))
       const batch = frameBatcher<Action>((messages) => {

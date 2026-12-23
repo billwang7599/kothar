@@ -8,7 +8,7 @@ import type { Core } from './core.ts'
 import { UploadTooBig } from './uploads.ts'
 import { cachedSystemFonts } from './system-fonts.ts'
 import { messageOf } from './util.ts'
-import { BAD_TOKEN_CLOSE_CODE, IMAGE_TYPES, type AccessReply, type CoreMessage, type HelloMessage } from './shared.ts'
+import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, IMAGE_TYPES, type AccessReply, type CoreMessage, type HelloMessage } from './shared.ts'
 import { handleAccessRequest, isAccessRequest, type Caller, type RemoteAccess } from './remote-access.ts'
 import { isPhoneRequest, phoneRequests } from './phone-access.ts'
 import type { TailscaleOptions } from './tailscale.ts'
@@ -29,14 +29,20 @@ const CONTENT_TYPES: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 }
 
-// A phone's device token (phone-access.ts), as an HttpOnly cookie on the Tailscale address only: the page's scripts
-// never see it, it's never in a URL (sockets, pictures and uploads all carry it by themselves), and SameSite=Strict
-// keeps other sites from sending it. __Host- makes the browser refuse it without https, a path of / and no Domain.
-// About 400 days, the longest browsers keep one; every visit starts the count again (GET /device).
+// A phone's credential is two halves (remote-access.ts pairPhone), so neither alone acts:
+// - `read`, in an HttpOnly cookie on the Tailscale address: the page's scripts never see it, and it's never in a URL.
+//   __Host- makes the browser refuse it without https, a path of / and no Domain; SameSite=Strict keeps other sites
+//   from sending it. But a cookie is scoped to a host, not a port: the browser also sends it to any other program
+//   served on another port of the same name (phone access falls back to 8443 when 443 is taken). So by itself it only
+//   reads, as a picture or a file link must (an <img> or <a> can't carry a header): never the socket, an upload or
+//   /device.
+// - `key`, which the page keeps in localStorage (scoped to the exact origin, port included) and sends in
+//   DEVICE_KEY_HEADER, or on the socket as the subprotocol after DEVICE_PROTOCOL. Never in a URL.
+// About 400 days, the longest browsers keep a cookie; every visit starts the count again (GET /device).
 export const DEVICE_COOKIE = '__Host-kothar-device'
 const DEVICE_COOKIE_SECONDS = 400 * 24 * 60 * 60
-const deviceCookie = (token: string) =>
-  `${DEVICE_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${DEVICE_COOKIE_SECONDS}`
+const deviceCookie = (read: string) =>
+  `${DEVICE_COOKIE}=${read}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${DEVICE_COOKIE_SECONDS}`
 const CLEAR_DEVICE_COOKIE = `${DEVICE_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`
 /** The device cookie a request carries, or ''. */
 export function cookieToken(header: string | undefined): string {
@@ -46,6 +52,16 @@ export function cookieToken(header: string | undefined): string {
   }
   return ''
 }
+/** The page's half a request carries in DEVICE_KEY_HEADER, or ''. */
+const pageKey = (request: IncomingMessage) => String(request.headers[DEVICE_KEY_HEADER] ?? '')
+/** The page's half a socket offers: the subprotocol after DEVICE_PROTOCOL, or ''. */
+export function protocolKey(header: string | undefined): string {
+  const offered = (header ?? '').split(',').map((part) => part.trim())
+  return offered[0] === DEVICE_PROTOCOL ? (offered[1] ?? '') : ''
+}
+// The app's page, never inside another's frame: not another site's, nor another program's on another port of the
+// Tailscale name. Sandboxed pages are drawn from srcdoc and files come from their own routes, so nothing frames it.
+const NO_FRAMING = { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
 // The app's shell may be kept by the phone's service worker; everything else the UI fetches has a hashed name.
 const NO_CACHE = new Set(['index.html', 'manifest.webmanifest', 'sw.js'])
 
@@ -103,17 +119,19 @@ export async function startServer(options: {
   const deviceOrigin = (origin: string | undefined): origin is string =>
     !!access && !!origin && (access.isPublicOrigin(origin) || origin === loopbackOrigin)
   // A token-checked HTTP request's caller, and the Origin its CORS answer names (only ever one that's allowed, never
-  // *). The window's token keeps today's rule (any Origin, or none, as an <img> sends) except a public one.
-  const httpCaller = (request: { headers: { origin?: string; cookie?: string } }, given: string): { cors: string; device?: string } | undefined => {
+  // *). The window's token keeps today's rule (any Origin, or none, as an <img> sends) except a public one. `acts`: a
+  // request that does something (an upload), where a phone needs both halves; otherwise its cookie alone reads.
+  const httpCaller = (request: IncomingMessage, given: string, acts = false): { cors: string; device?: string } | undefined => {
     const { origin } = request.headers
+    const read = cookieToken(request.headers.cookie)
     if (access && origin && access.isPublicOrigin(origin)) {
-      const device = access.verify(given || cookieToken(request.headers.cookie))
+      const device = given ? access.verify(given) : acts ? access.verifyPhone(read, pageKey(request)) : access.verifyRead(read)
       return device ? { cors: origin, device } : undefined
     }
     // A phone's picture or file: same-origin GETs name no Origin, so only its cookie says who it is. Taken only while
     // phone access is on; a cookie can only have been set on the Tailscale address (__Host-, https).
-    if (access && !origin && !given && access.publicOrigins().length > 0) {
-      const device = access.verify(cookieToken(request.headers.cookie))
+    if (access && !origin && !given && !acts && access.publicOrigins().length > 0) {
+      const device = access.verifyRead(read)
       if (device) return { cors: uiOrigin, device }
     }
     if (sameToken(given, token)) return { cors: uiOrigin }
@@ -146,6 +164,7 @@ export async function startServer(options: {
     const name = file.slice(uiDir.length + 1)
     response.writeHead(200, {
       'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
+      ...(file === index && NO_FRAMING),
       ...(NO_CACHE.has(name) && { 'cache-control': 'no-cache' }),
       // The phone's service worker may look after the whole app, from / (sw.js).
       ...(name === 'sw.js' && { 'service-worker-allowed': '/' }),
@@ -171,12 +190,12 @@ export async function startServer(options: {
       const cors = {
         'access-control-allow-origin': corsOrigin(origin),
         'access-control-allow-methods': 'POST, DELETE',
-        'access-control-allow-headers': 'content-type',
+        'access-control-allow-headers': `content-type, ${DEVICE_KEY_HEADER}`,
       }
       if (request.method === 'OPTIONS') return response.writeHead(204, cors).end()
       // Only the window sends files: its Origin and its token. Or a device, from an Origin a device may use.
       if (origin !== uiOrigin && !deviceOrigin(origin)) return response.writeHead(403).end()
-      const caller = httpCaller(request, tokenOf(url))
+      const caller = httpCaller(request, tokenOf(url), true)
       if (!caller || (caller.device === undefined && origin !== uiOrigin)) return response.writeHead(401, cors).end()
       if (request.method === 'DELETE' && upload[1]) {
         core.dropUpload(upload[1])
@@ -311,20 +330,21 @@ export async function startServer(options: {
     })
     response.end(request.method === 'HEAD' ? undefined : JSON.stringify(access.descriptor()))
   }
-  // Whether this browser is a paired phone (its cookie), for the page to choose between the app and pairing. 200 with
-  // this computer's name, starting the cookie's count again; 401 (the cookie cleared) when it isn't; 404 while phone
-  // access is off. Never says which device, or anything about another.
+  // Whether this browser is a paired phone (its cookie and its page's half, both), for the page to choose between the
+  // app and pairing. 200 with this computer's name, starting the cookie's count again; 401 (the cookie cleared) when it
+  // isn't, so a phone holding only one half pairs again; 404 while phone access is off. Never says which device, or
+  // anything about another.
   const serveDevice = (request: IncomingMessage, response: ServerResponse) => {
     const { origin } = request.headers
     if (origin && !(access?.isPublicOrigin(origin) ?? false)) return response.writeHead(403).end()
     if (request.method !== 'GET') return response.writeHead(405).end()
     const json = { 'content-type': 'application/json', 'cache-control': 'no-store' }
     if (!access || access.publicOrigins().length === 0) return response.writeHead(404, json).end(JSON.stringify({ error: 'off' }))
-    const given = cookieToken(request.headers.cookie)
-    if (!given || !access.verify(given)) {
-      return response.writeHead(401, { ...json, ...(given && { 'set-cookie': CLEAR_DEVICE_COOKIE }) }).end(JSON.stringify({ error: 'not-paired' }))
+    const read = cookieToken(request.headers.cookie)
+    if (!access.verifyPhone(read, pageKey(request))) {
+      return response.writeHead(401, { ...json, ...(read && { 'set-cookie': CLEAR_DEVICE_COOKIE }) }).end(JSON.stringify({ error: 'not-paired' }))
     }
-    response.writeHead(200, { ...json, 'set-cookie': deviceCookie(given) }).end(JSON.stringify({ name: access.descriptor().name }))
+    response.writeHead(200, { ...json, 'set-cookie': deviceCookie(read) }).end(JSON.stringify({ name: access.descriptor().name }))
   }
   // A pairing code for a device token (remote-access.ts redeem), only from an Origin a device may use. The body is
   // JSON (so a browser must ask first), small, and must arrive within PAIR_BODY_MS.
@@ -367,9 +387,11 @@ export async function startServer(options: {
       }
       const json = { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' }
       if (typeof body.code !== 'string' || typeof body.device !== 'string') return response.writeHead(400, cors).end()
+      // A phone (cookie: true, from the Tailscale address): one half goes into its cookie, the other to its page.
+      const phone = body.cookie === true && access.isPublicOrigin(origin)
       let result
       try {
-        result = access.redeem(body.code, body.device)
+        result = phone ? access.redeemPhone(body.code, body.device) : access.redeem(body.code, body.device)
       } catch {
         return response.writeHead(500, cors).end()
       }
@@ -377,15 +399,18 @@ export async function startServer(options: {
         const status = result.error === 'slow-down' ? 429 : result.error === 'unavailable' ? 503 : 400
         return response.writeHead(status, json).end(JSON.stringify({ error: result.error }))
       }
-      // A phone (cookie: true, from the Tailscale address): the token goes only into its cookie, never to the page.
-      if (body.cookie === true && access.isPublicOrigin(origin)) {
-        return response.writeHead(200, { ...json, 'set-cookie': deviceCookie(result.token) }).end(JSON.stringify({ deviceId: result.deviceId }))
+      if ('read' in result) {
+        const answer = { deviceId: result.deviceId, key: result.key }
+        return response.writeHead(200, { ...json, 'set-cookie': deviceCookie(result.read) }).end(JSON.stringify(answer))
       }
       response.writeHead(200, json).end(JSON.stringify(result))
     })
   }
   const wss = new WebSocketServer({
     server: http,
+    // A phone offers DEVICE_PROTOCOL and its half after it: only DEVICE_PROTOCOL is named back, never the half.
+    // Anyone else gets ws's usual choice, the first offered.
+    handleProtocols: (offered) => (offered.has(DEVICE_PROTOCOL) ? DEVICE_PROTOCOL : (offered.values().next().value ?? false)),
     verifyClient: (info, accept) =>
       accept(
         info.origin === uiOrigin || deviceOrigin(info.req.headers.origin) || (!info.req.headers.origin && !!cliToken),
@@ -459,12 +484,13 @@ export async function startServer(options: {
       })
     : undefined
   // Who a new socket is (remote-access.ts Caller), or undefined to refuse it. The window's Origin takes the window's
-  // token; no Origin (the CLI) takes only the CLI's; an Origin a device may use takes a device token. A public Origin
-  // takes nothing else.
-  const socketCaller = (origin: string | undefined, given: string, cookie: string): Caller | undefined => {
+  // token; no Origin (the CLI) takes only the CLI's; an Origin a device may use takes a device token, and a public one
+  // also a phone's two halves (its cookie and its page's half as the subprotocol). A public Origin takes nothing else.
+  const socketCaller = (origin: string | undefined, given: string, request: IncomingMessage): Caller | undefined => {
     if (!origin) return cliToken && sameToken(given, cliToken) ? { kind: 'cli' } : undefined
     if (access?.isPublicOrigin(origin)) {
-      const deviceId = access.verify(given || cookie)
+      const read = cookieToken(request.headers.cookie)
+      const deviceId = given ? access.verify(given) : access.verifyPhone(read, protocolKey(request.headers['sec-websocket-protocol']))
       return deviceId ? { kind: 'device', deviceId } : undefined
     }
     if (origin === uiOrigin && sameToken(given, token)) return { kind: 'window' }
@@ -478,7 +504,7 @@ export async function startServer(options: {
   wss.on('connection', (socket, request) => {
     const given = new URL(request.url ?? '/', 'ws://core').searchParams.get('token') ?? ''
     const { origin } = request.headers
-    const caller = socketCaller(origin, given, cookieToken(request.headers.cookie))
+    const caller = socketCaller(origin, given, request)
     if (!caller) return socket.close(BAD_TOKEN_CLOSE_CODE, 'Missing or wrong token')
     if (caller.kind === 'device') {
       const sockets = deviceSockets.get(caller.deviceId) ?? new Set()
