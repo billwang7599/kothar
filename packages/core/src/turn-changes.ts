@@ -15,7 +15,7 @@ export type TurnChangesDeps = {
 }
 
 // The most rows one turn's line keeps; a turn that changed more lists the first ones (files first).
-export const CHANGES_MAX_ITEMS = 200
+const CHANGES_MAX_ITEMS = 200
 
 export function openTurnChanges(deps: TurnChangesDeps) {
   const { now, append, files } = deps

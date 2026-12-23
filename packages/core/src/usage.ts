@@ -53,7 +53,7 @@ export function addUsage(totals: UsageTotals, record: Usage & { source?: UsageRe
 }
 
 /** Totals added together, into a new one. */
-export function sumTotals(all: readonly (UsageTotals | undefined)[]): UsageTotals {
+function sumTotals(all: readonly (UsageTotals | undefined)[]): UsageTotals {
   const sum = emptyTotals()
   for (const totals of all) {
     if (!totals) continue
@@ -95,14 +95,14 @@ export function totalsOf(dir: string, chatId: string) {
 }
 
 /** Adds every record in each of `from`'s usage files to `to`'s, as they are. Returns them. */
-export function carryUsage(from: readonly string[], to: string) {
+function carryUsage(from: readonly string[], to: string) {
   const records = from.flatMap(readUsage)
   if (records.length) appendFileSync(join(to, USAGE_FILE), records.map((record) => JSON.stringify(record) + '\n').join(''))
   return records
 }
 
 /** Adds one record to dir's usage.jsonl. */
-export const appendUsage = (dir: string, record: UsageRecord) =>
+const appendUsage = (dir: string, record: UsageRecord) =>
   appendFileSync(join(dir, USAGE_FILE), JSON.stringify(record) + '\n')
 
 /**

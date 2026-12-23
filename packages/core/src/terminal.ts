@@ -88,7 +88,7 @@ export function launchesFor(
   ]
 }
 
-export const nameOf = (choice: string | undefined) => MAC_TERMINALS.find((t) => t.id === choice)?.name
+const nameOf = (choice: string | undefined) => MAC_TERMINALS.find((t) => t.id === choice)?.name
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === 'ENOENT'
 

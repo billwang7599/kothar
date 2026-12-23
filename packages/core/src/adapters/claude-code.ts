@@ -209,7 +209,7 @@ function initializeReply(machine: Machine): Promise<any> {
  * alias like "opus" keeps the alias), its effort levels where they differ from EFFORTS, and the "default" row's model.
  * The fixed MODELS it doesn't name follow, as older versions it still runs. Undefined when the reply lists no models.
  */
-export function modelsOf(reply: any) {
+function modelsOf(reply: any) {
   const rows: any[] = Array.isArray(reply?.models) ? reply.models.filter(isRecord) : []
   const listed = new Map<string, ThinkingLevel[] | undefined>()
   let defaultModel: string | undefined
@@ -369,7 +369,7 @@ const str = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
 // What an Edit, MultiEdit or Write call will change, from its input: old and new strings (only a part of the file, so
 // no line numbers), or a Write's whole new text. Claude Code's result numbers them (diffsOfResult).
-export function diffsOfInput(name: string, input: any): EditDiff[] | undefined {
+function diffsOfInput(name: string, input: any): EditDiff[] | undefined {
   const path = str(input?.file_path)
   if (path === undefined) return undefined
   if (name === 'Edit' && str(input.new_string) !== undefined) return changed([diffOfTexts(path, str(input.old_string), input.new_string)])
@@ -383,7 +383,7 @@ export function diffsOfInput(name: string, input: any): EditDiff[] | undefined {
 
 // What an edit changed, from Claude Code's result for it (tool_use_result): the hunks it numbered (structuredPatch), or
 // a new file's text.
-export function diffsOfResult(result: any): EditDiff[] | undefined {
+function diffsOfResult(result: any): EditDiff[] | undefined {
   const path = str(result?.filePath)
   if (path === undefined) return undefined
   if (result.type === 'create' && str(result.content) !== undefined) return changed([diffOfTexts(path, undefined, result.content, { numbered: true, change: 'add' })])

@@ -19,7 +19,7 @@ import { WORKERS_DIR } from './worker-checkouts.ts'
 // every time it renders.
 const CHECK_TTL_MS = 10_000
 // The most paths one check answers, and the longest path it looks at.
-export const MAX_CHECKED = 200
+const MAX_CHECKED = 200
 const MAX_PATH = 1024
 const OPEN_TIMEOUT_MS = 15_000
 
@@ -39,8 +39,8 @@ export const MAX_CHAT_IMAGE_BYTES = 25 * 1024 * 1024
 
 // Files an extension's file view shows (GET /chats/<id>/file?path=…, server.ts), by extension: today only PDFs, which
 // the window draws in a frame. Served under a CSP sandbox, so nothing in them runs as Kothar.
-export const CHAT_FILE_TYPES: Record<string, string> = { '.pdf': 'application/pdf' }
-export const MAX_CHAT_FILE_BYTES = 500 * 1024 * 1024
+const CHAT_FILE_TYPES: Record<string, string> = { '.pdf': 'application/pdf' }
+const MAX_CHAT_FILE_BYTES = 500 * 1024 * 1024
 
 /**
  * Why a chat's image wasn't served: each becomes its own HTTP status, which the window turns into a message.

@@ -61,7 +61,7 @@ export const PROCESS_RULES =
   "stop_process for ones started through start_process. If you don't know the PID, leave the process running and say so."
 
 // own: a worker's own worktree (worker-checkouts.ts), not the space's.
-export type InstructionCheckout = { folder: string; path: string; branch: string; own?: boolean }
+type InstructionCheckout = { folder: string; path: string; branch: string; own?: boolean }
 
 // One extension's block among the context items (ExtensionContextInstruction), as the core checked it.
 export type ContextBlock = {

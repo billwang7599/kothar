@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 export const STREAMED_FILE = 'streaming.txt'
 /** How often new streamed text is written at most (ms): what a crash can lose at worst. */
-export const STREAMED_SAVE_MS = 500
+const STREAMED_SAVE_MS = 500
 
 type Pending = { dir: string; text: string; timer?: ReturnType<typeof setTimeout>; written: boolean }
 

@@ -15,10 +15,10 @@ const EXTRA_PATH = (home: string) => ['/opt/homebrew/bin', '/usr/local/bin', `${
 const MISSING = `for c; do case "$c" in /*) [ -x "$c" ] || printf '%s\\n' "$c" ;; *) command -v "$c" >/dev/null 2>&1 || printf '%s\\n' "$c" ;; esac; done; true`
 
 /** An environment variable or header that holds a secret, by its name. */
-export const secretName = (name: string) => /key|token|secret|password|passwd|credential|auth|cookie|session|pat$/i.test(name)
+const secretName = (name: string) => /key|token|secret|password|passwd|credential|auth|cookie|session|pat$/i.test(name)
 
 /** A value left for the user to fill in: empty, <your-token>, YOUR_API_KEY, xxx, …. */
-export const placeholder = (value: string) =>
+const placeholder = (value: string) =>
   !value.trim() || /^<.*>$|^\{\{.*\}\}$|^your[_\s-]|[_-]here$|^x{3,}$|^\.\.\.$|^…$|^(?:Bearer\s+)?(?:<.*>|YOUR[_-].*|x{3,})$/i.test(value.trim())
 
 /** The shell variables a value takes its text from (${NAME}, $NAME, ${env:NAME}), which Kothar doesn't fill in. */

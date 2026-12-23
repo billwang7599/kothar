@@ -14,11 +14,11 @@ import type { Chat } from './chat.ts'
 import { countLines, unifiedPatch } from './line-diff.ts'
 import type { ChangeItem, Machine } from './shared.ts'
 
-export const CHANGES_DIR = 'changes'
+const CHANGES_DIR = 'changes'
 export const MAX_FILE_BYTES = 1024 * 1024
-export const MAX_KEPT_BYTES = 50 * 1024 * 1024
+const MAX_KEPT_BYTES = 50 * 1024 * 1024
 // The most files one turn lists; a turn that changed more lists the first ones.
-export const MAX_FILES = 200
+const MAX_FILES = 200
 // How long a git status may take before the turn lists only what its edit tools named.
 const GIT_TIMEOUT_MS = 5_000
 // Files a command changed that the line leaves out: lockfiles are noise next to what the agent meant to change.
@@ -30,7 +30,7 @@ const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 // One way a file can be: absent, text, or listed without counts (binary, too big).
 export type FileState = { absent: true } | { text: string } | { binary: true } | { big: true }
 
-export const readState = (path: string): FileState => {
+const readState = (path: string): FileState => {
   try {
     const stat = statSync(path)
     if (!stat.isFile()) return { absent: true }

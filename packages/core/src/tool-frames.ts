@@ -9,10 +9,10 @@ import type { Chat } from './chat.ts'
 import type { ToolFramePage } from './shared.ts'
 import { escapeRegExp, isRecord } from './util.ts'
 
-export const TOOL_FRAMES_DIR = 'tool-frames'
+const TOOL_FRAMES_DIR = 'tool-frames'
 // The longest page kept, and how long render may take before the agent gets its result without one.
 export const TOOL_FRAME_MAX_BYTES = 5 * 1024 * 1024
-export const TOOL_FRAME_RENDER_MS = 15_000
+const TOOL_FRAME_RENDER_MS = 15_000
 
 type Call = { tool: ExtensionTool; extension: string; values: ExtensionValues; host: ExtensionHost }
 

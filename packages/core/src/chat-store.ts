@@ -299,7 +299,7 @@ const shareLong = (entry: Fields, pool: string[]) => {
  * never the text, so the entries read and save exactly as before. Longer texts are compared only within those pairs,
  * never hashed, so reading a log stays about as fast.
  */
-export function shareStrings<T extends object>(entries: T[]): T[] {
+function shareStrings<T extends object>(entries: T[]): T[] {
   const started = new Map<string, Fields>()
   for (const entry of entries as unknown as Fields[]) {
     const type = entry.type
@@ -385,7 +385,7 @@ export function readSaved(file: string, without: string): Record<string, any> {
  * got their names keep the old types: `subagent.report` is `worker.report`, and `mod.note` (with `mod`)
  * `extension.note`.
  */
-export function renameEntry<T extends { type: string }>(entry: T): T {
+function renameEntry<T extends { type: string }>(entry: T): T {
   if (entry.type === 'subagent.report') return { ...entry, type: 'worker.report' }
   if (entry.type !== 'mod.note') return entry
   const { mod, ...rest } = entry as T & { mod?: string }

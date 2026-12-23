@@ -90,7 +90,7 @@ const REPO_READ_ONLY = ['hooks', 'config']
  * A git folder's own git dir and the repository's common one, read from the files (as hasNoCommits does), so the
  * sandbox can be planned without running git. A linked worktree's both lie outside the folder.
  */
-export const gitDirsOf = (folder: string) => {
+const gitDirsOf = (folder: string) => {
   try {
     const dotGit = join(folder, '.git')
     const own = statSync(dotGit).isDirectory()
