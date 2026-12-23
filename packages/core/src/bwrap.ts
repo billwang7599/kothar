@@ -28,9 +28,9 @@
 //   bind grows with the mounts already made (460 entries took 160 ms against 5, and it stops at 9,000 arguments).
 // - a per-user folder of an installed program (/tmp/tmux-<uid>): made first, mode 700 as the program makes it, so
 //   it can be covered; the program then uses that folder.
+// - anything else that is missing while its program is installed is a gap, said once.
 // A covered folder, and the runtime folder, get mode 700 (--perms, bwrap 0.5.0+; an older bwrap leaves 755): tmux
 // refuses a socket folder others can read, so an agent's own tmux couldn't start in it.
-// - anything else that is missing while its program is installed is a gap, said once.
 // A folder is never covered whole when it is or holds home, a writable path or a read-only one, or can be written (the
 // deepest mount over it is writable): the tmpfs would hide the user's files and keep the agent's writes there only
 // until the sandbox ends (lost without a word). Only the sockets in it now are covered, and the gap is said. A folder
