@@ -68,9 +68,11 @@ test('a panel whose code fails to load twice says so with Try again in its place
   const { ExtensionViewer } = await import('./extension-viewer.tsx')
   vi.useFakeTimers()
   const host = draw(<ExtensionViewer view={{ type: 'text', text: 'Ship the fix' }} act={() => {}} />)
-  await act(async () => void (await vi.advanceTimersByTimeAsync(LATE_RETRY_MS)))
-  await act(async () => void (await vi.advanceTimersByTimeAsync(0)))
-  expect(host.textContent).toContain(LATE_FAILED_TEXT)
+  // Each failed import takes as long as it takes, and only then starts or ends the wait: step past the wait until both failed.
+  await vi.waitFor(async () => {
+    await act(async () => void (await vi.advanceTimersByTimeAsync(LATE_RETRY_MS)))
+    expect(host.textContent).toContain(LATE_FAILED_TEXT)
+  })
   const tryAgain = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again')
   expect(tryAgain).toBeDefined()
   vi.useRealTimers()
