@@ -164,6 +164,17 @@ describe('learn', () => {
     expect(next.options.instructions).toContain('- Always stack PRs on the open stack (from 0)')
   })
 
+  it('says the line back with one full stop, never two', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const token = t.send(chatId, 'rules').options.kotharMcp!.token
+    expect((await t.tool(token, 'learn', { text: 'Always lint' })).text).toBe('Learned: Always lint. Learned has 1.')
+    expect((await t.tool(token, 'learn', { text: 'Always run the tests first.' })).text).toBe('Learned: Always run the tests first. Learned has 2.')
+    expect((await t.tool(token, 'learn', { text: 'Never force-push!' })).text).toBe('Learned: Never force-push! Learned has 3.')
+    expect((await t.tool(token, 'learn', { text: 'Ask before merging?' })).text).toBe('Learned: Ask before merging? Learned has 4.')
+    expect((await t.tool(token, 'learn', { text: 'Keep replies short…' })).text).toBe('Learned: Keep replies short… Learned has 5.')
+  })
+
   it('replaces an earlier line, and forget_learned removes one', async () => {
     const t = await start()
     const chatId = t.space()
