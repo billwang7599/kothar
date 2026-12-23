@@ -76,7 +76,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 z-30 bg-backdrop" {...MOTION.fade} />
+              <m.div className="fixed inset-0 z-30 bg-backdrop" {...MOTION.popup} />
             </Dialog.Overlay>
             <Dialog.Content
               forceMount
@@ -87,7 +87,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
             >
               <m.div
                 className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-elevated p-16 pt-14 text-text shadow-overlay"
-                {...MOTION.pop}
+                {...MOTION.popup}
               >
                 <Dialog.Title className="display text-title leading-[1.2]">Copy changes back</Dialog.Title>
                 <p className="font-mono text-xs wrap-anywhere text-muted">{path}</p>

@@ -1075,7 +1075,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
         {request && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
+              <m.div className="fixed inset-0 bg-backdrop" {...MOTION.popup} />
             </Dialog.Overlay>
             <Dialog.Content
               forceMount
@@ -1092,7 +1092,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
             >
               <m.form
                 className="fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
-                {...MOTION.pop}
+                {...MOTION.popup}
                 onSubmit={submit}
               >
                 <Dialog.Title className="display text-[16px] leading-[1.2]">
