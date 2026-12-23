@@ -5,13 +5,17 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
+import { ExtensionViewer as LateExtensionViewer } from '../extension-viewer.tsx'
 import { stubResizeObserver } from '../test-layout.ts'
 import { noteViewKey } from '../state.ts'
 import { NoteView } from './note-view.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+// Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.
+beforeAll(async () => void (await LateExtensionViewer.late.start()))
 
 let root: Root
 let container: HTMLElement
