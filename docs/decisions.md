@@ -794,6 +794,19 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     styles.css, `usePhone` in layout.ts; DESIGN.md → Touch): never by window width alone, so a narrow desktop window
     with a mouse stays exactly as it was. On a touch keyboard Return adds a line and Send sends, since there's no
     Shift+Return and a stray Return starts an agent.
+- **On touch, a finger lands on the nearest control** (DESIGN.md → Touch): a small control's 44 px square
+    (`touch-hit`) never covers a neighbour, so a tap on any visible part of a button is that button's, and neighbours
+    split the space between them. Small neighbours sit 44 px apart on touch rather than clipping each square at the
+    halfway line: that needs no CSS, keeps every square a full 44 px (Apple's least), and costs a few px of width a
+    phone has in a reply's bar or a header. `phone:check` goes over every pair of neighbouring controls on the main
+    screens (`fairFingers`).
+- **A popup on a phone fills the window, with only its ✕** (`PopupFrame`): a box with a margin around it wasted a
+    phone's width, and maximise, its resize corner and key hints (Settings' `/`, a question's 1, 2, 3) do nothing for a
+    finger. Its colour runs under the notch and home bar; its content is padded by #root's own inset (`--root-inset`,
+    viewport.ts), so it clears the keyboard too.
+- **On a phone the list has no sidebar toggle** (left-sidebar.tsx): the list is the first screen, as a phone's list of
+    chats is. The desktop's panel icon there went to the chat, which a phone user doesn't read from that icon; the open
+    chat shows selected and a tap on it goes back.
 - **Agents' tool endpoint (`/mcp`) answers only requests that came straight to the core** (core `server.ts`
   `straightToCore`): Host exactly `127.0.0.1:<its port>` and no proxy header (`X-Forwarded-*`, `Forwarded`,
   `Tailscale-*`), else a bare 403 before the session key is read. Serve proxies the whole core over loopback, so the

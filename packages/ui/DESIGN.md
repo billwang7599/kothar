@@ -578,21 +578,39 @@ goes there instead.
 
 - **A phone shows the list or the chat, one at a time.** A phone is a finger on a window under 600 px (`PHONE_QUERY`).
   There the sidebar over the chat (see above) fills the window; opening a space, a subagent or Home closes it, and the
-  chat header's left toggle becomes a ‹ named "Spaces" that goes back to it, as a phone's back button does. Tablets
-  keep the desktop's layout: sidebars dock from the same widths.
+  chat header's left toggle becomes a ‹ named "Spaces" that goes back to it, as a phone's back button does. The list is
+  the first screen, like a phone's list of chats: no sidebar toggle over it (an icon with a panel in it meant nothing
+  there); the open chat shows selected, and tapping it goes back. Tablets keep the desktop's layout: sidebars dock from
+  the same widths.
 - **A finger gets 44 px.** `--control` is 44 px, so rows, buttons and fields grow to it. A small control (an icon
-  button, a ⋯, Send and Stop, the fold chevron) keeps its look and takes a finger anywhere in a 44 px square around its
-  centre (`touch-hit`: an invisible `::after`). Neighbours spread to a 12 px gap where those squares would overlap
-  (the composer's right group).
+  button, a ⋯, a Copy, an extension's message action, Send and Stop, the fold chevron) keeps its look and takes a finger
+  anywhere in a 44 px square around its centre (`touch-hit`: an invisible `::after`).
+- **A finger lands on the nearest control.** Squares never overlap a neighbour: a tap on any visible part of a button
+  hits that button, and two neighbours split the space between them. So on touch, small neighbours sit 44 px apart
+  centre to centre: `gap-20` between 24 px icons (a reply's bar, a message's ⋯ and Copy, a panel or popup header), a
+  code block's buttons at `FINGER_RIGHT`, the fold chevron 22 px before the row's ⋯, a 12 px gap in the composer's
+  right group; and a square never reaches into the row above: the Spaces label is 44 px tall around New group, the
+  composer's bottom row 44 px under the box. `phone:check`'s `fairFingers` goes over every pair on the main screens.
 - **Nothing waits on hover.** What a mouse reveals on hover shows at rest on a touch screen (`[@media(hover:none)]:opacity-100`,
   as the sidebar's ⋯ and a reply's Copy already did). Tooltips don't open on touch, so a tooltip never holds the only way
   to something.
+- **No key hints on touch.** A touch screen has no keys to press: Settings' `/`, a question's 1, 2, 3 and an empty
+  state's shortcut (`EmptyKey`) don't show there.
+- **A code block's buttons sit in its top line.** Shown at rest without hover, they'd cover the code, so on touch every
+  block keeps its top line (named or empty, never the compact one-line row) and Copy code, Wrap lines and Run sit in
+  it: the code reads in full, scrolling sideways at most.
+- **A popup on a phone is the whole window** (`PopupFrame`): Settings, the Inbox, the Marketplace and extensions'
+  popups fill it, their colour running under the notch and the home bar and what's in them padded clear of those and
+  the keyboard (`--root-inset`, #root's own inset, from viewport.ts). Only ✕ stays in the header: no Expand, and on any
+  touch screen no resize corner.
 - **Return adds a line on a touch keyboard; Send sends.** A touch keyboard has no Shift+Return for a second line, and a
   stray Return would start an agent working. ⌘Return (a tablet's own keyboard) still sends.
 - **Fields are 16 px**, or iOS zooms the page in when one is focused and never zooms back out.
 - **The app keeps to the safe area and above the keyboard.** #root is inset by `env(safe-area-inset-*)` (the page asks
-  for `viewport-fit=cover`) and, while the on-screen keyboard is up, by its height (from the visual viewport;
-  `viewport.ts` writes it), so the message box stays in sight above it.
+  for `viewport-fit=cover`): index.html's style says so before any code runs, and `viewport.ts` writes the same inset
+  inline, plus the on-screen keyboard's height while it's up (from the visual viewport), so the message box stays in
+  sight above it. The inline inset replaces the style's, never adds to it, so the safe area counts once; the screens
+  before the app ([A phone's first screen](#a-phones-first-screen)) sit in the same #root.
 - **The page never scrolls sideways.** The transcript and composer pad 16 px on a phone; code,
   tables and diffs scroll inside the column. Edge resize handles hide: a finger at a phone's edge is the browser's
   back swipe.
@@ -1018,7 +1036,8 @@ While the reply runs it has no row; the row comes once, when the turn ends, at t
   clickable.
 - **It shows while any row of the reply is hovered** (styles.css, `.reply-bar`; the transcript marks the hovered reply's
   bar, `turnHover`, since a `:hover ~` rule restyles every later row), not only the row it's in, and on
-  keyboard focus like any message's (`COPY_REVEAL`); always on touch screens. A text the reply goes on after keeps only
+  keyboard focus like any message's (`COPY_REVEAL`); always on touch screens, where its buttons sit 44 px apart
+  ([Touch](#touch)). A text the reply goes on after keeps only
   its marks, such as a bookmark set on it before.
 - **Copied says so below the button** (`CopyButton`'s `side="bottom"`), never over the reply's words.
 
