@@ -29,8 +29,11 @@
 // - a per-user folder of an installed program (/tmp/tmux-<uid>): made first, mode 700 as the program makes it, so
 //   it can be covered; the program then uses that folder.
 // - anything else that is missing while its program is installed is a gap, said once.
-// A covered folder, and the runtime folder, get mode 700 (--perms, bwrap 0.5.0+; an older bwrap leaves 755): tmux
-// refuses a socket folder others can read, so an agent's own tmux couldn't start in it.
+// A covered folder, and the runtime folder, get mode 700 (--perms): tmux refuses a socket folder others can read, so an
+// agent's own tmux couldn't start in it.
+// bubblewrap 0.5.0 or newer is needed (bwrapWorks): 0.4 can't put /dev/null over a socket (it only mounts over an
+// existing regular file, else tries to create one), so any send would stop while a covered socket exists, and it
+// doesn't know --perms. Leaving those sockets reachable on 0.4 instead would be worse than refusing.
 // A folder is never covered whole when it is or holds home, a writable path or a read-only one, or can be written (the
 // deepest mount over it is writable): the tmpfs would hide the user's files and keep the agent's writes there only
 // until the sandbox ends (lost without a word). Only the sockets in it now are covered, and the gap is said. A folder
@@ -102,8 +105,6 @@ export type ShieldOptions = {
   fresh?: string[]
   // Whether a program is on the PATH. Without it, nothing missing is made or reported.
   installed?: (program: string) => boolean
-  // Whether bwrap takes --perms (0.5.0 and later; bwrapWorks finds out): covered folders and runtimeDir then get mode 700.
-  perms?: boolean
 }
 
 /**
@@ -122,13 +123,12 @@ export function bwrapPlan(
     shields = [],
     fresh = [],
     installed: isInstalled = () => false,
-    perms = false,
   }: { home: string; runtimeDir?: string; realPath: (path: string) => string } & ShieldOptions,
 ): BwrapPlan {
   const gaps: string[] = []
-  // An empty tmpfs over a folder: mode 700 when bwrap can, as tmux, screen and Emacs refuse a socket folder others can
-  // read, and the runtime folder must be 700. Else bwrap's 755.
-  const cover = (path: string) => [...(perms ? ['--perms', '0700'] : []), '--tmpfs', path]
+  // An empty tmpfs over a folder, mode 700: tmux, screen and Emacs refuse a socket folder others can read, and the
+  // runtime folder must be 700.
+  const cover = (path: string) => ['--perms', '0700', '--tmpfs', path]
   const gapOnce = (text: string) => gaps.includes(text) || gaps.push(text)
   // The folders the sandbox uses: none is ever covered whole.
   const used = [home]
@@ -407,21 +407,19 @@ export const onPath = (env: Record<string, string | undefined>) => {
 /**
  * Whether this bwrap can make a sandbox here, or why not, in words for the user. Some systems keep unprivileged user
  * namespaces off (a sysctl, or AppArmor on Ubuntu without bwrap's profile), and a container may not allow them either.
+ * One check, with --perms: it came in bubblewrap 0.5.0 (2021) with mounting over a socket, so a bwrap that doesn't know
+ * it (0.4: Ubuntu 20.04, Debian 11, RHEL 8) is too old (top of this file).
  */
-export function bwrapWorks(bwrap: string | undefined): { ok: true; perms: boolean } | { ok: false; why: string } {
+export function bwrapWorks(bwrap: string | undefined): { ok: true } | { ok: false; why: string } {
   if (!bwrap) return { ok: false, why: 'bubblewrap (bwrap) isn’t installed' }
-  const run = (extra: string[]) => execFileSync(bwrap, [...BASE, ...extra, '--', 'true'], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 5000 })
-  // --perms came in bubblewrap 0.5.0 (2021); 0.4 (Ubuntu 20.04, Debian 11, RHEL 8) stops at it, so it's tried once
-  // here and left out of the plan if refused. A second try only then.
   try {
-    run(['--perms', '0700', '--tmpfs', '/tmp'])
-    return { ok: true, perms: true }
-  } catch {}
-  try {
-    run([])
-    return { ok: true, perms: false }
+    execFileSync(bwrap, [...BASE, '--perms', '0700', '--tmpfs', '/tmp', '--', 'true'], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 5000 })
+    return { ok: true }
   } catch (error) {
     const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim()
+    if (/^bwrap: Unknown option --perms$/m.test(stderr)) {
+      return { ok: false, why: `bubblewrap (${bwrap}) is too old: Kothar needs 0.5.0 or newer. Install a newer one, or point KOTHAR_BWRAP to it` }
+    }
     return { ok: false, why: `bubblewrap (${bwrap}) can’t make a sandbox here: ${stderr || (error as Error).message}` }
   }
 }

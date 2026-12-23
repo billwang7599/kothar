@@ -8,7 +8,7 @@ Longer notes live in [docs/](docs/): [decisions](docs/decisions.md), [testing](d
 
 ## Running from source
 
-Needs **Node 26+** and macOS for the full app (core and UI also run on Linux, as in CI; Linux sandboxes with bubblewrap when `bwrap` is installed).
+Needs **Node 26+** and macOS for the full app (core and UI also run on Linux, as in CI; Linux sandboxes with bubblewrap 0.5.0 or newer when `bwrap` is installed).
 
 ```sh
 npm ci

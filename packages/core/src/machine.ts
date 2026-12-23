@@ -196,7 +196,7 @@ export function linuxSandboxOf(env: Record<string, string | undefined>, home: st
     console.warn(`Kothar's Linux sandbox: ${text}.`)
   }
   const runtimeDir = env.XDG_RUNTIME_DIR || (uid !== undefined ? `/run/user/${uid}` : undefined)
-  return { bwrap: bwrap!, home, gap, ...(runtimeDir && { runtimeDir }), ...socketShields(env, home, uid, user), installed: onPath(env), perms: works.perms }
+  return { bwrap: bwrap!, home, gap, ...(runtimeDir && { runtimeDir }), ...socketShields(env, home, uid, user), installed: onPath(env) }
 }
 
 function engineEnv(extra: Record<string, string> = {}) {

@@ -703,9 +703,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     bind costs more as mounts pile up (460 entries took 160 ms against 5 per start, and bwrap stops at 9,000
     arguments). An installed program's missing per-user folder in /tmp is made first, mode 700 as the program would
     make it, and covered. A covered folder and the runtime folder get mode 700 inside (`--perms`): tmux refused bwrap's 755
-    tmpfs, so an agent's own tmux couldn't start. `--perms` came in bubblewrap 0.5.0, and 0.4 (Ubuntu 20.04, Debian
-    11, RHEL 8) refuses an unknown option, so `bwrapWorks` tries it once and the plan leaves it out there; never a
-    raised minimum version. Cost per send on kothar-ci: about 1 ms to plan and 4–5 ms to start. What it costs a user: a
+    tmpfs, so an agent's own tmux couldn't start. **bubblewrap 0.5.0 or newer is required**: 0.4 (Ubuntu 20.04,
+    Debian 11, RHEL 8) mounts only over an existing regular file (`ensure_file` in its utils.c), so `/dev/null` over a
+    socket stops it ("No such device or address") and every send fails while one exists (a .NET or VS Code socket in
+    /tmp is enough). Skipping those sockets on 0.4 would leave them reachable, worse than refusing. `--perms` came in
+    the same release, so `bwrapWorks` makes its one check with it, and bwrap's "Unknown option --perms" means too old:
+    the server's log says Kothar needs 0.5.0 and that KOTHAR_BWRAP can point to a newer one. Nothing released loses by
+    it: the Linux sandbox came after Kothar 0.5.0. Cost per send on kothar-ci: about 1 ms to plan and 4–5 ms to start. What it costs a user: a
     service that makes its socket in /run after a message starts (Postgres started mid-reply) is seen from the next
     message, and the agent can't drive the user's tmux, Docker or pm2 at all; give the chat Allow all for that.
   - **Still open**, said once as a gap where it applies: a new socket in a folder the sandbox uses, sockets in LXD's
