@@ -1,9 +1,11 @@
-// SSH, for a server without Tailscale: pairing runs `kothar server pair --issue --json` there through the user's own
-// ssh, and the tunnel (`ssh -N -L 127.0.0.1:<free port>:127.0.0.1:<server port>`) carries the window's traffic. ssh is
+// SSH, for a server without Tailscale: pairing runs `kothar server pair --issue --json --name-stdin` there (PAIR_COMMAND)
+// through the user's own ssh, with this Mac's name as one JSON line on stdin, and the tunnel (`ssh -N -L 127.0.0.1:<free port>:127.0.0.1:<server port>`) carries the window's traffic. ssh is
 // the user's, with their keys, agent and ~/.ssh/config; Kothar adds only what it must:
 //
 // - The host was checked by sshHost (servers.ts) and comes after `--`, so ssh can only read it as the destination.
-//   Spawned with an argument list, never a shell. Nothing secret is ever in argv: the token comes back on stdout.
+//   Spawned with an argument list, never a shell on this Mac. ssh joins what follows the host with spaces and the
+//   server's login shell parses it, so the remote command is one fixed string (PAIR_COMMAND) with nothing typed in it:
+//   the Mac's name goes on stdin, never in an argument. Nothing secret is ever in argv: the token comes back on stdout.
 // - BatchMode=yes: ssh never asks for a password, a passphrase or an unknown host key, so nothing hangs waiting for a
 //   prompt no one sees. Host key checking stays as the user has it (never turned off): an unknown or changed key ends
 //   in a plain message telling them to check it in Terminal. For v1, keys and ssh-agent only.
@@ -15,6 +17,7 @@
 //   ClearAllForwardings would drop Kothar's -L too), so a forward of theirs that fails ends in a plain message.
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:net'
+import { hostname } from 'node:os'
 import { ComputerError, type ComputerErrorKind } from './computer-errors.ts'
 import { cleanPort, isDeviceId, isToken, sshHost, type SshAddress } from './servers.ts'
 
@@ -57,9 +60,32 @@ function options({ noFork = true }: SshArgsOptions) {
   return noFork ? [...BASE_OPTIONS, ...NO_FORK] : BASE_OPTIONS
 }
 
+/**
+ * What the server's login shell runs to pair: the kothar the install script put in ~/.local/bin (a login over ssh may
+ * not have it on PATH), else whatever kothar is on PATH. One argument, so ssh sends it as it is.
+ */
+export const PAIR_COMMAND =
+  `sh -c 'k="$HOME/.local/bin/kothar"; [ -x "$k" ] || k=kothar; exec "$k" server pair --issue --json --name-stdin'`
+
 export function pairArgs(address: SshAddress, extra: SshArgsOptions = {}) {
   const { host, port } = destination(address)
-  return ['-T', ...options(extra), '-p', String(port), '--', host, 'kothar', 'server', 'pair', '--issue', '--json']
+  return ['-T', ...options(extra), '-p', String(port), '--', host, PAIR_COMMAND]
+}
+
+// The server keeps names to 100 characters and takes at most 1 KB on stdin.
+const NAME_MAX = 100
+const STDIN_MAX = 1024
+
+/** This Mac's name as the server lists it (`kothar server devices`). */
+export function macName() {
+  return hostname().replace(/\.local$/, '')
+}
+
+/** The JSON line sent on stdin: {"name":"…"} and a newline, never over 1 KB. */
+export function nameLine(device: string) {
+  let name = [...device.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()].slice(0, NAME_MAX).join('')
+  while (Buffer.byteLength(JSON.stringify({ name })) + 1 > STDIN_MAX) name = [...name].slice(0, -1).join('')
+  return `${JSON.stringify({ name: name || 'Mac' })}\n`
 }
 
 export function tunnelArgs(address: SshAddress, localPort: number, extra: SshArgsOptions = {}) {
@@ -86,6 +112,9 @@ export function tunnelArgs(address: SshAddress, localPort: number, extra: SshArg
 
 /** What ssh's stderr (or exit) means, as a kind; the text itself never leaves this file. */
 export function sshFailure(stderr: string, code: number | null): ComputerErrorKind {
+  // kothar server pair's own sentences (exit 1): no core running there, or one running as the desktop app.
+  if (code !== 255 && /isn't running on this computer/i.test(stderr)) return 'server-stopped'
+  if (code !== 255 && /isn't running as a server/i.test(stderr)) return 'not-a-server'
   if (/REMOTE HOST IDENTIFICATION HAS CHANGED|host key for .* has changed/i.test(stderr)) return 'host-key-changed'
   if (/Host key verification failed|No .*host key is known|authenticity of host/i.test(stderr)) return 'host-key-unknown'
   if (/Permission denied|Too many authentication failures|no more authentication methods/i.test(stderr)) return 'ssh-auth'
@@ -107,10 +136,10 @@ const argsFor = (runner: SshRunner): SshArgsOptions => ({ noFork: !older.has(run
 // A user who has to act (check a key, add a key) gets a message and no retries; the rest are retried.
 const NEEDS_THE_USER = new Set<string>(['host-key-changed', 'host-key-unknown', 'ssh-auth', 'ssh-missing', 'server-newer', 'server-older'])
 
-function run(runner: SshRunner, args: string[]) {
+function run(runner: SshRunner, args: string[], stdin: 'ignore' | 'pipe' = 'ignore') {
   const spawn = runner.spawn ?? nodeSpawn
   return spawn(runner.path ?? 'ssh', [...(runner.prefix ?? []), ...args], {
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: [stdin, 'pipe', 'pipe'],
     env: runner.env ?? process.env,
     windowsHide: true,
   })
@@ -126,9 +155,17 @@ function collect(child: ChildProcess, limit: number, stream: 'stdout' | 'stderr'
 }
 
 /** Pairs over SSH: the server's Kothar issues this device a token, through the user's own SSH login. */
-export async function pairOverSsh(address: SshAddress, name: string, runner: SshRunner = DEFAULT_RUNNER): Promise<{ token: string; deviceId: string }> {
+export async function pairOverSsh(
+  address: SshAddress,
+  name: string,
+  runner: SshRunner = DEFAULT_RUNNER,
+  device = macName(),
+): Promise<{ token: string; deviceId: string }> {
   const args = pairArgs(address, argsFor(runner))
-  const child = run(runner, args)
+  const child = run(runner, args, 'pipe')
+  // A server that exits before reading stdin closes the pipe: that's its exit code's story, not an error here.
+  child.stdin?.on('error', () => {})
+  child.stdin?.end(nameLine(device))
   const stdout = collect(child, MAX_OUT, 'stdout')
   const stderr = collect(child, MAX_ERR, 'stderr')
   const timer = setTimeout(() => child.kill('SIGKILL'), PAIR_TIMEOUT_MS)
@@ -147,11 +184,12 @@ export async function pairOverSsh(address: SshAddress, name: string, runner: Ssh
   }
   if (code === 255 && olderSsh(stderr()) && !older.has(runner)) {
     older.add(runner)
-    return pairOverSsh(address, name, runner)
+    return pairOverSsh(address, name, runner, device)
   }
   const kind = sshFailure(stderr(), code)
   // ssh itself exits 255; anything else is the remote command's own exit (kothar there failed or isn't installed).
-  if (code !== 255 && kind === 'unreachable') throw new ComputerError(code === 127 ? 'kothar-missing' : 'pair-failed', name, 'ssh')
+  if (code === 127) throw new ComputerError('kothar-missing', name, 'ssh')
+  if (code !== 255 && (kind === 'unreachable' || kind === 'kothar-missing')) throw new ComputerError('pair-failed', name, 'ssh')
   throw new ComputerError(kind === 'forward-failed' ? 'unreachable' : kind, name, 'ssh')
 }
 

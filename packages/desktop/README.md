@@ -144,7 +144,10 @@ and there's no broker, no ssh and no file read.
   `servers.damaged-<time>.json` and the list starts empty.
 - **Pairing**: over Tailscale (`src/pairing.ts`), `GET /.well-known/kothar`, then `POST /pair` with the one-time code;
   https only, except to this Mac's loopback, and redirects are never followed. Over SSH (`src/ssh.ts`), the user's own
-  `ssh … -- <host> kothar server pair --issue --json`, the token read from stdout.
+  `ssh … -- <host> "sh -c '…kothar server pair --issue --json --name-stdin'"` (the kothar in `~/.local/bin`, else on
+  PATH), with `{"name":"<this Mac>"}` as one line on stdin and the token read from stdout. The name is never an
+  argument, since the server's login shell parses those. "Not installed" (127), "not running" and "not running as a
+  server" each get their own message.
 - **SSH**: the host is checked (never a leading `-`, spaces or control characters) and comes after `--`; ssh runs from
   an argument list, never a shell, with `BatchMode=yes`, so it never prompts: keys and ssh-agent only, and an unknown or
   changed host key ends in a message to check it in Terminal (host key checking is never turned off). The user's

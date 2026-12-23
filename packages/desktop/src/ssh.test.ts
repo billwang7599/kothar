@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, get, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComputerError } from './computer-errors.ts'
 import { answers } from './pairing.ts'
-import { pairArgs, pairOverSsh, sshFailure, sshTunnel, tunnelArgs, type SshRunner, type TunnelState } from './ssh.ts'
+import { nameLine, PAIR_COMMAND, pairArgs, pairOverSsh, sshFailure, sshTunnel, tunnelArgs, type SshRunner, type TunnelState } from './ssh.ts'
 
 const FAKE_SSH = fileURLToPath(new URL('test-fixtures/fake-ssh.ts', import.meta.url))
 const TOKEN = 'ssh-issued-device-token-0123456789'
@@ -95,7 +95,7 @@ describe('ssh arguments', () => {
       '--', 'me@box',
     ])
     expect(args.join(' ')).not.toMatch(/StrictHostKeyChecking|UserKnownHostsFile|ProxyCommand/)
-    expect(pairArgs({ host: 'box', port: 22, remotePort: 4317 }).slice(-7)).toEqual(['--', 'box', 'kothar', 'server', 'pair', '--issue', '--json'])
+    expect(pairArgs({ host: 'box', port: 22, remotePort: 4317 }).slice(-3)).toEqual(['--', 'box', PAIR_COMMAND])
   })
 
   it('keep the child the one ssh Kothar started, whatever ~/.ssh/config says (no sharing, forking or forwarding)', () => {
@@ -160,6 +160,63 @@ describe('pairing over SSH', () => {
 
   it('says so when there is no ssh', async () => {
     expect(await kindOf(() => pairOverSsh({ host: 'box', port: 22, remotePort: 4317 }, 'box', { path: '/nonexistent/ssh' }))).toBe('ssh-missing')
+  })
+})
+
+// A server as ssh reaches it: fake-ssh's "remote" mode runs the command through a real sh -c, as a login shell would,
+// with this home. kothar there is a script that logs its arguments and stdin, then does `body`.
+function server(body: string | undefined, { onPath = false } = {}) {
+  const home = mkdtempSync(join(tmpdir(), 'kothar-home-'))
+  cleanups.push(() => rmSync(home, { recursive: true, force: true }))
+  const bin = join(home, onPath ? 'bin' : '.local/bin')
+  mkdirSync(bin, { recursive: true })
+  if (body !== undefined) {
+    const kothar = join(bin, 'kothar')
+    writeFileSync(kothar, `#!/bin/sh\nprintf '%s\\n' "$@" > "$HOME/args"\ncat > "$HOME/stdin"\n${body}\n`)
+    chmodSync(kothar, 0o755)
+  }
+  const ssh = fakeSsh('remote', { FAKE_SSH_HOME: home, FAKE_SSH_PATH: onPath ? `${bin}:/usr/bin:/bin` : '/usr/bin:/bin' })
+  const seen = () => ({ args: readFileSync(join(home, 'args'), 'utf8').trim().split('\n'), stdin: readFileSync(join(home, 'stdin'), 'utf8') })
+  return { ...ssh, seen }
+}
+const REPLY = JSON.stringify({ token: TOKEN, deviceId: 'dev1' })
+
+describe('the pairing command on the server', () => {
+  it('survives the login shell: kothar gets exactly its arguments, and the name only on stdin', async () => {
+    const { runner, runs, seen } = server(`echo '${REPLY}'`)
+    const name = `Bill's "Mac" $(touch pwned) \`x\` ; rm -rf ~`
+    expect(await pairOverSsh({ host: 'me@box', port: 22, remotePort: 4317 }, 'box', runner, name)).toEqual({ token: TOKEN, deviceId: 'dev1' })
+    expect(seen().args).toEqual(['server', 'pair', '--issue', '--json', '--name-stdin'])
+    expect(seen().stdin).toBe(`${JSON.stringify({ name })}\n`)
+    expect(JSON.stringify(runs()[0]!.args)).not.toContain('Bill')
+  })
+
+  it('uses kothar on PATH when ~/.local/bin has none', async () => {
+    const { runner, seen } = server(`echo '${REPLY}'`, { onPath: true })
+    expect(await pairOverSsh({ host: 'box', port: 22, remotePort: 4317 }, 'box', runner, 'Mac')).toEqual({ token: TOKEN, deviceId: 'dev1' })
+    expect(seen().args.at(-1)).toBe('--name-stdin')
+  })
+
+  it.each([
+    ['no kothar at all (127)', undefined, 'kothar-missing', 'isn’t installed'],
+    ['no core running', `echo "Kothar isn't running on this computer. Start it with: kothar server run" >&2; exit 1`, 'server-stopped', 'isn’t running on box'],
+    ['a desktop core, not a server', `echo "This Kothar isn't running as a server. Quit it, then start it with: kothar server run." >&2; exit 1`, 'not-a-server', 'isn’t running as a server'],
+    ['a usage error (2)', `echo "kothar server pair: --name-stdin takes one JSON line" >&2; exit 2`, 'pair-failed', 'Couldn’t pair'],
+  ])('tells %s apart, in plain words', async (_case, body, kind, words) => {
+    const { runner } = server(body)
+    const error = await pairOverSsh({ host: 'box', port: 22, remotePort: 4317 }, 'box', runner, 'Mac').catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ComputerError)
+    expect((error as ComputerError).kind).toBe(kind)
+    expect((error as ComputerError).message).toContain(words)
+    expect((error as ComputerError).message).not.toMatch(/stderr|exit/)
+  })
+
+  it('keeps the stdin line to one JSON line under 1 KB, whatever the name', () => {
+    for (const device of ['x'.repeat(5000), '"'.repeat(900), 'é'.repeat(900), 'a\nb\u0000c', '   '])
+      expect(Buffer.byteLength(nameLine(device))).toBeLessThanOrEqual(1024)
+    expect(nameLine('a\nb')).toBe('{"name":"a b"}\n')
+    expect(JSON.parse(nameLine('"'.repeat(900))).name.length).toBe(100)
+    expect(nameLine('  ')).toBe('{"name":"Mac"}\n')
   })
 })
 

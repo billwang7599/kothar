@@ -225,7 +225,7 @@ export function createComputers(options: ComputersOptions) {
           const host = sshHost(input.host)
           const ssh = { host, port: cleanPort(input.port, 22), remotePort: cleanPort(input.remotePort, DEFAULT_SERVER_PORT) }
           const name = input.name ? cleanName(input.name) : shortHost(host)
-          const issued = await pairOverSsh(ssh, name, options.ssh)
+          const issued = await pairOverSsh(ssh, name, options.ssh, device)
           const computer = store.add({ kind: 'ssh', name, ssh, ...issued })
           changed()
           return { ok: true, computer }

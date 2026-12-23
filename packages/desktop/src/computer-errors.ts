@@ -17,6 +17,8 @@ export type ComputerErrorKind =
   | 'not-kothar'
   | 'pair-failed'
   | 'kothar-missing'
+  | 'server-stopped'
+  | 'not-a-server'
   // Versions (the server's /.well-known/kothar or its first frame)
   | 'server-newer'
   | 'server-older'
@@ -46,6 +48,9 @@ const MESSAGES: Record<ComputerErrorKind, (name: string, via: 'tailscale' | 'ssh
   'not-kothar': () => 'Kothar server isn’t answering at that address.',
   'pair-failed': (name) => `Couldn’t pair with ${name}. Check that Kothar server is running there.`,
   'kothar-missing': (name) => `Kothar server isn’t installed on ${name}, or isn’t on its PATH for SSH.`,
+  'server-stopped': (name) =>
+    `Kothar isn’t running on ${name}. Start it there with kothar server run, or start the kothar-server service.`,
+  'not-a-server': (name) => `Kothar on ${name} isn’t running as a server. Quit it there, then start it with kothar server run.`,
   'server-newer': (name) => `${name} runs a newer Kothar. Update this app to connect.`,
   'server-older': (name) => `${name} runs an older Kothar. Update the server, then reconnect.`,
   unreachable: (name, via) =>
