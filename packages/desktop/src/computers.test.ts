@@ -198,6 +198,69 @@ describe('computers', () => {
     expect(alive(tunnelPid)).toBe(false)
   })
 
+  describe('switching quickly', () => {
+    /** Two SSH computers, each to its own server. */
+    async function twoOverSsh() {
+      const dir = folder()
+      const one = await fakeKothar((port) => `http://127.0.0.1:${port}`)
+      const two = await fakeKothar((port) => `http://127.0.0.1:${port}`)
+      const setup = computers(dir, { ssh: { FAKE_SSH_REPLY: JSON.stringify({ token: DEVICE, deviceId: 'dev1' }) } })
+      const add = async (port: number) => {
+        const added = await setup.c.add({ kind: 'ssh', host: 'me@box', remotePort: port })
+        return added.ok ? added.computer.id : ''
+      }
+      const tunnels = () => setup.sshRuns().filter((run) => run.args.includes('-L'))
+      const toPort = (run: { args: string[] }) => Number(run.args[run.args.indexOf('-L') + 1]!.split(':').at(-1))
+      return { ...setup, a: await add(one.port), b: await add(two.port), one, two, tunnels, toPort }
+    }
+    const answered = async (url: string) => {
+      await vi.waitFor(async () => {
+        const window = windowSocketFor(url)
+        const first = await Promise.race([firstMessage(window), closeCode(window).then(String)])
+        window.close()
+        expect(first).toBe(HELLO)
+      })
+    }
+
+    it('A then B at once: B is shown, and only B’s tunnel is left', async () => {
+      const { c, a, b, two, opened, tunnels, toPort } = await twoOverSsh()
+      expect(await Promise.all([c.connect(a), c.connect(b)])).toEqual([{ ok: true }, { ok: true }])
+      expect(new URL(opened.at(-1)!).searchParams.get('computer')).toBe(b)
+      expect(c.status().current).toBe(b)
+      await answered(opened.at(-1)!)
+      await vi.waitFor(() => expect(tunnels().filter((run) => alive(run.pid)).map(toPort)).toEqual([two.port]))
+    })
+
+    it('This Mac asked while a server is still starting: This Mac wins, and nothing is left running', async () => {
+      const { c, a, opened, tunnels } = await twoOverSsh()
+      expect(await Promise.all([c.connect(a), c.connect(null)])).toEqual([{ ok: true }, { ok: true }])
+      expect(opened.at(-1)).toBe(LOCAL_URL)
+      expect(c.status()).toEqual({ current: null, connection: 'here' })
+      await vi.waitFor(() => expect(tunnels().filter((run) => alive(run.pid))).toEqual([]))
+    })
+
+    it('quitting in the middle of a switch leaves no tunnel and no broker', async () => {
+      const { c, a, opened, tunnels } = await twoOverSsh()
+      const switching = c.connect(a)
+      await c.close()
+      await switching
+      expect(c.status().current).toBeNull()
+      await vi.waitFor(() => expect(tunnels().filter((run) => alive(run.pid))).toEqual([]))
+      // Whatever the window was sent, the broker behind it is gone.
+      for (const url of opened.filter((u) => u !== LOCAL_URL)) expect(await closeCode(windowSocketFor(url))).toBe(1006)
+    })
+
+    it('remove while connecting to the same computer ends on This Mac, with nothing left running', async () => {
+      const { c, a, opened, tunnels } = await twoOverSsh()
+      const [connected, removed] = await Promise.all([c.connect(a), c.remove(a)])
+      expect([connected, removed]).toEqual([{ ok: true }, { ok: true }])
+      expect(opened.at(-1)).toBe(LOCAL_URL)
+      expect(c.status().current).toBeNull()
+      expect(c.list().computers.map((computer) => computer.id)).not.toContain(a)
+      await vi.waitFor(() => expect(tunnels().filter((run) => alive(run.pid))).toEqual([]))
+    })
+  })
+
   it('reopens on the computer it showed last, and This Mac when that one is gone', async () => {
     const dir = folder()
     const server = await fakeKothar((port) => `http://127.0.0.1:${port}`)

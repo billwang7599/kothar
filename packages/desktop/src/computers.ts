@@ -62,6 +62,19 @@ export function createComputers(options: ComputersOptions) {
   let starting: Promise<Broker> | undefined
   let live: Live | undefined
   let connection: Connection = 'here'
+  // Switches run one at a time, in the order asked: two quick connects, a connect and a remove, or This Mac asked while
+  // a server's broker is still starting would otherwise each pass stopLive() and overwrite `live`, leaving an ssh
+  // tunnel nobody stops or a closed broker in use. The last one asked wins: a switch overtaken by a newer one before it
+  // starts is skipped, and one overtaken while it runs doesn't load the window (the newer one does, and stops what the
+  // older one started). close() waits for the switch running, then ends everything.
+  let queue: Promise<unknown> = Promise.resolve()
+  let asked = 0
+  let closed = false
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const run = queue.then(work)
+    queue = run.catch(() => {})
+    return run
+  }
   let error: ComputerErrorInfo | undefined
 
   const state = (): ServersState => ({
@@ -160,6 +173,8 @@ export function createComputers(options: ComputersOptions) {
       return options.localUrl
     }
     const started = await ensureBroker()
+    // The app quit while the broker started (closeNow, which can't wait): start nothing more.
+    if (closed) return options.localUrl
     live = { id: computer.id }
     connection = 'connecting'
     error = undefined
@@ -183,12 +198,15 @@ export function createComputers(options: ComputersOptions) {
       if (!store.saved()) return options.localUrl
       const current = store.current()
       if (!current) return options.localUrl
-      try {
-        return await begin(current)
-      } catch (problem) {
-        options.log?.(`couldn't reopen the last computer: ${problem instanceof Error ? problem.message : 'unknown'}`)
-        return begin(null)
-      }
+      ++asked
+      return inTurn(async () => {
+        try {
+          return await begin(current)
+        } catch (problem) {
+          options.log?.(`couldn't reopen the last computer: ${problem instanceof Error ? problem.message : 'unknown'}`)
+          return begin(null)
+        }
+      })
     },
     state,
     list: () => ({ computers: store.saved() ? store.list() : [], current: live?.id ?? null }),
@@ -231,40 +249,54 @@ export function createComputers(options: ComputersOptions) {
 
     /** Forgets a computer on this Mac (its token too). The one shown goes back to This Mac first. */
     async remove(id: unknown): Promise<Result<object>> {
-      try {
-        if (typeof id !== 'string' || !store.get(id)) throw new ComputerError('not-found')
-        const wasShown = live?.id === id
-        if (wasShown) options.open(await begin(null))
+      if (typeof id !== 'string' || !store.get(id)) return fail(new ComputerError('not-found'))
+      // A switch asked after this one loads the window itself.
+      const seen = asked
+      return inTurn(async () => {
+        if (!store.get(id)) throw new ComputerError('not-found')
+        if (live?.id === id) {
+          const url = await begin(null)
+          if (asked === seen && !closed) options.open(url)
+        }
         store.remove(id)
         changed()
-        return { ok: true }
-      } catch (problem) {
-        return fail(problem)
-      }
+        return { ok: true as const }
+      }).catch(fail)
     },
 
     /** Shows a computer in the window (null: This Mac). The window reloads on it. */
     async connect(id: unknown): Promise<Result<object>> {
-      try {
-        if (id !== null && (typeof id !== 'string' || !store.get(id))) throw new ComputerError('not-found')
-        options.open(await begin(id))
-        return { ok: true }
-      } catch (problem) {
-        return fail(problem)
-      }
+      if (id !== null && (typeof id !== 'string' || !store.get(id))) return fail(new ComputerError('not-found'))
+      const ticket = ++asked
+      return inTurn(async () => {
+        // Overtaken by a newer switch, or the app is quitting: that one decides what the window shows.
+        if (ticket !== asked || closed) return { ok: true as const }
+        // Removed while this waited its turn.
+        if (id !== null && !store.get(id)) throw new ComputerError('not-found')
+        const url = await begin(id)
+        if (ticket === asked && !closed) options.open(url)
+        return { ok: true as const }
+      }).catch(fail)
     },
 
     /** After the Mac wakes: an SSH tunnel whose link died starts again now. */
     wake: () => void live?.tunnel?.wake(),
 
+    /** Ends the tunnel and the broker, after any switch running (one asked later never starts). */
     async close() {
+      closed = true
+      ++asked
+      await queue
       await stopLive()
-      const closing = broker
+      const closing = broker ?? (await starting?.catch(() => undefined))
       broker = undefined
       starting = undefined
       await closing?.close()
     },
-    /** For process exit: ssh is signalled without waiting. */
-    closeNow: () => live?.tunnel?.stopNow(),
+    /** For process exit: ssh is signalled without waiting, and a switch running starts nothing more. */
+    closeNow: () => {
+      closed = true
+      live?.tunnel?.stopNow()
+    },
   }
 }
