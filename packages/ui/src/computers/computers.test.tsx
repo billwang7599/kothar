@@ -10,6 +10,7 @@ import { SidebarFooter } from '../sidebar.tsx'
 import { ConfirmDialog } from '../controls.tsx'
 import ComputersSection, { removeComputer } from './section.tsx'
 import { cleanState, plain, resetForTests, versionOf } from './store.ts'
+import { settleAtLaunch } from './removing.ts'
 import type { ServersBridge, ServersState } from './types.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -260,7 +261,8 @@ test('removing a computer asks, then forgets only its unsent drafts on this Mac'
   expect(localStorage.getItem('kothar.drafts')).toBe('{"main":"mac"}')
 })
 
-const anywhere = (name: string) => [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find((b) => b.textContent?.trim() === name)
+const anywhere = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('button, [data-menu] [role="option"], [data-menu] [role^="menuitem"]')].find((b) => b.textContent?.trim() === name)
 async function removeFromMenu(name: string) {
   await act(async () => container.querySelector<HTMLElement>(`[aria-label="More for ${name}"]`)!.click())
   await act(async () => anywhere('Remove from this Mac')!.click())
@@ -338,6 +340,19 @@ test('a list that failed to load or came back malformed forgets nothing; one sti
   push({ computers: [box], current: null, connection: 'here' })
   push({ computers: [], current: null, connection: 'here' })
   expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBe('{"main":"box"}')
+  expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
+})
+
+test('at launch, a remove the reload cut short is finished even with the Computers section closed', async () => {
+  localStorage.setItem('kothar.computers.removing', '["s1"]')
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  localStorage.setItem('kothar@s2:kothar.drafts', '{"main":"vps"}')
+  const { bridge } = fakeServers({ computers: [vps], current: null, connection: 'here' })
+  settleAtLaunch()
+  await act(async () => {})
+  expect(bridge.list).toHaveBeenCalledTimes(1)
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBeNull()
+  expect(localStorage.getItem('kothar@s2:kothar.drafts')).toBe('{"main":"vps"}')
   expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
 })
 
