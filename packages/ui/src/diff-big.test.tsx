@@ -47,7 +47,8 @@ const section = (child: ExtensionView): ExtensionView => ({ type: 'section', tit
 
 const blocks = () => [...host.querySelectorAll<HTMLElement>('[data-diff-block]')]
 const lineWith = (text: string) => [...host.querySelectorAll<HTMLElement>('[data-line]')].find((l) => l.textContent?.endsWith(text))
-const showMore = () => act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show more')!.click())
+const more = () => [...host.querySelectorAll('button')].find((b) => /^Show (more|all)$/.test(b.textContent ?? ''))
+const showMore = () => act(() => more()!.click())
 const press = (el: Element, key: string, shiftKey = false) =>
   act(() => {
     el.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }))
@@ -62,6 +63,14 @@ test('a long diff draws its rows in blocks of 200 the browser can skip off scree
   // The first block holds the hunk header and 196 lines, 18 px each, with git's four header lines drawing nothing.
   expect(first.getAttribute('style')).toMatch(/contain-intrinsic-block-size: auto 3546px/)
   expect(first.querySelectorAll('[data-line]')).toHaveLength(197)
+})
+
+test('with up to 10,000 lines left Show all brings them in at once; past that, Show more brings a page', () => {
+  draw(diff({ text: big(5_300), maxLines: 400 }))
+  expect(more()!.textContent).toBe('Show more')
+  showMore()
+  expect(host.querySelector('[data-diff-more]')!.textContent).toContain('Showing 800 of 10,600 lines')
+  expect(more()!.textContent).toBe('Show all')
 })
 
 test('Show more leaves the blocks already drawn as they are and adds the new ones', () => {

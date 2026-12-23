@@ -18,6 +18,8 @@ type Act = (action: ExtensionAction) => void
 
 
 const MAX_DIFF_LINES = 800
+// The most lines Show more brings in at once, as Show all: about what a 5,000-line rewrite has left after its first page.
+const SHOW_ALL = 10_000
 // Unchanged lines kept beside a change, and the fewest a fold hides.
 const FOLD_KEEP = 3
 const FOLD_MIN = 4
@@ -883,8 +885,9 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
           <span>
             Showing {count(bodyOf(shown))} of {count(bodyOf(lines))} lines
           </span>
-          <Button size="small" onClick={() => setLimit(bodyOf(shown) + page)}>
-            Show more
+          {/* The rest in one go while that's cheap (off-screen blocks cost little); past that, a page at a time. */}
+          <Button size="small" onClick={() => setLimit(bodyOf(lines) - bodyOf(shown) <= SHOW_ALL ? Infinity : bodyOf(shown) + page)}>
+            {bodyOf(lines) - bodyOf(shown) <= SHOW_ALL ? 'Show all' : 'Show more'}
           </Button>
         </div>
       )}

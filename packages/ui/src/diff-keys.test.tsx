@@ -143,14 +143,14 @@ test("git's header lines fold into one plain line per file, saying only what mat
   expect([...host.querySelectorAll('[data-header]')].map((h) => h.textContent)).toEqual(['a.txt', 'b.txt · New file'])
 })
 
-test("a long diff shows a page of its own lines, not git's headers, plus any comment past it, and Show more pages in the rest", () => {
+test("a long diff shows a page of its own lines, not git's headers, plus any comment past it, and Show all brings in the rest", () => {
   const body = Array.from({ length: 1200 }, (_, i) => `+line ${i + 1}`)
   const text = ['diff --git a/a.txt b/a.txt', '--- /dev/null', '+++ b/a.txt', '@@ -0,0 +1,1200 @@', ...body].join('\n')
   draw({ type: 'diff', key: 'long', text, comment: 'comment', maxLines: 800 })
   expect(host.querySelector('[data-diff-more]')!.textContent).toContain('Showing 800 of 1,200 lines')
   expect(line(803)).not.toBeNull()
   expect(line(804)).toBeNull()
-  act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show more')!.click())
+  act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show all')!.click())
   expect(line(1203)).not.toBeNull()
   expect(host.querySelector('[data-diff-more]')).toBeNull()
   draw({ type: 'diff', key: 'long2', text, comment: 'comment', maxLines: 800, comments: [{ id: 'c', text: 'Far', start: 1000, end: 1000 }] })
