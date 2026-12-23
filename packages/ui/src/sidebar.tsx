@@ -234,7 +234,7 @@ function ChatRow(props: RowProps) {
             <Button
               variant="ghost"
               size="none"
-              className="group mr-2 flex h-22 items-center gap-4 px-4 text-xs text-faint"
+              className="group mr-2 flex h-22 items-center gap-4 px-4 text-xs text-faint touch-hit"
               aria-label={fold.folded ? 'Show subagents' : 'Hide subagents'}
               aria-expanded={!fold.folded}
               data-open={fold.folded ? undefined : ''}
