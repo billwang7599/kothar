@@ -486,6 +486,22 @@ describe('the MCP tab', () => {
     expect(rows(t, sub).map((i) => i.key)).toEqual(['other'])
   })
 
+  it('stays in the space when every server is off in Settings, and says where to turn one on', async () => {
+    const t = await kotharWith([fakeServer({ enabled: false }), fakeServer({ id: 'other', name: 'Other', enabled: false })])
+    expect(t.mcp.panels![0]!.shown!(t.chat() as never, {} as never)).toBe(true)
+    expect(draw(t).children).toEqual([{ type: 'empty', text: 'Your 2 MCP servers are off' }, { type: 'link', text: 'Turn on in Settings', url: 'kothar:settings/extension:mcp' }])
+    // No switch here: it would only pick this space for a server that's off everywhere.
+    expect(JSON.stringify(draw(t))).not.toMatch(/"switch"|"pressed"/)
+    // A subagent's tab is as before: hidden while nothing is on in its space.
+    const sub = { id: 'sub-1', parentId: t.chatId, name: 'Sub', worker: true }
+    expect(t.mcp.panels![0]!.shown!(sub as never, {} as never)).toBe(false)
+  })
+
+  it('names the one server that is off', async () => {
+    const t = await kotharWith([fakeServer({ enabled: false })])
+    expect(draw(t).children![0]).toEqual({ type: 'empty', text: 'Fake is off' })
+  })
+
   it('shows where to add servers when there are none', async () => {
     const t = await kotharWith([])
     expect(t.mcp.panels![0]!.shown!(t.chat() as never, {} as never)).toBe(true)
