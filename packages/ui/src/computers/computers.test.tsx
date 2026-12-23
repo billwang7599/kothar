@@ -350,7 +350,7 @@ test.each([
     </>,
   )
   await removeFromMenu('box')
-  const gone = { computers: [vps], current: current, connection: current ? 'connecting' : 'here' } as const
+  const gone: ServersState = { computers: [vps], current, connection: current ? 'connecting' : 'here' }
   if (push_ === 'before') push(gone)
   await act(async () => answer({ ok: true }))
   if (push_ === 'after') push(gone)
