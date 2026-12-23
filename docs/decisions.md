@@ -790,6 +790,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   server shares itself from its own terminal: `kothar server expose --tailscale`, then `kothar server pair`.
 - **The QR code is Kothar's own small encoder** (settings/qr.ts, after Nayuki's): byte mode, level M. A library was
   10 KB of code for one link; the tests hold it to codes another encoder made.
+- **Phones and tablets get the same app, changed only where the pointer is a finger** (`pointer: coarse` in
+    styles.css, `usePhone` in layout.ts; DESIGN.md → Touch): never by window width alone, so a narrow desktop window
+    with a mouse stays exactly as it was. On a touch keyboard Return adds a line and Send sends, since there's no
+    Shift+Return and a stray Return starts an agent.
 - **Agents' tool endpoint (`/mcp`) answers only requests that came straight to the core** (core `server.ts`
   `straightToCore`): Host exactly `127.0.0.1:<its port>` and no proxy header (`X-Forwarded-*`, `Forwarded`,
   `Tailscale-*`), else a bare 403 before the session key is read. Serve proxies the whole core over loopback, so the

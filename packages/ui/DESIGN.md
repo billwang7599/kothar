@@ -566,6 +566,35 @@ column, at most 480 px, the app icon, a `text-page` title and one primary action
 and buttons 44 px tall (Apple's smallest touch target), and field text 16 px (`text-title`), since iOS zooms into any
 field with smaller text. Elsewhere the type scale is as above.
 
+### Touch
+
+Kothar opens on a phone or tablet in its browser (or as a Home Screen web app), connected to the user's own Mac or
+server: the same app and screens, not a second UI. Everything here applies only where the main pointer is a finger
+(`pointer: coarse`), so a desktop with a mouse looks and runs exactly as before, at any width. The rules live in
+styles.css (the Touch block), `layout.ts` (`usePhone`, `typesByTouch`) and `viewport.ts`; `npm run phone:check` holds
+them at 390 and 360 px in Chromium and WebKit.
+
+- **A phone shows the list or the chat, one at a time.** A phone is a finger on a window under 600 px (`PHONE_QUERY`).
+  There the sidebar over the chat (see above) fills the window; opening a space, a subagent or Home closes it, and the
+  chat header's left toggle becomes a ‹ named "Spaces" that goes back to it, as a phone's back button does. Tablets
+  keep the desktop's layout: sidebars dock from the same widths.
+- **A finger gets 44 px.** `--control` is 44 px, so rows, buttons and fields grow to it. A small control (an icon
+  button, a ⋯, Send and Stop, the fold chevron) keeps its look and takes a finger anywhere in a 44 px square around its
+  centre (`touch-hit`: an invisible `::after`). Neighbours spread to `gap-12` where those squares would overlap
+  (the composer's right group).
+- **Nothing waits on hover.** What a mouse reveals on hover shows at rest on a touch screen (`[@media(hover:none)]:opacity-100`,
+  as the sidebar's ⋯ and a reply's Copy already did). Tooltips don't open on touch, so a tooltip never holds the only way
+  to something.
+- **Return adds a line on a touch keyboard; Send sends.** A touch keyboard has no Shift+Return for a second line, and a
+  stray Return would start an agent working. ⌘Return (a tablet's own keyboard) still sends.
+- **Fields are 16 px**, or iOS zooms the page in when one is focused and never zooms back out.
+- **The app keeps to the safe area and above the keyboard.** #root is inset by `env(safe-area-inset-*)` (the page asks
+  for `viewport-fit=cover`) and, while the on-screen keyboard is up, by its height (`--keyboard`, from the visual
+  viewport), so the message box stays in sight above it.
+- **The page never scrolls sideways.** The transcript and composer pad 16 px on a phone; code,
+  tables and diffs scroll inside the column. Edge resize handles hide: a finger at a phone's edge is the browser's
+  back swipe.
+
 ## Surfaces
 
 *Ours*, after Apple's layering (HIG [Materials](https://developer.apple.com/design/human-interface-guidelines/materials)):
