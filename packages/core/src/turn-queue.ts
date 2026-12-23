@@ -88,7 +88,9 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     if (!queue.length && !existsSync(chat.dir)) return
     try {
       saveQueue(chat.dir, queue)
+      chat.queueUnsaved = undefined
     } catch (error) {
+      chat.queueUnsaved = true
       // Told once, as a log that can't be written is (core.ts append): the queue still runs from memory.
       if (chat.saveTold) return
       chat.saveTold = true

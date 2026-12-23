@@ -59,6 +59,9 @@ export type Chat = {
   // first, and whether chat.json is behind. Both are written with the next save that works (core.ts append).
   unwritten?: ChatEntry[]
   infoUnsaved?: boolean
+  // queue.json is behind chat.queue (turn-queue.ts setQueue): written with the next save that works, so a message
+  // already sent from memory isn't read back from an old file and sent again on the next launch.
+  queueUnsaved?: boolean
   // The user was told this chat can't be saved; told again only after a save works and a later one fails.
   saveTold?: boolean
 }
