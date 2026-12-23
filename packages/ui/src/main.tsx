@@ -85,6 +85,8 @@ followWindowFocus()
 // The desktop window has no address bar for Tab to reach past the last control (tab-wrap.ts).
 if (window.kothar) void import('./tab-wrap.ts').then((m) => m.wrapTabAtEnds())
 retireSetupKeys()
+// A server removal the window's reload cut short: forget what was kept for it once the desktop's list says it's gone.
+if (localStorage.getItem('kothar.computers.removing')) void import('./computers/removing.ts').then((m) => m.settleAtLaunch())
 
 const SELECTED_KEY = computerKey('kothar.selectedChat')
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'

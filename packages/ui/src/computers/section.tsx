@@ -10,7 +10,7 @@ import { MoreMenu, type MenuItem } from '../menu.tsx'
 import { NameField } from '../name-field.tsx'
 import { Icon } from '../panel-icons.tsx'
 import { onServer } from '../connection.ts'
-import { forgetComputer } from '../computer-key.ts'
+import { removeAndForget } from './removing.ts'
 import { askDevices, read, signOut, subscribe, type ComputersSnapshot } from './store.ts'
 import type { AddInput, Computer } from './types.ts'
 
@@ -67,7 +67,8 @@ export default function ComputersSection() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [devicesOpen, setDevicesOpen] = useState(false)
   const shown = snapshot.computers.find((c) => c.id === snapshot.current)
-  // A switch that failed (the computer was removed meanwhile: not-found) says why; an overtaken one returns ok.
+  // A switch that failed (the computer was removed meanwhile: not-found) says why; an overtaken one returns ok. So does
+  // a remove that failed (servers.json couldn't be saved).
   const [failed, setFailed] = useState<string | null>(null)
   const connect = (id: string | null) => {
     setFailed(null)
@@ -92,7 +93,11 @@ export default function ComputersSection() {
       : []),
     { label: 'Remove from this Mac', danger: true, run: () => void remove(computer) },
   ]
-  const remove = (computer: Computer) => removeComputer(computer)
+  const remove = async (computer: Computer) => {
+    setFailed(null)
+    const problem = await removeComputer(computer)
+    if (problem) setFailed(problem)
+  }
 
   return (
     <section aria-label="Computers" className="flex flex-col gap-1" data-computers>
@@ -162,7 +167,7 @@ export default function ComputersSection() {
         })}
       </ul>
       {failed && (
-        <div className="pr-8 pl-7" data-switch-failed>
+        <div className="pr-8 pl-7" data-computers-failed>
           <ErrorText>{failed}</ErrorText>
         </div>
       )}
@@ -179,21 +184,21 @@ export default function ComputersSection() {
 }
 
 /**
- * Removes a computer from this Mac, after asking, and forgets what this Mac kept for it (computer-key.ts): its unsent
- * drafts and held messages, never This Mac's or another server's. Forgotten before the desktop reloads the window off
- * it too, in case that reload comes first.
+ * Removes a computer from this Mac, after asking. Once it's gone, forgets what this Mac kept for it (removing.ts): its
+ * unsent drafts and held messages, never This Mac's or another server's. A remove that failed forgets nothing and
+ * returns why.
  */
-export async function removeComputer(computer: Computer) {
+export async function removeComputer(computer: Computer): Promise<string | undefined> {
   const ok = await confirm({
     text: `Remove ${computer.name} from this Mac?`,
     body: 'Its chats stay on the server, and unsent drafts for it are deleted. To open it again, pair it again.',
     ok: 'Remove',
     danger: true,
   })
-  if (!ok) return
-  forgetComputer(computer.id)
-  const result = await servers()?.remove(computer.id)
-  if (result?.ok) forgetComputer(computer.id)
+  if (!ok) return undefined
+  const bridge = servers()
+  if (!bridge) return undefined
+  return removeAndForget(computer.id, (id) => bridge.remove(id))
 }
 
 /** Add a computer: over SSH (you@host, port optional) or over Tailscale (address and a one-time code). */
