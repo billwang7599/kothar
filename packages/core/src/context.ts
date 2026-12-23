@@ -2,7 +2,7 @@
 // folders (with their AGENTS.md, CLAUDE.md and GEMINI.md) and files from its space down. Every item is always on: a
 // space keeps no instructions of its own (its memory keeps what the user said there), and nothing is switched off per
 // chat. The core passes in the chats' tree and how to save them.
-import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import type { Chat } from './chat.ts'
 import { hasNoCommits } from './checkouts.ts'
@@ -20,7 +20,7 @@ import {
   type CoreMessage,
   type FolderInstruction,
 } from './shared.ts'
-import { readBytes } from './util.ts'
+import { readBytes, writeFileAtomic } from './util.ts'
 
 export type ContextDeps = {
   garage: string
@@ -210,7 +210,8 @@ export function openContext(deps: ContextDeps) {
       if (current !== base) throw new AgentsChanged(current)
     }
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, text)
+    // Safely, through a symlink to the real file (dotfiles), keeping its permissions: a full disk leaves the old text.
+    writeFileAtomic(path, text, { followLink: true })
     broadcast({ type: 'context.file', path, text })
   }
 
