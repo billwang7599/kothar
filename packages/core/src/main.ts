@@ -101,7 +101,8 @@ export async function startCore(
   const { env = process.env, home, uiDir, machine = localMachine } = options
   keepRunningOnStrayRejections()
   const adapters = options.adapters ?? registeredAdapters(env)
-  const extensionsDir = options.extensionsDir ?? STOCK_EXTENSIONS_DIR
+  // KOTHAR_EXTENSIONS_DIR: where a packaged server keeps them (its launcher sets it).
+  const extensionsDir = options.extensionsDir ?? envVar(env, 'EXTENSIONS_DIR') ?? STOCK_EXTENSIONS_DIR
   const { extensions, brokenExtensions } = options.extensions ? { extensions: options.extensions, brokenExtensions: [] } : await loadExtensions(extensionsDir)
   const port = Number(envVar(env, 'PORT') ?? 4317)
   const garage = envVar(env, 'GARAGE') ?? defaultGarage(home, process.platform, env)
@@ -216,11 +217,15 @@ async function retireOldTailscale(garage: string, port: number, access: RemoteAc
   }
 }
 
-// The version the desktop app ships as (packages/desktop/package.json), the one number Kothar releases under.
+// The version the desktop app ships as (packages/desktop/package.json), the one number Kothar releases under. A
+// packaged server (npm run package:server) has it in VERSION, beside lib/ where the bundle runs from.
 export function appVersion(): string {
   try {
     const { version } = JSON.parse(readFileSync(new URL('../../desktop/package.json', import.meta.url), 'utf8'))
-    return typeof version === 'string' ? version : '0.0.0'
+    if (typeof version === 'string') return version
+  } catch {}
+  try {
+    return readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim() || '0.0.0'
   } catch {
     return '0.0.0'
   }
