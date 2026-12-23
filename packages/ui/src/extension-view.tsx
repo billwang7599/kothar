@@ -655,8 +655,8 @@ const HAND_ON_MS = 10_000
  * focus was on the page (Safari doesn't focus a clicked button), the next key would go nowhere and Tab would start over
  * at the sidebar. A button of the same name drawn again in the same card or panel (the card back with an error under it)
  * takes it; else the panel itself, or in the chat the message box. Never once the user has put focus somewhere else,
- * never while the button is still there, and not when the popup, card or panel it was in has gone as a whole (the popup
- * hands focus back itself; another chat's box takes it).
+ * never while the button is still there, not when the popup it was in has closed (it hands focus back itself), and
+ * never to another chat's box (one opened since).
  */
 function handFocusOnIfGone(button: HTMLElement) {
   const panel = button.closest<HTMLElement>(PANEL)
@@ -666,6 +666,8 @@ function handFocusOnIfGone(button: HTMLElement) {
   const holders: HTMLElement[] = []
   for (let el = button.parentElement; el && outer?.contains(el); el = el.parentElement) holders.push(el)
   const label = button.textContent
+  // The open chat's message box as the button was pressed: another chat's box (one opened since) never takes it.
+  const box = document.querySelector('[data-composer] textarea')
   const dialog = button.closest('[role=dialog], [role=alertdialog]')
   const until = performance.now() + HAND_ON_MS
   const lost = () => !document.activeElement || document.activeElement === document.body
@@ -677,13 +679,12 @@ function handFocusOnIfGone(button: HTMLElement) {
       if (waiting && performance.now() < until) requestAnimationFrame(check)
       return
     }
-    // The whole card or panel went (another chat opened): not this button's to hand on.
-    if (!lost() || (dialog && !dialog.isConnected) || (outer && !outer.isConnected)) return
+    if (!lost() || (dialog && !dialog.isConnected)) return
     const scope = holders.find((el) => el.isConnected)
     const again = scope ? [...scope.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find((b) => b.textContent === label) : undefined
     if (again) again.focus({ preventScroll: true })
     else if (panel?.isConnected) focusPanel(panel)
-    else focusOpenComposer()
+    else if (box?.isConnected) focusOpenComposer()
   }
   requestAnimationFrame(check)
 }
