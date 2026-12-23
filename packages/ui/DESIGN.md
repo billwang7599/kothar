@@ -1063,6 +1063,13 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   lines not shown"), so a huge write never slows the chat. Lines never wrap: a long one scrolls sideways inside the
   well, never the page. A failed, denied or stopped edit changed nothing, so it shows no diff; one waiting for a yes
   shows what it would change.
+- **A review reads as one page.** In a review's file section (a section holding a `DiffView`) the diff grows to its
+  full length and the popup scrolls, as a pull request review does: no 480 px box of its own, so no scroll inside a
+  scroll. The file's header row sticks to the top while its diff passes under it, on the popup's own colour
+  (`--elevated`, solid over Glass's backdrop as every sticky heading is), and a row moved to with the keys stays 40 px
+  clear of it. Diffs in the chat keep their box. However long, a diff stays cheap: its rows sit in blocks of 200 that
+  the browser skips while off screen (`content-visibility: auto`, sized from their rows, then by the height they last
+  had), so scrolling and Show more cost about the same at line 10,000 as at line 100.
 - **A retry says it once.** A turn continued after the connection dropped (Reconnect) that starts its reply over with
   the same words draws them once: the repeat leaves no row and no gap, and Copy takes the words once
   (`liveFacts(chat).repeats`).
