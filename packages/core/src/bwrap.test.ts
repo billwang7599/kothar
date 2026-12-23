@@ -4,7 +4,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { bwrapPlan, bwrapWorks, findBwrap, onPath, socketShields } from './bwrap.ts'
+import { bwrapPlan, bwrapWorks, findBwrap, NO_BWRAP_HINT, onPath, socketShields } from './bwrap.ts'
 import { createLocalMachine, linuxSandboxOf, realPath, sandboxed } from './machine.ts'
 import { until } from './test-wait.ts'
 
@@ -430,7 +430,7 @@ describe('the bwrap plan', () => {
     expect(findBwrap({ KOTHAR_BWRAP: join(bin, 'bwrap') })).toBe(join(bin, 'bwrap'))
     expect(findBwrap({ KOTHAR_BWRAP: join(bin, 'none') })).toBeUndefined()
     expect(findBwrap({ PATH: bin })).toBe(join(bin, 'bwrap'))
-    expect(bwrapWorks(undefined)).toEqual({ ok: false, why: 'bubblewrap (bwrap) isn’t installed' })
+    expect(bwrapWorks(undefined)).toEqual({ ok: false, why: 'bubblewrap (bwrap) isn’t installed', hint: NO_BWRAP_HINT.missing })
     const broken = bwrapWorks(join(bin, 'bwrap'))
     expect(broken.ok).toBe(false)
   })
@@ -451,11 +451,40 @@ describe('the bwrap plan', () => {
     expect(bwrapWorks(old.script)).toEqual({
       ok: false,
       why: `bubblewrap (${old.script}) is too old: Kothar needs 0.5.0 or newer. Install a newer one, or point KOTHAR_BWRAP to it`,
+      hint: NO_BWRAP_HINT.old,
     })
     expect(old.calls()).toBe(1)
     expect(linuxSandboxOf({ KOTHAR_BWRAP: old.script }, home, 1000, 'me')).toBeUndefined()
     const broken = stand('echo "bwrap: No permissions to creating new namespace" >&2; exit 1\n')
-    expect(bwrapWorks(broken.script)).toEqual({ ok: false, why: `bubblewrap (${broken.script}) can’t make a sandbox here: bwrap: No permissions to creating new namespace` })
+    expect(bwrapWorks(broken.script)).toEqual({
+      ok: false,
+      why: `bubblewrap (${broken.script}) can’t make a sandbox here: bwrap: No permissions to creating new namespace`,
+      hint: NO_BWRAP_HINT.broken,
+    })
+  })
+
+  it('hands on a short reason for the user, with no path or bwrap output, from the one check it makes', () => {
+    const old = join(newDir(), 'bwrap')
+    writeFileSync(old, `#!/bin/sh\necho x >> ${JSON.stringify(`${old}.calls`)}\necho "bwrap: Unknown option --perms" >&2; exit 1\n`, { mode: 0o755 })
+    const heard: string[] = []
+    expect(linuxSandboxOf({ KOTHAR_BWRAP: old }, home, 1000, 'me', (hint) => heard.push(hint))).toBeUndefined()
+    expect(heard).toEqual([NO_BWRAP_HINT.old])
+    expect(readFileSync(`${old}.calls`, 'utf8').trim().split('\n')).toHaveLength(1)
+    for (const hint of Object.values(NO_BWRAP_HINT)) {
+      expect(hint).not.toMatch(/\/|bwrap:/)
+      expect(hint).toMatch(/0\.5\.0|log/)
+    }
+  })
+
+  it('says on the machine why it can’t sandbox, looked up once; a machine that can sandbox, or isn’t Linux, says nothing', () => {
+    let looks = 0
+    const machine = createLocalMachine({ platform: 'linux', linux: (why) => (looks++, why?.(NO_BWRAP_HINT.missing), undefined) })
+    expect(machine.canSandbox).toBe(false)
+    expect(machine.whyNoSandbox).toBe(NO_BWRAP_HINT.missing)
+    expect(machine.whyNoSandbox).toBe(NO_BWRAP_HINT.missing)
+    expect(looks).toBe(1)
+    expect(createLocalMachine({ platform: 'linux', linux: { bwrap: '/bin/true', home } }).whyNoSandbox).toBeUndefined()
+    expect(createLocalMachine({ platform: 'darwin', linux: (why) => (why?.('x'), undefined) }).whyNoSandbox).toBeUndefined()
   })
 
   describe('a covered socket gone before bwrap starts', () => {
