@@ -5,8 +5,10 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createLocalMachine,
+  keepFromSandbox,
   NO_DIALOG_RULES,
   NO_DIALOG_SERVICES,
+  realPath,
   RUN_TIMEOUT_MS,
   sandboxed,
   sandboxedFailure,
@@ -434,6 +436,23 @@ describe('the sandbox profile', () => {
       expect(profile.endsWith(NO_DIALOG_RULES)).toBe(true)
       expect(profile.match(/mach-lookup/g)).toHaveLength(1)
     }
+  })
+
+  it("denies reading a file kept from the sandbox (the CLI's token), by its real path, after every allow", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kothar-keep-'))
+    const file = join(dir, 'cli.json')
+    const forget = keepFromSandbox(file)
+    try {
+      const { args } = sandboxed('/bin/echo', ['hi'], { writable: [dir] }, 'darwin')
+      const profile = args[1] ?? ''
+      expect(profile).toMatch(/\(deny file-read\* \(literal \(param "H0"\)\)\)/)
+      expect(profile.lastIndexOf('(deny file-read*')).toBeGreaterThan(profile.lastIndexOf('(allow file-write*'))
+      expect(args).toEqual(expect.arrayContaining(['-D', `H0=${realPath(file)}`]))
+    } finally {
+      forget()
+      rmSync(dir, { recursive: true, force: true })
+    }
+    expect(sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args[1]).not.toContain('file-read')
   })
 
   it("leaves the keychain's own service alone, so an engine's keychain login keeps working", () => {

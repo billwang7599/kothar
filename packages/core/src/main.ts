@@ -11,11 +11,11 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { opencode } from './adapters/opencode.ts'
 import { pi } from './adapters/pi.ts'
 import { seedNewInstall } from './chat-store.ts'
-import { newCliToken, writeCliAccess } from './cli-access.ts'
+import { CLI_FILE, newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
-import { localMachine } from './machine.ts'
+import { keepFromSandbox, localMachine } from './machine.ts'
 import { retireCommunityCopies } from './moved-out.ts'
 import { startServer } from './server.ts'
 import type { Adapter, Machine } from './shared.ts'
@@ -130,6 +130,9 @@ export async function startCore(
   await core.refreshEngines()
   const cliToken = newCliToken()
   const server = await startServer({ core, port, uiOrigin: uiUrl, token, uiDir, cliToken })
+  // Its token drives the core with no Origin, so no agent may read it: a sandboxed one could otherwise turn its own chat
+  // to Allow all (cli-access.ts).
+  const allowCliRead = keepFromSandbox(join(garage, CLI_FILE))
   const removeCliAccess = writeCliAccess(garage, { port: server.port, token: cliToken, pid: process.pid })
   // Sessions need the server's MCP address, so what was queued before the last quit runs only now.
   core.resume()
@@ -142,6 +145,7 @@ export async function startCore(
     openUrl: `${uiUrl}/#token=${encodeURIComponent(token)}`,
     close: async (force = false) => {
       removeCliAccess()
+      allowCliRead()
       await Promise.all([core.close(force), server.close()])
     },
   }

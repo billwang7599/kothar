@@ -89,6 +89,17 @@ const tempEnv = (tmpDir: string): Record<string, string> => ({
   GOMODCACHE: join(tmpDir, 'cache', 'go-extension'),
 })
 
+// Files no sandboxed command may read, whatever its sandbox: the kothar CLI's token (cli.json in the main folder), which
+// drives the core with no Origin and so could change an agent's own permissions (Allow all). The sandbox
+// otherwise lets reads through everywhere, as engines need them. Set by the core when it writes the file.
+const keptFromSandbox = new Set<string>()
+
+/** Keeps path out of every sandbox started from now on (denied on macOS). Returns its undo. */
+export function keepFromSandbox(path: string) {
+  keptFromSandbox.add(path)
+  return () => void keptFromSandbox.delete(path)
+}
+
 export function sandboxed(command: string, args: string[], sandbox: Sandbox, platform: NodeJS.Platform) {
   if (platform !== 'darwin') {
     throw new Error(`Kothar can't sandbox engines on ${platform} yet, so it won't start one that should be sandboxed`)
@@ -104,13 +115,19 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   })
   const allowed = filters(writable, 'W')
   const kept = filters(sandbox.readOnly ?? [], 'R')
+  const secrets = [...keptFromSandbox]
+  const hidden = {
+    rules: secrets.map((_, i) => `(deny file-read* (literal (param "H${i}")))`).join(''),
+    params: secrets.flatMap((path, i) => ['-D', `H${i}=${realPath(path)}`]),
+  }
   // The last matching rule wins, so read-only paths come after the writable ones.
   const profile =
     `(version 1)(allow default)(deny file-write* (subpath "/"))` +
     `(allow file-write* ${DEVICE_RULES.join(' ')} ${allowed.rules})` +
     (kept.rules ? `(deny file-write* ${kept.rules})` : '') +
+    hidden.rules +
     NO_DIALOG_RULES
-  const params = [...allowed.params, ...kept.params]
+  const params = [...allowed.params, ...kept.params, ...hidden.params]
   const env = tmpDir ? tempEnv(tmpDir) : {}
   return { command: '/usr/bin/sandbox-exec', args: ['-p', profile, ...params, command, ...args], env }
 }
