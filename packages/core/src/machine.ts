@@ -108,7 +108,7 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   const { tmpDir } = sandbox
   if (tmpDir) mkdirSync(tmpDir, { recursive: true })
   const temp = tmpDir ? [tmpDir, ...(USER_TEMP_WRITABLE ? [userTemp()] : [])] : []
-  const writable = [...sandbox.writable, ...temp]
+  const writable = [...sandbox.writable, ...temp, ...(sandbox.own ? [sandbox.own] : [])]
   // Paths go in as parameters, so no path can break out of the profile's quoting.
   const filters = (paths: string[], key: string) => ({
     rules: paths.map((path, i) => `(${path.endsWith('*') ? 'prefix' : 'subpath'} (param "${key}${i}"))`).join(' '),
@@ -121,14 +121,19 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
     rules: secrets.map((_, i) => `(deny file-read* (subpath (param "H${i}")))`).join(''),
     params: secrets.flatMap((path, i) => ['-D', `H${i}=${realPath(path)}`]),
   }
+  // The session's own key folder, inside one kept from every sandbox: given back to this one alone, after the denials.
+  const own = sandbox.own
+    ? { rule: `(allow file-read* (subpath (param "O")))`, params: ['-D', `O=${realPath(sandbox.own)}`] }
+    : { rule: '', params: [] }
   // The last matching rule wins, so read-only paths come after the writable ones.
   const profile =
     `(version 1)(allow default)(deny file-write* (subpath "/"))` +
     `(allow file-write* ${DEVICE_RULES.join(' ')} ${allowed.rules})` +
     (kept.rules ? `(deny file-write* ${kept.rules})` : '') +
     hidden.rules +
+    own.rule +
     NO_DIALOG_RULES
-  const params = [...allowed.params, ...kept.params, ...hidden.params]
+  const params = [...allowed.params, ...kept.params, ...hidden.params, ...own.params]
   const env = tmpDir ? tempEnv(tmpDir) : {}
   return { command: '/usr/bin/sandbox-exec', args: ['-p', profile, ...params, command, ...args], env }
 }

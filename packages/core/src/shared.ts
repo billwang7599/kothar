@@ -123,7 +123,8 @@ export interface EngineProcess {
 }
 
 // Each path covers everything under it; one ending in * is a prefix (`auth.json.lock*`). readOnly wins over writable.
-export type Sandbox = { writable: string[]; readOnly?: string[]; tmpDir?: string }
+// own: a folder kept from every sandbox (keepFromSandbox) that this one alone may read and write: the session's key.
+export type Sandbox = { writable: string[]; readOnly?: string[]; tmpDir?: string; own?: string }
 
 export type SpawnOptions = { cwd: string; env?: Record<string, string>; sandbox?: Sandbox }
 
@@ -210,7 +211,9 @@ export type SessionOptions = {
   instructions: string
   accountDir?: string
   apiKey?: string
-  kotharMcp?: { url: string; token: string }
+  // dir: a folder only this session can read (session-keys.ts), holding the token in its file `token`. An engine that
+  // can take its key from a file takes it from there, not from its environment, which other processes can read.
+  kotharMcp?: { url: string; token: string; dir?: string }
   mcpServers?: McpServer[]
   extraDirs?: string[]
   readFiles?: string[]

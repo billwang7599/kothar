@@ -97,6 +97,7 @@ import { openImportProjects } from './import-projects.ts'
 import { openImportSetup } from './import-setup.ts'
 import { openDebugNotices } from './debug-notice.ts'
 import { STREAMED_FILE } from './streamed-text.ts'
+import { openSessionKeys } from './session-keys.ts'
 
 const STOP_GRACE_MS = 60_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
@@ -415,6 +416,8 @@ function assembleCore(options: {
     runHelper: (command, args, timeoutMs) => machine.run(command, args, { cwd: home, timeoutMs }),
     now: () => now().getTime(),
   })
+  const sessionKeys = openSessionKeys(garage)
+  const keyDirs = new Map<string, string>()
   const sandboxIn = (dir: string) => (machine.canSandbox ? { writable: [dir], tmpDir: join(dir, '.tmp') } : undefined)
   const chats = new Map<string, Chat>()
   let quitting = false
@@ -1029,8 +1032,25 @@ function assembleCore(options: {
     accounts,
     takesMcp,
     mcpUrl: () => mcpUrl,
-    grantMcp: (chatId) => mcp.grant(chatId),
-    revokeMcp: (token) => mcp.revoke(token),
+    grantMcp: (chatId) => {
+      const token = mcp.grant(chatId)
+      if (token === undefined) return undefined
+      try {
+        const dir = sessionKeys.write(token)
+        keyDirs.set(token, dir)
+        return { token, dir }
+      } catch (error) {
+        // Without its folder the engine gets the key as before (its environment), rather than no tools.
+        console.error('Kothar could not write a session key folder:', error)
+        return { token }
+      }
+    },
+    revokeMcp: (token) => {
+      mcp.revoke(token)
+      const dir = keyDirs.get(token)
+      keyDirs.delete(token)
+      if (dir) sessionKeys.remove(dir)
+    },
     extensionServers,
     workDirOf: (chat) => workDirOf(chat),
     sandboxIn,
@@ -1906,6 +1926,7 @@ function assembleCore(options: {
       for (const chat of chats.values()) saveBehind(chat)
       await extensionProcesses
       await machine.stopAll()
+      sessionKeys.close()
     },
   }
 }

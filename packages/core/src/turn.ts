@@ -124,7 +124,8 @@ export type TurnDeps = {
   accounts: Pick<ReturnType<typeof openAccounts>, 'sessionFor' | 'activeOf'>
   takesMcp: (engine: string) => boolean
   mcpUrl: () => string | undefined
-  grantMcp: (chatId: string) => string | undefined
+  // dir: the session's own folder holding the token (session-keys.ts), when the core could make one.
+  grantMcp: (chatId: string) => { token: string; dir?: string } | undefined
   revokeMcp: (token: string) => void
   extensionServers: (chat: Chat, workDir: string, sandboxed: boolean) => McpServer[]
 
@@ -1022,9 +1023,12 @@ export function openTurns(deps: TurnDeps) {
     const events = sessionEvents(chat, adapter.id, permissionsOf)
     liveEvents.set(chat, events)
     try {
-      chat.mcpToken = zoomable ? grantMcp(chat.info.id) : undefined
+      const key = zoomable ? grantMcp(chat.info.id) : undefined
+      chat.mcpToken = key?.token
       const url = mcpUrl()
-      const kotharMcp = url && chat.mcpToken ? { url, token: chat.mcpToken } : undefined
+      const kotharMcp = url && key ? { url, ...key } : undefined
+      // The key's folder is kept from every sandbox but this session's own.
+      const sandbox = jail && key?.dir ? { ...jail, own: key.dir } : jail
       const { model, thinking } = run ?? {}
       const mcpServers = adapter.kotharMcp ? extensionServers(chat, workDir, jail !== undefined) : []
       const images = imagesFor(adapter, attachments)
@@ -1038,7 +1042,7 @@ export function openTurns(deps: TurnDeps) {
         ...(mcpServers.length && { mcpServers }),
         ...(model && { model }),
         ...(thinking && { thinking }),
-        ...(jail && { sandbox: jail }),
+        ...(sandbox && { sandbox }),
         ...(readOnly && { readOnly: true }),
         ...deps.engineToolsFor?.(chat, adapter.id),
       }

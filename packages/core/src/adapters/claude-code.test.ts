@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type EngineEvent, type LoginEvent, type SessionOptions } from '../shared.ts'
@@ -147,6 +148,30 @@ describe('claudeCode adapter', () => {
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('mcp__kothar__*')
     expect(args.join(' ')).not.toContain(token)
     expect(fake.spawned[0]?.env).toEqual({ ...CACHE_TTL, KOTHAR_MCP_TOKEN: token, MCP_TOOL_TIMEOUT: String(DAY_MS) })
+  })
+
+  it("puts the token only in a config file in the session's own key folder, never in Claude Code's environment", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kothar-claude-key-'))
+    try {
+      const fake = fakeMachine()
+      const token = 'kothar-token-5678'
+      const kotharMcp = { url: 'http://127.0.0.1:4317/mcp', token, dir }
+      const mcpServers = [{ name: 'asks', command: 'asks-mcp' }]
+      claudeCode.start(fake.machine, { cwd: '/tmp/project', instructions: '', kotharMcp, mcpServers }, () => {})
+      const { args, env } = fake.spawned[0]!
+      const file = args[args.indexOf('--mcp-config') + 1]!
+      expect(file).toBe(join(dir, 'claude-mcp.json'))
+      expect(JSON.parse(readFileSync(file, 'utf8')).mcpServers).toEqual({
+        kothar: { type: 'http', url: kotharMcp.url, headers: { Authorization: `Bearer ${token}` }, timeout: DAY_MS },
+        asks: { type: 'stdio', command: 'asks-mcp', args: [], env: {}, timeout: DAY_MS },
+      })
+      expect(statSync(file).mode & 0o777).toBe(0o600)
+      expect(JSON.stringify(env)).not.toContain(token)
+      expect(env).not.toHaveProperty('KOTHAR_MCP_TOKEN')
+      expect(args.join(' ')).not.toContain(token)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it("connects each extension's MCP server next to Kothar's, running without asking the tools of those that allow it", () => {

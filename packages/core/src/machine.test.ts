@@ -455,6 +455,23 @@ describe('the sandbox profile', () => {
     expect(sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args[1]).not.toContain('file-read')
   })
 
+  it("gives a session its own key folder back after every denial, readable and writable, by its real path", () => {
+    const root = mkdtempSync(join(tmpdir(), 'kothar-keys-'))
+    const own = join(root, 'mine')
+    const forget = keepFromSandbox(root)
+    try {
+      const { args } = sandboxed('/bin/echo', ['hi'], { writable: [], own }, 'darwin')
+      const profile = args[1] ?? ''
+      expect(profile.lastIndexOf('(allow file-read* (subpath (param "O")))')).toBeGreaterThan(profile.lastIndexOf('(deny file-read*'))
+      expect(args).toEqual(expect.arrayContaining(['-D', `O=${realPath(own)}`]))
+      expect(args).toEqual(expect.arrayContaining(['-D', `W0=${realPath(own)}`]))
+    } finally {
+      forget()
+      rmSync(root, { recursive: true, force: true })
+    }
+    expect(sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args[1]).not.toContain('(param "O")')
+  })
+
   it("leaves the keychain's own service alone, so an engine's keychain login keeps working", () => {
     const profile = profileOf({ writable: [] })
     expect(profile).not.toMatch(/com\.apple\.SecurityServer|com\.apple\.securityd/)
@@ -530,6 +547,32 @@ describe.skipIf(process.platform !== 'darwin')('a sandboxed process', () => {
       const { stdout, stderr } = await fast.run(node, ['-e', script], { cwd, sandbox: { writable: [work] } })
       if (!stdout) throw new Error(stderr)
       expect(JSON.parse(stdout)).toEqual(['EPERM', 'EPERM', 'EPERM', 'ok'])
+    } finally {
+      forget()
+    }
+  })
+
+  it("reads and writes its own key folder, and can't read another session's next to it", async () => {
+    const keys = newDir()
+    const [mine, theirs] = [join(keys, 'mine'), join(keys, 'theirs')]
+    for (const dir of [mine, theirs]) {
+      mkdirSync(dir)
+      writeFileSync(join(dir, 'token'), dir)
+    }
+    const forget = keepFromSandbox(keys)
+    try {
+      const script = `
+        const fs = require('node:fs')
+        const attempt = (run) => { try { run(); return 'ok' } catch (error) { return error.code } }
+        console.log(JSON.stringify([
+          attempt(() => fs.readFileSync(${JSON.stringify(join(mine, 'token'))})),
+          attempt(() => fs.writeFileSync(${JSON.stringify(join(mine, 'config'))}, 'x')),
+          attempt(() => fs.readFileSync(${JSON.stringify(join(theirs, 'token'))})),
+          attempt(() => fs.readdirSync(${JSON.stringify(keys)})),
+        ]))`
+      const { stdout, stderr } = await fast.run(node, ['-e', script], { cwd, sandbox: { writable: [], own: mine } })
+      if (!stdout) throw new Error(stderr)
+      expect(JSON.parse(stdout)).toEqual(['ok', 'ok', 'EPERM', 'EPERM'])
     } finally {
       forget()
     }
