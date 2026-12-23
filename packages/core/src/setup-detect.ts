@@ -72,7 +72,9 @@ export async function joinSetups(adapters: Pick<Adapter, 'id'>[], setups: UserSe
   for (const server of list) {
     if (server.command && missing.has(server.command)) server.attention.unshift({ kind: 'program', text: `${server.command.split('/').at(-1)} isn’t installed` })
   }
+  const left = setups.flatMap((setup, i) => (setup.left ?? []).map((one) => ({ ...one, engines: [adapters[i]!.id] })))
   return {
+    ...(left.length && { left }),
     servers: list.map(({ attention, ...server }) => ({ ...server, ...(attention.length && { attention }) })),
     skills: [...skills.values()],
     instructions: [...instructions.values()],

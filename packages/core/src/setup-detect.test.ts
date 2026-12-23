@@ -73,6 +73,15 @@ describe('joining engines’ setups', () => {
     })
   })
 
+  it('keeps what each engine leaves behind, under that engine', async () => {
+    const setups: UserSetup[] = [{ left: [{ kind: 'hooks', count: 2 }] }, {}, { left: [{ kind: 'permissions', count: 1 }] }]
+    const setup = await joinSetups([{ id: 'claude-code' }, { id: 'codex' }, { id: 'pi' }], setups, { machine: localMachine, home: newHome(), prompted: [] })
+    expect(setup.left).toEqual([
+      { kind: 'hooks', count: 2, engines: ['claude-code'] },
+      { kind: 'permissions', count: 1, engines: ['pi'] },
+    ])
+  })
+
   it('reads each engine’s setup once for projects and setup together', async () => {
     const home = newHome()
     let calls = 0

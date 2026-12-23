@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import { agoWords } from '@kothar/core/shared'
-import type { CarryOver, ChatInfo, ClientMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupServer, SuggestedFolder } from '@kothar/core/shared'
+import type { CarryOver, ChatInfo, ClientMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupLeft, SetupServer, SuggestedFolder } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { CARRYOVER_HINT, CarryOverSection, resetCarryover, useCarryOver } from './carryover.tsx'
 import { ROW_HOVER } from './row-states.ts'
@@ -143,7 +143,23 @@ const SKILLS_ABOUT = 'Linked, not copied. Kothar never changes the folder.'
 const INSTRUCTIONS_ABOUT = 'Linked, not copied. Every space reads them fresh.'
 const SERVERS_ABOUT = 'Copied and turned on. Keys stay readable only by you.'
 const COMMANDS_ABOUT = 'Copied in as skills. Later edits in Claude Code don’t follow.'
-export const PERMISSIONS_NOTE = 'Claude Code’s permission rules aren’t imported: Kothar starts on Always ask.'
+// What Import leaves in each app (DetectedSetup.left), counted on one line, and why on hover.
+const LEFT_WORDS: Record<SetupLeft['kind'], [string, string]> = {
+  permissions: ['permission rule', 'permission rules'],
+  hooks: ['hook', 'hooks'],
+  agents: ['subagent definition', 'subagent definitions'],
+}
+export const LEFT_HINT = 'Kothar starts on Always ask, never runs another app’s hooks, and gives subagents their task from the chat.'
+
+/** "Left in Claude Code: 7 permission rules, 2 hooks", one line per app. */
+export function leftLines(left: DetectedSetup['left'], label: (ids: string[]) => string): string[] {
+  const apps = new Map<string, string[]>()
+  for (const one of left ?? []) {
+    const app = label(one.engines)
+    apps.set(app, [...(apps.get(app) ?? []), `${one.count} ${LEFT_WORDS[one.kind][one.count === 1 ? 0 : 1]}`])
+  }
+  return [...apps].map(([app, parts]) => `Left in ${app}: ${parts.join(', ')}`)
+}
 
 /** A row's key for a server: where it's set up, and its name. */
 export const serverKey = (server: Pick<SetupServer, 'file' | 'name'>) => `${server.file}\u0000${server.name}`
@@ -535,12 +551,13 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                         </Group>
                       )}
                     />
-                    {/* The pasted permissions carry their own "Not applied" line, so this one would only repeat it. */}
-                    {claudeCode && !carry.result?.permissions.length && (
-                      <p className="text-xs text-muted">
-                        {PERMISSIONS_NOTE}
-                      </p>
-                    )}
+                    {leftLines(setup?.left, engineLabel).map((line) => (
+                      <Hint key={line} text={LEFT_HINT} align="start">
+                        <p className="self-start text-xs text-muted" data-left>
+                          {line}
+                        </p>
+                      </Hint>
+                    ))}
                   </div>
                 )}
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-8" data-dialog-buttons>

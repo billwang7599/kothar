@@ -11,7 +11,7 @@ import { CARRYOVER_PROMPT, type CarryOver, type ChatInfo, type ClientMessage, ty
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
 import { foundText } from './setup-parts.tsx'
 import { CARRYOVER_PERMISSIONS_NOTE, readText, receiveCarryover, resetCarryover } from './carryover.tsx'
-import { ImportSetupDialog, masked, PERMISSIONS_NOTE, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
+import { ImportSetupDialog, LEFT_HINT, masked, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import mainSource from './main.tsx?raw'
 import { NameDialog } from './sidebar.tsx'
 
@@ -153,8 +153,8 @@ test('MCP servers, skills and instructions show in their own groups, all picked,
   expect(box('CLAUDE.md').checked).toBe(true)
   expect(dialog()!.textContent).toContain('~/.claude/CLAUDE.md')
   expect(dialog()!.textContent).toContain('linked, read-only')
-  // Claude Code's permissions aren't imported, and the dialog says so.
-  expect(dialog()!.textContent).toContain(PERMISSIONS_NOTE)
+  // Nothing was counted as left behind, so no line says so.
+  expect(dialog()!.querySelector('[data-left]')).toBeNull()
   click(box('files'))
   click(button('Import selected')!)
   expect(lastImport(sent)).toEqual({
@@ -172,11 +172,11 @@ test('MCP servers, skills and instructions show in their own groups, all picked,
   })
 })
 
-test('with nothing from Claude Code, the permissions line doesn’t show; empty groups hide', () => {
+test('with nothing left behind, no line says so; empty groups hide', () => {
   open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, skills: [{ path: '/h/.codex/skills', count: 1, engines: ['codex'] }] } }))
   expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Skills', CARRY])
-  expect(dialog()!.textContent).not.toContain(PERMISSIONS_NOTE)
+  expect(dialog()!.querySelector('[data-left]')).toBeNull()
 })
 
 test('a name another space has is marked, and still imports under that name', () => {
@@ -381,18 +381,20 @@ test('what was read shows ticked, with its ≈tokens; projects join Projects; pe
   expect(JSON.stringify(sentImport)).not.toContain('go test')
 })
 
-test('with Claude Code found, its permissions note gives way to the pasted permissions’ own, and stays without them', () => {
+test('what Import leaves in each app is counted on one line, beside the pasted permissions’ own note', () => {
   open()
-  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: SETUP }))
-  expect(dialog()!.textContent).toContain(PERMISSIONS_NOTE)
-  // An answer with no permissions: the Claude Code note is the only one.
-  act(() => receiveCarryover({ type: 'carryover.parsed', carryover: { ...PARSED, permissions: [] } }))
-  expect(dialog()!.textContent).toContain(PERMISSIONS_NOTE)
-  expect(dialog()!.textContent).not.toContain(CARRYOVER_PERMISSIONS_NOTE)
-  // An answer with permissions: only its own note shows.
+  const left = [
+    { kind: 'permissions' as const, count: 7, engines: ['claude-code'] },
+    { kind: 'hooks' as const, count: 1, engines: ['claude-code'] },
+    { kind: 'agents' as const, count: 3, engines: ['claude-code'] },
+  ]
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: { ...SETUP, left } }))
+  const line = dialog()!.querySelector('[data-left]')!
+  expect(line.textContent).toBe('Left in Claude Code: 7 permission rules, 1 hook, 3 subagent definitions')
+  expect(LEFT_HINT).toContain('Always ask')
   act(() => receiveCarryover({ type: 'carryover.parsed', carryover: PARSED }))
   expect(dialog()!.textContent).toContain(CARRYOVER_PERMISSIONS_NOTE)
-  expect(dialog()!.textContent).not.toContain(PERMISSIONS_NOTE)
+  expect(dialog()!.querySelector('[data-left]')).not.toBeNull()
 })
 
 test('an answer without the headings can go to AGENTS.md whole, only if ticked', () => {
