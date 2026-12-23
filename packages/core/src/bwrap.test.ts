@@ -109,11 +109,12 @@ describe('the bwrap plan', () => {
 
     it('covers a socket folder with an empty tmpfs and a socket with /dev/null, after everything else', () => {
       const dir = newDir()
+      const work = newDir()
       mkdirSync(join(dir, 'tmux-1000'))
       writeFileSync(join(dir, 'supervisor.sock'), '')
-      const { args, gaps } = shielded({ writable: [dir] }, { shields: [{ path: join(dir, 'tmux-1000') }, { path: join(dir, 'supervisor.sock') }] })
+      const { args, gaps } = shielded({ writable: [work] }, { shields: [{ path: join(dir, 'tmux-1000') }, { path: join(dir, 'supervisor.sock') }] })
       expect(mounts(args)).toEqual([
-        ['--bind', dir],
+        ['--bind', work],
         ['--tmpfs', join(dir, 'tmux-1000')],
         ['--ro-bind', join(dir, 'supervisor.sock')],
       ])

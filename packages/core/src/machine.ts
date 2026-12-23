@@ -175,13 +175,13 @@ function linuxSandboxed(command: string, args: string[], sandbox: Sandbox, linux
   return { command: linux.bwrap, args: plan.args, env: tmpDir ? tempEnv(tmpDir) : {} }
 }
 
+// A sandboxed command: what runs instead, with its arguments and environment.
+type Jailed = ReturnType<typeof sandboxed>
+
 /**
  * Whether Linux can sandbox here, looked up once when first asked: bwrap found and able to make a sandbox. Says why not
  * once, on the console, so a server's log shows that commands run unsandboxed only with Allow all.
  */
-// A sandboxed command: what runs instead, with its arguments and environment.
-type Jailed = ReturnType<typeof sandboxed>
-
 export function linuxSandboxOf(env: Record<string, string | undefined>, home: string, uid: number | undefined, user: string) {
   const bwrap = findBwrap(env)
   const works = bwrapWorks(bwrap)

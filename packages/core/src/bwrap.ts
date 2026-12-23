@@ -29,10 +29,13 @@
 // - a per-user folder of an installed program (/tmp/tmux-<uid>): made first, mode 700 as the program makes it, so
 //   it can be covered; the program then uses that folder.
 // - anything else that is missing while its program is installed is a gap, said once.
-// A folder is never covered whole when it is or holds home, a writable path or a read-only one: the tmpfs would hide
-// the user's files and keep the agent's writes there only until the sandbox ends (lost without a word). Only the
-// sockets in it now are covered, and the gap is said. A symlink with a shielded name is followed to what it leads to
-// (one leading nowhere or to a folder is skipped: anyone can make one in /tmp, and bwrap can't mount over nothing).
+// A folder is never covered whole when it is or holds home, a writable path or a read-only one, or lies inside a
+// writable path: the tmpfs would hide the user's files and keep the agent's writes there only until the sandbox ends
+// (lost without a word). Only the sockets in it now are covered, and the gap is said. A folder in home outside every
+// writable path (~/.screen) is still covered whole. A symlink with a shielded name is followed only to a socket, or,
+// for a named shield, to a folder (a moved SCREENDIR); it is skipped when it leads to an ordinary file (covering that
+// would hide it, or swallow writes to it), nowhere (bwrap can't mount over nothing), or, for a name ending in `*`, to a
+// folder (anyone can make one in /tmp).
 // A socket gone between the plan and bwrap's start makes bwrap stop before the engine runs; the machine then plans
 // again and starts once more (machine.ts).
 import { execFileSync } from 'node:child_process'
@@ -184,7 +187,9 @@ export function bwrapPlan(
     if (!listed.has(folder)) listed.set(folder, listFolder(folder))
     return listed.get(folder)
   }
-  const inUse = (folder: string) => folder === sep || used.some((path) => within(path, folder))
+  const writableAt = (path: string) => mounts.some((mount) => mount.writable && within(path, mount.path))
+  // Is or holds a path the sandbox uses, or lies inside a writable one.
+  const inUse = (folder: string) => folder === sep || used.some((path) => within(path, folder)) || writableAt(folder)
   // Looked up again on each plan (a program installed meanwhile counts), once per program.
   const found = new Map<string, boolean>()
   const installed = (program: string) => found.get(program) ?? found.set(program, isInstalled(program)).get(program)!
@@ -205,22 +210,24 @@ export function bwrapPlan(
         if (!entry.name.startsWith(basename(real))) continue
         const at = join(folder, entry.name)
         if (!entry.isSymbolicLink()) present.add(at)
-        else if (leadsToFile(at)) present.add(realPath(at))
+        else if (statOf(at)?.isSocket()) present.add(realPath(at))
       }
       continue
     }
     const stat = lstatOf(real)
     if (!stat) missing.push({ ...shield, path: real })
     else if (!stat.isSymbolicLink()) present.add(real)
-    else if (statOf(real)) present.add(realPath(real))
+    else {
+      const target = statOf(real)
+      if (target?.isSocket() || target?.isDirectory()) present.add(realPath(real))
+    }
   }
-  const writableAt = (path: string) => mounts.some((mount) => mount.writable && within(path, mount.path))
   const freshArgs: string[] = []
   const freshFolders: string[] = []
   const boundBack = new Set<string>()
   for (const path of [...fresh].sort((a, b) => depth(a) - depth(b))) {
     const folder = realPath(path)
-    if (inUse(folder) || writableAt(folder) || !isDir(folder) || freshFolders.includes(folder)) continue
+    if (inUse(folder) || !isDir(folder) || freshFolders.includes(folder)) continue
     const entries = list(folder)
     if (!entries) continue
     freshFolders.push(folder)
@@ -286,15 +293,6 @@ const listFolder = (folder: string): Dirent[] | undefined => {
     return readdirSync(folder, { withFileTypes: true })
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ENOENT' || (error as NodeJS.ErrnoException).code === 'ENOTDIR' ? [] : undefined
-  }
-}
-// Whether path (a symlink, maybe) leads to something there that isn't a folder: a socket, or a file in its place.
-const leadsToFile = (path: string) => {
-  try {
-    const stat = statSync(path, { throwIfNoEntry: false })
-    return stat !== undefined && !stat.isDirectory()
-  } catch {
-    return false
   }
 }
 

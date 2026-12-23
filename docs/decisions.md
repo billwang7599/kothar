@@ -686,10 +686,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     outright as their folder is 0711, `LXD_DIR`, `INCUS_DIR`, `INCUS_SOCKET`), libvirt (/run/libvirt), WSL's interop
     servers (/run/WSL, `WSL_INTEROP`: they start Windows programs), pm2 (`PM2_HOME` or ~/.pm2) and supervisord; the
     temp ones in /tmp and Kothar's `TMPDIR`. An existing folder gets an empty tmpfs, a socket /dev/null, except a folder
-    that is or holds home, a writable path or a read-only one (a tmpfs there hid the project, and the agent's writes
-    vanished when it ended): only its sockets are covered, and the gap is said. A symlink with a shielded name is
-    followed; one leading nowhere or to a folder is skipped (bwrap can't mount over nothing, and anyone can make one in
-    /tmp). A covered socket gone before bwrap mounts over it (.NET's come and go) stops bwrap before the engine runs:
+    that is or holds home, a writable path or a read-only one, or lies inside a writable path (a tmpfs there hid the
+    project, and the agent's writes vanished when it ended): only its sockets are covered, and the gap is said. A
+    folder in home outside every writable path (~/.screen, ~/.docker/desktop) is still covered whole. A symlink with a
+    shielded name is followed only to a socket, or, for a named shield, to a folder (a moved `SCREENDIR`); it is
+    skipped when it leads to an ordinary file (covering it would hide the file and swallow writes), nowhere (bwrap
+    can't mount over nothing), or, for a name ending in `*`, to a folder (anyone can make one in /tmp). A covered socket gone before bwrap mounts over it (.NET's come and go) stops bwrap before the engine runs:
     the machine plans again and starts once more with the same input, for that failure only. For what appears later: /run, pm2's home and LXD's/Incus's folders are made fresh
     (a tmpfs with what was there bound back read-only, shielded entries and every user's runtime folder left out), so
     nothing made there later is seen, nor an entry deleted and made again (the kernel drops that bind). Not /tmp: each
