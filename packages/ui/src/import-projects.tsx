@@ -212,26 +212,28 @@ function useSetupPicks(setup: DetectedSetup | undefined) {
       return next
     })
   const picked = (key: string) => !unpicked.has(key)
-  // Commands start unpicked: their wording assumes Claude Code's tools, so the user opts in.
-  const [commandKeys, setCommandKeys] = useState<Set<string>>(new Set())
-  const [projectCommands, setProjectCommands] = useState(false)
+  // Commands start picked too, as in other apps' imports: each comes over as a skill whose note explains its
+  // placeholders, so it works on every engine. The projects' own are read only once those are imported.
+  const [commandsOff, setCommandsOff] = useState<Set<string>>(new Set())
+  const [projectCommands, setProjectCommands] = useState(true)
   // A project's own servers too (DetectedSetup.projectServers): read on Import, so the user opts in.
   const [projectServers, setProjectServers] = useState(false)
   const toggleCommand = (name: string) =>
-    setCommandKeys((was) => {
+    setCommandsOff((was) => {
       const next = new Set(was)
       if (next.has(name)) next.delete(name)
       else next.add(name)
       return next
     })
-  const commands = (setup?.commands ?? []).filter((c) => commandKeys.has(c.name))
+  const commandOn = (name: string) => !commandsOff.has(name)
+  const commands = (setup?.commands ?? []).filter((c) => commandOn(c.name))
   const servers = (setup?.servers ?? []).filter((s) => picked(serverKey(s)))
   const skills = (setup?.skills ?? []).filter((s) => picked(s.path))
   const instructions = (setup?.instructions ?? []).filter((s) => picked(s.path))
   const reset = () => {
     setUnpicked(new Set())
-    setCommandKeys(new Set())
-    setProjectCommands(false)
+    setCommandsOff(new Set())
+    setProjectCommands(true)
     setProjectServers(false)
   }
   return {
@@ -241,7 +243,7 @@ function useSetupPicks(setup: DetectedSetup | undefined) {
     skills,
     instructions,
     commands,
-    commandKeys,
+    commandOn,
     toggleCommand,
     projectCommands,
     setProjectCommands,
@@ -307,6 +309,8 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
     setTyped('')
   }
   const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
+  const claudeCode = !!setup && [...setup.servers, ...setup.skills, ...setup.instructions, ...setup.commands].some((s) => s.engines.includes('claude-code'))
+  const commandsShown = !!setup?.commands.length || (claudeCode && projects.rows.length > 0)
   const total = projects.count + picks.servers.length + picks.skills.length + picks.instructions.length + picks.commands.length + carry.count
   const importPicked = () => {
     forgetImported()
@@ -319,7 +323,8 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
       skills: picks.skills.map((s) => s.path),
       instructions: picks.instructions.map((s) => s.path),
       commands: picks.commands.map(({ engines: _, ...command }) => command),
-      projectCommands: picks.projectCommands && projects.count > 0,
+      // Only when its box showed: a project's commands are read on a tick the user could see.
+      projectCommands: picks.projectCommands && projects.count > 0 && commandsShown,
       projectServers: picks.projectServers && projects.count > 0,
       ...(carry.picked && { carryover: carry.picked }),
     })
@@ -332,7 +337,6 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
   }
   const looking = folders === undefined && !projects.rows.length
   const projectServers = projects.rows.length > 0 ? (setup?.projectServers ?? []) : []
-  const claudeCode = !!setup && [...setup.servers, ...setup.skills, ...setup.instructions, ...setup.commands].some((s) => s.engines.includes('claude-code'))
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => o || close()}>
@@ -473,14 +477,14 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                         </ul>
                       </Group>
                     )}
-                    {(!!setup?.commands.length || (claudeCode && projects.rows.length > 0)) && (
+                    {commandsShown && (
                       <Group label="Commands" about={COMMANDS_ABOUT} count={setup?.commands.length ?? 0}>
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Commands">
                           {setup?.commands.map((command) => (
                             <CheckRow
                               key={command.name}
                               label={`/${command.name}`}
-                              checked={picks.commandKeys.has(command.name)}
+                              checked={picks.commandOn(command.name)}
                               toggle={() => picks.toggleCommand(command.name)}
                               detail={command.description}
                               badges={<span className="shrink-0 text-xs text-faint">as a skill</span>}

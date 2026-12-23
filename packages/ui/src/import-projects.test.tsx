@@ -278,17 +278,15 @@ test('setup’s found line joins what it found', () => {
   )
 })
 
-test('Claude Code’s commands are a Commands group, unticked, with an opt-in for the imported projects’ own', () => {
+test('Claude Code’s commands are a Commands group, ticked, with the imported projects’ own ticked too', () => {
   const { sent } = open()
   const command = { name: 'review-pr', file: '/Users/me/.claude/commands/review-pr.md', description: 'Review a pull request', body: 'Review $ARGUMENTS', engines: ['claude-code'] }
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, commands: [command] } }))
   expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Commands', CARRY])
-  expect(box('/review-pr').checked).toBe(false)
-  expect(box('Commands in the projects you import').checked).toBe(false)
+  expect(box('/review-pr').checked).toBe(true)
+  expect(box('Commands in the projects you import').checked).toBe(true)
   expect(dialog()!.textContent).toContain('Review a pull request')
   expect(dialog()!.textContent).toContain('as a skill')
-  click(box('/review-pr'))
-  click(box('Commands in the projects you import'))
   click(button('Import selected')!)
   const { engines: _, ...picked } = command
   expect(lastImport(sent)).toMatchObject({ commands: [picked], projectCommands: true })
