@@ -1,12 +1,12 @@
 // A permission request waiting in the chat (or a worker's, in its space), and the verdict pill once it's answered.
-import { useCallback, useId, useRef } from 'react'
+import { useCallback, useContext, useId, useRef } from 'react'
 import type { ClientMessage, ToolKind } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Chevron, Hint } from '../controls.tsx'
 import { Menu } from '../menu.tsx'
 import type { ChatView, Permission } from '../state.ts'
 import { BODY } from './parts.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
-import { askWords, CARD_CLASS, CARD_FOCUS, handOnFrom, WAITING_CARD } from './waiting-card.ts'
+import { askReason, askWords, CARD_CLASS, CARD_FOCUS, handOnFrom, PermissionViewContext, WAITING_CARD } from './waiting-card.ts'
 import { MUTED_ROW, ROW_GAP6 } from '../shared-classes.ts'
 
 export const VERDICTS = { allowed: 'Allowed', denied: 'Denied', cancelled: 'Cancelled' }
@@ -72,6 +72,9 @@ export type PromptProps = {
 }
 
 /** The words a waiting card's landing button shows for the key that jumps to it, or undefined while it has none. */
+/** What Approve answers: this request only; the same one asks again next time. */
+const ONCE = 'Only this once'
+
 export const jumpHint = (keys: string | null | undefined) => (keys ? `${formatBinding(keys)} brings you here from anywhere` : undefined)
 
 export function PermissionPrompt({ permission, chat, connected, send, space, select, fromWorker }: PromptProps) {
@@ -92,6 +95,9 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
   const onceId = useId()
   const jump = jumpHint(useBindings().waitingCard)
   const words = askWords(permission, chat)
+  // An edit's or read's path is in the lead line: inside the folders from its folder, anywhere else whole.
+  const placed = permission.toolKind === 'edit' || permission.toolKind === 'read'
+  const reason = askReason(permission, chat, useContext(PermissionViewContext))
   const answerable = !space && chat.status === 'waiting'
   const danger = !!permission.buttons?.danger
   const landing = (safe: boolean) => (answerable && safe === danger ? { [CARD_FOCUS]: '' } : {})
@@ -127,9 +133,10 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
             </>
           )}
         </div>
-        {words.reason && <div className="text-sm text-muted">{words.reason}</div>}
+        {reason && <div className="text-sm text-muted">{reason}</div>}
       </div>
-      {permission.summary !== words.code && <pre className="rounded border bg-bg px-10 py-8">{permission.summary}</pre>}
+      {/* The request's own summary, unless the lead line already says it: an edit's or read's path is there. */}
+      {permission.summary !== words.code && !(placed && (permission.path === undefined || permission.summary === permission.path)) && <pre className="rounded border bg-bg px-10 py-8">{permission.summary}</pre>}
       <details className="group">
         <summary className="flex w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
           <Chevron />
@@ -149,7 +156,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
       ) : chat.status === 'waiting' ? (
         <div className="flex flex-col gap-6" ref={answerRow}>
           <div className="flex flex-wrap gap-8">
-            <Hint text={danger ? undefined : jump}>
+            <Hint text={danger ? undefined : permission.buttons ? jump : [ONCE, jump].filter(Boolean).join(' · ')}>
               <Button
                 variant={danger ? 'danger' : 'primary'}
                 disabled={!connected}
@@ -169,10 +176,11 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
               <AlwaysAllow host={permission.sshHost} disabled={!connected} trust={(scope) => respond(true, scope)} />
             )}
           </div>
+          {/* Approve's description: it answers this request only. In its tooltip, not a line that looks like a choice. */}
           {!permission.buttons && (
-            <div id={onceId} className="text-sm text-faint">
-              Only this once
-            </div>
+            <span id={onceId} hidden>
+              {ONCE}
+            </span>
           )}
         </div>
       ) : (

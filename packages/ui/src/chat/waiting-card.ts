@@ -1,5 +1,7 @@
-import type { ToolKind } from '@kothar/core/shared'
-import type { ChatView, Item, Permission } from '../state.ts'
+import { createContext } from 'react'
+import { profileOf, switchedOn, type PermissionSwitch, type WorkFolder } from '@kothar/core/shared'
+import { lineOf, type ChatView, type Item, type Permission } from '../state.ts'
+import { permissionProfile } from './permission-chip.tsx'
 import { mcpToolTitle } from './transcript-items.tsx'
 import { inboxEntries, openInbox } from '../inbox.ts'
 import type { ShortcutHandlers } from '../shortcuts.ts'
@@ -65,46 +67,85 @@ function goToWaitingCard(chats: ChatView[]) {
 export const waitingCardKeys = (covered: boolean, chats: ChatView[]): ShortcutHandlers =>
   covered ? {} : { waitingCard: () => goToWaitingCard(chats) }
 
-/** A card's lead line: what it asks to do, its subject (shown as code) and where; and why it asks. */
-type AskWords = { what: string; code?: string; where?: string; reason?: string }
+/** A card's lead line: what it asks to do, its subject (shown as code) and where. */
+type AskWords = { what: string; code?: string; where?: string }
 
 const base = (path: string) => path.replace(/\/+$/, '').split('/').at(-1) || path
 
-/** "in storefront" when a path is in one of the chat's folders (or relative, so in its own), else "outside its folders". */
-function placeOf(path: string, chat: ChatView): string | undefined {
-  if (!path.startsWith('/')) return chat.worker ? undefined : `in ${chat.name}`
-  const folder = chat.folders.find((f) => path === f || path.startsWith(`${f.replace(/\/+$/, '')}/`))
-  return folder ? `in ${base(folder)}` : `outside this ${chat.worker ? 'subagent' : 'space'}'s folders`
+/**
+ * A path as the card shows it, and where it is: inside one of the chat's folders, its path from that folder and the
+ * folder's name ("src/schedule.ts" "in storefront"); relative, so in the chat's own, as given; anywhere else, the whole
+ * path, so the file being approved is never hidden.
+ */
+function placeOf(path: string, chat: ChatView): { code: string; where?: string; outside?: true } {
+  const trimmed = path.replace(/\/+$/, '') || path
+  if (!path.startsWith('/')) return { code: trimmed.replace(/^\.\//, ''), where: chat.worker ? undefined : `in ${chat.name}` }
+  const folder = chat.folders.map((f) => f.replace(/\/+$/, '')).find((f) => trimmed === f || trimmed.startsWith(`${f}/`))
+  if (folder) return { code: trimmed.slice(folder.length + 1) || base(path), where: `in ${base(folder)}` }
+  return { code: trimmed, where: `outside this ${chat.worker ? 'subagent' : 'space'}'s folders`, outside: true }
 }
 
-const REASONS: Partial<Record<ToolKind, string>> = {
-  shell: 'Commands like this ask first in this space',
-  edit: 'Edits outside the work folder ask first',
-  read: 'Reading this asks first in this space',
-  search: 'Searching here asks first in this space',
-  fetch: 'Fetching web pages asks first in this space',
-  mcp: 'Tools from MCP servers ask first',
+/** What the window knows of a chat's permissions: the chats above it and Settings' own switches (main.tsx). */
+export type PermissionView = { chats: ChatView[]; workFolder: WorkFolder }
+export const PermissionViewContext = createContext<PermissionView | undefined>(undefined)
+
+/**
+ * Why a request asks, from what this window knows: the chat's switches as they resolve (the chat, the chats above it,
+ * then Settings) and whether its path is outside the chat's folders (the lead line says so; this says "there"). Nothing when that can't say why for sure: an
+ * edit inside the folders, or a read that asks though reads run without asking (a login or key file).
+ */
+export function askReason(p: Permission, chat: ChatView, view: PermissionView | undefined): string | undefined {
+  if (p.buttons) return
+  const path = p.path ?? p.summary
+  const outside = (p.toolKind === 'edit' || p.toolKind === 'read' || (p.toolKind === 'search' && !!p.path)) && !!placeOf(path, chat).outside
+  // An edit outside asks whatever the switches say: the core lets edits in the work folder through, and the sandbox
+  // refuses the rest rather than asking.
+  if (p.toolKind === 'edit') return outside ? 'Edits there ask first' : undefined
+  if (!view) return
+  const above = lineOf(view.chats, chat).slice(1)
+  const layers = [chat, ...above, view.workFolder]
+  const on = (name: PermissionSwitch) => switchedOn(name, ...layers)
+  if (on('allowAll')) return
+  const profile = permissionProfile({ chat, above, workFolder: view.workFolder })
+  const name = profile === 'custom' ? undefined : profileOf(profile, view.workFolder.profiles)?.name
+  const set = name ? ` on ${name}` : ' here'
+  switch (p.toolKind) {
+    case 'shell':
+      if (!on('autoRunCommands')) return `Commands ask first${set}`
+      if (on('editAnywhere') || !view.workFolder.canSandbox) return 'Not sandboxed, so commands ask first'
+      return 'Commands like this ask first'
+    case 'read':
+    case 'search': {
+      const what = p.toolKind === 'read' ? 'Reads' : 'Searches'
+      if (on('autoRead')) return
+      if (!on('autoReadInSpace')) return `${what} ask first${set}`
+      return outside ? `${what} there ask first` : undefined
+    }
+    case 'fetch':
+      return on('autoFetch') ? undefined : `Web pages ask first${set}`
+    case 'mcp':
+      return on('autoMcp') ? undefined : `MCP tools ask first${set}`
+  }
 }
 
 /** What a waiting request asks, in the card's words, from what the request carries. */
 export function askWords(p: Permission, chat: ChatView): AskWords {
   if (p.buttons) return { what: `${p.name}?` }
-  const reason = REASONS[p.toolKind]
   const here = chat.worker ? undefined : `in ${chat.name}`
   switch (p.toolKind) {
     case 'shell':
-      return { what: 'Run', code: p.command ?? p.summary, where: here, reason }
+      return { what: 'Run', code: p.command ?? p.summary, where: here }
     case 'edit':
     case 'read': {
-      const path = p.path ?? p.summary
-      return { what: p.toolKind === 'edit' ? 'Edit' : 'Read', code: base(path), where: placeOf(path, chat), reason }
+      const { code, where } = placeOf(p.path ?? p.summary, chat)
+      return { what: p.toolKind === 'edit' ? 'Edit' : 'Read', code, where }
     }
     case 'fetch':
-      return { what: 'Fetch', code: p.summary, reason }
+      return { what: 'Fetch', code: p.summary }
     case 'search':
-      return { what: 'Search for', code: p.summary, where: here, reason }
+      return { what: 'Search for', code: p.summary, where: here }
     default:
-      return { what: `Use ${mcpToolTitle(p.name) ?? p.name}`, ...(reason && { reason }) }
+      return { what: `Use ${mcpToolTitle(p.name) ?? p.name}` }
   }
 }
 
