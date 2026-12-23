@@ -49,7 +49,9 @@ why in the PR.
 **On every PR.** The **Perf / perf-timing** check runs the suite (5 rounds) on kothar-ci through a self-hosted runner
 labelled `kothar-perf`, one PR at a time; others queue. It also builds the PR's base commit in a worktree beside it and
 passes it as `--base`, which adds about 7 minutes. Its summary has a table of every number against its baseline
-and limit. It fails on a slowdown; it passes without measuring when only docs changed; and when the machine stays too
+and limit. It fails on a slowdown that shows twice: a scenario over its limit is measured again (without the base;
+the streaming frame counts keep their same-job result), since another job starting mid-run reads as 30–200% worse;
+it passes without measuring when only docs changed; and when the machine stays too
 busy for 20 minutes it passes with a "Perf not measured" warning, since that isn't a slowdown: re-run the job later.
 It runs only for branches in this repo, never for forks. If kothar-ci is down it never blocks: a small job on GitHub's
 runners first asks whether the `kothar-perf` runner is online (20 s cap) and, when it isn't, the check passes with
