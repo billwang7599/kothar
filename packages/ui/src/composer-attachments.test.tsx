@@ -124,3 +124,29 @@ test('the box lays out Arabic or Hebrew right to left, from what is typed (dir="
   renderBox([])
   expect(container.querySelector('textarea')!.getAttribute('dir')).toBe('auto')
 })
+
+const box = () => container.querySelector<HTMLTextAreaElement>('textarea')!
+function typeIn(text: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), text)
+    box().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+const enter = () => act(() => void box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+
+test('Enter while Kothar reconnects says quietly that it can’t send yet, once, and keeps the text', () => {
+  const { submit } = renderBox([], { connected: false })
+  enter()
+  // An empty box: nothing to say.
+  expect(container.querySelector('[data-cant-send]')).toBeNull()
+  typeIn('hello there')
+  enter()
+  enter()
+  expect(submit).not.toHaveBeenCalled()
+  expect(container.querySelectorAll('[data-cant-send]')).toHaveLength(1)
+  expect(container.querySelector('[data-cant-send]')!.textContent).toBe('Can’t send until Kothar reconnects. Your message stays here.')
+  expect(box().value).toBe('hello there')
+  // Back online, the line goes.
+  renderBox([], { connected: true })
+  expect(container.querySelector('[data-cant-send]')).toBeNull()
+})

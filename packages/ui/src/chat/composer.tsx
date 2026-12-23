@@ -1,8 +1,9 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, and one round Send-or-Stop button.
 import { memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
+import { m } from 'motion/react'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
-import { Button, Hint, showToast, useEdgeFade } from '../controls.tsx'
+import { Button, Hint, MOTION, showToast, useEdgeFade } from '../controls.tsx'
 import { blockedWords, EngineBlockContext } from '../engine-state.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
 import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
@@ -63,6 +64,17 @@ export const WAITS_ON_YOU_WORDS = { placeholder: 'Write back, or answer above', 
 /** The box while the window has lost its connection to Kothar: still typeable, and the draft is kept. */
 export const RECONNECTING_PLACEHOLDER = 'Reconnecting to Kothar… Type now, send once it’s back'
 const RECONNECTING_HINT = 'Sends once Kothar reconnects'
+/** Said under the text, once Enter is pressed while the window can't reach Kothar: the placeholder that said so is gone. */
+export const CANT_SEND_YET = 'Can’t send until Kothar reconnects. Your message stays here.'
+
+/** A refused key press visibly lands: one small sideways nudge of the box (INTERACTIONS.md 11); none with reduced motion. */
+function nudge(el: Element | null | undefined) {
+  if (!el || typeof el.animate !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  el.animate([{ translate: '0' }, { translate: '3px' }, { translate: '-3px' }, { translate: '3px' }, { translate: '-3px' }, { translate: '0' }], {
+    duration: 240,
+    easing: 'ease-out',
+  })
+}
 
 type ComposerWords = {
   placeholder: string
@@ -301,6 +313,10 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   // Lost connection to Kothar: the box stays typeable and keeps its draft; Send waits until it's back. Nothing is
   // working that this window can see, so "Working…" and its shimmer give way to that.
   const reconnecting = !connected && !archived
+  // Enter pressed while reconnecting: it can't send, so a quiet line under the text says so (once, however many
+  // presses) until the connection's back. Never a toast, and what's typed stays.
+  const [cantSend, setCantSend] = useState(false)
+  if (cantSend && !reconnecting) setCantSend(false)
   // The chat's engine is on but not installed or not signed in (the banner above says so, with the way to fix it):
   // the box stays typeable and keeps the draft, but it looks unready, says why, and Send waits. Enter says why too,
   // rather than letting the core fail with something unrelated.
@@ -465,12 +481,23 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               }
               if (e.key !== 'Enter' || e.shiftKey) return
               e.preventDefault()
+              if (reconnecting) {
+                if (!hasContent) return
+                nudge(e.currentTarget.closest('[data-hairline]'))
+                setCantSend(true)
+                return
+              }
               const emptyWithQueue = !hasContent && chat.queue.length > 0
               if (busy && (e.metaKey || e.ctrlKey || emptyWithQueue)) interruptAndSend()
               else submit(steers && !e.altKey)
             }}
           />
         </div>
+        {cantSend && reconnecting && (
+          <m.p className="px-12 pb-4 text-sm text-muted" role="status" data-cant-send {...MOTION.rise}>
+            {CANT_SEND_YET}
+          </m.p>
+        )}
         {/*
           One calm row: Attach on the left; the model chip, permissions, mode, Stop and Send on the right. Only the model
           chip has words, and they're never cut short. Below 380 px of composer (its @container), Attach and the mode
