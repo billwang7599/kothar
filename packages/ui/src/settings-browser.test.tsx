@@ -153,7 +153,7 @@ test('search finds Browser on its own page, by Chrome too, never as an installed
 
 test('while Chrome has never connected, Cancel stands where Connect Chrome was, keeps focus, and the page says waiting only once', () => {
   const sent = render('browser')
-  const top = () => document.querySelector('#setting-extension-page-browser button') as HTMLButtonElement
+  const top = () => [...document.querySelectorAll('#setting-extension-page-browser button')].find((b) => b.textContent === BROWSER_TURN_ON || b.textContent === 'Cancel') as HTMLButtonElement
   expect(top().textContent).toBe(BROWSER_TURN_ON)
   act(() => top().focus())
   act(() => top().click())
