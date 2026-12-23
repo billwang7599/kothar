@@ -383,6 +383,103 @@ test('removing the server shown that fails after the reload: the next page still
   expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
 })
 
+test.each([
+  ['This Mac', '/', null],
+  ['another server', '/?computer=s2', 's2'],
+] as const)('removing the server shown fails and the answer reaches the old page: the next page, on %s, lists it, says so and keeps its data', async (_, next, current) => {
+  history.replaceState(null, '', '/?computer=s1')
+  const { bridge } = fakeServers({ computers: [box, vps], current: 's1', connection: 'connected' })
+  // servers.json couldn't be saved: the desktop answers at once, while the window is still loading the next page.
+  bridge.remove.mockResolvedValueOnce({ ok: false, error: { kind: 'save-failed', message: 'Couldn’t save your computers. Check the disk has room.' } } as never)
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  sessionStorage.setItem('kothar@s1:kothar.outbox', '[{"id":"held"}]')
+  await draw(
+    <>
+      <ConfirmDialog />
+      <ComputersSection />
+    </>,
+  )
+  await removeFromMenu('box')
+  // This page says why, in case the window stays, and leaves the note for the next page.
+  expect(container.querySelector('[data-computers-failed]')?.textContent).toBe('Couldn’t save your computers. Check the disk has room.')
+  expect(localStorage.getItem('kothar.computers.removing')).toBe('["s1"]')
+  act(() => root.unmount())
+  resetForTests()
+  history.replaceState(null, '', next)
+  fakeServers({ computers: [box, vps], current, connection: current ? 'connected' : 'here' })
+  root = createRoot(container)
+  await draw(<ComputersSection />)
+  expect(container.querySelector('[data-computers-failed]')?.textContent).toBe('Couldn’t remove box. Try again.')
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBe('{"main":"box"}')
+  expect(sessionStorage.getItem('kothar@s1:kothar.outbox')).toBe('[{"id":"held"}]')
+  expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
+})
+
+test('removing the server shown fails and the window stays: lists forget nothing, and Remove again still works', async () => {
+  history.replaceState(null, '', '/?computer=s1')
+  const { bridge, push } = fakeServers({ computers: [box, vps], current: 's1', connection: 'connected' })
+  bridge.remove.mockResolvedValueOnce({ ok: false, error: { kind: 'save-failed', message: 'Couldn’t save your computers.' } } as never)
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  await draw(
+    <>
+      <ConfirmDialog />
+      <ComputersSection />
+    </>,
+  )
+  await removeFromMenu('box')
+  push({ computers: [box, vps], current: 's1', connection: 'connected' })
+  push({ computers: [vps], current: 's1', connection: 'connected' })
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBe('{"main":"box"}')
+  expect(localStorage.getItem('kothar.computers.removing')).toBe('["s1"]')
+  expect(container.querySelector('[data-computers-failed]')?.textContent).toBe('Couldn’t save your computers.')
+  await removeFromMenu('box')
+  expect(bridge.remove).toHaveBeenCalledTimes(2)
+  expect(container.querySelector('[data-computers-failed]')).toBeNull()
+  expect(localStorage.getItem('kothar.computers.removing')).toBe('["s1"]')
+})
+
+test('removing a server not shown fails: the note goes at once and this page says why', async () => {
+  history.replaceState(null, '', '/?computer=s2')
+  const { bridge } = fakeServers({ computers: [box, vps], current: 's2', connection: 'connected' })
+  bridge.remove.mockResolvedValueOnce({ ok: false, error: { kind: 'save-failed', message: 'Couldn’t save your computers.' } } as never)
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  await draw(
+    <>
+      <ConfirmDialog />
+      <ComputersSection />
+    </>,
+  )
+  await removeFromMenu('box')
+  expect(container.querySelector('[data-computers-failed]')?.textContent).toBe('Couldn’t save your computers.')
+  expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBe('{"main":"box"}')
+})
+
+test('the next page’s “Couldn’t remove” goes once Remove is picked again or the user switches', async () => {
+  localStorage.setItem('kothar.computers.removing', '["s1"]')
+  const { bridge } = fakeServers({ computers: [box, vps], current: null, connection: 'here' })
+  bridge.remove.mockImplementationOnce(() => new Promise(() => {}))
+  bridge.connect.mockImplementationOnce(() => new Promise(() => {}))
+  await draw(
+    <>
+      <ConfirmDialog />
+      <ComputersSection />
+    </>,
+  )
+  expect(container.querySelector('[data-computers-failed]')?.textContent).toBe('Couldn’t remove box. Try again.')
+  await removeFromMenu('box')
+  expect(container.querySelector('[data-computers-failed]')).toBeNull()
+  act(() => root.unmount())
+  resetForTests()
+  localStorage.setItem('kothar.computers.removing', '["s1"]')
+  fakeServers({ computers: [box, vps], current: null, connection: 'here' }).bridge.connect.mockImplementationOnce(() => new Promise(() => {}))
+  root = createRoot(container)
+  await draw(<ComputersSection />)
+  expect(container.querySelector('[data-computers-failed]')?.textContent).toBe('Couldn’t remove box. Try again.')
+  await act(async () => button('vps')!.click())
+  expect(container.querySelector('[data-computers-failed]')).toBeNull()
+})
+
 test('a list that failed to load or came back malformed forgets nothing; one still listing the server lets it go', async () => {
   localStorage.setItem('kothar.computers.removing', '["s1"]')
   localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
