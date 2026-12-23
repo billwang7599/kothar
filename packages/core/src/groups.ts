@@ -147,7 +147,13 @@ type GroupActionDeps = {
   chatFor: (chatId: string) => Chat
   updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
   moveChat: (chat: Chat, pinned: boolean, index: unknown, group?: unknown) => void
+  /** Milliseconds now; a test's clock. */
+  now?: () => number
 }
+
+// How long after a group is made for a space that the same request again (a second window, a double press that got
+// through) means that group rather than a second one of the same name.
+const REPEAT_MS = 2000
 
 /** What undoing Delete group sends back: the group's id, its place among the groups, and its spaces in order. */
 export type GroupRestore = { id?: unknown; index?: unknown; chatIds?: unknown[] }
@@ -155,13 +161,28 @@ export type GroupRestore = { id?: unknown; index?: unknown; chatIds?: unknown[] 
 const isMovable = (info: ChatInfo) => !info.extension && !info.parentId && !info.archived
 
 /** What the sidebar asks of groups, with the spaces they hold. */
-export function openGroupActions({ groups, chats, chatFor, updateChat, moveChat }: GroupActionDeps) {
+export function openGroupActions({ groups, chats, chatFor, updateChat, moveChat, now = Date.now }: GroupActionDeps) {
+  // When each group was made for a space by create, for telling a repeat from a second group made on purpose.
+  const madeAt = new Map<string, number>()
+  // The group a repeat of this create means, if it is one: Undo of a delete pressed again (that group is already back
+  // under its id and name), or the same name for a space that went into a group of that name a moment ago. Otherwise
+  // a group of the same name is a new one, as the user asked.
+  const repeatOf = (name: unknown, chat: Chat | undefined, restore: GroupRestore | undefined) => {
+    const text = typeof name === 'string' ? name.trim() : ''
+    const same = (id: unknown) => groups.list().find((g) => g.id === id && g.name === text)
+    if (restore?.id !== undefined) return same(restore.id)
+    const group = chat && same(chat.info.group)
+    return group && now() - (madeAt.get(group.id) ?? -Infinity) < REPEAT_MS ? group : undefined
+  }
   return {
     /** A new group at the bottom; with chatId, that space goes in (at the end of it; a pinned one stays in Pinned). */
     create(name: unknown, chatId?: unknown, restore?: GroupRestore) {
       const chat = chatId === undefined ? undefined : chatFor(String(chatId))
       if (chat && !isMovable(chat.info)) throw new Error('Only active spaces can go in a group')
+      const repeat = repeatOf(name, chat, restore)
+      if (repeat) return repeat
       const group = groups.create(name, restore ?? {})
+      if (chat) madeAt.set(group.id, now())
       const members = [...(chat ? [chat] : []), ...(restore?.chatIds ?? []).flatMap((id) => chats.get(String(id)) ?? [])]
       for (const member of members) {
         if (member.info.parentId || member.info.extension) continue
@@ -174,6 +195,7 @@ export function openGroupActions({ groups, chats, chatFor, updateChat, moveChat 
     /** Removes a group. Its spaces stay, below the ungrouped ones in the order they had in the group. */
     remove(id: unknown) {
       const group = groups.remove(id)
+      madeAt.delete(group.id)
       const spaces = [...chats.values()].filter((c) => c.info.group === group.id)
       const placed = [...chats.values()]
         .map((c) => c.info)

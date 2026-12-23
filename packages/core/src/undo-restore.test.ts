@@ -115,4 +115,51 @@ describe('group.create with restore', () => {
     expect(again.id).not.toBe(work.id)
     expect(groups.list().map((g) => g.name)).toEqual(['Work', 'Again'])
   })
+
+  it('makes one group when Undo is pressed twice', () => {
+    const groups = openGroups({ garage: mkdtempSync(join(root, 'g-')), broadcast: () => {} })
+    const chats = new Map<string, Chat>([chatOf({ id: 'a', order: 0 })].map((c) => [c.info.id, c]))
+    const actions = openGroupActions({ groups, chats, chatFor: (id) => chats.get(id)!, updateChat: (c, change) => Object.assign(c.info, change), moveChat: () => {} })
+    const play = actions.create('Play')
+    actions.remove(play.id)
+    const restore = { id: play.id, index: 0, chatIds: ['a'] }
+    expect(actions.create('Play', undefined, restore)).toEqual(play)
+    expect(actions.create('Play', undefined, restore)).toEqual(play)
+    expect(groups.list()).toEqual([play])
+  })
+})
+
+describe('group.create twice at once', () => {
+  const setup = () => {
+    const groups = openGroups({ garage: mkdtempSync(join(root, 'g-')), broadcast: () => {} })
+    const chats = new Map<string, Chat>([chatOf({ id: 'a', order: 0 })].map((c) => [c.info.id, c]))
+    let clock = 1000
+    const actions = openGroupActions({
+      groups,
+      chats,
+      chatFor: (id) => chats.get(id)!,
+      updateChat: (c, change) => Object.assign(c.info, change),
+      moveChat: (c, _pinned, _index, group) => void (c.info.group = group as string),
+      now: () => clock,
+    })
+    return { groups, chats, actions, wait: (ms: number) => void (clock += ms) }
+  }
+
+  it('makes one group when the same space asks twice (two windows)', () => {
+    const { groups, chats, actions } = setup()
+    const first = actions.create(' G ', 'a')
+    expect(actions.create('G', 'a')).toEqual(first)
+    expect(groups.list()).toEqual([first])
+    expect(chats.get('a')!.info.group).toBe(first.id)
+  })
+
+  it('still makes same-named groups on purpose', () => {
+    const { groups, actions, wait } = setup()
+    actions.create('G')
+    actions.create('G')
+    actions.create('G', 'a')
+    wait(5000)
+    actions.create('G', 'a')
+    expect(groups.list().map((g) => g.name)).toEqual(['G', 'G', 'G', 'G'])
+  })
 })
