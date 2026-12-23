@@ -41,8 +41,9 @@ const UNTIL_SETTLED = { settleMs: 20_000 }
 // A core on the fake engine with the Processes extension. Processes really run, on this computer, but unsandboxed: the
 // machine notes the sandbox each was given, so the tests run where sandbox-exec doesn't.
 // slowStartS: every command first waits this many seconds, as a busy computer is slow to run a shell.
-async function start(options: { logMaxBytes?: number; undoMs?: number; settleMs?: number; slowStartS?: number } = {}) {
-  const { slowStartS, ...settings } = options
+// home: Home (chat main, no work folder) is saved too.
+async function start(options: { logMaxBytes?: number; undoMs?: number; settleMs?: number; slowStartS?: number; home?: boolean } = {}) {
+  const { slowStartS, home, ...settings } = options
   const garage = tempDir()
   const work = join(garage, 'work')
   // A space and its worker, saved as if from before, so the worker exists without running a model.
@@ -56,6 +57,7 @@ async function start(options: { logMaxBytes?: number; undoMs?: number; settleMs?
   }
   saved(spaceId, { name: 'Web', folders: [], files: [], archived: false, workDir })
   saved('sub001', { name: 'Builder', parentId: spaceId, worker: true })
+  if (home) saved('main', { name: 'Home', folders: [], files: [], archived: false })
 
   const spawned: { command: string; args: string[]; cwd: string; sandbox?: Sandbox }[] = []
   const machine: Machine = {
@@ -242,7 +244,7 @@ describe('the tools', () => {
   })
 
   it('refuse to start in Home, saying plainly why and what to do instead', async () => {
-    const t = await start()
+    const t = await start({ home: true })
     const refused = t.tool('start_process', { command: 'sleep 300' }, 'main')
     await expect(refused).rejects.toThrow(/^Home has no work folder, so processes can’t run here\. Open a space with a folder, or make one/)
     expect(t.spawned).toEqual([])
