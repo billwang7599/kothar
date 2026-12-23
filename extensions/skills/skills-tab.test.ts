@@ -45,6 +45,8 @@ function tab() {
     pane: async (item: string) => market.render(item, context),
     act: (item: string, name: string, value?: unknown) => market.onAction!({ name, ...(value !== undefined && { value: value as never }) }, item, context),
     uninstall: (item: string) => market.uninstall!(item, context),
+    settings: () => extension.settingsView!.render(context) as ExtensionView,
+    settingsAct: (name: string, value: string) => extension.settingsView!.onAction!({ name, value }, context),
   }
 }
 
@@ -146,4 +148,21 @@ it("a skill made in Kothar says where it came from once, and the Marketplace's U
   expect(existsSync(dir)).toBe(true)
   await t.uninstall('tidy')
   expect(existsSync(dir)).toBe(false)
+})
+
+it('Settings → Skills lists the skills by name, each with its switch, the first few and then how many more', async () => {
+  const t = tab()
+  const names = Array.from({ length: 10 }, (_, i) => `skill-${String(i).padStart(2, '0')}`)
+  for (const name of names) await t.act(ADD_ITEM, 'write', { name, description: `Does ${name}`, body: 'Do it' })
+  type Item = { key: string; label: string; button?: { switch?: boolean; pressed?: boolean; action: { name: string; value?: unknown } } }
+  const list = () => all(t.settings()).find((v) => v.type === 'list') as unknown as { label: string; items: Item[] }
+  expect(list().items.map((i) => i.label)).toEqual(names.slice(0, 8))
+  expect(list().items.every((i) => i.button?.switch === true && i.button.pressed === true)).toBe(true)
+  const texts = all(t.settings()).flatMap((v) => (v.type === 'text' ? [v.text] : []))
+  expect(texts).toContain('10 skills, 10 on')
+  expect(texts).toContain('And 2 more in Add skills…')
+  // Only the switch turns one off; the row has no action of its own.
+  expect(list().items[0]).not.toHaveProperty('action')
+  await t.settingsAct('off', 'skill-00')
+  expect(list().items[0]!.button).toMatchObject({ pressed: false, action: { name: 'on', value: 'skill-00' } })
 })
