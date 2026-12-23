@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+// Approve on a plan card in the chat: the card turns Approved and the button goes, so focus would fall to the page,
+// where the next key goes nowhere. It goes to the message box instead, by keyboard or mouse, unless the user has gone on.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
+import type { ChatDetail, ExtensionContext, ExtensionHost, ExtensionView } from '@kothar/extension-api'
+import { CARD, PLAN_FILE, createPlanExtension } from '../../../extensions/plan/index.ts'
+import { NoteView } from './chat/note-view.tsx'
+import { noteViewKey } from './state.ts'
+
+beforeAll(async () => void (await LateExtensionViewer.late.start()))
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let container: HTMLElement
+let composer: HTMLElement
+let elsewhere: HTMLInputElement
+beforeEach(() => {
+  composer = document.createElement('div')
+  composer.dataset.composer = ''
+  composer.append(document.createElement('textarea'))
+  elsewhere = document.createElement('input')
+  container = document.createElement('div')
+  document.body.append(container, composer, elsewhere)
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  composer.remove()
+  elsewhere.remove()
+})
+
+const KEY = '2026-12-03T10:00:00.000Z'
+const plan = (status: 'proposed' | 'approved') => ({
+  goal: 'Add a dark mode switch to Settings',
+  files: ['src/settings.tsx'],
+  steps: [{ text: 'Add a theme setting', status: 'todo' }],
+  risks: [],
+  tests: 'Add a settings test.',
+  status,
+  createdAt: KEY,
+})
+
+async function cardOf(stored: object): Promise<ExtensionView> {
+  const host = { chatStorage: () => ({ read: (name: string) => (name === PLAN_FILE ? JSON.stringify(stored) : undefined) }) } as unknown as ExtensionHost
+  const chat = { id: 'c', keepsContext: true } as ChatDetail
+  const card = createPlanExtension().noteViews!.find((v) => v.id === CARD)!
+  return card.render(KEY, chat, { host, values: {} } as unknown as ExtensionContext)
+}
+
+const show = (view: ExtensionView) =>
+  act(() =>
+    root.render(
+      <Tooltip.Provider delayDuration={0}>
+        <NoteView
+          chatId="c"
+          extension="plan"
+          view={{ id: CARD, key: KEY }}
+          text="Plan: Add a dark mode switch to Settings"
+          offered={[{ extension: 'plan', id: CARD }]}
+          views={{ [noteViewKey('c', 'plan', CARD, KEY)]: { view } }}
+          connected
+          send={() => {}}
+        />
+      </Tooltip.Provider>,
+    ),
+  )
+
+const button = (label: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === label)
+const box = () => composer.querySelector('textarea')
+// A few frames for the hand-over to look, as the browser draws them.
+const frames = () =>
+  act(async () => {
+    for (let i = 0; i < 3; i++) await new Promise<void>((done) => requestAnimationFrame(() => done()))
+  })
+
+test('Approve by keyboard: the card turns Approved and the message box takes focus, not the page', async () => {
+  await show(await cardOf(plan('proposed')))
+  button('Approve')!.focus()
+  act(() => button('Approve')!.click())
+  await show(await cardOf(plan('approved')))
+  expect(button('Approve')).toBeUndefined()
+  await frames()
+  expect(document.activeElement).toBe(box())
+})
+
+test('Approve by mouse where a click leaves focus on the page (Safari): the message box takes it all the same', async () => {
+  await show(await cardOf(plan('proposed')))
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  act(() => button('Approve')!.click())
+  await show(await cardOf(plan('approved')))
+  await frames()
+  expect(document.activeElement).toBe(box())
+})
+
+test('once the user has gone on to another field, the card turning Approved leaves focus there', async () => {
+  await show(await cardOf(plan('proposed')))
+  button('Approve')!.focus()
+  act(() => button('Approve')!.click())
+  elsewhere.focus()
+  await show(await cardOf(plan('approved')))
+  await frames()
+  expect(document.activeElement).toBe(elsewhere)
+})
+
+test('a button the new view keeps keeps focus', async () => {
+  await show(await cardOf(plan('proposed')))
+  button('Approve')!.focus()
+  act(() => button('Approve')!.click())
+  // The core hasn't answered yet: the same card, the same button.
+  await show(await cardOf(plan('proposed')))
+  await frames()
+  expect(document.activeElement).toBe(button('Approve'))
+})

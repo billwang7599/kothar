@@ -29,6 +29,7 @@ import { Slider, SliderWarning, useSliderValue } from './slider.tsx'
 import { WithMore } from './settings/rows.tsx'
 import { reducedMotion } from './reduced-motion.ts'
 import { revealLater } from './reveal.ts'
+import { focusOpenComposer } from './composer-focus.ts'
 import type { ClientMessage, PanelPlace } from '@kothar/core/shared'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
 
@@ -645,6 +646,37 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
 // Why a picking button or menu entry is disabled in a browser tab.
 export const NEEDS_DESKTOP = 'Needs the desktop app'
 
+// How long after a press a button the new view drops still hands focus on: the view comes back from the core in well
+// under this, and the user has moved on long before it.
+const HAND_ON_MS = 5000
+
+/**
+ * After a press: if the new view drops the button (Approve, as a plan card turns Approved) while it had focus, or while
+ * focus was on the page (Safari doesn't focus a clicked button), the next key would go nowhere and Tab would start over
+ * at the sidebar. Focus goes to the button's panel, or in the chat to the message box. Never once the user has put focus
+ * somewhere else, never while the button is still there, and not when the popup it was in has closed (that hands focus
+ * back itself).
+ */
+function handFocusOnIfGone(button: HTMLElement) {
+  const panel = button.closest<HTMLElement>(PANEL)
+  const dialog = button.closest('[role=dialog], [role=alertdialog]')
+  const until = performance.now() + HAND_ON_MS
+  const lost = () => !document.activeElement || document.activeElement === document.body
+  const check = () => {
+    if (button.isConnected) {
+      const active = document.activeElement
+      // Still where the press left it (on the button, the page, or a confirm that's closing): look again next frame.
+      const waiting = active === button || lost() || !!active?.closest('[data-state="closed"]')
+      if (waiting && performance.now() < until) requestAnimationFrame(check)
+      return
+    }
+    if (!lost() || (dialog && !dialog.isConnected)) return
+    if (panel?.isConnected) focusPanel(panel)
+    else focusOpenComposer()
+  }
+  requestAnimationFrame(check)
+}
+
 // A button: asks first or picks a path where it says to, then sends its action, then opens a popup where it says to.
 // variant: overrides the node's own.
 function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act; variant?: 'ghost' }) {
@@ -679,9 +711,11 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
         aria-pressed={node.pressed}
         disabled={node.disabled}
         data-icon-button={node.icon}
-        onClick={async () => {
+        onClick={async (e) => {
+          const pressed = e.currentTarget
           if (node.confirm && !(await confirm(node.confirm))) return
           act(node.action)
+          handFocusOnIfGone(pressed)
           openOwnPopup(extension, node.popup)
         }}
       >
@@ -697,7 +731,8 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
       size="small"
       disabled={node.disabled}
       {...(glyph && { className: 'min-w-24', ...(node.hint && { 'aria-label': node.hint }) })}
-      onClick={async () => {
+      onClick={async (e) => {
+        const pressed = e.currentTarget
         if (node.confirm && !(await confirm(node.confirm))) return
         if (!pick) act(node.action)
         else {
@@ -705,6 +740,7 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
           if (!path) return
           act({ name: node.action.name, value: path })
         }
+        handFocusOnIfGone(pressed)
         openOwnPopup(extension, node.popup)
       }}
     >
