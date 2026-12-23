@@ -151,7 +151,7 @@ export function newLineAt(lines: DiffLine[], i: number): number | undefined {
 const foldId = (line: DiffLine) => `${line.old}:${line.new}`
 
 // The last few diffs' lines and hunk paints, by their text, so redrawing or paging in more lines doesn't paint again.
-const parsed = new Map<string, { lines: DiffLine[]; hunks: Map<string, Map<number, Painted>> }>()
+const parsed = new Map<string, { lines: DiffLine[]; hunks: Map<string, Map<number, Painted>>; last?: Map<number, Painted> }>()
 function parsedOf(text: string) {
   let entry = parsed.get(text)
   if (!entry) {
@@ -161,9 +161,19 @@ function parsedOf(text: string) {
   }
   return entry
 }
+const samePaint = (a: Painted, b: Painted) =>
+  a.coloured === b.coloured &&
+  a.pieces.length === b.pieces.length &&
+  a.pieces.every((p, k) => p.text === b.pieces[k]!.text && p.className === b.pieces[k]!.className && p.changed === b.pieces[k]!.changed)
+// A hunk cut by the page is painted again whole when more of it shows; a line that paints the same keeps its old paint,
+// so its block isn't drawn again (Block below).
 const paintedOf = (text: string, end: number, colour: Colour | undefined) => {
-  const { lines, hunks } = parsedOf(text)
-  return paintDiff(lines, end, hunks, colour)
+  const entry = parsedOf(text)
+  const painted = paintDiff(entry.lines, end, entry.hunks, colour)
+  const last = entry.last
+  if (last) for (const [i, p] of painted) if (last.get(i) !== p && last.get(i) && samePaint(last.get(i)!, p)) painted.set(i, last.get(i)!)
+  entry.last = painted
+  return painted
 }
 
 const NO_PAINT = new Map<number, Painted>()
@@ -399,6 +409,26 @@ function Gutter({ children }: { children: (armed: boolean, arm: () => void) => R
 
 const hinted = (armed: boolean, text: string | undefined, button: ReactElement) => (armed && text ? <Hint text={text}>{button}</Hint> : button)
 
+// Rows a block holds. The browser skips laying out and painting a block while it's off screen (content-visibility),
+// sized meanwhile from its rows (ROW px each, wrapping aside), then by the height it last had; React draws one again only
+// when something it shows changed (sig, or a line's paint), so Show more draws just the new rows.
+const BLOCK = 200
+const ROW = 18
+const Block = memo(
+  function Block({ height, rows }: { sig: string; height: number; from: number; to: number; painted: Map<number, Painted>; rows: () => ReactNode }) {
+    return (
+      <div role="none" data-diff-block="" style={{ contentVisibility: 'auto', containIntrinsicBlockSize: `auto ${height}px` }}>
+        {rows()}
+      </div>
+    )
+  },
+  (a, b) => {
+    if (a.sig !== b.sig || a.height !== b.height || a.from !== b.from || a.to !== b.to) return false
+    for (let i = a.from; i < a.to; i++) if (a.painted.get(i) !== b.painted.get(i)) return false
+    return true
+  },
+)
+
 export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const lines = useMemo(() => parsedOf(node.text).lines, [node.text])
   const page = node.maxLines ?? MAX_DIFF_LINES
@@ -481,7 +511,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     }
   }
   const openLine = (i: number) => {
-    const line = newLineAt(shown, i)
+    const line = newLineAt(lines, i)
     if (node.open && line !== undefined) act({ name: node.open, value: { line } })
   }
 
@@ -646,6 +676,173 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const gutter = Math.max(String(shown.reduce((n, l) => Math.max(n, l.new ?? l.old ?? 0), 0)).length, 2)
   const numberWidth = { width: `max(${gutter + 1}ch, 24px)` }
   const count = (n: number) => n.toLocaleString('en-US')
+  const row = (line: DiffLine, i: number): ReactNode => {
+    if (inFold.has(i)) return null
+    const ref = (el: HTMLElement | null) => {
+      if (el) rows.current.set(i, el)
+      else rows.current.delete(i)
+    }
+    if (isFold(i)) {
+      const to = folds.get(i)!
+      const n = to - i + 1
+      const where = shown[i]!.new !== undefined ? `, lines ${shown[i]!.new}–${shown[to]!.new}` : ''
+      const inside = foldProblems(i, to)
+      const problems = inside ? ` · ${inside} ${inside === 1 ? 'problem' : 'problems'}` : ''
+      return (
+        <div key={i} role="listitem" className="min-w-0">
+          <button
+            ref={ref}
+            type="button"
+            data-fold={i}
+            tabIndex={node.comment ? (i === at ? 0 : -1) : 0}
+            aria-label={`Show ${n} unchanged lines${where}${problems}`}
+            className="flex min-h-24 w-full min-w-0 items-center gap-8 bg-raised/60 px-8 text-left font-sans text-xs text-muted hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            onClick={() => live.current.openFold(i)}
+            onKeyDown={(e) => live.current.keys(i, e)}
+            onFocus={() => live.current.focus(i)}
+          >
+            <span aria-hidden="true" className="shrink-0 text-faint">⋯</span>
+            <span className="min-w-0 truncate">
+              {n.toLocaleString('en-US')} unchanged lines
+              {problems && <span className="text-amber">{problems}</span>}
+            </span>
+          </button>
+        </div>
+      )
+    }
+    if (hidden.has(i)) {
+      const text = said.get(i)
+      return text ? (
+        <Hint key={i} text={text} whenCut>
+          <div role="listitem" className="min-w-0 truncate px-8 py-2 font-sans text-faint" data-header={i}>
+            {text}
+          </div>
+        </Hint>
+      ) : null
+    }
+    const takes = can(i)
+    const number = line.new ?? line.old
+    const name = takes ? `Comment on ${lineName(line)}` : undefined
+    const plus = (arm: () => void) => (
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={name}
+        onPointerEnter={arm}
+        data-comment-plus
+        className="absolute top-1/2 left-0 z-1 flex size-24 -translate-y-1/2 items-center justify-center surface-over rounded-sm border bg-panel font-sans text-sm text-accent opacity-0 shadow-raised group-hover/line:opacity-100 group-focus/line:opacity-100 motion-safe:transition-opacity"
+        onClick={(e) => {
+          e.stopPropagation()
+          live.current.pick(i, e)
+        }}
+      >
+        +
+      </button>
+    )
+    const opens = !!node.open && commentable(line) && number !== undefined
+    const target = opens ? newLineAt(lines, i) : undefined
+    const numberLink = (arm: () => void) => (
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={target === undefined ? undefined : openHint(target)}
+        onPointerEnter={arm}
+        data-open-line={target}
+        className="flex shrink-0 cursor-pointer items-start justify-end px-4 text-faint select-none hover:text-accent hover:underline"
+        style={numberWidth}
+        onClick={(e) => {
+          e.stopPropagation()
+          live.current.openLine(i)
+        }}
+      >
+        {number}
+      </button>
+    )
+    const gutter = (armed: boolean, arm: () => void) => (
+      <>
+        {node.comment && (
+          <span className="relative w-24 shrink-0" data-comment-gutter>
+            {takes && hinted(armed, COMMENT_HINT, plus(arm))}
+          </span>
+        )}
+        {opens ? (
+          hinted(armed, target === undefined ? undefined : openHint(target), numberLink(arm))
+        ) : (
+          <span aria-hidden="true" className="shrink-0 px-4 text-right text-faint select-none" style={numberWidth}>
+            {number ?? ''}
+          </span>
+        )}
+      </>
+    )
+    return (
+      <div key={i} role="listitem" className="min-w-0">
+        <div
+          ref={ref}
+          data-goto={i === goToRow || undefined}
+          className={`group/line relative flex min-w-0 ${TONE[line.kind]} ${i === goToRow ? `shadow-[inset_3px_0_0_var(--accent)] ${line.kind === 'context' ? 'bg-accent/15' : ''}` : ''} ${marked(i) ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${takes ? 'cursor-pointer hover:brightness-125 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}
+          data-line={i}
+          {...(takes && {
+            tabIndex: i === at ? 0 : -1,
+            'aria-label': `${lineName(line)}: ${line.text.slice(1) || 'blank'}`,
+            onClick: (e: MouseEvent) => live.current.pick(i, e),
+            onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => live.current.keys(i, e),
+            onFocus: () => live.current.focus(i),
+          })}
+        >
+          {takes || opens ? <Gutter>{gutter}</Gutter> : gutter(false, () => {})}
+          <LineCode line={line} painted={painted.get(i)} />
+        </div>
+        {inline.get(i)?.map((k) => <Problem key={`p${k}`} a={node.annotations![k]!} k={k} node={node} act={liveAct} />)}
+        {byEnd.get(i)?.map((c) => <Comment key={c.id} comment={c} node={node} act={liveAct} />)}
+        {draft && draft.end === i && node.comment && (
+          <CommentBox
+            key={`${draft.start}:${draft.end}`}
+            initial={draft.text}
+            label={draft.start === draft.end ? 'Comment on this line' : 'Comment on these lines'}
+            onChange={(text) => drafts.set(node.key, { ...draft, text })}
+            onSave={(text) => {
+              live.current.act({ name: node.comment!, value: { start: draft.start, end: draft.end, text } })
+              live.current.done(draft.end)
+            }}
+            onCancel={() => live.current.done(draft.end)}
+          />
+        )}
+      </div>
+    )
+  }
+  // Blocks a draw skips keep the handlers they were drawn with, so each calls through to this draw's.
+  const live = useRef({ pick, keys, openFold, openLine, act, done, focus: (i: number) => i !== at && setCursor(i) })
+  // oxlint-disable-next-line react/refs -- the handlers of this draw, for blocks it skips
+  live.current = { pick, keys, openFold, openLine, act, done, focus: (i: number) => i !== at && setCursor(i) }
+  const liveAct = useMemo<Act>(() => (action) => live.current.act(action), [])
+  // What each block shows besides its lines' paint, so one redraws when, and only when, any of it changed.
+  const blockCount = Math.ceil(shown.length / BLOCK)
+  const sigs: string[][] = Array.from({ length: blockCount }, () => [])
+  const heights: number[] = Array.from({ length: blockCount }, () => 0)
+  const note = (from: number, to: number, what: string) => {
+    for (let b = Math.max(0, Math.floor(from / BLOCK)); b <= Math.min(blockCount - 1, Math.floor(to / BLOCK)); b++) sigs[b]!.push(what)
+  }
+  const whole = `${node.key}|${node.comment}|${node.remove}|${node.open}|${node.annotationButton?.label}|${node.annotationButton?.action}|${gutter}`
+  if (at >= 0) note(at, at, `a${at}`)
+  if (lo >= 0) note(lo, hi, `r${lo}-${hi}`)
+  if (goToRow !== undefined) note(goToRow, goToRow, `g${goToRow}`)
+  if (draft) note(draft.start, draft.end, `d${draft.start}-${draft.end}`)
+  for (const c of node.comments ?? []) if (c.start !== undefined && c.end !== undefined) note(c.start, c.end, `c${c.id}:${c.start}-${c.end}:${c.label}:${c.text}`)
+  for (const [from, to] of folds) note(from, to, `f${from}-${to}:${foldProblems(from, to)}`)
+  for (const [i, ks] of inline) note(i, i, `p${i}:${JSON.stringify(ks.map((k) => node.annotations![k]))}`)
+  for (const [i, text] of said) note(i, i, `h${i}:${text}`)
+  for (let i = 0; i < shown.length; i++) {
+    if (inFold.has(i) || (hidden.has(i) && !said.has(i))) continue
+    const b = Math.floor(i / BLOCK)
+    heights[b]! += isFold(i) ? 24 : hidden.has(i) ? 22 : ROW
+  }
+  const blocks = sigs.map((sig, b) => {
+    const from = b * BLOCK
+    const to = Math.min(shown.length, from + BLOCK)
+    return (
+      <Block key={b} sig={`${whole}|${to}|${sig.join('|')}`} height={heights[b]!} from={from} to={to} painted={painted} rows={() => shown.slice(from, to).map((line, k) => row(line, from + k))} />
+    )
+  })
   return (
     <div
       ref={box}
@@ -662,140 +859,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
         </div>
       )}
       <div className="py-4" role="list" aria-label="Diff">
-        {shown.map((line, i) => {
-          if (inFold.has(i)) return null
-          const ref = (el: HTMLElement | null) => {
-            if (el) rows.current.set(i, el)
-            else rows.current.delete(i)
-          }
-          if (isFold(i)) {
-            const to = folds.get(i)!
-            const n = to - i + 1
-            const where = shown[i]!.new !== undefined ? `, lines ${shown[i]!.new}–${shown[to]!.new}` : ''
-            const inside = foldProblems(i, to)
-            const problems = inside ? ` · ${inside} ${inside === 1 ? 'problem' : 'problems'}` : ''
-            return (
-              <div key={i} role="listitem" className="min-w-0">
-                <button
-                  ref={ref}
-                  type="button"
-                  data-fold={i}
-                  tabIndex={node.comment ? (i === at ? 0 : -1) : 0}
-                  aria-label={`Show ${n} unchanged lines${where}${problems}`}
-                  className="flex min-h-24 w-full min-w-0 items-center gap-8 bg-raised/60 px-8 text-left font-sans text-xs text-muted hover:text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-                  onClick={() => openFold(i)}
-                  onKeyDown={(e) => keys(i, e)}
-                  onFocus={() => i !== at && setCursor(i)}
-                >
-                  <span aria-hidden="true" className="shrink-0 text-faint">⋯</span>
-                  <span className="min-w-0 truncate">
-                    {n.toLocaleString('en-US')} unchanged lines
-                    {problems && <span className="text-amber">{problems}</span>}
-                  </span>
-                </button>
-              </div>
-            )
-          }
-          if (hidden.has(i)) {
-            const text = said.get(i)
-            return text ? (
-              <Hint key={i} text={text} whenCut>
-                <div role="listitem" className="min-w-0 truncate px-8 py-2 font-sans text-faint" data-header={i}>
-                  {text}
-                </div>
-              </Hint>
-            ) : null
-          }
-          const takes = can(i)
-          const number = line.new ?? line.old
-          const name = takes ? `Comment on ${lineName(line)}` : undefined
-          const plus = (arm: () => void) => (
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={name}
-              onPointerEnter={arm}
-              data-comment-plus
-              className="absolute top-1/2 left-0 z-1 flex size-24 -translate-y-1/2 items-center justify-center surface-over rounded-sm border bg-panel font-sans text-sm text-accent opacity-0 shadow-raised group-hover/line:opacity-100 group-focus/line:opacity-100 motion-safe:transition-opacity"
-              onClick={(e) => {
-                e.stopPropagation()
-                pick(i, e)
-              }}
-            >
-              +
-            </button>
-          )
-          const opens = !!node.open && commentable(line) && number !== undefined
-          const target = opens ? newLineAt(shown, i) : undefined
-          const numberLink = (arm: () => void) => (
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={target === undefined ? undefined : openHint(target)}
-              onPointerEnter={arm}
-              data-open-line={target}
-              className="flex shrink-0 cursor-pointer items-start justify-end px-4 text-faint select-none hover:text-accent hover:underline"
-              style={numberWidth}
-              onClick={(e) => {
-                e.stopPropagation()
-                openLine(i)
-              }}
-            >
-              {number}
-            </button>
-          )
-          const gutter = (armed: boolean, arm: () => void) => (
-            <>
-              {node.comment && (
-                <span className="relative w-24 shrink-0" data-comment-gutter>
-                  {takes && hinted(armed, COMMENT_HINT, plus(arm))}
-                </span>
-              )}
-              {opens ? (
-                hinted(armed, target === undefined ? undefined : openHint(target), numberLink(arm))
-              ) : (
-                <span aria-hidden="true" className="shrink-0 px-4 text-right text-faint select-none" style={numberWidth}>
-                  {number ?? ''}
-                </span>
-              )}
-            </>
-          )
-          return (
-            <div key={i} role="listitem" className="min-w-0">
-              <div
-                ref={ref}
-                data-goto={i === goToRow || undefined}
-                className={`group/line relative flex min-w-0 ${TONE[line.kind]} ${i === goToRow ? `shadow-[inset_3px_0_0_var(--accent)] ${line.kind === 'context' ? 'bg-accent/15' : ''}` : ''} ${marked(i) ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${takes ? 'cursor-pointer hover:brightness-125 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent' : ''}`}
-                data-line={i}
-                {...(takes && {
-                  tabIndex: i === at ? 0 : -1,
-                  'aria-label': `${lineName(line)}: ${line.text.slice(1) || 'blank'}`,
-                  onClick: (e: MouseEvent) => pick(i, e),
-                  onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => keys(i, e),
-                  onFocus: () => i !== at && setCursor(i),
-                })}
-              >
-                {takes || opens ? <Gutter>{gutter}</Gutter> : gutter(false, () => {})}
-                <LineCode line={line} painted={painted.get(i)} />
-              </div>
-              {inline.get(i)?.map((k) => <Problem key={`p${k}`} a={node.annotations![k]!} k={k} node={node} act={act} />)}
-              {byEnd.get(i)?.map((c) => <Comment key={c.id} comment={c} node={node} act={act} />)}
-              {draft && draft.end === i && node.comment && (
-                <CommentBox
-                  key={`${draft.start}:${draft.end}`}
-                  initial={draft.text}
-                  label={draft.start === draft.end ? 'Comment on this line' : 'Comment on these lines'}
-                  onChange={(text) => drafts.set(node.key, { ...draft, text })}
-                  onSave={(text) => {
-                    act({ name: node.comment!, value: { start: draft.start, end: draft.end, text } })
-                    done(draft.end)
-                  }}
-                  onCancel={() => done(draft.end)}
-                />
-              )}
-            </div>
-          )
-        })}
+        {blocks}
       </div>
       {elsewhere.length > 0 && (
         <div className="flex flex-col gap-2 border-t py-4" data-problems-elsewhere>
