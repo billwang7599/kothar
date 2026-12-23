@@ -230,6 +230,45 @@ describe('the bwrap plan', () => {
       }
     })
 
+    it('never covers a folder inside a writable path, named or through a symlink, but still covers one in home outside them', async () => {
+      const outer = newDir()
+      const work = join(outer, 'project')
+      const src = join(work, 'src')
+      const screens = join(outer, '.screen')
+      const tmp = newDir()
+      mkdirSync(src, { recursive: true })
+      mkdirSync(screens)
+      writeFileSync(join(src, 'code.txt'), '')
+      symlinkSync(src, join(tmp, 'tmux-1000'))
+      const socket = await listening(join(src, 'screen.sock'))
+      try {
+        const shields = [{ path: src }, { path: join(tmp, 'tmux-1000'), folder: true as const }, { path: screens }]
+        const { args, gaps } = bwrapPlan('/bin/true', [], { writable: [work] }, { home: outer, realPath, shields })
+        expect(mounts(args).filter(([flag]) => flag === '--tmpfs')).toEqual([['--tmpfs', screens]])
+        expect(mounts(args)).toContainEqual(['--ro-bind', join(src, 'screen.sock')])
+        expect(mounts(args).map(([, path]) => path)).not.toContain(join(src, 'code.txt'))
+        expect(gaps).toContain(`${src} isn't hidden whole, as the sandbox uses it: a socket made there later is reached`)
+      } finally {
+        socket.close()
+      }
+    })
+
+    it('through a symlink, covers only a real socket, never an ordinary file it leads to', async () => {
+      const dir = newDir()
+      const work = newDir()
+      writeFileSync(join(work, 'code.txt'), '')
+      const socket = await listening(join(work, 'real.sock'))
+      symlinkSync(join(work, 'code.txt'), join(dir, 'tmux.sock'))
+      symlinkSync(join(work, 'code.txt'), join(dir, 'vscode-ipc-file'))
+      symlinkSync(join(work, 'real.sock'), join(dir, 'vscode-ipc-socket'))
+      try {
+        const { args } = shielded({ writable: [work] }, { shields: [{ path: join(dir, 'tmux.sock') }, { path: join(dir, 'vscode-ipc-*') }] })
+        expect(mounts(args).filter(([flag]) => flag === '--ro-bind')).toEqual([['--ro-bind', join(work, 'real.sock')]])
+      } finally {
+        socket.close()
+      }
+    })
+
     it("names LXD's and Incus's sockets outright, as their folder can be entered but not listed, and says what a prefix there misses", async () => {
       const dir = newDir()
       const socket = await listening(join(dir, 'unix.socket'))
@@ -247,16 +286,20 @@ describe('the bwrap plan', () => {
       expect(paths).toEqual(expect.arrayContaining(['/var/lib/incus/unix.socket', '/var/lib/incus/unix.socket.user', '/var/snap/lxd/common/lxd/unix.socket']))
     })
 
-    it('skips a symlink that leads nowhere or to a folder, and covers where the others lead', () => {
+    it('skips a symlink that leads nowhere, or to a folder for a name ending in *, and covers the socket the others lead to', async () => {
       const dir = newDir()
       const target = join(newDir(), 'socket')
-      writeFileSync(target, '')
+      const socket = await listening(target)
       symlinkSync(join(dir, 'nowhere'), join(dir, 'vscode-ipc-dangling'))
       symlinkSync(home, join(dir, 'vscode-ipc-home'))
       symlinkSync(target, join(dir, 'vscode-ipc-real'))
       symlinkSync(join(dir, 'nowhere'), join(dir, 'tmux.sock'))
-      const { args } = shielded({ writable: [] }, { shields: [{ path: join(dir, 'vscode-ipc-*') }, { path: join(dir, 'tmux.sock') }] })
-      expect(mounts(args)).toEqual([['--ro-bind', target]])
+      try {
+        const { args } = shielded({ writable: [] }, { shields: [{ path: join(dir, 'vscode-ipc-*') }, { path: join(dir, 'tmux.sock') }] })
+        expect(mounts(args)).toEqual([['--ro-bind', target]])
+      } finally {
+        socket.close()
+      }
     })
 
     it("hides WSL's interop sockets, through which a Linux process starts Windows programs", () => {
