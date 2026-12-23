@@ -694,7 +694,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   login.tailscale.com shape. Tailscale's identity headers are never trusted: pairing still guards the front door.
 - **A Kothar server is the CLI's `kothar server run`; the desktop app opens no front door unless it's paired** (core
   `main.ts` `openAccess`). The front door (remote-access.ts) opens on a server, or once devices.json exists in the main
-  folder; otherwise it isn't even loaded, so a desktop with nothing paired starts and behaves as before. The CLI asks the
+  folder; otherwise it isn't opened (one missing-file check), so a desktop with nothing paired starts and behaves as before. The CLI asks the
   running core for codes, tokens, devices and addresses, never writing devices.json itself. No token is printed: the
   window's link isn't shown on a server or under a service manager (systemd's journal keeps output), and a device token
   goes out only on stdout of `pair --issue --json`, for the Mac's SSH pipe. Tailscale is run by the CLI (`expose

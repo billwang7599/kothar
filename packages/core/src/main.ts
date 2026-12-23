@@ -20,8 +20,9 @@ import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
 import { finishInterruptedInstalls } from './marketplace.ts'
 import { retireCommunityCopies } from './moved-out.ts'
-import type { RemoteAccess } from './remote-access.ts'
+import { DEVICES_FILE, openRemoteAccess, type RemoteAccess } from './remote-access.ts'
 import { startServer } from './server.ts'
+import { publishedPorts, retireOldEntries, savePublishedPorts } from './tailscale.ts'
 import type { Adapter, Machine } from './shared.ts'
 
 /** What a brand-new install's permissions start as: the built-in Always ask profile. */
@@ -145,7 +146,7 @@ export async function startCore(
   if (work) core.setWorkFolder(work)
   await core.refreshEngines()
   const cliToken = newCliToken()
-  const access = await openAccess(garage, options.server || envVar(env, 'SERVER') === '1', options.version)
+  const access = openAccess(garage, options.server || envVar(env, 'SERVER') === '1', options.version)
   const server = await startServer({ core, port, uiOrigin: uiUrl, token, uiDir, cliToken, ...(access && { access }) })
   // Its token drives the core with no Origin, so no agent may read it: a sandboxed one could otherwise turn its own chat
   // to Allow all (cli-access.ts). The same for the file it's written through first, and what the host names.
@@ -183,12 +184,11 @@ export async function startCore(
 /**
  * The front door for other computers (remote-access.ts), opened only on a server or once a device has been paired with
  * this main folder (devices.json exists). Otherwise it stays shut and the core is exactly what it was without it: no
- * pairing route, no device origin, nothing read but one missing file.
+ * pairing route, no device origin, nothing read but one missing file. (Imported statically: the desktop build bundles
+ * the core into one file, which a dynamic import would split.)
  */
-async function openAccess(garage: string, server: boolean | undefined, version: string | undefined): Promise<RemoteAccess | undefined> {
-  // remote-access.ts's DEVICES_FILE, named here so a desktop app with nothing paired doesn't even load the module.
-  if (!server && !existsSync(join(garage, 'devices.json'))) return undefined
-  const { openRemoteAccess } = await import('./remote-access.ts')
+function openAccess(garage: string, server: boolean | undefined, version: string | undefined): RemoteAccess | undefined {
+  if (!server && !existsSync(join(garage, DEVICES_FILE))) return undefined
   const access = openRemoteAccess({ garage, app: version ?? appVersion(), name: hostname() })
   if (access.damaged) console.error(`Kothar: ${access.damaged} No other computer can connect until it's fixed or moved.`)
   return access
@@ -200,7 +200,6 @@ async function openAccess(garage: string, server: boolean | undefined, version: 
  * by itself: the user runs expose. Runs tailscale only when tailscale.json names a port other than this one.
  */
 async function retireOldTailscale(garage: string, port: number, access: RemoteAccess, machine: Pick<Machine, 'run'>, home = homedir()) {
-  const { publishedPorts, retireOldEntries, savePublishedPorts } = await import('./tailscale.ts')
   const old = publishedPorts(garage).filter((p) => p !== port)
   if (old.length === 0) return
   const result = await retireOldEntries({ machine, cwd: home }, { corePort: port, oldCorePorts: old })
