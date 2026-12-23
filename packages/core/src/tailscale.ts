@@ -61,6 +61,7 @@ export type TailscaleFailureKind =
   | 'needs-approval'
   | 'https-off'
   | 'needs-operator'
+  | 'needs-admin'
   | 'port-taken'
   | 'funnel-on'
   | 'timed-out'
@@ -208,7 +209,7 @@ function classify(ran: Exclude<Ran, { kind: 'ok' }>, platform: NodeJS.Platform):
   }
   const text = `${ran.stderr}\n${ran.stdout}`
   if (/access denied/i.test(text)) {
-    return platform === 'darwin' ? failure('unknown', { message: MESSAGES['needs-admin'] }) : failure('needs-operator', { command: OPERATOR_COMMAND })
+    return platform === 'darwin' ? failure('needs-admin') : failure('needs-operator', { command: OPERATOR_COMMAND })
   }
   if (/failed to connect to local tailscale/i.test(text) || /tailscaled.*not running/i.test(text)) return failure('not-running')
   const link = enableLink(ran.stdout)
@@ -299,7 +300,9 @@ async function stateWithBin(options: TailscaleOptions): Promise<{ bin: string; s
 
 // --- Reading what Serve publishes ---
 
-type Handler = { mount: string; what: string; kothar: boolean }
+// kothar: Serve proxies / to this core. stale: it proxies / to a port this core used before (KOTHAR_PORT changed), so
+// it's Kothar's own leftover, pointing where another program may now listen.
+type Handler = { mount: string; what: string; kothar: boolean; stale: boolean }
 type PortUse = { port: number; host?: string; handlers: Handler[]; tcp?: string; funnel: boolean }
 
 // What sits on a port, in a few words, without anything that could be private (credentials, query strings, text).
@@ -323,7 +326,7 @@ const isKotharProxy = (proxy: unknown, corePort: number) =>
 
 /** Every port a Serve config uses (from `serve status --json`), with what's on it. Returns undefined when the JSON
  * isn't a config at all, so a caller never takes "can't read" for "nothing there". */
-export function parseServe(json: unknown, corePort: number): PortUse[] | undefined {
+export function parseServe(json: unknown, corePort: number, oldCorePorts: readonly number[] = []): PortUse[] | undefined {
   if (json === null) return []
   if (!isRecord(json)) return undefined
   const uses = new Map<string, PortUse>()
@@ -350,6 +353,7 @@ export function parseServe(json: unknown, corePort: number): PortUse[] | undefin
           what: describe(handler),
           // A foreground serve is someone's terminal session: never Kothar's, which always runs --bg.
           kothar: !foreground && mount === '/' && isKotharProxy(handler.Proxy, corePort),
+          stale: !foreground && mount === '/' && oldCorePorts.some((old) => old !== corePort && isKotharProxy(handler.Proxy, old)),
         })
       }
     }
@@ -375,11 +379,11 @@ function splitHostPort(hostPort: string): { host: string; port: number } | undef
   return isPort(port) ? { host: hostPort.slice(0, at).toLowerCase(), port } : undefined
 }
 
-async function readServe(options: TailscaleOptions, bin: string, corePort: number): Promise<Result<{ uses: PortUse[] }>> {
+async function readServe(options: TailscaleOptions, bin: string, corePort: number, oldCorePorts: readonly number[] = []): Promise<Result<{ uses: PortUse[] }>> {
   const ran = await runTailscale(options, bin, ['serve', 'status', '--json'], options.timeoutMs ?? TAILSCALE_TIMEOUT_MS)
   if (ran.kind !== 'ok') return fail(classify(ran, options.platform ?? process.platform))
   // An empty config prints "{}" or "null"; an empty answer is an older CLI saying the same.
-  const uses = ran.stdout.trim() === '' ? [] : parseServe(parseJson(ran.stdout), corePort)
+  const uses = ran.stdout.trim() === '' ? [] : parseServe(parseJson(ran.stdout), corePort, oldCorePorts)
   return uses ? { ok: true, uses } : fail(failure('unknown'))
 }
 
@@ -449,15 +453,24 @@ const freePort = (uses: PortUse[], except: number) =>
  */
 export async function publishCore(
   options: TailscaleOptions,
-  { corePort, port = DEFAULT_PUBLISH_PORT }: { corePort: number; port?: number },
+  { corePort, port = DEFAULT_PUBLISH_PORT, oldCorePorts = [] }: { corePort: number; port?: number; oldCorePorts?: readonly number[] },
 ): Promise<Result<{ url: string; port: number; already: boolean; warnings: string[] }>> {
   const bad = checkPorts(corePort, port)
   if (bad) return fail(bad)
   const at = await ready(options)
   if (!at.ok) return at
   if (at.https === false) return fail(failure('https-off', { link: HTTPS_ADMIN_URL }))
-  const before = await readServe(options, at.bin, corePort)
+  let before = await readServe(options, at.bin, corePort, oldCorePorts)
   if (!before.ok) return before
+  // Kothar's leftovers for a port it no longer listens on come down first, wherever they are: another program may
+  // listen there now and would get every request (device tokens included) meant for Kothar.
+  const stale = staleEntries(before.uses, at.dnsName)
+  if (stale.length > 0) {
+    const removed = await removeEntries(options, at.bin, stale)
+    if (!removed.ok) return removed
+    before = await readServe(options, at.bin, corePort, oldCorePorts)
+    if (!before.ok) return before
+  }
   const here = onPort(before.uses, port)
   if (here.some((use) => use.funnel)) {
     const freeAlt = freePort(before.uses, port)
@@ -467,6 +480,12 @@ export async function publishCore(
       port,
       ...(freeAlt && { freePort: freeAlt }),
     })
+  }
+  const warnings = exposures(before.uses, at.dnsName).warnings
+  const url = httpsUrl(at.dnsName, port)
+  // Kothar already at / under this name: done, even with the user's own paths beside it on the port (left alone).
+  if (here.some((use) => use.host === at.dnsName && use.handlers.some((handler) => handler.kothar))) {
+    return { ok: true, url, port, already: true, warnings }
   }
   const others = here.flatMap((use) => [
     ...use.handlers.filter((handler) => !handler.kothar || use.host !== at.dnsName).map((handler) => handler.what),
@@ -483,27 +502,36 @@ export async function publishCore(
       ...(freeAlt && { freePort: freeAlt }),
     })
   }
-  const warnings = exposures(before.uses, at.dnsName).warnings
-  const url = httpsUrl(at.dnsName, port)
-  if (here.some((use) => use.host === at.dnsName && use.handlers.some((handler) => handler.kothar))) {
-    return { ok: true, url, port, already: true, warnings }
-  }
   const ran = await runTailscale(
     options,
     at.bin,
     ['serve', '--bg', `--https=${port}`, coreTarget(corePort)],
     options.serveTimeoutMs ?? SERVE_TIMEOUT_MS,
   )
+  // The config is what counts, whatever serve said: exit 0 isn't proof (with HTTPS off, serve prints an enable link
+  // and exits 0 without publishing), and a serve that timed out or failed may have published all the same.
+  const after = await readServe(options, at.bin, corePort, oldCorePorts)
+  const published = after.ok && onPort(after.uses, port).some((use) => use.host === at.dnsName && use.handlers.some((h) => h.kothar))
+  if (published) return { ok: true, url, port, already: false, warnings }
   if (ran.kind !== 'ok') return fail(classify(ran, options.platform ?? process.platform))
-  // Exit 0 isn't proof: with HTTPS off, serve prints an enable link and exits 0 without publishing.
-  const after = await readServe(options, at.bin, corePort)
   if (!after.ok) return after
-  const published = onPort(after.uses, port).some((use) => use.host === at.dnsName && use.handlers.some((h) => h.kothar))
-  if (!published) {
-    const link = enableLink(ran.stdout)
-    return fail(link || at.https === 'unknown' ? failure('https-off', { link: link ?? HTTPS_ADMIN_URL }) : failure('unknown'))
+  const link = enableLink(ran.stdout)
+  return fail(link || at.https === 'unknown' ? failure('https-off', { link: link ?? HTTPS_ADMIN_URL }) : failure('unknown'))
+}
+
+// The ports where Kothar's leftover for an old core port sits at / under this machine's name.
+const staleEntries = (uses: PortUse[], dnsName: string) =>
+  uses.filter((use) => use.host === dnsName && use.handlers.some((handler) => handler.stale)).map((use) => use.port)
+
+// Removes Kothar's handler at / on each port: `serve --https=<port> --set-path=/ off`, nothing else on the port.
+async function removeEntries(options: TailscaleOptions, bin: string, ports: number[]): Promise<Result<{ removed: number[] }>> {
+  const removed: number[] = []
+  for (const port of ports) {
+    const ran = await runTailscale(options, bin, ['serve', `--https=${port}`, '--set-path=/', 'off'], options.serveTimeoutMs ?? SERVE_TIMEOUT_MS)
+    if (ran.kind !== 'ok') return fail(classify(ran, options.platform ?? process.platform))
+    removed.push(port)
   }
-  return { ok: true, url, port, already: false, warnings }
+  return { ok: true, removed }
 }
 
 /**
@@ -513,30 +541,26 @@ export async function publishCore(
  */
 export async function unpublishCore(
   options: TailscaleOptions,
-  { corePort, port }: { corePort: number; port?: number },
+  { corePort, port, oldCorePorts = [] }: { corePort: number; port?: number; oldCorePorts?: readonly number[] },
 ): Promise<Result<{ removed: number[]; warnings: string[] }>> {
   const bad = checkPorts(corePort, port)
   if (bad) return fail(bad)
   const at = await ready(options)
   if (!at.ok) return at
-  const before = await readServe(options, at.bin, corePort)
+  const before = await readServe(options, at.bin, corePort, oldCorePorts)
   if (!before.ok) return before
-  const ours = exposures(before.uses, at.dnsName).kothar.filter((exposure) => port === undefined || exposure.port === port)
-  const removed: number[] = []
-  for (const { port: ourPort } of ours) {
-    const ran = await runTailscale(
-      options,
-      at.bin,
-      ['serve', `--https=${ourPort}`, '--set-path=/', 'off'],
-      options.serveTimeoutMs ?? SERVE_TIMEOUT_MS,
-    )
-    if (ran.kind !== 'ok') return fail(classify(ran, options.platform ?? process.platform))
-    removed.push(ourPort)
-  }
+  const ours = [
+    ...new Set([...exposures(before.uses, at.dnsName).kothar.map((exposure) => exposure.port), ...staleEntries(before.uses, at.dnsName)]),
+  ].filter((ourPort) => port === undefined || ourPort === port)
+  const taken = await removeEntries(options, at.bin, ours)
+  if (!taken.ok) return taken
+  const { removed } = taken
   if (removed.length === 0) return { ok: true, removed, warnings: exposures(before.uses, at.dnsName).warnings }
-  const after = await readServe(options, at.bin, corePort)
+  const after = await readServe(options, at.bin, corePort, oldCorePorts)
   if (!after.ok) return after
   const left = exposures(after.uses, at.dnsName)
-  if (left.kothar.some((exposure) => removed.includes(exposure.port))) return fail(failure('unknown'))
+  if (left.kothar.some((exposure) => removed.includes(exposure.port)) || staleEntries(after.uses, at.dnsName).some((p) => removed.includes(p))) {
+    return fail(failure('unknown'))
+  }
   return { ok: true, removed, warnings: left.warnings }
 }

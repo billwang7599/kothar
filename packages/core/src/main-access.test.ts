@@ -107,7 +107,7 @@ it('logs no token on a server: not the window\'s, the CLI\'s or a device\'s', as
   for (const name of ['log', 'error', 'warn', 'info', 'debug'] as const) {
     vi.spyOn(console, name).mockImplementation((...args: unknown[]) => void logged.push(args))
   }
-  cleanups.push(() => vi.restoreAllMocks())
+  cleanups.push(() => void vi.restoreAllMocks())
   const { garage, kothar } = await start({ server: true })
   const cli = readCliAccess(garage)!
   await askAsCli(garage, { type: 'access.pairing.create' })

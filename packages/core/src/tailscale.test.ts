@@ -352,7 +352,9 @@ describe('publishCore', () => {
     })
     const result = await publishCore({ ...waiting.options, serveTimeoutMs: 20 }, { corePort: CORE })
     expect(result).toMatchObject({ ok: false, failure: { kind: 'https-off', link } })
-    expect(waiting.calls.at(-1)!.signal!.aborted).toBe(true)
+    // The serve was stopped; the config was read once more after it, in case it published anyway.
+    expect(waiting.calls.find((call) => call.args[1] === '--bg')!.signal!.aborted).toBe(true)
+    expect(waiting.calls.at(-1)!.args.slice(0, 2)).toEqual(['serve', 'status'])
 
     const silent = fakeTailscale({ reply: (args) => (args[1] === '--bg' ? 'hang' : undefined) })
     const quiet = await publishCore({ ...silent.options, serveTimeoutMs: 20 }, { corePort: CORE })
