@@ -21,6 +21,7 @@ import { QuoteCards, quoted, showQuoted, splitQuotes, withQuotes, type Quote } f
 import { historyStep, sentMessages } from './message-history.ts'
 import { isBigPaste, pasteName } from './big-paste.ts'
 import { takeComposerFocus } from '../composer-focus.ts'
+import { typesByTouch } from '../layout.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, type SlashSkill } from './slash-skills.tsx'
 
 // The toolbar's parts and the box's other neighbours, memoized: what's typed reaches none of them, so with the steady
@@ -480,6 +481,9 @@ export const Composer = memo(function Composer(props: ComposerProps) {
                 return
               }
               if (e.key !== 'Enter' || e.shiftKey) return
+              // On a touch keyboard Return adds a line and Send sends: there's no Shift+Return to type a second line,
+              // and a stray Return would start an agent working. ⌘Return (a tablet's keyboard) still sends.
+              if (typesByTouch() && !e.metaKey && !e.ctrlKey) return
               e.preventDefault()
               if (reconnecting) {
                 if (!hasContent) return
@@ -530,7 +534,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               e.target.value = ''
             }}
           />
-          <span className="ml-auto flex shrink-0 items-center gap-4" data-composer-right>
+          <span className="ml-auto flex shrink-0 items-center gap-4 pointer-coarse:gap-12" data-composer-right>
             <QuietModelPicker menu={menu} disabled={!canChange} setModel={setModel} />
             {props.permissions && props.send && (
               <QuietPermissionChip
@@ -613,7 +617,7 @@ const SendOrStop = memo(function SendOrStop({ stopping, status, hint, canSend, c
           type="button"
           data-send-or-stop={isStop ? 'stop' : 'send'}
           {...(isStop ? { 'data-stop': '' } : { 'data-send': '' })}
-          className={`relative grid size-26 place-items-center rounded-full transition-[background-color,color] duration-(--base) motion-reduce:transition-none disabled:pointer-events-none ${
+          className={`relative grid size-26 place-items-center rounded-full touch-hit transition-[background-color,color] duration-(--base) motion-reduce:transition-none disabled:pointer-events-none ${
             isStop
               ? `bg-transparent text-red enabled:hover:bg-red/10 disabled:text-faint ${status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]' : ''}`
               : 'bg-accent text-on-accent enabled:hover:bg-accent-hover disabled:bg-raised disabled:text-faint'
@@ -647,7 +651,7 @@ const AttachButton = memo(function AttachButton({ canAttach, pick }: { canAttach
       <Button
         variant="ghost"
         size="none"
-        className="grid size-26 shrink-0 place-items-center @max-[380px]:hidden"
+        className="grid size-26 shrink-0 place-items-center touch-hit @max-[380px]:hidden"
         aria-label="Attach files"
         disabled={!canAttach}
         onClick={pick}
