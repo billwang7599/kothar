@@ -625,7 +625,7 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
       aria-label={node.title}
       data-section
     >
-      <div className={`flex min-w-0 items-center gap-4 ${reads ? 'sticky top-0 z-1 py-4' : ''}`} style={reads ? STUCK : undefined} data-stuck={reads || undefined}>
+      <div className={`flex min-w-0 items-center gap-4 ${reads ? 'sticky top-0 z-10 py-4' : ''}`} style={reads ? STUCK : undefined} data-stuck={reads || undefined}>
         <span className={TITLE_ROW}>
           {fresh(node.hint, node.title) ? (
             <Hint text={node.hint} align="start">
