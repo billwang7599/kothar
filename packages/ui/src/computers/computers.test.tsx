@@ -326,6 +326,63 @@ test('removing the server shown: the window reloads before the answer, and the n
   expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
 })
 
+test.each([
+  ['the answer alone', 'none', '/', null],
+  ['a list without it, then the answer', 'before', '/', null],
+  ['the answer, then a list without it', 'after', '/', null],
+  ['the answer alone, next page on another server', 'none', '/?computer=s2', 's2'],
+  ['a list without it, then the answer, next page on another server', 'before', '/?computer=s2', 's2'],
+  ['the answer, then a list without it, next page on another server', 'after', '/?computer=s2', 's2'],
+] as const)('removing the server shown, %s reaching the old page: it keeps everything, and the next page forgets it', async (_, push_, next, current) => {
+  history.replaceState(null, '', '/?computer=s1')
+  const { bridge, push } = fakeServers({ computers: [box, vps], current: 's1', connection: 'connected' })
+  // The desktop starts the reload but doesn't wait for it: its list and answer can still reach this page.
+  let answer: (result: { ok: true }) => void = () => {}
+  bridge.remove.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  localStorage.setItem('kothar.drafts', '{"main":"mac"}')
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  localStorage.setItem('kothar@s2:kothar.drafts', '{"main":"vps"}')
+  sessionStorage.setItem('kothar@s1:kothar.outbox', '[{"id":"held"}]')
+  await draw(
+    <>
+      <ConfirmDialog />
+      <ComputersSection />
+    </>,
+  )
+  await removeFromMenu('box')
+  const gone = { computers: [vps], current: current, connection: current ? 'connecting' : 'here' } as const
+  if (push_ === 'before') push(gone)
+  await act(async () => answer({ ok: true }))
+  if (push_ === 'after') push(gone)
+  // This page still holds box's data open, so it forgets none of it and leaves the note for the next page.
+  expect(sessionStorage.getItem('kothar@s1:kothar.outbox')).toBe('[{"id":"held"}]')
+  expect(localStorage.getItem('kothar.computers.removing')).toBe('["s1"]')
+  expect(container.querySelector('[data-computers-failed]')).toBeNull()
+  // The page saves its drafts as it goes (drafts.ts pagehide).
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box, later"}')
+  act(() => root.unmount())
+  resetForTests()
+  history.replaceState(null, '', next)
+  fakeServers({ computers: [vps], current, connection: current ? 'connected' : 'here' })
+  root = createRoot(container)
+  await draw(<ComputersSection />)
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBeNull()
+  expect(sessionStorage.getItem('kothar@s1:kothar.outbox')).toBeNull()
+  expect(localStorage.getItem('kothar@s2:kothar.drafts')).toBe('{"main":"vps"}')
+  expect(localStorage.getItem('kothar.drafts')).toBe('{"main":"mac"}')
+  expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
+})
+
+test('removing the server shown that fails after the reload: the next page still lists it and says so', async () => {
+  localStorage.setItem('kothar.computers.removing', '["s1"]')
+  localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
+  fakeServers({ computers: [box, vps], current: null, connection: 'here' })
+  await draw(<ComputersSection />)
+  expect(container.querySelector('[data-computers-failed]')?.textContent).toBe('Couldn’t remove box. Try again.')
+  expect(localStorage.getItem('kothar@s1:kothar.drafts')).toBe('{"main":"box"}')
+  expect(localStorage.getItem('kothar.computers.removing')).toBeNull()
+})
+
 test('a list that failed to load or came back malformed forgets nothing; one still listing the server lets it go', async () => {
   localStorage.setItem('kothar.computers.removing', '["s1"]')
   localStorage.setItem('kothar@s1:kothar.drafts', '{"main":"box"}')
