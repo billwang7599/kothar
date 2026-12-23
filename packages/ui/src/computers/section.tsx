@@ -56,7 +56,14 @@ export default function ComputersSection() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [devicesOpen, setDevicesOpen] = useState(false)
   const shown = snapshot.computers.find((c) => c.id === snapshot.current)
-  const connect = (id: string | null) => void servers()?.connect(id)
+  // A switch that failed (the computer was removed meanwhile: not-found) says why; an overtaken one returns ok.
+  const [failed, setFailed] = useState<string | null>(null)
+  const connect = (id: string | null) => {
+    setFailed(null)
+    void servers()
+      ?.connect(id)
+      .then((result) => !result.ok && setFailed(String(result.error?.message ?? 'Couldn’t switch.').slice(0, 300)))
+  }
 
   const menuFor = (computer: Computer): MenuItem[] => [
     { label: 'Rename', run: () => setRenaming(computer.id), focuses: true },
@@ -146,6 +153,11 @@ export default function ComputersSection() {
           )
         })}
       </ul>
+      {failed && (
+        <div className="pr-8 pl-7" data-switch-failed>
+          <ErrorText>{failed}</ErrorText>
+        </div>
+      )}
       {adding ? (
         <AddComputer kind={adding} setKind={setAdding} close={() => setAdding(null)} again={shown && snapshot.error?.kind === 'signed-out' ? shown : undefined} />
       ) : (

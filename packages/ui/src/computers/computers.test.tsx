@@ -107,6 +107,15 @@ test.each([
   expect(!!button('Pair again')).toBe(error?.kind === 'signed-out')
 })
 
+test('a switch to a computer removed meanwhile says so; This Mac stays shown', async () => {
+  const { bridge } = fakeServers({ computers: [box], current: null, connection: 'here' })
+  bridge.connect.mockResolvedValueOnce({ ok: false, error: { kind: 'not-found', message: 'That computer isn’t in your list any more.' } } as never)
+  await draw(<ComputersSection />)
+  await act(async () => button('box')!.click())
+  expect(container.querySelector('[data-switch-failed]')?.textContent).toBe('That computer isn’t in your list any more.')
+  expect(container.querySelector('[data-computer="mac"]')?.getAttribute('aria-current')).toBe('true')
+})
+
 test('connected shows a green dot and no state line', async () => {
   fakeServers({ computers: [box], current: 's1', connection: 'connected' })
   await draw(<ComputersSection />)
