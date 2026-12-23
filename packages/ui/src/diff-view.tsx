@@ -741,7 +741,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
         aria-label={name}
         onPointerEnter={arm}
         data-comment-plus
-        className="absolute top-1/2 left-0 z-1 flex size-24 -translate-y-1/2 items-center justify-center surface-over rounded-sm border bg-panel font-sans text-sm text-accent opacity-0 shadow-raised group-hover/line:opacity-100 group-focus/line:opacity-100 motion-safe:transition-opacity"
+        className="absolute top-1/2 left-0 z-1 flex size-24 -translate-y-1/2 items-center justify-center surface-over rounded-sm border bg-panel font-sans text-sm text-accent opacity-0 shadow-raised group-hover/line:opacity-100 group-focus/line:opacity-100 motion-safe:transition-opacity [@media(hover:none)]:opacity-100"
         onClick={(e) => {
           e.stopPropagation()
           live.current.pick(i, e)
