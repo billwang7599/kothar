@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -134,6 +134,20 @@ it('starts a new install on the Always ask profile, and leaves an existing garag
   const kept = JSON.parse(readFileSync(join(old, 'settings.json'), 'utf8'))
   expect(kept.defaultProfile).toBeUndefined()
   expect(kept.autoRunCommands).toBe(true)
+})
+
+it('finishes a Marketplace update cut off by a quit before it reads what is installed', async () => {
+  const garage = tempDir()
+  const aside = join(garage, 'community', 'hello-ext.0123abcd.old')
+  mkdirSync(aside, { recursive: true })
+  mkdirSync(join(garage, 'community', 'hello-ext.0123abcd.tmp'))
+  writeFileSync(join(aside, 'manifest.json'), JSON.stringify({ id: 'hello-ext', name: 'Hello', version: '1.0.0', author: 'a', description: 'd', api: 1, uses: [] }))
+  writeFileSync(join(aside, 'main.mjs'), "export default { id: 'hello-ext' }")
+  writeFileSync(join(aside, 'installed.json'), JSON.stringify({ source: 'local', path: '/x', version: '1.0.0', installedAt: '2026-12-01T00:00:00.000Z', sha256: {} }))
+  const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters })
+  cleanups.push(() => kothar.close())
+  expect(kothar.core.installed().map((item) => `${item.id}@${item.version}`)).toEqual(['hello-ext@1.0.0'])
+  expect(readdirSync(join(garage, 'community')).filter((name) => name.startsWith('hello-ext'))).toEqual(['hello-ext'])
 })
 
 it('takes its token from KOTHAR_TOKEN and hands the UI a link that carries it', async () => {
