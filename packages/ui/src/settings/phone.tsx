@@ -23,7 +23,7 @@ export function PhonePage() {
   // Only the computer itself turns it on (a device's token can't open the door wider), so elsewhere nothing is asked.
   if (onServer() || isPhonePage()) {
     return (
-      <Section id={ANCHORS.phone} title="Phone access">
+      <Section id={ANCHORS.phone}>
         <SettingRow name="Turn it on at the computer" description={isPhonePage() ? 'Open Settings → Phone access on the computer this phone pairs with.' : SERVER_STEPS} />
       </Section>
     )
@@ -36,7 +36,7 @@ function ThisComputer() {
   const on = state.busy ? state.busy === 'on' : state.on === true
   return (
     <>
-      <Section id={ANCHORS.phone} title="Phone access">
+      <Section id={ANCHORS.phone}>
         <SettingRow
           id={settingAnchor('phone')}
           name="Phone access"
@@ -100,13 +100,13 @@ function Problems({ state }: { state: PhoneState }) {
 function Pairing({ state, url }: { state: PhoneState; url: string }) {
   const code = state.code && !state.expired ? state.code : undefined
   return (
-    <div className="flex flex-wrap items-start gap-16 pt-4" data-phone-pairing>
+    <div className="flex flex-col gap-12 pt-4" data-phone-pairing>
       {code ? (
-        <Suspense fallback={<div className="size-[176px] shrink-0 rounded-lg bg-white" />}>
+        <Suspense fallback={<div style={{ width: 176, height: 176 }} />}>
           <QrCode text={pairLink(url, code.code)} label="QR code to pair a phone" />
         </Suspense>
       ) : null}
-      <div className="flex min-w-[min(220px,100%)] flex-1 flex-col gap-8">
+      <div className="flex flex-col gap-8">
         <ol className="flex list-decimal flex-col gap-4 pl-16 text-sm text-muted">
           <li>On your phone, turn on Tailscale with the same account.</li>
           <li>Scan the code with its camera, or open {url.replace(/\/$/, '')}.</li>
@@ -114,7 +114,7 @@ function Pairing({ state, url }: { state: PhoneState; url: string }) {
         </ol>
         {code ? (
           <div className="flex flex-col gap-2">
-            <span className="font-mono text-lead tracking-wide select-all" data-phone-code>
+            <span className="font-mono text-lead" data-phone-code>
               {code.code}
             </span>
             <span className="text-sm text-faint">Works once, for 10 minutes.</span>

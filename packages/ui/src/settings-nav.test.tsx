@@ -115,7 +115,7 @@ const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 // A tab opens on the press, as Radix's do.
 const press = (el: Element | null) => act(() => void (el as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
 
-test('the nav has the eight pages, then each installed extension by name under Installed; a part’s page shows only while Kothar has it', () => {
+test('the nav has the nine pages, then each installed extension by name under Installed; a part’s page shows only while Kothar has it', () => {
   render('general')
   expect(tabs()).toEqual(tabsWide)
   for (const name of ['Extensions', 'Usage limits', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
@@ -213,7 +213,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Marketplace', 'Git', 'Pins', 'Viewer']
+const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Phone access', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Marketplace', 'Git', 'Pins', 'Viewer']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')

@@ -101,8 +101,8 @@ const BIG_BUTTON = 'h-44 w-full justify-center text-title'
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="flex h-full flex-col items-center overflow-y-auto px-20 pt-[12vh] pb-20" data-phone-screen>
-      <div className="flex w-full max-w-[360px] flex-col gap-16">
+    <main className="flex h-full flex-col items-center overflow-y-auto px-20 pt-24 pb-24" data-phone-screen>
+      <div className="flex w-full max-w-[480px] flex-col gap-16">
         <img src="/favicon.svg" alt="" width={44} height={44} className="rounded-lg" />
         <h1 className="text-page font-semibold">{title}</h1>
         {children}

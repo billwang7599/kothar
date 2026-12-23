@@ -750,6 +750,22 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     debuggers, Jupyter) and `ssh localhost` with a key in ~/.ssh. Closing the abstract ones needs Landlock's scope
     (Linux 6.12+) in a small helper; localhost needs its own network namespace, which cuts the network unless a
     user-mode proxy (pasta) carries it.
+- **A phone's device token lives only in an HttpOnly cookie on the Tailscale address** (server.ts `DEVICE_COOKIE`,
+  phone-access.ts): `__Host-`, Secure, SameSite=Strict, about 400 days, renewed on each visit (GET /device). The page's
+  scripts never see it, so no URL, log or script on the page carries it, and the socket, pictures and uploads send it
+  by themselves. It's taken only from the exact allowed https Origin (or, for same-origin GETs that name none, only
+  while phone access is on); the window's and the CLI's tokens are never taken from that Origin. A paired phone can
+  still run anything an agent can on that computer, which is why signing one out or turning phone access off closes
+  its sockets at once.
+- **A phone pairs in the place it'll be used** (phone/start.tsx): iOS keeps a Home Screen web app's storage apart from
+  Safari's, so on an iPhone or iPad in the browser the pairing screen asks to add Kothar to the Home Screen first, and a
+  code from the QR link only fills the field; nothing pairs by itself, so the single-use code is never spent in the
+  wrong place.
+- **Settings → Phone access is the computer's own window only** (server.ts `isPhoneRequest`): a device (a phone, or
+  the Mac showing a server) can't turn it on, make codes or allow an address, as with the rest of the front door. A
+  server shares itself from its own terminal: `kothar server expose --tailscale`, then `kothar server pair`.
+- **The QR code is Kothar's own small encoder** (settings/qr.ts, after Nayuki's): byte mode, level M. A library was
+  10 KB of code for one link; the tests hold it to codes another encoder made.
 - **Agents' tool endpoint (`/mcp`) answers only requests that came straight to the core** (core `server.ts`
   `straightToCore`): Host exactly `127.0.0.1:<its port>` and no proxy header (`X-Forwarded-*`, `Forwarded`,
   `Tailscale-*`), else a bare 403 before the session key is read. Serve proxies the whole core over loopback, so the

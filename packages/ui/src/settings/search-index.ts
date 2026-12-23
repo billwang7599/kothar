@@ -30,7 +30,6 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'shortcuts', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
   { page: 'shortcuts', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
   { page: 'phone', anchor: settingAnchor('phone'), section: 'Phone access', label: 'Phone access', aliases: ['Phone', 'Tablet', 'iPhone', 'Android', 'Mobile'], text: 'open kothar on your phone tablet ipad remote tailscale pair qr code home screen' },
-  { page: 'phone', anchor: settingAnchor('phone', 'devices'), section: 'Phone access', label: 'Paired devices', text: 'sign out phone tablet device remove' },
   // Engines
   { page: 'engines', anchor: ANCHORS.setup, label: 'Setup', text: 'get started install sign in pick your ai first run onboarding welcome' },
   { page: 'usage', anchor: ANCHORS.usage, label: 'Usage', aliases: ['Usage limits', 'Rate limits', 'Limit resets'], text: 'how much used left remaining reset resets weekly session 5-hour five hour quota plan claude codex' },

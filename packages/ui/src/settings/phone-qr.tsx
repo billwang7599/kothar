@@ -1,13 +1,13 @@
-// The QR code a phone scans in Settings → Phone access, loaded only when one shows (with uqr, a small MIT encoder, in
-// its own chunk). Dark squares on white in either scheme, since cameras read that best, drawn as one SVG path.
-import { encode } from 'uqr'
+// The QR code a phone scans in Settings → Phone access, loaded only when one shows. Dark squares on white in either
+// scheme, since cameras read that best, drawn as one SVG path with the standard quiet border of four modules.
+import { encodeQr } from './qr.ts'
 
 /** The SVG path of a code's dark squares, one unit each, inside a border of `border` units. */
-export function qrPath(text: string, border = 2) {
-  const { data, size } = encode(text, { ecc: 'M', border })
+export function qrPath(text: string, border = 4) {
+  const { dark, size } = encodeQr(text)
   let path = ''
-  data.forEach((row, y) => row.forEach((dark, x) => dark && (path += `M${x} ${y}h1v1h-1z`)))
-  return { path, size }
+  dark.forEach((row, y) => row.forEach((on, x) => on && (path += `M${x + border} ${y + border}h1v1h-1z`)))
+  return { path, size: size + border * 2 }
 }
 
 export default function QrCode({ text, label }: { text: string; label: string }) {
@@ -17,10 +17,13 @@ export default function QrCode({ text, label }: { text: string; label: string })
       role="img"
       aria-label={label}
       viewBox={`0 0 ${size} ${size}`}
-      className="size-[176px] shrink-0 rounded-lg bg-white"
+      width={176}
+      height={176}
+      className="shrink-0"
       shapeRendering="crispEdges"
       data-phone-qr
     >
+      <rect width={size} height={size} rx={2} fill="#fff" />
       <path d={path} fill="#0e1016" />
     </svg>
   )
