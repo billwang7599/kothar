@@ -64,9 +64,15 @@ describe('a server’s line as Import lists it', () => {
     expect(maskedLine({ name: 's', file: '/f', transport: 'http', url: 'https://tok3nvalue@host/mcp' })).toBe('https://•••@host/mcp')
   })
   it('stays fast on a very long argument', () => {
-    const long = ['key', 'a', '-', '=', ':', '@', '/', '://', ' ', '" ', "' ", ' "a b', ' --token ', ' -H ', 'a=', '"k":"'].map((piece) => piece.repeat(20_000))
+    const long = ['key', 'a', '-', '=', ':', '@', '/', '://'].map((piece) => piece.repeat(20_000))
     const started = performance.now()
-    for (const arg of long) maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`, 'sh', '-c', arg])
+    for (const arg of long) maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`])
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+  it('stays fast on a very long whole-command argument (spaces, quotes, flags, @, =, ;)', () => {
+    const long = [' ', '" ', "' ", ' "a b', ' --token ', ' -H ', ' a=b', ' @', ';token=', '?pwd=', '"k":"'].map((piece) => piece.repeat(20_000))
+    const started = performance.now()
+    for (const arg of long) maskedParts(['sh', '-c', arg, arg])
     expect(performance.now() - started).toBeLessThan(500)
   })
   it('only changes what’s shown: the server keeps its real values', async () => {

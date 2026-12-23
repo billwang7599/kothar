@@ -39,6 +39,9 @@ export const MASKED_LINE_CASES: [parts: string[], shown: string][] = [
   [['docker', 'run', '-e', 'API_KEY=SEKRET99', 'img'], 'docker run -e API_KEY=••• img'],
   [['s', '{"apiKey":"SEKRET99"}'], 's {"apiKey":"•••"}'],
   [['s', '{"name": "demo", "auth_token": "SEKRET99"}'], 's {"name": "demo", "auth_token": "•••"}'],
+  // Secret-named values after ?, & or ; outside a URL.
+  [['srv', 'a;token=SEKRET99'], 'srv a;token=•••'],
+  [['srv', 'x?pwd=SEKRET99&page=2'], 'srv x?pwd=•••&page=2'],
   // Stand-ins aren't secrets: they stay readable.
   [['npx', 'mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization:${AUTH_HEADER}'], 'npx mcp-remote https://x.dev/mcp --header Authorization:${AUTH_HEADER}'],
   [['npx', 'mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer ${TOKEN}'], 'npx mcp-remote https://x.dev/mcp --header Authorization: Bearer ${TOKEN}'],

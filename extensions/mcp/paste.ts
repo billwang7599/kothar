@@ -363,19 +363,28 @@ function plain(arg: string, depth: number) {
     if (inner && SECRET_WORD.test(inner[1]!)) return `${name}=${inner[0]}${hidden(arg.slice(eq + 1 + inner[0].length))}`
   }
   const text = arg.includes('":') ? arg.replace(JSON_VALUE, (all, key: string, value: string) => (SECRET_WORD.test(key) ? `${key}${hidden(value)}"` : all)) : arg
-  return depth < 3 && /\s/.test(text) ? words(text, depth) : url(text)
+  return depth < 3 && /\s/.test(text) ? commandWords(text, depth) : text.includes('://') ? url(text) : pieces(text)
+}
+
+// Not a URL, but secret-named values after ?, & or ; in it (x?pwd=…, a;token=…), as in a URL's query.
+function pieces(text: string) {
+  const split = text.split(/([?&;])/)
+  return split.map((piece, i) => {
+    const eq = piece.indexOf('=')
+    return i > 1 && i % 2 === 0 && eq > 0 && /^[\w.-]+$/.test(piece.slice(0, eq)) && SECRET_WORD.test(piece.slice(0, eq)) ? piece.slice(0, eq + 1) + hidden(piece.slice(eq + 1)) : piece
+  }).join('')
 }
 
 // A string value in JSON: {"apiKey":"…"}.
 const JSON_VALUE = /("[\w.-]+"\s*:\s*")([^"\\]*)"/g
 // A shell word: plain characters and quoted runs ("…", '…', an unclosed one to the end), and the quotes in one.
-const WORD = /(?:[^\s"']+|"[^"]*(?:"|$)|'[^']*(?:'|$))+/g
+const SHELL_WORD = /(?:[^\s"']+|"[^"]*(?:"|$)|'[^']*(?:'|$))+/g
 const QUOTES = /["']/g
 
 // A whole command in one argument: its words (a quoted word is one) masked like a line's arguments, with the spaces and
 // quotes kept. At most three deep (sh -c "bash -c '…'"), so a long one stays linear.
-function words(text: string, depth: number) {
-  const spans = [...text.matchAll(WORD)].map((match): [start: number, end: number] => [match.index, match.index + match[0].length])
+function commandWords(text: string, depth: number) {
+  const spans = [...text.matchAll(SHELL_WORD)].map((match): [start: number, end: number] => [match.index, match.index + match[0].length])
   // A word quoted whole is read inside its quotes; one with quotes in it (--header="Authorization: …") without them, and
   // shown that way only when something in it was masked.
   const quoted = spans.map(([start, end]) => {
