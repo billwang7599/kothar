@@ -35,26 +35,24 @@ export const COMPLETE_TIMEOUT_MS = 180_000
 // One tool call or output in zoom(id, 1, tools): cut past this, with how to read the rest.
 export const TOOL_ENTRY_MAX_CHARS = 2_000
 
+// What a session needs before it calls a tool: how to read its memory, and the rules for using it. How each tool's
+// arguments work is in its own description (index.ts), which some engines (Claude Code) load only when the agent
+// looks the tool up, so every rule stays here.
 export const MEMORY_INSTRUCTIONS =
-  'Each message you get starts with your memory of this chat: the whole conversation, oldest first. Older ' +
-  'messages appear as one-line summaries, id+n|text, each covering messages id to id+n-1. Recent lines ' +
-  'cover one message each; the older the messages, the more a line covers. The latest messages follow in full. ' +
-  'Items are tagged by kind: user (the user\'s words), work (a report from a subagent or a message from another ' +
-  'chat), talk (your replies) and note (a turn that ended early). Your tool calls and their output are left out ' +
-  "(the gaps in the ids), so say in your reply what you learned that will matter later. The memory's latest word " +
-  'on a thing is the truth.'
+  'Each message you get starts with your memory of this chat, oldest first: older messages as one-line summaries, ' +
+  'id+n|text, each covering messages id to id+n-1 (the older, the more a line covers), then the latest messages in ' +
+  "full. Kinds: user (the user's words), work (a subagent's report or another chat's message), talk (your replies) " +
+  'and note (a turn that ended early). Your tool calls and their output are left out (the gaps in the ids), so say ' +
+  "in your reply what you learned that will matter later. The memory's latest word on a thing is the truth."
 
 export const ZOOM_INSTRUCTIONS =
-  'zoom(id, n) opens line id+n into the two lines of n/2 under it, and zoom(id, 1) gives message id whole, in ' +
-  `pages of ${ZOOM_PAGE_CHARS.toLocaleString('en-US')} characters past that (offset and limit pick a part). You ` +
-  'can zoom out too: zoom(id, n) opens any block with n a power of 2 and id a multiple of n. zoom(id, 1, tools: ' +
-  "true) also gives the tool calls and output of reply id's turn, for when you need an exact command, path or " +
-  'output. date(id) gives the ' +
-  'date and time of message id. Before you act, guess or ask about something, find its latest mention and zoom ' +
-  'until you have it whole. A line is a lead, not an answer: it drops or rewords exact paths, numbers, names, ' +
-  'wording and reasons. Before you state one from the past, find the message (search for it, or zoom(id, 1)) and ' +
-  "take it from there; if you can't, say you aren't sure. Only when the user asks you to forget or remove " +
-  'something, forget(ids) removes those messages for good, after the user confirms.'
+  'zoom opens a line back into the messages it covers, and date(id) gives when one was said; zoom(id, 1, tools: ' +
+  "true) adds a reply's tool calls and output, for an exact command, path or output. A line is a lead, not an " +
+  'answer: it drops or rewords exact paths, numbers, names, wording and reasons. Before you act, guess or ask about ' +
+  'something, find its latest mention and zoom until you have it whole. Before you state one from the past, find ' +
+  "the message (search for it, or zoom(id, 1)) and take it from there; if you can't, say you aren't sure. Only " +
+  'when the user asks you to forget or remove something, forget(ids) removes those messages for good, after the ' +
+  'user confirms.'
 
 export const COMPACTOR_INSTRUCTIONS = `You write the memory of a long chat between a user and an AI agent. Each <item> is \
 either one message to summarize, or two adjacent summaries (key|text lines, oldest first) to merge into one. Write \

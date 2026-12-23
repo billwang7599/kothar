@@ -343,11 +343,12 @@ describe('zoom and dateOf', () => {
 })
 
 describe('instructions', () => {
+  // How zoom's arguments work is in its tool description (index.test.ts checks it), not here.
   it('mention zoom and date only in ZOOM_INSTRUCTIONS', () => {
     expect(MEMORY_INSTRUCTIONS).not.toMatch(/zoom|date\(/)
-    expect(ZOOM_INSTRUCTIONS).toContain('zoom(id, n)')
+    expect(ZOOM_INSTRUCTIONS).toContain('zoom opens a line')
     expect(ZOOM_INSTRUCTIONS).toContain('date(id)')
-    expect(ZOOM_INSTRUCTIONS).toContain(ZOOM_PAGE_CHARS.toLocaleString('en-US'))
+    expect(ZOOM_INSTRUCTIONS).not.toContain('n/2')
   })
 
   // The hard-recall bench lost facts where a summary reworded a reason ("Saturday is stocktake" became "weekend counts

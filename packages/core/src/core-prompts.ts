@@ -7,17 +7,15 @@ import type { CoreMessage, PromptInfo } from './shared.ts'
 
 const COMBINE_TEXT =
   'What you can use, from Kothar and from the extensions the user turned on, is listed below. Use them when they help ' +
-  'with what the user asked, and do simple work yourself. They can work together: a subagent can run a long task while ' +
-  'you keep talking with the user, a finding can be kept as a note or an artifact, and the browser can check a page. ' +
-  'Save notes or artifacts, or start subagents, only when the task calls for it or the user asks. A subagent gets the ' +
-  'same tools you have, apart from starting subagents of its own.'
+  'with what the user asked, and do simple work yourself. Save notes or artifacts only when the task calls for it or ' +
+  'the user asks.'
 
 const CORE_PROMPTS: readonly (Omit<PromptInfo, 'text' | 'default' | 'edited' | 'updatedDefault'> & { text: string })[] = [
   {
     id: 'combine',
     label: 'What you can use',
     where: 'instructions',
-    description: 'Comes before the list of what this chat can use: Kothar’s tools and each extension’s, made from their names and descriptions.',
+    description: 'Comes before the list of what this chat can use: Kothar’s tools and each extension’s, with what each community extension is for.',
     text: COMBINE_TEXT,
   },
 ]
@@ -65,7 +63,8 @@ export function openCorePrompts({ settings, saveSettings, broadcast }: { setting
 
 export type CorePrompts = ReturnType<typeof openCorePrompts>
 
-// One line of "What you can use": a group of tools, from Kothar or one extension, and what it's for.
+// One line of "What you can use": a group of tools, from Kothar or one extension, and what it's for (empty: its name and
+// tools say enough).
 export type ToolboxGroup = { name: string; about: string; tools: string[] }
 
 const ABOUT_CHARS = 160
