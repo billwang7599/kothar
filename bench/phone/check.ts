@@ -129,20 +129,30 @@ const sideways = (page: Page) =>
     return ''
   })
 
-/** Whether a finger anywhere in a 44 px square around the control's centre (19 px above, below, left and right) lands on it. */
+/**
+ * Whether a finger anywhere in a 44 px square around the control's centre lands on it: a tap at every point of a 2 px
+ * grid over the square (21 × 21, its outer px left to rounding, as fairFingers allows), skipping its left half when
+ * skipLeft and any point off the screen. Returns how many points it took, and what took the others, by name and count.
+ */
 const takesFinger = (page: Page, target: string | Locator, skipLeft = false) =>
   (typeof target === 'string' ? page.locator(target) : target).first().evaluate((el, skipLeft) => {
     const b = el.getBoundingClientRect()
     const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]
-    for (const [dx, dy] of [[0, -19], [0, 19], [-19, 0], [19, 0]]) {
-      if (skipLeft && dx < 0) continue
-      const at = document.elementFromPoint(x + dx, y + dy)
-      if (!at || !(at === el || el.contains(at))) {
-        const what = at ? `${at.tagName}.${String(at.className).slice(0, 40)} ${at.getAttribute('aria-label') ?? ''}` : 'nothing'
-        return `at ${dx},${dy} from (${Math.round(x)},${Math.round(y)}) a tap hits ${what}`
+    const others = new Map<string, number>()
+    let taken = 0
+    let points = 0
+    for (let dx = -20; dx <= 20; dx += 2)
+      for (let dy = -20; dy <= 20; dy += 2) {
+        if ((skipLeft && dx < 0) || x + dx < 0 || y + dy < 0 || x + dx >= innerWidth || y + dy >= innerHeight) continue
+        points++
+        const at = document.elementFromPoint(x + dx, y + dy)
+        if (at && (at === el || el.contains(at))) taken++
+        else {
+          const what = at ? (at.closest('button, a, [role], input, textarea')?.getAttribute('aria-label') ?? `${at.tagName}.${String(at.className).slice(0, 30)}`) : 'nothing'
+          others.set(what, (others.get(what) ?? 0) + 1)
+        }
       }
-    }
-    return ''
+    return { taken, points, others: [...others].map(([what, n]) => `${what} (${n})`).join(', ') }
   }, skipLeft)
 
 /**
@@ -155,8 +165,8 @@ const shieldDown = (page: Page) =>
 /** Expects the control to take a 44 px finger, naming what a tap hits instead when it doesn't. */
 const fingerCheck = async (page: Page, target: string | Locator, label: string, skipLeft = false) => {
   await shieldDown(page)
-  const miss = await takesFinger(page, target, skipLeft)
-  expectThat(!miss, `${label} ${miss}`)
+  const { taken, points, others } = await takesFinger(page, target, skipLeft)
+  expectThat(taken === points, `${label}: ${taken} of ${points} points${others ? `; the rest hit ${others}` : ''}`)
 }
 
 /**
@@ -172,21 +182,25 @@ const fairFingers = async (page: Page) => {
     const owner = (n: Element | null) => n?.closest(CTRL) ?? null
     const name = (el: Element) => (el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 32)
     type Box = { left: number; top: number; right: number; bottom: number }
-    // What of the box shows: cut by every scrolling or clipping pane around it (a row scrolled under the header).
-    const shownPart = (el: Element): Box => {
-      const b = el.getBoundingClientRect()
-      const r = { left: Math.max(b.left, 0), top: Math.max(b.top, 0), right: Math.min(b.right, innerWidth), bottom: Math.min(b.bottom, innerHeight) }
-      for (let p = el.parentElement; p; p = p.parentElement) {
+    // What a control can show in: the window, cut by every scrolling or clipping pane around it (a row scrolled under
+    // the header), up to the first fixed layer (#root, a popup), which only the window clips. html and body sit outside
+    // that: they're 0 px tall here, and their overflow is the window's, so counting them would leave nothing on screen.
+    const clipOf = (el: Element): Box => {
+      const r = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
         const st = getComputedStyle(p)
-        if (st.overflowX === 'visible' && st.overflowY === 'visible') continue
-        const c = p.getBoundingClientRect()
-        r.left = Math.max(r.left, c.left)
-        r.top = Math.max(r.top, c.top)
-        r.right = Math.min(r.right, c.right)
-        r.bottom = Math.min(r.bottom, c.bottom)
+        if (st.display !== 'contents' && (st.overflowX !== 'visible' || st.overflowY !== 'visible')) {
+          const c = p.getBoundingClientRect()
+          r.left = Math.max(r.left, c.left)
+          r.top = Math.max(r.top, c.top)
+          r.right = Math.min(r.right, c.right)
+          r.bottom = Math.min(r.bottom, c.bottom)
+        }
+        if (st.position === 'fixed') break
       }
       return r
     }
+    const cut = (b: Box, c: Box): Box => ({ left: Math.max(b.left, c.left), top: Math.max(b.top, c.top), right: Math.min(b.right, c.right), bottom: Math.min(b.bottom, c.bottom) })
     const fingerArea = (el: Element, b: DOMRect): Box => {
       const a = getComputedStyle(el, '::after')
       if (a.content === 'none' || a.position !== 'absolute') return b
@@ -201,7 +215,10 @@ const fairFingers = async (page: Page) => {
       if (el.closest('[aria-hidden=true], [inert]')) continue
       const st = getComputedStyle(el)
       if (st.visibility === 'hidden' || Number(st.opacity) === 0 || st.pointerEvents === 'none') continue
-      const b = shownPart(el)
+      // Both the box and its finger square count only where they show: a tap under the header is the header's.
+      const clip = clipOf(el)
+      const whole = el.getBoundingClientRect()
+      const b = cut(whole, clip)
       if (b.right - b.left < 2 || b.bottom - b.top < 2) continue
       // Under a layer at its own centre (a menu, the list over the chat): not on screen for a finger. A neighbour's
       // square over its centre is what's being looked for, so that one stays.
@@ -210,10 +227,10 @@ const fairFingers = async (page: Page) => {
         const layer = !el.closest('[role=dialog]') && top?.closest('[role=dialog]')
         if (!top || layer || top.contains(el)) continue
       }
-      // Distances go from the whole box: a pane's clip decides only whether it's on screen.
-      const whole = el.getBoundingClientRect()
-      shown.push({ el, b: whole, f: fingerArea(el, whole) })
+      shown.push({ el, b, f: cut(fingerArea(el, whole), clip) })
     }
+    // A screen with a control or two to compare, or the check measured nothing and would pass on it.
+    if (shown.length < 2) return [`only ${shown.length} control on screen to compare`]
     const dist = (x: number, y: number, b: Box) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom))
     const misses: string[] = []
     for (let i = 0; i < shown.length; i++)
