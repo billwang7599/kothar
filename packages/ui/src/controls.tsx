@@ -22,6 +22,7 @@ import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { EASE_OUT, SPRING } from './motion-tokens.ts'
 import { barFill } from './usage-limits.ts'
 import { canReturnTo, focusOpenComposer } from './composer-focus.ts'
+import { KEY_LABEL } from './shared-classes.ts'
 
 const TOAST_MS = 6_000
 const LONG_TOAST_MS = 10_000
@@ -418,7 +419,7 @@ export function PanelToggle({ side, label, noun, open, toggle, action }: PanelTo
       text={
         <>
           {open ? 'Hide' : 'Show'} {noun}
-          {keys && <kbd className="ml-6 font-sans text-sm tracking-[0.06em] text-muted">{keys}</kbd>}
+          {keys && <kbd className={KEY_LABEL}>{keys}</kbd>}
         </>
       }
     >
@@ -1314,14 +1315,11 @@ export function Tags({ label, tags }: { label: string; tags: readonly Tag[] }) {
   )
 }
 
-/** ← → (Home, End) between a row's focusable tags. */
+/** ← → between a row's focusable tags. */
 function moveBetweenTags(e: ReactKeyboardEvent<HTMLElement>) {
   const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[tabindex]')]
   const i = all.indexOf(e.target as HTMLElement)
-  const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key]
-  if (i < 0 || to === undefined || !all[to]) return
-  e.preventDefault()
-  all[to].focus()
+  all[e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1]?.focus()
 }
 
 // text: the question, as the dialog's title; body: what follows it, such as what goes; tags: what it asks to use, as

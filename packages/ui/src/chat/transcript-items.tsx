@@ -39,6 +39,7 @@ import { DiffCounts, EditDiffs } from './edit-diff.tsx'
 import { showInMarketplace } from '../market-shared.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding, STARTS_SUBAGENT, startedReported } from './row-facts.ts'
 import { showNearest } from './view-owner.ts'
+import { ROW_GAP6, STACK_FILL } from '../shared-classes.ts'
 
 const INTERRUPTED = 'Interrupted'
 
@@ -321,8 +322,8 @@ function NoteCard({
           </svg>
         )}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-2">
-        <span className="flex min-w-0 items-center gap-6">
+      <span className={STACK_FILL}>
+        <span className={ROW_GAP6}>
           <Hint text={card.title} whenCut>
             <span className="min-w-0 truncate font-semibold">
               {card.title}
@@ -718,7 +719,7 @@ function StepCount({ className, count, children }: { className: string; count: '
  */
 function StepCounts({ summary, failed, denied }: { summary: string; failed: number; denied: number }) {
   return (
-    <span className="flex min-w-0 items-center gap-6">
+    <span className={ROW_GAP6}>
       <Hint text={summary} whenCut>
         <span className="min-w-0 truncate" data-step-summary>
           {summary}

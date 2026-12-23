@@ -14,7 +14,9 @@ for (const file of ['./extension-dock.tsx', './extension-popups.tsx']) {
     expect(content.split(' ')).toEqual(expect.arrayContaining(['p-16', '@max-[360px]:p-12']))
     expect(content).not.toMatch(/(^| )p[xl]?-(0|2|4|6|8)( |$)/)
     // Its header's title starts at the same edge, at both widths.
-    expect(text).toContain('border-b pr-8 pl-16 @max-[360px]:pl-12')
+    // (the header's classes are shared from shared-classes.ts, kept once for launch JS's size)
+    expect(text).toContain('className={PANEL_HEAD}')
+    expect(source('./shared-classes.ts')).toMatch(/PANEL_HEAD = '[^']*border-b pr-8 pl-16 @max-\[360px\]:pl-12'/)
     // The pane is the container the widths are measured on.
     expect(text).toContain('@container')
   })

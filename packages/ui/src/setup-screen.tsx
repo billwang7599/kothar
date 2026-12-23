@@ -32,6 +32,7 @@ import { setupCount, useDetectedSetup, useSuggested } from './setup-store.ts'
 import { markIntroPlayed, saveSetupStep } from './setup-session.ts'
 import { holdIdle } from './idle-gate.ts'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
+import { FILL_COLUMN, STACK_FILL } from './shared-classes.ts'
 
 export type SetupStep = 'intro' | 'ai' | 'start'
 /** The steps shown: Where to start only when there's something to import (or it's already showing). */
@@ -292,7 +293,7 @@ function Steps(props: StepsProps) {
     [field, close],
   )
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className={FILL_COLUMN}>
       {/* One way past setup, not two: Pick your AI's own Skip for now (Continue once an AI is ready), beside Check
           again, and Esc. A Skip setup in the corner as well read as a second, different exit. */}
       <div className="flex min-h-0 flex-1 overflow-y-auto">
@@ -664,7 +665,7 @@ function Choice({ title, detail, primary = false, disabled, onClick }: ChoicePro
       data-hairline="outline"
       className={`group flex items-center gap-12 p-16 text-left hover:border-accent disabled:opacity-60 ${CARD_LIFT} ${primary ? 'border-accent' : ''}`}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-2">
+      <span className={STACK_FILL}>
         <span className="font-semibold" data-handoff-text>
           {title}
         </span>

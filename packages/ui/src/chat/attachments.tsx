@@ -9,6 +9,7 @@ import { ImageLightbox, VIEWER_BOX } from '../chat-image.tsx'
 import { Button, Hint, MOTION } from '../controls.tsx'
 import { MAX_PREVIEW_BYTES, pinState, previewText, type ChatView } from '../state.ts'
 import { formatBytes } from '../format.ts'
+import { TITLE_TRUNCATE, VIEWER_HEAD, ZOOM_THUMB } from '../shared-classes.ts'
 
 /**
  * A file's box, sent or waiting: 12 at the sides, growing with its two lines rather than held to a fixed height. A
@@ -156,7 +157,7 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
       <div className="group/file relative">
         <button
           type="button"
-          className="block cursor-zoom-in rounded-lg focus-visible:outline-2"
+          className={ZOOM_THUMB}
           aria-label={`Open ${name} full size`}
           onClick={() => setOpen(true)}
         >
@@ -218,8 +219,8 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
                   className={VIEWER_BOX}
                   {...MOTION.pop}
                 >
-                  <header className="flex h-40 shrink-0 items-center gap-8 border-b pr-8 pl-12">
-                    <Dialog.Title className="min-w-0 flex-1 truncate font-semibold">{name}</Dialog.Title>
+                  <header className={VIEWER_HEAD}>
+                    <Dialog.Title className={TITLE_TRUNCATE}>{name}</Dialog.Title>
                     <Dialog.Close asChild>
                       <Button variant="ghost" size="icon" aria-label="Close">
                         ×

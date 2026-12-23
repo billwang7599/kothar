@@ -17,6 +17,7 @@ import type { Side, SideItem } from './panel-sides.ts'
 import { panelKey, type State } from './state.ts'
 import { rememberExtensionIcons } from './panel-icons.tsx'
 import { rememberPanelIcons } from './icon-visibility.ts'
+import { PANEL_HEAD, TITLE_TRUNCATE } from './shared-classes.ts'
 
 /**
  * What extension panels add outside the right sidebar (ExtensionPanel in @kothar/extension-api): popups over the chat,
@@ -315,12 +316,12 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
                 {...MOTION.popup}
               >
                 <header
-                  className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12"
+                  className={PANEL_HEAD}
                   onDoubleClick={(e) => !full && !compact && e.target === e.currentTarget && maximise(!size.max)}
                 >
                   {/* Not a heading: what's inside (a Settings page, a note) has its own. It names the dialog all the same. */}
                   <Dialog.Title asChild>
-                    <div className="min-w-0 flex-1 truncate font-semibold" data-popup-title>
+                    <div className={TITLE_TRUNCATE} data-popup-title>
                       {title}
                     </div>
                   </Dialog.Title>

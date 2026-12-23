@@ -24,6 +24,7 @@ import {
 import { openPopup, usePopup } from './panel-tab.ts'
 import { LiveTime } from './live-time.tsx'
 import type { ChatView } from './state.ts'
+import { MUTED_WRAP } from './shared-classes.ts'
 
 // How long an answered card stays as one folded line before it leaves.
 export const FOLDED_MS = 1_600
@@ -246,7 +247,7 @@ function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
         {open && (
           <m.div id={panel} role="region" aria-label={`${head}: ${line ?? ''}`} {...MOTION.collapse} data-inbox-panel={entry.key}>
             <div className="flex flex-col gap-8 pt-4 pb-12 pl-26">
-              {context && <p className="text-sm text-muted wrap-break-word">{context}</p>}
+              {context && <p className={MUTED_WRAP}>{context}</p>}
               <InboxCard entry={entry} connected={connected} send={send} />
               <div>
                 <Button size="small" variant="ghost" onClick={goTo}>

@@ -163,10 +163,9 @@ test("an item's tags are one Tab stop, ← → move between them, and each still
   const key = (k: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })))
   key('ArrowRight')
   expect(document.activeElement).toBe(tags[1])
-  key('End')
-  expect(document.activeElement).toBe(tags[tags.length - 1])
   key('ArrowLeft')
-  expect(document.activeElement).toBe(tags[tags.length - 2])
-  key('Home')
+  expect(document.activeElement).toBe(tags[0])
+  // Past either end it stays put.
+  key('ArrowLeft')
   expect(document.activeElement).toBe(tags[0])
 })

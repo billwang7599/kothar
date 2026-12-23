@@ -6,6 +6,7 @@ import { languageOfPath, useColours } from '../code-colours.ts'
 import { paintDiff, type DiffLine, type Painted } from '../diff-paint.ts'
 import { PathLabel } from '../path-label.tsx'
 import { foldKey, useFold } from './folds.ts'
+import { MONO_COUNT } from '../shared-classes.ts'
 
 /** Lines a diff shows while folded; one with only a few more shows whole, as hiding two lines saves nothing. */
 export const DIFF_PREVIEW_LINES = 8
@@ -27,7 +28,7 @@ export function DiffCounts({ diffs }: { diffs: EditDiff[] }) {
   const { added, removed } = diffTotals(diffs)
   if (!added && !removed) return null
   return (
-    <span className="shrink-0 font-mono text-xs tabular-nums" data-diff-counts>
+    <span className={MONO_COUNT} data-diff-counts>
       <span className="sr-only">{[added && `${count(added)} ${added === 1 ? 'line' : 'lines'} added`, removed && `${count(removed)} removed`].filter(Boolean).join(', ')}</span>
       <span aria-hidden="true">
         {added ? <span className="text-green">+{added}</span> : null}

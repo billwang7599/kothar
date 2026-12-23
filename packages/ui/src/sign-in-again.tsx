@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react'
 import { m, useReducedMotionConfig } from 'motion/react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
 import { Button, ErrorText, MOTION, motionTransition, useEscCancels } from './controls.tsx'
+import { WRAP_ROW } from './shared-classes.ts'
 
 /** An account the user can sign in again from Kothar: a login (not a key) Kothar's sign-in reaches, now signed out. */
 export function needsSignIn(accounts: EngineAccounts | undefined, account: Account | undefined): account is Account {
@@ -52,14 +53,14 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
           </Button>
         </m.span>
       ) : login.error ? (
-        <m.span key="error" className="flex min-w-0 flex-wrap items-center gap-8" role="alert" {...motionProps}>
+        <m.span key="error" className={WRAP_ROW} role="alert" {...motionProps}>
           <ErrorText>{login.error}</ErrorText>
           <Button size={size} onClick={cancel}>
             Dismiss
           </Button>
         </m.span>
       ) : (
-        <m.span key="running" className="flex min-w-0 flex-wrap items-center gap-8" role="status" {...motionProps}>
+        <m.span key="running" className={WRAP_ROW} role="status" {...motionProps}>
           <span className="text-sm text-muted">
             {login.url ? (
               <>

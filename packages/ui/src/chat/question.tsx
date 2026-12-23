@@ -5,6 +5,7 @@ import type { Item } from '../state.ts'
 import { jumpHint, unansweredWords, type PromptProps } from './permission.tsx'
 import { useBindings } from '../shortcuts.ts'
 import { CARD_CLASS, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
+import { MUTED_ROW } from '../shared-classes.ts'
 
 type QuestionItem = Extract<Item, { kind: 'question' }>
 
@@ -239,7 +240,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
           </Button>
         </div>
       ) : space && waiting ? (
-        <div className="flex items-center gap-8 text-sm text-muted" data-waiting-in={space.id}>
+        <div className={MUTED_ROW} data-waiting-in={space.id}>
           <span className="flex-1">Waiting for an answer in {space.name}</span>
           {select && (
             <Button size="small" onClick={() => select(space.id)}>

@@ -5,6 +5,7 @@ import type { ChatInfo, DetectedSetup, EngineAccounts, EngineInfo, FirstRunState
 import { Button, CARD } from './controls.tsx'
 import { EngineStatus, InstallCommand, readiness, type EngineReadiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
+import { MUTED_WRAP } from './shared-classes.ts'
 
 // Setup's own state lives in the main folder's settings.json (WorkFolder.setup, changed with setup.note), never in the
 // window's storage: an empty main folder is never set up, whichever browser opens it. Keys this window kept before
@@ -106,7 +107,7 @@ export function EngineCard({ engine, state, canSignIn, connected, primary, signI
           Turn on
         </Button>
       )}
-      {note && <span className="text-sm text-muted wrap-break-word">{note}</span>}
+      {note && <span className={MUTED_WRAP}>{note}</span>}
       {missing && (
         <span className="text-sm text-muted text-pretty" data-install-how>
           {install ? INSTALL_WORDS.command : fixAgent ? INSTALL_WORDS.agent : INSTALL_WORDS.other}

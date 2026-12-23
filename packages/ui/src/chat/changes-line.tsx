@@ -20,6 +20,7 @@ import { Icon } from '../panel-icons.tsx'
 import type { BuiltinIcon } from '@kothar/core/shared'
 import type { PanelView } from '../state.ts'
 import { NoteView } from './note-view.tsx'
+import { CHANGES_CARD, FAINT_TRUNCATE, MONO_COUNT } from '../shared-classes.ts'
 
 /**
  * The diff view (diff-view.tsx), loaded late (late.ts): the changes line opens a file's diff only on a click, or for one
@@ -92,7 +93,7 @@ export function wholeOf(item: ChangeItem): string {
 
 function Counts({ added, removed }: { added?: number; removed?: number }) {
   return (
-    <span className="shrink-0 font-mono text-xs tabular-nums" data-change-counts>
+    <span className={MONO_COUNT} data-change-counts>
       {added ? <span className="text-green">+{added}</span> : null}
       {added && removed ? ' ' : null}
       {removed ? <span className="text-red">−{removed}</span> : null}
@@ -186,7 +187,7 @@ export function ChangesLine(props: Props) {
     )
   }
   const list = lone ? (
-    <div className="mt-6 rounded-lg border bg-elevated p-4 shadow-raised" data-changes-list>
+    <div className={CHANGES_CARD} data-changes-list>
       <FileDiff {...props} item={lone} />
     </div>
   ) : (
@@ -351,7 +352,7 @@ function ChangeList(props: Props & { close: () => void }) {
     next.focus()
   }
   return (
-    <div className="mt-6 rounded-lg border bg-elevated p-4 shadow-raised" data-changes-list onKeyDown={onKeyDown}>
+    <div className={CHANGES_CARD} data-changes-list onKeyDown={onKeyDown}>
       {groups.map((group, g) => (
         <div key={`${group.kind}-${g}`} className={g ? 'mt-4 border-t pt-4' : ''}>
           <div className="relative isolate flex flex-col">
@@ -384,7 +385,7 @@ function Row(props: Props & { item: ChangeItem; diffOpen: boolean; toggleDiff: (
         <span className="flex shrink-0 text-muted"><Icon icon="file" size={14} /></span>
         <span className="min-w-0 shrink truncate font-mono">{nameOf(item.label)}</span>
         {(dirOf(item.label) || item.state) && (
-          <span className="min-w-0 shrink-[2] truncate text-faint">
+          <span className={FAINT_TRUNCATE}>
             {dirOf(item.label) && <span className="font-mono">{dirOf(item.label)}</span>}
             {dirOf(item.label) && item.state && ' · '}
             {item.state}
@@ -420,7 +421,7 @@ function Row(props: Props & { item: ChangeItem; diffOpen: boolean; toggleDiff: (
     <>
       <span className="flex shrink-0 text-muted"><Icon icon={iconOf(item.kind)} size={14} /></span>
       <span className={`min-w-0 truncate ${target.off ? 'text-muted' : ''}`}>{item.label}</span>
-      <span className="min-w-0 shrink-[2] truncate text-faint">{detail}</span>
+      <span className={FAINT_TRUNCATE}>{detail}</span>
       <span className="flex-1" />
       {(item.added !== undefined || item.removed !== undefined) && <Counts added={item.added} removed={item.removed} />}
     </>

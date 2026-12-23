@@ -11,6 +11,7 @@ import { Icon } from '../panel-icons.tsx'
 import { revealLater } from '../reveal.ts'
 import { formatBinding, useShortcuts } from '../shortcuts.ts'
 import { viewTo } from './view-owner.ts'
+import { KEY_LABEL } from '../shared-classes.ts'
 
 type Results = Omit<Extract<CoreMessage, { type: 'find.results' }>, 'type' | 'id'>
 
@@ -391,7 +392,7 @@ function FindButton({ label, icon, keys, disabled, onClick }: { label: string; i
       text={
         <>
           {label}
-          <kbd className="ml-6 font-sans text-sm tracking-[0.06em] text-muted">{formatBinding(keys)}</kbd>
+          <kbd className={KEY_LABEL}>{formatBinding(keys)}</kbd>
         </>
       }
     >

@@ -20,6 +20,7 @@ import { useBindings } from './shortcuts.ts'
 import { UpgradeNotice } from './upgrade-notice.tsx'
 import { SidebarTabBar, useNavStyle, useTabBarShown } from './sidebar-nav.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
+import { FILL_COLUMN } from './shared-classes.ts'
 
 /** What the right sidebar says when the chat has no extension tab to show. */
 export const NO_TABS = 'No panels here. Extensions that add one, such as Git or Memory, show it here.'
@@ -156,7 +157,7 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean; s
   // Its one-off update, offered at the top of the tab (upgrade-notice.tsx).
   const owner = props.extensions?.find((e) => e.id === extensionTab.extension)
   return (
-    <div ref={closeOnJump} className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={closeOnJump} className={FILL_COLUMN}>
       {owner && <UpgradeNotice extension={owner} connected={connected} send={send} />}
       <div
         // Padded on the right too: a scrollbar gutter is no padding, as overlay scrollbars (macOS) take no room, so the

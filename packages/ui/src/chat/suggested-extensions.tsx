@@ -15,6 +15,7 @@ import { setCommunityExtensions } from '../settings/community.tsx'
 import { WithMore } from '../settings/rows.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { marketKey } from '../state.ts'
+import { STACK_FILL } from '../shared-classes.ts'
 
 type Suggested = (typeof SUGGESTED_EXTENSIONS)[number]
 
@@ -110,7 +111,7 @@ export function SuggestedExtensions(props: SuggestedExtensionsProps) {
     <section className={`${folded ? '' : 'mt-24'} flex w-full flex-col text-left`} aria-label={SUGGESTED_TEXT.heading} data-suggested-extensions>
       <div className={GROUP}>
         <div className="flex items-center gap-12 py-10" data-suggested-master>
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className={STACK_FILL}>
             <span className="font-semibold text-text">
               <WithMore text={SUGGESTED_TEXT.heading} more={SUGGESTED_TEXT.more} />
             </span>
