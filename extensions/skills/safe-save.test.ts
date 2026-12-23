@@ -1,9 +1,10 @@
 // A skill save that fails part way (a full disk) never loses the skill's old text or leaves a half-made skill behind,
-// and a damaged state.json is kept aside and told about once instead of quietly turning skills back on.
+// and a damaged state.json is kept aside and the user told instead of quietly turning skills back on.
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ExtensionContext, ExtensionView } from '@kothar/extension-api'
 
 // While room is set, the disk holds that many more bytes of the next whole-file write and then is full.
 const disk = vi.hoisted(() => ({ room: undefined as number | undefined }))
@@ -19,6 +20,7 @@ vi.mock('node:fs', async (original) => {
   return { ...fs, default: { ...fs, writeFileSync }, writeFileSync }
 })
 const { createLibrary } = await import('./library.ts')
+const { createSkillsExtension } = await import('./index.ts')
 
 const dirs: string[] = []
 afterEach(() => {
@@ -41,9 +43,9 @@ function library() {
     dir,
     read: (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : undefined),
     write: (name: string, text: string) => write(join(dir, name), text),
+    remove: (name: string) => rmSync(join(dir, name), { force: true }),
   }
-  const damaged = vi.fn()
-  return { dir, root: join(dir, 'skills'), damaged, lib: createLibrary(storage as never, { damaged }) }
+  return { dir, root: join(dir, 'skills'), lib: createLibrary(storage as never) }
 }
 const skillMd = (name: string, body: string) => `---\nname: ${name}\ndescription: Deploys\n---\n\n${body}\n`
 
@@ -94,32 +96,81 @@ describe('creating a skill', () => {
 })
 
 describe('a damaged state.json', () => {
-  it('is kept aside, told about once, and not written over by the next save', () => {
+  it('is kept aside with a note for the user, and not written over by the next save', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-23T06:00:00.000Z'))
-    const { dir, root, damaged, lib } = library()
+    const { dir, root, lib } = library()
     write(join(root, 'deploy', 'SKILL.md'), skillMd('deploy', 'Steps'))
     const cut = JSON.stringify({ off: ['deploy'], sources: { deploy: { from: 'an agent', at: 'x' } }, links: [], linkOff: {} }).slice(0, 30)
     write(join(dir, 'state.json'), cut)
     // One kept aside earlier at the same moment stays as it was.
     write(join(dir, 'state.json.damaged-2026-12-23T06-00-00-000Z'), 'earlier')
     lib.list()
+    const note = lib.damagedNote()
+    expect(note?.text).toMatch(/skills you'd turned off are on again.*state\.json\.damaged-2026-12-23T06-00-00-000Z-2/)
     lib.list()
-    expect(damaged).toHaveBeenCalledTimes(1)
-    expect(damaged.mock.calls[0]![0]).toMatch(/skills you'd turned off are on again.*state\.json\.damaged-2026-12-23T06-00-00-000Z-2/)
+    expect(lib.damagedNote()).toEqual(note)
     expect(readFileSync(join(dir, 'state.json.damaged-2026-12-23T06-00-00-000Z'), 'utf8')).toBe('earlier')
     expect(readFileSync(join(dir, 'state.json.damaged-2026-12-23T06-00-00-000Z-2'), 'utf8')).toBe(cut)
     lib.create('notes', 'Takes notes', 'Steps', 'an agent')
     expect(readFileSync(join(dir, 'state.json.damaged-2026-12-23T06-00-00-000Z-2'), 'utf8')).toBe(cut)
-    expect(damaged).toHaveBeenCalledTimes(1)
+    lib.damagedTold()
+    expect(lib.damagedNote()).toEqual({ ...note, told: true })
+    lib.dismissDamaged()
+    expect(lib.damagedNote()).toBeUndefined()
   })
 
-  it("isn't moved or told about when it reads fine or isn't there", () => {
-    const { dir, damaged, lib } = library()
+  it("isn't moved or noted when it reads fine or isn't there", () => {
+    const { dir, lib } = library()
     lib.list()
     write(join(dir, 'state.json'), JSON.stringify({ off: [] }))
     lib.list()
-    expect(damaged).not.toHaveBeenCalled()
+    expect(lib.damagedNote()).toBeUndefined()
     expect(readdirSync(dir)).toEqual(['state.json'])
+  })
+})
+
+describe('telling the user about a damaged state.json', () => {
+  // Kothar reads skills while it starts, before a window is open; the user hears with their next message, and in
+  // Settings → Skills until they dismiss it.
+  it('notes it once in the chat of the next message, even across a restart, and keeps it in Settings until dismissed', () => {
+    const dir = folder()
+    write(join(dir, 'state.json'), '{"off":["dep')
+    const storage = {
+      dir,
+      read: (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : undefined),
+      write: (name: string, text: string) => write(join(dir, name), text),
+      remove: (name: string) => rmSync(join(dir, name), { force: true }),
+    }
+    const errors: string[] = []
+    const context = { host: { storage, home: dir, refresh() {}, note: (chatId: string, text: string) => errors.push(`${chatId}: ${text}`) } } as unknown as ExtensionContext
+    const start = () => createSkillsExtension({ home: dir, env: {} })
+    const instructions = (extension: ReturnType<typeof start>) => extension.instructions!({ tools: true } as never, context)
+    const send = (extension: ReturnType<typeof start>, chat: object = { id: 'space' }) => extension.transformMessage!('Hello', chat as never, context)
+    const notices = (extension: ReturnType<typeof start>) => {
+      const views = (view: ExtensionView): ExtensionView[] => [view, ...('children' in view ? view.children.flatMap(views) : [])]
+      return views(extension.settingsView!.render(context) as ExtensionView).filter((v) => v.type === 'notice')
+    }
+
+    const first = start()
+    // While starting: read (a session's instructions too), nobody told yet.
+    instructions(first)
+    first.settingsView!.render(context)
+    expect(errors).toEqual([])
+    // Not in a subagent's chat, which the user doesn't read.
+    send(first, { id: 'sub', parentId: 'space', worker: true })
+    expect(errors).toEqual([])
+    send(first)
+    send(first)
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatch(/^space: .*skills you'd turned off are on again/)
+    expect(notices(first)).toHaveLength(1)
+    // After a restart: not said again, still in Settings until Dismiss.
+    const again = start()
+    send(again)
+    expect(errors).toHaveLength(1)
+    expect(notices(again)).toHaveLength(1)
+    void again.settingsView!.onAction!({ name: 'dismiss-damaged' }, context)
+    expect(notices(again)).toEqual([])
   })
 })

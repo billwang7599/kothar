@@ -71,6 +71,8 @@ type State = {
 
 const SKILLS_DIR = 'skills'
 const STATE = 'state.json'
+// Kept while the user hasn't dismissed the news that state.json was damaged and set aside.
+export const DAMAGED_NOTE = 'state-damaged.json'
 // What one skill may bring in, so an import can't fill the disk.
 export const MAX_SKILL_BYTES = 25 * 1024 * 1024
 export const MAX_SKILL_FILES = 1000
@@ -124,8 +126,7 @@ const isDir = (path: string) => {
   }
 }
 
-// damaged: tells the user, once, that state.json couldn't be read (it's kept aside, and skills start from defaults).
-export function createLibrary(storage: ExtensionStorage, options: { damaged?: (text: string) => void } = {}) {
+export function createLibrary(storage: ExtensionStorage) {
   const root = join(storage.dir, SKILLS_DIR)
 
   const state = (): State => {
@@ -143,8 +144,9 @@ export function createLibrary(storage: ExtensionStorage, options: { damaged?: (t
       return { off: [], sources: {}, links: [], linkOff: {} }
     }
   }
-  // A state.json that won't parse is moved aside (never over one kept earlier) and the user is told once: the next
-  // read finds no file, so it neither moves nor tells again, and the next save can't write over what was there.
+  // A state.json that won't parse is moved aside (never over one kept earlier), so the next save can't write over what
+  // was there, and a note for the user is kept (DAMAGED_NOTE) until they dismiss it: this usually happens while Kothar
+  // starts, before any window could show a message. The next read finds no file, so it neither moves nor notes again.
   const setAside = () => {
     const file = join(storage.dir, STATE)
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
@@ -155,9 +157,16 @@ export function createLibrary(storage: ExtensionStorage, options: { damaged?: (t
     } catch {
       return
     }
-    options.damaged?.(
-      `Your skills settings couldn't be read, so skills you'd turned off are on again and linked folders are unlinked. Turn those off and link again in Settings → Skills. The old file is kept as ${aside.slice(storage.dir.length + 1)}.`,
-    )
+    const text = `Your skills settings couldn't be read, so skills you'd turned off are on again and linked folders are unlinked. Turn those off and link again in Settings → Skills. The old file is kept as ${aside.slice(storage.dir.length + 1)}.`
+    storage.write(DAMAGED_NOTE, `${JSON.stringify({ text })}\n`)
+  }
+  const damagedNote = (): { text: string; told?: boolean } | undefined => {
+    try {
+      const note = JSON.parse(storage.read(DAMAGED_NOTE) ?? 'null') as { text?: unknown; told?: unknown } | null
+      return typeof note?.text === 'string' ? { text: note.text, ...(note.told === true && { told: true }) } : undefined
+    } catch {
+      return undefined
+    }
   }
   const save = (next: State) => storage.write(STATE, `${JSON.stringify(next, null, 2)}\n`)
 
@@ -565,6 +574,14 @@ export function createLibrary(storage: ExtensionStorage, options: { damaged?: (t
 
   return {
     root,
+    /** Why skills went back to their defaults (a damaged state.json), until the user dismisses it; told: a message said so. */
+    damagedNote,
+    /** Marks the damaged note as told in a message, so a restart doesn't say it again. */
+    damagedTold() {
+      const note = damagedNote()
+      if (note && !note.told) storage.write(DAMAGED_NOTE, `${JSON.stringify({ ...note, told: true })}\n`)
+    },
+    dismissDamaged: () => storage.remove(DAMAGED_NOTE),
     list,
     invalid,
     shadowed,
