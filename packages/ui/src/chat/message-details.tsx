@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, MessageDetailInfo } from '@kothar/core/shared'
 import { Chevron, Hint, MOTION } from '../controls.tsx'
-import { ExtensionViewer } from '../extension-view.tsx'
+import { ExtensionViewer } from '../extension-viewer.tsx'
 import type { PanelView } from '../state.ts'
 
 type Kind = MessageDetailInfo['kinds'][number]
