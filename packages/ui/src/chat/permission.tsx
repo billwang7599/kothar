@@ -7,7 +7,7 @@ import type { ChatView, Permission } from '../state.ts'
 import { BODY } from './parts.tsx'
 import { EditDiffs } from './edit-diff.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
-import { askReason, askWords, diffsAsked, CARD_CLASS, CARD_FOCUS, handOnFrom, PermissionViewContext, WAITING_CARD } from './waiting-card.ts'
+import { askReason, askWords, diffsAsked, CARD_CLASS, CARD_FOCUS, handOnFrom, PermissionViewContext, takeHandOn, WAITING_CARD } from './waiting-card.ts'
 import { MUTED_ROW, ROW_GAP6 } from '../shared-classes.ts'
 
 export const VERDICTS = { allowed: 'Allowed', denied: 'Denied', cancelled: 'Cancelled' }
@@ -91,6 +91,8 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
   }
   const answerRow = useCallback((row: HTMLDivElement | null) => {
     const card = row?.closest<HTMLElement>('[data-request]')
+    // Its buttons arrive: a card that comes just after an answer sent focus to the message box takes it (takeHandOn).
+    if (card) takeHandOn(card)
     return () => {
       if (card && answered.current) handOnFrom(card)
     }

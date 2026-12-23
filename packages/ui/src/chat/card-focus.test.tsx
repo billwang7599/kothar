@@ -4,7 +4,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { PermissionPrompt } from './permission.tsx'
 import type { ChatView, Permission } from '../state.ts'
 
@@ -64,6 +64,38 @@ test('Approve by keyboard lands on the next waiting card, then on the message bo
   expect(document.activeElement).toBe(approve('r2'))
   act(() => approve('r2').click())
   await redraw([])
+  expect(document.activeElement).toBe(box())
+})
+
+// An engine that asks one thing at a time sends its next ask only once this one's answered: it arrives a moment after
+// focus went to the message box.
+test('the next ask, arriving just after the hand-on, takes focus from the message box', async () => {
+  pane(['r1'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw([])
+  expect(document.activeElement).toBe(box())
+  await redraw(['r2'])
+  expect(document.activeElement).toBe(approve('r2'))
+})
+
+test('a late ask leaves the message box alone once the user typed, or after a moment', async () => {
+  pane(['r1'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw([])
+  box().value = 'n'
+  await redraw(['r2'])
+  expect(document.activeElement).toBe(box())
+
+  approve('r2').focus()
+  act(() => approve('r2').click())
+  await redraw([])
+  expect(document.activeElement).toBe(box())
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockReturnValue(now + 5000)
+  await redraw(['r3'])
+  vi.restoreAllMocks()
   expect(document.activeElement).toBe(box())
 })
 

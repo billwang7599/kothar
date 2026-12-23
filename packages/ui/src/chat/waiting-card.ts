@@ -51,9 +51,33 @@ export function handOnFrom(card: HTMLElement) {
     }
     const pane = card.closest('[data-chat-pane]') ?? document
     const next = [...pane.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`)].find((other) => other !== card && other.isConnected)
-    if (next) focusCard(next)
-    else focusOpenComposer()
+    if (next) return focusCard(next)
+    if (!focusOpenComposer()) return
+    const box = document.activeElement
+    if (box instanceof HTMLTextAreaElement) handedOn = { box, text: box.value, at: Date.now() }
   })
+}
+
+/**
+ * How long a card that arrives after the message box took focus may still take it. An engine that asks one thing at a
+ * time sends its next ask only once this one's answered, a moment after the hand-on; later than this, the user may be
+ * about to type, and a key landing on Approve would answer for them.
+ */
+const LATE_CARD_MS = 1500
+let handedOn: { box: HTMLTextAreaElement; text: string; at: number } | undefined
+
+/**
+ * A card that starts waiting (its buttons arrive): when focus went to the message box from a card just answered, and is
+ * still there with nothing typed, the new card takes it, as it would have had it come a moment sooner.
+ */
+export function takeHandOn(card: HTMLElement) {
+  const from = handedOn
+  handedOn = undefined
+  if (!from || Date.now() - from.at > LATE_CARD_MS) return
+  if (document.activeElement !== from.box || from.box.value !== from.text) return
+  // A card in the open chat (the Inbox hands on to its own rows).
+  if (!card.closest('[data-chat-pane]') || card.closest('[data-popup]')) return
+  focusCard(card)
 }
 
 /** The key's action: the open chat's waiting card, else the Inbox when something waits elsewhere. */
