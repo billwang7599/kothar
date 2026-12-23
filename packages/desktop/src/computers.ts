@@ -249,7 +249,8 @@ export function createComputers(options: ComputersOptions) {
 
     /** Forgets a computer on this Mac (its token too). The one shown goes back to This Mac first. */
     async remove(id: unknown): Promise<Result<object>> {
-      if (typeof id !== 'string' || !store.get(id)) return fail(new ComputerError('not-found'))
+      const name = typeof id === 'string' ? store.get(id)?.name : undefined
+      if (typeof id !== 'string' || name === undefined) return fail(new ComputerError('not-found'))
       // A switch asked after this one loads the window itself.
       const seen = asked
       return inTurn(async () => {
@@ -261,7 +262,8 @@ export function createComputers(options: ComputersOptions) {
         store.remove(id)
         changed()
         return { ok: true as const }
-      }).catch(fail)
+        // Anything else that stops it (servers.json can't be saved) says so, not that the server can't be reached.
+      }).catch((problem: unknown) => fail(problem instanceof ComputerError ? problem : new ComputerError('remove-failed', name)))
     },
 
     /** Shows a computer in the window (null: This Mac). The window reloads on it. */

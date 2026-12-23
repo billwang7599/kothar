@@ -303,7 +303,9 @@ describe('computers', () => {
     expect(log.filter((line) => line.includes('couldn’t save'))).toHaveLength(1)
 
     // Removing it fails, says so, and keeps it (shown on This Mac, as asked).
-    expect(await c.remove(id)).toMatchObject({ ok: false })
+    const removed = await c.remove(id)
+    expect(removed).toMatchObject({ ok: false, error: { kind: 'remove-failed' } })
+    expect(removed.ok ? '' : removed.error.message).toMatch(/^Couldn’t remove .+: this Mac couldn’t save its list of computers\./)
     expect(c.list().computers.map((computer) => computer.id)).toEqual([id])
   })
 

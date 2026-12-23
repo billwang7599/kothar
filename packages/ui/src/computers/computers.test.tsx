@@ -247,7 +247,7 @@ test('removing a computer asks, then forgets only its unsent drafts on this Mac'
   localStorage.setItem('kothar@s2:kothar.drafts', '{"main":"vps"}')
   sessionStorage.setItem('kothar@s1:kothar.outbox', '[]')
   await draw(<ConfirmDialog />)
-  let done: Promise<void> | undefined
+  let done: Promise<unknown> | undefined
   await act(async () => void (done = removeComputer(box)))
   expect(document.body.textContent).toContain('unsent drafts for it are deleted')
   // Nothing goes before the answer.

@@ -32,6 +32,7 @@ export type ComputerErrorKind =
   | 'ssh-auth'
   | 'forward-failed'
   | 'not-found'
+  | 'remove-failed'
 
 export type ComputerErrorInfo = { kind: ComputerErrorKind; message: string }
 
@@ -69,6 +70,7 @@ const MESSAGES: Record<ComputerErrorKind, (name: string, via: 'tailscale' | 'ssh
   'forward-failed': (name) =>
     `Couldn’t open the link to ${name}: a port it forwards is in use, maybe by another ssh to it with a LocalForward from your SSH config. Kothar keeps trying.`,
   'not-found': () => 'That computer isn’t in your list any more.',
+  'remove-failed': (name) => `Couldn’t remove ${name}: this Mac couldn’t save its list of computers. Check the disk has room, then try again.`,
 }
 
 export class ComputerError extends Error {
