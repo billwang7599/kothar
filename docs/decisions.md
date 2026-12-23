@@ -732,3 +732,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     debuggers, Jupyter) and `ssh localhost` with a key in ~/.ssh. Closing the abstract ones needs Landlock's scope
     (Linux 6.12+) in a small helper; localhost needs its own network namespace, which cuts the network unless a
     user-mode proxy (pasta) carries it.
+- **Agents' tool endpoint (`/mcp`) answers only requests that came straight to the core** (core `server.ts`
+  `straightToCore`): Host exactly `127.0.0.1:<its port>` and no proxy header (`X-Forwarded-*`, `Forwarded`,
+  `Tailscale-*`), else a bare 403 before the session key is read. Serve proxies the whole core over loopback, so the
+  socket's address tells nothing, and Serve passes the caller's Host on unchanged; but it always sets
+  `X-Forwarded-Host`, after Go's proxy has dropped the headers a caller names in `Connection` (Tailscale v1.106.8,
+  `ipn/ipnlocal/serve.go`). An SSH tunnel kept on the same port, or one that forges Host, still gets in: its user
+  already has a shell here. Requests with an Origin aren't refused: Claude Code and OpenCode send none, but Codex,
+  Antigravity, pi and ACP agents weren't checked, and a browser can't send the key's `Authorization` header to `/mcp`
+  anyway (no CORS answer), while the Host check already stops DNS rebinding.

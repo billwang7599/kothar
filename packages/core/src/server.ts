@@ -44,6 +44,9 @@ const PAIR_BODY_MS = 10_000
 // handing on what the device sends meanwhile; its messages are dropped from the sign-out on, so this only frees the
 // socket, after the close frame and any last reply have gone out.
 const SIGN_OUT_GRACE_MS = 1000
+// Headers a proxy adds on the way in: X-Forwarded-*, Forwarded, and Tailscale Serve's own Tailscale-*. Node gives
+// names in lower case; `_` counts as `-`, as some servers read them.
+const FORWARDED = /^(x[-_]forwarded[-_]|forwarded$|tailscale[-_])/
 
 export async function startServer(options: {
   core: Core
@@ -86,6 +89,16 @@ export async function startServer(options: {
     }
     return undefined
   }
+  // Whether a request came straight to this core from a program on this machine, as agents' tool calls (/mcp) must.
+  // The socket's address can't tell: Tailscale Serve and SSH tunnels both arrive from 127.0.0.1. Serve passes the
+  // caller's Host on, so that can be forged, but it always adds X-Forwarded-Host (ipn/ipnlocal/serve.go,
+  // addProxyForwardedHeaders, checked in v1.106.8) after Go's ReverseProxy has dropped the headers the caller named in
+  // Connection, so the caller can't remove it. An SSH tunnel adds nothing: one from another local port fails the Host
+  // check, but one kept on the same port number, or a caller who forges Host through it, gets in. That caller already
+  // has SSH access as this user, so it gains nothing a shell there doesn't give.
+  const straightToCore = (request: IncomingMessage) =>
+    request.headers.host === loopbackOrigin.slice('http://'.length) &&
+    !Object.keys(request.headers).some((name) => FORWARDED.test(name))
   // The CORS origin for an answer that refuses: the asking Origin when a device may come from it, else the window's.
   const corsOrigin = (origin: string | undefined) => (deviceOrigin(origin) ? origin : uiOrigin)
   const tokenOf = (url: URL) => url.searchParams.get('token') ?? ''
@@ -108,6 +121,8 @@ export async function startServer(options: {
     // could read it with the token in its key. Every answer to one, a refusal too.
     if (url.searchParams.has('token')) response.setHeader('cache-control', 'no-store')
     if (serveMcp && url.pathname === '/mcp') {
+      // Refused before the key is read, so the answer doesn't tell a valid key from a wrong one.
+      if (!straightToCore(request)) return response.writeHead(403).end()
       return void serveMcp(request, response).catch(() => response.headersSent || response.writeHead(500).end())
     }
     const upload = url.pathname.match(UPLOADS_PATH)
