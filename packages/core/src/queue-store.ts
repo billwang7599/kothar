@@ -4,6 +4,7 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { QueuedMessage } from './shared.ts'
+import { attachmentsHere } from './attachment-paths.ts'
 import { isRecord } from './util.ts'
 
 export const QUEUE_FILE = 'queue.json'
@@ -19,7 +20,8 @@ export function saveQueue(dir: string, queue: readonly QueuedMessage[]) {
 
 /**
  * A chat's saved queue. A steered message the old turn never took in goes back to plain queued, as unsteer does. A file
- * that isn't a list of messages reads as none, so a hand edit can't stop the chat from loading.
+ * that isn't a list of messages reads as none, so a hand edit can't stop the chat from loading. Files are where they
+ * are now in the chat's attachments folder.
  */
 export function readQueue(dir: string): QueuedMessage[] {
   const file = join(dir, QUEUE_FILE)
@@ -34,6 +36,8 @@ export function readQueue(dir: string): QueuedMessage[] {
   return saved.flatMap((item): QueuedMessage[] => {
     if (!isRecord(item) || typeof item.id !== 'string' || typeof item.text !== 'string') return []
     const { steering: _, takeBack: __, ...message } = item as QueuedMessage
-    return [message]
+    // Its files where they are now, should the main folder have moved since it was queued (attachment-paths.ts).
+    const attachments = attachmentsHere(join(dir, 'attachments'), message.attachments)
+    return [{ ...message, ...(attachments && { attachments }) }]
   })
 }

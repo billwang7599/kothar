@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { Readable } from 'node:stream'
 import type { ChatDetail, Extension, ExtensionContext, SentTurn, SpaceDetail, Usage } from '@kothar/extension-api'
 import { randomUUID } from 'node:crypto'
@@ -84,6 +84,7 @@ import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE, saveQueue } from './queue-store.ts'
 import { HELD_FILE } from './held-store.ts'
 import { messageOf } from './util.ts'
+import { attachmentHere, isAttachmentName } from './attachment-paths.ts'
 import { plainFsError } from './fs-errors.ts'
 import { errorKindOf } from './adapters/error-kind.ts'
 import { openUsageCommand } from './usage-command.ts'
@@ -1831,9 +1832,13 @@ function assembleCore(options: {
     attachment(chatId: string, file: string) {
       const chat = chats.get(chatId)
       if (!chat) return undefined
-      const path = join(attachmentsDirOf(chat), file)
+      // Only a file this chat sent (or has queued), and only from its attachments folder as it is now, so a moved main
+      // folder still shows its pictures (attachment-paths.ts).
+      if (!isAttachmentName(file)) return undefined
+      const dir = attachmentsDirOf(chat)
       const sent = chat.entries.flatMap((e) => (e.type === 'user.message' ? (e.attachments ?? []) : []))
-      return [...sent, ...chat.queue.flatMap((q) => q.attachments ?? [])].find((a) => a.path === path)
+      const found = [...sent, ...chat.queue.flatMap((q) => q.attachments ?? [])].find((a) => basename(a.path) === file && attachmentHere(dir, a).path === join(dir, file))
+      return found && attachmentHere(dir, found)
     },
     // A picture a chat's reply shows inline (file-links.ts image); undefined for an unknown or hidden chat.
     chatImage(chatId: string, path: string) {
