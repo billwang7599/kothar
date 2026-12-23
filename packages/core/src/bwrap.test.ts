@@ -127,14 +127,14 @@ describe('the bwrap plan', () => {
       expect(gaps).toEqual([])
     })
 
-    it('gives a covered folder and the runtime folder mode 700 when bwrap can, as tmux refuses one others can read; never a fresh one', () => {
+    it('gives a covered folder and the runtime folder mode 700, as tmux refuses one others can read; never a fresh one', () => {
       const tmp = newDir()
       const run = newDir()
       const runtime = newDir()
       mkdirSync(join(tmp, 'tmux-1000'))
       mkdirSync(join(tmp, 'screens'))
       const options = { runtimeDir: runtime, fresh: [run], shields: [{ path: join(tmp, 'tmux-1000'), program: 'tmux', folder: true as const }, { path: join(tmp, 'screens') }] }
-      const { args } = shielded({ writable: [] }, { ...options, perms: true })
+      const { args } = shielded({ writable: [] }, options)
       const modes = args.flatMap((arg, i) => (arg === '--tmpfs' ? [[args[i - 2] === '--perms' ? args[i - 1] : 'none', args[i + 1]]] : []))
       expect(modes).toEqual([
         ['none', run],
@@ -142,8 +142,6 @@ describe('the bwrap plan', () => {
         ['0700', join(tmp, 'tmux-1000')],
         ['0700', join(tmp, 'screens')],
       ])
-      // A bwrap older than 0.5.0 refuses --perms, so without it the plan has none.
-      expect(shielded({ writable: [] }, options).args).not.toContain('--perms')
     })
 
     it('covers every name matching a prefix, and nothing else', () => {
@@ -437,23 +435,27 @@ describe('the bwrap plan', () => {
     expect(broken.ok).toBe(false)
   })
 
-  it('finds out once whether bwrap takes --perms, and still sandboxes with one too old for it (before 0.5.0)', () => {
-    // Stand-ins: a new one runs anything, an old one stops at --perms as bwrap 0.4 does at an option it doesn't know.
-    const stand = (old: boolean) => {
+  it('refuses a bwrap older than 0.5.0 in one check, saying so, as it can\'t cover a socket; says other failures as they are', () => {
+    // Stand-ins: a new one runs anything; an old one stops at --perms as bwrap 0.4 does (its exact words); a broken one
+    // fails as a system without user namespaces does.
+    const stand = (body: string) => {
       const dir = newDir()
       const script = join(dir, 'bwrap')
-      const refuse = old ? `case " $* " in *" --perms "*) echo "bwrap: Unknown option --perms" >&2; exit 1;; esac\n` : ''
-      writeFileSync(script, `#!/bin/sh\necho x >> ${JSON.stringify(join(dir, 'calls'))}\n${refuse}exit 0\n`, { mode: 0o755 })
+      writeFileSync(script, `#!/bin/sh\necho x >> ${JSON.stringify(join(dir, 'calls'))}\n${body}`, { mode: 0o755 })
       return { script, calls: () => readFileSync(join(dir, 'calls'), 'utf8').split('\n').filter(Boolean).length }
     }
-    const recent = stand(false)
-    expect(bwrapWorks(recent.script)).toEqual({ ok: true, perms: true })
+    const recent = stand('exit 0\n')
+    expect(bwrapWorks(recent.script)).toEqual({ ok: true })
     expect(recent.calls()).toBe(1)
-    const old = stand(true)
-    expect(bwrapWorks(old.script)).toEqual({ ok: true, perms: false })
-    expect(old.calls()).toBe(2)
-    expect(linuxSandboxOf({ KOTHAR_BWRAP: old.script }, home, 1000, 'me')?.perms).toBe(false)
-    expect(linuxSandboxOf({ KOTHAR_BWRAP: recent.script }, home, 1000, 'me')?.perms).toBe(true)
+    const old = stand(`case " $* " in *" --perms "*) echo "bwrap: Unknown option --perms" >&2; exit 1;; esac\nexit 0\n`)
+    expect(bwrapWorks(old.script)).toEqual({
+      ok: false,
+      why: `bubblewrap (${old.script}) is too old: Kothar needs 0.5.0 or newer. Install a newer one, or point KOTHAR_BWRAP to it`,
+    })
+    expect(old.calls()).toBe(1)
+    expect(linuxSandboxOf({ KOTHAR_BWRAP: old.script }, home, 1000, 'me')).toBeUndefined()
+    const broken = stand('echo "bwrap: No permissions to creating new namespace" >&2; exit 1\n')
+    expect(bwrapWorks(broken.script)).toEqual({ ok: false, why: `bubblewrap (${broken.script}) can’t make a sandbox here: bwrap: No permissions to creating new namespace` })
   })
 
   describe('a covered socket gone before bwrap starts', () => {
@@ -647,7 +649,7 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
     const guarded = createLocalMachine({
       platform: 'linux',
       killGraceMs: 200,
-      linux: { bwrap: bwrap!, home, runtimeDir: runtime, shields, fresh: [run2], installed: () => true, perms: works.ok && works.perms },
+      linux: { bwrap: bwrap!, home, runtimeDir: runtime, shields, fresh: [run2], installed: () => true },
     })
     const helpers: { kill(): void }[] = []
     afterAll(() => helpers.forEach((helper) => helper.kill()))
@@ -726,7 +728,7 @@ describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
       expect(existsSync(join(out, 'written'))).toBe(false)
     })
 
-    it.skipIf(!(works.ok && works.perms))('sees a covered folder and the runtime folder as its own, mode 700, so tmux can start there', async () => {
+    it('sees a covered folder and the runtime folder as its own, mode 700, so tmux can start there', async () => {
       const script = `const fs = require('node:fs'); console.log(JSON.stringify([${JSON.stringify(join(tmp, 'tmux-1000'))}, ${JSON.stringify(runtime)}].map((p) => (fs.statSync(p).mode & 0o777).toString(8))))`
       expect(await guardedRun(script, { writable: [] })).toEqual(['700', '700'])
     })
