@@ -813,8 +813,21 @@ export const Chat = memo(function Chat(props: ChatProps) {
    * button is down (a text selection being dragged keeps its events) or the pointer just moved
    * (it's on its way to something); back SCROLL_HOVER_MS after the last scroll, or at once when the pointer moves.
    */
-  const hover = useRef({ timer: 0, at: 0, moved: -Infinity, pressed: false, view: -1, rescue: null as { x: number; y: number } | null })
+  const hover = useRef({ timer: 0, at: 0, moved: -Infinity, pressed: false, unpress: null as (() => void) | null, view: -1, rescue: null as { x: number; y: number } | null })
   const shieldRef = useRef<HTMLDivElement>(null)
+  // The shield's timer and a press's window listeners live as long as the shield: cleared when it goes, so none fires
+  // into a view that's gone (or a test that has finished). One function for the view's life, so React only calls its
+  // cleanup when the shield leaves, never on a render.
+  const [shieldMounted] = useState(() => (el: HTMLDivElement | null) => {
+    shieldRef.current = el
+    return () => {
+      const h = hover.current
+      window.clearTimeout(h.timer)
+      h.timer = 0
+      h.unpress?.()
+      shieldRef.current = null
+    }
+  })
   const holdHover = () => {
     const shield = shieldRef.current
     const list = listRef.current
@@ -854,9 +867,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
     h.pressed = true
     const up = () => {
       h.pressed = false
+      h.unpress = null
       window.removeEventListener('pointerup', up, true)
       window.removeEventListener('pointercancel', up, true)
     }
+    h.unpress = up
     window.addEventListener('pointerup', up, true)
     window.addEventListener('pointercancel', up, true)
   }
@@ -1661,7 +1676,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           onClick={clicked}
         >
           {/* Takes the pointer while the view scrolls (holdHover); otherwise lets it through. No height in the flow. */}
-          <div ref={shieldRef} className="pointer-events-none sticky top-0 z-30 shrink-0" aria-hidden="true" data-hover-shield="" />
+          <div ref={shieldMounted} className="pointer-events-none sticky top-0 z-30 shrink-0" aria-hidden="true" data-hover-shield="" />
           <div
             className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10"
             ref={contentRef}
