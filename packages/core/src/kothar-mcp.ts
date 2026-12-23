@@ -313,9 +313,23 @@ function pickFor(picks: ModelPick[], model: string | undefined, engine: string |
   throw new Error(`Model "${model}" isn't available${where}. ${choices}`)
 }
 
-// Old names a tool still answers to, offered beside it so instructions written for the old name (a user's edited
-// prompt or AGENTS.md) still work: alias -> the tool's name today.
+// Old names a tool still answers to: alias -> the tool's name today. Never listed (each listed tool costs every session
+// context), but a tools/call to one runs the tool under its new name (callsUnderNewNames), so a client that kept the old
+// name from an older session still gets an answer.
 const TOOL_ALIASES: Record<string, string> = { spawn_worker: 'spawn_subagent', review_worker: 'review_subagent' }
+
+// Renames a tools/call to an old name (TOOL_ALIASES) as it arrives, before the server looks it up. A message is
+// anything JSON-RPC; only a tools/call naming an alias changes.
+const underNewName = (message: unknown) => {
+  const call = message as { method?: unknown; params?: { name?: unknown } } | null
+  if (!call || call.method !== 'tools/call' || !call.params || typeof call.params.name !== 'string') return message
+  const name = TOOL_ALIASES[call.params.name]
+  return name ? { ...call, params: { ...call.params, name } } : message
+}
+const callsUnderNewNames = (transport: { onmessage?: ((message: any, extra?: any) => void) | undefined }) => {
+  const deliver = transport.onmessage
+  if (deliver) transport.onmessage = (message, extra) => deliver(underNewName(message), extra)
+}
 
 export const CORE_TOOL_NAMES = [...Object.keys(TOOLS), ...Object.keys(TOOL_ALIASES)]
 
@@ -385,10 +399,6 @@ export function openKotharMcp(hub: Hub) {
     for (const [name, tool] of Object.entries(TOOLS)) {
       if (offers(caller, tool)) register(name, tool, describe(tool, caller))
     }
-    for (const [alias, name] of Object.entries(TOOL_ALIASES)) {
-      const tool = TOOLS[name]
-      if (tool && offers(caller, tool)) register(alias, tool, `The old name of ${name}, which works the same. Use ${name}.`)
-    }
     const taken = new Set(CORE_TOOL_NAMES)
     for (const { tool, values, host, extension } of extensionToolsFor(caller)) {
       // A name already offered, or a schema the SDK can't read, leaves the tool out rather than the whole server.
@@ -424,24 +434,15 @@ export function openKotharMcp(hub: Hub) {
     },
     revoke: (token: string) => callers.delete(token),
     // The tools the chat's session is offered, as it sees them, with the extension each is from (none: Kothar's own).
-    // Old names (TOOL_ALIASES) are left out: they're the same tools, offered only so older instructions still work.
+    // Old names (TOOL_ALIASES) aren't offered, only answered.
     // listing: only counting them (Settings → Tools and context), so extensions start nothing to list theirs.
-    // aliases: the old names too, as sent, since they cost context like any tool.
-    toolsFor(chatId: string, options: { listing?: boolean; aliases?: boolean } = {}) {
+    toolsFor(chatId: string, options: { listing?: boolean } = {}) {
       const chat = hub.chats().find((c) => c.id === chatId)
       if (!chat) return []
-      const aliases = options.aliases
-        ? Object.entries(TOOL_ALIASES).flatMap(([alias, name]) => {
-            const tool = TOOLS[name]
-            if (!tool || !offers(chat, tool)) return []
-            return [{ name: alias, description: `The old name of ${name}, which works the same. Use ${name}.`, schema: z.toJSONSchema(inputOf(tool, chat)) }]
-          })
-        : []
       return [
         ...Object.entries(TOOLS)
           .filter(([, tool]) => offers(chat, tool))
           .map(([name, tool]) => ({ name, description: describe(tool, chat), schema: z.toJSONSchema(inputOf(tool, chat)) })),
-        ...aliases,
         ...extensionToolsFor(chat, options.listing === true).map(({ tool, extension }) => ({
           name: tool.name,
           description: tool.description,
@@ -464,6 +465,7 @@ export function openKotharMcp(hub: Hub) {
         enableJsonResponse: true,
       })
       await serverFor(callerId).connect(transport)
+      callsUnderNewNames(transport)
       await transport.handleRequest(request, response)
     },
   }
