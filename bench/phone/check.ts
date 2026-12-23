@@ -190,8 +190,11 @@ const fairFingers = async (page: Page) => {
     const fingerArea = (el: Element, b: DOMRect): Box => {
       const a = getComputedStyle(el, '::after')
       if (a.content === 'none' || a.position !== 'absolute') return b
-      const px = (v: string) => (v.endsWith('px') ? parseFloat(v) : 0)
-      return { left: Math.min(b.left, b.left + px(a.left)), top: Math.min(b.top, b.top + px(a.top)), right: Math.max(b.right, b.right - px(a.right)), bottom: Math.max(b.bottom, b.bottom - px(a.bottom)) }
+      // The square is centred on the control (touch-hit's inset is min(0px, 50% - 22px), which a browser may hand back
+      // unresolved); its used width and height always come back in px.
+      const [w, h] = [Math.max(b.width, parseFloat(a.width) || 0), Math.max(b.height, parseFloat(a.height) || 0)]
+      const [cx, cy] = [b.left + b.width / 2, b.top + b.height / 2]
+      return { left: cx - w / 2, top: cy - h / 2, right: cx + w / 2, bottom: cy + h / 2 }
     }
     const shown: { el: Element; b: Box; f: Box }[] = []
     for (const el of document.querySelectorAll(CTRL)) {
@@ -200,10 +203,16 @@ const fairFingers = async (page: Page) => {
       if (st.visibility === 'hidden' || Number(st.opacity) === 0 || st.pointerEvents === 'none') continue
       const b = shownPart(el)
       if (b.right - b.left < 2 || b.bottom - b.top < 2) continue
-      // Under a layer at its own centre (a menu, the list over the chat): not on screen for a finger.
+      // Under a layer at its own centre (a menu, the list over the chat): not on screen for a finger. A neighbour's
+      // square over its centre is what's being looked for, so that one stays.
       const top = owner(document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2))
-      if (top !== el && !(top && el.contains(top))) continue
-      shown.push({ el, b, f: fingerArea(el, el.getBoundingClientRect()) })
+      if (top !== el && !(top && el.contains(top))) {
+        const layer = !el.closest('[role=dialog]') && top?.closest('[role=dialog]')
+        if (!top || layer || top.contains(el)) continue
+      }
+      // Distances go from the whole box: a pane's clip decides only whether it's on screen.
+      const whole = el.getBoundingClientRect()
+      shown.push({ el, b: whole, f: fingerArea(el, whole) })
     }
     const dist = (x: number, y: number, b: Box) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom))
     const misses: string[] = []
