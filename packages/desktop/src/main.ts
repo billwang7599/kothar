@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerSaveBlocker, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, powerSaveBlocker, shell } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import electronUpdater from 'electron-updater'
@@ -9,6 +9,7 @@ import { leavesSrcdoc } from './frame-guard.ts'
 import { editMenu } from './context-menu.ts'
 import { createUpdates, type Updates } from './updates.ts'
 import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
+import { quitGate } from './quit-confirm.ts'
 
 // The packaged app is one bundled main.mjs with the UI, preload, icon and built-in extensions beside it (see
 // scripts/stage.mjs); from the repo, each sits where the source tree has it.
@@ -64,11 +65,12 @@ async function start() {
   await app.whenReady()
   if (process.platform === 'darwin') app.dock?.setIcon(icon)
   // Restart (Settings, after community extension changes) quits as usual, stopping every chat and process, then
-  // relaunches.
+  // relaunches. The user already chose it, so it doesn't ask "Quit Kothar?".
   const kothar = await startCore({
     uiDir,
     ...(extensionsDir && { extensionsDir }),
     restart: () => {
+      quit.allow()
       app.relaunch()
       app.quit()
     },
@@ -143,6 +145,29 @@ async function start() {
       app.quit()
     }
   }
+  // "Quit Kothar?" (quit-confirm.ts): ⌘Q, the Quit menus, ⌘W and the close button all reach before-quit and ask there.
+  // Attached to the window, so it still shows when the page is hung or blank; Return quits, Esc cancels.
+  const quit = quitGate({
+    working: () => kothar.core.chats().filter((c) => c.status !== 'idle').length,
+    ask: async ({ message, detail }, signal) => {
+      // Minimized or hidden (⌘H, then Quit from the Dock), the question would be out of sight.
+      if (process.platform === 'darwin') app.show()
+      if (window.isMinimized()) window.restore()
+      window.show()
+      if (process.platform === 'darwin') app.focus({ steal: true })
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        message,
+        ...(detail && { detail }),
+        buttons: ['Quit', 'Cancel'],
+        defaultId: 0,
+        cancelId: 1,
+        signal,
+      })
+      return response === 0
+    },
+    quit: () => app.quit(),
+  })
   let closed = false
   let confirming = false
   let forcing = false
@@ -168,6 +193,7 @@ async function start() {
     if (closed) return
     event.preventDefault()
     if (closing) return void confirmForceQuit()
+    if (!quit.mayQuit()) return
     if (kothar.core.chats().some((c) => c.status !== 'idle')) window.webContents.send('quitting')
     closing = kothar.close().finally(() => {
       closed = true
@@ -175,11 +201,18 @@ async function start() {
       else app.quit()
     })
   })
+  // ⌘W and the close button quit the whole app, so they ask the same question, from before-quit.
   window.on('close', (event) => {
     if (closed) return
     event.preventDefault()
     app.quit()
   })
+  // The Mac logging out, restarting or shutting down (Electron sends this only for NSWorkspaceWillPowerOffNotification
+  // on macOS, logind on Linux), or Windows ending the session: no question, and one already open closes and quits.
+  powerMonitor.on('shutdown', () => {
+    if (quit.allow()) app.quit()
+  })
+  window.on('session-end', () => quit.allow())
   app.on('window-all-closed', () => app.quit())
   app.on('second-instance', () => {
     if (window.isMinimized()) window.restore()
@@ -189,11 +222,20 @@ async function start() {
   const onSignal = () => {
     if (forcing) app.exit(1)
     else if (closing) forceQuit()
-    else app.quit()
+    else {
+      quit.allow()
+      app.quit()
+    }
   }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, onSignal)
 
-  const updates = packaged ? startUpdates(window, () => (installUpdate = true)) : undefined
+  // The notice's Restart is the user's yes already: it doesn't ask "Quit Kothar?".
+  const updates = packaged
+    ? startUpdates(window, () => {
+        installUpdate = true
+        quit.allow()
+      })
+    : undefined
 
   const pickFolder = async (title = 'New space from folder') => {
     const result = await dialog.showOpenDialog(window, { title, properties: ['openDirectory', 'createDirectory'] })

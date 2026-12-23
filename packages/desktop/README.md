@@ -120,6 +120,19 @@ Release with the DMG and the update files. [docs/releasing.md](../../docs/releas
 release, including from your own Mac: `node scripts/release-files.ts upload v<version>` (in this folder) checks the
 built files and creates the release with all of them.
 
+## Quitting
+
+⌘Q (the Kothar menu's Quit, or the Dock's), ⌘W and the window's close button ask "Quit Kothar?" first
+(`src/quit-confirm.ts`): ⌘W and the close button quit the whole app, as Kothar has one window. It's a native dialog on
+the window, so it shows even when the page is hung or blank; Return quits, Esc cancels and leaves everything running.
+When chats are working, it says how many and that quitting stops them. Pressing ⌘Q or ⌘W again while it's open does
+nothing more; after a yes, another ⌘Q offers "Force quit?" as before.
+
+No question for quits already decided or not the user's: the update notice's Restart, Settings' Restart, a signal
+(Ctrl+C on `npm run desktop`), and the Mac logging out, restarting or shutting down (`powerMonitor`'s `shutdown`, which
+Electron sends on macOS only for `NSWorkspaceWillPowerOffNotification`). A logout while the question is open closes it
+and quits.
+
 ## Updates
 
 The packaged app checks GitHub Releases (`src/updates.ts`, with `electron-updater`), reading `latest-mac.yml` from the
@@ -134,8 +147,8 @@ Nothing downloads or installs until the user says so: `autoDownload` and `autoIn
   nothing, and only a version newer than any shown so far pops up mid-session. One left undecided is asked about once
   more on the next launch.
 - **Update** downloads the zip with progress in the notice, then offers Restart (saying how many running chats it
-  stops) or Restart later, which installs on the next quit. Restart quits the normal way, stopping engines first, then
-  installs and relaunches.
+  stops) or Restart later, which installs on the next quit. Restart quits the normal way, without asking "Quit Kothar?",
+  stopping engines first, then installs and relaunches.
 - **Not now** saves the version as declined, and it's never offered by itself again. Settings → General → Updates shows
   the version, what the last check found, Check now, and Update for any version found, declined or not. Kothar → Check
   for Updates… opens the notice even for a declined version, and answers "You're up to date" or the error.
