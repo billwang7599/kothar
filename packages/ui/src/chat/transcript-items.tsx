@@ -5,6 +5,7 @@ import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
 import { reviewedWords, type ClientMessage, type ContextItem, type MessageActionInfo, type MessageDetailInfo, type NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
+import { BY_FINGER } from '../layout.ts'
 import { Button, CARD, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION, motionTransition } from '../controls.tsx'
 import { LinkedText, NoFileLinks } from '../file-links.tsx'
 import { splitByRefs } from '../file-refs.ts'
@@ -610,12 +611,13 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
           />
         ) : (
           item.text && (
-            <div className="flex items-start gap-6">
+            // On a touch screen the icons sit 44 px apart (their finger squares meet, no more); the bubble keeps its 6.
+            <div className={`flex items-start ${BY_FINGER ? 'gap-20' : 'gap-6'}`}>
               {actions}
               {menu('mt-6', more)}
               <CopyButton label="Copy message" text={item.text} className={`mt-6 ${ROW_BUTTON_HOVER}`} />
               {marks}
-              <div className="min-w-0 rounded-[12px_12px_4px_12px] bg-raised px-12 py-8 text-body shadow-raised leading-[1.5] whitespace-pre-wrap [word-break:break-word]" data-find-text>
+              <div style={BY_FINGER ? BUBBLE_AFTER_ICONS : undefined} className="min-w-0 rounded-[12px_12px_4px_12px] bg-raised px-12 py-8 text-body shadow-raised leading-[1.5] whitespace-pre-wrap [word-break:break-word]" data-find-text>
                 {quotes.length > 0 && (
                   <QuoteCards
                     quotes={quotes}
@@ -685,6 +687,9 @@ type ReplyEndProps = Pick<ItemProps, 'chat' | 'connected' | 'send' | 'messageAct
 /** A message's Copy takes the same `--raised` fill under the pointer as the ⋯ and extensions' buttons beside it, not the
  * fainter ink wash Copy uses on lifted surfaces (a code block, a card), so the row lights one way. */
 const ROW_BUTTON_HOVER = 'hover:bg-raised!'
+// A reply's Copy, ⋯ and extension actions: 44 px apart on a touch screen, so each finger square (touch-hit) is its own.
+const FINGER_GAP = BY_FINGER ? 'gap-20' : 'gap-2'
+const BUBBLE_AFTER_ICONS = { marginLeft: -14 }
 
 /**
  * A reply's Copy and ⋯ show while any row of that reply is hovered (DESIGN.md → A reply's Copy and ⋯): the row that
@@ -747,7 +752,7 @@ function ReplyEnd({ text, chat, connected, send, messageActions, children }: Rep
   return (
     <div className="relative flex flex-col pb-(--reply-end-room)" data-reply-end>
       {children}
-      {text && <div ref={barMounted} className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
+      {text && <div ref={barMounted} className={`reply-bar absolute bottom-0 left-0 flex h-24 items-center ${FINGER_GAP}`} data-reply-bar>
         <CopyButton label="Copy reply" side="bottom" className={ROW_BUTTON_HOVER} text={() => replyText(live.current ?? chat, text)} />
         {text.entry !== undefined && (
           <MessageMenu label="More for this reply" items={[deleteItem(chat, text.entry, 'talk', send)]} connected={connected} />

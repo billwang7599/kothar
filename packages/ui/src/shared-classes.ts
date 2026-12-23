@@ -1,6 +1,8 @@
+import { BY_FINGER } from './layout.ts'
 // Class strings repeated across launch files, kept once so launch JS carries each a single time (bench/perf size limit).
 export const TITLE_TRUNCATE = 'min-w-0 flex-1 truncate font-semibold'
-export const PANEL_HEAD = 'flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12'
+// A header's icon buttons sit 44 px apart on a touch screen, so their finger squares (touch-hit) meet without overlap.
+export const PANEL_HEAD = `flex h-44 shrink-0 items-center ${BY_FINGER ? 'gap-20' : 'gap-4'} border-b pr-8 pl-16 @max-[360px]:pl-12`
 export const MUTED_WRAP = 'text-sm text-muted wrap-break-word'
 export const STACK_FILL = 'flex min-w-0 flex-1 flex-col gap-2'
 export const ZOOM_FULL = 'block max-w-full cursor-zoom-in rounded-lg focus-visible:outline-2'

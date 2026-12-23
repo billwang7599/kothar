@@ -26,6 +26,7 @@ import { PAGE_PAD } from './settings/pad.ts'
 import { PHONE_PAGE_INTRO, PhonePage } from './settings/phone.tsx'
 import { PAGE_ICONS, SETTINGS_GROUPS } from './settings/page-list.ts'
 import { SETTINGS_BODY } from './settings/rows.tsx'
+import { BY_FINGER } from './layout.ts'
 
 /** Community extensions' switch on the Marketplace page, where links to the old Extensions page land. */
 const COMMUNITY_SECTION = 'section-community-hub'
@@ -465,7 +466,7 @@ function SearchBox({ query, setQuery, first, go }: SearchProps) {
         }}
       />
       {/* Its key, as T3 Code and Raycast show it: / from anywhere in Settings. Gone once something's typed. */}
-      {!query && (
+      {!query && !BY_FINGER && (
         <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-16 -translate-y-1/2 rounded-sm border px-4 font-sans text-xs leading-[1.4] text-faint" data-search-key>
           /
         </kbd>

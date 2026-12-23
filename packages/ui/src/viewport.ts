@@ -19,8 +19,13 @@ export function rootInset({ keyboard, top }: { keyboard: number; top: number }) 
   return `calc(env(safe-area-inset-top) + ${top}px) env(safe-area-inset-right) max(env(safe-area-inset-bottom), ${keyboard}px) env(safe-area-inset-left)`
 }
 
-/** Follows the visual viewport onto `root`'s inset. Returns whether it started. */
-export function followKeyboard(win: { innerHeight: number; visualViewport?: View | null; matchMedia?: (q: string) => { matches: boolean } }, root: { style: Pick<CSSStyleDeclaration, 'setProperty'> }) {
+type Styled = { style: Pick<CSSStyleDeclaration, 'setProperty'> }
+
+/**
+ * Follows the visual viewport onto `root`'s inset, and onto `page`'s --root-inset, which a popup on a phone takes too
+ * (PopupFrame): popups sit outside #root, over the whole window. Returns whether it started.
+ */
+export function followKeyboard(win: { innerHeight: number; visualViewport?: View | null; matchMedia?: (q: string) => { matches: boolean } }, root: Styled, page?: Styled) {
   const view = win.visualViewport
   if (!view || !win.matchMedia?.('(pointer: coarse)').matches) return false
   let was = ''
@@ -29,6 +34,7 @@ export function followKeyboard(win: { innerHeight: number; visualViewport?: View
     if (now === was) return
     was = now
     root.style.setProperty('inset', now)
+    page?.style.setProperty('--root-inset', now)
   }
   view.addEventListener('resize', update)
   view.addEventListener('scroll', update)
@@ -37,4 +43,7 @@ export function followKeyboard(win: { innerHeight: number; visualViewport?: View
 }
 
 const app = typeof window !== 'undefined' && typeof document !== 'undefined' ? document.getElementById('root') : null
-if (app) followKeyboard(window, app)
+if (app) followKeyboard(window, app, document.documentElement)
+
+/** A phone's popup padding: #root's inset (the safe area and the keyboard), or the safe area alone before that's known. */
+export const POPUP_INSET = `var(--root-inset, ${rootInset({ keyboard: 0, top: 0 })})`

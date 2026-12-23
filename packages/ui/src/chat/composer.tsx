@@ -22,6 +22,8 @@ import { historyStep, sentMessages } from './message-history.ts'
 import { isBigPaste, pasteName } from './big-paste.ts'
 import { takeComposerFocus } from '../composer-focus.ts'
 import { BY_FINGER, typesByTouch } from '../layout.ts'
+
+const FINGER_ROW = { minHeight: 44, paddingBottom: 0 }
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, type SlashSkill } from './slash-skills.tsx'
 
 // The toolbar's parts and the box's other neighbours, memoized: what's typed reaches none of them, so with the steady
@@ -508,7 +510,8 @@ export const Composer = memo(function Composer(props: ComposerProps) {
           move into one ⋯ menu instead of squeezing; should the row still not fit, the right group wraps onto a line of
           its own, whole.
         */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6" data-composer-toolbar>
+        {/* On a touch screen the row is a finger's 44 px, so its buttons' squares (touch-hit) stay below the box. */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6" style={BY_FINGER ? FINGER_ROW : undefined} data-composer-toolbar>
           <AttachButton canAttach={canAttach} pick={steady.pickFiles} />
           <ComposerMore
             canAttach={canAttach}

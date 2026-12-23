@@ -11,6 +11,7 @@ import { chooseSideTab, spaceOf, useSideTab } from './panel-tab.ts'
 import type { TabEntry } from './panel-tabs.tsx'
 import { SidebarNav, SidebarTabBar, useTabBarShown } from './sidebar-nav.tsx'
 import { useBindings } from './shortcuts.ts'
+import { usePhone } from './layout.ts'
 
 // The first tab's name, capitalised as a tab's name is.
 const SPACES = CHAT_NOUN.many[0]!.toUpperCase() + CHAT_NOUN.many.slice(1)
@@ -60,9 +61,12 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
   const leftTabs = arranged.left.filter((i) => i.kind === 'tab' && movable.includes(i)).length
   const moveLauncher = (id: string, side: Side, index: number) => move(id, side, side === 'left' ? index + leftTabs : index)
   const bar = useTabBarShown('left', tabs)
+  // On a phone the list is the first screen, as a phone's list of chats is: no sidebar toggle over it. Tapping a row
+  // opens that chat; the one open shows selected (DESIGN.md → Touch).
+  const toggles = !!hide && !usePhone()
   return (
     <>
-      {(bar || hide) && (
+      {(bar || toggles) && (
         <SidebarTabBar
           side="left"
           bar={bar}
@@ -70,7 +74,7 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
           active={shown}
           choose={(id) => chooseSideTab('left', id, space)}
           move={move}
-          toggle={hide && <PanelToggle side="left" label="Left sidebar" noun="sidebar" open toggle={hide} action="toggleSidebar" />}
+          toggle={toggles && hide && <PanelToggle side="left" label="Left sidebar" noun="sidebar" open toggle={hide} action="toggleSidebar" />}
         />
       )}
       {shown === FIXED.left || !body ? (

@@ -112,6 +112,9 @@ export function usePhone() {
  */
 export const BY_FINGER = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
+/** No hover at all (a touch screen): what a mouse reveals on hover shows at rest. Read once at load, as BY_FINGER is. */
+export const NO_HOVER = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
+
 /**
  * Typing on a touch screen's keyboard: the device has no hover and a finger for a pointer (a phone or tablet). Read at
  * the key press, so it follows a tablet that gains a trackpad.

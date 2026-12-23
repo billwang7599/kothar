@@ -1,6 +1,8 @@
 // Kothar on a phone, by touch: the window at 390×844 and 360×800 with touch emulated, in headless Chromium and WebKit.
-// Opens a space from the list and goes back, sends, stops a running reply, approves a command, approves a plan, and
-// checks that the page never scrolls sideways and the main controls take a 44 px finger. Fails (exit 1) on any miss.
+// Opens a space from the list and goes back, sends, stops a running reply, approves a command, approves a plan, opens
+// Settings and the Inbox, and checks that the page never scrolls sideways, the main controls take a 44 px finger, no
+// control's finger area covers a neighbour (fairFingers), code blocks' buttons never sit on the code, and popups fill
+// the window with only their ✕. Fails (exit 1) on any miss.
 // The core runs in this process with the fake engine and a throwaway main folder; no real engine or model is called.
 // WebKit here is Playwright's build, not Safari on an iPhone: it catches layout and event differences, nothing more.
 //
@@ -11,7 +13,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium, webkit, type BrowserType, type Page } from 'playwright'
+import { chromium, webkit, type BrowserType, type Locator, type Page } from 'playwright'
 import { browserLock } from '../../scripts/ci-lock.mjs'
 
 const REPO = new URL('../../', import.meta.url)
@@ -20,11 +22,10 @@ const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : und
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined
 if (shots) mkdirSync(shots, { recursive: true })
 
-// What the phone's index.html says (PHONE-CONNECT adds it there); put in here so this check doesn't depend on it.
-const VIEWPORT = 'width=device-width, initial-scale=1, viewport-fit=cover'
 const SPACE = { id: 'phonespace', name: 'Invoices' }
 const OTHER = { id: 'phoneother', name: 'Recipes' }
 const WIDE = 'export function renderInvoiceTable(rows: InvoiceRow[], options: { currency: string; locale: string; showTax: boolean }) { return rows }'
+const SUB = { id: 'phonesub', name: 'Check rounding' }
 
 const words = (text: string) => text.split(/(?<= )/).map((w) => ({ type: 'text.delta', text: w }))
 const reply = (text: string) => [...words(text), { type: 'text.completed', text }]
@@ -35,6 +36,10 @@ const SCRIPTS: Record<string, () => object[]> = {
     { type: 'tool.started', toolId: 'c1', name: 'Bash', kind: 'shell', summary: 'npm run build', input: { command: 'npm run build' } },
     { type: 'permission', toolId: 'c1', name: 'Bash', kind: 'shell', summary: 'npm run build', command: 'npm run build', input: { command: 'npm run build' }, output: 'built' },
     ...reply('Built.'),
+  ],
+  question: () => [
+    { type: 'question', toolId: 'q1', questions: [{ question: 'Which currency first?', header: 'Currency', options: [{ label: 'Euro', description: 'Most readers' }, { label: 'Dollar', description: 'The old default' }], multiSelect: false }] },
+    ...reply('Going with that.'),
   ],
   plan: () => [
     { type: 'kothar', toolId: 'p1', tool: 'submit_plan', input: { goal: 'Format every amount with the reader’s currency.', files: ['src/invoices.ts'], steps: ['Add the formatter', 'Use it in the table', 'Test it'], risks: [], tests: 'npm test' } },
@@ -61,7 +66,7 @@ async function startKothar() {
     const dir = join(garage, 'chats', space.id)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'chat.json'), JSON.stringify({ id: space.id, name: space.name, folders: [], files: [], engine: 'fake', archived: false, createdAt: at(0), order: i }))
-    const text = `Here is the table code:\n\n\`\`\`ts\n${WIDE}\n\`\`\`\n\n| File | Lines | Added | Removed | Owner | Status | Notes |\n|---|---|---|---|---|---|---|\n| src/invoices/render-table.ts | 412 | 38 | 12 | frontend | changed | uses the new formatter everywhere |`
+    const text = `Run it with \`npm test\`:\n\n\`\`\`\nnpm test -- src/invoices/render-table.test.ts --coverage --reporter=verbose\n\`\`\`\n\nHere is the table code:\n\n\`\`\`ts\n${WIDE}\n\`\`\`\n\n| File | Lines | Added | Removed | Owner | Status | Notes |\n|---|---|---|---|---|---|---|\n| src/invoices/render-table.ts | 412 | 38 | 12 | frontend | changed | uses the new formatter everywhere |`
     const log = [
       { at: at(1), type: 'user.message', text: 'Show me the table code.' },
       { at: at(2), type: 'turn.started' },
@@ -70,6 +75,11 @@ async function startKothar() {
     ]
     writeFileSync(join(dir, 'log.jsonl'), log.map((e) => JSON.stringify(e) + '\n').join(''))
   })
+  // A finished subagent under the first space, so its row has the fold toggle beside its ⋯.
+  const sub = join(garage, 'chats', SUB.id)
+  mkdirSync(sub, { recursive: true })
+  writeFileSync(join(sub, 'chat.json'), JSON.stringify({ id: SUB.id, name: SUB.name, folders: [], files: [], engine: 'fake', archived: false, createdAt: at(5), parentId: SPACE.id, worker: true }))
+  writeFileSync(join(sub, 'log.jsonl'), '')
   const url = (path: string) => new URL(path, REPO).href
   const { startCore } = await import(url('packages/core/src/main.ts'))
   const { createFakeAdapter } = await import(url('packages/core/src/adapters/fake.ts'))
@@ -119,32 +129,121 @@ const sideways = (page: Page) =>
     return ''
   })
 
-/** Whether a finger 20 px below the control's centre, still inside a 44 px square around it, lands on it. */
-const takesFinger = (page: Page, selector: string) =>
-  page.locator(selector).first().evaluate((el) => {
+/** Whether a finger anywhere in a 44 px square around the control's centre (19 px above, below, left and right) lands on it. */
+const takesFinger = (page: Page, target: string | Locator) =>
+  (typeof target === 'string' ? page.locator(target) : target).first().evaluate((el) => {
     const b = el.getBoundingClientRect()
-    const x = b.x + b.width / 2
-    for (const dy of [-19, 19]) {
-      const at = document.elementFromPoint(x, b.y + b.height / 2 + dy)
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]
+    for (const [dx, dy] of [[0, -19], [0, 19], [-19, 0], [19, 0]]) {
+      const at = document.elementFromPoint(x + dx, y + dy)
       if (!at || !(at === el || el.contains(at))) return false
     }
     return true
   })
 
+/**
+ * A finger lands on the nearest control. For every pair of controls on screen whose finger areas meet (the box, or the
+ * 44 px touch-hit square around it), each point where they meet goes to the control nearer it (within a px), or to
+ * neither: a tap on any visible part of a button hits that button, and neighbours share the space between them.
+ * Returns what misses, as "taker | neighbour".
+ */
+const fairFingers = (page: Page) =>
+  page.evaluate(() => {
+    const CTRL = 'button, a[href], [role=button], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=switch], [role=checkbox], [role=option], input, select, textarea, summary'
+    const owner = (n: Element | null) => n?.closest(CTRL) ?? null
+    const name = (el: Element) => (el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 32)
+    type Box = { left: number; top: number; right: number; bottom: number }
+    // What of the box shows: cut by every scrolling or clipping pane around it (a row scrolled under the header).
+    const shownPart = (el: Element): Box => {
+      const b = el.getBoundingClientRect()
+      const r = { left: Math.max(b.left, 0), top: Math.max(b.top, 0), right: Math.min(b.right, innerWidth), bottom: Math.min(b.bottom, innerHeight) }
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const st = getComputedStyle(p)
+        if (st.overflowX === 'visible' && st.overflowY === 'visible') continue
+        const c = p.getBoundingClientRect()
+        r.left = Math.max(r.left, c.left)
+        r.top = Math.max(r.top, c.top)
+        r.right = Math.min(r.right, c.right)
+        r.bottom = Math.min(r.bottom, c.bottom)
+      }
+      return r
+    }
+    const fingerArea = (el: Element, b: DOMRect): Box => {
+      const a = getComputedStyle(el, '::after')
+      if (a.content === 'none' || a.position !== 'absolute') return b
+      const px = (v: string) => (v.endsWith('px') ? parseFloat(v) : 0)
+      return { left: Math.min(b.left, b.left + px(a.left)), top: Math.min(b.top, b.top + px(a.top)), right: Math.max(b.right, b.right - px(a.right)), bottom: Math.max(b.bottom, b.bottom - px(a.bottom)) }
+    }
+    const shown: { el: Element; b: Box; f: Box }[] = []
+    for (const el of document.querySelectorAll(CTRL)) {
+      if (el.closest('[aria-hidden=true], [inert]')) continue
+      const st = getComputedStyle(el)
+      if (st.visibility === 'hidden' || Number(st.opacity) === 0 || st.pointerEvents === 'none') continue
+      const b = shownPart(el)
+      if (b.right - b.left < 2 || b.bottom - b.top < 2) continue
+      // Under a layer at its own centre (a menu, the list over the chat): not on screen for a finger.
+      const top = owner(document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2))
+      if (top !== el && !(top && el.contains(top))) continue
+      shown.push({ el, b, f: fingerArea(el, el.getBoundingClientRect()) })
+    }
+    const dist = (x: number, y: number, b: Box) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom))
+    const misses: string[] = []
+    for (let i = 0; i < shown.length; i++)
+      for (let j = i + 1; j < shown.length; j++) {
+        const [A, B] = [shown[i]!, shown[j]!]
+        if (A.el.contains(B.el) || B.el.contains(A.el)) continue
+        const l = Math.max(A.f.left, B.f.left, 0), r = Math.min(A.f.right, B.f.right, innerWidth)
+        const t = Math.max(A.f.top, B.f.top, 0), btm = Math.min(A.f.bottom, B.f.bottom, innerHeight)
+        if (r - l < 1 || btm - t < 1) continue
+        for (let x = l + 0.5; x < r; x += Math.max(1, (r - l) / 12))
+          for (let y = t + 0.5; y < btm; y += Math.max(1, (btm - t) / 6)) {
+            const o = owner(document.elementFromPoint(x, y))
+            const onA = !!o && (o === A.el || A.el.contains(o)), onB = !!o && (o === B.el || B.el.contains(o))
+            const [dA, dB] = [dist(x, y, A.b), dist(x, y, B.b)]
+            if ((onA && dB + 1 < dA) || (onB && dA + 1 < dB)) {
+              misses.push(onA ? `${name(A.el)} | ${name(B.el)}` : `${name(B.el)} | ${name(A.el)}`)
+              x = r
+              break
+            }
+          }
+      }
+    return [...new Set(misses)]
+  })
+
+/** Code blocks whose corner buttons sit over their code (a touch screen shows them all the time). */
+const buttonsOnCode = (page: Page) =>
+  page.evaluate(() => {
+    const out: string[] = []
+    for (const block of document.querySelectorAll('.code-block')) {
+      const pre = block.querySelector('pre')!.getBoundingClientRect()
+      for (const button of block.querySelectorAll(':scope > button')) {
+        const b = button.getBoundingClientRect()
+        if (getComputedStyle(button).opacity !== '0' && b.bottom > pre.top + 1 && b.top < pre.bottom) out.push(button.getAttribute('aria-label') ?? '?')
+      }
+    }
+    return out
+  })
+
+/** A popup on a phone: fills the window, no resize corner, no Expand, no key hints, and its ✕ takes a finger. */
+async function popupFills(page: Page, tag: string, title: string) {
+  const box = page.locator('[data-popup]')
+  await box.waitFor()
+  await page.waitForTimeout(400)
+  const r = await box.evaluate((el) => {
+    const b = el.getBoundingClientRect()
+    return { fills: b.left <= 0.5 && b.top <= 0.5 && b.right >= innerWidth - 0.5 && b.bottom >= innerHeight - 0.5, corner: !!el.querySelector('[aria-label^="Resize"]'), grow: !!el.querySelector('[aria-label^="Maximise"], [aria-label^="Restore"]'), keys: [...el.querySelectorAll('kbd')].filter((k) => (k as HTMLElement).offsetParent).length }
+  })
+  expectThat(r.fills, `${tag}: ${title} fills the window`)
+  expectThat(!r.corner && !r.grow, `${tag}: ${title} has no resize corner and no Expand`)
+  expectThat(r.keys === 0, `${tag}: ${title} shows no key hints (${r.keys})`)
+  expectThat(await takesFinger(page, `[data-popup] button[aria-label="Close ${title}"]`), `${tag}: ${title}'s ✕ takes a 44 px finger`)
+  const fair = await fairFingers(page)
+  expectThat(!fair.length, `${tag}: no finger area covers a neighbour in ${title} ${fair.join('; ')}`)
+}
+
 async function run(engine: BrowserType, name: string, size: { width: number; height: number }, url: string) {
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
-  await context.addInitScript((content: string) => {
-    const add = () => {
-      if (document.querySelector('meta[name=viewport]')) return
-      const meta = document.createElement('meta')
-      meta.name = 'viewport'
-      meta.content = content
-      document.head.append(meta)
-    }
-    if (document.head) add()
-    else document.addEventListener('DOMContentLoaded', add)
-  }, VIEWPORT)
   const page = await context.newPage()
   const errors: string[] = []
   // WebKit reports a ResizeObserver that settles over two frames as an error; it's harmless and not Kothar's.
@@ -175,11 +274,23 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     expectThat(fills, `${tag}: the list fills the window`)
     const row = page.locator(`[data-chat-id="${SPACE.id}"]`)
     expectThat(((await row.boundingBox())?.height ?? 0) >= 43, `${tag}: a space's row is 44 px tall`)
+    expectThat(!(await sheet.locator('button[aria-label="Left sidebar"]').count()), `${tag}: the list has no sidebar toggle over it`)
+    const listFair = await fairFingers(page)
+    expectThat(!listFair.length, `${tag}: no finger area covers a neighbour in the list ${listFair.join('; ')}`)
     await shot('1-list')
     await row.tap()
     await sheet.waitFor({ state: 'detached' })
     expectThat(await page.locator('[data-chat-header]').getByText(SPACE.name).isVisible(), `${tag}: opening a space closes the list and shows it`)
     expectThat((await sideways(page)) === '', `${tag}: wide code and a wide table scroll inside, not the page ${await sideways(page)}`)
+    const onCode = await buttonsOnCode(page)
+    expectThat(!onCode.length, `${tag}: code blocks' buttons sit beside the code, not on it ${onCode.join(', ')}`)
+    for (const [what, where] of [['a user message', 'button[aria-label="Copy message"]'], ['code', '.code-block'], ['a reply\'s bar', '[data-reply-bar]']] as const) {
+      await page.locator(where).last().scrollIntoViewIfNeeded()
+      await page.waitForTimeout(200)
+      const fair = await fairFingers(page)
+      expectThat(!fair.length, `${tag}: no finger area covers a neighbour around ${what} ${fair.join('; ')}`)
+    }
+    expectThat(await takesFinger(page, '[data-reply-bar] button[aria-label="Copy reply"]'), `${tag}: a reply's Copy takes a 44 px finger`)
     await shot('2-space')
     // Back again, and to the other space.
     await back.tap()
@@ -246,10 +357,40 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     await page.locator('[data-send-or-stop="send"]').tap()
     const planApprove = page.locator('[data-note-view]').last().getByRole('button', { name: 'Approve', exact: true })
     await planApprove.waitFor()
+    await planApprove.scrollIntoViewIfNeeded()
+    expectThat(await takesFinger(page, planApprove), `${tag}: the plan's Approve takes a 44 px finger`)
+    const planFair = await fairFingers(page)
+    expectThat(!planFair.length, `${tag}: no finger area covers a neighbour on the plan ${planFair.join('; ')}`)
     await shot('6-plan')
     await planApprove.tap()
     await planApprove.waitFor({ state: 'detached', timeout: 10_000 })
     expectThat(true, `${tag}: a plan is approved by touch`)
+
+    // A question: its choices show no number keys on a touch screen.
+    next.script = 'question'
+    await box.fill('Ask me')
+    await page.locator('[data-send-or-stop="send"]').tap()
+    const euro = page.getByRole('radio', { name: /Euro/ }).or(page.getByRole('button', { name: /Euro/ })).last()
+    await euro.waitFor()
+    expectThat(!(await euro.locator('kbd').count()), `${tag}: a question's choices show no number keys`)
+    await shot('7-question')
+
+    // Settings and the Inbox, from the list: popups fill the window.
+    await back.tap()
+    await sheet.waitFor()
+    await page.getByRole('button', { name: 'Settings', exact: true }).last().tap()
+    await popupFills(page, tag, 'Settings')
+    await shot('8-settings')
+    await page.locator('[data-popup] button[aria-label="Close Settings"]').tap()
+    await page.locator('[data-popup]').waitFor({ state: 'detached' })
+    if (!(await sheet.isVisible())) {
+      await back.tap()
+      await sheet.waitFor()
+    }
+    await sheet.getByRole('button', { name: /^Inbox/ }).first().tap()
+    await popupFills(page, tag, 'Inbox')
+    await shot('9-inbox')
+    await page.locator('[data-popup] button[aria-label="Close Inbox"]').tap()
     expectThat((await sideways(page)) === '', `${tag}: nothing scrolls sideways at the end ${await sideways(page)}`)
   } catch (e) {
     expectThat(false, `${tag}: ${String(e).split('\n')[0]}`)

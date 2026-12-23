@@ -18,6 +18,8 @@ import { panelKey, type State } from './state.ts'
 import { rememberExtensionIcons } from './panel-icons.tsx'
 import { rememberPanelIcons } from './icon-visibility.ts'
 import { PANEL_HEAD, TITLE_TRUNCATE } from './shared-classes.ts'
+import { BY_FINGER, usePhone } from './layout.ts'
+import { POPUP_INSET } from './viewport.ts'
 
 /**
  * What extension panels add outside the right sidebar (ExtensionPanel in @kothar/extension-api): popups over the chat,
@@ -237,14 +239,19 @@ type PopupFrameProps = {
  * The window popups open in, the extensions' and the Inbox's: a large window over the chat. The user resizes it by its
  * corner or maximises it to fill the window, and it opens at that size next time (popup-size.ts). Esc restores a
  * maximised popup, then closes it. Opening it puts focus in the popup itself; closing it puts focus back where it was,
- * or in the message box when that's gone, unless focus has gone somewhere else since.
+ * or in the message box when that's gone, unless focus has gone somewhere else since. On a phone it fills the window, clear
+ * of the safe area and the keyboard as the app is, with only its ✕ (DESIGN.md → Touch); on any touch screen it has no
+ * resize corner.
  */
 export function PopupFrame({ id, title, chatId, content: given, focusTaken, firstFocus, onClose = () => openPopup(null), actions, full = false, compact = false, fit = false, children }: PopupFrameProps) {
   const own = useRef<HTMLDivElement>(null)
   const content = given ?? own
   const saved = usePopupSize(id)
+  const phone = usePhone()
   // A full popup is always as big as the window allows, whatever size the id was left at.
   const size: PopupSize = full ? { max: true } : compact ? {} : saved
+  // On a phone every popup fills the window: nothing to maximise, resize or restore.
+  const fixedSize = full || compact || phone
   // Where focus was before the popup opened: read before anything in the popup can take it.
   const opener = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
@@ -287,7 +294,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
               // Tab goes on past the last control to any toasts over it, and back (tabToToasts).
               onKeyDown={tabToToasts}
               onEscapeKeyDown={(e) => {
-                if (escapeClaimed(e) || !size.max || full) return
+                if (escapeClaimed(e) || !size.max || fixedSize) return
                 e.preventDefault()
                 maximise(false)
               }}
@@ -295,18 +302,23 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
               <m.div
                 ref={content}
                 tabIndex={-1}
-                className={`@container fixed z-20 flex flex-col overflow-hidden rounded-xl border bg-elevated text-text shadow-overlay outline-none ${
-                  full
+                className={`@container fixed z-20 flex flex-col overflow-hidden bg-elevated text-text shadow-overlay outline-none ${
+                  phone
+                    ? 'inset-0'
+                    : `rounded-xl border ${full
                     ? 'inset-16 max-[640px]:inset-8'
                     : compact
                     ? 'inset-x-0 top-[18vh] mx-auto max-h-[76vh] w-[min(440px,calc(100vw-32px))]'
                     : size.max
                     ? 'inset-8'
                     : // In a narrow window it fills nearly all of it, whatever size it was left at.
-                      `inset-x-0 top-[6vh] mx-auto ${fit && !size.height ? 'max-h-[88vh]' : 'h-[88vh]'} w-[min(1080px,calc(100vw-32px))] max-[640px]:inset-8 max-[640px]:mx-0 max-[640px]:h-auto! max-[640px]:w-auto!`
+                      `inset-x-0 top-[6vh] mx-auto ${fit && !size.height ? 'max-h-[88vh]' : 'h-[88vh]'} w-[min(1080px,calc(100vw-32px))] max-[640px]:inset-8 max-[640px]:mx-0 max-[640px]:h-auto! max-[640px]:w-auto!`}`
                 }`}
                 style={
-                  sized
+                  // Its own colour runs under the notch and the home bar; what's in it keeps clear of them.
+                  phone
+                    ? { padding: POPUP_INSET }
+                    : sized
                     ? {
                         width: `min(${size.width ?? POPUP_DEFAULT_WIDTH}px, calc(100vw - ${2 * POPUP_MARGIN}px))`,
                         ...(size.height && { height: `min(${size.height}px, calc(${100 - POPUP_TOP * 100}vh - ${POPUP_MARGIN}px))` }),
@@ -321,7 +333,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
               >
                 <header
                   className={PANEL_HEAD}
-                  onDoubleClick={(e) => !full && !compact && e.target === e.currentTarget && maximise(!size.max)}
+                  onDoubleClick={(e) => !fixedSize && e.target === e.currentTarget && maximise(!size.max)}
                 >
                   {/* Not a heading: what's inside (a Settings page, a note) has its own. It names the dialog all the same. */}
                   <Dialog.Title asChild>
@@ -330,7 +342,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
                     </div>
                   </Dialog.Title>
                   {actions}
-                  {!full && !compact && (
+                  {!fixedSize && (
                   <Hint text={size.max ? 'Back to its own size (Esc)' : 'Fill the window'}>
                     <Button
                       variant="ghost"
@@ -351,7 +363,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
                   </Dialog.Close>
                 </header>
                 {children}
-                {!size.max && !compact && <PopupResizer id={id!} title={title!} box={content} saved={size} />}
+                {!size.max && !compact && !phone && !BY_FINGER && <PopupResizer id={id!} title={title!} box={content} saved={size} />}
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>

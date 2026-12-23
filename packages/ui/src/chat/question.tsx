@@ -6,6 +6,7 @@ import { jumpHint, unansweredWords, type PromptProps } from './permission.tsx'
 import { useBindings } from '../shortcuts.ts'
 import { CARD_CLASS, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 import { MUTED_ROW } from '../shared-classes.ts'
+import { BY_FINGER } from '../layout.ts'
 
 type QuestionItem = Extract<Item, { kind: 'question' }>
 
@@ -191,7 +192,8 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
                 <strong className={`font-semibold ${other && !on ? 'text-muted' : ''}`}>{choice.label}</strong>
                 {choice.description && <span className="text-sm text-muted">{choice.description}</span>}
               </span>
-              <kbd aria-hidden="true" className="mt-1 shrink-0 rounded-sm border px-4 font-mono text-xs leading-[1.5] text-faint">{n + 1}</kbd>
+              {/* Its number key; a touch screen has no keys to press, so none shows there. */}
+              {!BY_FINGER && <kbd aria-hidden="true" className="mt-1 shrink-0 rounded-sm border px-4 font-mono text-xs leading-[1.5] text-faint">{n + 1}</kbd>}
             </button>
           )
         })}
