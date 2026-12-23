@@ -324,9 +324,24 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     } catch {}
     return 'extension'
   }
+  // Whether Chrome has connected by either route, read from both routes' files on start and on a route change. Only for
+  // what the page and its line say: agents get the browser once the current route has connected (everConnected).
+  let connectedBefore = false
+  const connectedByEitherRoute = (dir: string) => {
+    const read = (file: string) => {
+      try {
+        return JSON.parse(readFileSync(join(dir, file), 'utf8')) as Record<string, unknown>
+      } catch {
+        return {}
+      }
+    }
+    const relayState = read('chrome-extension.json')
+    return relayState.everPaired === true || relayState.paired === true || read('chrome-direct.json').everConnected === true
+  }
   // Moves to the other route: the old one's connection closes, its tools' connections with it.
   const useRoute = async (next: Route) => {
     if (!host || next === route) return
+    connectedBefore = connectedBefore || everConnected() || connectedByEitherRoute(host.storage.dir)
     route = next
     mkdirSync(host.storage.dir, { recursive: true })
     writeFileSync(join(host.storage.dir, ROUTE_FILE), `${JSON.stringify({ route })}\n`)
@@ -348,6 +363,8 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   const isConnected = () => (route === 'direct' ? !!direct?.connected : !!relay?.connected)
   // Whether Chrome has connected at least once on this route: agents get the browser from then on.
   const everConnected = () => (route === 'direct' ? !!direct?.everConnected : !!relay?.everPaired)
+  // Chrome has connected at some time, by either route: then setting up the other one isn't a first start.
+  const everConnectedAnyRoute = () => connectedBefore || everConnected()
   // The space's DevTools endpoint. Straight to Chrome, it connects when needed: Chrome asks the user Allow once per
   // start, and this waits for them. Through the extension it fails at once, saying why, unless it has connected before:
   // then it's likely reconnecting (Kothar or Chrome just started), so it waits a few seconds for it first, once: after
@@ -660,7 +677,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
           heading,
           // Never connected: the page's own Cancel, where Connect Chrome was, turns Browser back off. Setting up again
           // after it connected once, this one stops only the waiting, so Browser stays on.
-          { type: 'notice', tone: 'info', busy: true, text: `In ${name}, turn on Allow remote debugging. Kothar connects as soon as it’s on.`, ...(direct.everConnected && { buttons: [button('Cancel', 'cancel')] }) },
+          { type: 'notice', tone: 'info', busy: true, text: `In ${name}, turn on Allow remote debugging. Kothar connects as soon as it’s on.`, ...(everConnectedAnyRoute() && { buttons: [button('Cancel', 'cancel')] }) },
           { type: 'section', title: 'Page didn’t open?', open: false, children: switchSteps },
           otherRoute(),
         ])
@@ -842,7 +859,10 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     needs: () => {
       if (route === 'direct') {
         const state = direct?.state
-        if (state === 'notSetUp' || state === 'switchOff') return direct?.everConnected ? 'Turn on Chrome’s switch' : NEEDS_CHROME
+        if (state === 'notSetUp' || state === 'switchOff') {
+          if (!everConnectedAnyRoute()) return NEEDS_CHROME
+          return state === 'notSetUp' ? 'Click Connect Chrome' : 'Turn on Chrome’s switch'
+        }
         if (state === 'asking') return 'Click Allow in Chrome'
         if (state === 'refused') return 'Chrome didn’t let Kothar in'
         if (state === 'tooOld') return 'Chrome is too old: update it or use the extension'
@@ -851,7 +871,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
         return undefined
       }
       const state = relay?.state
-      if (state === 'unpaired') return NEEDS_CHROME
+      if (state === 'unpaired') return everConnectedAnyRoute() ? 'Set up the Kothar extension in Chrome' : NEEDS_CHROME
       if (state === 'newCode') return pairsItself() ? undefined : 'Paste the new code in Chrome'
       if (state === 'portBusy') return 'Chrome can’t connect: its port is busy'
       return undefined
@@ -885,6 +905,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       // Kothar's own profiles, logins and all, and copies of the user's profiles, that an older Kothar made.
       for (const folder of OLD_PROFILE_FOLDERS) rmSync(join(host.storage.dir, folder), { recursive: true, force: true })
       route = options.route ?? savedRoute(host.storage.dir)
+      connectedBefore = connectedByEitherRoute(host.storage.dir)
       if (route === 'direct') {
         await startTheDirect()
         // Turning Browser on is Connect Chrome: the first time only, straight on to Chrome's switch. Kothar starting
