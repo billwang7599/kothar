@@ -1024,6 +1024,12 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 - **Starting a subagent is a step.** A lone **Started subagent** row is a quiet step row like those in an opened
   turn (no fill, the hover wash shows its edge), not a card: its report arrives later as the lifted card, and a filled
   bar between the two read as a third kind of thing. Other lone calls keep their card.
+- **A step's label says only what really happened.** Kothar's own tools get a plain label (`toolLabel`,
+  `tool-labels.ts`) in the past tense only once the call is done (**Started process web**). Running, waiting for a
+  yes, failed, denied or stopped, it leads with the plain verb (**Start process web**), so a red **Failed** never sits
+  beside "Started". A failed call's detail is the error's first line in place of its arguments (open, the row still
+  has them). A label or tool name never wraps: too long, it ends in "…" once the detail beside it has given way, and
+  stops at 70% of the row while a detail shares it; a short one is never cut.
 - **No pill for what Allow all let through.** A step's verdict pill (Allowed, Allowed automatically, Denied) is left off
   a call Kothar allowed without asking in a chat set to Allow all, where every call is: the header already says Allow
   all. Denied and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.
