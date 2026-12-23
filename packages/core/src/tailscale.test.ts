@@ -45,6 +45,8 @@ function fakeTailscale(
     reply?: (args: string[]) => Reply | undefined
     // Serve exits 0 but doesn't publish (HTTPS off on an older CLI), printing this.
     servePrints?: string
+    // Serve changes the config, then answers this instead of exit 0: it hangs past the time limit, or fails.
+    serveThen?: Reply
   } = {},
 ) {
   const installed = setup.installed ?? ['tailscale']
@@ -83,6 +85,10 @@ function fakeTailscale(
     }
     config.TCP = { ...config.TCP, [port]: { HTTPS: true } }
     config.Web = { ...config.Web, [key]: { Handlers: { ...config.Web?.[key]?.Handlers, '/': { Proxy: args.at(-1) } } } }
+    if (setup.serveThen === 'hang') {
+      return new Promise((resolve) => options.signal?.addEventListener('abort', () => resolve({ code: null, stdout: '', stderr: '' })))
+    }
+    if (setup.serveThen) return { stdout: '', stderr: '', ...setup.serveThen }
     return { code: 0, stdout: `Available within your tailnet:\n\nhttps://${NAME}/\n`, stderr: '' }
   }
   const options: TailscaleOptions = { machine: { run }, cwd: '/home/me', platform: 'linux' }
@@ -95,9 +101,9 @@ function fakeTailscale(
   }
 }
 
-const kotharOn = (port: number, name = NAME): Config => ({
+const kotharOn = (port: number, name = NAME, target = KOTHAR): Config => ({
   TCP: { [port]: { HTTPS: true } },
-  Web: { [`${name}:${port}`]: { Handlers: { '/': { Proxy: KOTHAR } } } },
+  Web: { [`${name}:${port}`]: { Handlers: { '/': { Proxy: target } } } },
 })
 
 afterEach(() => {
@@ -212,6 +218,8 @@ describe('tailscaleState', () => {
   it('on a Mac, access denied asks for an admin instead', async () => {
     const t = fakeTailscale({ reply: () => ({ code: 1, stderr: 'Access denied' }) })
     const state = await tailscaleState({ ...t.options, platform: 'darwin' })
+    // A kind of its own, so the Mac app can say it in its own words.
+    expect(state).toMatchObject({ state: 'unknown', failure: { kind: 'needs-admin' } })
     expect(state.state === 'unknown' && state.failure.message).toMatch(/admin/)
     expect(state.state === 'unknown' && state.failure.command).toBeUndefined()
   })
@@ -273,9 +281,17 @@ describe('publishCore', () => {
     expect(t.config()).toEqual(theirs)
   })
 
-  it("counts a path under Kothar's own port, a TCP forward, a foreground serve and another core as someone else's", async () => {
+  it("publishing again with the user's own path beside Kothar's says it's already there, and changes nothing", async () => {
+    const config: Config = { Web: { [`${NAME}:443`]: { Handlers: { '/': { Proxy: KOTHAR }, '/files': { Path: '/srv' } } } } }
+    const t = fakeTailscale({ config: structuredClone(config) })
+    expect(await publishCore(t.options, { corePort: CORE })).toMatchObject({ ok: true, already: true, url: `https://${NAME}/` })
+    expect(t.changes()).toEqual([])
+    expect(t.config()).toEqual(config)
+  })
+
+  it("counts a path where Kothar isn't, a TCP forward, a foreground serve and another core as someone else's", async () => {
     const cases: [Config, string][] = [
-      [{ Web: { [`${NAME}:443`]: { Handlers: { '/': { Proxy: KOTHAR }, '/files': { Path: '/srv' } } } } }, 'files from a folder'],
+      [{ Web: { [`${NAME}:443`]: { Handlers: { '/files': { Path: '/srv' } } } } }, 'files from a folder'],
       [{ TCP: { 443: { TCPForward: '127.0.0.1:22' } } }, 'a TCP forward'],
       [{ Foreground: { s1: kotharOn(443) } }, 'a web server at 127.0.0.1:4317'],
       [kotharOn(443, 'old-name.tail1234.ts.net'), 'a web server at 127.0.0.1:4317'],
@@ -352,6 +368,53 @@ describe('publishCore', () => {
   it("the Machine's own time limit also counts as timed out", async () => {
     const t = fakeTailscale({ reply: () => ({ code: null, stderr: 'tailscale timed out after 11000ms' }) })
     expect(await tailscaleState(t.options)).toMatchObject({ state: 'unknown', failure: { kind: 'timed-out' } })
+  })
+
+  it('after a serve that timed out or failed, reads the config again: published is published', async () => {
+    for (const serveThen of ['hang', { code: 1, stderr: 'context deadline exceeded' }] as const) {
+      const t = fakeTailscale({ serveThen })
+      const result = await publishCore({ ...t.options, serveTimeoutMs: 20 }, { corePort: CORE })
+      expect(result).toEqual({ ok: true, url: `https://${NAME}/`, port: 443, already: false, warnings: [] })
+    }
+  })
+
+  it('after a serve that timed out and did not publish, still says it timed out', async () => {
+    const t = fakeTailscale({ reply: (args) => (args[1] === '--bg' ? 'hang' : undefined) })
+    expect(await publishCore({ ...t.options, serveTimeoutMs: 20 }, { corePort: CORE })).toMatchObject({ ok: false, failure: { kind: 'timed-out' } })
+  })
+
+  it("takes down the entry Kothar left for its old port (KOTHAR_PORT changed) before publishing the new one", async () => {
+    const old = 'http://127.0.0.1:4400'
+    const t = fakeTailscale({ config: kotharOn(443, NAME, old) })
+    const result = await publishCore(t.options, { corePort: CORE, oldCorePorts: [4400] })
+    expect(result).toMatchObject({ ok: true, url: `https://${NAME}/`, already: false })
+    expect(t.changes()).toEqual([
+      ['serve', '--https=443', '--set-path=/', 'off'],
+      ['serve', '--bg', '--https=443', KOTHAR],
+    ])
+  })
+
+  it("takes down Kothar's old-port entry on another port too, and nothing of anyone else's", async () => {
+    const config: Config = {
+      TCP: { 8443: { HTTPS: true }, 9443: { HTTPS: true } },
+      Web: {
+        [`${NAME}:8443`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:4400' } } },
+        [`${NAME}:9443`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:3000' } } },
+      },
+    }
+    const t = fakeTailscale({ config })
+    expect(await publishCore(t.options, { corePort: CORE, oldCorePorts: [4400] })).toMatchObject({ ok: true, port: 443 })
+    expect(t.changes()).toEqual([
+      ['serve', '--https=8443', '--set-path=/', 'off'],
+      ['serve', '--bg', '--https=443', KOTHAR],
+    ])
+    expect(t.config()?.Web?.[`${NAME}:9443`]).toBeDefined()
+  })
+
+  it("unpublish takes down an old core port's entry as well as the current one", async () => {
+    const t = fakeTailscale({ config: kotharOn(8443, NAME, 'http://127.0.0.1:4400') })
+    expect(await unpublishCore(t.options, { corePort: CORE, oldCorePorts: [4400] })).toMatchObject({ ok: true, removed: [8443] })
+    expect(t.changes()).toEqual([['serve', '--https=8443', '--set-path=/', 'off']])
   })
 
   it("doesn't believe serve's exit 0 until the config shows Kothar there", async () => {
