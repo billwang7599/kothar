@@ -17,7 +17,7 @@ const ROW = 'flex h-control w-full min-w-0 items-center gap-8 pr-8 pl-7 text-lef
 const ROW_ACTION =
   'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/row:opacity-100 ' +
   'group-has-[:focus-visible]/row:opacity-100 has-data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
-const NOTE = 'pr-8 pl-28 text-xs text-muted'
+const NOTE = 'pr-8 pl-32 text-xs text-muted'
 
 const servers = () => window.kothar?.servers
 
@@ -114,7 +114,9 @@ export default function ComputersSection() {
                 ) : (
                   <Hint text={computer.address} side="right">
                     <Button variant="ghost" size="none" className={ROW} aria-current={current ? 'true' : undefined} onClick={() => !current && connect(computer.id)}>
-                      <span aria-hidden className={`h-8 w-8 shrink-0 rounded-full ${dotOf(snapshot, computer)}`} data-dot />
+                      <span aria-hidden className="grid size-16 shrink-0 place-items-center">
+                        <span className={`h-8 w-8 rounded-full ${dotOf(snapshot, computer)}`} data-dot />
+                      </span>
                       <span className="min-w-0 flex-1 truncate">{computer.name}</span>
                       {current && <Icon icon="check" />}
                     </Button>
@@ -127,7 +129,7 @@ export default function ComputersSection() {
               {text && (
                 <div className="flex flex-col gap-4 pb-6" role="status" data-computer-state>
                   <p className={NOTE}>{text}</p>
-                  <div className="flex gap-6 pl-28">
+                  <div className="flex gap-6 pl-24">
                     <Button size="small" variant="ghost" onClick={() => connect(null)}>
                       Back to This Mac
                     </Button>
@@ -183,7 +185,7 @@ export function AddComputer({ kind, setKind, close, again }: { kind: AddInput['k
   }
   const field = 'h-control w-full min-w-0 rounded border bg-transparent px-8 text-sm outline-none'
   return (
-    <form className="flex flex-col gap-6 px-7 pt-4 pb-8" onSubmit={submit} aria-label="Add a computer" data-add-form>
+    <form className="flex flex-col gap-6 pt-4 pr-8 pb-8 pl-7" onSubmit={submit} aria-label="Add a computer" data-add-form>
       <div className="flex gap-4" role="radiogroup" aria-label="How to reach it">
         {(['ssh', 'tailscale'] as const).map((choice) => (
           <Button
@@ -242,7 +244,7 @@ function PairedComputers({ snapshot, shown, close }: { snapshot: ComputersSnapsh
     signOut(id)
   }
   return (
-    <div className="flex flex-col gap-4 pt-2 pb-8 pl-28 pr-8" aria-label={`Paired with ${shown.name}`} role="group" data-paired>
+    <div className="flex flex-col gap-4 pt-2 pr-8 pb-8 pl-32" aria-label={`Paired with ${shown.name}`} role="group" data-paired>
       <div className="flex items-center justify-between text-xs text-faint">
         Paired computers
         <Button size="small" variant="ghost" onClick={close}>

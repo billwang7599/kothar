@@ -288,14 +288,12 @@ export function useCore(dispatch: (action: Action) => void) {
       }
       socket.onmessage = (e) => {
         const message = JSON.parse(e.data)
-        if (message.type === 'hello' || message.type.startsWith('access.')) {
-          if (message.type === 'hello') serverFrames.hello = message
-          serverFrames.on?.(message)
-          if (message.type === 'hello' && !speaks(message)) {
+        if (/^(hello|access\.)/.test(message.type)) {
+          if (message.type === 'hello' && !speaks((serverFrames.hello = message))) {
             stopped = true
             socket.close()
           }
-          return
+          return serverFrames.on?.(message)
         }
         if (stopped) return
         receiveTokenCounts(message, (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m)))
