@@ -169,7 +169,7 @@ test('a lost connection is an alert; a banner that leaves work going is a status
     root.render(
       <>
         <LostConnection show />
-        <Banner tone="warning">Restart Kothar to apply community extension changes.</Banner>
+        <Banner tone="warning">Restart Kothar to apply changes to Counter.</Banner>
       </>,
     ),
   )

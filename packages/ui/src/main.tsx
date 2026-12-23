@@ -48,7 +48,7 @@ import { InboxPopup } from './inbox-popup.tsx'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, pruneSpaceTabs, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
 import type { CommandInfo, PanelTab } from '@kothar/core/shared'
-import { changesText, RestartButton } from './restart.tsx'
+import { RestartButton, restartText } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
 import { nameMarketplaceAction, panelShortcuts, runShortcut, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
 import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } from './themes.tsx'
@@ -753,7 +753,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                   tone="warning"
                   action={<RestartButton restart={state.restart} running={running} connected={connected} send={send} />}
                 >
-                  Restart Kothar to apply community extension changes: {changesText(state.restart.changes)}.
+                  {restartText(state.restart.changes)}
                 </Banner>
               )}
               {!quitting && (

@@ -136,8 +136,8 @@ test('main lists the banners inside TopBanners, most urgent first: the engine be
     return i
   }
   expect(at('The core rejected this window')).toBeLessThan(at('<EngineBanner'))
-  expect(at('<EngineBanner')).toBeLessThan(at('Restart Kothar to apply'))
-  expect(at('Restart Kothar to apply')).toBeLessThan(at('<MovedOutNotice'))
+  expect(at('<EngineBanner')).toBeLessThan(at('{restartText('))
+  expect(at('{restartText(')).toBeLessThan(at('<MovedOutNotice'))
   expect(at('<MovedOutNotice')).toBeLessThan(at('<GitModeNotice'))
   expect(at('<GitModeNotice')).toBeLessThan(at('<UpdateNotice'))
 })

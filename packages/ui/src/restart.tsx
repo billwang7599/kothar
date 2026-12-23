@@ -2,11 +2,9 @@ import type { ClientMessage, RestartChange, RestartState } from '@kothar/core/sh
 import { Button, confirm } from './controls.tsx'
 import { Callout } from './banners.tsx'
 
-const VERBS: Record<RestartChange['change'], string> = { start: 'starts', update: 'updates', stop: 'stops' }
-
-// "Counter starts, Notes stops": what a restart changes, in a line.
-export const changesText = (changes: readonly RestartChange[]) =>
-  changes.map(({ name, change }) => `${name} ${VERBS[change]}`).join(', ')
+// "Restart Kothar to apply changes to Counter, Notes.": which extensions wait for a restart, in a line.
+export const restartText = (changes: readonly RestartChange[]) =>
+  `Restart Kothar to apply changes to ${changes.map(({ name }) => name).join(', ')}.`
 
 // Asks first if chats are running, since a restart stops them as quitting does.
 async function restartKothar(running: number, send: (m: ClientMessage) => void) {
@@ -44,7 +42,7 @@ export function RestartNotice(props: Props) {
   if (!changes.length) return null
   return (
     <Callout tone="warning" className="mb-12" action={<RestartButton {...props} />}>
-      Restart Kothar to apply: {changesText(changes)}
+      {restartText(changes)}
     </Callout>
   )
 }

@@ -244,7 +244,7 @@ test('a change waiting for a restart shows with a Restart button that warns abou
   }
   const sent = settings([counter({ enabled: true })], [], { communityExtensions: true, restart, running: 2 })
   const notice = document.querySelector('[role="dialog"] [role="status"]')!
-  expect(notice.textContent).toContain('Restart Kothar to apply: Counter starts, Notes stops')
+  expect(notice.textContent).toContain('Restart Kothar to apply changes to Counter, Notes.')
   await act(async () => buttons('Restart')[0]!.click())
   expect(confirmText()).toContain('Restart Kothar?')
   expect(confirmText()).toContain('2 chats are running and will stop.')
