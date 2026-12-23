@@ -66,7 +66,7 @@ import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } fr
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
 import { WorkingRow } from './chat/working-row.tsx'
-import { useColumnLive } from './layout.ts'
+import { BY_FINGER, useColumnLive } from './layout.ts'
 import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, turnHover, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
@@ -856,7 +856,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const list = listRef.current
     const h = hover.current
     const now = performance.now()
-    if (!shield || !list || h.pressed || now - h.moved < SCROLL_HOVER_MS) return
+    // A finger hovers nothing, and the layer would take a tap made just as a flick stops.
+    if (BY_FINGER || !shield || !list || h.pressed || now - h.moved < SCROLL_HOVER_MS) return
     h.at = now
     if (h.timer) return
     // As tall as the view inside its padding, set when that changes: any taller and it would add room to scroll into.

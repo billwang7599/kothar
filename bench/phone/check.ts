@@ -136,10 +136,19 @@ const takesFinger = (page: Page, target: string | Locator) =>
     const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]
     for (const [dx, dy] of [[0, -19], [0, 19], [-19, 0], [19, 0]]) {
       const at = document.elementFromPoint(x + dx, y + dy)
-      if (!at || !(at === el || el.contains(at))) return false
+      if (!at || !(at === el || el.contains(at))) {
+        const what = at ? `${at.tagName}.${String(at.className).slice(0, 40)} ${at.getAttribute('aria-label') ?? ''}` : 'nothing'
+        return `at ${dx},${dy} from (${Math.round(x)},${Math.round(y)}) a tap hits ${what}`
+      }
     }
-    return true
+    return ''
   })
+
+/** Expects the control to take a 44 px finger, naming what a tap hits instead when it doesn't. */
+const fingerCheck = async (page: Page, target: string | Locator, label: string) => {
+  const miss = await takesFinger(page, target)
+  expectThat(!miss, `${label} ${miss}`)
+}
 
 /**
  * A finger lands on the nearest control. For every pair of controls on screen whose finger areas meet (the box, or the
@@ -236,7 +245,7 @@ async function popupFills(page: Page, tag: string, title: string) {
   expectThat(r.fills, `${tag}: ${title} fills the window`)
   expectThat(!r.corner && !r.grow, `${tag}: ${title} has no resize corner and no Expand`)
   expectThat(r.keys === 0, `${tag}: ${title} shows no key hints (${r.keys})`)
-  expectThat(await takesFinger(page, `[data-popup] button[aria-label="Close ${title}"]`), `${tag}: ${title}'s ✕ takes a 44 px finger`)
+  await fingerCheck(page, `[data-popup] button[aria-label="Close ${title}"]`, `${tag}: ${title}'s ✕ takes a 44 px finger`)
   const fair = await fairFingers(page)
   expectThat(!fair.length, `${tag}: no finger area covers a neighbour in ${title} ${fair.join('; ')}`)
 }
@@ -265,7 +274,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     // The list: from the chat header's ‹, over the whole window.
     const back = page.locator('button[aria-label="Spaces"]')
     expectThat(await back.isVisible(), `${tag}: the chat header has a ‹ back to Spaces`)
-    expectThat(await takesFinger(page, 'button[aria-label="Spaces"]'), `${tag}: ‹ Spaces takes a 44 px finger`)
+    await fingerCheck(page, 'button[aria-label="Spaces"]', `${tag}: ‹ Spaces takes a 44 px finger`)
     await back.tap()
     const sheet = page.locator('[role="dialog"][aria-label="Left sidebar"]')
     await sheet.waitFor()
@@ -290,7 +299,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
       const fair = await fairFingers(page)
       expectThat(!fair.length, `${tag}: no finger area covers a neighbour around ${what} ${fair.join('; ')}`)
     }
-    expectThat(await takesFinger(page, '[data-reply-bar] button[aria-label="Copy reply"]'), `${tag}: a reply's Copy takes a 44 px finger`)
+    await fingerCheck(page, page.locator('[data-reply-bar] button[aria-label="Copy reply"]').last(), `${tag}: a reply's Copy takes a 44 px finger`)
     await shot('2-space')
     // Back again, and to the other space.
     await back.tap()
@@ -305,7 +314,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     await box.fill('Hello from a phone')
     await page.keyboard.press('Enter')
     expectThat((await box.inputValue()) === 'Hello from a phone\n', `${tag}: Return on a touch keyboard adds a line`)
-    expectThat(await takesFinger(page, '[data-send-or-stop]'), `${tag}: Send takes a 44 px finger`)
+    await fingerCheck(page, '[data-send-or-stop]', `${tag}: Send takes a 44 px finger`)
     await page.locator('[data-send-or-stop="send"]').tap()
     await page.getByRole('article').filter({ hasText: 'Hello from a phone' }).waitFor()
     expectThat((await box.inputValue()) === '', `${tag}: Send sends and empties the box`)
@@ -358,7 +367,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     const planApprove = page.locator('[data-note-view]').last().getByRole('button', { name: 'Approve', exact: true })
     await planApprove.waitFor()
     await planApprove.scrollIntoViewIfNeeded()
-    expectThat(await takesFinger(page, planApprove), `${tag}: the plan's Approve takes a 44 px finger`)
+    await fingerCheck(page, planApprove, `${tag}: the plan's Approve takes a 44 px finger`)
     const planFair = await fairFingers(page)
     expectThat(!planFair.length, `${tag}: no finger area covers a neighbour on the plan ${planFair.join('; ')}`)
     await shot('6-plan')
