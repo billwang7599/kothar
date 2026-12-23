@@ -278,18 +278,27 @@ test('setup’s found line joins what it found', () => {
   )
 })
 
-test('Claude Code’s commands are a Commands group, ticked, with the imported projects’ own ticked too', () => {
+test('Claude Code’s commands are a Commands group, ticked, with an opt-in for the imported projects’ own', () => {
   const { sent } = open()
   const command = { name: 'review-pr', file: '/Users/me/.claude/commands/review-pr.md', description: 'Review a pull request', body: 'Review $ARGUMENTS', engines: ['claude-code'] }
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, commands: [command] } }))
   expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Commands', CARRY])
   expect(box('/review-pr').checked).toBe(true)
-  expect(box('Commands in the projects you import').checked).toBe(true)
+  expect(box('Commands in the projects you import').checked).toBe(false)
   expect(dialog()!.textContent).toContain('Review a pull request')
   expect(dialog()!.textContent).toContain('as a skill')
   click(button('Import selected')!)
   const { engines: _, ...picked } = command
-  expect(lastImport(sent)).toMatchObject({ commands: [picked], projectCommands: true })
+  expect(lastImport(sent)).toMatchObject({ commands: [picked], projectCommands: false })
+})
+
+test('the imported projects’ own commands come over once their box is ticked', () => {
+  const { sent } = open()
+  const command = { name: 'review-pr', file: '/Users/me/.claude/commands/review-pr.md', description: 'Review a pull request', body: 'Review $ARGUMENTS', engines: ['claude-code'] }
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, commands: [command] } }))
+  click(box('Commands in the projects you import'))
+  click(button('Import selected')!)
+  expect(lastImport(sent)).toMatchObject({ projectCommands: true })
 })
 
 test('Cursor’s servers show under its name, with an unticked opt-in for the imported projects’ own', () => {

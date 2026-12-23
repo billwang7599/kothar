@@ -228,10 +228,11 @@ function useSetupPicks(setup: DetectedSetup | undefined) {
       return next
     })
   const picked = (key: string) => !unpicked.has(key)
-  // Commands start picked too, as in other apps' imports: each comes over as a skill whose note explains its
-  // placeholders, so it works on every engine. The projects' own are read only once those are imported.
+  // The user's own commands start picked too, as in other apps' imports: each comes over as a skill whose note explains
+  // its placeholders, so it works on every engine. The projects' own start unpicked, like their servers: they'd become
+  // skills in every space from whatever repo is in the list, so the user opts in.
   const [commandsOff, setCommandsOff] = useState<Set<string>>(new Set())
-  const [projectCommands, setProjectCommands] = useState(true)
+  const [projectCommands, setProjectCommands] = useState(false)
   // A project's own servers too (DetectedSetup.projectServers): read on Import, so the user opts in.
   const [projectServers, setProjectServers] = useState(false)
   const toggleCommand = (name: string) =>
@@ -249,7 +250,7 @@ function useSetupPicks(setup: DetectedSetup | undefined) {
   const reset = () => {
     setUnpicked(new Set())
     setCommandsOff(new Set())
-    setProjectCommands(true)
+    setProjectCommands(false)
     setProjectServers(false)
   }
   return {

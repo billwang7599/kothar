@@ -78,8 +78,9 @@ doesn't show:
   of Kothar's own with the same name, so agents on every engine can use it and it shows in the message box's **/**
   menu. Because a command is one file, not a skill folder, it's a copy: later edits in Claude Code don't follow. Where a
   command says `$ARGUMENTS` (or `$1`, `$2`), the agent uses the details you give when you ask for it, and asks if
-  you gave none. **Also the commands in the projects you import** (ticked) adds each imported project's
-  `.claude/commands`, read only when you click Import.
+  you gave none. **Also the commands in the projects you import** (unticked) adds each imported project's
+  `.claude/commands`, read only when you click Import. It starts unticked because those commands become skills in
+  every space.
 - **Bring what your old agent knows**: always there, even when nothing else is found. **Copy prompt** copies a short
   prompt; paste it into the agent you used before (Claude Code, Codex, Cursor, Antigravity or any other) and it
   writes out what it knows under fixed headings: **About me**, **Rules**, **Permissions** and **Projects**. Paste its
