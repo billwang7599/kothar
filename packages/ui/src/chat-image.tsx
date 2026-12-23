@@ -259,6 +259,10 @@ function zoomFrom(from: Opening['rect'], size: { width: number; height: number }
   }
 }
 
+/** The box a picture or a file opens full size in, centred over the window (chat/attachments.tsx's too). */
+export const VIEWER_BOX =
+  'fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated shadow-overlay'
+
 /**
  * A picture over the window, scaled to fit it. Opened from a thumbnail (from), it zooms out of that thumbnail and back
  * into it on close; with reduced motion it only fades (MotionConfig reducedMotion="user" drops the movement). With path
@@ -307,7 +311,7 @@ export function ImageLightbox(props: {
               }}
             >
               <m.div
-                className="fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated shadow-overlay"
+                className={VIEWER_BOX}
                 data-image-lightbox=""
                 {...motion}
               >

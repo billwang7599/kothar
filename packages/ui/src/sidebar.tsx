@@ -1073,7 +1073,6 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
   }
   return (
     <Dialog.Root open={!!request} onOpenChange={(open) => open || close()}>
-      <AnimatePresence>
         {request && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay forceMount asChild>
@@ -1173,7 +1172,6 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
             </Dialog.Content>
           </Dialog.Portal>
         )}
-      </AnimatePresence>
     </Dialog.Root>
   )
 }

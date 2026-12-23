@@ -2,7 +2,7 @@
 // and copied back into the folder. The core's answers (context.copyChanges) are kept here, outside the app's state,
 // since only this dialog reads them.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, CopyChange } from '@kothar/core/shared'
 import { Button, Hint, MOTION, useReturnFocus } from './controls.tsx'
@@ -72,7 +72,6 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
   const apply = () => send({ type: 'context.copyBack', chatId, path, files: picked, overwrite })
   return (
     <Dialog.Root open={open} onOpenChange={(o) => o || close()}>
-      <AnimatePresence>
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay forceMount asChild>
@@ -147,7 +146,6 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
             </Dialog.Content>
           </Dialog.Portal>
         )}
-      </AnimatePresence>
     </Dialog.Root>
   )
 }

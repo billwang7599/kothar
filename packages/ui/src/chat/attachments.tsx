@@ -5,7 +5,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import { IMAGE_TYPES, type Attachment, type ClientMessage, type ContextItem } from '@kothar/core/shared'
 import { attachmentUrl, windowCoreUrl } from '../connection.ts'
-import { ImageLightbox } from '../chat-image.tsx'
+import { ImageLightbox, VIEWER_BOX } from '../chat-image.tsx'
 import { Button, Hint, MOTION } from '../controls.tsx'
 import { MAX_PREVIEW_BYTES, pinState, previewText, type ChatView } from '../state.ts'
 import { formatBytes } from '../format.ts'
@@ -215,7 +215,7 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
               </Dialog.Overlay>
               <Dialog.Content forceMount asChild aria-describedby={undefined}>
                 <m.div
-                  className="fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated shadow-overlay"
+                  className={VIEWER_BOX}
                   {...MOTION.pop}
                 >
                   <header className="flex h-40 shrink-0 items-center gap-8 border-b pr-8 pl-12">
