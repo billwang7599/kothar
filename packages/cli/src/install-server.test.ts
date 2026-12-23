@@ -31,8 +31,20 @@ function build(version = '9.9.9') {
   mkdirSync(join(root, 'lib'), { recursive: true })
   mkdirSync(join(root, 'extensions', 'home'), { recursive: true })
   writeFileSync(join(root, 'VERSION'), `${version}\n`)
-  // KOTHAR_FAKE_RUNNING: the version a server left running from before answers with.
-  writeFileSync(join(root, 'lib', 'kothar.mjs'), `if (process.argv[2] === 'server') console.log('Kothar server ' + (process.env.KOTHAR_FAKE_RUNNING || '${version}'))\n`)
+  // KOTHAR_FAKE_RUNNING: the version a server left running from before answers with, every time. KOTHAR_FAKE_ANSWERS:
+  // the versions it answers with, one per call and the last one from then on ('?' for no version), counted in
+  // KOTHAR_FAKE_COUNTER.
+  writeFileSync(join(root, 'lib', 'kothar.mjs'), `import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+const { KOTHAR_FAKE_RUNNING: running, KOTHAR_FAKE_ANSWERS: answers, KOTHAR_FAKE_COUNTER: counter } = process.env
+let answer = running || '${version}'
+if (answers && counter) {
+  const n = existsSync(counter) ? Number(readFileSync(counter, 'utf8')) : 0
+  writeFileSync(counter, String(n + 1))
+  const list = answers.split(',')
+  answer = list[Math.min(n, list.length - 1)]
+}
+if (process.argv[2] === 'server') console.log(answer === '?' ? 'Kothar server' : 'Kothar server ' + answer)
+`)
   writeFileSync(join(root, 'extensions', 'home', 'index.ts'), 'export default {}\n')
   cpSync(serviceDir, join(root, 'service'), { recursive: true })
   return root
@@ -234,10 +246,46 @@ it('keeps older versions when the server that answers after the restart is not t
   const m = machine({ linger: 'yes', bwrap: 'works' })
   const lib = join(m.home, '.local', 'lib', 'kothar-server')
   for (const version of ['1.0.0', '1.0.1']) expect(m.run(['--from', build(version)], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  // The installer waits out its 15 s for the right version; a sleep that returns at once keeps this test quick.
+  fake(m.bin, 'sleep', `echo "sleep $*" >> '${join(m.base, 'sleeps.log')}'`)
   const { code, out, err } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Linux', KOTHAR_FAKE_RUNNING: '1.0.1' })
   expect(code).toBe(1)
   expect(out).toContain("Kept older Kothar server versions: the server that answered isn't 1.0.2.")
   expect(err).toContain("The Kothar server that answered isn't 1.0.2.")
+  expect(err).toContain('or is the old one still finishing a reply?')
+  // It asked again for the whole 15 s before deciding: 30 tries, half a second apart.
+  expect(readFileSync(join(m.base, 'sleeps.log'), 'utf8').trim().split('\n')).toEqual(Array(29).fill('sleep 0.5'))
+  expect(readdirSync(lib).sort()).toEqual(['1.0.0', '1.0.1', '1.0.2', 'current'])
+})
+
+it('waits while the old server still answers as it closes, then removes older versions once the new one answers', () => {
+  const m = machine({ linger: 'yes', bwrap: 'works' })
+  fake(m.bin, 'sleep', 'exit 0')
+  const lib = join(m.home, '.local', 'lib', 'kothar-server')
+  for (const version of ['1.0.0', '1.0.1']) expect(m.run(['--from', build(version)], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  const counter = join(m.base, 'answers')
+  const { code, out, err } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Linux', KOTHAR_FAKE_ANSWERS: '1.0.1,1.0.1,1.0.2', KOTHAR_FAKE_COUNTER: counter })
+  expect(err).not.toContain("that answered isn't")
+  expect(code).toBe(0)
+  expect(readFileSync(counter, 'utf8')).toBe('3')
+  expect(out).toContain('Kothar server 1.0.2')
+  expect(out).not.toContain('Kothar server 1.0.1')
+  expect(out).not.toContain('Kept older')
+  expect(readdirSync(lib).sort()).toEqual(['1.0.1', '1.0.2', 'current'])
+})
+
+it('does not claim another version answered when the server never says its version', () => {
+  const m = machine({ linger: 'yes', bwrap: 'works' })
+  fake(m.bin, 'sleep', 'exit 0')
+  const lib = join(m.home, '.local', 'lib', 'kothar-server')
+  for (const version of ['1.0.0', '1.0.1']) expect(m.run(['--from', build(version)], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  const counter = join(m.base, 'answers')
+  const { code, out, err } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Linux', KOTHAR_FAKE_ANSWERS: '1.0.1,?', KOTHAR_FAKE_COUNTER: counter })
+  expect(code).toBe(1)
+  expect(readFileSync(counter, 'utf8')).toBe('30')
+  expect(err).not.toContain("that answered isn't")
+  expect(err).toContain("A Kothar server answered but didn't say its version")
+  expect(out).toContain("Kept older Kothar server versions: the server that answered didn't say which version it is.")
   expect(readdirSync(lib).sort()).toEqual(['1.0.0', '1.0.1', '1.0.2', 'current'])
 })
 

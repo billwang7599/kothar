@@ -285,26 +285,48 @@ if [ "$start" = 0 ]; then
   say "Installed. The service is off; start it when you like."
   exit 0
 fi
+# Wait up to 15 s for the new version to answer. Another version answering isn't final yet: an old server can
+# still answer while it closes (on macOS it finishes running replies first), so only the last answer counts.
+restart_hint="systemctl --user restart $UNIT_NAME (Linux) or launchctl kickstart -k gui/$(id -u)/$AGENT_LABEL (macOS)"
 tries=0
-until answer=$("$bin" server status 2>/dev/null); do
+seen=none
+while :; do
+  if answer=$("$bin" server status 2>/dev/null); then
+    case "$answer" in
+      "Kothar server $version" | "Kothar server $version "* | "Kothar server $version
+"*) seen=new; break ;;
+      # No version: the server couldn't look its own up.
+      "Kothar server" | "Kothar server
+"*) seen=unknown ;;
+      *) seen=other ;;
+    esac
+  else
+    seen=none
+  fi
   tries=$((tries + 1))
-  if [ "$tries" -ge 30 ]; then
+  [ "$tries" -lt 30 ] || break
+  sleep 0.5
+done
+case "$seen" in
+  none)
     keep_old "the new one didn't answer."
     warn "Kothar's server didn't answer after 15 s. See why with: journalctl --user -u $UNIT_NAME (Linux) or ~/Library/Logs/Kothar/server.log (macOS)"
     exit 1
-  fi
-  sleep 0.5
-done
-say "$answer"
-case "$answer" in
-  "Kothar server $version" | "Kothar server $version "* | "Kothar server $version
-"*) ;;
-  *)
+    ;;
+  unknown)
+    say "$answer"
+    keep_old "the server that answered didn't say which version it is."
+    warn "A Kothar server answered but didn't say its version, so it may not be $version. Check with: kothar server status. If it isn't $version, run: $restart_hint"
+    exit 1
+    ;;
+  other)
+    say "$answer"
     keep_old "the server that answered isn't $version."
-    warn "The Kothar server that answered isn't $version. Is another one running on its port? Stop it, then run: systemctl --user restart $UNIT_NAME (Linux) or launchctl kickstart -k gui/$(id -u)/$AGENT_LABEL (macOS)"
+    warn "The Kothar server that answered isn't $version. Is another one running on its port, or is the old one still finishing a reply? Stop it or let it finish, then run: $restart_hint"
     exit 1
     ;;
 esac
+say "$answer"
 if [ "$previous" != "$version" ]; then prune; fi
 say ''
 say 'Next, on your Mac: add this computer in Kothar over SSH (no code needed),'
