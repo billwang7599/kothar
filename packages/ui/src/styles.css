@@ -370,6 +370,14 @@
   }
 }
 
+/* Firefox draws no scrollbar gutter (its scrollbars float over the content), so the sidebar's list, whose right side is
+   that 14 px gutter elsewhere, gets it as padding: its rows stop 8 px short of the edge as in Chromium and WebKit. */
+@supports not selector(::-webkit-scrollbar) {
+  nav[data-reorder] {
+    padding-right: 14px;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .shimmer {
     background: linear-gradient(90deg, var(--faint) 40%, var(--shimmer) 50%, var(--faint) 60%) 0 0 / 300% 100%;
@@ -413,6 +421,13 @@
       [data-highlighted]
     ) {
     transition-duration: var(--hover-in);
+  }
+  /* Held: a row in a gliding list (HoverGlide) darkens one step under the pointer, at once, with the ink wash over the
+     list's own (INTERACTIONS.md [03]); not while a control inside it, its ⋯, is the one pressed. Zero specificity, so
+     the open row's own fill stays. */
+  :where([data-glide-row]:active:not(:has([data-more-button]:active))) {
+    background-color: var(--color-wash);
+    transition-duration: 0ms;
   }
   @media (prefers-reduced-motion: reduce) {
     :where(button, a[href], summary, [role='option'], [role='menuitem'], [role='tab'], [class*='hover:']) {

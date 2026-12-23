@@ -265,3 +265,14 @@ test('every row starts its icon (or dot, or chevron) in one 16 px column, so eve
   // A subagent's dot sits under its space's name: 24 px (the column and gap) further in, less the dot's 4 px inset.
   expect(classes(rowOf('a1'))).toContain('pl-28')
 })
+
+test("New space sits in the list's one gliding wash, not a wash of its own, so moving onto it from a space doesn't jump tone (N-07)", () => {
+  render()
+  const newSpace = host.querySelector<HTMLElement>('[data-new-space]')!
+  expect(newSpace.hasAttribute('data-glide-row')).toBe(true)
+  // Its list's HoverGlide is the one that lights it.
+  expect(newSpace.parentElement!.closest('[data-glide]')).not.toBeNull()
+  expect(newSpace.className).not.toMatch(/hover:bg-/)
+  // Settings, in the footer apart from the list, keeps its own.
+  expect(host.querySelector('[data-settings-row]')!.className).toMatch(/hover:bg-wash/)
+})

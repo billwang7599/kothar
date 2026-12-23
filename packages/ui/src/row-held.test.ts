@@ -1,0 +1,20 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+
+const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+
+test('a row in a gliding list darkens one step while held, at once, unless its ⋯ is the one pressed (INTERACTIONS.md [03])', () => {
+  const rule = /:where\(\[data-glide-row\]:active:not\(:has\(\[data-more-button\]:active\)\)\)\s*\{([^}]*)\}/.exec(css)
+  expect(rule).not.toBeNull()
+  expect(rule![1]).toMatch(/background-color:\s*var\(--color-wash\)/)
+  expect(rule![1]).toMatch(/transition-duration:\s*0ms/)
+})
+
+test("Firefox, which draws no scrollbar gutter, gives the sidebar's list the same 14 px on its right as padding (N-16)", () => {
+  const block = /@supports not selector\(::-webkit-scrollbar\)\s*\{\s*nav\[data-reorder\]\s*\{([^}]*)\}/.exec(css)
+  expect(block).not.toBeNull()
+  expect(block![1]).toMatch(/padding-right:\s*14px/)
+  // Where ::-webkit-scrollbar works (Chromium, WebKit), the gutter itself is 14 px, so both stop rows at the same place.
+  expect(css).toMatch(/\.scroll-inset::-webkit-scrollbar\s*\{[^}]*width:\s*14px/)
+})
