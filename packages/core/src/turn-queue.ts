@@ -19,16 +19,22 @@ export type TurnQueueDeps = Pick<
   // Whether Kothar is offline now (TurnDeps.offline): messages then wait in the queue.
   offline: () => boolean
   // openTurns' own: starts a turn with what was sent, the message's text as the extensions transform it, a mode's
-  // prefixes, and a call whose error goes to the window.
+  // prefixes.
   send: (chat: Chat, text: string, attachments: Attachment[], reports: Report[], continuation: undefined, typed: Typed[]) => void
   transformed: (hook: 'transformMessage', chat: Chat, text: string) => string
   withModePrefixes: (chat: Chat, text: string) => string
-  reportErrors: (run: () => void) => void
+  // Why the chat can't start a turn now (turn.ts whyCantStart), checked without changing anything; undefined if it can.
+  whyCantStart: (chat: Chat) => string | undefined
 }
 
 export function openTurnQueue(deps: TurnQueueDeps) {
   const { chats, broadcast, append, adapterFor, isQuitting, checkActive, turnSent, activity, workerLimit } = deps
-  const { offline, send, transformed, withModePrefixes, reportErrors } = deps
+  const { offline, send, transformed, withModePrefixes, whyCantStart } = deps
+  // Chats whose queue waits because a turn couldn't start (engine off, signed out, no model that runs, the sandbox):
+  // they're tried again when something that could unblock them changes (resumeBlocked), never in a loop.
+  const blocked = new Set<string>()
+  // The last reason each blocked chat was told, so trying again doesn't repeat the same error.
+  const told = new Map<string, string>()
 
   // Pictures past LARGE_ATTACHMENT_BYTES aren't read in: no engine's API takes one that big, and the prompt names every
   // file by path anyway (memory.ts withAttachments), so the agent can still open it with its own tools.
@@ -99,7 +105,10 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     }
   }
 
-  const sendQueue = (chat: Chat, message?: Omit<QueuedMessage, 'id'>) => {
+  // keep: message stays in the queue if the turn can't start, for a caller with nowhere else to put it (a subagent's
+  // report, a reply from another space, an accepted Edit); then the reason is returned rather than thrown. Without it,
+  // the caller hears the error and keeps message itself (the user's own send gives it back as chat.refused).
+  const sendQueue = (chat: Chat, message?: Omit<QueuedMessage, 'id'>, keep = false): string | undefined => {
     const queue = chat.queue
     if (queue.length) setQueue(chat, [])
     const parts = message ? [...queue, message] : queue
@@ -112,10 +121,34 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       const text = typed.flatMap((part) => (part.text ? [part.text] : [])).join('\n\n')
       const each = typed.map(({ text, attachments, from }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }) }))
       send(chat, text, typed.flatMap((part) => part.attachments ?? []), reports, undefined, each)
+      told.delete(chat.info.id)
+      return undefined
     } catch (error) {
       chat.modes = undefined
-      if (queue.length) setQueue(chat, queue)
-      throw error
+      // Kept only if the turn never logged it: a chat that's running took it in already.
+      const kept = keep && message !== undefined && chat.status === 'idle'
+      if (kept) setQueue(chat, [...queue, { id: randomBytes(4).toString('hex'), ...message }])
+      else if (queue.length) setQueue(chat, queue)
+      if (chat.queue.length) blocked.add(chat.info.id)
+      if (!kept) throw error
+      const why = messageOf(error)
+      told.set(chat.info.id, why)
+      return why
+    }
+  }
+
+  // Sends a queue that may not start: one that can't stays where it is, quietly, and is tried again by resumeBlocked.
+  // One that fails for another reason says so, once per reason.
+  const tryQueue = (chat: Chat) => {
+    const id = chat.info.id
+    if (whyCantStart(chat) !== undefined) return void blocked.add(id)
+    try {
+      sendQueue(chat)
+    } catch (error) {
+      const why = messageOf(error)
+      if (told.get(id) === why) return
+      told.set(id, why)
+      broadcast({ type: 'error', message: why })
     }
   }
 
@@ -134,7 +167,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     )
     for (const chat of waiting) {
       if (isQuitting() || offline() || waitsForSlot(chat) || !chats.has(chat.info.id)) continue
-      reportErrors(() => sendQueue(chat))
+      tryQueue(chat)
     }
   }
 
@@ -149,21 +182,45 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       // A worker that hasn't started yet goes by its slot (startWaitingWorkers); one that has, such as a finished one
       // its subagent's report waited for while offline, runs its queue as a space does.
       if ((chat.info.worker && chat.turns === 0) || chat.info.archived || chat.status !== 'idle' || chat.finishing || !chat.queue.length) continue
-      reportErrors(() => sendQueue(chat))
+      tryQueue(chat)
     }
     if (!isQuitting()) startWaitingWorkers()
   }
 
-  // before: messages that go ahead of message in the same turn, as when Edit sends a turn's group again.
-  const enqueue = (chat: Chat, message: Omit<QueuedMessage, 'id'>, before: Omit<QueuedMessage, 'id'>[] = []) => {
+  // Something that may let a blocked chat start changed (core.ts calls it after an engine, account, model list, chat or
+  // permission change): each blocked chat whose turn can start now sends its queue, once. Chats that are busy,
+  // finishing, archived or offline are left to the paths that already run their queue (finishWith, unarchive, online).
+  const resumeBlocked = () => {
+    if (!blocked.size || isQuitting()) return
+    const ids = [...blocked]
+    blocked.clear()
+    for (const id of ids) {
+      const chat = chats.get(id)
+      if (!chat?.queue.length) {
+        told.delete(id)
+        continue
+      }
+      if (chat.status !== 'idle' || chat.finishing || chat.info.archived || offline()) continue
+      if (waitsForSlot(chat)) continue
+      tryQueue(chat)
+    }
+  }
+
+  // before: messages that go ahead of message in the same turn, as when Edit sends a turn's group again. keep: see
+  // sendQueue; an archived chat keeps it too, to run once unarchived. Returns why a kept message waits, if it does.
+  const enqueue = (chat: Chat, message: Omit<QueuedMessage, 'id'>, before: Omit<QueuedMessage, 'id'>[] = [], keep = false): string | undefined => {
     if (isQuitting()) throw new Error('Kothar is quitting')
-    checkActive(chat)
     const ahead = before.map((m) => ({ id: randomBytes(4).toString('hex'), ...m }))
+    if (keep && chat.info.archived) {
+      setQueue(chat, [...chat.queue, ...ahead, { id: randomBytes(4).toString('hex'), ...message }])
+      return `"${chat.info.name}" is archived. Unarchive it to run it.`
+    }
+    checkActive(chat)
     // Offline, an idle chat's message waits in its queue, as one sent mid-turn does, and goes once it's back. So does
     // one sent while the last turn's changes line is made (Chat.finishing): it goes once the line is logged.
     if (chat.status === 'idle' && !chat.finishing && !waitsForSlot(chat) && !offline()) {
       if (ahead.length) chat.queue = [...chat.queue, ...ahead]
-      return sendQueue(chat, message)
+      return sendQueue(chat, message, keep)
     }
     const waits = chat.status === 'idle' && waitsForSlot(chat)
     setQueue(chat, [...chat.queue, ...ahead, { id: randomBytes(4).toString('hex'), ...message }])
@@ -174,7 +231,8 @@ export function openTurnQueue(deps: TurnQueueDeps) {
         title: `${chat.info.name} waits to start: this chat already runs as many subagents as Settings → Agents → Subagents allows`,
       }))
     }
+    return undefined
   }
 
-  return { imagesFor, canSteer, steer, landSteer, unsteer, setQueue, sendQueue, waitsForSlot, startWaitingWorkers, resumeQueues, enqueue }
+  return { imagesFor, canSteer, steer, landSteer, unsteer, setQueue, sendQueue, waitsForSlot, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue }
 }

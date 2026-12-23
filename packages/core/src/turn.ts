@@ -490,11 +490,21 @@ export function openTurns(deps: TurnDeps) {
     )
   }
 
+  // A report (a subagent's, or another space's reply) for a chat that may not be able to run now: it waits in that
+  // chat's queue, saved, and goes once the chat can start (turn-queue.ts resumeBlocked). The user hears why, once.
+  const deliver = (to: Chat, message: Omit<QueuedMessage, 'id'>) => {
+    const why = enqueue(to, message, [], true)
+    if (why === undefined) return
+    const from = message.report?.name ?? 'A subagent'
+    const what = message.report?.space?.reply ? `"${from}" answered. The answer` : `"${from}" finished. Its report`
+    broadcast({ type: 'error', message: `${what} waits in "${to.info.name}" and goes once it can run. ${why}` })
+  }
+
   const finishWith = (chat: Chat, error?: string, changes?: Pick<WorkerReport, 'changes' | 'summary'>) => {
     // Deleted while its changes were summed up: it's gone, as a worker deleted mid-turn is.
     if (!chats.has(chat.info.id) || isQuitting()) return
     const parent = chat.info.worker && !chat.info.quiet ? parentOf(chat) : undefined
-    if (parent) reportErrors(() => enqueue(parent, reportOf(chat, error, changes)))
+    if (parent) reportErrors(() => deliver(parent, reportOf(chat, error, changes)))
     if (!chat.info.worker && deps.spaceTurnEnded) reportErrors(() => deps.spaceTurnEnded!(chat, error))
     showReport(chat, error)
     // Only an idle chat sends its queue: one a message already started (or an extension holds) sends it when that ends.
@@ -516,7 +526,7 @@ export function openTurns(deps: TurnDeps) {
   const stopAwaiting = (chat: Chat) => {
     if (!chats.has(chat.info.id) || isQuitting()) return
     const parent = chat.info.quiet ? undefined : parentOf(chat)
-    if (parent) reportErrors(() => enqueue(parent, reportOf(chat, STOPPED_AWAITING)))
+    if (parent) reportErrors(() => deliver(parent, reportOf(chat, STOPPED_AWAITING)))
     leave(chat)
   }
 
@@ -559,7 +569,7 @@ export function openTurns(deps: TurnDeps) {
     if (allStopped()) allStoppedWaiters.splice(0).forEach((resolve) => resolve())
     if (!chat.info.worker || !chats.has(chat.info.id)) return
     const parent = chat.info.quiet ? undefined : parentOf(chat)
-    if (parent) reportErrors(() => enqueue(parent, reportOf(chat, `its folder ${chat.dir} is gone`)))
+    if (parent) reportErrors(() => deliver(parent, reportOf(chat, `its folder ${chat.dir} is gone`)))
     showReport(chat, `its folder ${chat.dir} is gone`)
     chat.stopAsked = undefined
     // It can't be woken without its folder, so subagents it started go on under its lead, who gets their reports.
@@ -670,6 +680,9 @@ export function openTurns(deps: TurnDeps) {
   const retryFailed = (chat: Chat, entry: number) => {
     if (chat.status !== 'idle' || chat.held || chat.queue.length || chat.waits.size) return
     if (failedTurn(chat.entries)?.end !== entry) return
+    // Refused before anything is queued, so a turn that can't start leaves nothing behind to run later by surprise.
+    const why = whyCantStart(chat)
+    if (why) throw new Error(why)
     retry(chat)
   }
 
@@ -936,22 +949,37 @@ export function openTurns(deps: TurnDeps) {
   // Whether the chat can take a turn now, and on what. Throws why not. role: an extension's model list for this turn
   // (TurnOptions), used when it has models that can run; the chat keeps its own engine and model.
   const checkCanStart = (chat: Chat, role?: ModelRole) => {
+    const { run, roleRun, editAnywhere } = startChecks(chat, role)
+    // A chat that follows its list moves to the engine it picks; one whose own pick is on a skipped engine
+    // (host.skipEngine) runs this turn on its list and keeps its pick for later.
+    if (run && !roleRun && run.engine !== chat.info.engine && chat.info.model === undefined) updateChat(chat, { engine: run.engine })
+    const adapter = adapterFor(run?.engine ?? chat.info.engine)!
+    return { run, adapter, editAnywhere, roleUsed: roleRun !== undefined }
+  }
+  // checkCanStart's checks alone, changing nothing.
+  const startChecks = (chat: Chat, role?: ModelRole) => {
     if (isQuitting()) throw new Error('Kothar is quitting')
     if (chat.status !== 'idle') throw new Error('A turn is already running in this chat')
     checkActive(chat)
     const roleRun = role && models.lists()[role]?.length ? models.runOf({ engine: chat.info.engine, role }) : undefined
     const run = roleRun ?? models.runOf(chat.info)
-    // A chat that follows its list moves to the engine it picks; one whose own pick is on a skipped engine
-    // (host.skipEngine) runs this turn on its list and keeps its pick for later.
-    if (run && !roleRun && run.engine !== chat.info.engine && chat.info.model === undefined) updateChat(chat, { engine: run.engine })
     const cant = run ? undefined : models.whyNot(chat.info)
     if (cant) throw new Error(cant)
-    const adapter = adapterFor(run?.engine ?? chat.info.engine)!
     const editAnywhere = editsAnywhere(...switchesOf(chat))
     if (!machine.canSandbox && !editAnywhere && UNSANDBOXED_NEEDS_EDIT_ANYWHERE) {
       throw new Error(SANDBOX_REFUSAL)
     }
-    return { run, adapter, editAnywhere, roleUsed: roleRun !== undefined }
+    return { run, roleRun, editAnywhere }
+  }
+  // Why the chat can't start a turn now, on its own model list (an extension's list for the turn only widens it), or
+  // undefined if it can: asked before something is taken out to be sent (Edit), or before a waiting queue is tried.
+  const whyCantStart = (chat: Chat) => {
+    try {
+      startChecks(chat)
+      return undefined
+    } catch (error) {
+      return messageOf(error)
+    }
   }
 
   // Logs the turn's input and makes the prompt that carries it with the chat's memory. The chat runs from here.
@@ -1243,7 +1271,7 @@ export function openTurns(deps: TurnDeps) {
   const offline = () => deps.offline?.() === true
 
   // The queue and steering (turn-queue.ts).
-  const { imagesFor, canSteer, steer, landSteer, unsteer, setQueue, sendQueue, startWaitingWorkers, resumeQueues, enqueue } = openTurnQueue({
+  const { imagesFor, canSteer, steer, landSteer, unsteer, setQueue, sendQueue, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue } = openTurnQueue({
     chats,
     broadcast,
     append,
@@ -1257,7 +1285,7 @@ export function openTurns(deps: TurnDeps) {
     send: (chat, text, attachments, reports, continuation, typed) => send(chat, text, attachments, reports, continuation, typed),
     transformed,
     withModePrefixes,
-    reportErrors,
+    whyCantStart: (chat) => whyCantStart(chat),
   })
 
   const sendMessage = (chat: Chat, rawText: unknown, uploads: unknown, steering = false) => {
@@ -1472,8 +1500,11 @@ export function openTurns(deps: TurnDeps) {
     send,
     sendMessage,
     enqueue,
+    deliver,
+    whyCantStart,
     setQueue,
     resumeQueues,
+    resumeBlocked,
     canSteer,
     interrupt,
     respond,

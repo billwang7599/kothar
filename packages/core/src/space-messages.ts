@@ -124,6 +124,9 @@ export type SpaceMessagesDeps<C extends Chat> = {
   chats: () => Iterable<C>
   // As a subagent's report is queued for its lead: an idle chat starts a turn with it, a busy one after its turn.
   enqueue: (chat: C, message: Queued) => void
+  // As enqueue, but a sender that can't start a turn now keeps the reply in its queue, to run once it can (turn.ts
+  // deliver): it counts as sent, so a restart doesn't hand it over again.
+  deliver: (chat: C, message: Queued) => void
   // Replaces a chat's queue (turn-queue.ts setQueue), saved.
   setQueue: (chat: C, queue: C['queue']) => void
   // Which senders the space's latest reply went to (readReplied), and keeping that (saveReplied).
@@ -135,13 +138,14 @@ export type SpaceMessagesDeps<C extends Chat> = {
 const isQuestion = (q: { report?: QueuedReport }) => q.report?.space !== undefined && !q.report.space.reply
 const isSpace = (chat: Chat) => !chat.info.worker && chat.info.extension === undefined
 
-export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, setQueue, replied, setReplied }: SpaceMessagesDeps<C>) {
+export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, deliver, setQueue, replied, setReplied }: SpaceMessagesDeps<C>) {
   // Only queued, not run: for a sender that's archived, until it's unarchived (core.ts runs its queue then).
   const hold = (sender: C, message: Queued) => setQueue(sender, [...sender.queue, { id: randomUUID().slice(0, 8), ...message } as C['queue'][number]])
   // Each sender gets the space's reply (or, with no answer coming, why not) once. A sender that's archived gets it in
-  // its queue, to run once it's unarchived. One that can't take it now (Kothar quitting) is skipped, so one sender never
-  // keeps the rest from hearing. Returns the senders it went to.
-  const replyTo = (space: C, to: { chatId: string; hops: number }[], text: string, error?: string, put = enqueue) => {
+  // its queue, to run once it's unarchived, and one that can't start a turn now keeps it there until it can (deliver).
+  // One that can't take it at all (Kothar quitting) is skipped, so one sender never keeps the rest from hearing.
+  // Returns the senders it went to.
+  const replyTo = (space: C, to: { chatId: string; hops: number }[], text: string, error?: string, put = deliver) => {
     const once = new Map<string, number>()
     for (const { chatId, hops } of to) once.set(chatId, Math.max(once.get(chatId) ?? 0, hops))
     const sent: string[] = []
