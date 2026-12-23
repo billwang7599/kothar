@@ -101,6 +101,19 @@ export function keepFromSandbox(path: string) {
   return () => void keptFromSandbox.delete(path)
 }
 
+// Lists of paths kept the same way, read again each time a sandbox starts: what extensions keep (core.extensionSecrets)
+// changes as they're installed and removed.
+const keptLists = new Set<() => string[]>()
+
+/** Keeps every path list() names when a sandbox starts out of it, as keepFromSandbox does. Returns its undo. */
+export function keepListFromSandbox(list: () => string[]) {
+  keptLists.add(list)
+  return () => void keptLists.delete(list)
+}
+
+/** Every path kept from sandboxes started now: keepFromSandbox's and keepListFromSandbox's, once each. */
+export const keptPaths = () => [...new Set([...keptFromSandbox, ...[...keptLists].flatMap((list) => list())])]
+
 export function sandboxed(command: string, args: string[], sandbox: Sandbox, platform: NodeJS.Platform) {
   if (platform !== 'darwin') {
     throw new Error(`Kothar can't sandbox engines on ${platform} yet, so it won't start one that should be sandboxed`)
@@ -116,7 +129,7 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   })
   const allowed = filters(writable, 'W')
   const kept = filters(sandbox.readOnly ?? [], 'R')
-  const secrets = [...keptFromSandbox]
+  const secrets = keptPaths()
   const hidden = {
     rules: secrets.map((_, i) => `(deny file-read* (subpath (param "H${i}")))`).join(''),
     params: secrets.flatMap((path, i) => ['-D', `H${i}=${realPath(path)}`]),

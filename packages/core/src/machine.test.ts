@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import {
   createLocalMachine,
   keepFromSandbox,
+  keepListFromSandbox,
   NO_DIALOG_RULES,
   NO_DIALOG_SERVICES,
   realPath,
@@ -470,6 +471,25 @@ describe('the sandbox profile', () => {
       rmSync(root, { recursive: true, force: true })
     }
     expect(sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args[1]).not.toContain('(param "O")')
+  })
+
+  it("asks a kept list again at each sandbox's start (what extensions keep), and a path kept twice is denied once", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kothar-keep-'))
+    const [first, second] = [join(dir, 'pairing.msg'), join(dir, 'state.json')]
+    let now = [first]
+    const kept = () => sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args.filter((arg) => /^H\d+=/.test(arg))
+    const forgetList = keepListFromSandbox(() => now)
+    const forgetOne = keepFromSandbox(first)
+    try {
+      expect(kept()).toEqual([`H0=${realPath(first)}`])
+      now = [first, second]
+      expect(kept()).toEqual([`H0=${realPath(first)}`, `H1=${realPath(second)}`])
+    } finally {
+      forgetList()
+      forgetOne()
+      rmSync(dir, { recursive: true, force: true })
+    }
+    expect(kept()).toEqual([])
   })
 
   it("leaves the keychain's own service alone, so an engine's keychain login keeps working", () => {

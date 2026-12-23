@@ -315,3 +315,14 @@ it("keeps the CLI's token, the file it's written through first, sessions' keys a
   await kothar.close()
   expect(params()).toEqual([])
 })
+
+it("keeps what an extension names in its own folder from every sandbox while it runs, on or off (Extension.keepFromAgents)", async () => {
+  const garage = tempDir()
+  const keeper = { id: 'keeper', name: 'Keeper', description: '', enabledByDefault: false, keepFromAgents: ['pairing.msg', '../other'] }
+  const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters, extensions: [keeper] })
+  const kept = () => sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args.filter((arg) => /^H\d+=/.test(arg)).map((arg) => arg.replace(/^H\d+=/, ''))
+  expect(kept()).toContain(realPath(join(garage, 'extensions', 'keeper', 'pairing.msg')))
+  expect(kept().some((path) => path.endsWith('/other'))).toBe(false)
+  await kothar.close()
+  expect(kept()).toEqual([])
+})

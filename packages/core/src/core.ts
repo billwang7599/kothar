@@ -98,6 +98,7 @@ import { openImportSetup } from './import-setup.ts'
 import { openDebugNotices } from './debug-notice.ts'
 import { STREAMED_FILE } from './streamed-text.ts'
 import { openSessionKeys } from './session-keys.ts'
+import { extensionSecrets } from './extension-secrets.ts'
 
 const STOP_GRACE_MS = 60_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
@@ -1907,6 +1908,8 @@ function assembleCore(options: {
       return mcp.handle
     },
     handle,
+    // What extensions keep from agents now (Extension.keepFromAgents), for startCore to keep from every sandbox.
+    extensionSecrets: () => extensionSecrets(extensions, garage),
     async close(force = false) {
       quitting = true
       for (const extension of extensions) stopExtension(extension)

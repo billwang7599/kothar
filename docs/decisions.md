@@ -656,3 +656,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   for in the chat's places only), a click shows it in Finder, and Open asks first. `file.open` refuses it without
   `outside`, so an agent's link still can't make the user's apps open something anywhere on the Mac. Don't go back to
   answering not found: a file saved to Downloads read as plain text with no way to get to it.
+- **An extension hides only files in its own folder from agents** (`Extension.keepFromAgents`, core
+  `extension-secrets.ts`, machine.ts `keepListFromSandbox`): it names them relative to `host.storage.dir`, and a name
+  that leaves the folder is dropped, so no extension can hide what agents work on. The list is read again each time a
+  sandbox starts, so it covers an extension that's off (a key still valid once it's turned on) and one installed since.
