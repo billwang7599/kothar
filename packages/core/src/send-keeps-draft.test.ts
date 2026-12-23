@@ -54,7 +54,8 @@ const streamed = async (core: Core, text = 'big file') => {
 
 describe('a refused draft comes back', () => {
   it('on a machine that cannot sandbox: the text, inline and streamed files, and a message naming the profile', async () => {
-    const t = open({ ...localMachine, canSandbox: false })
+    // No reason known (whyNoSandbox): the refusal comes as it always has, with no detail.
+    const t = open({ ...localMachine, canSandbox: false, whyNoSandbox: undefined })
     const big = await streamed(t.core)
     t.handle({ type: 'chat.send', chatId: 'main', text: 'hello there', attachments: [inline, big], draft: true })
     expect(t.refused()).toEqual([

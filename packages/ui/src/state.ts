@@ -981,7 +981,7 @@ function reduceAll(state: State, action: Action): State {
           ...c,
           restored: { text: action.text, attachments: action.attachments, nonce: (c.restored?.nonce ?? 0) + 1 },
         })),
-        { message: action.error, kind: 'error', ...(action.detail && { detail: action.detail }), ...(offer && { action: allowAllAction(action.chatId) }) },
+        { message: action.error, detail: action.detail, kind: 'error', ...(offer && { action: allowAllAction(action.chatId) }) },
       )
     }
     case 'chat.delta':
