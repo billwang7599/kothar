@@ -194,3 +194,36 @@ test('a sideways swipe over a code block as the scroll stops scrolls the code bl
   swipe(5, 40)
   expect(code.scrollLeft).toBe(50)
 })
+
+test('the view going away mid-scroll leaves no timer behind to fire into it', async () => {
+  await render(items, 'idle')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    scroll()
+    expect(scrolling()).toBe(true)
+    expect(vi.getTimerCount()).toBe(1)
+    act(() => root.unmount())
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+    root = createRoot(container)
+  }
+})
+
+test('the view going away while a button is down removes the window listeners the press added', async () => {
+  await render(items, 'idle')
+  const added = vi.spyOn(window, 'addEventListener')
+  const removed = vi.spyOn(window, 'removeEventListener')
+  try {
+    pointer('pointerdown', feed())
+    const up = added.mock.calls.find(([type]) => type === 'pointerup')?.[1]
+    expect(up).toBeTypeOf('function')
+    act(() => root.unmount())
+    expect(removed).toHaveBeenCalledWith('pointerup', up, true)
+    expect(removed).toHaveBeenCalledWith('pointercancel', up, true)
+  } finally {
+    added.mockRestore()
+    removed.mockRestore()
+    root = createRoot(container)
+  }
+})
