@@ -124,12 +124,14 @@ const isDir = (path: string) => {
   }
 }
 
-export function createLibrary(storage: ExtensionStorage) {
+// damaged: tells the user, once, that state.json couldn't be read (it's kept aside, and skills start from defaults).
+export function createLibrary(storage: ExtensionStorage, options: { damaged?: (text: string) => void } = {}) {
   const root = join(storage.dir, SKILLS_DIR)
 
   const state = (): State => {
+    const text = storage.read(STATE)
     try {
-      const saved = JSON.parse(storage.read(STATE) ?? '{}') as Partial<State>
+      const saved = JSON.parse(text ?? '{}') as Partial<State>
       return {
         off: Array.isArray(saved.off) ? saved.off : [],
         sources: saved.sources ?? {},
@@ -137,8 +139,25 @@ export function createLibrary(storage: ExtensionStorage) {
         linkOff: saved.linkOff && typeof saved.linkOff === 'object' ? saved.linkOff : {},
       }
     } catch {
+      setAside()
       return { off: [], sources: {}, links: [], linkOff: {} }
     }
+  }
+  // A state.json that won't parse is moved aside (never over one kept earlier) and the user is told once: the next
+  // read finds no file, so it neither moves nor tells again, and the next save can't write over what was there.
+  const setAside = () => {
+    const file = join(storage.dir, STATE)
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    let aside = `${file}.damaged-${stamp}`
+    for (let n = 2; existsSync(aside); n++) aside = `${file}.damaged-${stamp}-${n}`
+    try {
+      renameSync(file, aside)
+    } catch {
+      return
+    }
+    options.damaged?.(
+      `Your skills settings couldn't be read, so skills you'd turned off are on again and linked folders are unlinked. Turn those off and link again in Settings → Skills. The old file is kept as ${aside.slice(storage.dir.length + 1)}.`,
+    )
   }
   const save = (next: State) => storage.write(STATE, `${JSON.stringify(next, null, 2)}\n`)
 

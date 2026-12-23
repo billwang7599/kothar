@@ -1,4 +1,5 @@
-// A skill save that fails part way (a full disk) never loses the skill's old text or leaves a half-made skill behind.
+// A skill save that fails part way (a full disk) never loses the skill's old text or leaves a half-made skill behind,
+// and a damaged state.json is kept aside and told about once instead of quietly turning skills back on.
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -22,6 +23,7 @@ const { createLibrary } = await import('./library.ts')
 const dirs: string[] = []
 afterEach(() => {
   disk.room = undefined
+  vi.useRealTimers()
   dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
 })
 const folder = () => {
@@ -40,7 +42,8 @@ function library() {
     read: (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : undefined),
     write: (name: string, text: string) => write(join(dir, name), text),
   }
-  return { dir, root: join(dir, 'skills'), lib: createLibrary(storage as never) }
+  const damaged = vi.fn()
+  return { dir, root: join(dir, 'skills'), damaged, lib: createLibrary(storage as never, { damaged }) }
 }
 const skillMd = (name: string, body: string) => `---\nname: ${name}\ndescription: Deploys\n---\n\n${body}\n`
 
@@ -87,5 +90,36 @@ describe('creating a skill', () => {
     mkdirSync(join(root, 'deploy'), { recursive: true })
     expect(lib.create('deploy', 'Deploys', 'Steps', 'an agent')).toBe('deploy')
     expect(() => lib.create('deploy', 'Deploys', 'Again', 'an agent')).toThrow(/already exists/)
+  })
+})
+
+describe('a damaged state.json', () => {
+  it('is kept aside, told about once, and not written over by the next save', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-23T06:00:00.000Z'))
+    const { dir, root, damaged, lib } = library()
+    write(join(root, 'deploy', 'SKILL.md'), skillMd('deploy', 'Steps'))
+    const cut = JSON.stringify({ off: ['deploy'], sources: { deploy: { from: 'an agent', at: 'x' } }, links: [], linkOff: {} }).slice(0, 30)
+    write(join(dir, 'state.json'), cut)
+    // One kept aside earlier at the same moment stays as it was.
+    write(join(dir, 'state.json.damaged-2026-12-23T06-00-00-000Z'), 'earlier')
+    lib.list()
+    lib.list()
+    expect(damaged).toHaveBeenCalledTimes(1)
+    expect(damaged.mock.calls[0]![0]).toMatch(/skills you'd turned off are on again.*state\.json\.damaged-2026-12-23T06-00-00-000Z-2/)
+    expect(readFileSync(join(dir, 'state.json.damaged-2026-12-23T06-00-00-000Z'), 'utf8')).toBe('earlier')
+    expect(readFileSync(join(dir, 'state.json.damaged-2026-12-23T06-00-00-000Z-2'), 'utf8')).toBe(cut)
+    lib.create('notes', 'Takes notes', 'Steps', 'an agent')
+    expect(readFileSync(join(dir, 'state.json.damaged-2026-12-23T06-00-00-000Z-2'), 'utf8')).toBe(cut)
+    expect(damaged).toHaveBeenCalledTimes(1)
+  })
+
+  it("isn't moved or told about when it reads fine or isn't there", () => {
+    const { dir, damaged, lib } = library()
+    lib.list()
+    write(join(dir, 'state.json'), JSON.stringify({ off: [] }))
+    lib.list()
+    expect(damaged).not.toHaveBeenCalled()
+    expect(readdirSync(dir)).toEqual(['state.json'])
   })
 })

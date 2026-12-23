@@ -210,7 +210,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
   const libraries = new Map<string, Library>()
   const libraryOf = (host: ExtensionHost) => {
     let library = libraries.get(host.storage.dir)
-    if (!library) libraries.set(host.storage.dir, (library = createLibrary(host.storage)))
+    if (!library) libraries.set(host.storage.dir, (library = createLibrary(host.storage, { damaged: (text) => host.error?.(text) })))
     return library
   }
 
