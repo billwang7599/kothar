@@ -225,6 +225,8 @@ type SettingsProps = Omit<PageProps, 'openPage'> & {
   // Back from the Marketplace it opened (Add skills…, Add servers…): the button that opened it takes focus again; a
   // link (a skill's row), the row or link with that url.
   back?: boolean | string
+  // Opened for a page (a kothar:settings link, the usage ring): focus goes into that page (landingFocus).
+  landing?: boolean
 }
 
 // What takes focus back from the Marketplace: the row or link whose url opened it, else the Add… button.
@@ -234,7 +236,22 @@ function backFocus(back: true | string) {
   return links.find((el) => el.dataset.link === back) ?? page?.querySelector<HTMLElement>('[data-open-market-tab]') ?? null
 }
 
-export function SettingsDialog({ open, page, openPage, close, back = false, ...props }: SettingsProps) {
+/**
+ * What takes focus when Settings opens for a page: in the place a link points to, its Add account… (Account switching's
+ * "Add accounts in Settings → Engines") or else its first control; else the page itself, so the next Tab goes through
+ * it rather than starting over at the sidebar.
+ */
+function landingFocus(anchor: string | undefined) {
+  const dialog = document.querySelector(`[data-popup="${SETTINGS_POPUP}"]`)
+  const target = anchor ? document.getElementById(anchor) : null
+  const control = target && dialog?.contains(target)
+    ? (target.querySelector<HTMLElement>('[data-account-add]:not([disabled])') ??
+      target.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]'))
+    : null
+  return control ?? dialog?.querySelector<HTMLElement>('[role=tabpanel][data-state=active]') ?? null
+}
+
+export function SettingsDialog({ open, page, openPage, close, back = false, landing = false, ...props }: SettingsProps) {
   const communityOn = props.communityExtensions ?? false
   // A part's page of its own shows only while this Kothar has the part (an older core may not). Then each installed
   // extension's page, by name, under Installed.
@@ -278,7 +295,7 @@ export function SettingsDialog({ open, page, openPage, close, back = false, ...p
       id={open ? SETTINGS_POPUP : undefined}
       title="Settings"
       onClose={requestClose}
-      firstFocus={back ? () => backFocus(back) : undefined}
+      firstFocus={back ? () => backFocus(back) : landing ? () => landingFocus(moved.anchor) : undefined}
     >
                 <Tabs.Root
                   className="flex min-h-0 min-w-0 flex-1 bg-bg max-[600px]:flex-col"

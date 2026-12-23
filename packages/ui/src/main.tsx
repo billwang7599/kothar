@@ -355,6 +355,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const openSettings = useCallback((page?: SettingsPage) => {
     if (page) setSettingsPage(page)
     setSettingsBack(false)
+    setSettingsLanding(!!page)
     setSettingsOpen(true)
   }, [])
   // A kothar:settings/<page>#<anchor> link in an extension's view: the page, then its anchor shown once it's drawn
@@ -462,6 +463,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   // Settings is back from the Marketplace it opened: its Add… button takes focus again, not the window; or the row
   // whose link opened it, by that link (a skill's row).
   const [settingsBack, setSettingsBack] = useState<boolean | string>(false)
+  // Settings opened for a page (a link, the usage ring): focus goes into that page, not the dialog.
+  const [settingsLanding, setSettingsLanding] = useState(false)
   // The category the Marketplace opens on: Skills from the / picker's Browse skills…, else the one picked last.
   const [marketKind, setMarketKind] = useState<MarketKindFilter>()
   // The entry it opens on, from a kothar:marketplace/skill/<id> link.
@@ -798,6 +801,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               openPage={setSettingsPage}
               open={settingsOpen}
               back={settingsBack}
+              landing={settingsLanding}
               close={() => setSettingsOpen(false)}
             />
             {selected ? (
