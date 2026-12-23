@@ -612,19 +612,35 @@ export function savePublishedPorts(garage: string, corePorts: number[]) {
 
 /**
  * Takes down only Kothar's leftover entries for old core ports (on a server start after KOTHAR_PORT changed), leaving
- * the current one and everyone else's alone. Returns the Tailscale ports it cleared.
+ * the current one and everyone else's alone. Returns the Tailscale ports it cleared, and every address Serve still
+ * sends to this core afterwards. Each port is read again just before it comes down: an `expose` run meanwhile may have
+ * put the current core on that same port, and that entry must stay.
  */
 export async function retireOldEntries(
   options: TailscaleOptions,
   { corePort, oldCorePorts }: { corePort: number; oldCorePorts: readonly number[] },
-): Promise<Result<{ removed: number[] }>> {
+): Promise<Result<{ removed: number[]; live: string[] }>> {
   const bad = checkPorts(corePort)
   if (bad) return fail(bad)
   const old = oldCorePorts.filter((p) => p !== corePort)
-  if (old.length === 0) return { ok: true, removed: [] }
+  if (old.length === 0) return { ok: true, removed: [], live: [] }
   const at = await ready(options)
   if (!at.ok) return at
-  const before = await readServe(options, at.bin, corePort, old)
-  if (!before.ok) return before
-  return removeEntries(options, at.bin, staleEntries(before.uses, at.dnsName))
+  let now = await readServe(options, at.bin, corePort, old)
+  if (!now.ok) return now
+  const removed: number[] = []
+  for (const port of staleEntries(now.uses, at.dnsName)) {
+    // The first read may be seconds old by now (tailscale can be slow to answer): read once more right before.
+    now = await readServe(options, at.bin, corePort, old)
+    if (!now.ok) return now
+    if (!staleEntries(now.uses, at.dnsName).includes(port)) continue
+    const taken = await removeEntries(options, at.bin, [port])
+    if (!taken.ok) return taken
+    removed.push(port)
+  }
+  if (removed.length > 0) {
+    now = await readServe(options, at.bin, corePort, old)
+    if (!now.ok) return now
+  }
+  return { ok: true, removed, live: liveOrigins(now.uses) }
 }

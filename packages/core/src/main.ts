@@ -207,10 +207,12 @@ async function retireOldTailscale(garage: string, port: number, access: RemoteAc
     console.error(`Kothar's port changed from ${old.join(', ')} to ${port}, and its old Tailscale address couldn't be taken down: ${result.failure.message}`)
     return
   }
+  // Only what this clean-up handled: an expose that ran meanwhile saved the new port and its address, and they stay.
+  const live = new Set(result.live)
   for (const origin of access.publicOrigins()) {
-    if (result.removed.includes(Number(new URL(origin).port || 443))) access.setPublicOrigin(origin, false)
+    if (result.removed.includes(Number(new URL(origin).port || 443)) && !live.has(origin)) access.setPublicOrigin(origin, false)
   }
-  savePublishedPorts(garage, [])
+  savePublishedPorts(garage, publishedPorts(garage).filter((p) => !old.includes(p)))
   if (result.removed.length) {
     console.log(`Kothar's port changed from ${old.join(', ')} to ${port}, so its old Tailscale address was taken down. Share it again: kothar server expose --tailscale`)
   }

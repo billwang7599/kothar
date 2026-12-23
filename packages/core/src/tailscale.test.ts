@@ -636,10 +636,10 @@ describe('remembering the core port Kothar published with', () => {
       },
     }
     const t = fakeTailscale({ config })
-    expect(await retireOldEntries(t.options, { corePort: CORE, oldCorePorts: [4400, CORE] })).toEqual({ ok: true, removed: [8443] })
+    expect(await retireOldEntries(t.options, { corePort: CORE, oldCorePorts: [4400, CORE] })).toEqual({ ok: true, removed: [8443], live: [`https://${NAME}`] })
     expect(t.changes()).toEqual([['serve', '--https=8443', '--set-path=/', 'off']])
     const none = fakeTailscale({ config })
-    expect(await retireOldEntries(none.options, { corePort: CORE, oldCorePorts: [CORE] })).toEqual({ ok: true, removed: [] })
+    expect(await retireOldEntries(none.options, { corePort: CORE, oldCorePorts: [CORE] })).toEqual({ ok: true, removed: [], live: [] })
     expect(none.calls).toEqual([])
   })
 })

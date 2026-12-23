@@ -165,6 +165,78 @@ it('on a server whose port changed since it was shared, takes the old Tailscale 
   expect(publishedPorts(garage)).toEqual([])
 })
 
+it('an expose during the start-up clean-up keeps its new entry, its saved port and its address', async () => {
+  const garage = tempDir()
+  writeFileSync(join(garage, 'devices.json'), JSON.stringify({ devices: [], publicOrigins: ['https://box.tail1234.ts.net'] }))
+  savePublishedPorts(garage, [4400])
+  const calls: string[][] = []
+  let web: Record<string, { Handlers: Record<string, { Proxy: string }> }> = {
+    'box.tail1234.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:4400' } } },
+  }
+  let release!: () => void
+  const exposed = new Promise<void>((resolve) => (release = resolve))
+  let readReached!: () => void
+  const reachedRead = new Promise<void>((resolve) => (readReached = resolve))
+  let held = false
+  const machine: Pick<Machine, 'run'> = {
+    run: async (_command, args) => {
+      calls.push(args)
+      if (args[0] === 'status') return { code: 0, stdout: JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'box.tail1234.ts.net.', CapMap: { https: null } } }), stderr: '' }
+      if (args[1] === 'status') {
+        // The clean-up's first read: hold it there until the expose has run, so it then acts on what it read before.
+        if (!held) {
+          held = true
+          const snapshot = JSON.stringify({ Web: web })
+          readReached()
+          await exposed
+          return { code: 0, stdout: snapshot, stderr: '' }
+        }
+        return { code: 0, stdout: JSON.stringify({ Web: web }), stderr: '' }
+      }
+      if (args.at(-1) === 'off') delete web[`box.tail1234.ts.net:${/^--https=(\d+)$/.exec(args[1]!)![1]}`]
+      return { code: 0, stdout: '', stderr: '' }
+    },
+  }
+  const { kothar } = await start({ garage, server: true, tailscale: machine })
+  await reachedRead
+  // kothar server expose --tailscale, as it lands: the same Tailscale port now sends to the new core port.
+  web = { 'box.tail1234.ts.net:443': { Handlers: { '/': { Proxy: `http://127.0.0.1:${kothar.port}` } } } }
+  kothar.access!.setPublicOrigin('https://box.tail1234.ts.net', true)
+  savePublishedPorts(garage, [kothar.port])
+  release()
+  await kothar.retired
+  expect(web['box.tail1234.ts.net:443']).toEqual({ Handlers: { '/': { Proxy: `http://127.0.0.1:${kothar.port}` } } })
+  expect(calls.filter((args) => args.at(-1) === 'off')).toEqual([])
+  expect(publishedPorts(garage)).toEqual([kothar.port])
+  expect(kothar.access!.publicOrigins()).toEqual(['https://box.tail1234.ts.net'])
+})
+
+it('the start-up clean-up keeps a port saved by an expose while it ran, even with nothing to take down', async () => {
+  const garage = tempDir()
+  savePublishedPorts(garage, [4400])
+  writeFileSync(join(garage, 'devices.json'), JSON.stringify({ devices: [], publicOrigins: [] }))
+  let release!: () => void
+  const exposed = new Promise<void>((resolve) => (release = resolve))
+  let reached!: () => void
+  const reachedRead = new Promise<void>((resolve) => (reached = resolve))
+  const machine: Pick<Machine, 'run'> = {
+    run: async (_command, args) => {
+      if (args[0] === 'status') {
+        reached()
+        await exposed
+        return { code: 0, stdout: JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'box.tail1234.ts.net.', CapMap: { https: null } } }), stderr: '' }
+      }
+      return { code: 0, stdout: JSON.stringify({}), stderr: '' }
+    },
+  }
+  const { kothar } = await start({ garage, server: true, tailscale: machine })
+  await reachedRead
+  savePublishedPorts(garage, [kothar.port])
+  release()
+  await kothar.retired
+  expect(publishedPorts(garage)).toEqual([kothar.port])
+})
+
 it('runs no tailscale at start when nothing was shared, or on a desktop with nothing paired', async () => {
   const t = oldEntryTailscale()
   const server = await start({ server: true, tailscale: t.machine })
