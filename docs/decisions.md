@@ -667,3 +667,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   start; the user hears why once. The user's own send is refused instead and comes back as `chat.refused`, and Edit
   and Try again check first and change nothing when refused. Don't keep every failed send: a caller told it failed
   would send it a second time.
+- **Linux sandboxes with bubblewrap, by mounts, or not at all** (`bwrap.ts`, machine.ts `canSandbox`): the whole
+  file system read-only, writable paths bound over it, read-only ones over those, a new process namespace with its own
+  /proc, and the user's runtime folder (the session D-Bus, through which systemd would run anything outside) hidden.
+  Without a bwrap that works, sends are refused as before unless the chat uses Allow all; never a half sandbox. Mounts
+  can't match names that don't exist yet, so a prefix rule (`auth.json*`) opens its folder with everything else in it
+  pinned read-only: new files with other names can appear there, existing ones can't change. A folder holding a symlink
+  isn't opened (a symlink can't be pinned). Each such gap is printed once. Not `--die-with-parent`: it SIGKILLs the
+  engine as soon as bwrap gets SIGTERM.

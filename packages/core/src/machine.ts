@@ -1,6 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { bwrapPlan, bwrapWorks, findBwrap } from './bwrap.ts'
 import type { EngineProcess, Machine, Sandbox, SpawnOptions } from './shared.ts'
 
 const KILL_GRACE_MS = 5000
@@ -114,7 +116,11 @@ export function keepListFromSandbox(list: () => string[]) {
 /** Every path kept from sandboxes started now: keepFromSandbox's and keepListFromSandbox's, once each. */
 export const keptPaths = () => [...new Set([...keptFromSandbox, ...[...keptLists].flatMap((list) => list())])]
 
-export function sandboxed(command: string, args: string[], sandbox: Sandbox, platform: NodeJS.Platform) {
+// How Linux sandboxes, where it can: bwrap's path, and the home and runtime folders it plans around (bwrap.ts).
+export type LinuxSandbox = { bwrap: string; home: string; runtimeDir?: string; gap?: (text: string) => void }
+
+export function sandboxed(command: string, args: string[], sandbox: Sandbox, platform: NodeJS.Platform, linux?: LinuxSandbox) {
+  if (platform === 'linux' && linux) return linuxSandboxed(command, args, sandbox, linux)
   if (platform !== 'darwin') {
     throw new Error(`Kothar can't sandbox engines on ${platform} yet, so it won't start one that should be sandboxed`)
   }
@@ -155,6 +161,35 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   const params = [...allowed.params, ...kept.params, ...hidden.params, ...own.params]
   const env = tmpDir ? tempEnv(tmpDir) : {}
   return { command: '/usr/bin/sandbox-exec', args: ['-p', profile, ...params, command, ...args], env }
+}
+
+function linuxSandboxed(command: string, args: string[], sandbox: Sandbox, linux: LinuxSandbox) {
+  const { tmpDir } = sandbox
+  if (tmpDir) mkdirSync(tmpDir, { recursive: true })
+  const plan = bwrapPlan(command, args, sandbox, { home: linux.home, ...(linux.runtimeDir && { runtimeDir: linux.runtimeDir }), realPath })
+  for (const gap of plan.gaps) linux.gap?.(gap)
+  return { command: linux.bwrap, args: plan.args, env: tmpDir ? tempEnv(tmpDir) : {} }
+}
+
+/**
+ * Whether Linux can sandbox here, looked up once when first asked: bwrap found and able to make a sandbox. Says why not
+ * once, on the console, so a server's log shows that commands run unsandboxed only with Allow all.
+ */
+export function linuxSandboxOf(env: Record<string, string | undefined>, home: string, uid: number | undefined) {
+  const bwrap = findBwrap(env)
+  const works = bwrapWorks(bwrap)
+  if (!works.ok) {
+    console.warn(`Kothar can't sandbox agents on this system: ${works.why}. Sends are refused unless a chat uses Allow all.`)
+    return undefined
+  }
+  const said = new Set<string>()
+  const gap = (text: string) => {
+    if (said.has(text)) return
+    said.add(text)
+    console.warn(`Kothar's Linux sandbox: ${text}.`)
+  }
+  const runtimeDir = env.XDG_RUNTIME_DIR || (uid !== undefined ? `/run/user/${uid}` : undefined)
+  return { bwrap: bwrap!, home, gap, ...(runtimeDir && { runtimeDir }) }
 }
 
 function engineEnv(extra: Record<string, string> = {}) {
@@ -251,11 +286,29 @@ export function createLocalMachine({
   runTimeoutMs = RUN_TIMEOUT_MS,
   platform = process.platform,
   sleepClock = realSleepClock,
+  // Linux only: how it sandboxes, or undefined where it can't. Looked up on first use unless given (tests pass null).
+  linux,
+}: {
+  killGraceMs?: number
+  runTimeoutMs?: number
+  platform?: NodeJS.Platform
+  sleepClock?: SleepClock
+  linux?: LinuxSandbox | null | (() => LinuxSandbox | undefined)
 } = {}) {
+  let linuxSandbox: LinuxSandbox | undefined | null = typeof linux === 'function' ? null : (linux ?? null)
+  let looked = typeof linux !== 'function' && linux !== undefined
+  const linuxOf = () => {
+    if (platform !== 'linux') return undefined
+    if (!looked) {
+      looked = true
+      linuxSandbox = typeof linux === 'function' ? linux() : linuxSandboxOf(process.env, homedir(), process.getuid?.())
+    }
+    return linuxSandbox ?? undefined
+  }
   const running = new Set<{ kill(): void; settled: Promise<void> }>()
 
   function spawnProcess(command: string, args: string[], options: SpawnOptions): EngineProcess {
-    const jailed = options.sandbox && sandboxed(command, args, options.sandbox, platform)
+    const jailed = options.sandbox && sandboxed(command, args, options.sandbox, platform, linuxOf())
     const child = spawn(jailed ? jailed.command : command, jailed ? jailed.args : args, {
       cwd: options.cwd,
       env: engineEnv({ ...jailed?.env, ...options.env }),
@@ -359,7 +412,14 @@ export function createLocalMachine({
     await Promise.all(stopping.map((proc) => proc.settled))
   }
 
-  return { canSandbox: platform === 'darwin', spawn: spawnProcess, run, stopAll } satisfies Machine
+  return {
+    get canSandbox() {
+      return platform === 'darwin' || linuxOf() !== undefined
+    },
+    spawn: spawnProcess,
+    run,
+    stopAll,
+  } satisfies Machine
 }
 
 export const localMachine = createLocalMachine()

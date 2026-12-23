@@ -303,7 +303,8 @@ const accountEnv = (accountDir?: string, apiKey?: string): { env?: Record<string
   accountDir ? { env: { CLAUDE_CONFIG_DIR: accountDir, ...(apiKey && { ANTHROPIC_API_KEY: apiKey }) } } : {}
 
 // Claude Code ignores TMPDIR, and needs its shell snapshots for Bash. A login refresh takes the refresh lock, then
-// the storage lock to save to the keychain; without the second, the new login is lost and the account signed out.
+// the storage lock to save to the keychain (on Linux, .credentials.json); without the second, the new login is lost and
+// the account signed out.
 // Claude Code's tools that write files, taken away in a read-only turn.
 const READ_ONLY_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
@@ -318,7 +319,9 @@ function jailed(user: UserEnv, sandbox: Sandbox, accountDir?: string) {
   const configDir = accountDir ?? user.env.CLAUDE_CONFIG_DIR ?? join(user.home, '.claude')
   const locks = [join(configDir, '.oauth_refresh.lock*'), join(configDir, '.storage-write.lock')]
   const keychain = join(user.home, 'Library', 'Keychains', 'login.keychain-db*')
-  const writable = [...sandbox.writable, join(configDir, 'shell-snapshots'), ...locks, keychain]
+  // On Linux the login is a file in the config folder, rewritten on refresh.
+  const login = user.platform === 'linux' ? [join(configDir, '.credentials.json*')] : []
+  const writable = [...sandbox.writable, join(configDir, 'shell-snapshots'), ...locks, keychain, ...login]
   return {
     sandbox: { ...sandbox, writable },
     env: sandbox.tmpDir ? { CLAUDE_CODE_TMPDIR: sandbox.tmpDir } : undefined,

@@ -1,0 +1,277 @@
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { bwrapPlan, bwrapWorks, findBwrap } from './bwrap.ts'
+import { createLocalMachine, realPath, sandboxed } from './machine.ts'
+import { until } from './test-wait.ts'
+
+const root = realPath(mkdtempSync(join(tmpdir(), 'kothar-bwrap-')))
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+let dirs = 0
+const newDir = (name = `dir-${++dirs}`) => {
+  const dir = join(root, name)
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+const home = newDir('home')
+const plan = (sandbox: Parameters<typeof bwrapPlan>[2], runtimeDir?: string) =>
+  bwrapPlan('/bin/true', [], sandbox, { home, realPath, ...(runtimeDir && { runtimeDir }) })
+// The mounts, as [flag, path] pairs, after the base ones and before the command.
+const mounts = (args: string[]) => {
+  const start = args.indexOf('--unshare-pid') + 1
+  const pairs: [string, string][] = []
+  for (let i = start; args[i] !== '--'; i += args[i] === '--tmpfs' ? 2 : 3) pairs.push([args[i]!, args[i + 1]!])
+  return pairs
+}
+
+describe('the bwrap plan', () => {
+  it('binds writable paths over a read-only root, then read-only paths over them', () => {
+    const dir = newDir()
+    mkdirSync(join(dir, 'locked'))
+    const { args } = plan({ writable: [dir], readOnly: [join(dir, 'locked')] })
+    expect(args.slice(0, 7)).toEqual(['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc'])
+    expect(mounts(args)).toEqual([
+      ['--bind', dir],
+      ['--ro-bind', join(dir, 'locked')],
+    ])
+    expect(args.slice(args.indexOf('--') + 1)).toEqual(['/bin/true'])
+  })
+
+  it('opens a folder for a prefix and pins everything else in it read-only', () => {
+    const dir = newDir()
+    for (const name of ['auth.json', 'auth.json.lock', 'config.toml']) writeFileSync(join(dir, name), '')
+    mkdirSync(join(dir, 'sessions'))
+    const { args, gaps } = plan({ writable: [join(dir, 'auth.json*')] })
+    expect(mounts(args)).toEqual([
+      ['--bind', dir],
+      ['--ro-bind', join(dir, 'config.toml')],
+      ['--ro-bind', join(dir, 'sessions')],
+    ])
+    expect(gaps).toEqual([`new files can be created in ${dir}`])
+  })
+
+  it("opens only the matching files of a folder that holds a symlink, which can't be pinned", () => {
+    const dir = newDir()
+    writeFileSync(join(dir, 'auth.json'), '')
+    symlinkSync('/etc/hostname', join(dir, 'settings.json'))
+    const { args, gaps } = plan({ writable: [join(dir, 'auth.json*')] })
+    expect(mounts(args)).toEqual([['--bind', join(dir, 'auth.json')]])
+    expect(gaps[0]).toMatch(/only existing files can be written .* holds a symlink \(settings.json\)/)
+  })
+
+  it('never opens home, or a folder holding it, for a path that does not exist yet', () => {
+    const { args, gaps } = plan({ writable: [join(home, 'not-yet'), join(root, 'nope')] })
+    expect(mounts(args)).toEqual([])
+    expect(gaps).toHaveLength(2)
+  })
+
+  it('skips writable paths whose folder is missing, as there is nothing there to write', () => {
+    const { args, gaps } = plan({ writable: [join(home, 'Library', 'Keychains', 'login.keychain-db*')] })
+    expect(mounts(args)).toEqual([])
+    expect(gaps).toEqual([])
+  })
+
+  it('needs no folder opened for a prefix inside a writable folder', () => {
+    const dir = newDir()
+    writeFileSync(join(dir, 'packed-refs'), '')
+    const { args, gaps } = plan({ writable: [dir, join(dir, 'packed-refs*')] })
+    expect(mounts(args)).toEqual([['--bind', dir]])
+    expect(gaps).toEqual([])
+  })
+
+  it('says when a read-only path inside a writable folder does not exist, so it could be made', () => {
+    const dir = newDir()
+    const { gaps } = plan({ writable: [dir], readOnly: [join(dir, 'hooks'), join(root, 'elsewhere')] })
+    expect(gaps).toEqual([`${join(dir, 'hooks')} doesn't exist, so it can be created`])
+  })
+
+  it('hides the runtime folder (the session bus) when there is one', () => {
+    const runtime = newDir()
+    expect(mounts(plan({ writable: [] }, runtime).args)).toEqual([['--tmpfs', runtime]])
+    expect(mounts(plan({ writable: [] }, join(root, 'missing')).args)).toEqual([])
+  })
+
+  it('is what a Linux machine runs a sandboxed command with, temp folder made and set', () => {
+    const tmpDir = join(newDir(), '.tmp')
+    const linux = { bwrap: '/usr/bin/bwrap', home }
+    const jailed = sandboxed('/bin/echo', ['hi'], { writable: [], tmpDir }, 'linux', linux)
+    expect(jailed.command).toBe('/usr/bin/bwrap')
+    expect(mounts(jailed.args)).toEqual([['--bind', tmpDir]])
+    expect(jailed.args.slice(-3)).toEqual(['--', '/bin/echo', 'hi'])
+    expect(jailed.env.TMPDIR).toBe(tmpDir)
+    expect(existsSync(tmpDir)).toBe(true)
+  })
+
+  it('finds bwrap where KOTHAR_BWRAP says, else on the PATH, and says why it cannot sandbox without it', () => {
+    const bin = newDir()
+    writeFileSync(join(bin, 'bwrap'), '')
+    expect(findBwrap({ KOTHAR_BWRAP: join(bin, 'bwrap') })).toBe(join(bin, 'bwrap'))
+    expect(findBwrap({ KOTHAR_BWRAP: join(bin, 'none') })).toBeUndefined()
+    expect(findBwrap({ PATH: bin })).toBe(join(bin, 'bwrap'))
+    expect(bwrapWorks(undefined)).toEqual({ ok: false, why: 'bubblewrap (bwrap) isn’t installed' })
+    const broken = bwrapWorks(join(bin, 'bwrap'))
+    expect(broken.ok).toBe(false)
+  })
+
+  it('makes a Linux machine without a working bwrap refuse to sandbox, never run unsandboxed', () => {
+    const machine = createLocalMachine({ platform: 'linux', linux: () => undefined })
+    expect(machine.canSandbox).toBe(false)
+    expect(() => machine.spawn('/bin/true', [], { cwd: root, sandbox: { writable: [] } })).toThrow(/can't sandbox engines on linux/)
+  })
+})
+
+// Real processes in a real bwrap: on Linux, where bwrap is installed (or KOTHAR_BWRAP points at one) and can run.
+const bwrap = process.platform === 'linux' ? findBwrap(process.env) : undefined
+const works = bwrap ? bwrapWorks(bwrap) : { ok: false as const, why: 'not Linux, or no bwrap' }
+
+describe.skipIf(!works.ok)('a sandboxed process on Linux', () => {
+  const runtime = newDir('run-user')
+  writeFileSync(join(runtime, 'bus'), 'socket stand-in')
+  const machine = createLocalMachine({ platform: 'linux', killGraceMs: 200, linux: { bwrap: bwrap!, home, runtimeDir: runtime } })
+  const node = process.execPath
+  const run = async (script: string, sandbox: Parameters<typeof machine.run>[2]['sandbox']) => {
+    const result = await machine.run(node, ['-e', script], { cwd: root, sandbox, timeoutMs: 20_000 })
+    if (!result.stdout) throw new Error(result.stderr)
+    return JSON.parse(result.stdout)
+  }
+  const tryWrites = (paths: string[]) => `
+    const fs = require('node:fs')
+    console.log(JSON.stringify(${JSON.stringify(paths)}.map((path) => {
+      try { fs.writeFileSync(path, 'x'); return 'ok' } catch (error) { return error.code }
+    })))`
+
+  it('says it can sandbox', () => {
+    expect(machine.canSandbox).toBe(true)
+  })
+
+  it('writes only inside its writable folders, children included', async () => {
+    const [inside, outside] = [newDir(), newDir()]
+    expect(await run(tryWrites([join(inside, 'a'), join(outside, 'b'), join(home, 'c')]), { writable: [inside] })).toEqual(['ok', 'EROFS', 'EROFS'])
+    const child = `const r = require('node:child_process').spawnSync(process.execPath, ['-e', ${JSON.stringify(tryWrites([join(outside, 'd')]))}], { encoding: 'utf8' }); process.stdout.write(r.stdout)`
+    expect(await run(child, { writable: [inside] })).toEqual(['EROFS'])
+  })
+
+  it("can't write out through a symlink or a hard link it makes, nor replace its writable folder", async () => {
+    const [inside, outside] = [newDir(), newDir()]
+    writeFileSync(join(outside, 'target'), 'safe')
+    const script = `
+      const fs = require('node:fs'), out = []
+      const tryIt = (f) => { try { f(); out.push('ok') } catch (e) { out.push(e.code) } }
+      tryIt(() => fs.symlinkSync(${JSON.stringify(join(outside, 'target'))}, ${JSON.stringify(join(inside, 'link'))}))
+      tryIt(() => fs.writeFileSync(${JSON.stringify(join(inside, 'link'))}, 'pwned'))
+      tryIt(() => fs.linkSync(${JSON.stringify(join(outside, 'target'))}, ${JSON.stringify(join(inside, 'hard'))}))
+      tryIt(() => fs.renameSync(${JSON.stringify(inside)}, ${JSON.stringify(`${inside}-moved`)}))
+      console.log(JSON.stringify(out))`
+    expect(await run(script, { writable: [inside] })).toEqual(['ok', 'EROFS', 'EXDEV', 'EROFS'])
+    expect(readFileSync(join(outside, 'target'), 'utf8')).toBe('safe')
+  })
+
+  it('writes a symlinked writable folder through its real path', async () => {
+    const real = newDir()
+    const link = join(root, `link-${dirs}`)
+    symlinkSync(real, link)
+    expect(await run(tryWrites([join(link, 'a'), join(real, 'b')]), { writable: [link] })).toEqual(['ok', 'ok'])
+  })
+
+  it("can't write the main folder or ~/.ssh, but reads them, as on macOS", async () => {
+    const garage = newDir('home/Library/Kothar')
+    mkdirSync(join(home, '.ssh'), { recursive: true })
+    writeFileSync(join(home, '.ssh', 'id_ed25519'), 'key')
+    const work = newDir()
+    const key = join(home, '.ssh', 'id_ed25519')
+    const script = `
+      const fs = require('node:fs')
+      const write = (path) => { try { fs.writeFileSync(path, 'x'); return 'ok' } catch (error) { return error.code } }
+      console.log(JSON.stringify([fs.readFileSync(${JSON.stringify(key)}, 'utf8'), write(${JSON.stringify(join(garage, 'settings.json'))}), write(${JSON.stringify(join(home, '.ssh', 'authorized_keys'))})]))`
+    expect(await run(script, { writable: [work] })).toEqual(['key', 'EROFS', 'EROFS'])
+  })
+
+  it('keeps read-only paths inside a writable folder: no write, delete, rename or replace', async () => {
+    const dir = newDir()
+    mkdirSync(join(dir, 'hooks'))
+    writeFileSync(join(dir, 'config'), 'safe')
+    const script = `
+      const fs = require('node:fs'), out = []
+      const tryIt = (f) => { try { f(); out.push('ok') } catch (e) { out.push(e.code) } }
+      tryIt(() => fs.writeFileSync(${JSON.stringify(join(dir, 'config'))}, 'x'))
+      tryIt(() => fs.unlinkSync(${JSON.stringify(join(dir, 'config'))}))
+      tryIt(() => fs.writeFileSync(${JSON.stringify(join(dir, 'new'))}, 'x')); tryIt(() => fs.renameSync(${JSON.stringify(join(dir, 'new'))}, ${JSON.stringify(join(dir, 'config'))}))
+      tryIt(() => fs.writeFileSync(${JSON.stringify(join(dir, 'hooks', 'pre-commit'))}, 'x'))
+      console.log(JSON.stringify(out))`
+    expect(await run(script, { writable: [dir], readOnly: [join(dir, 'config'), join(dir, 'hooks')] })).toEqual(['EROFS', 'EBUSY', 'ok', 'EBUSY', 'EROFS'])
+    expect(readFileSync(join(dir, 'config'), 'utf8')).toBe('safe')
+  })
+
+  it('refreshes a login the way engines do (lock, temp, rename over it) but changes nothing else in its folder', async () => {
+    const dir = newDir('home/.codex')
+    writeFileSync(join(dir, 'auth.json'), 'old')
+    writeFileSync(join(dir, 'config.toml'), 'safe')
+    const script = `
+      const fs = require('node:fs'), out = [], p = (n) => require('node:path').join(${JSON.stringify(dir)}, n)
+      const tryIt = (f) => { try { f(); out.push('ok') } catch (e) { out.push(e.code) } }
+      tryIt(() => fs.mkdirSync(p('auth.json.lock')))
+      tryIt(() => { fs.writeFileSync(p('auth.json.tmp'), 'new'); fs.renameSync(p('auth.json.tmp'), p('auth.json')) })
+      tryIt(() => fs.rmdirSync(p('auth.json.lock')))
+      tryIt(() => fs.writeFileSync(p('config.toml'), 'x'))
+      tryIt(() => fs.unlinkSync(p('config.toml')))
+      tryIt(() => fs.renameSync(p('auth.json'), p('config.toml')))
+      console.log(JSON.stringify(out))`
+    expect(await run(script, { writable: [join(dir, 'auth.json*')] })).toEqual(['ok', 'ok', 'ok', 'EROFS', 'EBUSY', 'EBUSY'])
+    expect(readFileSync(join(dir, 'auth.json'), 'utf8')).toBe('new')
+    expect(readFileSync(join(dir, 'config.toml'), 'utf8')).toBe('safe')
+  })
+
+  it("sees only its own processes in /proc, so it can't reach Kothar's or write their memory", async () => {
+    const script = `
+      const fs = require('node:fs')
+      const pids = fs.readdirSync('/proc').filter((n) => /^\\d+$/.test(n)).map(Number)
+      let mem = 'ok'; try { fs.writeFileSync('/proc/${process.pid}/mem', 'x') } catch (e) { mem = e.code }
+      console.log(JSON.stringify([pids.includes(${process.pid}), Math.max(...pids) < 100, mem]))`
+    expect(await run(script, { writable: [] })).toEqual([false, true, 'ENOENT'])
+  })
+
+  it("can't make itself a namespace that remounts the file system writable", async () => {
+    const work = newDir()
+    const script = `
+      const r = require('node:child_process').spawnSync('unshare', ['-Urm', 'sh', '-c', 'mount -o remount,rw,bind / && echo x > ${home}/escaped'], { encoding: 'utf8' })
+      console.log(JSON.stringify([r.status === 0]))`
+    expect(await run(script, { writable: [work] })).toEqual([false])
+    expect(existsSync(join(home, 'escaped'))).toBe(false)
+  })
+
+  it("doesn't see the user's runtime folder, where the session bus lives", async () => {
+    const script = `console.log(JSON.stringify(require('node:fs').readdirSync(${JSON.stringify(runtime)})))`
+    expect(await run(script, { writable: [] })).toEqual([])
+  })
+
+  it('takes any path as it is, quotes, spaces and newlines included', async () => {
+    const odd = newDir(`we"ird \\ (dir)\n--bind / /`)
+    expect(await run(tryWrites([join(odd, 'a'), join(root, 'escaped')]), { writable: [odd] })).toEqual(['ok', 'EROFS'])
+  })
+
+  it('gets SIGTERM first, so it can stop cleanly', async () => {
+    const dir = newDir()
+    const script = `process.on('SIGTERM', () => { require('node:fs').writeFileSync(${JSON.stringify(join(dir, 'stopped'))}, 'yes'); process.exit(0) }); console.log('up'); setInterval(() => {}, 1000)`
+    const proc = machine.spawn(node, ['-e', script], { cwd: root, sandbox: { writable: [dir] } })
+    await new Promise<void>((resolve) => proc.onStdout(() => resolve()))
+    const exited = new Promise<void>((resolve) => proc.onExit(() => resolve()))
+    proc.kill()
+    await exited
+    await until(() => existsSync(join(dir, 'stopped')))
+    expect(readFileSync(join(dir, 'stopped'), 'utf8')).toBe('yes')
+  })
+
+  it('takes everything it started with it when stopped, even a process that left its group', async () => {
+    const marker = `kothar-left-group-${process.pid}-${Date.now()}`
+    // The grandchild starts its own session (setsid), so a signal to the engine's process group misses it.
+    const grandchild = `require('node:child_process').spawn('setsid', [process.execPath, '-e', '/*${marker}*/ setInterval(() => {}, 1000)'], { stdio: 'ignore' }).unref()`
+    const proc = machine.spawn(node, ['-e', `${grandchild}; console.log('up'); setInterval(() => {}, 1000)`], { cwd: root, sandbox: { writable: [] } })
+    await new Promise<void>((resolve) => proc.onStdout(() => resolve()))
+    const left = () => spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line.includes(marker) && !line.includes('setsid'))
+    await until(() => left().length === 1, { everyMs: 50 })
+    await machine.stopAll()
+    await until(() => left().length === 0, { everyMs: 50 })
+  })
+})

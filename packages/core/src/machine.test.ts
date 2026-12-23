@@ -317,13 +317,14 @@ describe('localMachine', () => {
     expect(alive(pid)).toBe(false)
   })
 
-  it('says whether it can sandbox: only on macOS so far', () => {
+  it('says whether it can sandbox: on macOS, and on Linux only with a working bwrap (bwrap.test.ts)', () => {
     expect(localMachine({ platform: 'darwin' }).canSandbox).toBe(true)
-    expect(localMachine({ platform: 'linux' }).canSandbox).toBe(false)
+    expect(localMachine({ platform: 'linux', linux: null }).canSandbox).toBe(false)
+    expect(localMachine({ platform: 'win32' }).canSandbox).toBe(false)
   })
 
   it('refuses to start a sandboxed process where it has no sandbox, rather than run it unsandboxed', async () => {
-    const linux = localMachine({ platform: 'linux' })
+    const linux = localMachine({ platform: 'linux', linux: null })
     const options = { cwd, sandbox: { writable: [cwd] } }
     expect(() => linux.spawn(node, ['-e', ''], options)).toThrow(/can't sandbox engines on linux/)
     await expect(linux.run(node, ['-e', ''], options)).rejects.toThrow(/can't sandbox engines on linux/)
