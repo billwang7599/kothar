@@ -147,8 +147,8 @@ export const InboxPopup = memo(function InboxPopup({ chats, selectedId, connecte
   return (
     <>
       <InboxAnnouncer count={entries.length} />
-      {/* Empty, it's a small sheet sized to what it says, not a window-sized popup holding one line. */}
-      <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current} firstFocus={firstRow} compact={groups.length === 0}>
+      {/* Empty, it's a small sheet sized to what it says; with a few rows, only as tall as they are. */}
+      <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current} firstFocus={firstRow} compact={groups.length === 0} fit>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" data-inbox>
           {groups.length === 0 ? (
             <EmptyState icon="inbox" title={NOTHING_WAITS} line={INBOX_FILLS} className="py-32">
@@ -233,11 +233,13 @@ function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
         <span className="min-w-[min(12ch,40%)] shrink-0 font-semibold wrap-break-word" data-inbox-head>
           {head}
         </span>
+        {line && <span className="sr-only">,</span>}
         {/* One line, cut between words: it wraps by words and only the first line shows, with its own ellipsis. */}
         <span className="line-clamp-1 min-w-0 flex-1 basis-0 text-muted" data-inbox-line>
           {line}
         </span>
-        <span className="sr-only">, waiting </span>
+        {/* Read aloud as "Plan ready, Plan handed in. Waiting now": one pause, never ". ," after a full stop. */}
+        <span className="sr-only">{line && /[.!?…]$/.test(line) ? ' Waiting ' : ', waiting '}</span>
         <LiveTime className="shrink-0 text-xs text-faint" since={entry.since} words={waitedShort} data-waited />
       </button>
       <AnimatePresence initial={false}>

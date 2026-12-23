@@ -371,3 +371,12 @@ test("a popup's corner resizes it with the arrows, kept per extension, and doubl
   act(() => corner.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
   expect(dialog()!.style.width).toBe('')
 })
+
+test("a popup holding only an empty state (Memory with nothing summarized) is the small sheet, and grows once there's more", () => {
+  renderPopup(notesView({ type: 'empty', title: 'Nothing summarized yet', text: 'Summaries show here once the chat outgrows its window.' }))
+  act(() => openPopup('extension:notes/notes'))
+  expect(dialog()!.hasAttribute('data-compact')).toBe(true)
+  expect(document.querySelector('[aria-label="Maximise Notes"], [aria-label="Resize Notes"]')).toBeNull()
+  renderPopup(notesView({ type: 'text', text: 'Hi' }))
+  expect(dialog()!.hasAttribute('data-compact')).toBe(false)
+})

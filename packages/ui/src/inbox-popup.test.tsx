@@ -383,3 +383,27 @@ test('a merged notification opens the Inbox when clicked; a single one opens its
   expect(opened).toEqual(['a'])
   vi.unstubAllGlobals()
 })
+
+test('with a few rows the Inbox is only as tall as they are, keeping its width and top, so a row opening grows it down', () => {
+  render([planWaiting('a', 'Garden planner')])
+  act(() => openPopup(INBOX_ID))
+  const sheet = popup()!
+  expect(sheet.hasAttribute('data-compact')).toBe(false)
+  const classes = sheet.className.split(/\s+/)
+  expect(classes).toContain('max-h-[88vh]')
+  expect(classes).not.toContain('h-[88vh]')
+  expect(classes).toContain('top-[6vh]')
+})
+
+test('a row is read aloud with one pause between its parts, never ". ," after a full stop', () => {
+  render([planWaiting('a', 'Garden planner')])
+  act(() => openPopup(INBOX_ID))
+  const row = popup()!.querySelector('[data-inbox-row]')!
+  const spoken = row.textContent!.replace(/\s+/g, ' ')
+  expect(spoken).not.toMatch(/\.\s*,/)
+  expect(spoken).toMatch(/Waiting /)
+  render([waiting('a', 'r1')])
+  const ask = popup()!.querySelector('[data-inbox-row]')!.textContent!.replace(/\s+/g, ' ')
+  expect(ask).toMatch(/, waiting /)
+  expect(ask).not.toMatch(/\.\s*,/)
+})

@@ -186,7 +186,8 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   // ⌘K and the Actions' own keys work while focus is anywhere in the popup: its keys reach the scope through the portal.
   return (
     <ActionsScope>
-      <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content} full={panel?.size === 'full'}>
+      {/* Holding only an empty state (Memory with nothing summarized), it's the small sheet the empty Inbox is. */}
+      <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content} full={panel?.size === 'full'} compact={view?.type === 'empty'}>
         {panel && (
           <PaneView
             shown={shown}
@@ -225,6 +226,9 @@ type PopupFrameProps = {
   // Holding only an empty state (the empty Inbox): a small sheet sized to its content, high in the window like
   // Spotlight, with no resize corner or maximise. It takes its usual size again once there's something in it.
   compact?: boolean
+  // As tall as what's in it, up to its usual height (the Inbox with a few rows), unless the user sized or maximised it:
+  // its top and width stay, so a row opening grows it downward and nothing moves under the pointer.
+  fit?: boolean
   children: React.ReactNode
 }
 
@@ -234,7 +238,7 @@ type PopupFrameProps = {
  * maximised popup, then closes it. Opening it puts focus in the popup itself; closing it puts focus back where it was,
  * or in the message box when that's gone.
  */
-export function PopupFrame({ id, title, chatId, content: given, focusTaken, firstFocus, onClose = () => openPopup(null), actions, full = false, compact = false, children }: PopupFrameProps) {
+export function PopupFrame({ id, title, chatId, content: given, focusTaken, firstFocus, onClose = () => openPopup(null), actions, full = false, compact = false, fit = false, children }: PopupFrameProps) {
   const own = useRef<HTMLDivElement>(null)
   const content = given ?? own
   const saved = usePopupSize(id)
@@ -294,7 +298,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
                     : size.max
                     ? 'inset-8'
                     : // In a narrow window it fills nearly all of it, whatever size it was left at.
-                      'inset-x-0 top-[6vh] mx-auto h-[88vh] w-[min(1080px,calc(100vw-32px))] max-[640px]:inset-8 max-[640px]:mx-0 max-[640px]:h-auto! max-[640px]:w-auto!'
+                      `inset-x-0 top-[6vh] mx-auto ${fit && !size.height ? 'max-h-[88vh]' : 'h-[88vh]'} w-[min(1080px,calc(100vw-32px))] max-[640px]:inset-8 max-[640px]:mx-0 max-[640px]:h-auto! max-[640px]:w-auto!`
                 }`}
                 style={
                   sized

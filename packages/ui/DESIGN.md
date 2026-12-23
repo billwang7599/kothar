@@ -617,7 +617,9 @@ the one line in `text-body` semibold, one quiet line saying what will show up, t
 or the keys worth knowing (`EmptyKey`, a lifted key cap with what it does, from the live keymap). It rises 4 px once as
 it shows (`empty-rise`; none under Reduce Motion). A popup holding only an empty state is a small sheet sized to it
 (`PopupFrame`'s `compact`: 440 px wide, high in the window like Spotlight, no resize corner or maximise), and takes its
-usual size once something arrives. Today: the Inbox and the window with no space open. Layout rules are in
+usual size once something arrives. Today: the Inbox, an extension's popup whose view is only an `empty` (Memory with
+nothing summarized) and the window with no space open. With a few rows, the Inbox is only as tall as they are
+(`PopupFrame`'s `fit`), keeping its usual width and top, so a row opening grows it downward. Layout rules are in
 [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
 
 **Empty chats are calmer still.** A chat with no messages already has its
