@@ -63,7 +63,8 @@ import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
 import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
 import { engineBlockOf, EngineBlockContext } from './engine-state.tsx'
-import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
+import { dockedPanels, MIN_WINDOW_PX, useColumnPx, usePhone } from './layout.ts'
+import './viewport.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies-store.ts'
 import { receiveCarryover, receiveImported, receiveSuggestions } from './setup-store.ts'
@@ -390,6 +391,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const sidebarDocks = docked !== 'none'
   const contextDocks = docked === 'both'
   const sidebarShown = sidebarDocks ? sidebarOpen : overlay === 'sidebar'
+  // On a phone the list fills the window over the chat: the list and the chat show one at a time (DESIGN.md → Touch).
+  const phone = usePhone()
   const flipOverlay = (panel: Overlay) => setOverlay((open) => (open === panel ? null : panel))
   const toggleSidebar = useCallback(
     () => (sidebarDocks ? setSidebarOpen((open) => !open) : flipOverlay('sidebar')),
@@ -673,7 +676,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
-          style={{ minWidth: MIN_WINDOW_PX.width }}
+          // A phone narrower than the desktop's least window (360 px) fits the window, not past its edge.
+          style={{ minWidth: `min(${MIN_WINDOW_PX.width}px, 100vw)` }}
         >
           <AnimatePresence>
             {overlay && (
@@ -690,8 +694,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               sidebar a new presence value, redrawing every row; nothing beside it uses Motion's layout animations. */}
           <AnimatePresence initial={false} presenceAffectsLayout={false}>
             {sidebarShown && (
-              <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
-                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }} data-hairline="right">
+              <SidePanel key="sidebar" side="left" overlay={!sidebarDocks} fill={phone && !sidebarDocks}>
+                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: phone && !sidebarDocks ? '100%' : widths.sidebar }} data-hairline="right">
                   <Sidebar
                     hide={sidebarDocks ? undefined : closeOverlay}
                     panels={panels}

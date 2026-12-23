@@ -57,12 +57,13 @@ export const MOTION = {
 } as const
 
 /** A sidebar beside the chat, or, with `overlay`, over it as a modal sheet (sheet.ts). */
-export function SidePanel({ side, overlay, children }: { side: 'left' | 'right'; overlay: boolean; children: ReactNode }) {
+export function SidePanel({ side, overlay, fill, children }: { side: 'left' | 'right'; overlay: boolean; fill?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const present = useIsPresent()
   useSheet(ref, overlay && present)
   // Above the chat header's panel toggles (z-20, so they stay clickable over the backdrop): the open sheet covers them.
-  const position = overlay ? `absolute inset-y-0 z-30 shadow-overlay ${side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
+  // fill (a phone): the sheet takes the whole window, so the list and the chat show one at a time.
+  const position = overlay ? `absolute inset-y-0 z-30 shadow-overlay ${fill ? 'inset-x-0' : side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
   const sheet = overlay && {
     role: 'dialog',
     'aria-modal': true,
@@ -413,11 +414,24 @@ type PanelToggleProps = {
   toggle: () => void
   /** The shortcut action that toggles the same panel, whose keys the tooltip shows. */
   action?: string
+  /**
+   * On a phone, where the list fills the window, the chat header's left toggle goes back to it: a ‹ named for where it
+   * goes ("Spaces"), as a phone's back button is (DESIGN.md → Touch).
+   */
+  back?: string
 }
 
-export function PanelToggle({ side, label, noun, open, toggle, action }: PanelToggleProps) {
+export function PanelToggle({ side, label, noun, open, toggle, action, back }: PanelToggleProps) {
   const bindings = useBindings()
   const keys = formatBinding((action && bindings[action]) || null)
+  if (back)
+    return (
+      <Button variant="ghost" size="none" className="-ml-4 flex h-32 shrink-0 items-center gap-2 pr-6 pl-2 text-muted touch-hit" aria-label={back} onClick={toggle} data-back>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M10 3 5 8l5 5" />
+        </svg>
+      </Button>
+    )
   return (
     <Hint
       text={
@@ -642,9 +656,10 @@ const BUTTON_FACE = 'press font-medium'
 const PRESS_SMALL = 'transition-[background-color,border-color,color,box-shadow] duration-(--fast) enabled:active:duration-0'
 const BUTTON_SIZES = {
   normal: 'h-control px-12',
-  small: 'h-24 px-8 text-sm',
+  small: 'h-24 px-8 text-sm touch-hit',
   // An icon button centres its glyph: preflight makes an svg a block, which would otherwise sit at the left edge.
-  icon: 'grid size-24 place-items-center text-[16px] leading-none',
+  // touch-hit: a finger's 44 px around it on a touch screen, with no change to how it looks (styles.css).
+  icon: 'grid size-24 place-items-center text-[16px] leading-none touch-hit',
   none: '',
 }
 

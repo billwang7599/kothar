@@ -87,3 +87,29 @@ export function setColumnPx(px: number) {
 export function reloadColumnPx() {
   changeColumn(savedColumn())
 }
+
+/**
+ * A phone: the main pointer is a finger and the window is narrower than this. There the list and the chat take the
+ * window one at a time (DESIGN.md → Touch): a sidebar over the chat fills it, and the chat header's left button reads as
+ * back. A narrow desktop window with a mouse is never a phone, so the desktop never changes.
+ */
+export const PHONE_PX = 600
+export const PHONE_QUERY = `(pointer: coarse) and (max-width: ${PHONE_PX - 1}px)`
+const phoneQuery = () => (typeof matchMedia === 'function' ? matchMedia(PHONE_QUERY) : undefined)
+const subscribePhone = (listener: () => void) => {
+  const query = phoneQuery()
+  query?.addEventListener?.('change', listener)
+  return () => query?.removeEventListener?.('change', listener)
+}
+/** Whether this window is a phone (PHONE_QUERY), following rotation and resizes. */
+export function usePhone() {
+  return useSyncExternalStore(subscribePhone, () => phoneQuery()?.matches ?? false, () => false)
+}
+
+/**
+ * Typing on a touch screen's keyboard: the device has no hover and a finger for a pointer (a phone or tablet). Read at
+ * the key press, so it follows a tablet that gains a trackpad.
+ */
+export function typesByTouch() {
+  return typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches
+}

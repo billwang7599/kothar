@@ -9,7 +9,6 @@ import type { Pickers } from './context-parts.tsx'
 import { ExtensionViewer } from './extension-viewer.tsx'
 import { whileStale } from './extension-links.ts'
 import { sideEntries } from './extension-popups.tsx'
-import { MIN_WINDOW_PX } from './layout.ts'
 import { iconShown, rowEntries, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { chooseSideTab, extensionTabId, spaceOf, usePanelTab } from './panel-tab.ts'
@@ -60,10 +59,11 @@ export const OVERLAY_STRIP_PX = 160
 /**
  * The right sidebar's width while it lies over the chat. A strip of chat narrower than OVERLAY_STRIP_PX is only
  * cut-off fragments, so in a window that narrow the sidebar fills it instead; wider, it keeps its own width. Pure CSS
- * (the window's width, never under the app's minimum), so nothing is measured while drawing.
+ * (the window's width, which a desktop window never takes under the app's minimum and a phone may), so nothing is
+ * measured while drawing.
  */
 export function overlayWidth(px: number) {
-  const room = `max(100vw, ${MIN_WINDOW_PX.width}px)`
+  const room = '100vw'
   return `min(${room}, max(${px}px, min(${room}, calc((${px + OVERLAY_STRIP_PX}px - ${room}) * 1000))))`
 }
 

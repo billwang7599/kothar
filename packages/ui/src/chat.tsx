@@ -1681,7 +1681,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           // edges keeps the column centred under a visible scrollbar, in line with the composer below. No bounce at its
           // ends (overscroll-y-none): Chrome now gives inner scrollers the Mac's elastic overscroll, and at the bottom
           // each trackpad push stretched the transcript and sprang it back, a stutter while you read the newest reply.
-          className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-none p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
+          className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-none p-24 [overflow-anchor:none] pointer-coarse:max-[600px]:px-16 [scrollbar-gutter:stable_both-edges]"
           data-transcript-scroller=""
           // While the ↓ button shows, the transcript fades out under its lane rather than running behind it (styles.css).
           data-jump-lane={jumpShown || undefined}
@@ -1772,8 +1772,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
           </div>
           <div ref={roomRef} className="shrink-0" aria-hidden="true" data-room />
         </div>
-        <div ref={bottomRef} className={`relative shrink-0 px-24 pb-16`} onKeyDown={backToCard} data-toasts-above="">
-          <div className="pointer-events-none absolute inset-x-24 bottom-full mx-auto flex max-w-column justify-end pb-12">
+        <div ref={bottomRef} className={`relative shrink-0 px-24 pb-16 pointer-coarse:max-[600px]:px-16`} onKeyDown={backToCard} data-toasts-above="">
+          <div className="pointer-events-none absolute inset-x-24 bottom-full mx-auto flex max-w-column justify-end pb-12 pointer-coarse:max-[600px]:inset-x-16">
             <AnimatePresence>
               {jumpShown && (
                 <Hint
