@@ -268,6 +268,7 @@ else
   elif [ "$dry" = 1 ]; then
     say "Would load $AGENT_LABEL with launchctl"
   elif launchctl print "$domain/$AGENT_LABEL" >/dev/null 2>&1; then
+    if [ "$changed" = 1 ] || [ "$install_changed" = 1 ]; then say "Restarting Kothar's server. If replies are running, this can take up to 90 s."; fi
     if [ "$changed" = 1 ]; then
       # bootout only asks the old server to stop and returns at once. Until it has gone, launchctl print still finds it
       # and bootstrap fails, so wait: the plist gives it 90 s before launchd kills it (5 s under a plist from before).

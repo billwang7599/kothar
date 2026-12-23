@@ -380,6 +380,7 @@ it('installs on macOS as a launchd agent with the home folder filled in, and loa
   const second = m.run(['--from', build()], { KOTHAR_INSTALL_OS: 'Darwin' })
   expect(second.code).toBe(0)
   expect(second.calls.filter((c) => !c.startsWith('launchctl print'))).toEqual([])
+  expect(second.out).not.toContain('Restarting')
 })
 
 // A Mac that installed 1.0.0 and 1.0.1, its plist an older one than the build's (so the next install reloads it), and
@@ -398,7 +399,9 @@ function macWithOldPlist() {
 
 it('on macOS, waits for the old server to stop after bootout before loading the new one, then removes older versions', () => {
   const m = macWithOldPlist()
-  const { code, err, calls } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Darwin', KOTHAR_FAKE_STOPPING: '3' })
+  const { code, out, err, calls } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Darwin', KOTHAR_FAKE_STOPPING: '3' })
+  // The wait can be long, so it isn't silent.
+  expect(out).toContain("Restarting Kothar's server. If replies are running, this can take up to 90 s.")
   expect(err).not.toContain('Bootstrap failed')
   expect(code).toBe(0)
   const launchd = calls.filter((c) => c.startsWith('launchctl ')).map((c) => c.split(' ')[1])
@@ -427,6 +430,7 @@ it('on macOS, keeps older versions and says what to run when launchd cannot rest
   // Only the server changed, not the plist: kickstart -k restarts it.
   const { code, out, err, calls } = m.run(['--from', build('1.0.2')], { KOTHAR_INSTALL_OS: 'Darwin', KOTHAR_FAKE_KICKSTART: 'fail' })
   expect(calls.some((c) => c.startsWith('launchctl kickstart -k '))).toBe(true)
+  expect(out).toContain("Restarting Kothar's server.")
   expect(code).toBe(1)
   expect(err).toContain('Could not kickstart service')
   expect(err).toMatch(/launchd couldn't start Kothar's server \(its reason is above\)\. Try again with: launchctl kickstart -k gui\/\d+\/com\.kothar\.server$/m)
