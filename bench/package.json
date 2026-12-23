@@ -19,6 +19,7 @@
     "perf:check": "node perf/check.ts",
     "perf:update": "node perf/check.ts --update",
     "a11y:check": "node a11y/check.ts",
+    "phone:check": "node phone/check.ts",
     "test": "node --test test/",
     "typecheck": "tsc -p ."
   },
