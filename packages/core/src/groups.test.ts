@@ -1,7 +1,18 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// Which files were flushed to disk (fsync) before being renamed into place.
+const flushed = vi.hoisted(() => ({ count: 0 }))
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  const fsyncSync = ((fd: number) => {
+    flushed.count++
+    return fs.fsyncSync(fd)
+  }) as typeof fs.fsyncSync
+  return { ...fs, default: { ...fs, fsyncSync }, fsyncSync }
+})
 import { GROUPS_FILE, openGroups, parseGroups, RESTORED_GROUP } from './groups.ts'
 import { MAX_GROUP_NAME, type ChatInfo, type CoreMessage } from './shared.ts'
 
@@ -79,5 +90,48 @@ describe('openGroups', () => {
     fine.rebuild(spaces(['dd']))
     expect(fine.list()).toHaveLength(2)
     expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([])
+  })
+
+  it('rebuilds the groups spaces name from an empty file (a power cut mid-save), keeping no copy of it', () => {
+    for (const empty of ['', ' \n\t ']) {
+      const dir = garage()
+      writeFileSync(join(dir, GROUPS_FILE), empty)
+      const groups = openGroups({ garage: dir, broadcast: () => {} })
+      expect(groups.list()).toEqual([])
+      groups.rebuild(spaces(['bb12']))
+      expect(groups.list()).toEqual([{ id: 'bb12', name: RESTORED_GROUP }])
+      expect(JSON.parse(readFileSync(join(dir, GROUPS_FILE), 'utf8'))).toEqual({ groups: groups.list() })
+      expect(readdirSync(dir)).toEqual([GROUPS_FILE])
+    }
+    // No file at all is no groups, not a damaged one.
+    const dir = garage()
+    const none = openGroups({ garage: dir, broadcast: () => {} })
+    none.rebuild(spaces(['bb12']))
+    expect(none.list()).toEqual([])
+    expect(existsSync(join(dir, GROUPS_FILE))).toBe(false)
+  })
+
+  it('flushes groups.json to disk before it replaces the old one', () => {
+    const groups = openGroups({ garage: garage(), broadcast: () => {} })
+    const before = flushed.count
+    groups.create('A')
+    expect(flushed.count).toBeGreaterThan(before)
+  })
+
+  it('leaves the groups as they were, with no temp file and nobody told, when a save fails', () => {
+    const dir = garage()
+    const sent: CoreMessage[] = []
+    const groups = openGroups({ garage: dir, broadcast: (m) => sent.push(m) })
+    const a = groups.create('A')
+    sent.length = 0
+    // groups.json can't be replaced: a folder with something in it stands in its place.
+    rmSync(join(dir, GROUPS_FILE))
+    mkdirSync(join(dir, GROUPS_FILE, 'x'), { recursive: true })
+    expect(() => groups.create('B')).toThrow()
+    expect(() => groups.rename(a.id, 'Renamed')).toThrow()
+    expect(() => groups.remove(a.id)).toThrow()
+    expect(groups.list()).toEqual([a])
+    expect(sent).toEqual([])
+    expect(readdirSync(dir)).toEqual([GROUPS_FILE])
   })
 })
