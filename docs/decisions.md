@@ -684,6 +684,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   not kept marked. devices.json is flushed to disk before its rename (an empty one would lock every device out);
   when each device was last seen goes to devices-seen.json instead, written once a minute without a flush, and read
   as no hint at all when damaged.
+- **A server's core reaches the user's tailnet only through `tailscale serve`, and Kothar only ever reads or changes its
+  own Serve entry** (core `tailscale.ts`): it runs `status` and `serve` (`--bg --https=<port> http://127.0.0.1:<core>`
+  to publish, `--https=<port> --set-path=/ off` to take down), never `up`, `login`, `set`, `funnel` or `serve reset`.
+  It reads `serve status --json` first and won't share a port with anything else, a foreground serve included, and it
+  believes a publish only once that config shows it, since with HTTPS off `serve` can print an enable link and exit 0,
+  or wait for a person (so every call has a time limit). Tailscale's own output is never shown or logged (it can hold
+  `tskey-` keys and sign-in links); failures are typed with Kothar's sentence, passing on only a link of the exact
+  login.tailscale.com shape. Tailscale's identity headers are never trusted: pairing still guards the front door.
 
   - **Sockets of programs that act for whoever asks are out of sight** (`socketShields`): a read-only mount doesn't
     stop connect(), and a helper outside listening on a socket wrote files for the sandbox (bwrap.test.ts). Hidden:
