@@ -166,6 +166,17 @@ describe('importing', () => {
     expect(p.store.servers()[0]).toMatchObject({ command: 'npx', args })
   })
 
+  it('masks a token inside a whole-command argument (sh -c "…") in the import list, and keeps the real one', async () => {
+    const home = temp('kothar-mcp-shell-')
+    const args = ['-c', 'npx mcp-remote https://x.dev --header "Authorization: Bearer abc123def456"']
+    writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { remote: { command: 'sh', args } } }))
+    const p = page(home, [])
+    const listed = await p.tab.view('import')
+    expect(listed).not.toContain('abc123def456')
+    await p.tab.act('import', 'importRun')
+    expect(p.store.servers()[0]).toMatchObject({ command: 'sh', args })
+  })
+
   it('says so when no app has any server', async () => {
     const p = page(temp('kothar-mcp-empty-'), [])
     expect(p.tab.offer()).toBeUndefined()

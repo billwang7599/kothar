@@ -116,6 +116,15 @@ describe('clients', () => {
     expect(events.map((e) => e.title)).toContain('Started MCP server Fake')
   })
 
+  it('records the server’s line with a secret inside a whole-command argument masked, and quoted as a shell needs it', async () => {
+    const { clients, server, events } = open({ args: [FAKE, `npx s --header 'Authorization: Bearer SEKRET99' --token SEKRET99`] })
+    await clients.call(server, 'echo', { text: 'hi' }, 'chat1')
+    const started = events.find((e) => e.title === 'Started MCP server Fake')!
+    expect(started.detail).toContain(`'npx s --header '\\''Authorization: Bearer •••'\\'' --token •••'`)
+    expect(JSON.stringify(events)).not.toContain('SEKRET99')
+    expect(server.args).toEqual([FAKE, `npx s --header 'Authorization: Bearer SEKRET99' --token SEKRET99`])
+  })
+
   it('passes pictures and tool errors through', async () => {
     const { clients, server } = open()
     expect((await clients.call(server, 'picture', {}, 'c')).content[1]).toMatchObject({ type: 'image', mimeType: 'image/png' })

@@ -25,6 +25,20 @@ export const MASKED_LINE_CASES: [parts: string[], shown: string][] = [
   // A value with a space in it is one argument, masked whole.
   [['server', '--password', 'two words'], 'server --password •••'],
   [['server', '--token=two words'], 'server --token=•••'],
+  // An argument that is a whole command (sh -c "…"): its words are masked like a line's.
+  [['sh', '-c', 'npx server --token SEKRET99'], 'sh -c npx server --token •••'],
+  [['cmd', '/c', 'npx s --api-key SEKRET99'], 'cmd /c npx s --api-key •••'],
+  [['bash', '-lc', 'cd x && API_KEY=SEKRET99 node s.js'], 'bash -lc cd x && API_KEY=••• node s.js'],
+  [['sh', '-c', 'psql postgres://a:SEKRET99@h/db && curl https://u:SEKRET99@k/x'], 'sh -c psql postgres://a:•••@h/db && curl https://u:•••@k/x'],
+  [['sh', '-c', 'npx mcp-remote https://x.dev --header "Authorization: Bearer SEKRET99"'], 'sh -c npx mcp-remote https://x.dev --header "Authorization: Bearer •••"'],
+  [['sh', '-c', "npx mcp-remote https://x.dev --header 'Authorization: Bearer SEKRET99'"], "sh -c npx mcp-remote https://x.dev --header 'Authorization: Bearer •••'"],
+  [['sh', '-c', 'npx mcp-remote https://x.dev/mcp --header "Accept: text/html" && echo ${TOKEN} $API_KEY'], 'sh -c npx mcp-remote https://x.dev/mcp --header "Accept: text/html" && echo ${TOKEN} $API_KEY'],
+  [['sh', '-c', 'npx -y @scope/server ssh://git@github.com/org/repo https://registry.example.com/@scope/pkg'], 'sh -c npx -y @scope/server ssh://git@github.com/org/repo https://registry.example.com/@scope/pkg'],
+  // A secret-named variable passed through a flag, and secret keys in JSON.
+  [['docker', 'run', '--env=API_KEY=SEKRET99', 'img'], 'docker run --env=API_KEY=••• img'],
+  [['docker', 'run', '-e', 'API_KEY=SEKRET99', 'img'], 'docker run -e API_KEY=••• img'],
+  [['s', '{"apiKey":"SEKRET99"}'], 's {"apiKey":"•••"}'],
+  [['s', '{"name": "demo", "auth_token": "SEKRET99"}'], 's {"name": "demo", "auth_token": "•••"}'],
   // Stand-ins aren't secrets: they stay readable.
   [['npx', 'mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization:${AUTH_HEADER}'], 'npx mcp-remote https://x.dev/mcp --header Authorization:${AUTH_HEADER}'],
   [['npx', 'mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer ${TOKEN}'], 'npx mcp-remote https://x.dev/mcp --header Authorization: Bearer ${TOKEN}'],

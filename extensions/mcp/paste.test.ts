@@ -309,9 +309,9 @@ describe('a server’s line as the tab and the paste preview show it', () => {
     expect(maskedArgs(['server', '--password', 'two words', 'ghp_abcdefghijkl1234'])).toEqual(['server', '--password', '•••', '•••'])
   })
   it('stays fast on a very long argument', () => {
-    const long = ['key', 'a', '-', '=', ':', '@', '/', '://'].map((piece) => piece.repeat(20_000))
+    const long = ['key', 'a', '-', '=', ':', '@', '/', '://', ' ', '" ', "' ", ' "a b', ' --token ', ' -H ', 'a=', '"k":"'].map((piece) => piece.repeat(20_000))
     const started = performance.now()
-    for (const arg of long) maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`])
+    for (const arg of long) maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`, 'sh', '-c', arg])
     expect(performance.now() - started).toBeLessThan(500)
   })
 })

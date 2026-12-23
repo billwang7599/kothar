@@ -285,6 +285,8 @@ export const secretName = (name: string) => /key|token|secret|password|passwd|cr
 // maskedParts, which the app's Import from your setup uses), since an extension can't import the core; both run the same
 // table of cases (packages/core/src/masked-line-cases.ts). Only string scans and anchored, linear patterns: a very long
 // argument stays fast. A secret inside a URL's path (https://host/<token>/mcp) can't be told from a path, so it shows.
+// Also shown, as they can't be told apart: a flag's value starting with - (--password -x), and user:digits/…@host,
+// which reads as host:port. An argument with spaces in it (sh -c "…") is masked word by word, like a line.
 const MASK = '•••'
 const SECRET_WORD = /key|token|secret|password|passwd|pwd|auth|credential/i
 // A header whose value is a secret: Authorization, Cookie, X-API-Key, ….
@@ -349,16 +351,53 @@ function url(arg: string) {
   return head + rest.slice(0, query + 1) + params.join('')
 }
 
-// One argument on its own: name=value where the name says secret (--token=…, API_KEY=…), else any URL in it.
-function plain(arg: string) {
+// One argument on its own: name=value where the name says secret (--token=…, API_KEY=…, --env=API_KEY=…), secret keys
+// in JSON ({"apiKey":"…"}), and then, when it has spaces in it (a whole command, as in sh -c "…"), each of its words as a
+// line's, else any URL in it.
+function plain(arg: string, depth: number) {
   const eq = arg.indexOf('=')
   const name = arg.slice(0, eq)
-  if (eq > 0 && /^-{0,2}[\w.-]+$/.test(name) && SECRET_WORD.test(name)) return `${name}=${hidden(arg.slice(eq + 1))}`
-  return url(arg)
+  if (eq > 0 && /^-{0,2}[\w.-]+$/.test(name)) {
+    if (SECRET_WORD.test(name)) return `${name}=${hidden(arg.slice(eq + 1))}`
+    const inner = name.startsWith('-') ? /^([\w.-]+)=/.exec(arg.slice(eq + 1)) : null
+    if (inner && SECRET_WORD.test(inner[1]!)) return `${name}=${inner[0]}${hidden(arg.slice(eq + 1 + inner[0].length))}`
+  }
+  const text = arg.includes('":') ? arg.replace(JSON_VALUE, (all, key: string, value: string) => (SECRET_WORD.test(key) ? `${key}${hidden(value)}"` : all)) : arg
+  return depth < 3 && /\s/.test(text) ? words(text, depth) : url(text)
+}
+
+// A string value in JSON: {"apiKey":"…"}.
+const JSON_VALUE = /("[\w.-]+"\s*:\s*")([^"\\]*)"/g
+// A shell word: plain characters and quoted runs ("…", '…', an unclosed one to the end), and the quotes in one.
+const WORD = /(?:[^\s"']+|"[^"]*(?:"|$)|'[^']*(?:'|$))+/g
+const QUOTES = /["']/g
+
+// A whole command in one argument: its words (a quoted word is one) masked like a line's arguments, with the spaces and
+// quotes kept. At most three deep (sh -c "bash -c '…'"), so a long one stays linear.
+function words(text: string, depth: number) {
+  const spans = [...text.matchAll(WORD)].map((match): [start: number, end: number] => [match.index, match.index + match[0].length])
+  // A word quoted whole is read inside its quotes; one with quotes in it (--header="Authorization: …") without them, and
+  // shown that way only when something in it was masked.
+  const quoted = spans.map(([start, end]) => {
+    const quote = text[start]
+    return (quote === '"' || quote === "'") && end - start > 1 && text[end - 1] === quote && text.indexOf(quote, start + 1) === end - 1 ? quote : ''
+  })
+  const read = spans.map(([start, end], i) => (quoted[i] ? text.slice(start + 1, end - 1) : text.slice(start, end).replace(QUOTES, '')))
+  const shown = masks(read, depth + 1)
+  const line: string[] = []
+  let last = 0
+  spans.forEach(([start, end], i) => {
+    line.push(text.slice(last, start), quoted[i] ? quoted[i] + shown[i]! + quoted[i] : shown[i] === read[i] ? text.slice(start, end) : shown[i]!)
+    last = end
+  })
+  line.push(text.slice(last))
+  return line.join('')
 }
 
 /** A command and its arguments (or an address alone), each argument with its secrets masked. */
-export function maskedArgs(parts: string[]): string[] {
+export const maskedArgs = (parts: string[]): string[] => masks(parts, 0)
+
+function masks(parts: string[], depth: number): string[] {
   let next: 'flag' | 'header' | 'value' | undefined
   const shown = parts.map((arg) => {
     const after = next
@@ -390,7 +429,7 @@ export function maskedArgs(parts: string[]): string[] {
       next = 'flag'
       return arg
     }
-    return plain(arg)
+    return plain(arg, depth)
   })
   return shown.map((arg) => arg.replace(TOKEN_SHAPE, MASK))
 }
