@@ -238,31 +238,50 @@ export const streamingNow = () => performance.now() - streamedAt <= QUIET_MS
 
 /** How long a batch waits at most when no frame comes (a hidden or throttled window). */
 export const BATCH_FALLBACK_MS = 50
+/**
+ * How long streamed words wait for more of them. The open reply types itself out between batches (smooth.ts), up to
+ * 0.4 s behind on purpose, so this shows nowhere; but each batch draws the chat again, and once a frame that was most of
+ * what a phone's main thread did while a reply streamed, and all it did for replies in chats it wasn't showing.
+ */
+export const WORDS_MS = 64
+
+/** Words streaming in, which may wait for more; anything else is news. */
+const isWords = ({ type }: { type: string }) => type === 'chat.delta' || type === 'chat.thinking'
 
 /**
  * Hands the core's messages on together, once a frame, in the order they came. Streamed words arrive many times a
- * frame (more with subagents working), and each dispatch drew the whole window again; now React draws once a frame.
+ * frame (more with subagents working), and each dispatch drew the whole window again; now React draws once a frame, or
+ * once in WORDS_MS while only words come (`waits`). The first words after a pause go with the next frame.
  * A hidden window gets no frames, so a timer hands the batch on there, and stands by in case a frame never comes.
  * `flush` hands on whatever waits at once (before the socket's own news, such as closing, so order is kept).
  */
-export function frameBatcher<T>(deliver: (messages: T[]) => void, frames: Frames = browserFrames) {
+export function frameBatcher<T>(deliver: (messages: T[]) => void, frames: Frames = browserFrames, waits: (message: T) => boolean = () => false) {
   let queued: T[] = []
   let frame: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let words: ReturnType<typeof setTimeout> | undefined
+  let last = -Infinity
   const flush = () => {
     if (frame !== undefined) frames.cancelFrame(frame)
     if (timer !== undefined) frames.cancelTimeout(timer)
-    frame = timer = undefined
+    if (words !== undefined) frames.cancelTimeout(words)
+    frame = timer = words = undefined
     if (!queued.length) return
+    last = performance.now()
     const batch = queued
     queued = []
     deliver(batch)
   }
-  const push = (message: T) => {
-    queued.push(message)
+  const nextFrame = () => {
     if (timer !== undefined) return
     timer = frames.timeout(flush, frames.hidden() ? 0 : BATCH_FALLBACK_MS)
     if (!frames.hidden()) frame = frames.frame(flush)
+  }
+  const push = (message: T) => {
+    queued.push(message)
+    const wait = waits(message) ? last + WORDS_MS - performance.now() : 0
+    if (wait <= 0) nextFrame()
+    else if (timer === undefined) words ??= frames.timeout(nextFrame, wait)
   }
   return { push, flush }
 }
@@ -315,7 +334,7 @@ export function useCore(dispatch: (action: Action) => void) {
           else if (message.type === 'snapshot' && idleHeld()) startTransition(() => dispatch(message))
           else dispatch(message)
         }
-      })
+      }, browserFrames, isWords)
       socket.onopen = () => {
         retryMs = MIN_RETRY_MS
         watch?.heard()

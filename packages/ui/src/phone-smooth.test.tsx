@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-// What keeps a phone's frames short (DESIGN.md → Touch): a chat opens with its newest rows and fills in, and
-// the spaces list is drawn before it's asked for. A phone from the first import on (BY_FINGER is read once, as
-// layout.ts loads).
+// What keeps a phone's frames short (DESIGN.md → Touch): a chat opens with its newest rows and fills in, a reply types
+// in fewer steps, and the spaces list is drawn before it's asked for. A phone from the first import on (BY_FINGER is
+// read once, as layout.ts loads).
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, m, MotionConfig } from 'motion/react'
@@ -18,8 +20,9 @@ vi.hoisted(() => {
 const { Chat, FIRST_STEP, HELD_ROWS, heldFrames, OPENING_ROWS, TOUCH_STEP } = await import('./chat.tsx')
 const { KeptSheet, useCollapse } = await import('./controls.tsx')
 const { initialState, reduce } = await import('./state.ts')
-const { resetReveals } = await import('./smooth.ts')
+const { resetReveals, useReveal } = await import('./smooth.ts')
 const { revealLater } = await import('./reveal.ts')
+const { markField } = await import('./viewport.ts')
 
 let root: Root
 let container: HTMLElement
@@ -129,6 +132,23 @@ test('a chat opened on an old message shows it once it is drawn', () => {
   expect(container.querySelector('[data-revealed]')?.textContent).toContain('question 1')
 })
 
+test('a reply types in at most 30 steps a second, and all of it shows', () => {
+  vi.useFakeTimers()
+  let draws = 0
+  const text = 'Hello there, this is a reply that streams in. '.repeat(10)
+  function Reply() {
+    draws++
+    return useReveal('c1:text:0', text, 'start')
+  }
+  render(<Reply />)
+  const before = draws
+  act(() => vi.advanceTimersByTime(500))
+  expect(container.textContent!.length).toBeGreaterThan(50)
+  expect(draws - before).toBeLessThanOrEqual(16)
+  act(() => vi.advanceTimersByTime(5000))
+  expect(container.textContent).toBe(text)
+})
+
 test('the list is drawn while it is away, out of reach, and is the same one each time it opens', async () => {
   const draw = (open: boolean, name = 'Invoices') =>
     render(
@@ -189,4 +209,34 @@ test('its rows don’t clip again each time it opens, which cut the edge off the
   seen.disconnect()
   expect([...styles, row.getAttribute('style')].filter((s) => s?.includes('hidden'))).toEqual([])
   expect(row.style.overflow).toBe('visible')
+})
+
+// The rule that hides the ↓ button, as keyboard.css has it.
+const FIELD_FOCUSED = readFileSync(join(import.meta.dirname, 'keyboard.css'), 'utf8').match(/\[data-transcript-scroller\][^\s]*\[data-field-focused\][^\s]*/)![0]
+test('a field in the transcript marks it only while it has the cursor', () => {
+  container.innerHTML = '<div data-transcript-scroller data-jump-lane><textarea></textarea><button></button></div><input>'
+  const marked = () => container.querySelector('[data-transcript-scroller]')!.matches(FIELD_FOCUSED)
+  for (const type of ['focusin', 'focusout']) document.addEventListener(type, markField as EventListener)
+  container.querySelector('textarea')!.focus()
+  expect(marked()).toBe(true)
+  container.querySelector('button')!.focus()
+  expect(marked()).toBe(false)
+  container.querySelector('input')!.focus()
+  expect(marked()).toBe(false)
+  // Taken away with the cursor in it (its question answered), Safari and jsdom send no focusout.
+  container.querySelector('textarea')!.focus()
+  expect(marked()).toBe(true)
+  container.querySelector('textarea')!.remove()
+  expect(marked()).toBe(false)
+  for (const type of ['focusin', 'focusout']) document.removeEventListener(type, markField as EventListener)
+})
+
+// The browser looks a :has() over again whenever anything inside its element changes: on the page, the transcript or a
+// reply's paragraphs, that's every word streamed, and it was most of a phone's work while a reply came in.
+test('no :has() is asked of the page, the transcript or the text streaming in', () => {
+  for (const file of ['styles.css', 'keyboard.css', 'touch.css', 'swipe.css']) {
+    const css = readFileSync(new URL(`./${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const selectors = css.match(/[^{};]*:has\([^{};]*(?=\{)/g) ?? []
+    for (const selector of selectors) expect(selector, file).not.toMatch(/(^|[\s,(])(html|body|#root|\[data-transcript-scroller\][^\s]*|p|pre|td|th|h\d):has\(|:is\([^:]*\)[^\s]*:not\(:has\(/)
+  }
 })

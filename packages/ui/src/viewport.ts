@@ -113,7 +113,15 @@ const showField = () => {
   showFocusedField()
   requestAnimationFrame(() => requestAnimationFrame(() => showFocusedField()))
 }
+/** Marks the transcript when a field in it takes the cursor; keyboard.css asks for :focus-within too, for one taken away. */
+export const markField = (e: FocusEvent) => {
+  if (!(e.target instanceof HTMLElement)) return
+  const field = e.type === 'focusin' && e.target.matches('input, textarea')
+  e.target.closest('[data-transcript-scroller]')?.toggleAttribute('data-field-focused', field)
+}
 if (app && followKeyboard(window, app, document.documentElement, showField)) {
+  document.addEventListener('focusin', markField)
+  document.addEventListener('focusout', markField)
   // From one field to the next with the keyboard already up.
   document.addEventListener('focusin', () => {
     const { visualViewport: view } = window
