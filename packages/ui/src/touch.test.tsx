@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Composer } from './chat/composer.tsx'
 import { PanelToggle, SidePanel } from './controls.tsx'
 import { PHONE_QUERY, POPUP_INSET, typesByTouch, usePhone } from './layout.ts'
-import { followKeyboard, keyboardInsets, rootInset } from './viewport.ts'
+import { followKeyboard, keyboardInsets, rootInset, shownArea, showFocusedField } from './viewport.ts'
 import type { ChatView, modelMenu } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -183,4 +183,54 @@ test('the keyboard is followed only where the pointer is a finger, and only chan
   set.mockClear()
   listeners.scroll!()
   expect(set).not.toHaveBeenCalled()
+})
+
+test('layers over the window are told what still shows (keyboard.css), and the focused field is brought back in when it shrinks', () => {
+  expect(shownArea({ keyboard: 336, top: 10 }, 498)).toEqual({ '--shown-top': 'calc(env(safe-area-inset-top) + 10px)', '--shown-bottom': 'max(env(safe-area-inset-bottom), 336px)', '--shown-height': '498px' })
+  const listeners: Record<string, () => void> = {}
+  const view = { height: 844, offsetTop: 0, addEventListener: (type: string, fn: () => void) => void (listeners[type] = fn) }
+  const set = vi.fn()
+  const shrank = vi.fn()
+  followKeyboard({ innerHeight: 844, visualViewport: view as unknown as VisualViewport, matchMedia: () => ({ matches: true }) }, { style: { setProperty() {} } }, { style: { setProperty: set } }, shrank)
+  view.height = 508
+  listeners.resize!()
+  expect(set).toHaveBeenCalledWith('--shown-height', '508px')
+  expect(shrank).toHaveBeenCalledTimes(1)
+  // A pan, or the keyboard going, never scrolls anything.
+  view.offsetTop = 40
+  listeners.scroll!()
+  view.height = 844
+  listeners.resize!()
+  expect(shrank).toHaveBeenCalledTimes(1)
+})
+
+test('a focused field below its pane’s new end scrolls into it, by the least that shows it', () => {
+  container.innerHTML = '<div style="overflow-y: auto"><input></div>'
+  const pane = container.firstElementChild as HTMLElement
+  const input = pane.firstElementChild as HTMLInputElement
+  Object.defineProperties(pane, { scrollHeight: { value: 2000 }, clientHeight: { value: 400 } })
+  pane.getBoundingClientRect = () => ({ top: 50, bottom: 450, height: 400 }) as DOMRect
+  let top = 500
+  input.getBoundingClientRect = () => ({ top: top - pane.scrollTop, bottom: top + 44 - pane.scrollTop, height: 44 }) as DOMRect
+  showFocusedField()
+  expect(pane.scrollTop).toBe(0)
+  input.focus()
+  showFocusedField()
+  expect(pane.scrollTop).toBe(118)
+  // In view already: left alone.
+  top = 300
+  pane.scrollTop = 0
+  showFocusedField()
+  expect(pane.scrollTop).toBe(0)
+  // Taller than the pane (a long text, a phone on its side): a sliver at either end isn't enough to type in.
+  const tall = (at: number) => {
+    top = at
+    pane.scrollTop = 0
+    input.getBoundingClientRect = () => ({ top: top - pane.scrollTop, bottom: top + 600 - pane.scrollTop, height: 600 }) as DOMRect
+    showFocusedField()
+    return pane.scrollTop
+  }
+  expect(tall(430)).toBe(380)
+  expect(tall(-530)).toBe(-380)
+  expect(tall(200)).toBe(0)
 })
