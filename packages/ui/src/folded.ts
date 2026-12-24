@@ -1,42 +1,9 @@
-import { useSyncExternalStore } from 'react'
-import { computerKey } from './computer-key.ts'
+import { savedSet } from './saved-store.ts'
 
-/** Chats whose workers are folded away in the sidebar. Unfolded by default, kept in localStorage. */
-const KEY = computerKey('kothar.foldedChats')
-const listeners = new Set<() => void>()
+/** Chats whose subagents are folded away in the sidebar. Unfolded by default, kept in localStorage. */
+const folded = savedSet('kothar.foldedChats')
 
-function read(): ReadonlySet<string> {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : [])
-  } catch {
-    return new Set()
-  }
-}
-
-let current = read()
-
-export function foldChat(chatId: string, folded: boolean) {
-  const next = new Set(current)
-  if (folded) next.add(chatId)
-  else next.delete(chatId)
-  current = next
-  localStorage.setItem(KEY, JSON.stringify([...next]))
-  for (const listener of listeners) listener()
-}
-
+export const foldChat = folded.set
 /** Rereads the saved choice, for tests that clear storage. */
-export function reloadFolded() {
-  current = read()
-  for (const listener of listeners) listener()
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-const snapshot = () => current
-
-export function useFoldedChats(): ReadonlySet<string> {
-  return useSyncExternalStore(subscribe, snapshot, snapshot)
-}
+export const reloadFolded = folded.reload
+export const useFoldedChats = folded.useValue

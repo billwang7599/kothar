@@ -13,12 +13,14 @@ import type { CarryOver, ChatInfo, ClientMessage, DetectedSetup, EngineInfo, Set
 import { Button, CHAT_NOUN, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { CARRYOVER_HINT, CarryOverSection, resetCarryover, useCarryOver } from './carryover.tsx'
 import { ROW_HOVER } from './row-states.ts'
-import { nameTaken } from './sidebar.tsx'
+import { nameTaken } from './name-dialog.tsx'
 import { engineName, folderName } from './state.ts'
 import { forgetImported, useDetectedSetup, useImported, useSuggested } from './setup-store.ts'
 
 // The core's answers live in setup-store.ts, read at launch and by the setup screen without this dialog's code.
 export { receiveImported, receiveSuggestions, resetSuggestions } from './setup-store.ts'
+// New space's dialog loads with this file: they share nameTaken, and Import is one of its buttons.
+export { NameDialog } from './name-dialog.tsx'
 
 /** The suggestions, asked for again each time `ask` turns true (undefined until the core answers once). */
 function useSuggestions(ask: boolean, connected: boolean, send: (m: ClientMessage) => void) {

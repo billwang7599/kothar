@@ -11,7 +11,7 @@ import type { MarketEntry } from '@kothar/core/shared'
 import { ConfirmDialog, Meter, MOTION, resetControlsForTests } from './controls.tsx'
 import { MarketplaceDialog, type Market } from './marketplace.tsx'
 import { PaletteShell } from './search.tsx'
-import { NameDialog } from './sidebar.tsx'
+import { NameDialog } from './name-dialog.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

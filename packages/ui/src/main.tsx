@@ -26,7 +26,7 @@ import { SETTINGS_PAGE_LIST as SETTINGS_PAGES } from './settings/page-list.ts'
 import { aboutYouOf } from './context-parts.tsx'
 import type { PaletteCommand } from './command-palette.tsx'
 import { CommandPalette, SearchPalette } from './palette-views.tsx'
-import { late } from './late.ts'
+import { late, lateView } from './late.ts'
 import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder-dialog.tsx'
 import { MarketplaceDialog } from './marketplace-dialog.tsx'
@@ -37,7 +37,8 @@ import { useSetupGate } from './setup-gate.ts'
 import { ImportSetupDialog, SetupScreen } from './setup-views.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
-import { NameDialog, type NameRequest } from './sidebar.tsx'
+import type { NameRequest } from './sidebar.tsx'
+import type { NameDialog } from './name-dialog.tsx'
 import { Sidebar } from './app-sidebar.tsx'
 import type { Side } from './panel-sides.ts'
 import { nthSpace, stepSpace } from './nav.ts'
@@ -101,7 +102,11 @@ const Setup = quietWhileClosed(SetupScreen, (p) => p.open)
 const Marketplace = quietWhileClosed(MarketplaceDialog, (p) => p.open)
 const Search = quietWhileClosed(SearchPalette, (p) => p.open)
 const Commands = quietWhileClosed(CommandPalette, (p) => p.open)
-const Naming = quietWhileClosed(NameDialog, (p) => !!p.request)
+// New space's dialog: out of launch code with Import's (import-projects.tsx), fetched once the window is idle.
+const Naming = quietWhileClosed(
+  lateView<ComponentProps<typeof NameDialog>>(() => import('./import-projects.tsx').then(({ NameDialog }) => NameDialog), { needed: (p) => !!p.request, idle: true }),
+  (p) => !!p.request,
+)
 const ImportSetup = quietWhileClosed(ImportSetupDialog, (p) => p.open)
 const WorkFolder = quietWhileClosed(WorkFolderDialog, (p) => p.open)
 // ⌘K, drawn while closed for its shortcut: given the chat as the sidebar has it, it skips a streaming reply's frames.

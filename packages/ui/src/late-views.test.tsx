@@ -62,6 +62,13 @@ test('what the window reads at launch leaves out extension panels and the diff v
   expect(files).not.toContain('diff-view.tsx')
 })
 
+test("what the window reads at launch leaves out the new space dialog: it loads late, with Import's code", () => {
+  const { files } = launchFiles()
+  expect(files).not.toContain('name-dialog.tsx')
+  expect(files).not.toContain('import-projects.tsx')
+  expect(readFileSync(join(here, 'main.tsx'), 'utf8')).toContain("import('./import-projects.tsx').then(({ NameDialog }) => NameDialog)")
+})
+
 test("the window's list of Settings pages is Settings' own", () => {
   expect(SETTINGS_PAGE_LIST).toEqual(SETTINGS_PAGES)
 })

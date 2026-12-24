@@ -3,6 +3,7 @@ import type { PanelTab } from '@kothar/core/shared'
 import { INBOX_ID } from './inbox.ts'
 import { extensionTabId, useSideTab } from './panel-tab.ts'
 import { FIXED, type Kind, type Side } from './panel-sides.ts'
+import { savedStore } from './saved-store.ts'
 
 /**
  * Which icons the sidebars' icon rows show (Settings → Appearance → Icons). A hidden icon only leaves its row: its
@@ -28,51 +29,26 @@ export const ALWAYS_SHOWN = new Set<string>([FIXED.left, 'inbox'])
 
 type Choices = Record<string, boolean>
 const KEY = 'kothar.iconsShown'
-const listeners = new Set<() => void>()
-
-function read(): Choices {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {}
-    return Object.fromEntries(Object.entries(saved).filter((e): e is [string, boolean] => typeof e[1] === 'boolean'))
-  } catch {
-    return {}
-  }
-}
-
-let current = read()
-
-function write(next: Choices) {
-  current = next
-  localStorage.setItem(KEY, JSON.stringify(next))
-  for (const listener of listeners) listener()
-}
+const icons = savedStore(KEY, (saved): Choices =>
+  !saved || typeof saved !== 'object' || Array.isArray(saved)
+    ? {}
+    : Object.fromEntries(Object.entries(saved).filter((e): e is [string, boolean] => typeof e[1] === 'boolean')),
+)
+const write = icons.write
 
 /** Rereads the saved choices, for tests that clear storage. */
-export function reloadIconChoices() {
-  current = read()
-  for (const listener of listeners) listener()
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-const snapshot = () => current
-
-export function useIconChoices(): Choices {
-  return useSyncExternalStore(subscribe, snapshot, snapshot)
-}
+export const reloadIconChoices = icons.reload
+export const useIconChoices = icons.useValue
 
 /** Whether a row shows the icon: always for Spaces and General, else the user's choice, else its default. */
-export function iconShown(id: string, choices: Choices = current): boolean {
+export function iconShown(id: string, choices: Choices = icons.get()): boolean {
   if (ALWAYS_SHOWN.has(id)) return true
   return choices[id] ?? ICON_DEFAULTS[id] ?? true
 }
 
 export function showIcon(id: string, shown: boolean) {
   if (ALWAYS_SHOWN.has(id)) return
-  write({ ...current, [id]: shown })
+  write({ ...icons.get(), [id]: shown })
 }
 
 /** Shows every icon, including those hidden by default. */
@@ -84,7 +60,7 @@ export function showAllIcons() {
  * The entries a row draws: those shown, plus the open tab (hidden or not, so an open panel never loses its place until
  * it's closed) and the Inbox while cards wait in it (its badge is how they're noticed).
  */
-export function rowEntries<T extends { id: string; badge?: number }>(entries: T[], active: string, choices: Choices = current): T[] {
+export function rowEntries<T extends { id: string; badge?: number }>(entries: T[], active: string, choices: Choices = icons.get()): T[] {
   return entries.filter((e) => e.id === active || iconShown(e.id, choices) || (e.id === INBOX_ID && !!e.badge))
 }
 

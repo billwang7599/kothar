@@ -13,7 +13,7 @@ import { foundText } from './setup-parts.tsx'
 import { CARRYOVER_PERMISSIONS_NOTE, readText, receiveCarryover, resetCarryover } from './carryover.tsx'
 import { ImportSetupDialog, LEFT_HINT, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import mainSource from './main.tsx?raw'
-import { NameDialog } from './sidebar.tsx'
+import { NameDialog } from './name-dialog.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

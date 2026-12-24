@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from 'react'
 import type { PanelTab } from '@kothar/core/shared'
 import { INBOX_ID } from './inbox.ts'
 import { extensionTabId } from './panel-tab.ts'
+import { savedStore } from './saved-store.ts'
 
 /**
  * Which sidebar each panel's icon sits in, and in what order. The left icon row starts with a fixed icon that never
@@ -45,51 +45,26 @@ const byKind = <T extends { kind: Kind }>(list: T[]): T[] => [
 
 type Saved = Record<Side, string[]>
 const KEY = 'kothar.panelSides'
-const listeners = new Set<() => void>()
-
-function read(): Saved {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    const list = (v: unknown) => (Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [])
-    if (saved && typeof saved === 'object') {
-      const { left, right } = saved as Record<string, unknown>
-      const l = list(left).filter((id) => !UNMOVABLE.has(id) && (staysOn(id) ?? 'left') === 'left')
-      // An id saved on both sides (a hand-edited store) counts on the left only.
-      const r = list(right).filter((id) => !UNMOVABLE.has(id) && (staysOn(id) ?? 'right') === 'right' && !l.includes(id))
-      return { left: l, right: r }
-    }
-  } catch {
-    // Unreadable: as out of the box.
-  }
-  return { left: [], right: [] }
+function parse(saved: unknown): Saved {
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [])
+  // Nothing saved, or unreadable: as out of the box.
+  if (!saved || typeof saved !== 'object') return { left: [], right: [] }
+  const { left, right } = saved as Record<string, unknown>
+  const l = list(left).filter((id) => !UNMOVABLE.has(id) && (staysOn(id) ?? 'left') === 'left')
+  // An id saved on both sides (a hand-edited store) counts on the left only.
+  const r = list(right).filter((id) => !UNMOVABLE.has(id) && (staysOn(id) ?? 'right') === 'right' && !l.includes(id))
+  return { left: l, right: r }
 }
 
-let current = read()
-
-function write(next: Saved) {
-  current = next
-  localStorage.setItem(KEY, JSON.stringify(next))
-  for (const listener of listeners) listener()
-}
+const sides = savedStore(KEY, parse)
+const write = sides.write
 
 /** Rereads the saved sides, for tests that clear storage. */
-export function reloadSides() {
-  current = read()
-  for (const listener of listeners) listener()
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-const snapshot = () => current
-
-export function useSides(): Saved {
-  return useSyncExternalStore(subscribe, snapshot, snapshot)
-}
+export const reloadSides = sides.reload
+export const useSides = sides.useValue
 
 /** The side a panel's id sits on: where the user put it, else its home. */
-export const sideOf = (id: string, home: Side = 'right', saved: Saved = current): Side =>
+export const sideOf = (id: string, home: Side = 'right', saved: Saved = sides.get()): Side =>
   saved.left.includes(id) ? 'left' : saved.right.includes(id) ? 'right' : home
 
 /** The movable icons of the open chat: its extension tabs (on the right out of the box) and its launchers. */
@@ -114,7 +89,7 @@ export function sideItems(panels: PanelTab[], hasChat: boolean): SideItem[] {
  * in where they'd sit out of the box (after the nearest icon before them in `items` that's already there, else first),
  * then grouped with tabs before launchers.
  */
-export function arrange(items: SideItem[], saved: Saved = current): Record<Side, SideItem[]> {
+export function arrange(items: SideItem[], saved: Saved = sides.get()): Record<Side, SideItem[]> {
   const byId = new Map(items.map((i) => [i.id, i]))
   const one = (side: Side) => {
     const list = saved[side].map((id) => byId.get(id)).filter((i): i is SideItem => !!i)
@@ -141,13 +116,13 @@ function resetSaved(items: SideItem[], side: Side, saved: Saved): Saved {
 }
 
 /** Whether a side's icons sit in another order than they would out of the box (Reset order shows only then). */
-export function sideReordered(items: SideItem[], side: Side, saved: Saved = current): boolean {
+export function sideReordered(items: SideItem[], side: Side, saved: Saved = sides.get()): boolean {
   const ids = (s: Saved) => arrange(items, s)[side].map((i) => i.id).join('\n')
   return ids(saved) !== ids(resetSaved(items, side, saved))
 }
 
 /** Whether either sidebar keeps an order of its own: Settings → Appearance → Icons offers Reset order only then. */
-export const sidesMoved = (saved: Saved = current) => saved.left.length > 0 || saved.right.length > 0
+export const sidesMoved = (saved: Saved = sides.get()) => saved.left.length > 0 || saved.right.length > 0
 
 /** Puts every icon back on its own side, in its order out of the box (Settings → Appearance → Icons, Reset order). */
 export function resetAllSides() {
@@ -156,7 +131,7 @@ export function resetAllSides() {
 
 /** Puts a side's icons back in their order out of the box; icons moved over from the other side stay. */
 export function resetSide(items: SideItem[], side: Side) {
-  if (sideReordered(items, side)) write(resetSaved(items, side, current))
+  if (sideReordered(items, side)) write(resetSaved(items, side, sides.get()))
 }
 
 /**
@@ -175,7 +150,7 @@ export function movePanel(items: SideItem[], id: string, side: Side, index?: num
   const [low, high] = item.kind === 'tab' ? [0, tabs] : [tabs, target.length]
   target.splice(Math.max(low, Math.min(index ?? high, high)), 0, id)
   const other = otherSide(side)
-  write({ [side]: keepSlots(current[side], target, items), [other]: keepSlots(current[other], shownIds(other), items) } as Saved)
+  write({ [side]: keepSlots(sides.get()[side], target, items), [other]: keepSlots(sides.get()[other], shownIds(other), items) } as Saved)
 }
 
 /**
