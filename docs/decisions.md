@@ -785,6 +785,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   Safari's, so on an iPhone or iPad in the browser the pairing screen asks to add Kothar to the Home Screen first, and a
   code from the QR link only fills the field; nothing pairs by itself, so the single-use code is never spent in the
   wrong place.
+- **A phone keeps the computer awake only while it's really there and in use** (phone-presence.ts): a phone socket
+  holds the core's keep-awake (idle sleep only) until it closes, is cut for missing a WebSocket ping (every 30 s:
+  Tailscale Serve keeps its side open after the phone sleeps or leaves, so no close would come), or its page has said
+  nothing for 2 minutes (a page in front asks `access.ping` when quiet; a hidden one asks nothing, so a backgrounded
+  tab whose system still answers pings lets go too). The page itself replaces a socket that misses its own ping's
+  deadline, only while in front (ui connection.ts). Neither can stop a lid being closed or a computer already asleep.
 - **Settings → Phone access is the computer's own window only** (server.ts `isPhoneRequest`): a device (a phone, or
   the Mac showing a server) can't turn it on, make codes or allow an address, as with the rest of the front door. A
   server shares itself from its own terminal: `kothar server expose --tailscale`, then `kothar server pair`.
