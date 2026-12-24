@@ -573,11 +573,12 @@ field with smaller text. Elsewhere the type scale is as above.
 Kothar opens on a phone or tablet in its browser (or as a Home Screen web app), connected to the user's own Mac or
 server: the same app and screens, not a second UI. Everything here applies only where the main pointer is a finger
 (`pointer: coarse`), so a desktop with a mouse looks and runs exactly as before, at any width. The rules live in
-styles.css (the Touch block), `layout.ts` (`usePhone`, `BY_FINGER`, `typesByTouch`) and `viewport.ts`;
+`touch.css`, `layout.ts` (`usePhone`, `BY_FINGER`, `typesByTouch`) and `viewport.ts`;
 `npm run phone:check` holds them at 390 × 844, 360 × 800 and 844 × 390 (on its side) in Chromium and WebKit, and
-`bench/phone/shots.ts` takes screenshots at phone and tablet sizes to look at. Keep the Touch block small: it ships in
-the stylesheet every desktop reads at launch, so what a class or a style can say from `BY_FINGER` or `viewport.ts`
-goes there instead.
+`bench/phone/shots.ts` takes screenshots at phone and tablet sizes to look at. `touch.css` and `viewport.ts` load only on
+a touch screen, before its first draw (`touch.ts`, from main.tsx), so the desktop never downloads them. Code the
+desktop's launch bundle carries for touch (a `BY_FINGER` branch) costs every desktop, so keep it small: what only a
+touch screen needs goes in those files, or in code loaded only on a phone (`phone/`).
 
 - **Text is larger on touch.** A phone or tablet is read nearer than a computer but in CSS px that are no bigger, so
   the default text size is 16 px on a phone (a step under iOS's 17 pt Body) and 15 on a tablet, and every token scales

@@ -18,8 +18,7 @@ import { panelKey, type State } from './state.ts'
 import { rememberExtensionIcons } from './panel-icons.tsx'
 import { rememberPanelIcons } from './icon-visibility.ts'
 import { PANEL_HEAD, TITLE_TRUNCATE } from './shared-classes.ts'
-import { BY_FINGER, usePhone } from './layout.ts'
-import { POPUP_INSET } from './viewport.ts'
+import { BY_FINGER, POPUP_INSET, usePhone } from './layout.ts'
 
 /**
  * What extension panels add outside the right sidebar (ExtensionPanel in @kothar/extension-api): popups over the chat,

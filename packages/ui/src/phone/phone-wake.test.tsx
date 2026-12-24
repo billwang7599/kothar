@@ -7,12 +7,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Action } from '../state.ts'
 
-const phone = vi.hoisted(() => ({ on: true }))
-vi.mock('./page.ts', async (original) => ({
-  ...(await original<typeof import('./page.ts')>()),
-  isPhonePage: () => phone.on,
-}))
-const { useCore, QUIET_PING_MS, PONG_DEADLINE_MS, CONNECT_DEADLINE_MS } = await import('../connection.ts')
+import { phoneSockets, useCore } from '../connection.ts'
+import { CONNECT_DEADLINE_MS, phoneSocket, PONG_DEADLINE_MS, QUIET_PING_MS } from './socket.ts'
+const phone = { on: true }
+// A phone page has its socket handling set before the app is drawn (phone/start.tsx); off a phone it's never set.
+Object.defineProperty(phoneSockets, 'current', { get: () => (phone.on ? phoneSocket : undefined), configurable: true })
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

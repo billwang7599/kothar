@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 
 /**
  * A touch screen: the main pointer is a finger (a phone or tablet). Read once at load, as a device doesn't swap its main
- * pointer; for what a class can't say in styles.css's Touch block without growing the stylesheet read at launch.
+ * pointer; for what a class can't say in touch.css (loaded only on a touch screen: touch.ts).
  */
 export const BY_FINGER = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 
@@ -137,3 +137,10 @@ export const NO_HOVER = typeof matchMedia === 'function' && matchMedia('(hover: 
 export function typesByTouch() {
   return typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches
 }
+
+/**
+ * A phone's popup padding: #root's inset (the safe area and the keyboard: viewport.ts rootInset, which sets
+ * --root-inset), or the safe area alone before that's known. Here, not in viewport.ts, which loads only on a touch screen.
+ */
+export const POPUP_INSET =
+  'var(--root-inset, calc(env(safe-area-inset-top) + 0px) env(safe-area-inset-right) max(env(safe-area-inset-bottom), 0px) env(safe-area-inset-left))'

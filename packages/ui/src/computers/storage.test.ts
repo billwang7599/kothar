@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, Upload } from '@kothar/core/shared'
-import { computerKey, forgetComputer, shownComputer } from '../computer-key.ts'
+import { computerKey, shownComputer } from '../computer-key.ts'
+import { forgetComputer } from './forget.ts'
 
 // Switching computers reloads the same page: fresh modules, the same localStorage and sessionStorage. Home is `main`
 // on every computer.

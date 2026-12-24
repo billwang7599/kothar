@@ -8,7 +8,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Composer } from './chat/composer.tsx'
 import { PanelToggle, SidePanel } from './controls.tsx'
-import { PHONE_QUERY, typesByTouch, usePhone } from './layout.ts'
+import { PHONE_QUERY, POPUP_INSET, typesByTouch, usePhone } from './layout.ts'
 import { followKeyboard, keyboardInsets, rootInset } from './viewport.ts'
 import type { ChatView, modelMenu } from './state.ts'
 
@@ -163,6 +163,8 @@ test('#root keeps to the safe area, below the page\'s pan and above the keyboard
   expect(rootInset({ keyboard: 336, top: 100 })).toBe(
     'calc(env(safe-area-inset-top) + 100px) env(safe-area-inset-right) max(env(safe-area-inset-bottom), 336px) env(safe-area-inset-left)',
   )
+  // A popup on a phone pads by the same inset, or the safe area alone before it's known (layout.ts, not viewport.ts).
+  expect(POPUP_INSET).toBe(`var(--root-inset, ${rootInset({ keyboard: 0, top: 0 })})`)
 })
 
 test('the keyboard is followed only where the pointer is a finger, and only changes are written', () => {

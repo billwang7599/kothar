@@ -64,8 +64,7 @@ import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
 import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
 import { engineBlockOf, EngineBlockContext } from './engine-state.tsx'
-import { dockedPanels, MIN_WINDOW_PX, useColumnPx, usePhone } from './layout.ts'
-import './viewport.ts'
+import { BY_FINGER, dockedPanels, MIN_WINDOW_PX, useColumnPx, usePhone } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies-store.ts'
 import { receiveCarryover, receiveImported, receiveSuggestions } from './setup-store.ts'
@@ -992,9 +991,13 @@ const app = (
     </LazyMotion>
   </Tooltip.Provider>
 )
+// A touch screen fetches its finger sizes and keyboard inset (touch.ts) first, so its first draw already has them; with a
+// mouse there's nothing to fetch and nothing waits. Should it fail to load, the app still draws.
+const touch = BY_FINGER ? import('./touch.ts').catch(() => {}) : undefined
 // A phone that opened Kothar over Tailscale pairs first (phone/start.tsx, loaded only there); everywhere else the app
 // draws at once, as before. A phone fetches nothing ahead of need until it's paired (phone/idle-until-app.ts).
 if (isPhonePage()) {
   const phoneRoot = holdIdleUntilApp(root, app)
-  void import('./phone/start.tsx').then(({ startPhone }) => startPhone(phoneRoot, app))
-} else root.render(app)
+  void Promise.all([import('./phone/start.tsx'), touch]).then(([{ startPhone }]) => startPhone(phoneRoot, app))
+} else if (touch) void touch.then(() => root.render(app))
+else root.render(app)

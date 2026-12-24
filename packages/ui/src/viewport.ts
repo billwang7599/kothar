@@ -44,6 +44,3 @@ export function followKeyboard(win: { innerHeight: number; visualViewport?: View
 
 const app = typeof window !== 'undefined' && typeof document !== 'undefined' ? document.getElementById('root') : null
 if (app) followKeyboard(window, app, document.documentElement)
-
-/** A phone's popup padding: #root's inset (the safe area and the keyboard), or the safe area alone before that's known. */
-export const POPUP_INSET = `var(--root-inset, ${rootInset({ keyboard: 0, top: 0 })})`

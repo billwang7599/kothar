@@ -1,4 +1,4 @@
-// Removing a computer, and forgetting what this Mac kept for it (computer-key.ts forgetComputer) only once it's gone.
+// Removing a computer, and forgetting what this Mac kept for it (forget.ts) only once it's gone.
 //
 // The desktop's remove can fail (servers.json can't be saved): then nothing is forgotten and the server stays as it
 // was. Removing the server the window shows reloads the window onto This Mac (or onto a server picked meanwhile). The
@@ -10,7 +10,8 @@
 // at once only for a server not shown; for the one shown it can land on a page about to go, so the note stays. Only
 // ids noted here are ever forgotten, and only when a list really came: never on a list that failed to load or came
 // back malformed, never This Mac's keys or a listed server's.
-import { forgetComputer, shownComputer } from '../computer-key.ts'
+import { shownComputer } from '../computer-key.ts'
+import { forgetComputer } from './forget.ts'
 import type { Result } from './types.ts'
 
 export const REMOVING_KEY = 'kothar.computers.removing'

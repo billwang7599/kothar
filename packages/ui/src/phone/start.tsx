@@ -1,5 +1,5 @@
 // A phone's first screen (loaded only on a phone page: phone/page.ts). It asks the computer whether this browser is
-// paired (GET /device, by its cookie and its key: phone/page.ts) and then shows the app, the pairing screen, or why it can't:
+// paired (GET /device, by its cookie and its key: phone/key.ts) and then shows the app, the pairing screen, or why it can't:
 //
 // - paired: the app, as on the computer, over the same socket.
 // - not paired: one code field. On a phone or tablet in the browser, first a choice: add Kothar to the Home Screen
@@ -21,7 +21,9 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Root } from 'react-dom/client'
 import { DEVICE_KEY_HEADER } from '@kothar/core/shared'
 import { Button, ErrorText } from '../controls.tsx'
-import { deviceKey, keepDeviceKey } from './page.ts'
+import { deviceKey, keepDeviceKey } from './key.ts'
+import { phoneSockets } from '../connection.ts'
+import { phoneSocket } from './socket.ts'
 import { HomeScreenStep } from './home-screen.tsx'
 import { isApple, offersHomeScreen, platformNow, type Platform } from './install.ts'
 
@@ -264,6 +266,8 @@ const RETRY_MS = [2000, 4000, 8000, 15_000]
  * this browser is paired, and until then the screen for what stands in the way.
  */
 export function startPhone(root: Root, app: ReactNode) {
+  // The app's socket on a phone: its key, and replaced when the computer's sleep leaves it dead (phone/socket.ts).
+  phoneSockets.current = phoneSocket
   if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
   const platform = platformNow()
   const initialCode = codeFromLink()
