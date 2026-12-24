@@ -559,6 +559,13 @@ the pane's edge. Density is for when the user wants to see many items at once an
 - Gaps between sections stay 20. What gives way is the layout: toolbars wrap or move into Actions, side-by-side
   columns stack, shortcuts shown inline hide ([PATTERNS.md](PATTERNS.md#narrow-widths)).
 
+### A phone's first screen
+
+The screens a phone sees before the app (`phone/start.tsx`: pairing, add to the Home Screen, can't reach) are one
+column, at most 480 px, the app icon, a `text-page` title and one primary action. They're made for a finger: fields
+and buttons 44 px tall (Apple's smallest touch target), and field text 16 px (`text-title`), since iOS zooms into any
+field with smaller text. Elsewhere the type scale is as above.
+
 ## Surfaces
 
 *Ours*, after Apple's layering (HIG [Materials](https://developer.apple.com/design/human-interface-guidelines/materials)):

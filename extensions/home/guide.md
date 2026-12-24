@@ -103,6 +103,19 @@ A **subagent** is a chat an agent starts to handle one task beside it, so the le
 - On macOS, agents run in a sandbox: they write only in their work folder and the folders you gave the space.
 - The **Inbox** (⌘⇧I) holds every card waiting for you, from every space, Home and subagent.
 
+## Your phone or tablet
+
+- **Settings → Phone access** opens Kothar on your phone or tablet, from this computer, over your own Tailscale network.
+  No account and no app store. It's off until you turn it on.
+- You need Tailscale on this computer and on the phone, signed in to the same account, with HTTPS turned on in
+  Tailscale. Settings says what's missing.
+- Turn it on, then scan the QR code with the phone's camera. On an iPhone or iPad, add Kothar to the Home Screen first,
+  open it from there, and enter the code: Home Screen apps don't share Safari's storage. On Android, just tap Pair.
+- Each code works once, for 10 minutes. A paired phone stays paired; **Sign out** under Paired devices cuts it off at once.
+- Agents run on this computer, so the phone can reach it only while it's awake. Turning phone access off shuts every
+  phone out and removes only Kothar's own entry in Tailscale.
+- On a server, run `kothar server expose --tailscale` there, then `kothar server pair` for a code.
+
 ## Key shortcuts
 
 On Windows and Linux, use Ctrl for ⌘. **⌘/** lists them all, and each can be changed there.

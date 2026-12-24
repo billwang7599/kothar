@@ -99,7 +99,9 @@ export async function startCore(
     tailscale?: Pick<Machine, 'run'>
   } = {},
 ) {
-  const { env = process.env, home, uiDir, machine = localMachine } = options
+  const { env = process.env, home, machine = localMachine } = options
+  // KOTHAR_UI_DIR: the built UI a server serves, so a phone can open it (runCoreProcess finds a packaged server's).
+  const uiDir = options.uiDir ?? envVar(env, 'UI_DIR')
   keepRunningOnStrayRejections()
   const adapters = options.adapters ?? registeredAdapters(env)
   // KOTHAR_EXTENSIONS_DIR: where a packaged server keeps them (its launcher sets it).
@@ -147,7 +149,21 @@ export async function startCore(
   await core.refreshEngines()
   const cliToken = newCliToken()
   const access = openAccess(garage, options.server || envVar(env, 'SERVER') === '1', options.version)
-  const server = await startServer({ core, port, uiOrigin: uiUrl, token, uiDir, cliToken, ...(access && { access }) })
+  const server = await startServer({
+    core,
+    port,
+    uiOrigin: uiUrl,
+    token,
+    uiDir,
+    cliToken,
+    ...(access && { access }),
+    // Settings → Phone access: opens the front door on demand, and shares on Tailscale (phone-access.ts).
+    phone: {
+      open: () => openRemoteAccess({ garage, app: options.version ?? appVersion(), name: hostname() }),
+      tailscale: { machine: options.tailscale ?? machine, cwd: home ?? homedir() },
+      garage,
+    },
+  })
   // Its token drives the core with no Origin, so no agent may read it: a sandboxed one could otherwise turn its own chat
   // to Allow all (cli-access.ts). The same for the file it's written through first, and what the host names.
   const { file: cliFile, temp: cliTemp } = cliAccessFiles(garage)
@@ -338,6 +354,20 @@ export function startLines(kothar: { port: number; garage: string; openUrl: stri
   return lines
 }
 
+/**
+ * The built UI a server serves to phones: KOTHAR_UI_DIR, else a packaged server's ui/ beside its extensions/
+ * (stage-server.mjs), else this repo's packages/ui/dist once built. Undefined when there's none.
+ */
+export function serverUiDir(env: Record<string, string | undefined>): string | undefined {
+  const extensions = envVar(env, 'EXTENSIONS_DIR')
+  const candidates = [
+    envVar(env, 'UI_DIR'),
+    extensions && join(extensions, '..', 'ui'),
+    fileURLToPath(new URL('../../ui/dist/', import.meta.url)),
+  ]
+  return candidates.find((dir): dir is string => !!dir && existsSync(join(dir, 'index.html')))
+}
+
 /** Runs the core in this process until a signal stops it: `node main.ts`, npm run dev, and `kothar server run`. */
 export async function runCoreProcess({ server = false }: { server?: boolean } = {}) {
   try {
@@ -346,6 +376,10 @@ export async function runCoreProcess({ server = false }: { server?: boolean } = 
     if (process.platform === 'linux') process.env.PATH = enginePath(process.env.PATH, homedir())
     const env = { ...process.env }
     const asServer = server || envVar(env, 'SERVER') === '1'
+    if (asServer) {
+      const ui = serverUiDir(env)
+      if (ui) env.KOTHAR_UI_DIR = ui
+    }
     // The UI must find the core again after a restart, so the token stays the same.
     env.KOTHAR_TOKEN ||= randomBytes(32).toString('base64url')
     const run = await runRestartable((restart) =>

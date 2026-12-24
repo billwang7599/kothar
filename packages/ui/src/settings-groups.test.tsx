@@ -110,7 +110,7 @@ test('the list shows each group under a small heading, each page with a quiet ic
   // Installed has no heading here: nothing is installed, so its only row is the Marketplace.
   expect(groups.map((g) => document.getElementById(g.getAttribute('data-settings-group')!)?.textContent)).toEqual([...SETTINGS_GROUPS.slice(0, -1).map((g) => g.title), undefined])
   expect(groups.map((g) => [...g.querySelectorAll('[role="tab"]')].map((t) => t.textContent))).toEqual([
-    ['General', 'Appearance', 'Shortcuts'],
+    ['General', 'Appearance', 'Shortcuts', 'Phone access'],
     ['Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context'],
     ['Plan', 'Memory', 'Skills', 'MCP servers', 'Browser'],
     ['Marketplace'],

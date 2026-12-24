@@ -9,6 +9,7 @@
 //   bin/kothar           runs it from this folder, wherever it is
 //   extensions/<id>/     the built-in extensions as erasable TypeScript, without tests; the core imports each index.ts
 //   node_modules/        only what those extensions import at runtime, at the locked versions
+//   ui/                  the built UI, which phones open over Tailscale
 //   service/             the systemd user unit and the launchd agent
 //   install-server.sh    the installer
 //
@@ -69,6 +70,15 @@ for (const id of readdirSync(extensionsSrc).sort()) {
   const pkg = join(dir, 'package.json')
   if (existsSync(pkg)) Object.assign(runtimeDeps, read(pkg).dependencies)
 }
+// The built UI, for phones that open Kothar from this server (Settings → Phone access): served from ui/ beside
+// extensions/ (serverUiDir in the core's main.ts). Built first when it isn't.
+const uiDist = join(repo, 'packages', 'ui', 'dist')
+if (!existsSync(join(uiDist, 'index.html'))) {
+  const built = spawnSync('npm', ['run', 'build', '-w', '@kothar/ui'], { cwd: repo, stdio: 'inherit' })
+  if (built.status !== 0) throw new Error('Building the UI failed')
+}
+cpSync(uiDist, join(out, 'ui'), { recursive: true })
+
 const copied = new Set()
 function copyPackage(name, from) {
   let dir = from

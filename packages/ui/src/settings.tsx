@@ -23,6 +23,7 @@ import { AgentsPage } from './settings/workers.tsx'
 import { partOf, PartPage } from './settings/parts.tsx'
 import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
 import { PAGE_PAD } from './settings/pad.ts'
+import { PHONE_PAGE_INTRO, PhonePage } from './settings/phone.tsx'
 import { PAGE_ICONS, SETTINGS_GROUPS } from './settings/page-list.ts'
 import { SETTINGS_BODY } from './settings/rows.tsx'
 
@@ -50,6 +51,12 @@ const PAGES = [
         <ShortcutsPage />
       </section>
     ),
+  },
+  {
+    id: 'phone',
+    title: 'Phone access',
+    intro: PHONE_PAGE_INTRO,
+    body: () => <PhonePage />,
   },
   {
     id: 'engines',

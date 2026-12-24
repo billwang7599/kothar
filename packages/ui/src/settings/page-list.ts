@@ -7,6 +7,7 @@ export const SETTINGS_PAGE_LIST: readonly { id: string; title: string }[] = [
   { id: 'general', title: 'General' },
   { id: 'appearance', title: 'Appearance' },
   { id: 'shortcuts', title: 'Shortcuts' },
+  { id: 'phone', title: 'Phone access' },
   { id: 'engines', title: 'Engines' },
   { id: 'usage', title: 'Usage' },
   { id: 'agents', title: 'Agents' },
@@ -26,7 +27,7 @@ export const SETTINGS_PAGE_LIST: readonly { id: string; title: string }[] = [
  * extension's page) goes in the last. The third is 'Features', not 'Built in': a heading names what's there, not where it came from.
  */
 export const SETTINGS_GROUPS: readonly { title: string; pages: readonly string[] }[] = [
-  { title: 'App', pages: ['general', 'appearance', 'shortcuts'] },
+  { title: 'App', pages: ['general', 'appearance', 'shortcuts', 'phone'] },
   { title: 'Agents', pages: ['engines', 'usage', 'agents', 'permissions', 'tools'] },
   { title: 'Features', pages: ['plan', 'memory', 'skills', 'mcp-servers', 'browser'] },
   // The Marketplace first (its switch and Browse…), then each installed community extension's page, by name
@@ -39,6 +40,7 @@ export const PAGE_ICONS: Record<string, string> = {
   general: 'sliders',
   appearance: 'palette',
   shortcuts: 'keyboard',
+  phone: 'phone',
   engines: 'bolt',
   usage: 'gauge',
   agents: 'sparkle',

@@ -18,6 +18,8 @@ sed -e 's/viewBox="0 0 1024 1024" width="1024" height="1024"/viewBox="100 100 82
 set -- "$assets/icon.svg:$assets/icon.png:1024" "$public/favicon.svg:$public/favicon.png:64"
 cp "$public/favicon.svg" "$site/favicon.svg"
 set -- "$@" "$public/favicon.svg:$site/favicon.png:64" "$tmp/touch.svg:$site/apple-touch-icon.png:180"
+# The phone's Home Screen icons (index.html, manifest.webmanifest): the same full-bleed tile.
+set -- "$@" "$tmp/touch.svg:$public/apple-touch-icon.png:180" "$tmp/touch.svg:$public/icon-192.png:192" "$tmp/touch.svg:$public/icon-512.png:512"
 set -- "$@" "$assets/icon-16.svg:$iconset/icon_16x16.png:16"
 set -- "$@" "$assets/icon-32.svg:$iconset/icon_16x16@2x.png:32"
 set -- "$@" "$assets/icon-32.svg:$iconset/icon_32x32.png:32"
@@ -29,4 +31,4 @@ done
 node "$here/render-svg.mjs" "$@"
 iconutil -c icns -o "$assets/icon.icns" "$iconset"
 rm -rf "$tmp"
-echo "Wrote icon.png and icon.icns in $assets, favicon.png in $public, and the website's favicons in $site"
+echo "Wrote icon.png and icon.icns in $assets, favicon.png and the Home Screen icons in $public, and the website's favicons in $site"

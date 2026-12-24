@@ -93,9 +93,9 @@ const typeSearch = (text: string) => {
   return input
 }
 
-test('Settings has nine pages of its own, Browser among them, then Marketplace first under Installed', () => {
+test('Settings has ten pages of its own, Browser among them, then Marketplace first under Installed', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Appearance', 'Shortcuts', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Browser', 'Marketplace'])
+  expect(tabs()).toEqual(['General', 'Appearance', 'Shortcuts', 'Phone access', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Browser', 'Marketplace'])
 })
 
 test('search finds a setting by its name, its explanation or its section, the best match first', () => {

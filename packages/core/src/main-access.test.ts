@@ -81,6 +81,44 @@ it('keeps the front door shut on a desktop with nothing paired: no routes, no de
   expect(existsSync(join(garage, 'devices.json'))).toBe(false)
 })
 
+it('lets nothing in from another computer on a desktop with nothing paired, and Phone access off runs no tailscale', async () => {
+  const t = oldEntryTailscale()
+  const { garage, kothar } = await start({ tailscale: t.machine })
+  const tailnet = 'https://box.example.ts.net'
+  // A socket from a Tailscale address is refused before it opens, a phone's halves or not.
+  const socket = new WebSocket(`ws://127.0.0.1:${kothar.port}/`, ['kothar-device', 'key'], {
+    origin: tailnet,
+    headers: { cookie: '__Host-kothar-device=read' },
+  })
+  cleanups.push(() => socket.terminate())
+  const refused = await new Promise<number>((resolve) => {
+    socket.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0))
+    socket.on('open', () => resolve(0))
+    socket.on('error', () => {})
+  })
+  expect(refused).toBe(403)
+  // No route takes a phone's cookie, and /device says phone access is off.
+  const cookie = { cookie: '__Host-kothar-device=read', 'x-kothar-device': 'key' }
+  expect((await fetch(`http://127.0.0.1:${kothar.port}/fonts`, { headers: cookie })).status).toBe(401)
+  expect((await fetch(`http://127.0.0.1:${kothar.port}/fonts`, { headers: { ...cookie, origin: tailnet } })).status).toBe(401)
+  const device = await fetch(`http://127.0.0.1:${kothar.port}/device`, { headers: cookie })
+  expect([device.status, await device.json()]).toEqual([404, { error: 'off' }])
+  // The window asking whether Phone access is on (Settings) gets off, and Tailscale isn't run.
+  const window = new WebSocket(`ws://127.0.0.1:${kothar.port}/?token=${encodeURIComponent(kothar.token)}`, { origin: kothar.uiUrl })
+  cleanups.push(() => window.terminate())
+  const status = await new Promise<AccessReply>((resolve) => {
+    window.on('message', (data) => {
+      const message = JSON.parse(String(data))
+      if (message.type === 'snapshot') window.send(JSON.stringify({ type: 'access.phone.status' }))
+      else if (String(message.type).startsWith('access.')) resolve(message)
+    })
+  })
+  expect(status).toMatchObject({ type: 'access.phone', on: false, devices: [] })
+  expect(t.calls).toEqual([])
+  expect(kothar.access).toBeUndefined()
+  expect(existsSync(join(garage, 'devices.json'))).toBe(false)
+})
+
 it('opens the front door on a server: the CLI pairs a device, which then connects with a hello first', async () => {
   const { garage, kothar } = await start({ server: true })
   expect(kothar.access).toBeDefined()

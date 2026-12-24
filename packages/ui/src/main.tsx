@@ -10,6 +10,7 @@ import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
 import { ChatActions } from './chat/chat-actions.tsx'
 import { macPickers, onServer, useCore } from './connection.ts'
+import { isPhonePage } from './phone/page.ts'
 import { computerKey } from './computer-key.ts'
 import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
@@ -975,10 +976,15 @@ startAppearance()
 startFonts()
 // LazyMotion sits out here, where nothing re-renders it: it hands its context a new object each time it renders, which
 // makes every motion element in the app render again, memoized or not. Inside App that was every streamed chunk.
-createRoot(document.getElementById('root')!).render(
+const root = createRoot(document.getElementById('root')!)
+const app = (
   <Tooltip.Provider delayDuration={HINT_DELAY_MS}>
     <LazyMotion features={domAnimation} strict>
       <Window />
     </LazyMotion>
-  </Tooltip.Provider>,
+  </Tooltip.Provider>
 )
+// A phone that opened Kothar over Tailscale pairs first (phone/start.tsx, loaded only there); everywhere else the app
+// draws at once, as before.
+if (isPhonePage()) void import('./phone/start.tsx').then(({ startPhone }) => startPhone(root, app))
+else root.render(app)
