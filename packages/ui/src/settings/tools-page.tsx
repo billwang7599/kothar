@@ -137,7 +137,7 @@ function CostSection({ section, open }: { section: ToolCostSection; open: boolea
   return (
     <details
       id={`tools-${section.id.replace(/[^a-z0-9-]/gi, '-')}`}
-      className="group scroll-mt-12 rounded-lg border bg-panel px-14 shadow-raised"
+      className="group scroll-mt-12 rounded-lg border bg-elevated px-14 shadow-raised"
       open={open || shown}
       onToggle={(e) => !open && setShown(e.currentTarget.open)}
     >

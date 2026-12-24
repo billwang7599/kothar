@@ -2,7 +2,7 @@
 // Settings: whether setup is done, and an engine as a card on Pick your AI. Engine status comes from the adapters' own
 // detection (EngineInfo), never from engine names.
 import type { ChatInfo, DetectedSetup, EngineAccounts, EngineInfo } from '@kothar/core/shared'
-import { Button } from './controls.tsx'
+import { Button, CARD } from './controls.tsx'
 import { EngineStatus, InstallCommand, readiness, type EngineReadiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
 
@@ -23,6 +23,23 @@ export const setupFinished = () => {
   return localStorage.getItem(DONE_KEY) === 'true'
 }
 export const finishSetup = () => localStorage.setItem(DONE_KEY, 'true')
+
+// What the user did with community extensions in setup: turned them on ('on'), or installed a suggestion ('installed',
+// which stays). Either means Home's first welcome doesn't suggest them again; turning them off again in setup, with
+// nothing installed, forgets it, so Home still does. Kept in localStorage like setup's own done.
+const EXTENSIONS_KEY = 'kothar.setup.extensions'
+
+/** Community extensions were dealt with in setup: Home's first welcome leaves its suggestions out. */
+export const extensionsSetUp = () => {
+  const value = localStorage.getItem(EXTENSIONS_KEY)
+  return value === 'on' || value === 'installed'
+}
+export function noteSetupExtensions(what: 'on' | 'off' | 'installed') {
+  const was = localStorage.getItem(EXTENSIONS_KEY)
+  if (what === 'installed') localStorage.setItem(EXTENSIONS_KEY, 'installed')
+  else if (what === 'on' && was !== 'installed') localStorage.setItem(EXTENSIONS_KEY, 'on')
+  else if (what === 'off' && was === 'on') localStorage.removeItem(EXTENSIONS_KEY)
+}
 
 /** A top-level chat the user made: not Home or another extension's chat, and not a subagent. */
 export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
@@ -56,7 +73,7 @@ export function EngineCard({ engine, state, canSignIn, connected, primary, signI
   const ready = state === 'ready'
   return (
     <li
-      className={`flex min-w-0 flex-col gap-8 rounded-lg border bg-bg p-12 transition-colors ${ready ? 'border-green' : ''}`}
+      className={`flex min-w-0 flex-col gap-8 p-12 transition-colors ${CARD} ${ready ? 'border-green' : ''}`}
       aria-label={name}
       data-ready={ready || undefined}
       data-hairline="outline"

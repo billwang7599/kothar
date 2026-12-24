@@ -159,7 +159,6 @@ test.each([
         line={[space]}
         workFolder={sandboxed}
         engineOff={false}
-        canSend
         send={() => {}}
         openSettings={() => {}}
         sidebarOpen

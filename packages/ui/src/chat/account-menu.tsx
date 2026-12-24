@@ -1,6 +1,9 @@
 // The chat header's account picker: a small icon that opens a menu of the engine's accounts, styled like the
 // permission menu. The header no longer spells out the email; the menu shows each account as Settings does, its email
 // over what it is. With one account there's nothing to switch to, so the icon hides (Settings → Accounts still shows it).
+// The icon is never greyed out: a switch is taken any time, even mid-reply (the reply keeps its account, the next
+// message uses the new one). It used to follow the chat's Send, so it went dead, looking just the same, whenever the
+// chat was replying. While Kothar is reconnecting the menu still opens, its accounts greyed out with why.
 import { CircleUserRound } from 'lucide-react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
 import { Button } from '../controls.tsx'
@@ -14,13 +17,13 @@ export function accountLines(account: Account): { name: string; detail?: string 
 
 type Props = {
   accounts: EngineAccounts
-  /** Greyed out while the chat can't send a message. */
-  disabled: boolean
+  /** Whether Kothar is connected; without it the accounts can't be switched (Manage accounts… still opens). */
+  connected: boolean
   send: (m: ClientMessage) => void
   manage: () => void
 }
 
-export function AccountMenu({ accounts, disabled, send, manage }: Props) {
+export function AccountMenu({ accounts, connected, send, manage }: Props) {
   const listed = listedAccounts(accounts)
   if (listed.accounts.length < 2) return null
   const active = listed.accounts.find((a) => a.id === listed.active)
@@ -28,7 +31,6 @@ export function AccountMenu({ accounts, disabled, send, manage }: Props) {
   return (
     <Menu
       hint="Account"
-      disabled={disabled}
       align="end"
       wide
       items={[
@@ -39,6 +41,7 @@ export function AccountMenu({ accounts, disabled, send, manage }: Props) {
             label: name,
             checked: a.id === listed.active,
             ...(detail && { detail }),
+            ...(!connected && { disabled: 'Reconnecting…' }),
             data: { 'data-account': a.id },
             run: () => a.id !== listed.active && send({ type: 'account.use', engine: accounts.engine, accountId: a.id }),
           }

@@ -174,6 +174,22 @@ test('the empty state', () => {
   expect(popup()!.textContent).toContain('Nothing needs you.')
 })
 
+test('empty, the Inbox is a small sheet with a glyph, what lands there and its keys, and grows once a card arrives', () => {
+  render([chat('a')])
+  act(() => openPopup(INBOX_ID))
+  const sheet = popup()!
+  // Sized to what it says: no resize corner or maximise, not a window-sized box around one line.
+  expect(sheet.hasAttribute('data-compact')).toBe(true)
+  expect(sheet.querySelector('[aria-label^="Resize"], [aria-label^="Maximise"]')).toBeNull()
+  const empty = sheet.querySelector('[data-empty-state]')!
+  expect(empty.querySelector('svg')).not.toBeNull()
+  expect(empty.textContent).toContain('Approvals and questions from every space land here.')
+  expect(empty.querySelector('[data-empty-key="inbox"] kbd')!.textContent).not.toBe('')
+  render([waiting('a', 'r1')])
+  expect(popup()!.hasAttribute('data-compact')).toBe(false)
+  expect(popup()!.querySelector('[aria-label^="Maximise"]')).not.toBeNull()
+})
+
 test('a long space name wraps between words above its cards instead of being cut', () => {
   render([waiting('a', 'r1')])
   act(() => openPopup(INBOX_ID))
@@ -242,7 +258,7 @@ test('the Inbox is no launcher row, even with a saved order from before; a saved
   expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Inbox', 'Notes'])
 })
 
-test("the left sidebar's Inbox row, first above the launchers, shows the count and its keys and opens the Inbox", () => {
+test("the left sidebar's Inbox row, first above the launchers, shows the count, keeps its keys in its hint and opens the Inbox", () => {
   const chats = [waiting('a', 'r1'), waiting('b', 'r2')]
   act(() => setWaiting(inboxEntries(chats).length))
   const panels: PanelTab[] = [{ extension: 'notes', id: 'notes', title: 'Notes', icon: 'note', placement: 'popup', launcher: true }]
@@ -251,9 +267,10 @@ test("the left sidebar's Inbox row, first above the launchers, shows the count a
   expect(inbox).toBe(host.querySelector('[data-launcher-rows] button'))
   expect(inbox.getAttribute('aria-label')).toBe(inboxLabel(2))
   expect(inbox.querySelector('[data-launcher-name]')!.textContent).toBe('Inbox')
-  // The count is in view, not only on hover, and the keys are shown as the other rows show theirs.
+  // The count is in view, not only on hover; the keys are in its hint, as the other rows keep theirs.
   expect(inbox.querySelector('[data-badge]')!.textContent).toBe('2')
-  expect(inbox.querySelector('kbd')).not.toBeNull()
+  expect(inbox.querySelector('kbd')).toBeNull()
+  expect(inbox.hasAttribute('data-hint')).toBe(true)
   act(() => inbox.click())
   expect(currentPopup()).toBe(INBOX_ID)
   act(() => inbox.click())

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The chat header's account menu: an icon, not the email; a menu of the accounts with a check on the active one, a
-// divider and Manage accounts…; greyed out while the chat can't send; hidden with one account or the engine off.
+// divider and Manage accounts…; usable while the chat replies (it used to go dead then); hidden with one account or the
+// engine off.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -50,7 +51,7 @@ const TWO: EngineAccounts = {
 }
 const ONE: EngineAccounts = { ...TWO, accounts: TWO.accounts.slice(0, 1) }
 
-function header(accounts: EngineAccounts | undefined, over: { canSend?: boolean; engineOff?: boolean } = {}) {
+function header(accounts: EngineAccounts | undefined, over: { connected?: boolean; engineOff?: boolean; status?: ChatView['status'] } = {}) {
   const sent: ClientMessage[] = []
   const opened: (SettingsPage | undefined)[] = []
   act(() =>
@@ -59,12 +60,12 @@ function header(accounts: EngineAccounts | undefined, over: { canSend?: boolean;
         <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
           <Tooltip.Provider delayDuration={0}>
             <ChatHeader
-              chat={chat}
+              chat={{ ...chat, status: over.status ?? 'idle' }}
               line={[chat]}
+              connected={over.connected ?? true}
               workFolder={{ defaultPath: '/w', canSandbox: true }}
               accounts={accounts}
               engineOff={over.engineOff ?? false}
-              canSend={over.canSend ?? true}
               send={(m) => sent.push(m)}
               openSettings={(page) => opened.push(page)}
               sidebarOpen
@@ -120,9 +121,24 @@ test('choosing the active account sends nothing', () => {
   expect(sent).toEqual([])
 })
 
-test("it's greyed out while the chat can't send", () => {
-  header(TWO, { canSend: false })
-  expect(trigger()!.disabled).toBe(true)
+test('it still opens and switches while the chat is replying', () => {
+  const { sent } = header(TWO, { status: 'running' })
+  expect(trigger()!.disabled).toBe(false)
+  open()
+  expect(document.querySelector('[role="menu"]')).not.toBeNull()
+  act(() => item('home').click())
+  expect(sent).toEqual([{ type: 'account.use', engine: 'claude-code', accountId: 'home' }])
+})
+
+test('while reconnecting it still opens: the accounts are greyed out with why, Manage accounts… works', () => {
+  const { sent, opened } = header(TWO, { connected: false })
+  expect(trigger()!.disabled).toBe(false)
+  open()
+  expect(item('home').hasAttribute('data-disabled')).toBe(true)
+  act(() => item('home').click())
+  expect(sent).toEqual([])
+  act(() => item('manage').click())
+  expect(opened).toEqual(['accounts'])
 })
 
 test('with one account, or the engine off, or no accounts, there is no icon', () => {

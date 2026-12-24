@@ -3,9 +3,13 @@
 // first row is the master switch for community extensions; each suggestion has its own switch, which asks once and
 // then installs it from the Marketplace and turns it on (the core's market.installSuggested), or turns it off. A
 // click on a suggestion's name opens the Marketplace on its entry. Offline, the ones not installed can't be turned on.
+// Setup's Pick your AI shows the same group with `folded`: only the master switch until it's on, then the suggestions
+// open under it (and fold away again when it's turned off). What the user did there is remembered (setup-parts.tsx), so
+// Home's first welcome doesn't ask again.
 import { useState } from 'react'
+import { AnimatePresence, m } from 'motion/react'
 import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
-import { confirm, ErrorText, GROUP, Switch, type ConfirmRequest } from '../controls.tsx'
+import { confirm, ErrorText, GROUP, MOTION, SPRING, Switch, type ConfirmRequest } from '../controls.tsx'
 import { extensionStatus, showInMarketplace, turnOnExtension } from '../marketplace.tsx'
 import { setCommunityExtensions } from '../settings/community.tsx'
 import { More } from '../settings/rows.tsx'
@@ -22,6 +26,10 @@ export type SuggestedExtensionsProps = {
   offline: boolean
   connected: boolean
   send: (m: ClientMessage) => void
+  /** Setup: the suggestions stay folded away under the master switch until it's on. */
+  folded?: boolean
+  /** Setup: the master switch was turned on or off, or an install was sent, from here. */
+  handled?: (what: 'on' | 'off' | 'installed') => void
 }
 
 export const SUGGESTED_TEXT = {
@@ -40,7 +48,8 @@ export function installOnQuestion(s: Suggested, communityExtensions: boolean): C
   return { text: `Turn on ${s.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install and turn on' }
 }
 
-export function SuggestedExtensions({ extensions, communityExtensions, marketFailures, offline, connected, send }: SuggestedExtensionsProps) {
+export function SuggestedExtensions(props: SuggestedExtensionsProps) {
+  const { extensions, communityExtensions, marketFailures, offline, connected, send, folded = false, handled } = props
   // Installs sent from here, by id, with how many failures it had then: a new failure ends the wait.
   const [sent, setSent] = useState<Record<string, number>>({})
   const marketKeys = useBindings().marketplace
@@ -58,10 +67,16 @@ export function SuggestedExtensions({ extensions, communityExtensions, marketFai
     if (!(await confirm(installOnQuestion(s, communityExtensions)))) return
     setSent((was) => ({ ...was, [s.id]: failureOf(s.id)?.count ?? 0 }))
     send({ type: 'market.installSuggested', id: s.id })
+    handled?.('installed')
   }
+  const master = async (on: boolean) => {
+    if (await setCommunityExtensions(on, send)) handled?.(on ? 'on' : 'off')
+  }
+  // Folded (setup), the list and the line under it come only once community extensions are on.
+  const listed = !folded || communityExtensions
 
   return (
-    <section className="mt-24 flex w-full flex-col gap-8 text-left" aria-label={SUGGESTED_TEXT.heading} data-suggested-extensions>
+    <section className={`${folded ? '' : 'mt-24'} flex w-full flex-col text-left`} aria-label={SUGGESTED_TEXT.heading} data-suggested-extensions>
       <div className={GROUP}>
         <div className="flex items-center gap-12 py-10" data-suggested-master>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -75,10 +90,12 @@ export function SuggestedExtensions({ extensions, communityExtensions, marketFai
             label={SUGGESTED_TEXT.heading}
             checked={communityExtensions}
             disabled={!connected}
-            onChange={(on) => void setCommunityExtensions(on, send)}
+            onChange={(on) => void master(on)}
           />
         </div>
-        <ul className="flex flex-col">
+        <AnimatePresence initial={false}>
+          {listed && (
+        <m.ul className="flex flex-col" {...(folded && { ...MOTION.collapse, transition: SPRING.base })} data-suggested-list>
           {SUGGESTED_EXTENSIONS.map((s) => {
             const info = infoOf(s.id)
             const failures = failureOf(s.id)?.count ?? 0
@@ -109,9 +126,13 @@ export function SuggestedExtensions({ extensions, communityExtensions, marketFai
               </li>
             )
           })}
-        </ul>
+        </m.ul>
+          )}
+        </AnimatePresence>
       </div>
-      <p className="px-2 text-sm text-faint" data-suggested-more>
+      <AnimatePresence initial={false}>
+        {listed && (
+      <m.p className="px-2 pt-8 text-sm text-faint" {...(folded && { ...MOTION.collapse, transition: SPRING.base })} data-suggested-more>
         {offline ? (
           SUGGESTED_TEXT.offline
         ) : (
@@ -125,7 +146,9 @@ export function SuggestedExtensions({ extensions, communityExtensions, marketFai
             .
           </>
         )}
-      </p>
+      </m.p>
+        )}
+      </AnimatePresence>
     </section>
   )
 }

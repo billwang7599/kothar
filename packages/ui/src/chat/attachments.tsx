@@ -24,16 +24,16 @@ export const FILE_CHIP =
 const FILE_ACTION =
   "relative flex h-20 items-center rounded px-6 text-sm leading-none text-muted transition-[background-color,color,scale] duration-(--fast) ease-(--ease) after:absolute after:inset-x-0 after:-inset-y-4 after:content-[''] enabled:hover:bg-raised enabled:hover:text-text enabled:active:scale-[0.98] enabled:active:bg-hover disabled:text-faint"
 /**
- * Shown on hover, keyboard focus or while its preview is open. While hidden it takes no clicks. Anything below opacity
- * 1 paints above its in-flow siblings, so whatever is hidden must also be click-through, or it sits invisibly on top of
- * what is shown. Keyboard focus only (:focus-visible, not focus-within): a click focuses Open or Pin, and the preview
- * hands focus back to Open on close, so focus-within kept them up after the pointer left (as the sidebar's ⋯ did).
+ * Shown on hover, keyboard focus, while its preview is open and always on touch screens. Hidden, they still take clicks
+ * (DESIGN.md, Revealed on hover): the browser doesn't always have :hover when a click lands, and click-through buttons
+ * let that click fall to the chip. They sit above the size line that shares their cell (`relative z-1`, and the size is
+ * click-through), so a click there always reaches them, whichever of the two is fading. Keyboard focus only
+ * (:focus-visible, not focus-within): a click focuses Open or Pin, and the preview hands focus back to Open on close, so
+ * focus-within kept them up after the pointer left (as the sidebar's ⋯ did).
  */
 const REVEAL =
-  'pointer-events-none opacity-0 transition-opacity duration-150 motion-reduce:transition-none ' +
-  'group-hover/file:pointer-events-auto group-hover/file:opacity-100 ' +
-  'group-has-[:focus-visible]/file:pointer-events-auto group-has-[:focus-visible]/file:opacity-100 ' +
-  'has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100'
+  'opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/file:opacity-100 ' +
+  'group-has-[:focus-visible]/file:opacity-100 has-data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
 
 /**
  * A file waiting in the composer: its contents (base64) for a small one, or for a big one the id of its upload to
@@ -86,8 +86,8 @@ export function FileLabel({ name, size, actions }: { name: string; size: number;
     <span className="flex min-w-0 flex-1 flex-col gap-4 leading-[1.35]">
       <FileName name={name} className="text-ui" />
       <span className="grid items-center text-sm text-faint *:col-start-1 *:row-start-1">
-        {/* Click-through: faded out it paints above the buttons that share its cell (see REVEAL). */}
-        <span className="pointer-events-none transition-opacity duration-150 group-hover/file:opacity-0 group-has-[:focus-visible]/file:opacity-0 group-has-data-[state=open]/file:opacity-0 motion-reduce:transition-none">
+        {/* Click-through and below the buttons that share its cell (see REVEAL); on touch screens it gives way to them. */}
+        <span className="pointer-events-none transition-opacity duration-150 group-hover/file:opacity-0 group-has-[:focus-visible]/file:opacity-0 group-has-data-[state=open]/file:opacity-0 motion-reduce:transition-none [@media(hover:none)]:opacity-0">
           {formatBytes(size)}
         </span>
         {actions}
@@ -167,7 +167,7 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
           />
         </button>
         {pin && (
-          <span className={`absolute top-8 right-8 flex rounded border bg-panel p-2 shadow-floating ${REVEAL}`}>
+          <span className={`absolute top-8 right-8 flex rounded border bg-elevated p-2 shadow-floating ${REVEAL}`}>
             <button
               className={FILE_ACTION}
               disabled={!connected}
@@ -215,7 +215,7 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
               </Dialog.Overlay>
               <Dialog.Content forceMount asChild aria-describedby={undefined}>
                 <m.div
-                  className="fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-panel shadow-overlay"
+                  className="fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated shadow-overlay"
                   {...MOTION.pop}
                 >
                   <header className="flex h-40 shrink-0 items-center gap-8 border-b pr-8 pl-12">
@@ -281,7 +281,7 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
     <div className="group/file relative">
       <Hint text={name} whenCut>
         <div className={`${FILE_CHIP} bg-panel py-8 shadow-raised`}>
-          <FileLabel name={name} size={size} actions={<span className={`-ml-6 flex gap-4 ${REVEAL}`}>{actions}</span>} />
+          <FileLabel name={name} size={size} actions={<span className={`relative z-1 -ml-6 flex gap-4 ${REVEAL}`}>{actions}</span>} />
         </div>
       </Hint>
       {pin === 'pinned' && <PinnedBadge />}

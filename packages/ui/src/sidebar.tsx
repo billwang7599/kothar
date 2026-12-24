@@ -34,14 +34,16 @@ const BUSIEST: ChatStatus[] = ['waiting', 'stopping', 'running', 'idle']
 // Each level puts a worker's dot under its parent's name; deeper levels stop there, so a long chain of workers never
 // pushes the row sideways.
 const INDENTS = ['pl-8', 'pl-22', 'pl-36', 'pl-50']
-// A row's ⋯: shown on hover, on keyboard focus and while its menu is open. Its place is always kept (never display:
-// none), so nothing in the row moves when the pointer comes in: the workers chevron beside it stays put under the click.
-// Keyboard focus only (:focus-visible, not focus-within): a mouse click focuses the row's button, and the menu hands
-// focus back to its ⋯ on close, so focus-within kept the ⋯ up after the pointer left.
+// A row's ⋯: shown on hover, on keyboard focus, while its menu is open and always on touch screens. Its place is always
+// kept (never display: none), so nothing in the row moves when the pointer comes in: the workers chevron beside it stays
+// put under the click. Hidden, it still takes clicks (DESIGN.md, Revealed on hover): the browser doesn't always have
+// :hover when a click lands (the first click into the window, after a menu closes under a still pointer, a tap), and a
+// click-through ⋯ then opened the row instead. Keyboard focus only (:focus-visible, not focus-within): a mouse click
+// focuses the row's button, and the menu hands focus back to its ⋯ on close, so focus-within kept the ⋯ up after the
+// pointer left.
 const ROW_ACTION =
-  'transition-opacity duration-120 ease-out motion-reduce:transition-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 ' +
-  'group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 ' +
-  'has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100'
+  'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/row:opacity-100 ' +
+  'group-has-[:focus-visible]/row:opacity-100 has-data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
 // A group row's right side is three fixed slots, kept on every group row whatever its state (folded or not, hovered,
 // with a dot or none), so each is one column down the list: the count (right-aligned, tabular, so 4 and 12 end at one
 // edge), the status dot (an empty slot when there's none), and the ⋯ (its place kept at rest, as on every row). They
@@ -49,10 +51,10 @@ const ROW_ACTION =
 // that row's chevron is, and its ⋯ over theirs. The dot slot is centred on the chevron: change both together.
 const GROUP_COUNT_SLOT = 'w-[19px] shrink-0 text-right text-xs text-faint tabular-nums'
 const GROUP_DOT_SLOT = 'flex w-[19px] shrink-0 justify-center'
-// The Spaces label's New group button: the same, shown on hover or focus with its place kept.
+// The Spaces label's New group button: the same, shown on hover or focus with its place kept, and clickable hidden.
 const LABEL_ACTION =
-  'pointer-events-none opacity-0 group-hover/label:pointer-events-auto group-hover/label:opacity-100 ' +
-  'focus-visible:pointer-events-auto focus-visible:opacity-100'
+  'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/label:opacity-100 ' +
+  'focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
 // While the sidebar is wide enough (its list's content at 216 px or more), every row keeps the same room at its end for
 // the fold chevron and the ⋯, whether it has them or not, so folded-worker counts line up. The fold's room fits the
 // chevron and a one-digit count; ten or more widens that row alone, by a digit. Narrower, the room goes to names. In
@@ -226,7 +228,7 @@ function ChatRow(props: RowProps) {
               onClick={fold.toggle}
             >
               {fold.folded && <span className="tabular-nums">{fold.hidden.length}</span>}
-              <Chevron />
+              <FoldChevron />
             </Button>
           </Hint>
         )}
@@ -643,7 +645,7 @@ export function ChatNav({
       {tree.archived.length > 0 && (
         <details ref={archivedFold} className="group mt-auto">
           <summary className={`list-none ${NAV_LABEL}`}>
-            <Chevron />
+            <FoldChevron />
             Archived ({tree.archived.filter((r) => r.depth === 0).length})
           </summary>
           <AnimatePresence>{tree.archived.filter(shown).map((r) => row(r))}</AnimatePresence>
@@ -770,7 +772,7 @@ function GroupRow(props: GroupRowProps) {
               {...drag?.press}
               {...(props.startRename ? renameKeys<HTMLButtonElement>(props.startRename, drag?.onKeyDown) : { onKeyDown: drag?.onKeyDown })}
             >
-              <Chevron />
+              <FoldChevron />
               <span className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
                 {group.name}
               </span>
@@ -848,9 +850,21 @@ function GroupRow(props: GroupRowProps) {
 function GroupNameInput({ label, initial, done, cancel }: { label: string; initial: string; done: (name: string) => void; cancel: () => void }) {
   return (
     <div className="flex h-control shrink-0 items-center gap-8 pr-8 pl-6" data-group-naming>
-      <Chevron />
+      <FoldChevron />
       <NameField label={label} initial={initial} done={done} cancel={cancel} className="-ml-4" />
     </div>
+  )
+}
+
+/**
+ * The fold chevron, hidden from screen readers: its › is CSS content, which counts toward the name of the button or
+ * summary it sits in, so a group read as "› Work" ("greater than Work"). aria-expanded already says open or shut.
+ */
+function FoldChevron() {
+  return (
+    <span aria-hidden="true" className="contents" data-fold-chevron>
+      <Chevron />
+    </span>
   )
 }
 

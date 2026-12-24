@@ -17,17 +17,16 @@ type EngineAccountsProps = { accounts: EngineAccounts; connected: boolean; send:
 // Whose sign-in a new account goes through, in the maker's words: "Sign in with Claude". Others say the engine's name.
 const SIGN_IN_WITH: Record<string, string> = { 'claude-code': 'Claude', codex: 'ChatGPT' }
 
-const LIST = 'relative isolate flex flex-col rounded-lg border bg-panel p-4 shadow-raised'
+const LIST = 'relative isolate flex flex-col rounded-lg border bg-elevated p-4 shadow-raised'
 // A row's own box: rows touch, the list's one wash glides between them (DESIGN.md, one ink highlight per list).
 const ROW = `group/account relative flex min-w-0 items-center gap-8 rounded-md pr-6 ${ROW_GLIDE}`
 const PICK =
   'flex min-w-0 flex-1 items-center gap-10 rounded-md py-8 pl-10 text-left outline-offset-0 disabled:cursor-default'
-// The ⋯ keeps its place at rest so nothing in the row moves when the pointer comes in (as the sidebar's rows).
+// The ⋯ keeps its place at rest so nothing in the row moves when the pointer comes in, and takes clicks while hidden,
+// as the sidebar's rows (DESIGN.md, Revealed on hover).
 const ROW_ACTION =
-  'transition-opacity duration-120 ease-out motion-reduce:transition-none pointer-events-none opacity-0 ' +
-  'group-hover/account:pointer-events-auto group-hover/account:opacity-100 ' +
-  'group-has-[:focus-visible]/account:pointer-events-auto group-has-[:focus-visible]/account:opacity-100 ' +
-  'has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100'
+  'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/account:opacity-100 ' +
+  'group-has-[:focus-visible]/account:opacity-100 has-data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
 
 /** One engine's accounts; `engineName` is how the UI names the engine, its id when not given. */
 export function EngineAccountsSection({ accounts, engineName = accounts.engine, connected, send }: EngineAccountsProps & { engineName?: string }) {

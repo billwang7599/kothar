@@ -343,7 +343,7 @@ export function FindInChat({ chatId, connected, send, listRef, contentRef }: Pro
           role="search"
           aria-label="Find in this chat"
           data-find-bar
-          className="pointer-events-auto absolute top-8 right-24 flex h-36 w-[min(340px,calc(100%-48px))] items-center gap-4 rounded-xl border bg-panel pr-6 pl-12 text-muted shadow-floating"
+          className="pointer-events-auto absolute top-8 right-24 flex h-36 w-[min(340px,calc(100%-48px))] items-center gap-4 rounded-xl border material pr-6 pl-12 text-muted shadow-floating"
           {...MOTION.menu}
         >
           <Icon icon="search" size={14} />

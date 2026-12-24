@@ -3,7 +3,8 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { MarkdownEditor } from './markdown-editor.tsx'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { ExtensionPopup } from './extension-popups.tsx'
@@ -15,6 +16,8 @@ import { NameDialog, type NameRequest } from './sidebar.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+// The Notes editor loads late (markdown-editor.tsx); its tests draw it with its code already in.
+beforeAll(async () => void (await MarkdownEditor.late.start()))
 
 let root: Root
 let host: HTMLDivElement

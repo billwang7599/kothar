@@ -1,10 +1,13 @@
-import { Fragment, memo, useState, type ComponentProps } from 'react'
+import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
-import rehypeKatex from 'rehype-katex'
+import type rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
+import { late } from './late.ts'
+import { highlights, useColours } from './code-colours.ts'
+import type { HighlightModule, Run } from './highlight.ts'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
@@ -96,8 +99,36 @@ const trimTaskItems = (node: HastEl) => {
 }
 const rehypeTaskItems = () => trimTaskItems
 
+// KaTeX (about a tenth of the window's code) loads the first time a text has math (late.ts).
+const katex = late(() => import('rehype-katex').then(({ default: plugin }) => plugin))
+// Until KaTeX is in, a formula holds its place as an empty span, so its TeX source never flashes up as code. The parse
+// that met one isn't kept, so the text is parsed again, with KaTeX, when it arrives.
+let heldMath = false
+const isMath = (node: HastEl) => {
+  const classes = node.properties?.className
+  return Array.isArray(classes) && (classes.includes('math-inline') || classes.includes('math-display'))
+}
+const holdMath = (node: HastEl) => {
+  for (const [i, child] of (node.children ?? []).entries()) {
+    const math = isMath(child) || (child.tagName === 'pre' && child.children?.some(isMath))
+    if (!math) {
+      holdMath(child)
+      continue
+    }
+    heldMath = true
+    node.children![i] = { type: 'element', tagName: 'span', properties: { className: ['math-held'] }, children: [] }
+  }
+}
+const rehypeHoldMath = () => (tree: HastEl) => {
+  holdMath(tree)
+  if (heldMath) katex.start().catch(() => {})
+}
 // KATEX_OPTIONS: a bad formula shows its source in red, and trust stays off (no \href from agent output).
-const rehypePlugins: PluggableList = [[rehypeKatex, KATEX_OPTIONS], rehypeTaskItems]
+const rehypePluginsWith = (plugin: typeof rehypeKatex | undefined): PluggableList =>
+  plugin ? [[plugin, KATEX_OPTIONS], rehypeTaskItems] : [rehypeHoldMath, rehypeTaskItems]
+
+/** Loads KaTeX now, for tests that draw math without waiting for a first formula. */
+export const loadMath = () => katex.start()
 
 const TICK = (
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true">
@@ -189,6 +220,56 @@ function FadingMath(props: ComponentProps<'span'>) {
   return <span {...props} ref={ref} className={`${props.className} edge-fade`} />
 }
 
+// Syntax highlighting for a code block in Markdown, through the same late-loaded parsers as code views
+// (code-colours.ts): until they're in, the block draws plain, and only its colours change when they arrive. The runs
+// are spans inside the block's own <code>, in the same font and size, so nothing moves.
+
+/**
+ * Longer blocks stay plain. Parsing is cheap (about 0.5 ms per 1,000 characters), but every highlighted token is a span,
+ * and in Chromium on kothar-ci a reply arriving with a 10,000-character block (~3,000 spans) dropped frames while it
+ * settled in; at 8,000 (~2,400 spans) none did. That's about 200 lines of typical code.
+ */
+export const CHAT_HIGHLIGHT_MAX_CHARS = 8_000
+/** How many blocks' runs are kept, so a row loaded again on scroll isn't parsed again. */
+const HIGHLIGHTS_KEPT = 200
+const highlighted = new Map<string, Run[][] | undefined>()
+
+function runsOf(module: HighlightModule, text: string, language: string) {
+  const key = `${language}\n${text}`
+  if (highlighted.has(key)) {
+    const kept = highlighted.get(key)
+    highlighted.delete(key)
+    highlighted.set(key, kept)
+    return kept
+  }
+  const runs = module.highlightLines(text, language)
+  highlighted.set(key, runs)
+  if (highlighted.size > HIGHLIGHTS_KEPT) highlighted.delete(highlighted.keys().next().value!)
+  return runs
+}
+
+// The text again as it was (each line ending in \n, as the parser leaves it), split into highlighted spans.
+const runNodes = (lines: Run[][]): ReactNode[] =>
+  lines.map((line, i) => (
+    <Fragment key={i}>
+      {line.map((run, k) => (run.className ? <span key={k} className={run.className}>{run.text}</span> : run.text))}
+      {'\n'}
+    </Fragment>
+  ))
+
+/**
+ * Whether code blocks here wait to be highlighted: the last block of a reply still streaming, whose fence may still be
+ * open and grows every frame. It's highlighted once the reply moves past it or ends, so it's parsed once.
+ */
+const HoldHighlight = createContext(false)
+
+/** A block's syntax highlighting: its runs once the parsers are in, else undefined (plain). */
+function useHighlight(text: string, language: string | undefined) {
+  const wanted = !useContext(HoldHighlight) && highlights(language) && text.length <= CHAT_HIGHLIGHT_MAX_CHARS
+  const module = useColours(wanted)
+  return wanted && module ? runsOf(module, text, language!) : undefined
+}
+
 // Code blocks on screen. One selectionchange listener serves them all: a block that the selection touches gets
 // data-selecting, and CSS fades its corner buttons out, so they never sit on top of the text being selected.
 const codeBlocks = new Set<HTMLElement>()
@@ -226,12 +307,15 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   const keys = useBindings().replyActions
   const command = run && shellCommandOf(language, text)
   const outcome = command && ran?.command === command ? ran.outcome : undefined
+  const runs = useHighlight(text, language)
+  const code = props.children
+  const body = runs && isValidElement(code) ? cloneElement(code as ReactElement<{ children?: ReactNode }>, undefined, runNodes(runs)) : code
   return (
     <div ref={selectingRef} className="code-block relative" data-runs={command ? '' : undefined}>
       {command && (
         <Hint text={`Ask the agent to run this${keys ? ` (${formatBinding(keys)})` : ''}`}>
           <button
-            className={`absolute top-6 grid h-24 min-w-24 place-items-center rounded border bg-panel text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
+            className={`absolute top-6 grid h-24 min-w-24 place-items-center rounded border bg-elevated text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
             aria-label="Ask the agent to run this"
             {...{ [REPLY_ACTION]: '' }}
             onClick={() => run(command)}
@@ -252,7 +336,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
       {(overflows || wrap) && (
         <Hint text="Wrap lines">
           <button
-            className={`absolute top-6 right-34 grid size-24 place-items-center rounded border bg-panel shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : 'text-muted'} ${COPY_REVEAL}`}
+            className={`absolute top-6 right-34 grid size-24 place-items-center rounded border bg-elevated shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : 'text-muted'} ${COPY_REVEAL}`}
             aria-label="Wrap lines"
             aria-pressed={wrap}
             onClick={() => setWrap(!wrap)}
@@ -263,8 +347,10 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
           </button>
         </Hint>
       )}
-      {text && <CopyButton text={text} label="Copy code" className="absolute top-6 right-6 border bg-panel shadow-floating" />}
-      <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined} />
+      {text && <CopyButton text={text} label="Copy code" className="absolute top-6 right-6 border bg-elevated shadow-floating" />}
+      <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined}>
+        {body}
+      </pre>
     </div>
   )
 }
@@ -281,7 +367,9 @@ function parsedText(text: string) {
     parsed.set(text, kept)
     return kept
   }
+  heldMath = false
   const tree = parse(text)
+  if (heldMath) return tree
   parsed.set(text, tree)
   if (parsed.size > PARSED_KEPT) parsed.delete(parsed.keys().next().value!)
   return tree
@@ -289,26 +377,30 @@ function parsedText(text: string) {
 
 /** The text as the parser should see it: math and picture paths rewritten (math.ts, image-paths.ts). */
 const shown = (text: string) => mathText(imagePathText(text))
-const parseShown = (text: string) => ReactMarkdown({ remarkPlugins, rehypePlugins, components, urlTransform, children: text })
+const parseShown = (text: string) =>
+  ReactMarkdown({ remarkPlugins, rehypePlugins: rehypePluginsWith(katex.get()), components, urlTransform, children: text })
 const parse = (text: string) => parseShown(shown(text))
 
 /**
  * A reply still streaming, cut into blocks (markdown-blocks.ts): the finished ones keep their parse while it grows, so
- * each frame parses only the last. Rewriting math reads a block's paragraphs, so it's done per block, except where
+ * each frame parses only the last. Code in that last block isn't syntax highlighted until the reply moves past it. Rewriting math reads a block's paragraphs, so it's done per block, except where
  * display math may run across blank lines ($$, \[), where the whole text is rewritten first.
  */
-function Draft({ text }: { text: string }) {
+function Draft({ text, math }: { text: string; math: boolean }) {
   const whole = text.includes('$$') || text.includes('\\[')
   const blocks = draftBlocks(whole ? shown(text) : text)
   // The parser puts a line break between top-level blocks; one goes between the blocks here too.
   return blocks.map((block, i) => (
     <Fragment key={i}>
       {i > 0 && '\n'}
-      <DraftBlock text={block} rewritten={whole} />
+      <HoldHighlight value={i === blocks.length - 1}>
+        <DraftBlock text={block} rewritten={whole} math={math} />
+      </HoldHighlight>
     </Fragment>
   ))
 }
-const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string; rewritten: boolean }) {
+// math: whether KaTeX is in, so a finished block drawn before it arrived draws again.
+const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string; rewritten: boolean; math: boolean }) {
   return rewritten ? parseShown(text) : parse(text)
 })
 
@@ -321,5 +413,7 @@ export const parsedCount = () => parsed.size
  * `draft` (a reply still streaming) is never kept: each of its states is seen once.
  */
 export const Markdown = memo(function Markdown({ text, className, draft }: { text: string; className: string; draft?: boolean }) {
-  return <div className={`markdown ${className}`}>{draft ? <Draft text={text} /> : parsedText(text)}</div>
+  // Draws again when KaTeX arrives; the parse itself asks for it on meeting a formula.
+  const math = katex.use(false) !== undefined
+  return <div className={`markdown ${className}`}>{draft ? <Draft text={text} math={math} /> : parsedText(text)}</div>
 })

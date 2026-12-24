@@ -133,6 +133,19 @@ test('an empty Home says what Home is for, with New space… as its one action',
   expect(empty().textContent).not.toMatch(/\bmods?\b/i)
 })
 
+test('an empty chat leads with a glyph on a lifted tile: the house on Home, the folder in a space with one', () => {
+  show(<EmptyChat chatId="c1" name="Home" home canAttach connected />)
+  const tile = () => empty().querySelector('[data-empty-state] > span[aria-hidden] svg path')!.getAttribute('d')
+  const home = tile()
+  show(<EmptyChat chatId="c2" name="Alpha" home={false} folder="/code/alpha" canAttach connected />)
+  const folder = tile()
+  expect(home).not.toBe(folder)
+  // Home's New space… is round like the starters under it: one empty state never mixes button shapes.
+  show(<EmptyChat chatId="c1" name="Home" home canAttach connected />)
+  const newSpace = [...empty().querySelectorAll('button')].find((b) => b.textContent === 'New space…')!
+  expect(newSpace.className).toContain('rounded-full')
+})
+
 test("Home's empty chat is the one a Home chat shows", () => {
   showChat(view({ id: 'main', name: 'Home', extension: 'home' }))
   expect(empty().textContent).toContain('Ask Home anything.')

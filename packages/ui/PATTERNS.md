@@ -94,9 +94,13 @@ are never rows on Settings → Extensions, which lists only what the user instal
 a user would look for it (`placeOf` in `settings/search.ts`):
 
 - **A page of its own** in the nav, beside General and Agents, for the big ones (`OWN_PAGES`: Memory, Skills, MCP
-  servers, Browser). The page is the extension's page: a first row with its description, "Part of Kothar · Learn
-  more ↗" and its switch if it has one (Memory, Browser), then its settings, its view, its tools and, under Advanced,
-  its prompts. No "‹ Extensions". The page shows only while the core has the part.
+  servers, Browser). The page is the extension's page: a first row with its description's first sentence (the rest
+  behind ⓘ), "Part of Kothar · Learn more ↗" and its switch if it has one (Memory, Browser), then its settings, its
+  view and, under Advanced, its prompts. No "‹ Extensions". The page shows only while the core has the part.
+- **Only what there is to set.** A part ships and updates with Kothar, so its page has none of a community
+  extension's vetting: no "Uses" / "What it does", no "Tools it adds" (Settings → Tools and context lists every tool)
+  and no Updates row while it's up to date. A one-off upgrade waiting on the user (Memory's Sort Learned rules into
+  topics) still shows its Updates row, so Update stays reachable after Not now.
 - **A section of Agents** for every other one, only if it has something to set (Plan, Reconnect): a `Section` titled
   with its name, its short line as the hint and "Learn more ↗" as the section's action, then its settings rows. No
   tools list (Tools and context has them) and no first row unless there's a switch or a warning. Its prompts, and
@@ -262,12 +266,18 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
 ## Empty states
 
 ```
-        Nothing needs you.
-   Approvals and questions land here.
+                 ┌────┐
+                 │ ⌂  │            a glyph on a lifted tile
+                 └────┘
+           Nothing needs you.
+ Approvals and questions from every space land here.
+       [⇧⌘I] opens it from anywhere
 ```
 
-- One short line saying what's missing, at most one quiet line saying what fills it, and at most one button (the
-  action that fills it). Centred in the space it fills.
+- `EmptyState` (empty-state.tsx), never hand-made: a glyph from the icon set, one short line saying what's missing,
+  at most one quiet line saying what fills it, and at most one button (the action that fills it) or the keys worth
+  knowing (`EmptyKey`). Centred in the space it fills ([DESIGN.md → Empty states](DESIGN.md#empty-states)).
+- A popup holding only an empty state is sized to it (`PopupFrame compact`), not a window-sized box around one line.
 - An empty section in a list is hidden, not shown as "No files." under a heading. If the user needs to add the first
   one, show the Add control alone.
 - A side panel tab with nothing in it says so in one line. How to get something there goes in a `Hint` or the wiki
@@ -327,7 +337,8 @@ with paths and ids. Hidden by default, never unreachable.
 Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 
 - Names still wrap, never cut: the chat header's space name included.
-- Shortcuts shown inline in sidebar rows hide under 900 px; they stay in tooltips and the ⌘K panel.
+- Shortcuts shown inline hide under 900 px; they stay in tooltips and the ⌘K panel. (Sidebar rows show theirs only in
+  tooltips, at any width.)
 - Two side-by-side columns stack before either gets narrower than 280 px.
 - A pane's padding steps from 16 to 12 under 360 px and never lower; text never touches an edge
   ([Narrow widths](DESIGN.md#narrow-widths)). Sizes don't shrink.

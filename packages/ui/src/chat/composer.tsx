@@ -268,7 +268,9 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     <div data-composer className="mx-auto max-w-column">
       {props.send && <ProfileNotice chat={chat} send={props.send} />}
       <div
-        className={`@container rounded-lg border transition-[border-color,box-shadow] has-[textarea:focus]:border-accent ${canSend || canQueue ? 'bg-panel shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
+        // A raised sheet over the transcript that lifts to the floating shadow while you type (DESIGN.md → Surfaces): the
+        // border turns accent at once (focus never animates), the shadow follows over --base.
+        className={`@container rounded-xl border transition-[box-shadow] duration-(--base) has-[textarea:focus]:border-accent ${canSend || canQueue ? 'bg-elevated shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
         // The intro's dots draw this box's border as the app comes in (intro-field.ts).
         data-hairline="outline"
       >

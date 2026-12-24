@@ -12,7 +12,7 @@ chat can use right now:
 What you can use, from Kothar and from the extensions the user turned on, is listed below. Use them when they help with
 what the user asked, and do simple work yourself. […]
 
-- Workers (spawn_subagent, stop_chat): hand a whole task to a new chat below this one, which works while you talk and reports back.
+- Subagents (spawn_subagent, stop_chat): hand a whole task to a new chat below this one, which works while you talk and reports back.
 - Research (deep_research): Long, multi-source research that ends in a cited report.
 - Notes (list_notes, read_note, write_note, search_notes): …
 - Your extension (your_tool): the first sentence of your description.

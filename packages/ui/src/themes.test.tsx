@@ -15,6 +15,7 @@ import {
   TOKENS,
   type Theme,
 } from './themes.tsx'
+import { Switch } from './controls.tsx'
 
 // Vitest loads CSS imports as empty strings, so the stylesheet is read from disk.
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
@@ -133,16 +134,17 @@ describe('theme table', () => {
       }
   })
 
-  it('blurs only in the gradient fallback, since the OS already blurs a see-through window', () => {
-    const blurred = [...css.matchAll(/([^{}]+)\{[^}]*backdrop-filter/g)].map((m) => m[1]!.trim())
+  it('blurs only in the gradient fallback and the floating material, never on a see-through window the OS blurs', () => {
+    const blurred = [...css.matchAll(/([^{}]+)\{[^}]*backdrop-filter/g)].map((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, '').trim())
     expect(blurred.length).toBeGreaterThan(0)
-    for (const selector of blurred) expect(selector).toContain(`[data-glass='blur']`)
+    for (const selector of blurred)
+      expect(selector.includes(`[data-glass='blur']`) || selector === `:root:not([data-glass='vibrancy']) .material`, selector).toBe(true)
   })
 
   it('tints every surface of the see-through window, and paints floating layers solid', () => {
     expect(css).toMatch(/:root \{[^}]*\bbackground: var\(--bg\)/)
     expect(css).toMatch(
-      /:root\[data-glass='vibrancy'\] :is\(\.shadow-floating, \.shadow-overlay, \.surface-over\) \{[^}]*background-color: var\(--glass-base\)/,
+      /:root\[data-glass='vibrancy'\] :is\(\.shadow-floating, \.shadow-overlay, \.surface-over, \.material\) \{[^}]*background-color: var\(--glass-base\)/,
     )
     for (const scheme of SCHEMES) {
       const alpha = parseInt(THEMES.glass.vibrancy[scheme].bg.slice(7), 16)
@@ -226,10 +228,62 @@ describe('theme table', () => {
     for (const surface of [light.bg, light.panel]) expect(contrast(light.green, surface), `light green on ${surface}`).toBeGreaterThanOrEqual(4.5)
   })
 
+  it('keeps text readable on the lifted surface and on a row lit by the wash, in every opaque theme', () => {
+    // --elevated and --color-wash in styles.css: worked out from each theme's own tokens, so every Marketplace theme
+    // gets them too. Read from the stylesheet, so the numbers here can't drift from it.
+    const [, lightWhite, darkPanel] = css.match(
+      /--elevated: light-dark\(color-mix\(in srgb, var\(--bg\) (\d+)%, white\), color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\)\);/,
+    )!.map(Number)
+    const wash = Number(css.match(/--color-wash: color-mix\(in srgb, var\(--text\) (\d+)%, transparent\);/)![1]) / 100
+    expect(css).toMatch(/:root\[data-glass\] \{\s*--elevated: var\(--panel\);/)
+    for (const [id, theme] of EVERY.filter(([, t]) => !t.backdrop))
+      for (const scheme of SCHEMES) {
+        const { bg, panel, text, muted, faint } = theme[scheme]
+        const elevated =
+          scheme === 'light' ? over(fade('#ffffff', 1 - lightWhite! / 100), bg) : over(fade(text, 1 - darkPanel! / 100), panel)
+        const lit = over(fade(text, wash), elevated)
+        for (const [name, color] of [['text', text], ['muted', muted]] as const) {
+          expect(contrast(color, elevated), `${id} ${scheme} ${name} on ${elevated}`).toBeGreaterThanOrEqual(4.5)
+          expect(contrast(color, lit), `${id} ${scheme} ${name} on lit ${lit}`).toBeGreaterThanOrEqual(4.5)
+        }
+        if (id === 'default') expect(contrast(faint, elevated), `${scheme} faint on ${elevated}`).toBeGreaterThanOrEqual(4.5)
+      }
+  })
+
   it('keeps amber warnings readable as text on light pages and panels', () => {
     // The Marketplace's "A community extension runs code…" warning is amber text on the light dialog's panel.
     const { light } = THEMES.default
     for (const surface of [light.bg, light.panel]) expect(contrast(light.amber, surface), `light amber on ${surface}`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('lights a switch that is on: the knob takes the colour text has on the accent, which reads in every theme', () => {
+    // In the dark the field blue with a white knob read close to disabled; --on-accent on the accent is the main
+    // button's own pair, so On reads lit wherever a button does.
+    const on = renderToStaticMarkup(<Switch label="On" checked onChange={() => {}} />)
+    expect(on).toContain('data-[state=checked]:bg-on-accent')
+    expect(on).toContain('data-[state=checked]:bg-accent')
+    expect(on).toContain('group-disabled:shadow-none')
+    for (const token of ['--switch-off', '--switch-well', '--switch-knob', '--switch-knob-shade', '--switch-knob-edge'])
+      expect(css, token).toMatch(new RegExp(`${token}: `))
+    for (const id of ['default', 'glass'] as const)
+      for (const scheme of SCHEMES) {
+        const { accent, 'on-accent': knob } = THEMES[id][scheme]
+        expect(contrast(knob, accent), `${id} ${scheme} knob on the accent`).toBeGreaterThanOrEqual(3)
+      }
+  })
+
+  it('keeps the amber Not sandboxed pill readable on its own tint', () => {
+    // --color-warning-bg in styles.css, read from the stylesheet: the amber mixed into the page, lighter in the light.
+    const [, lightBy, darkBy] = css
+      .match(
+        /--color-warning-bg: light-dark\(color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\), color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\)\);/,
+      )!
+      .map(Number)
+    for (const scheme of SCHEMES) {
+      const { amber, bg } = THEMES.default[scheme]
+      const tint = over(fade(amber, (scheme === 'light' ? lightBy! : darkBy!) / 100), bg)
+      expect(contrast(amber, tint), `${scheme} amber on ${tint}`).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it('keeps button labels readable on the built-in accents', () => {

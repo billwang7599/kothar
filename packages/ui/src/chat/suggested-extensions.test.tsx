@@ -90,7 +90,7 @@ test('only Home gets them, and only while the Marketplace is on', () => {
   expect(group()).toBeNull()
   // Home's welcome shows only while Home has no messages, and chat.tsx draws it only then, with the Marketplace on.
   expect(chatSource).toContain('{chat.items.length === 0 && !chat.draft && (')
-  expect(mainSource).toContain('market={marketplaceOn ? homeMarket : undefined}')
+  expect(mainSource).toContain('market={marketplaceOn && !extensionsSetUp() ? homeMarket : undefined}')
 })
 
 test('turning one on asks once, then installs and turns it on; Cancel sends nothing', async () => {

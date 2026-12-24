@@ -103,7 +103,7 @@ describe('the Plan tab is one row per plan, which opens the popup', () => {
     const split = (await t.panel(id, POPUP)) as Extract<ExtensionView, { type: 'split' }>
     const popup = split.main
     expect(textOf(popup)).toContain(LONG_GOAL)
-    expect(rowsOf(popup).map((r) => r.label)).toEqual(PLAN.steps.map((s, i) => `○ ${i + 1}. ${s}`))
+    expect(rowsOf(popup).map((r) => r.label)).toEqual(PLAN.steps.map((s, i) => `${i + 1}. ${s}`))
     expect(buttonsOf(popup)).toEqual(['Approve', 'Edit', 'Choose steps'])
     expect(JSON.stringify(popup)).toContain('"label":"Cancel plan"')
     expect(JSON.stringify(popup)).toContain('"label":"Clear plan"')

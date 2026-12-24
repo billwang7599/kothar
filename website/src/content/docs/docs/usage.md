@@ -85,4 +85,4 @@ Claude's own usage page. When a chat hits a Claude usage limit, its error offers
 **Switch account**. Kothar asks first, since you only get a few, then opens that page in your browser, where you click
 **Reset for free** yourself. Settings → Usage links to the same page. Kothar never clicks anything there or reads it.
 
-The limits Kothar shows are kept in `accounts/<engine>/<account>/usage.json` in the garage, one file per account.
+The limits Kothar shows are kept in `accounts/<engine>/<account>/usage.json` in Kothar's main folder (`~/Library/Application Support/Kothar/`), one file per account.

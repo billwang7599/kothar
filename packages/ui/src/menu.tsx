@@ -70,9 +70,9 @@ export function arrangeMenu(entries: readonly MenuEntry[]): MenuEntry[] {
 
 /** The panel every menu draws: above dialogs (Settings is one), never wider than the window, scrolling when tall. */
 export const MENU_PANEL =
-  'z-50 flex max-w-[min(320px,calc(100vw-16px))] min-w-160 flex-col overflow-y-auto rounded-lg border bg-panel p-4 text-text shadow-floating outline-none'
+  'z-50 flex max-w-[min(320px,calc(100vw-16px))] min-w-160 flex-col overflow-y-auto rounded-lg border material p-4 text-text shadow-floating outline-none'
 // The wash under the highlighted row: red under a danger row, as its name is.
-const WASH = 'rounded-sm bg-raised'
+const WASH = 'rounded-sm bg-wash'
 const DANGER_WASH = '[&:has([data-danger][data-highlighted])>[data-glide-wash]]:bg-red/10'
 const ROW = 'relative flex min-h-26 cursor-default gap-8 rounded-sm px-8 py-4 text-sm outline-none data-disabled:text-faint'
 const HEADING = 'flex min-h-22 items-center justify-between gap-12 px-8 text-xs text-faint'
@@ -322,7 +322,7 @@ type MoreMenuProps = Placement & {
 
 // The searchable list's panel, the ⋯'s and a picker's alike.
 const LIST_PANEL =
-  'z-50 flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[min(280px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border bg-panel text-text shadow-floating outline-none'
+  'z-50 flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[min(280px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border material text-text shadow-floating outline-none'
 
 /**
  * A row's ⋯ (PATTERNS.md → Actions, Rows): it opens the shared Actions list for the row's entries, the same list ⌘K

@@ -8,13 +8,15 @@ import { parser as json } from '@lezer/json'
 import { parser as python } from '@lezer/python'
 import { parser as sass } from '@lezer/sass'
 import { parser as yaml } from '@lezer/yaml'
+import { highlights } from './code-colours.ts'
 
 /**
  * Syntax colours for a code view (ExtensionView 'code' with a language), offline, with Lezer's parsers: each line as
  * its runs of text, each run with the classHighlighter's tok-* classes, which styles.css maps to the theme's colours.
+ * Loaded late (code-colours.ts): nothing the window reads at launch imports this file.
  */
 const jsx = javascript.configure({ dialect: 'jsx' })
-const PARSERS: Record<string, Parser> = {
+export const PARSERS: Record<string, Parser> = {
   javascript,
   js: javascript,
   mjs: javascript,
@@ -45,14 +47,6 @@ const PARSERS: Record<string, Parser> = {
 export const HIGHLIGHT_MAX_CHARS = 300_000
 
 export type Run = { text: string; className?: string }
-
-export const highlights = (language: string | undefined) => !!language && Object.hasOwn(PARSERS, language.toLowerCase())
-
-/** The language to colour a file in, from its name's extension; undefined when Kothar can't colour it. */
-export function languageOfPath(path: string): string | undefined {
-  const ext = path.match(/\.([^./\\]+)$/)?.[1]?.toLowerCase()
-  return ext && highlights(ext) ? ext : undefined
-}
 
 /** The text's lines as runs, coloured when the language is one Kothar knows; undefined when it isn't. */
 export function highlightLines(text: string, language: string | undefined): Run[][] | undefined {
@@ -88,3 +82,6 @@ export function highlightRanges(text: string, language: string | undefined): { f
   highlightTree(PARSERS[language!.toLowerCase()]!.parse(text), classHighlighter, (from, to, className) => found.push({ from, to, className }))
   return found
 }
+
+/** What code-colours.ts loads late. */
+export type HighlightModule = typeof import('./highlight.ts')

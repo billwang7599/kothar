@@ -115,7 +115,7 @@ declares is refused where one is given, and a chat already on one runs on the Ch
 import type { Extension } from '@kothar/extension-api'
 
 const plan = {
-  modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan, and workers started to plan.' }],
+  modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan, and subagents started to plan.' }],
   turnOptions: (chat, { host }) => (host.toggled(chat.id, 'plan') ? { readOnly: true, role: 'planning' } : undefined),
 } satisfies Partial<Extension>
 ```

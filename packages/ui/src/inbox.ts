@@ -150,6 +150,8 @@ export const openNotice = (target: string, openChat: (chatId: string) => void) =
   target === INBOX_TARGET ? openInbox() : openChat(target)
 
 export const NOTHING_WAITS = 'Nothing needs you.'
+/** What fills the Inbox, under its empty line. */
+export const INBOX_FILLS = 'Approvals and questions from every space land here.'
 
 let waitingNow = 0
 const waitingListeners = new Set<() => void>()

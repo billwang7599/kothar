@@ -21,7 +21,7 @@ or move the dev copy with `KOTHAR_PORT`, `KOTHAR_UI_PORT`, `KOTHAR_UI_ORIGIN` an
 variables are read in `packages/core/src/main.ts`. The fake engine (scripted replies, no model) appears only with
 `KOTHAR_DEV` (set by `npm run dev`) or `KOTHAR_ENGINE=fake`.
 
-Building the Mac app: [README.md](README.md#building-the-mac-app).
+Building the Mac app: [packages/desktop/README.md](packages/desktop/README.md).
 
 ## Checks
 
@@ -41,7 +41,7 @@ npx vitest run packages/core/src/memory.test.ts   # one file
   (`adapters/test-machine.ts`). Adapter tests replay recorded output from `adapters/fixtures/<engine>/`.
 - **Memory has a budget** (`extensions/memory/budget.test.ts`): on a fixed 400-turn chat, the view's size per turn
   and in total, and early facts still in view or one zoom away. If a change trips it, memory got worse; raise a limit
-  only on purpose. Comparisons with plain Claude Code, with real summaries, live in the separate kothar-bench repo.
+  only on purpose. Comparisons with plain Claude Code, with real summaries, live in [bench/](bench/).
 - About 19 core tests need to run outside a sandbox (they apply the macOS sandbox, run `ps` or write `/tmp`). Inside
   one, such as when a Kothar agent runs them, `needs()` in `packages/core/src/test-env.ts` skips them with a reason; on
   CI they fail instead of skipping.
@@ -153,7 +153,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   folder's last commit, merged back into whatever branch the folder has checked out, because subagents sharing the
   user's folder clashed with each other and with the user. The merge never touches the user's own uncommitted edits:
   it refuses while any are staged or in a file the subagent changed.
-- **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-subagent/<space>/<id>-<task>` (`kothar-worker/…` before 0.5.1), in folders on a
+- **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-subagent/<space>/<id>-<task>` (`kothar-worker/…` before 0.6.0), in folders on a
   separate branch, because shared checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
@@ -165,6 +165,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   could hide mistakes. Only Allow all answers it, as it already allows deleting files.
 - **Allow all is a full bypass that folds the other switches** rather than resetting them, so turning it off restores
   them. Read-only folders and read-only turns still hold.
+- **Accounts switch any time, even mid-reply** (`accounts.use`). Each session reads the account as it starts, so a
+  running reply keeps its own and the next message uses the new one. Requiring idle left the header's account button
+  dead, looking unchanged, whenever a chat on that engine was replying.
 - **Allowed SSH hosts trust one server and key, not ssh** (`ssh-hosts.ts`). Lists add up across chat, space and
   Settings. The check fails closed on anything it can't read.
 - **Every engine tool can be switched off, but core tools default on** (`engine-tools.ts`): engines' models are trained
@@ -199,9 +202,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   sign-in iframe 38%), the less prose the bigger the saving; and Playwright's actions linked the snapshot as a file the
   agent then read again. The benchmark went with Playwright; these numbers are what's left of it.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
-- **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default.
+- **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in setup's Pick your AI and in Settings → Extensions.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
+- **Surfaces come in four heights** (packages/ui/DESIGN.md → Surfaces): desk (`--panel`), page (`--bg`), lifted
+  (`--elevated`, worked out from the theme's tokens) and floating (`material`). A card on the canvas is lifted, never
+  `bg-panel` or `bg-bg`: on the light canvas the panel is darker than the page, so a card read as pressed in.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user
@@ -271,7 +277,7 @@ Themes and other community extensions live outside this repo: start from
 
 ## Old names
 
-Extensions were "mods", and subagents were "workers" and before that "subagents". These places still read the old names in saved data; don't
+Extensions were "mods", and subagents were called "workers" for a while. These places still read the old names in saved data; don't
 remove them, and don't use the old names in new code.
 
 - `chat-store.ts` `renameEntry`: old log entries `subagent.report` and `mod.note`.

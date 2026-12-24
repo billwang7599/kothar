@@ -899,7 +899,8 @@ export type ExtensionInfo = {
   blocked?: string
   // Settings greyed out because an extension they need is off, by key, with why (ExtensionSetting.requires).
   blockedSettings?: Record<string, string>
-  // A built-in extension's uses, read from the fields it sets, for its page (a community one's are community.uses).
+  // A built-in extension's uses, read from the fields it sets (a community one's are community.uses). Settings doesn't
+  // show a part of Kothar's: it ships with the app, so there's nothing to vet.
   uses?: ExtensionUse[]
   // The model roles it declares (Extension.modelRoles), each a list in Settings → Models; only while it runs.
   modelRoles?: ExtensionModelRole[]
@@ -1872,13 +1873,6 @@ export const EXTENSION_USES: Record<ExtensionUse, string> = {
   panels: 'Adds panels',
   commands: 'Adds commands',
   settings: 'Has settings',
-}
-
-// A stock extension's own words for a use, where EXTENSION_USES' would describe another feature, by extension id. MCP
-// servers answers only its own tools' permission requests, as each server's Ask before calls says, so its page says
-// that rather than that it approves agents' requests in general. Shown muted: it reaches nothing past the setting.
-export const STOCK_USE_TEXT: Record<string, Partial<Record<ExtensionUse, string>>> = {
-  mcp: { permissions: 'Lets the servers you choose run tools without asking' },
 }
 
 export const isExtensionUse = (use: unknown): use is ExtensionUse => typeof use === 'string' && Object.hasOwn(EXTENSION_USES, use)

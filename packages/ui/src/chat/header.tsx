@@ -45,9 +45,8 @@ type ChatHeaderProps = {
   pickers?: Pickers
   workFolder: WorkFolder
   accounts?: EngineAccounts
-  // The account picker shows only while the chat's model can run, and works only while a message could be sent.
+  // The account picker shows only while the chat's model can run.
   engineOff: boolean
-  canSend: boolean
   send: (m: ClientMessage) => void
   openSettings: (page?: SettingsPage) => void
   sidebarOpen: boolean
@@ -78,7 +77,7 @@ function AccountUsage(props: { usage?: ReturnType<typeof usageFor>; accounts?: E
 
 // Memoized: the chat it gets stays the same object while a reply streams (quiet.ts).
 export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
-  const { chat, line, folder, workFolder, accounts, engineOff, canSend, send, openSettings } = props
+  const { chat, line, folder, workFolder, accounts, engineOff, send, openSettings } = props
   const { sidebarOpen, toggleSidebar, contextOpen, toggleContext } = props
   // The usage limits are the account's, so only the chat's own engine's accounts count.
   const ownAccounts = accounts?.engine === chat.engine ? accounts : undefined
@@ -156,7 +155,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
         <UsageTotal usage={props.usage} />
       )}
       {accounts && !engineOff && (
-        <AccountMenu accounts={accounts} disabled={!canSend} send={send} manage={() => openSettings('accounts')} />
+        <AccountMenu accounts={accounts} connected={!!props.connected} send={send} manage={() => openSettings('accounts')} />
       )}
       {props.headerPanels?.map((panel) => (
         <HeaderPanelButton

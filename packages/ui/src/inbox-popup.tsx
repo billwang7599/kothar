@@ -6,6 +6,7 @@ import { PermissionPrompt } from './chat/permission.tsx'
 import { QuestionCard } from './chat/question.tsx'
 import { Waits } from './chat/above-composer.tsx'
 import { PopupFrame } from './extension-popups.tsx'
+import { EmptyKey, EmptyState } from './empty-state.tsx'
 import {
   answeredWords,
   fromInSpace,
@@ -13,6 +14,7 @@ import {
   inboxAnnouncement,
   inboxEntries,
   inboxGroups,
+  INBOX_FILLS,
   NOTHING_WAITS,
   openTarget,
   useNow,
@@ -115,10 +117,13 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
   return (
     <>
       <InboxAnnouncer count={entries.length} />
-      <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current}>
+      {/* Empty, it's a small sheet sized to what it says, not a window-sized popup holding one line. */}
+      <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current} compact={groups.length === 0}>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" data-inbox>
           {groups.length === 0 ? (
-            <p className="m-auto text-center text-muted">{NOTHING_WAITS}</p>
+            <EmptyState icon="inbox" title={NOTHING_WAITS} line={INBOX_FILLS} className="py-32">
+              <EmptyKey id="inbox" does="opens it from anywhere" className="mt-12" />
+            </EmptyState>
           ) : (
             <div className="mx-auto flex w-full max-w-column flex-col gap-20">
               {groups.map((group) => (

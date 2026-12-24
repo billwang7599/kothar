@@ -1182,7 +1182,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
 
   return (
     <div className="flex min-h-0 flex-1" style={{ '--column': `${props.columnPx}px` } as CSSProperties}>
-      <div className="relative flex min-h-0 min-w-0 flex-1">
+      {/* pane-edge: the sidebar's soft shade on the canvas's left edge (DESIGN.md → Surfaces). */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 pane-edge">
       <main
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         data-chat-pane
@@ -1214,7 +1215,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
           workFolder={workFolder}
           accounts={accounts}
           engineOff={engineOff}
-          canSend={canSend}
           send={send}
           openSettings={openSettings}
           sidebarOpen={props.sidebarOpen}

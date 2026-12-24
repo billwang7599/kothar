@@ -269,7 +269,7 @@ describe('Plan', () => {
     t.send(id, 'Add dark mode', t.submit())
     await t.waiting(id)
     const list = JSON.stringify(await t.panel(id, POPUP))
-    expect(list).toMatch(/"label":"○ 1\. [^"]*","wrap":true/)
+    expect(list).toMatch(/"label":"1\. [^"]*","wrap":true/)
   })
 
   it('turns away a plan without a tests step, unless that setting is off', async () => {

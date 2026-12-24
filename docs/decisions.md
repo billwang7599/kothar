@@ -84,3 +84,20 @@ Short records of why things are the way they are. One line each; link to a plan 
   network); **Other app…** is macOS's own `choose application`, from the core, so it works in a browser tab too. An
   app that's an editor Kothar knows still opens at the line through the tool inside that app. Added types take apps
   only (no Terminal or command): those stay on Code and text.
+- **What launch doesn't draw loads late.** The window's code was one 2.26 MB file. KaTeX loads the first time a text
+  has math (a formula holds its place as an empty span until then, never its TeX as code); the Notes editor
+  (CodeMirror) and Settings load once the window is idle after launch, or on first need (`late.ts`). Not React.lazy
+  with Suspense: a lazy view suspends on its first draw even when its file is in, and React holds Suspense content
+  back up to 300 ms after a fallback, so a late view draws at once when its code is in and shows no spinner before.
+  React has a file of its own (`vite.config.ts`).
+- **Code colours load late too.** The Lezer parsers behind code and diff views (`highlight.ts`, ~260 kB) load once the
+  window is idle after launch, or at once when a code view first needs them (`code-colours.ts`, which also holds the
+  language names, so knowing whether a file colours costs nothing). Until then a view draws its text plain in the same
+  font, size and boxes, so only colours change; with a code view as the first thing on screen, it stayed plain 0 ms at
+  the median (at most 20 ms) on kothar-ci, as the idle fetch usually lands first.
+- **Code blocks in chat get syntax highlighting the same way.** A fenced block in Markdown (`markdown.tsx`) uses the
+  same late parsers, no second highlighter or loader. Its runs are spans inside the block's own `<code>`, so text and
+  boxes match the plain draw. Blocks over 8,000 characters stay plain: parsing is cheap (about 0.5 ms per 1,000), but
+  each token is a span, and a reply arriving with ~3,000 of them (10,000 characters) dropped frames on kothar-ci. A
+  streaming reply's last block waits until the reply moves past it, so an open fence isn't parsed every frame. Runs
+  are kept per block (200), so a row loaded again on scroll isn't parsed again.

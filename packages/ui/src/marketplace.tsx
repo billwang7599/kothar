@@ -3,7 +3,6 @@ import type { ExtensionMarketKind, ExtensionTone, ExtensionUse } from '@kothar/e
 import {
   changesUrl,
   EXTENSION_USES,
-  STOCK_USE_TEXT,
   previewOf,
   type CatalogKind,
   type ClientMessage,
@@ -15,7 +14,7 @@ import {
   type ThemeFile,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, Meter, Select, type ConfirmRequest } from './controls.tsx'
+import { Button, CARD_LIFT, Chevron, confirm, ErrorText, Hint, Meter, Select, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -256,16 +255,14 @@ function useThenApply(market: Market) {
 // Uses that reach beyond Kothar itself: shown in amber.
 const REACHING: ExtensionUse[] = ['run', 'setup', 'mcpServers', 'permissions', 'sendMessages', 'accounts']
 
-// What an extension uses through the extension API, in plain words. stock: a stock extension's id, whose own words
-// for a use (STOCK_USE_TEXT) replace the general ones and aren't amber.
-export function UsesList({ uses, stock }: { uses: readonly ExtensionUse[]; stock?: string }) {
+// What a community extension uses through the extension API, in plain words; the ones reaching past Kothar in amber.
+export function UsesList({ uses }: { uses: readonly ExtensionUse[] }) {
   if (!uses.length) return <span className="text-sm text-muted">Uses nothing through the extension API</span>
-  const own = stock === undefined ? undefined : STOCK_USE_TEXT[stock]
   return (
     <ul className="flex flex-wrap gap-x-12 gap-y-2 text-sm" aria-label="Uses">
       {uses.map((use) => (
-        <li key={use} className={REACHING.includes(use) && !own?.[use] ? 'text-amber' : 'text-muted'}>
-          {own?.[use] ?? EXTENSION_USES[use]}
+        <li key={use} className={REACHING.includes(use) ? 'text-amber' : 'text-muted'}>
+          {EXTENSION_USES[use]}
         </li>
       ))}
     </ul>
@@ -814,13 +811,13 @@ export function MarketplaceDialog(props: DialogProps) {
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={move}
                   />
-                  <div className="flex rounded border bg-panel p-2" role="group" aria-label="View">
+                  <div className="flex rounded border bg-panel p-2 shadow-sunken" role="group" aria-label="View">
                     {VIEWS.map((v) => (
                       <button
                         key={v.value}
                         type="button"
                         aria-pressed={view === v.value}
-                        className="h-24 rounded-sm px-10 text-sm text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+                        className="h-24 rounded-sm px-10 text-sm text-muted transition-[background-color,color,box-shadow] hover:text-text aria-pressed:bg-elevated aria-pressed:text-text aria-pressed:shadow-raised"
                         onClick={() => chooseView(v.value)}
                       >
                         {v.label}
@@ -837,7 +834,7 @@ export function MarketplaceDialog(props: DialogProps) {
                   />
                 </div>
                 <div className={`flex shrink-0 items-center gap-x-12 gap-y-6 border-b px-16 py-6 ${catalogOn ? 'overflow-x-auto' : 'flex-wrap'}`}>
-                  <div className="flex shrink-0 rounded border bg-panel p-2" role="group" aria-label="Category">
+                  <div className="flex shrink-0 rounded border bg-panel p-2 shadow-sunken" role="group" aria-label="Category">
                     {KIND_FILTERS.filter((f) => kinds.includes(f.value)).map((f) => {
                       // While searching, no tab is picked: each says how many it matched, and picking one ends the search.
                       const matched = found?.find((group) => group.id === f.value)?.rows.length ?? 0
@@ -846,7 +843,7 @@ export function MarketplaceDialog(props: DialogProps) {
                           key={f.value}
                           type="button"
                           aria-pressed={!found && kind === f.value}
-                          className="flex h-24 items-baseline gap-6 rounded-sm px-10 text-sm whitespace-nowrap text-muted transition-colors hover:text-text aria-pressed:bg-raised aria-pressed:text-text aria-pressed:shadow-raised"
+                          className="flex h-24 items-baseline gap-6 rounded-sm px-10 text-sm whitespace-nowrap text-muted transition-[background-color,color,box-shadow] hover:text-text aria-pressed:bg-elevated aria-pressed:text-text aria-pressed:shadow-raised"
                           onClick={() => pickKind(f.value)}
                         >
                           {f.label}
@@ -1172,7 +1169,7 @@ function ListRow({ row, view, selected, busy, pick }: RowProps) {
         role="option"
         aria-selected={selected}
         aria-label={row.name}
-        className="flex h-128 cursor-default flex-col gap-6 rounded border bg-bg p-10 transition-colors hover:bg-raised aria-selected:border-accent aria-selected:bg-raised"
+        className={`flex h-128 cursor-default flex-col gap-6 p-10 aria-selected:border-accent ${CARD_LIFT}`}
         onClick={pick}
       >
         <span className="flex items-center gap-8">

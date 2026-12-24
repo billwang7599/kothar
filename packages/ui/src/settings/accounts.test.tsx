@@ -213,3 +213,15 @@ test('a signed-in account, an API key, or an engine Kothar can only add keys to,
   show({ ...expired, keysOnly: true })
   expect(button('Sign in again')).toHaveLength(0)
 })
+
+// The browser doesn't always have :hover when a click lands (the first click into the window, after a menu closes under
+// a still pointer, a tap). An ⋯ that was click-through until its row was hovered let that click land on the row, which
+// switched accounts instead of opening the menu.
+test('an account’s ⋯ takes a click without a hover first, and shows on touch screens', () => {
+  show(base)
+  const more = row('key').querySelector<HTMLElement>('[aria-label="More for API key ending 1234"]')!
+  for (let at: Element | null = more; at && at !== container; at = at.parentElement) expect(at.classList).not.toContain('pointer-events-none')
+  const wrap = more.closest<HTMLElement>('[class*="opacity-0"]')!
+  expect(wrap.classList).toContain('[@media(hover:none)]:opacity-100')
+  expect(wrap.classList).toContain('group-has-[:focus-visible]/account:opacity-100')
+})

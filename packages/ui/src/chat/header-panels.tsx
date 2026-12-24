@@ -66,7 +66,7 @@ export function HeaderPanelButton({ chatId, panel, panelViews, connected, send }
           collisionPadding={8}
           aria-label={panel.title}
           data-header-popover={`${extension}:${id}`}
-          className="z-40 flex max-h-[min(420px,var(--radix-popover-content-available-height))] w-[min(380px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border bg-panel text-text shadow-floating outline-none"
+          className="z-40 flex max-h-[min(420px,var(--radix-popover-content-available-height))] w-[min(380px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border material text-text shadow-floating outline-none"
         >
           {/* A menu-like thing, opened many times a day: an 80 ms fade, no rise (DESIGN.md, Motion). */}
           <m.div ref={forget} className="flex min-h-0 flex-col overflow-y-auto p-12" {...MOTION.menu} {...whileStale(shown?.stale)}>

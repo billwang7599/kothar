@@ -283,7 +283,7 @@ function HintBubble({ children, ref, ...radix }: HintBubbleProps) {
       transition={MOTION.menu.transition}
     >
       {/* The box's face, drawn apart from its text so it can take the old box's size without the text reflowing. */}
-      <div ref={skin} className="absolute top-0 left-0 size-full rounded border bg-panel shadow-floating" />
+      <div ref={skin} className="absolute top-0 left-0 size-full rounded border bg-elevated shadow-floating" />
       <div ref={words} className="relative">
         {children}
       </div>
@@ -386,7 +386,8 @@ const COPY_RESULTS = {
 // Shown while its parent is hovered or it has keyboard focus, and always on touch screens.
 export const COPY_REVEAL = 'opacity-0 [:hover>&]:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
 
-type CopyButtonProps = { text: string; label: string; className?: string }
+// text: what's copied, or a function giving it as the button is pressed (so it's read as things are then).
+type CopyButtonProps = { text: string | (() => string); label: string; className?: string }
 
 export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
   const [result, setResult] = useState<keyof typeof COPY_RESULTS>()
@@ -396,7 +397,7 @@ export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
   const copy = async () => {
     let copied = true
     try {
-      await navigator.clipboard.writeText(text)
+      await navigator.clipboard.writeText(typeof text === 'function' ? text() : text)
     } catch {
       copied = false
     }
@@ -407,7 +408,7 @@ export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
   return (
     <Hint text={result ? COPY_RESULTS[result].text : 'Copy'} open={!!result || hovered} onOpenChange={setHovered}>
       <button
-        className={`grid size-24 shrink-0 place-items-center rounded text-muted transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${result ? '' : COPY_REVEAL} ${className}`}
+        className={`grid size-24 shrink-0 place-items-center rounded text-muted transition-[opacity,background-color,color] duration-150 hover:bg-wash hover:text-text ${result ? '' : COPY_REVEAL} ${className}`}
         aria-label={result ? COPY_RESULTS[result].text : label}
         onClick={copy}
       >
@@ -440,7 +441,7 @@ export function CopyBlock({ text, label, className = '', children }: CopyBlockPr
   return (
     <div className={`relative ${className}`}>
       {text && (
-        <CopyButton text={text} label={label} className="absolute top-6 right-6 border bg-panel shadow-floating" />
+        <CopyButton text={text} label={label} className="absolute top-6 right-6 border bg-elevated shadow-floating" />
       )}
       {children}
     </div>
@@ -526,7 +527,14 @@ function fadeObserver() {
 // browser lay that row out just for the read, once per block.
 fadeObserver()
 
-export const GROUP = 'flex flex-col rounded-lg border bg-panel px-14 shadow-raised'
+/**
+ * A card: one thing the user acts on as a unit, lifted off the canvas (DESIGN.md → Surfaces). CARD_LIFT is for a card
+ * that's clicked whole: under the pointer it rises 1 px to the floating shadow, and settles back while pressed.
+ */
+export const CARD = 'rounded-lg border bg-elevated shadow-raised'
+export const CARD_LIFT = `${CARD} transition-[background-color,border-color,box-shadow,translate] duration-(--base) hover:-translate-y-px hover:shadow-floating active:translate-y-0 active:shadow-raised active:duration-(--fast) motion-reduce:hover:translate-y-0`
+
+export const GROUP = `flex flex-col px-14 ${CARD}`
 
 // A section label's look, as the sidebar's (Pinned, groups) and Settings' nav draw it; NAV_LABEL adds their spacing.
 export const SECTION_LABEL = 'flex items-center gap-6 label-k text-faint'
@@ -537,11 +545,14 @@ const BUTTON_VARIANTS = {
   default: `enabled:bg-raised enabled:hover:bg-hover ${PRESSABLE}`,
   primary: `enabled:border-accent enabled:bg-accent enabled:text-on-accent enabled:hover:bg-accent-hover ${PRESSABLE}`,
   danger: `enabled:text-red enabled:hover:border-red enabled:hover:bg-red/10 ${PRESSABLE}`,
-  ghost: 'border-transparent text-muted enabled:hover:bg-raised enabled:hover:text-text enabled:active:bg-hover',
+  ghost: 'border-transparent text-muted enabled:hover:bg-wash enabled:hover:text-text enabled:active:bg-hover',
 }
 // Full-size buttons keep a key-like press (the press utility), in the same sentence-case text as every other button, so
 // a core button and an extension's read the same side by side.
 const BUTTON_FACE = 'press font-medium'
+// Every other button (ghost, small, icon) has no lift: it darkens one step while held, at once, and fades back over
+// --fast (INTERACTIONS.md [03]). Never a scale: text shimmers when scaled.
+const PRESS_SMALL = 'transition-[background-color,border-color,color,box-shadow] duration-(--fast) enabled:active:duration-0'
 const BUTTON_SIZES = {
   normal: 'h-control px-12',
   small: 'h-24 px-8 text-sm',
@@ -556,7 +567,7 @@ type ButtonProps = ComponentProps<'button'> & {
 }
 
 export function Button({ variant = 'default', size = 'normal', className = '', ...props }: ButtonProps) {
-  const face = size === 'normal' && variant !== 'ghost' ? BUTTON_FACE : 'transition-[background-color,border-color,color,box-shadow]'
+  const face = size === 'normal' && variant !== 'ghost' ? BUTTON_FACE : PRESS_SMALL
   const classes = `rounded border whitespace-nowrap ${face} ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`
   return <button className={classes} {...props} />
 }
@@ -724,7 +735,7 @@ export function Select(props: SelectProps) {
           position="popper"
           sideOffset={4}
           collisionPadding={8}
-          className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-clip rounded-lg border bg-panel text-text shadow-floating`}
+          className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-clip rounded-lg border material text-text shadow-floating`}
           {...footerProps}
           {...searchProps}
         >
@@ -760,7 +771,7 @@ export function Select(props: SelectProps) {
           {/* scroll-pt: a row brought into view with the arrow keys lands below the sticky group heading, not under it. */}
           <SelectPrimitive.Viewport className={`isolate ${searching ? 'scroll-pt-22 px-4 pb-4' : 'p-4'}`}>
             {/* The highlighted row's wash, gliding as arrows or the pointer move it. */}
-            <HoverGlide follow="[data-highlighted]" className="rounded-sm bg-raised" />
+            <HoverGlide follow="[data-highlighted]" className="rounded-sm bg-wash" />
             {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
             {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
@@ -828,22 +839,35 @@ type SwitchProps = {
   size?: 'normal' | 'small'
 }
 
+// While held, the knob stretches 4 px (3 small) toward the side it will go to, as Apple's do: it grows right from the
+// off side, and left from the on side (so its far edge stays put).
 const SWITCH_SIZES = {
-  normal: { root: 'h-20 w-34', thumb: 'size-14 data-[state=checked]:translate-x-14' },
-  small: { root: 'h-16 w-28', thumb: 'size-10 data-[state=checked]:translate-x-12' },
+  normal: {
+    root: 'h-20 w-34',
+    thumb:
+      'h-14 w-14 data-[state=checked]:translate-x-14 group-enabled:group-active:w-18 group-enabled:group-active:data-[state=checked]:translate-x-10',
+  },
+  small: {
+    root: 'h-16 w-28',
+    thumb:
+      'h-10 w-10 data-[state=checked]:translate-x-12 group-enabled:group-active:w-13 group-enabled:group-active:data-[state=checked]:translate-x-9',
+  },
 }
 
 // A transparent strip 24 px tall, centred on the track, makes every size a 24 px target without changing its look.
 const SWITCH_HIT = "before:absolute before:inset-x-0 before:top-1/2 before:h-24 before:-translate-y-1/2 before:content-['']"
 
-// A round pill with a round knob, as on Apple's switches, so off never reads as a checkbox: off, the track is the
-// theme's faint grey at 50% (it shows on bg, panel and a picked row alike) and the knob a near-white disc with a soft
-// shadow; on, the track fills with the accent. The knob slides and the track's colour fades together, at once under
-// reduced motion.
+// A round pill with a round knob, as on Apple's switches, so off never reads as a checkbox. Tokens in styles.css
+// (--switch-*, DESIGN.md → Switches). Off: a sunken well of the theme's faint grey with a near-white knob. On: the
+// track fills with the accent, and the knob takes --on-accent, the colour text has on the accent, as on a main
+// button. In the light that's the same white knob on the strong blue; in the dark it's an ink knob on the soft field
+// blue, which a white knob barely stood out from (so On read close to disabled). Disabled is half opacity and loses
+// the knob's shadow, so it never looks like On. The knob slides, stretches while held, and its colour and the track's
+// fade together, at once under reduced motion.
 const SWITCH_TRACK =
-  'shrink-0 rounded-full border border-transparent bg-[color-mix(in_srgb,var(--faint)_50%,transparent)] transition-[background-color,border-color] duration-(--base) ease-(--ease) motion-reduce:transition-none data-[state=checked]:border-accent data-[state=checked]:bg-accent'
+  'group shrink-0 rounded-full border border-transparent bg-(--switch-off) shadow-[inset_0_1px_2px_var(--switch-well)] transition-[background-color,border-color] duration-(--base) ease-(--ease) motion-reduce:transition-none data-[state=checked]:border-accent data-[state=checked]:bg-accent'
 const SWITCH_KNOB =
-  'rounded-full bg-[color-mix(in_srgb,var(--text)_4%,white)] shadow-[0_1px_2px_rgb(0_0_0/0.28),0_0_0_0.5px_rgb(0_0_0/0.08)] transition-transform duration-(--base) ease-(--ease) motion-reduce:transition-none'
+  'rounded-full bg-(--switch-knob) shadow-[0_1px_2px_var(--switch-knob-shade),0_0_0_0.5px_var(--switch-knob-edge)] transition-[translate,width,background-color] duration-(--base) ease-(--ease) motion-reduce:transition-none data-[state=checked]:bg-on-accent group-disabled:shadow-none'
 
 export function Switch({ label, checked, disabled, onChange, size = 'normal' }: SwitchProps) {
   const sized = SWITCH_SIZES[size]
@@ -967,7 +991,7 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
   return (
     <m.div {...MOTION.collapse}>
       <div
-        className={`mb-8 flex items-start gap-8 rounded-lg border bg-panel py-8 pr-6 shadow-floating ${kind === 'error' ? 'border-l-3 border-l-red pl-12' : 'pl-14'}`}
+        className={`mb-8 flex items-start gap-8 rounded-lg border bg-elevated py-8 pr-6 shadow-floating ${kind === 'error' ? 'border-l-3 border-l-red pl-12' : 'pl-14'}`}
         data-kind={kind}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
@@ -1085,7 +1109,8 @@ const subscribeConfirm = (listener: () => void) => {
 
 export function ConfirmDialog() {
   const pending = useSyncExternalStore(subscribeConfirm, () => pendingConfirm)
-  // Above everything else, popups (z-20) included: a popup's buttons ask here too.
+  // Above everything else, popups (z-20) and the setup screen (z-50) included: a popup's or setup's switches ask here
+  // too. At z-50 it opens over setup, as its portal comes later; menus and tooltips at z-50 still open over it.
   // Kept while the dialog animates out, after pending is cleared.
   const [shown, setShown] = useState<ConfirmRequest>({ text: '' })
   if (pending && pending !== shown && (pending.text !== shown.text || pending.body !== shown.body || pending.ok !== shown.ok)) {
@@ -1101,7 +1126,7 @@ export function ConfirmDialog() {
         {pending && (
           <AlertDialog.Portal forceMount>
             <AlertDialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 z-30 bg-backdrop" {...MOTION.fade} />
+              <m.div className="fixed inset-0 z-50 bg-backdrop" {...MOTION.fade} />
             </AlertDialog.Overlay>
             <AlertDialog.Content
               forceMount
@@ -1116,7 +1141,7 @@ export function ConfirmDialog() {
               onCloseAutoFocus={focus.restore}
             >
               <m.div
-                className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
+                className="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-elevated pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
                 {...MOTION.pop}
               >
                 <div className="flex flex-col gap-8">

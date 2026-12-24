@@ -639,10 +639,11 @@ test('messages, replies, their code, tool output and permission input each copy 
     tool('done', 'a.txt'),
     { kind: 'permission', requestId: 'r1', name: 'Write', toolKind: 'edit', summary: '/x.ts', input, outcome: 'denied' },
     { kind: 'text', text: reply },
-    tool('running', '', { toolId: 't2' }),
+    tool('done', '', { toolId: 't2' }),
   ]
-  render({ status: 'running', items, draft: 'Streaming' })
-  act(() => rowButtons().forEach((b) => b.click()))
+  // Idle, so the reply has its Copy (a running reply has none yet): its steps fold, so open them, then each step.
+  render({ items })
+  for (let i = 0; i < 2; i++) act(() => rowButtons().forEach((b) => b.getAttribute('aria-expanded') === 'false' && b.click()))
   const copies: [string | null, string][] = []
   for (const button of list().querySelectorAll<HTMLButtonElement>('button[aria-label^="Copy"]')) {
     const label = button.getAttribute('aria-label')
@@ -656,6 +657,50 @@ test('messages, replies, their code, tool output and permission input each copy 
     ['Copy code', 'ls -a'],
     ['Copy reply', reply],
   ])
+})
+
+describe('one Copy and ⋯ row per reply', () => {
+  const pieces: Item[] = [
+    { kind: 'user', text: 'Go', entry: 0 },
+    { kind: 'text', text: 'First I look.', entry: 1 },
+    tool('done', 'a.txt'),
+    { kind: 'text', text: 'Then I *fix* it.\n\n```sh\nls\n```', entry: 3 },
+  ]
+  const copies = () => list().querySelectorAll<HTMLButtonElement>('button[aria-label="Copy reply"]')
+  const menus = () => list().querySelectorAll('button[aria-label="More for this reply"]')
+
+  test('a reply with text, a tool call and more text draws one row, under its last text', () => {
+    render({ items: pieces })
+    expect(copies()).toHaveLength(1)
+    expect(menus()).toHaveLength(1)
+    expect(copies()[0]!.closest('[data-entry]')?.getAttribute('data-entry')).toBe('3')
+    // The code block keeps its own Copy.
+    expect(list().querySelectorAll('button[aria-label="Copy code"]')).toHaveLength(1)
+  })
+
+  test("Copy takes the whole reply's text, in order, without the tool call's output", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    render({ items: pieces })
+    await act(async () => copies()[0]!.click())
+    expect(writeText).toHaveBeenCalledWith('First I look.\n\nThen I *fix* it.\n\n```sh\nls\n```')
+  })
+
+  test('a reply still running has no row; it gets one when it ends', () => {
+    render({ status: 'running', items: pieces })
+    expect(copies()).toHaveLength(0)
+    expect(menus()).toHaveLength(0)
+    render({ status: 'idle', items: pieces })
+    expect(copies()).toHaveLength(1)
+  })
+
+  test('each reply between messages gets its own row, and a new text moves the row down', () => {
+    const two: Item[] = [...pieces, { kind: 'user', text: 'Again', entry: 4 }, { kind: 'text', text: 'Sure.', entry: 5 }]
+    render({ items: two })
+    expect([...copies()].map((b) => b.closest('[data-entry]')?.getAttribute('data-entry'))).toEqual(['3', '5'])
+    render({ items: [...two, tool('done', 'b.txt', { toolId: 't9' }), { kind: 'text', text: 'Done.', entry: 7 }] })
+    expect([...copies()].map((b) => b.closest('[data-entry]')?.getAttribute('data-entry'))).toEqual(['3', '7'])
+  })
 })
 
 const FORMAT = 'How should I format the output?'

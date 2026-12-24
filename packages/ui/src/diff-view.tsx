@@ -2,7 +2,8 @@ import { memo, startTransition, useEffect, useMemo, useRef, useState, type Keybo
 import type { ExtensionAction, ExtensionDiffAnnotation, ExtensionDiffComment, ExtensionView } from '@kothar/extension-api'
 import { Button, Hint, showToast } from './controls.tsx'
 import { Callout, type NoticeTone } from './banners.tsx'
-import { highlightLines, languageOfPath, type Run } from './highlight.ts'
+import { coloursIn, languageOfPath, useColours } from './code-colours.ts'
+import type { HighlightModule, Run } from './highlight.ts'
 import { changedWords, type Span } from './word-diff.ts'
 
 /**
@@ -178,12 +179,14 @@ function splitAt(runs: Run[], spans: Span[]): Piece[] {
   return pieces
 }
 
-function paintHunk(lines: DiffLine[], from: number, to: number, language: string | undefined) {
+type Colour = HighlightModule['highlightLines']
+
+function paintHunk(lines: DiffLine[], from: number, to: number, language: string | undefined, colour: Colour | undefined) {
   const body = Array.from({ length: to - from }, (_, k) => from + k).filter((i) => lines[i]!.kind !== 'meta')
   const colours = new Map<number, Run[]>()
   for (const side of ['del', 'add'] as const) {
     const taken = body.filter((i) => lines[i]!.kind !== (side === 'del' ? 'add' : 'del'))
-    const runs = highlightLines(taken.map((i) => lines[i]!.text.slice(1)).join('\n'), language)
+    const runs = colour?.(taken.map((i) => lines[i]!.text.slice(1)).join('\n'), language)
     if (!runs) continue
     taken.forEach((i, k) => {
       if (lines[i]!.kind === side || (side === 'add' && lines[i]!.kind === 'context')) colours.set(i, runs[k] ?? [])
@@ -220,8 +223,14 @@ function paintHunk(lines: DiffLine[], from: number, to: number, language: string
  * The code of each hunk line before end: syntax colours from each hunk's old side (context and removed lines) and new
  * side (context and added lines) read as continuous text, and the changed words of each removed line paired in order
  * with an added line after it. cache keeps each hunk's paint, so paging in more lines paints only the new ones.
+ * colour: the syntax colouring (code-colours.ts), once it's in; until then lines paint with their changed words only.
  */
-export function paintDiff(lines: DiffLine[], end: number, cache = new Map<string, Map<number, Painted>>()) {
+export function paintDiff(
+  lines: DiffLine[],
+  end: number,
+  cache = new Map<string, Map<number, Painted>>(),
+  colour: Colour | undefined = coloursIn()?.highlightLines,
+) {
   const painted = new Map<number, Painted>()
   let language: string | undefined
   for (let i = 0; i < end; i++) {
@@ -234,10 +243,10 @@ export function paintDiff(lines: DiffLine[], end: number, cache = new Map<string
     if (kind !== 'hunk') continue
     let stop = i + 1
     while (stop < end && isBody(lines[stop])) stop++
-    const key = `${i}:${stop}`
+    const key = `${colour ? 'coloured' : 'plain'}:${i}:${stop}`
     let hunk = cache.get(key)
     if (!hunk) {
-      hunk = paintHunk(lines, i + 1, stop, language)
+      hunk = paintHunk(lines, i + 1, stop, language, colour)
       cache.set(key, hunk)
     }
     for (const [at, paint] of hunk) painted.set(at, paint)
@@ -257,9 +266,9 @@ function parsedOf(text: string) {
   }
   return entry
 }
-const paintedOf = (text: string, end: number) => {
+const paintedOf = (text: string, end: number, colour: Colour | undefined) => {
   const { lines, hunks } = parsedOf(text)
-  return paintDiff(lines, end, hunks)
+  return paintDiff(lines, end, hunks, colour)
 }
 
 const NO_PAINT = new Map<number, Painted>()
@@ -515,7 +524,9 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     return () => cancelAnimationFrame(frame)
   }, [node.text, showing])
   const paintTo = paintFor?.text === node.text ? Math.min(paintFor.to, showing) : 0
-  const painted = useMemo(() => (paintTo ? paintedOf(node.text, paintTo) : NO_PAINT), [node.text, paintTo])
+  // The syntax colours load late (code-colours.ts): until they're in, lines paint with their changed words only.
+  const colour = useColours(true)?.highlightLines
+  const painted = useMemo(() => (paintTo ? paintedOf(node.text, paintTo, colour) : NO_PAINT), [node.text, paintTo, colour])
   const commented = (i: number) =>
     i === goToRow ||
     (draft !== undefined && i >= draft.start && i <= draft.end) ||

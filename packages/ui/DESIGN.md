@@ -2,7 +2,7 @@
 
 The look of the desktop app (`packages/ui`). It's the website's **specimen** look (`website/DESIGN.md`) carried into
 a dense working tool: ink and paper, the field blue as the accent, Archivo and IBM Plex Mono, near-square corners,
-hairlines rather than soft shadows, mono capital labels, and short ease-out motion.
+hairlines with paper-like layered shadows, a few clear surface heights, mono capital labels, and short ease-out motion.
 
 This file holds the taste, the principles, [what makes Kothar Kothar](#kothar-identity) and the tokens. How views are
 laid out and behave (popups, rows, folds, toolbars, empty states) is in [PATTERNS.md](PATTERNS.md), which ends with
@@ -71,8 +71,8 @@ the code today; **Differs** marks where the code and the decision don't match ye
 | **One blue** | The accent is the website's field blue (`#8a9dc4`) in the dark and its `--blue` (`#2563d9`) in the light. It means **"this one" or "go"**: the open tab and chat, the primary button, links, switches that are on, focus. One accent thing per view where possible, so it always points somewhere | `--accent` |
 | **Amber means "needs you"** | Approvals, questions, waiting chats, warnings, and the composer's shield when a chat may do more than a new space would. Never decoration, never the accent; the theme test keeps amber and the accent apart | `--amber`, `themes.test.tsx` |
 | **Red, green** | Red: failed, Deny, Stop. Green: done, Copied. Never used for "on" (that's the accent) | `--red`, `--green` |
-| **Hairlines, not glows** | Edges are 1 px hairlines; depth is a short, hard drop like paper on a desk; dark surfaces add a 1 px top highlight | `ELEVATION` |
-| **Near-square** | Radii 2 to 6 px. Switches and scrollbar thumbs are square too; round is kept for Send and Stop, and badges | styles.css |
+| **Hairlines and paper, not glows** | Edges are 1 px hairlines. Depth is paper on a desk: a hard 1 px contact line, then one or two soft ambient layers that grow with the height; dark surfaces add a 1 px top highlight. Never a coloured glow | `ELEVATION`; [Surfaces](#surfaces) |
+| **Near-square** | Radii 2 to 6 px. Scrollbar thumbs are square too; round is kept for Send and Stop, badges, switches and an empty state's chips | styles.css |
 | **Focus** | Text fields, including the composer, show focus by turning their 1 px border accent (an earlier decision). Every other control gets a 2 px accent outline 2 px out. Focus never animates | composer.tsx `has-[textarea:focus]:border-accent`; fields `focus:border-accent`; styles.css `:focus-visible`. **Differs:** the "1 px accent border" decision covers fields only; buttons and rows still use the 2 px outline, which reads better on small targets. Keep both unless the maintainer says otherwise |
 | **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers and sticky headings stay solid (`--glass-base`, `bg-panel-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint; its light amber (`#825406`) is darker instead, so amber warning text keeps 4.5:1 on the light tint |
 | **Themes from the Marketplace** | Replace the same 13 tokens, so every rule here holds for them | `THEME_TOKENS` |
@@ -167,7 +167,7 @@ Default theme (`THEMES.default` in `themes.tsx`):
 | `--accent` | `#8a9dc4` (site `--field`) | `#2563d9` (site `--blue`) | Primary buttons, focus, links, switches, the open tab and chat |
 | `--on-accent` | `#0e1016` | `#ffffff` | Text on the accent |
 | `--green` | `#73b07f` | `#3c7446` (a shade under the site's `#3f7a4a`, for 4.5:1 on the panel) | Done |
-| `--amber` | `#d9a24a` | `#8f5d00` (a shade under the site's `#9a6400`, for 4.5:1 as text on the panel) | Needs you: approvals, questions, warnings |
+| `--amber` | `#d9a24a` | `#8f5d00` (a shade under the site's `#9a6400`, for 4.5:1 as text on the panel) | Needs you: approvals, questions, warnings. On its own tint (`--color-warning-bg`: 8% into the page in the light, 12% in the dark) it stays 4.5:1, as in the Not sandboxed pill |
 | `--red` | `#e2685f` | `#b3362f` | Errors, Deny, Stop |
 
 - In the dark the accent is the website's field blue with ink text on it, as on the site's hero. In the light it is
@@ -231,8 +231,8 @@ one job:
 |---|---|---|
 | 400 | `font-normal` | Body, rows, values |
 | 500 | `font-medium` | A row's name when its subtitle sits under it; buttons (`BUTTON_FACE`) |
-| 600 | `font-semibold` | Section and detail headings (`heading`), `label-k`, Markdown h3–h4 |
-| 700 | `font-bold` | Titles, Markdown h1–h2, `**bold**` in text |
+| 600 | `font-semibold` | Section and detail headings (`heading`), `label-k`, Markdown h3–h4, `**bold**` in text (700 at 13 px reads as a blot beside its words) |
+| 700 | `font-bold` | Titles, Markdown h1–h2 |
 | 800 | `font-extrabold` (`display`) | Only `display` titles: one line, under about 40 characters, in capitals |
 
 - **The heaviest weight in content is 700.** 800 is for a short `display` title in dialog and page chrome, never for
@@ -331,10 +331,19 @@ are a document's structure, so they sit **one or two steps above the body, never
 | h3 | 13 | 600 | 16 / 4 |
 | h4–h6 | 13 | 600, `text-muted` | 12 / 4 |
 | Paragraph, list, table, code block | body | 400 | 0 / 12 |
+| `**bold**` | body | 600 | |
 | List item | body | 400 | 4 between items; 20 indent |
 | Inline code | 0.88em mono | 400 | |
-| Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12 |
+| Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`) |
 
+- **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
+  views and diffs (styles.css, from `--accent`, `--green`, `--amber`, `--red`, `--muted`, `--faint` and `--text`, so
+  every theme, light and dark, gets them for free). The parsers load late (`code-colours.ts`): until they're in, the
+  block draws plain in the same font, size and boxes, so only colours change (token spans take no line height of their
+  own, since IBM Plex Mono's 600 face is taller than its 400 and would push a line 1 px down). An unknown or missing
+  language, and a block over 8,000 characters (`CHAT_HIGHLIGHT_MAX_CHARS`, about 200 lines; more spans than that drop
+  frames as a reply settles in), stay plain. In a reply still streaming, the block being typed stays plain until the
+  reply moves past it, so it's parsed once, not every frame.
 - Headings use `text-wrap: balance`, 1.25 line height, no extra width (`font-stretch` 100%).
 - A narrow pane (under 480 px) changes no size: it keeps the padding in [Whitespace](#whitespace) and lets lines
   wrap. Headings are already small enough that a long one takes two or three lines, not fifteen.
@@ -465,12 +474,72 @@ The maintainer's screenshot of 2026-12-04: a research report open in the Artifac
 | [Mono](#mono) | "v2 of 3" in Archivo, and only when there's more than one |
 | [One primary action](#principles) | Open beside chat (or nothing in the dock), with Copy, Download, Rename and Delete in the ⋯ menu |
 
+## Surfaces
+
+**Decision (2026-12-17, *ours*).** The app read flat: canvas, sidebar, cards, the composer and menus were nearly one
+tone, a card on the light canvas was *darker* than the page (so its shadow said "raised" while its fill said "pressed
+in"), hairlines did all the separating, and a turn's tool steps and a subagent's report were a rule beside more text.
+Apple's layering (HIG [Materials](https://developer.apple.com/design/human-interface-guidelines/materials)) fixes this
+with a few heights, each nearer the light than the one under it. Kothar keeps four:
+
+| Height | Surface | What | Shadow |
+|---|---|---|---|
+| Desk | `--panel` | Chrome: the sidebar, side panels, Settings' nav | none; the sidebar casts a 20 px shade on the canvas's edge (`pane-edge`, `--pane-shade`) while docked |
+| Page | `--bg` | The canvas: the transcript, a popup's body | none |
+| Lifted | `--elevated` (`bg-elevated`) | Cards (`CARD` in controls.tsx): Settings groups (`GROUP`), a turn's opened steps, subagent reports, extension cards, setup's engine and choice cards, Marketplace tiles, theme tiles; the composer; dialogs | `shadow-raised` on the page, `shadow-overlay` as a dialog |
+| Floating | `material` | What opens over the work: menus, selects, the Actions list, header popovers, the find bar, slash skills | `shadow-floating` |
+
+- **`--elevated`** is worked out from each theme's tokens (styles.css `:root`), so Marketplace themes get it free: in the
+  light a near-white sheet (`--bg` 45% into white), in the dark the panel with 4% of the text (the most that keeps
+  `--faint` at 4.5:1, `themes.test.tsx`). Glass keeps its see-through panel (`:root[data-glass]`).
+- **`material`** is `--elevated` at 94% with what's under it blurred (20 px, saturate 1.5), as macOS menus are; on a
+  see-through window it goes solid like every floating layer, and blurs nothing (the OS already does).
+- **What's read sits in, what's acted on stands up.** A code block is a sunken well; cards, the composer and controls
+  are lifted. Never a lifted box inside a lifted box ([Group with space first](#group-with-space-first)).
+- **A row lit on a lifted surface** uses the ink wash, `bg-wash` (the text's colour at 7%): it shows on any surface,
+  where `--raised` can match a lifted dark one. Hover glides in menus, ⌘O, the Actions list and selects, and ghost
+  buttons, use it; the sidebar and lists on `--panel` keep `row-states.ts`.
+- **Moving between heights.** A card clicked whole (`CARD_LIFT`) rises 1 px to `shadow-floating` under the pointer
+  over `--base` and settles back while pressed; the composer lifts from `shadow-raised` to `shadow-floating` while you
+  type, its border turning accent at once. Reduce Motion: no rise, the shadow still changes.
+- **Pages** get the same lifted surface as `--k-elevated` on `k-card` (kit-css.ts).
+
+## Switches
+
+**Decision (2026-12-17, *ours*).** In the dark, On (the soft field blue with a near-white knob) read close to
+disabled: the knob barely stood out from the light blue, and the whole switch looked like a dimmed one. The accent
+stays; the knob does the work instead, as on Material's switches and the page kit's `k-switch`.
+
+- **Off:** a shallow well (`--switch-off`, the faint grey at 50%, with an inset shade at its top, `--switch-well`) and a
+  near-white knob (`--switch-knob`) with a soft shade (`--switch-knob-shade`, stronger in the dark).
+- **On:** the track fills with the accent and the knob turns `--on-accent`, the colour text has on the accent, as on a
+  main button: in the light the same white knob on the strong blue, in the dark an ink knob on the field blue, so On
+  reads lit, not faded.
+- **Disabled:** half opacity and no knob shade, so it never passes for On.
+- **Motion:** the knob slides and its colour and the track's fade together over `--base`; while held it stretches 4 px
+  (3 px small) toward where it will go, as Apple's do. Reduce Motion: every change is at once.
+- Tokens in styles.css `:root`; the component is `Switch` in controls.tsx.
+
+## Empty states
+
+**Decision (2026-12-17, *ours*).** One line in a big empty box read as unfinished. Every empty view uses `EmptyState`
+(empty-state.tsx): a 20 px glyph from the icon set on a 44 px lifted tile (`--elevated`, `shadow-raised`, `rounded-xl`),
+the one line in `text-body` semibold, one quiet line saying what will show up, then at most the one action, starters
+or the keys worth knowing (`EmptyKey`, a lifted key cap with what it does, from the live keymap). It rises 4 px once as
+it shows (`empty-rise`; none under Reduce Motion). A popup holding only an empty state is a small sheet sized to it
+(`PopupFrame`'s `compact`: 440 px wide, high in the window like Spotlight, no resize corner or maximise), and takes its
+usual size once something arrives. Today: the Inbox, Home, a new space and the window with no space open. Round chips
+in one (starters, Home's New space…) share `CHIP` (starters.tsx): lifted, accent edge on hover, a shade darker while
+pressed. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
+
 ## Shape and depth
 
-- **Radii** (styles.css): `rounded-sm` 2 px, `rounded` 3 px, `rounded-lg` 4 px, `rounded-xl` 6 px. Switches and
-  scrollbar thumbs are square too.
-- **Elevation** (`ELEVATION` in themes.tsx): a hairline and a short, hard drop, like paper on a desk. Dark shadows
-  are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink at 6–34%.
+- **Radii** (styles.css): `rounded-sm` 2 px, `rounded` 3 px, `rounded-lg` 4 px, `rounded-xl` 6 px. Scrollbar thumbs
+  are square too; switches are round pills ([Switches](#switches)).
+- **Elevation** (`ELEVATION` in themes.tsx): paper on a desk. Each level is a hard 1 px contact line plus one or two
+  soft ambient layers that widen with the height (`raised` 6 px, `floating` 20–40 px, `overlay` 44–88 px), all lit
+  from above. Dark shadows are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink
+  at 3–26% per layer. Which surface takes which level is in [Surfaces](#surfaces).
 - **Selectable rows** (row-states.ts), in the sidebar, extension lists (Notes, Research, Artifacts, Inbox, …) and the
   Memory tab's list, share one look. The open row is raised (`--raised`) with a 2 px accent edge on its left; a
   hovered row gets only half that wash and no accent, and hovering the open row leaves it as it is. Keyboard focus
@@ -543,7 +612,17 @@ Reduced motion turns every row above into an instant change. Everything not list
 | Hover washes | on at once, off over 150 ms (`--hover-in`, `--hover-out`) | styles.css base rules |
 
 - **Buttons** (`press` utility): on hover a main button lifts 1 px with a hard 1 px line under it, like a key; on
-  press it drops back and shrinks to 98%.
+  press it drops back and shrinks to 98%. Ghost, small and icon buttons don't lift or scale: a ghost one darkens one
+  step while held (`active:bg-hover`, at once) and fades back over `--fast`.
+- **Cards** clicked whole lift 1 px to the floating shadow on hover (`CARD_LIFT`, [Surfaces](#surfaces)).
+- **Revealed on hover:** a control shown only when its row is hovered (a row's ⋯, the Spaces label's New group, a
+  file's Open and Pin, a reply's Copy) fades with `opacity` alone and **always takes clicks**, never
+  `pointer-events-none` until hovered. The browser doesn't always have `:hover` when a click lands (the first click
+  into the window, after a menu closes under a still pointer, a tap, some tap-to-click timings), and a click-through
+  control let that click fall to the row under it. It shows on hover, on keyboard focus (`:focus-visible`, never
+  `focus-within`), while its menu is open, and always on touch screens (`[@media(hover:none)]:opacity-100`). Its place
+  is kept at rest, and where it shares a spot with other text, it stacks above that text, which is click-through.
+  `hover-reveal.test.ts` keeps the click-through pattern out.
 - **Known gaps:** see the [audit](INTERACTIONS.md#audit-and-backlog).
 - **Tooltip to tooltip:** once a tooltip shows, the next trigger's opens at once (the Provider's skip delay) and its
   box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar
@@ -641,6 +720,26 @@ Settings or with ⌘⇧X", the keys from the live keymap. Showing it sends nothi
 turned on. Offline, that line says so and only installed ones can be switched. While the Marketplace is off, it
 isn't shown.
 
+Setup's **Pick your AI** has the same group under the engine cards, folded (`folded`): only the master switch, off,
+until the user turns it on (the same confirm as Settings); then the suggestions and the line under them open below it
+as a fold does (height with `SPRING.base`, instant under reduced motion), and fold away again when it's turned off.
+Each suggestion keeps its own switch rather than a picker to install several on Continue: one click (and the same
+one confirm) installs it, as on Home, so the two places work alike and setup never installs anything the user didn't
+switch on. It's a section of Pick your AI, not a step of its own, so setup stays one screen long. Turning community
+extensions on there, or installing a suggestion, is remembered (`kothar.setup.extensions` in `setup-parts.tsx`), and
+Home's first welcome then leaves its suggestions out; turned back off with nothing installed, it's forgotten, and Home
+still suggests them. Settings → Extensions keeps its switch: it's the one setting.
+
+## A reply's Copy and ⋯
+
+A reply gets one row of Copy, ⋯ and extensions' buttons, under its last text, however many texts and tool calls it
+has (`liveFacts(chat).replyEnds` in `chat/row-facts.ts`). A reply is everything between two of the user's messages or
+reports, as Delete reads it. Copy takes the whole reply's text, each text in order with a blank line between and no
+tool output, read as it's pressed; the ⋯ acts on the whole reply. A code block keeps its own Copy, and quoting a part
+goes by selecting it. While the reply runs it has no row; the row comes once, when the turn ends, at the bottom, so
+nothing above it moves. The row shows on hover or keyboard focus like any message's (`COPY_REVEAL`). A text the reply
+goes on after keeps only its marks, such as a bookmark set on it before.
+
 ## Changes line
 
 Every reply that changed something gets one quiet line under it (`chat/changes-line.tsx`, from the turn's
@@ -715,11 +814,13 @@ opens something gets no tooltip: what it is and what it does are on it, and the 
 Give a control a tooltip only for one of these:
 
 - **No visible label:** an icon-only control gets its name, plus its shortcut if it has one. A text control whose
-  only tooltip is its shortcut (New space, Settings) keeps it. A list row that shows its keys inline (the launchers
-  and tabs in a sidebar set to **List**) needs no tooltip.
-- **Sidebar navigation** is one component for both sidebars (`sidebar-nav.tsx`): **List** rows (icon, name, keys) or
-  the **Icons** row (names and keys in hints), as Settings → Appearance picks per side. A tab bar with one tab is
-  hidden (`useTabBarShown`), so a lone tab's view fills the sidebar under its own heading.
+  only tooltip is its shortcut (New space, Settings, and the launchers and tabs in a sidebar set to **List**) keeps
+  it. Sidebar rows never print their keys as text; the keys (as remapped) are the row's whole tooltip, on hover or
+  keyboard focus. It opens under the row's end, inside the sidebar: to the row's right it covered the chat header's
+  title beside the top rows.
+- **Sidebar navigation** is one component for both sidebars (`sidebar-nav.tsx`): **List** rows (icon and name, keys
+  in hints) or the **Icons** row (names and keys in hints), as Settings → Appearance picks per side. A tab bar with one
+  tab is hidden (`useTabBarShown`), so a lone tab's view fills the sidebar under its own heading.
 - **Text cut off:** truncated or line-clamped text gets its full value, with `Hint whenCut`, so the tooltip shows only
   while the text really is cut.
 - **Disabled with no visible reason:** the reason. If the reason is already beside it (a switch, a line of status),
