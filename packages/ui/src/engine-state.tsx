@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
-import { Button, CopyButton, Hint } from './controls.tsx'
+import { Button, CopyButton } from './controls.tsx'
 import { engineName } from './state.ts'
 
 // How long Check again waits for the core before it lets the user press it again.
@@ -34,16 +34,24 @@ export function EngineStatus({ state, detail }: { state: EngineReadiness; detail
   )
 }
 
-/** The adapter's install command, to copy into a terminal. */
+/**
+ * The adapter's install command, to copy into a terminal. Always shown whole: in a narrow card it wraps between its
+ * words (each word kept in one piece, so "opencode-ai" never splits at its hyphen); only a word wider than the whole
+ * line breaks inside. Copy copies the command as one line.
+ */
 export function InstallCommand({ engine }: { engine: EngineInfo }) {
   if (!engine.install) return null
+  const words = engine.install.split(' ')
   return (
-    <div className="flex min-w-0 items-center gap-6 rounded border bg-panel py-2 pr-2 pl-8">
-      <Hint text={engine.install} whenCut>
-        <code className="min-w-0 flex-1 truncate font-mono text-sm">
-          {engine.install}
-        </code>
-      </Hint>
+    <div className="flex min-w-0 items-start gap-6 rounded border bg-panel py-2 pr-2 pl-8" data-install-command>
+      <code className="min-w-0 flex-1 py-2 font-mono text-sm leading-[20px]">
+        {words.map((word, i) => (
+          <span key={i}>
+            {i > 0 && ' '}
+            <span className="inline-block max-w-full wrap-break-word">{word}</span>
+          </span>
+        ))}
+      </code>
       <CopyButton text={engine.install} label={`Copy the command that installs ${engineName(engine)}`} className="opacity-100!" />
     </div>
   )

@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -23,13 +23,13 @@ const dropped = (error = 'API Error: Connection error.', errorKind: TurnErrorKin
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-// Each session plays the next plan, then replies. The network is up while `online` is true.
+// Each session plays the next plan, then replies. The computer says it's online while `net.online` is true: the
+// window reports navigator.onLine to the core, as connection.ts does (no report: online). Nothing is probed. A test
+// that drops a turn offline sends first, then goes offline, since a message sent offline waits to send.
 async function start() {
   const plans: FakeStep[][] = []
-  const net = { online: false, probes: 0 }
   const clock = { now: Date.parse('2026-11-10T02:00:00Z') }
   const extension = createReconnect({
-    probe: async () => (net.probes++, net.online),
     now: () => clock.now,
     firstMs: 5,
     capMs: 20,
@@ -49,13 +49,25 @@ async function start() {
       return { ...session, prompt: (text, images) => (prompts.push(text), session.prompt(text, images)) }
     },
   }
-  const kothar = await startCore({ env, adapters: [fake], extensions: [extension, helper], machine: sandboxingMachine })
+  const kothar = await startCore({ env, adapters: [fake], extensions: [extension, helper], machine: sandboxingMachine, onlineRetryMs: 5 })
   cleanups.push(async () => {
     await kothar.close(true)
     rmSync(garage, { recursive: true, force: true })
   })
   const { core } = kothar
   const handle = (message: Parameters<typeof core.handle>[0]) => core.handle(message, () => {})
+  // One window, with its socket's reply kept, as the server keeps one per socket.
+  const window = () => {}
+  let online = false
+  const net = {
+    get online() {
+      return online
+    },
+    set online(value: boolean) {
+      online = value
+      core.handle({ type: 'connectivity.report', online: value }, window)
+    },
+  }
   const notified: { title: string; body: string; chatId?: string }[] = []
   core.onMessage((m) => m.type === 'notify' && notified.push({ title: m.title, body: m.body, ...(m.chatId && { chatId: m.chatId }) }))
   handle({ type: 'chat.create', name: 'Space' })
@@ -93,12 +105,13 @@ it('holds a dropped turn as waiting, checks the network, and continues once it i
   const t = await start()
   t.plans.push(dropped())
   t.send('Build it')
+  t.net.online = false
   await until(() => t.chat().status === 'waiting')
   expect(t.chat().waits).toEqual([
-    expect.objectContaining({ extension: 'reconnect', text: expect.stringMatching(/^Offline\. Checking again in \d+s \(gives up at .+\)$/) }),
+    expect.objectContaining({ extension: 'reconnect', text: expect.stringMatching(/^Offline\. Continues when the connection is back \(gives up at .+\)$/) }),
   ])
-  await until(() => t.net.probes >= 3)
-  // Still offline: nothing more has run.
+  // Still offline: however long it waits, nothing more has run.
+  for (let tick = 0; tick < 20; tick++) await new Promise((r) => setTimeout(r))
   expect(t.chat().status).toBe('waiting')
   expect(t.prompts).toHaveLength(1)
 
@@ -111,13 +124,29 @@ it('holds a dropped turn as waiting, checks the network, and continues once it i
   expect(t.chat().waits ?? []).toEqual([])
 })
 
-it('waits out an unavailable service without checking the network', async () => {
+// Kothar sends nothing implicitly: Reconnect learns the connection is back from the computer (host.whenOnline), never
+// from a request of its own.
+it('never runs or fetches anything to check the network', () => {
+  const source = readFileSync(join(import.meta.dirname, 'index.ts'), 'utf8')
+  expect(source).not.toMatch(/\bhost\.run\(|\bfetch\(|\bcurl\b|api\.(?:anthropic|openai)\.com/)
+})
+
+it('on a dropped connection with the computer online, the continuation itself is the try, after a wait', async () => {
+  const t = await start()
+  t.net.online = true
+  t.plans.push(dropped())
+  t.send('Build it')
+  await until(() => t.prompts.length === 2)
+  await t.settled()
+  expect(t.shown()).toEqual(['> Build it', 'Half done', 'The connection dropped', 'Connection back, continued', 'Done'])
+})
+
+it('waits out an unavailable service', async () => {
   const t = await start()
   t.plans.push(dropped('API Error: 529 Overloaded', 'overloaded'))
   t.send('Build it')
   await until(() => t.prompts.length === 2)
   await t.settled()
-  expect(t.net.probes).toBe(0)
   expect(t.shown()).toEqual([
     '> Build it',
     'Half done',
@@ -147,10 +176,13 @@ it('drops the pending resume when the user sends a message, which runs instead',
   const t = await start()
   t.plans.push(dropped())
   t.send('Build it')
+  t.net.online = false
   await until(() => t.chat().status === 'waiting')
   t.send('Never mind, do this')
-  await t.settled()
+  // Sent offline, it waits, then runs once the computer is back; the dropped turn isn't continued.
+  expect(t.chat().queue.map((q) => q.text)).toEqual(['Never mind, do this'])
   t.net.online = true
+  await t.settled()
   await pause(60)
   expect(t.prompts.some((p) => p.includes(CONTINUE_PROMPT))).toBe(false)
   expect(t.shown()).toEqual(['> Build it', 'Half done', 'The connection dropped', '> Never mind, do this', 'Done'])
@@ -160,6 +192,7 @@ it('drops the pending resume on Stop', async () => {
   const t = await start()
   t.plans.push(dropped())
   t.send('Build it')
+  t.net.online = false
   await until(() => t.chat().status === 'waiting')
   t.handle({ type: 'chat.interrupt', chatId: t.chatId })
   expect(t.chat().status).toBe('idle')
@@ -174,12 +207,11 @@ it('Try now checks at once, and Don’t continue ends the turn', async () => {
   t.handle({ type: 'extension.setValue', extensionId: 'reconnect', key: 'maxWait', value: 60 })
   t.plans.push(dropped(), dropped())
   t.send('Build it')
+  t.net.online = false
   await until(() => t.chat().status === 'waiting')
-  const probes = t.net.probes
-  t.net.online = true
+  // Still offline as far as the computer knows: Try now continues anyway, at the user's word.
   t.handle({ type: 'extension.wait.answer', chatId: t.chatId, extension: 'reconnect', button: 'now' })
   await until(() => t.prompts.length === 2)
-  expect(t.net.probes).toBeGreaterThan(probes)
 
   // The continuation drops too; this time the user gives up on it.
   await until(() => t.chat().status === 'waiting')
@@ -196,6 +228,7 @@ it('gives up after the longest wait', async () => {
   t.handle({ type: 'extension.setValue', extensionId: 'reconnect', key: 'maxWait', value: 1 })
   t.plans.push(dropped())
   t.send('Build it')
+  t.net.online = false
   await until(() => t.chat().status === 'waiting')
   t.clock.now += 2 * 60_000
   await t.settled()
@@ -235,6 +268,7 @@ it('a worker holds instead of reporting, resumes, and reports once', async () =>
   // The worker's first turn drops; the lead's turn for the report replies.
   t.plans.push(dropped())
   host.send(worker.id, 'Do the task')
+  t.net.online = false
   await until(() => t.chatOf(worker.id)?.status === 'waiting')
   expect(t.chatOf(worker.id)).toBeDefined()
   expect(t.shown().filter((line) => line.startsWith('[report]'))).toEqual([])
@@ -252,9 +286,12 @@ it('a worker that gives up reports the error once', async () => {
   const worker = host.createChat({ name: 'Helper', parentId: t.chatId })
   t.plans.push(dropped())
   host.send(worker.id, 'Do the task')
+  t.net.online = false
   await until(() => t.chatOf(worker.id)?.status === 'waiting')
   t.clock.now += 2 * 60_000
   await until(() => !t.chatOf(worker.id))
+  // Its report waits for the lead while offline, and goes once the computer is back.
+  t.net.online = true
   await t.settled()
   expect(t.shown().filter((line) => line.startsWith('[report]'))).toEqual([
     '[report] Half done (API Error: Connection error.)',

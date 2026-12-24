@@ -60,6 +60,8 @@ The [docs](https://kothar.sh/docs/) cover each of these.
 
 These come with Kothar and are always on:
 
+- **Home:** your own assistant beside your spaces, and Kothar's help: ask it how anything works. It reads a guide that
+  ships with each version.
 - **Memory:** every chat remembers its whole conversation, plus rules the agent learns about how you work.
 - **Plan:** the agent only reads until you approve its plan.
 - **Skills:** Agent Skills (`SKILL.md` folders) on every agent.
@@ -73,7 +75,7 @@ Everything else installs from the [Marketplace](https://github.com/billwang7599/
 [Artifacts](https://github.com/billwang7599/kothar-artifacts),
 [Bookmarks](https://github.com/billwang7599/kothar-bookmarks),
 [Browser](https://github.com/billwang7599/kothar-browser), [Git](https://github.com/billwang7599/kothar-git),
-[Home](https://github.com/billwang7599/kothar-home), [Inspector](https://github.com/billwang7599/kothar-inspector),
+[Inspector](https://github.com/billwang7599/kothar-inspector),
 [Notes](https://github.com/billwang7599/kothar-notes), [Podcast](https://github.com/billwang7599/kothar-podcast),
 [Research](https://github.com/billwang7599/kothar-deep-research),
 [Second opinion](https://github.com/billwang7599/kothar-second-opinion), plus themes and community extensions. If you

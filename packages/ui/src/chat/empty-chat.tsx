@@ -15,17 +15,19 @@ type EmptyChatProps = {
   connected: boolean
   /** Offered in a space with no folder: adds one to its context. */
   addFolder?: () => void
+  /** Home: sends a starter question as it's clicked. */
+  ask?: (text: string) => void
 }
 
 /** What a chat with no messages yet says: one sentence on where messages go, one thing to do, and (in a space) the keys worth knowing. */
-export function EmptyChat({ chatId, name, home, folder, canAttach, connected, addFolder }: EmptyChatProps) {
+export function EmptyChat({ chatId, name, home, folder, canAttach, connected, addFolder, ask }: EmptyChatProps) {
   const paths = usePathsShown()
   return (
     <div className="m-auto flex max-w-480 min-w-0 flex-col items-center gap-4 p-24 text-center text-muted" data-empty-chat>
       {home ? (
         <>
           <strong className="text-body font-semibold text-text">Ask {name} anything.</strong>
-          <span>For work in a project, make a space.</span>
+          <span>Including how Kothar works. For work in a project, make a space.</span>
           <Button size="small" className="mt-8" disabled={!connected} onClick={() => runShortcut('newSpace')}>
             New space…
           </Button>
@@ -50,9 +52,16 @@ export function EmptyChat({ chatId, name, home, folder, canAttach, connected, ad
           )}
         </>
       )}
-      {/* A few things to ask: a click puts one in the box, unsent. A space's need a folder to look in. */}
+      {/* A few things to ask. Home's are whole questions, asked on a click (never on their own); a space's go in the box,
+          unsent, and need a folder to look in. */}
       {(home || folder) && (
-        <StarterChips chatId={chatId} starters={home ? HOME_STARTERS : SPACE_STARTERS} disabled={!connected} className="mt-12" />
+        <StarterChips
+          chatId={chatId}
+          starters={home ? HOME_STARTERS : SPACE_STARTERS}
+          disabled={!connected}
+          className="mt-12"
+          onPick={home && ask ? (starter) => ask(starter.prompt) : undefined}
+        />
       )}
       {/* The keys come once a space exists: in its empty chat, not on Home or in Get started. */}
       {!home && <KeyHints className="mt-16" />}

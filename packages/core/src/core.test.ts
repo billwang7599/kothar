@@ -2487,7 +2487,7 @@ describe('settings', () => {
       workFolder: join(garage, 'work'),
       // and offered the extensions that left for the Marketplace and were on by default, once (moved-out.ts).
       movedOutVersion: 3,
-      movedOut: ['git', 'notes', 'artifacts', 'browser', 'deep-research', 'home', 'inspector', 'bookmarks'],
+      movedOut: ['git', 'notes', 'artifacts', 'browser', 'deep-research', 'inspector', 'bookmarks'],
     })
   })
 

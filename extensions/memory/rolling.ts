@@ -12,7 +12,7 @@ import {
   TAIL_MAX_CHARS,
   VIEW_MAX_CHARS,
 } from './tree.ts'
-import { type JobOutcome, openJobQueue, sleptThrough, type Timers } from './queue.ts'
+import { type JobOutcome, offlineFor, openJobQueue, sleptThrough, type Timers } from './queue.ts'
 
 // The rolling summary: one summary of everything older than the latest messages, rewritten as messages leave them.
 // Cheaper than the tree (one call per fold instead of one per message and block), but it can't be zoomed back into
@@ -160,6 +160,8 @@ export function openRollingCompactor(options: {
   // The summarizer's instructions as the user left them (the prompt "summarizer-rolling"), else FOLD_INSTRUCTIONS.
   system?(): string
   onFailure?(reason: string): void
+  // Resolves once Kothar is back online (host.whenOnline): calls made offline wait for it, with no warning.
+  whenOnline?(): Promise<void>
   // How many chats fold at once (the setting "Summaries at once"); 1 when absent.
   limit?(): number
   debounceMs?: number
@@ -171,6 +173,7 @@ export function openRollingCompactor(options: {
 }) {
   return openJobQueue({
     onFailure: options.onFailure,
+    whenOnline: options.whenOnline,
     limit: options.limit,
     debounceMs: options.debounceMs ?? COMPACT_DEBOUNCE_MS,
     retryBaseMs: options.retryBaseMs ?? RETRY_BASE_MS,
@@ -186,6 +189,7 @@ export function openRollingCompactor(options: {
       let reason = ''
       let text = ''
       let slept = false
+      let offline = false
       try {
         const reply = await options.complete({ system: options.system?.() ?? FOLD_INSTRUCTIONS, prompt: fold.prompt, timeoutMs: COMPLETE_TIMEOUT_MS, chatId })
         text = reply.trim()
@@ -193,10 +197,13 @@ export function openRollingCompactor(options: {
       } catch (error) {
         reason = error instanceof Error ? error.message : String(error)
         slept = sleptThrough(error)
+        offline = offlineFor(error)
       }
       return (): JobOutcome => {
         // The computer slept through the call: not a failure, so it runs again at once.
         if (slept) return 'again'
+        // Offline: not a failure either; it runs again once Kothar is back online.
+        if (offline) return 'offline'
         if (!text) return { failed: reason }
         const rolling: Rolling = { upTo: fold.upTo, at: fold.at, text: clip(text, ROLLING_SUMMARY_MAX_CHARS) }
         try {

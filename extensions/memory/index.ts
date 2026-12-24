@@ -326,6 +326,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),
       system: () => (mode === 'tree' ? promptOf(host, 'summarizer-tree', COMPACTOR_INSTRUCTIONS) : promptOf(host, 'summarizer-rolling', FOLD_INSTRUCTIONS)),
       onFailure: failing,
+      // Offline, summaries pause with no warning and carry on once Kothar is back online.
+      ...(typeof host.whenOnline === 'function' && { whenOnline: () => host.whenOnline() }),
       limit: () => summariesAtOnce(values),
       now: () => host.now().getTime(),
       ...(options.debounceMs !== undefined && { debounceMs: options.debounceMs }),
@@ -430,6 +432,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         ),
       changed: (chatId) => redraw(host, chatId),
       onFailure: (message) => host.error(message),
+      ...(typeof host.whenOnline === 'function' && { whenOnline: () => host.whenOnline() }),
       // The card under the reply says the rule took the old one's place, so its Undo puts the old one back.
       merged(chatId, line, old) {
         const pending = saves.get(chatId)

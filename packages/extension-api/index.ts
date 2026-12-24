@@ -373,8 +373,10 @@ export type CompletionRequest = { system: string; prompt: string; schema?: objec
 
 // Why host.complete rejected, as the error's `kind`, when Kothar can tell. 'slept': the computer slept during the
 // call, which cut it short; nothing is wrong with the engine or the request, so try again (without backing off).
-// 'timeout': it ran its whole timeoutMs with the computer awake. Any other failure has no kind.
-export type CompletionErrorKind = 'slept' | 'timeout'
+// 'timeout': it ran its whole timeoutMs with the computer awake. 'offline': Kothar is offline (the computer says so,
+// and the call wasn't made) or the call failed on the network; wait for host.whenOnline(), then try again, without
+// reporting a failure. Any other failure has no kind.
+export type CompletionErrorKind = 'slept' | 'timeout' | 'offline'
 
 // An extension's chat is pinned, can't be renamed, archived or deleted, and keeps no folders, files or AGENTS.md of its
 // own. prompt: the id of one of the extension's prompts (where 'instructions') that holds these instructions, so the
@@ -621,6 +623,11 @@ export type ExtensionHost = {
   // One call to the model picked for summaries (Settings → Engines → Models → Summaries; the cheapest by default), on
   // the user's own login, in Kothar's scratch folder. Rejects when no engine that is on can make one.
   complete(request: CompletionRequest): Promise<string>
+  // Resolves once Kothar can reach the internet: at once when it can. Offline, it waits for the computer to say it's
+  // back; offline only because calls failed on the network, it also resolves after a wait (30 s, doubling up to 5 min),
+  // so the caller's own retry can find out. Kothar sends nothing to check. For background work after a call rejected
+  // with kind 'offline' (CompletionErrorKind).
+  whenOnline(): Promise<void>
   // Opens one of this extension's panels for the chat, without moving the user's focus: a dock panel slides in beside
   // the chat and a tab shows in the right sidebar, if the user is looking at that chat (or at a chat below it). A popup
   // isn't opened, since it would take over the window. For something new the user will want to see, such as an artifact
@@ -1535,6 +1542,12 @@ export type ExtensionView =
       // The text's size: small, normal or large, about 14, 15 and 17 px (scaled with Settings' text size). Without it,
       // the app's body size.
       size?: 'small' | 'normal' | 'large'
+      // The text is one fenced code block (```lang on the first line, ``` on the last), such as a sheet of code: only
+      // the code is the user's. The cursor stays between the fences (clicking below the text puts it at the end of the
+      // code, Select all takes the code only), and typing can't reach a fence line (Backspace at the code's start does
+      // nothing), so what's typed is always in the block. The fences stay in text, and text the extension sends goes
+      // in as it is. A text that doesn't open with a fence (one with no language, say) edits as usual.
+      fenced?: boolean
     }
   // A page of HTML, such as a chart or a mockup an agent made, drawn in a sandboxed frame. Its scripts run, but in an
   // origin of their own: they can't reach Kothar's window, storage, token or core, open windows or popups, submit forms

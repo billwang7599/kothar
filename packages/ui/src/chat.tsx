@@ -11,6 +11,7 @@ import {
   levelsOf,
   type ThinkingLevel,
   type ClientMessage,
+  type Connectivity,
   type ContextItem,
   type MessageActionInfo,
   type EngineAccounts,
@@ -41,7 +42,8 @@ import {
   workerRequests,
 } from './state.ts'
 import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
-import { ArchivedNote, EngineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
+import { ArchivedNote, EngineNote, OfflineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
+import { useOffline } from './online.ts'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
 import { ANCHORS, settingAnchor } from './settings/search.ts'
@@ -210,6 +212,9 @@ const TranscriptRow = memo(function TranscriptRow({ row, rowKey, part, shift, po
   )
 }, sameRow)
 
+// No connectivity from the core yet (an older core): online.
+const ONLINE: Connectivity = { offline: false }
+
 type ChatProps = {
   chat: ChatView
   chats: ChatView[]
@@ -217,6 +222,8 @@ type ChatProps = {
   engines: EngineInfo[]
   accounts?: EngineAccounts
   connected: boolean
+  // Whether the core can reach the internet (core connectivity.ts); absent: online.
+  connectivity?: Connectivity
   send: (m: ClientMessage) => void
   openSettings: (page?: SettingsPage) => void
   sidebarOpen: boolean
@@ -359,6 +366,8 @@ function draftOnly(before: ChatView, after: ChatView) {
  */
 export const Chat = memo(function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
+  // Offline as this window knows it (navigator.onLine) or the core does (its calls failed on the network).
+  const offline = useOffline(props.connectivity ?? ONLINE)
   const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
@@ -1248,6 +1257,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                     canAttach={canAttach}
                     connected={connected}
                     addFolder={canAddFolder ? () => void addFolder() : undefined}
+                    ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}
                   />
                 )}
                 {abovePx > 0 && <div className="shrink-0" style={{ height: abovePx }} aria-hidden="true" data-gone="above" />}
@@ -1367,7 +1377,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
               openSettings={openSettings}
             />
           )}
-          <QueuedMessages chat={chat} connected={connected} send={send} />
+          <OfflineNote chat={chat} offline={offline} />
+          <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} />
           {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
           {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
           {viewOnly && !archived && (

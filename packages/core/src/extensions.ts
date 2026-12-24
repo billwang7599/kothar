@@ -202,6 +202,7 @@ export const FREE_HOST_CALLS: readonly (keyof ExtensionHost)[] = [
   'storage',
   'refresh',
   'now',
+  'whenOnline',
   'prompt',
   'activity',
   'extensionEnabled',

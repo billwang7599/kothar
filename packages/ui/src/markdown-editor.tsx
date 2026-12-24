@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { EditorSelection, EditorState, type Extension, Facet, Prec, type Range, StateField } from '@codemirror/state'
+import { EditorSelection, EditorState, type Extension, Facet, Prec, type Range, StateField, type Text, Transaction } from '@codemirror/state'
 import {
   Decoration,
   type DecorationSet,
@@ -669,6 +669,57 @@ export function continueList(view: EditorView): boolean {
 
 type TreeNode = ReturnType<ReturnType<typeof syntaxTree>['resolveInner']>
 
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
+
+/**
+ * The code between a text's fences, when the whole text is one fenced block (its first line opens it): from the start
+ * of the line after the opening fence to the end of the line before the closing one (or the end, when it isn't closed
+ * yet). Null when the text doesn't open with a fence, or has no line between the fences.
+ */
+export function fencedBody(doc: Text): { from: number; to: number } | null {
+  const first = doc.line(1)
+  const open = FENCE_OPEN.exec(first.text)
+  if (!open || doc.lines < 2) return null
+  const last = doc.line(doc.lines)
+  const close = FENCE_CLOSE.exec(last.text)?.[1]
+  // Closed by the same mark (` or ~), at least as long, as CommonMark has it.
+  const closed = !!close && close[0] === open[1]![0] && close.length >= open[1]!.length
+  if (closed && doc.lines < 3) return null
+  return { from: first.to + 1, to: closed ? last.from - 1 : doc.length }
+}
+
+/** A selection with every range moved inside the code. */
+function intoBody(selection: EditorSelection, body: { from: number; to: number }): EditorSelection {
+  const clamp = (pos: number) => Math.min(Math.max(pos, body.from), body.to)
+  return EditorSelection.create(
+    selection.ranges.map((r) => EditorSelection.range(clamp(r.anchor), clamp(r.head))),
+    selection.mainIndex,
+  )
+}
+
+/**
+ * The editor's fenced mode: the text is one fenced code block and only the code is the user's. The cursor never sits
+ * on a fence line (a click below the text lands at the end of the code, ↓ on its last line stops there, Select all
+ * takes the code only), and an edit the user makes that would reach a fence (Backspace at the code's start, Delete at
+ * its end) does nothing. Text set from outside (the extension's) goes in as it is. A text that doesn't open with a
+ * fence edits as usual.
+ */
+export const fenced: Extension = EditorState.transactionFilter.of((tr) => {
+  const before = fencedBody(tr.startState.doc)
+  if (before && tr.docChanged && tr.annotation(Transaction.userEvent) !== undefined) {
+    let outside = false
+    tr.changes.iterChangedRanges((from, to) => {
+      if (from < before.from || to > before.to) outside = true
+    })
+    if (outside) return []
+  }
+  const body = tr.docChanged ? fencedBody(tr.newDoc) : before
+  if (!body) return tr
+  const selection = intoBody(tr.newSelection, body)
+  return selection.eq(tr.newSelection) ? tr : [tr, { selection, sequential: true }]
+})
+
 /** The pictures among a paste's or a drop's files. */
 function picturesIn(data: DataTransfer | null): File[] {
   return [...(data?.files ?? [])].filter((file) => file.type in PASTE_TYPES)
@@ -749,13 +800,15 @@ type EditorProps = {
   width?: 'narrow' | 'medium' | 'full'
   /** The text's size, about 14, 15 or 17 px; left out, the app's body size. */
   size?: 'small' | 'normal' | 'large'
+  /** The text is one fenced code block: the cursor and the user's typing stay between the fences (see fenced). */
+  fenced?: boolean
 }
 
 export const EDITOR_SAVE_MS = 400
 
 type Suggest = { from: number; items: string[]; index: number; left: number; top: number }
 
-export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, completions, onChange, onLink, onTag, onKeep, jump, files, onPaste, width, size }: EditorProps) {
+export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, completions, onChange, onLink, onTag, onKeep, jump, files, onPaste, width, size, fenced: codeOnly }: EditorProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -902,12 +955,18 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
       ]),
     )
     const place = places.get(docKey)
+    const doc = EditorState.create({ doc: text }).doc
+    const body = codeOnly ? fencedBody(doc) : null
+    let start = place && place.head <= text.length && place.anchor <= text.length ? EditorSelection.single(place.anchor, place.head) : undefined
+    // Fenced, it starts in the code: where it was left, or else at the code's start.
+    if (body) start = intoBody(start ?? EditorSelection.single(body.from), body)
     const editor = new EditorView({
       parent,
       state: EditorState.create({
-        doc: text,
-        ...(place && place.head <= text.length && place.anchor <= text.length && { selection: EditorSelection.single(place.anchor, place.head) }),
+        doc,
+        ...(start && { selection: start }),
         extensions: [
+          ...(codeOnly ? [fenced] : []),
           markdown,
           history(),
           suggestKeys,

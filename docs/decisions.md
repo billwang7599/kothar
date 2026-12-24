@@ -2,12 +2,19 @@
 
 Short records of why things are the way they are. One line each; link to a plan or PR for the detail.
 
-- **Only Kothar's own parts are built in.** Skills, Plan, MCP servers, Memory, Processes and Reconnect stay in
+- **Only Kothar's own parts are built in.** Home (since back, below), Skills, Plan, MCP servers, Memory, Processes and Reconnect stay in
   `extensions/`, with usage limits (meter, `/usage`, warnings) in the core and app. Home, Artifacts, Browser, Research,
   Inspector, Podcast, Second opinion and Account switching (Usage limits' automatic switching), then Bookmarks, moved
   to their own MIT repos and the Marketplace, as Git and Notes did; `moved-out.ts` rounds 2 and 3 offer each to an
   older install that had it on. Their install-time settings migrations were dropped in their repos (Research's Quick default, Account
   switching's old switch), since on a Marketplace install they'd run as if for an old garage.
+- **Home came back into Kothar.** Home is the user's assistant and Kothar's help, the place a new user lands, so it
+  can't be optional: it's built in again (`extensions/home`, `alwaysOn`), with a guide (`extensions/home/guide.md`)
+  that ships with each version and that Home reads through its `kothar_guide` tool when asked how Kothar works.
+  `MOVED_BACK` in `moved-out.ts` stops it being offered from the Marketplace and uninstalls a Marketplace copy at
+  startup, before it loads, so the built-in one takes over `chats/main` and its settings by the same id; no notice.
+- **First-run setup asks only for an engine.** Setup is Pick your AI, then Where do you want to start? only when
+  there's something to import. Extensions aren't a setup step: they come from the Marketplace when wanted.
 - **A chat whose extension isn't here waits for it.** A chat.json naming an extension that no loaded extension
   declares (Home, uninstalled or off as a community extension) isn't loaded: it stays in the garage untouched and
   unshown, with every subagent below it, until the extension declares it again. Before, it loaded as an ordinary space

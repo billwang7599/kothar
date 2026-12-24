@@ -125,7 +125,7 @@ test('an empty Home says what Home is for, with New space… as its one action',
       <EmptyChat chatId="c1" name="Home" home canAttach connected />
     </>,
   )
-  expect(said()).toBe('Ask Home anything.For work in a project, make a space.New space…Plan my weekExplain somethingDraft a message')
+  expect(said()).toBe('Ask Home anything.Including how Kothar works. For work in a project, make a space.New space…How do I use Kothar?What are spaces?Plan my week')
   const buttons = [...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]') && !b.hasAttribute('data-starter'))
   expect(buttons).toHaveLength(1)
   act(() => buttons[0]!.click())

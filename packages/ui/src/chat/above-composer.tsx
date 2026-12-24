@@ -2,7 +2,7 @@
 // permission requests, extensions waiting on the user, and a worker's view-only bar.
 import { useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import type { ClientMessage, ExtensionInfo, ModelLists } from '@kothar/core/shared'
+import type { ClientMessage, Connectivity, ExtensionInfo, ModelLists } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
 import { engineName, listNameOf, type ChatView, type State, type WorkerRequest } from '../state.ts'
 import type { SettingsPage } from '../settings.tsx'
@@ -63,8 +63,57 @@ export function EngineNote({ chat, offers, noEngineOn, modelLists, extensions, c
   )
 }
 
-/** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back. */
-export function QueuedMessages({ chat, connected, send }: { chat: ChatView; connected: boolean; send: Send }) {
+// What the offline line says (OfflineNote, and the queue's last line while the computer is offline).
+export const OFFLINE_WORDS = {
+  os: "You're offline. Messages send when you're back.",
+  queued: "You're offline. Sends when you're back.",
+  errors: "Can't reach the internet right now.",
+  errorsHint: 'Kothar’s last calls failed on the network. Messages still send; background work waits until one gets through.',
+} as const
+
+// Messages wait in the queue only while the computer says it's offline; on network errors alone they still send.
+const holdsMessages = (offline?: Connectivity) => offline?.offline === true && offline.reason === 'os'
+
+/**
+ * Kothar is offline: one calm line above the message box. Everything on this computer keeps working; messages sent now
+ * wait in the queue (whose own last line says so instead) and go once it's back.
+ */
+export function OfflineNote({ chat, offline }: { chat: ChatView; offline: Connectivity }) {
+  const queued = holdsMessages(offline) && chat.queue.some((q) => !q.steering)
+  const shown = offline.offline && !queued
+  return (
+    <AnimatePresence initial={false}>
+      {shown && (
+        <m.div key="offline" {...MOTION.collapse}>
+          <div role="status" className="mx-auto mb-8 flex max-w-column items-center gap-8 text-sm text-muted">
+            <OfflineIcon />
+            {offline.reason === 'errors' ? (
+              <Hint text={OFFLINE_WORDS.errorsHint}>
+                <span tabIndex={0}>{OFFLINE_WORDS.errors}</span>
+              </Hint>
+            ) : (
+              <span>{OFFLINE_WORDS.os}</span>
+            )}
+          </div>
+        </m.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+/** A cloud with a slash: offline. Drawn in currentColor, quiet like the words beside it. */
+export function OfflineIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      <path d="M5.2 5.4A3.6 3.6 0 0 1 11.3 6.6 2.6 2.6 0 0 1 12.6 11.5M10 12.5H4.6a2.6 2.6 0 0 1-.6-5.1" />
+      <path d="M2.5 2.5l11 11" />
+    </svg>
+  )
+}
+
+/** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back.
+ * offline: while the computer is offline, the last line says they go once it's back. */
+export function QueuedMessages({ chat, connected, send, offline }: { chat: ChatView; connected: boolean; send: Send; offline?: Connectivity }) {
   return (
     <AnimatePresence initial={false}>
       {chat.queue.length > 0 && (
@@ -107,7 +156,18 @@ export function QueuedMessages({ chat, connected, send }: { chat: ChatView; conn
                 </m.li>
               ))}
             </AnimatePresence>
-            {chat.queue.some((q) => !q.steering) && <li className="text-sm text-faint">Sends when this turn ends</li>}
+            {chat.queue.some((q) => !q.steering) && (
+              <li className="flex items-center gap-6 text-sm text-faint">
+                {holdsMessages(offline) && chat.status === 'idle' ? (
+                  <>
+                    <OfflineIcon />
+                    {OFFLINE_WORDS.queued}
+                  </>
+                ) : (
+                  'Sends when this turn ends'
+                )}
+              </li>
+            )}
           </ul>
         </m.div>
       )}

@@ -401,3 +401,55 @@ describe('openJobQueue', () => {
     })
   })
 })
+
+describe('openJobQueue offline', () => {
+  it("pauses every chat on 'offline', reports nothing, and carries on once whenOnline resolves", async () => {
+    const clock = fakeClock()
+    const script: Script = { a: ['offline', 'done'], b: ['done'] }
+    const ran: string[] = []
+    const failures: string[] = []
+    let back: () => void = () => {}
+    const queue = openJobQueue<JobOutcome>({
+      find: (chatId) => script[chatId]?.[0],
+      async work(chatId, outcome) {
+        ran.push(chatId)
+        return () => {
+          script[chatId]!.shift()
+          return outcome
+        }
+      },
+      onFailure: (reason) => failures.push(reason),
+      whenOnline: () => new Promise<void>((resolve) => (back = resolve)),
+      debounceMs: 0,
+      retryBaseMs: 1_000,
+      retryMaxMs: 10_000,
+      now: clock.now,
+      timers: clock.timers,
+    })
+    queue.touch('a')
+    await clock.advance(0)
+    expect(ran).toEqual(['a'])
+    queue.touch('b')
+    await clock.advance(60 * 60_000)
+    expect(ran).toEqual(['a'])
+    let idle = false
+    void queue.whenIdle().then(() => (idle = true))
+    await clock.advance(0)
+    expect(idle).toBe(false)
+    back()
+    await clock.advance(0)
+    expect(ran.sort()).toEqual(['a', 'a', 'b'])
+    expect(idle).toBe(true)
+    expect(failures).toEqual([])
+  })
+
+  it("backs off quietly on 'offline' without whenOnline", async () => {
+    const { clock, queue, ran, failures } = scriptedQueue({ a: ['offline', 'done'] })
+    queue.touch('a')
+    await clock.advance(100)
+    expect(ran).toHaveLength(1)
+    await clock.advance(1_000)
+    expect(ran).toHaveLength(2)
+    expect(failures).toEqual([])
+  })
+})

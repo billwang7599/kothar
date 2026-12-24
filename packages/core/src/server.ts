@@ -224,14 +224,18 @@ export async function startServer(options: {
       communityExtensions: core.communityExtensions(),
       marketplace: core.marketplace(),
       restart: core.restart(),
+      connectivity: core.connectivity(),
     })
+    // One reply per socket, so the core can tell windows apart (connectivity.ts keys each window's report by it).
+    const reply = (message: CoreMessage) => send(socket, message)
     socket.on('message', (data) => {
       try {
-        core.handle(JSON.parse(String(data)), (message) => send(socket, message))
+        core.handle(JSON.parse(String(data)), reply)
       } catch (error) {
         send(socket, { type: 'error', message: error instanceof Error ? error.message : String(error) })
       }
     })
+    socket.on('close', () => core.windowClosed(reply))
   })
 
   await new Promise<void>((resolve, reject) => {

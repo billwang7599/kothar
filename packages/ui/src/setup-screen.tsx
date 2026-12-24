@@ -1,48 +1,102 @@
 // The setup screen: what a brand-new install opens to, in place of Get started (which stays for reopening from
-// Settings). One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while Kothar looks for engines
-// and the user's setup, then Pick your AI (the engine cards), Pick your tools (a tile per built-in extension, all on as
-// they ship; a tap switches one off), and Where to start (Import from your setup, New space, or Just chat in Home,
-// which ends on You're set up with a few starter prompts).
-// Every step can be skipped. Installs from before it never see it: main.tsx shows it only after first run's work folder.
-// The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then a short welcome fades
-// in under it. A click or key jumps to the formed mark; another moves on.
-// No effects: the intro runs on timers from a ref callback, the particles run from ref callbacks, and the engines are
-// checked again on window focus from another.
-import { useCallback, useState } from 'react'
+// Settings). One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while
+// Kothar looks for engines and the user's setup, then Pick your AI (the engine cards: install, sign in), the one thing
+// setup is for, then Where do you want to start? (Import from your setup, or Start new), only when the import scan found
+// something to bring over. Leaving the last step shown lands in the app; setup never makes a space or opens New space
+// itself. Memory and Home aren't choices here: they're part of Kothar. Extensions come later, from the Marketplace.
+// Every step can be skipped (Skip setup, top right, on the steps only, never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
+// the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
+// The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
+// "Press any key to continue" fade in under it and it waits. A click or key jumps to that finished screen; another goes
+// on, to Pick your AI if setup isn't done, or else straight into the workspace. Going on plays the intro in reverse: the
+// K and the words break back into dots, which draw the next screen's hairlines (lines) or drift off (dissolve), and then
+// the canvas goes for good. Reduced motion: a plain crossfade.
+// Leaving setup for the app (Start new, Import from your setup, or Continue on Pick your AI with nothing to import) plays
+// the same hand-off: the step's heading, words and cards' outlines break into dots that draw the app's hairlines, then
+// the screen fades out over the app. Import opens over the app once that's done.
+// No effects: the intro runs on timers from a ref callback, the particles run from ref callbacks, the engines are
+// checked again on window focus from another, and Pick your AI asks the core (on this Mac, never the network) what there is to import from another.
+import { useCallback, useRef, useState } from 'react'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { Dialog } from 'radix-ui'
-import type { ChatInfo, ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, EASE_OUT, Hint, MOTION } from './controls.tsx'
+import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo } from '@kothar/core/shared'
+import { Button, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
-import { EngineCard, foundText, HOME_CHAT, pickHome, SetUpCheck } from './get-started.tsx'
-import { HOME_STARTERS, pickStarter, StarterChips } from './chat/starters.tsx'
-import { setupCount, useDetectedSetup, useSuggestions } from './import-projects.tsx'
-import { createField, FORM_MS, reducedMotion, type Field } from './intro-field.ts'
+import { EngineCard, engineReady, foundText, getStartedDismissed, setUpDone } from './get-started.tsx'
+import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
+import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
 
-export type SetupStep = 'intro' | 'ai' | 'tools' | 'start' | 'done'
-const STEPS: SetupStep[] = ['ai', 'tools', 'start']
-// How long the welcome stays once the mark has formed, before the first choice.
-const HOLD_MS = 1600
+export type SetupStep = 'intro' | 'ai' | 'start'
+/** The steps shown: Where to start only when there's something to import (or it's already showing). */
+const stepsShown = (start: boolean): SetupStep[] => (start ? ['ai', 'start'] : ['ai'])
+// A crossfade between two whole screens starts from rest, so it eases in and out (--ease-in-out), not out only.
+const LEAVE_FADE = { duration: 0.7, ease: 'easeInOut' } as const
+
+/**
+ * How the intro goes: its K and words break into dots that stream to the next screen's hairlines and draw them
+ * ('lines'), or drift out and fade ('dissolve'). One constant, to compare the two; a build can set
+ * VITE_KOTHAR_INTRO_EXIT=dissolve to record the other.
+ */
+export const INTRO_EXIT: ExitVariant = import.meta.env.VITE_KOTHAR_INTRO_EXIT === 'dissolve' ? 'dissolve' : 'lines'
+
+/**
+ * Where the intro's exit is. none: not going yet. gathering: the dots are loose and the first step is mounted, held
+ * invisible, to be measured for them. revealed: the next screen is fading in over the last of the dots. over: the
+ * canvas has gone. plain: there was no particle exit (reduced motion, no canvas), so the screens just crossfade.
+ */
+export type IntroExit = 'none' | 'gathering' | 'revealed' | 'over' | 'plain'
+
+/**
+ * Where the hand-off from the last step into the app is. none: not leaving. playing: the step's dots are on their way to
+ * the app's lines. revealed: the screen is fading out over the app. over: the canvas has gone.
+ */
+export type Handoff = 'none' | 'playing' | 'revealed' | 'over'
+const handingOff = (handoff: Handoff) => handoff === 'playing' || handoff === 'revealed'
 
 type Props = {
   open: boolean
   engines: EngineInfo[]
   accounts: EngineAccounts[]
   chats: ChatInfo[]
-  extensions: ExtensionInfo[]
   connected: boolean
   send: (m: ClientMessage) => void
   /** done: the user went through to the end (Get started needn't open again); false: skipped. */
   close: (done: boolean) => void
   openSettings: (page: string, anchor?: string) => void
-  newSpace: () => void
+  /** Opens Import from your setup, over the app. */
   importProjects?: () => void
-  openChat: (chatId: string) => void
   /** Starts on this step (tests); the intro otherwise. */
   start?: SetupStep
+  /** Opens at once, with no fade in: at launch, so the app never shows under it first. */
+  instant?: boolean
 }
 
-export function SetupScreen({ open, close, ...props }: Props) {
+export function SetupScreen({ open, close, instant, start = 'intro', ...props }: Props) {
+  // Where setup is lives here, above the part that mounts only while the screen is open. Settings opened from it (to
+  // sign in, or add an agent) closes the screen for a while; coming back, it's on the same step, and the intro, which
+  // plays once per launch, doesn't play again.
+  const [step, setStep] = useState<SetupStep>(start)
+  const [introDone, setIntroDone] = useState(start !== 'intro')
+  const [exit, setExit] = useState<IntroExit>('none')
+  const [handoff, setHandoff] = useState<Handoff>('none')
+  // The intro lasts until a key goes on from it and the core has said which engines there are. Then it's setup if
+  // setup isn't done yet, or else straight into the workspace: the intro leaves as it would for setup (its dots let
+  // go) while the screen fades out over the app. Once it has gone on to setup, setup it stays.
+  // Set up: an engine is ready, and setup was gone through to the end before (it makes no space), or there's a space
+  // or Home from before setup ended without one.
+  const decided = step === 'intro' && introDone && props.engines.length > 0
+  const intoWorkspace =
+    decided && (setUpDone(props.engines, props.accounts, props.chats) || (getStartedDismissed() && engineReady(props.engines, props.accounts)))
+  // Decided, the intro plays its exit (Intro starts it); the next screen comes once the exit says so.
+  const going = decided ? (intoWorkspace ? 'app' : 'ai') : undefined
+  if (going === 'ai' && exit !== 'none') setStep('ai')
+  const shown: SetupStep | 'leave' = going && exit !== 'none' ? (going === 'app' ? 'leave' : 'ai') : step
+  // The particles live only in the intro and its exit: once it's over, the canvas is gone and nothing draws or idles.
+  const particles = shown === 'intro' || exit === 'gathering' || exit === 'revealed' || handingOff(handoff)
+  // Back from Settings it shows at once, under Settings' own fade, so the app never shows between the two.
+  const [opened, setOpened] = useState<'not yet' | 'open' | 'back'>('not yet')
+  if (open && opened === 'not yet') setOpened('open')
+  if (!open && opened === 'open') setOpened('back')
   return (
     <Dialog.Root open={open} onOpenChange={(open) => open || close(false)}>
       <AnimatePresence>
@@ -52,6 +106,10 @@ export function SetupScreen({ open, close, ...props }: Props) {
               forceMount
               asChild
               aria-describedby={undefined}
+              // On the intro, Esc is "any key" (Intro's own listener): it finishes the animation, then goes on. On the
+              // steps it closes setup as skipped, as Skip setup does.
+              // During a hand-off into the app, Esc is a key like any other: it jumps to the end, never skipping setup.
+              onEscapeKeyDown={(e) => (shown === 'intro' || exit === 'gathering' || exit === 'revealed' || handingOff(handoff)) && e.preventDefault()}
               onOpenAutoFocus={(e) => {
                 // The screen itself takes focus, so no choice looks picked as it opens.
                 e.preventDefault()
@@ -62,9 +120,27 @@ export function SetupScreen({ open, close, ...props }: Props) {
                 tabIndex={-1}
                 data-setup-screen
                 className="surface-over fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-text outline-none"
-                {...MOTION.fade}
+                // Going, it fades out slowly over the app, the dots still loosening: the hand-off into the workspace.
+                initial={{ opacity: instant || opened === 'back' ? 1 : 0 }}
+                animate={{ opacity: 1 }}
+                // After the particles have drawn the app's lines, the screen fades out over the app as the lines hold.
+                exit={{ opacity: 0, transition: exit === 'revealed' || exit === 'over' || handoff !== 'none' ? REVEAL_FADE : LEAVE_FADE }}
               >
-                <Screen close={close} {...props} />
+                <Screen
+                  close={close}
+                  step={step}
+                  shown={shown}
+                  setStep={setStep}
+                  introDone={introDone}
+                  endIntro={setIntroDone}
+                  going={going}
+                  exit={exit}
+                  setExit={setExit}
+                  handoff={handoff}
+                  setHandoff={setHandoff}
+                  particles={particles}
+                  {...props}
+                />
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>
@@ -74,89 +150,171 @@ export function SetupScreen({ open, close, ...props }: Props) {
   )
 }
 
+type StepState = {
+  step: SetupStep
+  shown: SetupStep | 'leave'
+  setStep: (step: SetupStep) => void
+  introDone: boolean
+  endIntro: (done: true) => void
+  /** Where the intro is going, once a key went on and the engines are known. */
+  going: 'ai' | 'app' | undefined
+  exit: IntroExit
+  setExit: (exit: IntroExit) => void
+  handoff: Handoff
+  setHandoff: (handoff: Handoff) => void
+  /** Whether the canvas is there: the intro and its exit, and the hand-off into the app, only. */
+  particles: boolean
+}
+
 /** The particle field and the steps over it. Mounted while the screen is open, so each opening gets a fresh field. */
-function Screen(props: Omit<Props, 'open'>) {
+function Screen(props: Omit<Props, 'open' | 'start' | 'instant'> & StepState) {
   const [field] = useState<Field>(createField)
   const { canvas } = field
   return (
     <>
-      <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full text-accent" />
+      {props.particles && <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full text-accent" data-intro-canvas />}
       <Steps field={field} {...props} />
     </>
   )
 }
 
-type StepsProps = Omit<Props, 'open'> & { field: Field }
+type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { field: Field }
 
-function Steps({ engines, accounts, chats, extensions, connected, send, close, field, start = 'intro', ...actions }: StepsProps) {
-  const [step, setStep] = useState<SetupStep>(start)
-  const [introDone, setIntroDone] = useState(start !== 'intro')
-  const endIntro = useCallback(() => setIntroDone(true), [])
-  // The intro lasts until its welcome has had its moment and the core has said which engines there are.
-  const shown: SetupStep = step === 'intro' && introDone && engines.length ? 'ai' : step
-  const next = () => setStep(STEPS[STEPS.indexOf(shown) + 1] ?? shown)
-  const finish = (then: () => void) => {
-    close(true)
-    then()
+function Steps(props: StepsProps) {
+  const { engines, accounts, connected, send, close, field, shown: current, setStep, introDone, endIntro, going, exit, setExit } = props
+  const { handoff, setHandoff, openSettings, importProjects } = props
+  const endTheIntro = useCallback(() => endIntro(true), [endIntro])
+  // The first step, held invisible while the dots gather on its heading and its cards' outlines: measured as it mounts.
+  const held = exit === 'gathering'
+  // Leaving for the app, the step can't be clicked or focused: a click or key then only jumps the hand-off to its end.
+  const leaving = handingOff(handoff)
+  const gather = useCallback(
+    (node: HTMLElement | null) => {
+      if (node?.parentElement) field.target(hairlines(node.parentElement))
+    },
+    [field],
+  )
+  const leave = useCallback((node: HTMLElement | null) => {
+    if (node) close(true)
+  }, [close])
+  // What there is to import from the user's other agent apps: asked once Pick your AI shows, so it's known by the time
+  // Where to start would come.
+  const suggested = useSuggested()
+  const setup = useDetectedSetup()
+  const answered = suggested !== undefined
+  const projects = suggested?.length ?? 0
+  const found = importProjects ? projects + setupCount(setup) : 0
+  const scan = useCallback(
+    (node: HTMLElement | null) => {
+      if (node && connected && !answered && importProjects) send({ type: 'projects.suggest' })
+    },
+    // oxlint-disable-next-line react/exhaustive-deps -- asked again only when the connection comes back or an answer is still missing; send only reaches the core
+    [connected, answered],
+  )
+  // Where to start waits on the answer; nothing found, it gives way to the app as Continue would have.
+  const shown: SetupStep | 'leave' = current === 'start' && answered && found === 0 ? 'leave' : current
+  const steps = stepsShown(found > 0 || shown === 'start')
+  // The next step, or out of setup into the app after the last. Pick your AI goes on to Where to start unless the scan
+  // has answered with nothing (an answer still to come, Where to start waits for it).
+  const next = () => {
+    const after = steps[steps.indexOf(shown as SetupStep) + 1] ?? (shown === 'ai' && !(answered && found === 0) && importProjects ? 'start' : undefined)
+    if (after) setStep(after)
+    else finish()
   }
+  // Into the app: the step's text and lines break into dots that draw the app's lines (the canvas mounts for it, and
+  // `handOff` starts it as the step re-renders), then the screen fades out over the app and `then` runs (Import opens
+  // over the app). Reduced motion, or nothing to play it on: a plain crossfade, and `then` at once.
+  const then = useRef<(() => void) | undefined>(undefined)
+  const finish = (after?: () => void) => {
+    if (reducedMotion()) {
+      close(true)
+      after?.()
+      return
+    }
+    then.current = after
+    setHandoff('playing')
+  }
+  const handOff = useCallback(
+    (node: HTMLElement | null) => {
+      const section = node?.parentElement
+      if (!section) return
+      const after = () => {
+        const run = then.current
+        then.current = undefined
+        run?.()
+      }
+      const played = field.handoff({
+        from: section,
+        words: [...section.querySelectorAll<HTMLElement>('[data-handoff-text]')],
+        targets: () => hairlines(document, '[data-setup-screen]'),
+        reveal: () => {
+          setHandoff('revealed')
+          close(true)
+        },
+        end: () => {
+          setHandoff('over')
+          after()
+        },
+      })
+      if (played) return
+      setHandoff('none')
+      close(true)
+      after()
+    },
+    // oxlint-disable-next-line react/exhaustive-deps -- started once per hand-off; setHandoff is a state setter
+    [field, close],
+  )
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-end gap-8 px-16 pt-12">
-        {shown !== 'intro' && shown !== 'done' && (
-          <ol className="mr-auto flex gap-6" aria-label="Setup steps">
-            {STEPS.map((s) => (
-              <li
-                key={s}
-                aria-current={s === shown ? 'step' : undefined}
-                className={`h-4 rounded-full transition-[width,background-color] ${s === shown ? 'w-20 bg-accent' : 'w-8 bg-border'}`}
-              />
-            ))}
-          </ol>
-        )}
-        {shown !== 'done' && (
-          <Button variant="ghost" size="small" onClick={() => close(false)}>
-            Skip setup
-          </Button>
+      {/* The bar keeps its height on the intro, where it's empty, so the steps don't shift when it fills. */}
+      <div className="flex min-h-36 items-center justify-end gap-8 px-16 pt-12">
+        {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. Where to start has
+            none: its Start new already goes on into the app. */}
+        {shown === 'ai' && (
+          // Comes in with the step after the intro's dots, not before it.
+          <m.div
+            initial={false}
+            animate={{ opacity: held || leaving ? 0 : 1 }}
+            transition={leaving ? BREAK_FADE : REVEAL_FADE}
+            inert={held || leaving || undefined}
+          >
+            <Button variant="ghost" size="small" onClick={() => close(false)}>
+              Skip setup
+            </Button>
+          </m.div>
         )}
       </div>
       <div className="flex min-h-0 flex-1 overflow-y-auto">
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="wait" initial={false} custom={exit}>
           <m.section
             key={shown}
             className="m-auto flex w-[min(640px,100%)] flex-col gap-20 px-20 py-24"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
+            custom={exit}
+            variants={SECTION}
+            initial="enter"
+            animate={held ? 'held' : leaving ? 'broken' : 'shown'}
+            exit="leave"
+            // Held, it can't be clicked or focused: a click then only jumps the exit to its end.
+            inert={held || leaving || undefined}
           >
-            {shown === 'intro' && <Intro field={field} done={endIntro} waiting={introDone} />}
+            {held && <span ref={gather} hidden />}
+            {handoff === 'playing' && <span ref={handOff} hidden />}
+            {/* The step dots belong to the step: over its heading, in its column, coming and going with it, so they
+                never sit apart in a corner or jump as the next step's column settles. */}
+            {shown === 'ai' && <span ref={scan} hidden />}
+            {(shown === 'ai' || shown === 'start') && <StepDots steps={steps} step={shown} />}
+            {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} going={going} setExit={setExit} />}
+            {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
-              <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} {...actions} />
+              <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} openSettings={openSettings} />
             )}
-            {shown === 'tools' && <ToolsStep extensions={extensions} connected={connected} send={send} next={next} />}
             {shown === 'start' && (
               <StartStep
-                chats={chats}
+                found={found}
+                detail={foundText(projects, setup)}
                 connected={connected}
-                send={send}
-                newSpace={() => finish(actions.newSpace)}
-                importProjects={actions.importProjects && (() => finish(actions.importProjects!))}
-                chatInHome={() => {
-                  // Home stays behind the screen for the set-up moment, which hands over to it.
-                  pickHome()
-                  actions.openChat(HOME_CHAT)
-                  setStep('done')
-                }}
-              />
-            )}
-            {shown === 'done' && (
-              <Done
-                connected={connected}
-                start={(prompt) =>
-                  finish(() => {
-                    actions.openChat(HOME_CHAT)
-                    if (prompt) pickStarter(HOME_CHAT, prompt)
-                  })
-                }
+                importProjects={() => finish(importProjects)}
+                startNew={() => finish()}
               />
             )}
           </m.section>
@@ -166,94 +324,186 @@ function Steps({ engines, accounts, chats, extensions, connected, send, close, f
   )
 }
 
-/** The welcome, in Kothar's voice: one app for every coding agent, with memory that carries across them. */
-export const WELCOME = {
-  title: 'Welcome to Kothar',
-  line: 'One app for every coding agent, with memory that follows you between them.',
+/**
+ * The steps' comings and goings. Normally a step rises in and the last one rises out. After the intro's particles the
+ * intro leaves at once (its K and words are already dots), and the next step fades in where it will stay, with no rise,
+ * so the lines the dots drew sit exactly on its own. Held, it's there to be measured but not yet seen.
+ */
+const particlesPlaying = (exit: IntroExit) => exit === 'gathering' || exit === 'revealed'
+const SECTION = {
+  enter: (exit: IntroExit) => (particlesPlaying(exit) && INTRO_EXIT === 'lines' ? { opacity: 0, y: 0 } : { opacity: 0, y: particlesPlaying(exit) ? 8 : 12 }),
+  held: { opacity: 0, y: 0 },
+  // Leaving for the app: the step gives way to its dots, as the intro's words do.
+  broken: { opacity: 0, y: 0, transition: { duration: EXIT_MS.break / 1000, ease: 'easeInOut' as const } },
+  shown: (exit: IntroExit) => (particlesPlaying(exit) ? { opacity: 1, y: 0, transition: REVEAL_FADE } : { opacity: 1, y: 0 }),
+  leave: (exit: IntroExit) => (particlesPlaying(exit) ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -12 }),
 }
 
 /**
- * The intro: an empty box the particles settle into as Kothar's mark, then the welcome under it. Its own timers, not
- * the canvas, decide when the welcome shows and when the intro is done, so it works with no canvas at all (tests, a
- * failed context) and under reduced motion (the mark and welcome just fade in). waiting: its time is up but the
- * engines aren't known yet.
+ * Where setup is: a dot per step shown, the current one a longer accent bar, over the step's heading. With a single step
+ * there's nothing to count, so the dots keep their room but don't show (and nothing shifts if a second step turns up).
  */
-function Intro({ field, done, waiting }: { field: Field; done: () => void; waiting: boolean }) {
-  const [formed, setFormed] = useState(reducedMotion)
+function StepDots({ steps, step }: { steps: SetupStep[]; step: SetupStep }) {
+  const alone = steps.length < 2
+  return (
+    <ol className={`-mb-8 flex gap-6 ${alone ? 'invisible' : ''}`} aria-label="Setup steps" aria-hidden={alone || undefined} data-step-dots>
+      {steps.map((s) => (
+        <li key={s} aria-current={s === step ? 'step' : undefined} className={`h-4 rounded-full ${s === step ? 'w-20 bg-accent' : 'w-8 bg-border'}`} />
+      ))}
+    </ol>
+  )
+}
+
+/** The welcome, in Kothar's voice, and the one quiet line under it that says how to go on. */
+// The intro plays once each time the app opens. Remembered for the window's session, so a reload or a hot reload in
+// the same window doesn't play it again; a new window (or the app opening again) does.
+const PLAYED_KEY = 'kothar.intro.played'
+export const introPlayed = () => sessionStorage.getItem(PLAYED_KEY) === 'true'
+const markIntroPlayed = () => sessionStorage.setItem(PLAYED_KEY, 'true')
+
+export const WELCOME = {
+  title: 'Welcome to Kothar',
+  prompt: 'Press any key to continue',
+  /** The same line once a key was pressed but the engines aren't known yet. */
+  looking: 'Looking for your agents…',
+}
+
+/**
+ * When the welcome comes in, in ms from the intro's start. The heading waits for the K to settle and its light to
+ * pass (FORM_MS + the shimmer), then the prompt follows a beat later. Under reduced motion the K just fades in over
+ * ~400 ms, so the two follow it sooner. A key or click before then shows both at once.
+ */
+export const INTRO_TIMES = {
+  title: FORM_MS + 800,
+  prompt: FORM_MS + 1500,
+  reduced: { title: 350, prompt: 800 },
+}
+// The heading's fade is long and soft; the prompt's a little shorter. Skipped, both come in quickly.
+const TITLE_FADE = { duration: 0.8, ease: EASE_OUT }
+const PROMPT_FADE = { duration: 0.7, ease: EASE_OUT }
+const SKIPPED_FADE = { duration: 0.35, ease: EASE_OUT }
+// Going on, the words give way to their dots as quickly as the K does (EXIT_MS.break).
+const BREAK_FADE = { duration: EXIT_MS.break / 1000, ease: 'easeInOut' } as const
+
+type Phase = 'forming' | 'title' | 'ready'
+
+/**
+ * The intro: an empty box the particles settle into as Kothar's mark, then the welcome under it, then it waits for a
+ * key or click. Its own timers, not the canvas, decide when the welcome shows, so it works with no canvas at all
+ * (tests, a failed context) and under reduced motion (everything just fades in, and it still waits). A key or click
+ * before the prompt shows jumps to the finished screen; once it's there, the next one goes on (done). looking: a key
+ * went on, but the engines aren't known yet. going: where it goes, once known: then it plays its exit, the K and the
+ * words breaking into dots (the field), and tells the screen how far that has got (setExit).
+ */
+type IntroProps = {
+  field: Field
+  done: () => void
+  looking: boolean
+  going: 'ai' | 'app' | undefined
+  setExit: (exit: IntroExit) => void
+}
+
+function Intro({ field, done, looking, going, setExit }: IntroProps) {
+  const [phase, setPhase] = useState<Phase>('forming')
+  const [skipped, setSkipped] = useState(false)
+  // The words hand over to their dots: they go almost at once, as the dots come in where they were.
+  const [broken, setBroken] = useState(false)
+  const title = useRef<HTMLHeadingElement>(null)
+  const prompt = useRef<HTMLParagraphElement>(null)
+  // Mounts once it's known where the intro goes: the exit starts then, from what's on screen now.
+  const begin = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || !going) return
+      const played = field.exit({
+        variant: INTRO_EXIT,
+        words: [title.current, prompt.current],
+        // Into the app, its lines are already there under the screen; into setup, Pick your AI is measured as it mounts.
+        targets: going === 'app' ? () => hairlines(document, '[data-setup-screen]') : undefined,
+        gather: () => setExit('gathering'),
+        reveal: () => setExit('revealed'),
+        end: () => setExit('over'),
+      })
+      if (played) setBroken(true)
+      else setExit('plain')
+    },
+    // oxlint-disable-next-line react/exhaustive-deps -- started once, when where it goes is first known
+    [going],
+  )
   // Leaving, the box goes at once (not after the section's fade), which lets the dots loosen into the swirl.
   const present = useIsPresent()
   const { mark } = field
   const run = useCallback(
     (node: HTMLElement | null) => {
       if (!node) return
-      let isFormed = reducedMotion()
-      let end: ReturnType<typeof setTimeout> | undefined
-      const form = () => {
-        clearTimeout(forming)
-        if (isFormed && end) return
-        isFormed = true
-        setFormed(true)
-        end = setTimeout(done, HOLD_MS)
-      }
-      const forming = setTimeout(form, isFormed ? 0 : FORM_MS)
-      // A click or key: the first jumps to the formed mark, the next moves on. Esc stays Skip setup's (the dialog's).
-      const skip = (event: Event) => {
-        if (event instanceof KeyboardEvent && (event.key === 'Escape' || event.key === 'Tab' || event.metaKey || event.ctrlKey || event.altKey)) return
-        if (event.target instanceof Element && event.target.closest('button')) return
-        if (isFormed) {
-          clearTimeout(end)
-          done()
+      markIntroPlayed()
+      const times = reducedMotion() ? INTRO_TIMES.reduced : INTRO_TIMES
+      let ready = false
+      let went = false
+      const title = setTimeout(() => setPhase((p) => (p === 'forming' ? 'title' : p)), times.title)
+      const prompt = setTimeout(() => {
+        ready = true
+        setPhase('ready')
+      }, times.prompt)
+      // A click or key: before the prompt, it jumps to the finished screen; after, it goes on. Esc is a key like any
+      // other here (the dialog doesn't take it on the intro, so it never quietly skips setup); Tab, shortcuts and
+      // buttons are left alone.
+      const press = (event: Event) => {
+        if (!isGoOn(event)) return
+        if (ready) {
+          if (!went) done()
+          went = true
           return
         }
+        clearTimeout(title)
+        clearTimeout(prompt)
+        ready = true
         field.skip()
-        form()
+        setSkipped(true)
+        setPhase('ready')
       }
-      window.addEventListener('keydown', skip)
-      window.addEventListener('pointerdown', skip)
+      window.addEventListener('keydown', press)
+      window.addEventListener('pointerdown', press)
       return () => {
-        clearTimeout(forming)
-        clearTimeout(end)
-        window.removeEventListener('keydown', skip)
-        window.removeEventListener('pointerdown', skip)
+        clearTimeout(title)
+        clearTimeout(prompt)
+        window.removeEventListener('keydown', press)
+        window.removeEventListener('pointerdown', press)
       }
     },
     [done, field],
   )
+  const titleShown = phase !== 'forming'
+  const promptShown = phase === 'ready'
   return (
-    <div ref={run} className="flex flex-col items-center gap-28 text-center" data-intro data-formed={formed || undefined}>
+    <div ref={run} className="flex flex-col items-center gap-28 text-center" data-intro data-phase={phase} data-exit={broken || undefined}>
+      {going && <span ref={begin} hidden />}
       {/* Kothar's mark is drawn on the canvas, into this box (the K's own proportions). */}
       <div className="h-[120px] w-[156px]" aria-hidden="true">
         {present && <div ref={mark} className="size-full" data-intro-mark />}
       </div>
-      <m.div
-        className="flex w-full flex-col items-center gap-10"
-        initial={false}
-        animate={formed ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
-        transition={{ duration: 0.6, ease: EASE_OUT }}
-      >
-        <Dialog.Title className="display text-[22px] leading-[1.2]">{WELCOME.title}</Dialog.Title>
-        <p className="max-w-[60ch] text-balance text-muted">{WELCOME.line}</p>
-        <p className={`text-sm text-muted transition-opacity ${waiting ? 'opacity-100' : 'opacity-0'}`} aria-hidden={!waiting}>
-          Looking for your agents…
-        </p>
-      </m.div>
-    </div>
-  )
-}
-
-/** You're set up: a tick that draws itself, then a few things to ask Home, or just start. */
-function Done({ connected, start }: { connected: boolean; start: (prompt?: string) => void }) {
-  return (
-    <div className="flex flex-col items-center gap-16 text-center" data-set-up>
-      <SetUpCheck size={72} />
-      <div className="flex flex-col gap-6">
-        <Dialog.Title className="display text-title leading-[1.2]">You’re set up</Dialog.Title>
-        <p className="text-muted">Try one of these, or just start typing.</p>
+      <div className="flex w-full flex-col items-center gap-16">
+        <m.div
+          initial={false}
+          animate={broken ? { opacity: 0, y: 0 } : titleShown ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+          transition={broken ? BREAK_FADE : skipped ? SKIPPED_FADE : TITLE_FADE}
+        >
+          <Dialog.Title ref={title} className="display text-[22px] leading-[1.2]">
+            {WELCOME.title}
+          </Dialog.Title>
+        </m.div>
+        <m.p
+          ref={prompt}
+          className="text-sm text-muted"
+          initial={false}
+          animate={broken ? { opacity: 0, y: 0 } : promptShown ? { opacity: 1, y: 0 } : { opacity: 0, y: 4 }}
+          transition={broken ? BREAK_FADE : skipped ? { ...SKIPPED_FADE, delay: 0.12 } : PROMPT_FADE}
+          aria-hidden={!promptShown}
+          aria-live="polite"
+          data-intro-prompt
+        >
+          {looking && !going ? WELCOME.looking : WELCOME.prompt}
+        </m.p>
       </div>
-      <StarterChips chatId={HOME_CHAT} starters={HOME_STARTERS} disabled={!connected} onPick={(starter) => start(starter.prompt)} />
-      <Button variant="primary" onClick={() => start()}>
-        Start chatting
-      </Button>
     </div>
   )
 }
@@ -261,8 +511,12 @@ function Done({ connected, start }: { connected: boolean; start: (prompt?: strin
 function Heading({ title, sub }: { title: string; sub: string }) {
   return (
     <div className="flex flex-col gap-6">
-      <Dialog.Title className="display text-title leading-[1.2]">{title}</Dialog.Title>
-      <p className="text-muted">{sub}</p>
+      <Dialog.Title className="display text-title leading-[1.2]" data-hairline="text">
+        {title}
+      </Dialog.Title>
+      <p className="text-muted" data-handoff-text>
+        {sub}
+      </p>
     </div>
   )
 }
@@ -324,77 +578,27 @@ function AiStep({ engines, accounts, connected, send, openSettings, next }: AiSt
   )
 }
 
-type ToolsStepProps = Pick<Props, 'extensions' | 'connected' | 'send'> & { next: () => void }
-
-/** A tile per built-in extension the user can switch: on as it ships, a tap switches it. */
-function ToolsStep({ extensions, connected, send, next }: ToolsStepProps) {
-  const tiles = extensions.filter((e) => !e.community && !e.alwaysOn && !e.loadError)
-  return (
-    <>
-      <Heading title="Pick your tools" sub="Keep what you’ll use. Change it any time in Settings." />
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-8" aria-label="Extensions">
-        {tiles.map((extension) => (
-          <li key={extension.id} className="flex">
-            <Hint text={extension.description.trim()}>
-              <button
-                type="button"
-                aria-pressed={extension.enabled}
-                disabled={!connected}
-                onClick={() => send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: !extension.enabled })}
-                className={`flex min-h-56 flex-1 items-center gap-10 rounded-lg border p-12 text-left transition-[background-color,border-color,opacity] disabled:opacity-60 ${
-                  extension.enabled ? 'border-accent bg-panel' : 'bg-bg text-muted'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`grid size-18 shrink-0 place-items-center rounded-full border text-xs transition-colors ${
-                    extension.enabled ? 'border-accent bg-accent text-on-accent' : ''
-                  }`}
-                >
-                  {extension.enabled ? '✓' : ''}
-                </span>
-                <span className="min-w-0 font-semibold wrap-break-word">{extension.name}</span>
-              </button>
-            </Hint>
-          </li>
-        ))}
-      </ul>
-      <div className="flex justify-end">
-        <Button variant="primary" onClick={next}>
-          Continue
-        </Button>
-      </div>
-    </>
-  )
+export const START_STEP = {
+  title: 'Where do you want to start?',
+  sub: 'Pick one. The rest is a click away later.',
+  importTitle: 'Import from your setup',
+  newTitle: 'Start new',
+  newDetail: 'Begin with a clean slate. Make spaces as you go.',
 }
 
-type StartStepProps = Pick<Props, 'chats' | 'connected' | 'send'> & {
-  newSpace: () => void
-  importProjects?: () => void
-  chatInHome: () => void
-}
+type StartStepProps = { found: number; detail: string; connected: boolean; importProjects: () => void; startNew: () => void }
 
-function StartStep({ chats, connected, send, newSpace, importProjects, chatInHome }: StartStepProps) {
-  const suggestions = useSuggestions(!!importProjects, connected, send)
-  const setup = useDetectedSetup()
-  const projects = suggestions?.length ?? 0
-  const found = importProjects ? projects + setupCount(setup) : 0
-  const home = chats.some((c) => c.id === HOME_CHAT)
+/**
+ * Where do you want to start?: shown only when the scan found something to import. Two cards and nothing else: Import
+ * from your setup opens the import over the app; Start new goes into the app as it is, with no space made.
+ */
+function StartStep({ found, detail, connected, importProjects, startNew }: StartStepProps) {
   return (
     <>
-      <Heading title="Where do you want to start?" sub="Pick one. The rest is a click away later." />
-      <div className="flex flex-col gap-8">
-        {found > 0 && (
-          <Choice title="Import from your setup" detail={foundText(projects, setup)} primary disabled={!connected} onClick={importProjects!} />
-        )}
-        <Choice
-          title={`New ${CHAT_NOUN.one}`}
-          detail="A folder you work in, with its own agent and history."
-          primary={!found}
-          disabled={!connected}
-          onClick={newSpace}
-        />
-        {home && <Choice title="Just chat in Home" detail="No folder needed. Ask anything." disabled={!connected} onClick={chatInHome} />}
+      <Heading title={START_STEP.title} sub={START_STEP.sub} />
+      <div className="flex flex-col gap-8" data-start-step>
+        {found > 0 && <Choice title={START_STEP.importTitle} detail={detail} primary disabled={!connected} onClick={importProjects} />}
+        <Choice title={START_STEP.newTitle} detail={START_STEP.newDetail} primary={!found} onClick={startNew} />
       </div>
     </>
   )
@@ -410,13 +614,18 @@ function Choice({ title, detail, primary = false, disabled, onClick }: ChoicePro
       disabled={disabled}
       onClick={onClick}
       data-primary={primary || undefined}
+      data-hairline="outline"
       className={`group flex items-center gap-12 rounded-lg border p-16 text-left transition-[background-color,border-color] hover:border-accent disabled:opacity-60 ${
         primary ? 'border-accent bg-panel' : 'bg-bg'
       }`}
     >
       <span className="flex min-w-0 flex-1 flex-col gap-2">
-        <span className="font-semibold">{title}</span>
-        <span className="text-sm text-muted">{detail}</span>
+        <span className="font-semibold" data-handoff-text>
+          {title}
+        </span>
+        <span className="text-sm text-muted" data-handoff-text>
+          {detail}
+        </span>
       </span>
       <span aria-hidden="true" className="text-muted transition-transform group-hover:translate-x-2">
         ›

@@ -11,6 +11,7 @@ import { sandboxingMachine } from './adapters/test-machine.ts'
 import { seedNewInstall } from './chat-store.ts'
 import { openCore, type Core } from './core.ts'
 import { loadCommunityExtensions } from './extensions.ts'
+import { retireCommunityCopies } from './moved-out.ts'
 import { savedOn, savedSwitch } from './main.ts'
 import type { CatalogEntry, CoreMessage } from './shared.ts'
 import { CATALOG_URL, fakeGitHub } from './test-github.ts'
@@ -104,7 +105,6 @@ it('keeps what an older install saved, and offers back each one it had on', () =
     { id: 'artifacts', name: 'Artifacts', repo: 'billwang7599/kothar-artifacts' },
     { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser' },
     { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research' },
-    { id: 'home', name: 'Home', repo: 'billwang7599/kothar-home' },
     { id: 'inspector', name: 'Inspector', repo: 'billwang7599/kothar-inspector' },
     { id: 'bookmarks', name: 'Bookmarks', repo: 'billwang7599/kothar-bookmarks' },
   ])
@@ -122,7 +122,7 @@ it("doesn't offer one the install had turned off, and Not now is for good", asyn
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 1, movedOut: ['notes'] }))
   const first = start(garage)
   // At round 1 it had already been offered Notes; round 2 adds what it had on (every one on by default).
-  for (const id of ['artifacts', 'browser', 'deep-research', 'home', 'inspector', 'bookmarks']) first.handle({ type: 'movedOut.dismiss', id })
+  for (const id of ['artifacts', 'browser', 'deep-research', 'inspector', 'bookmarks']) first.handle({ type: 'movedOut.dismiss', id })
   expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['notes'])
   first.handle({ type: 'movedOut.dismiss', id: 'notes' })
   expect(first.core.workFolder().movedOut).toBeUndefined()
@@ -144,7 +144,7 @@ it('installs Notes from the Marketplace on Install, and from the next start it h
   expect(installed.community).toMatchObject({ source: 'marketplace', repo: 'billwang7599/kothar-notes', version: '1.0.0' })
   expect(first.core.restart().changes).toEqual([{ id: 'notes', name: 'Notes', change: 'start' }])
   // Installed and waiting for a restart, it's still on the notice (which says to restart, in Settings), beside the rest.
-  expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git', 'notes', 'artifacts', 'browser', 'deep-research', 'home', 'inspector', 'bookmarks'])
+  expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git', 'notes', 'artifacts', 'browser', 'deep-research', 'inspector', 'bookmarks'])
   await first.core.close(true)
 
   // What the app does on restart (main.ts).
@@ -156,7 +156,7 @@ it('installs Notes from the Marketplace on Install, and from the next start it h
   expect((globalThis as { kotharNotesSaw?: unknown }).kotharNotesSaw).toEqual({ notes: ['Groceries.md', 'Ideas.md'], sort: 'changed' })
   expect(second.core.extensions().find((e) => e.id === 'notes')).toMatchObject({ enabled: true, community: { running: '1.0.0' } })
   // Running, Notes is done with the notice; the rest are still offered.
-  const rest = ['git', 'artifacts', 'browser', 'deep-research', 'home', 'inspector', 'bookmarks']
+  const rest = ['git', 'artifacts', 'browser', 'deep-research', 'inspector', 'bookmarks']
   expect(second.core.workFolder().movedOut?.map((m) => m.id)).toEqual(rest)
   expect(settingsOf(garage).movedOut).toEqual(rest)
 })
@@ -193,7 +193,7 @@ it('offers an install that saw Git and Notes leave only what left since and it h
   }
   writeFileSync(join(garage, 'settings.json'), JSON.stringify(saved))
   const { core } = start(garage)
-  expect(core.workFolder().movedOut?.map((m) => m.id)).toEqual(['account-rotation', 'artifacts', 'home', 'inspector', 'podcast', 'bookmarks'])
+  expect(core.workFolder().movedOut?.map((m) => m.id)).toEqual(['account-rotation', 'artifacts', 'inspector', 'podcast', 'bookmarks'])
   expect(core.extensions().some((e) => ['home', 'artifacts', 'browser', 'podcast'].includes(e.id))).toBe(false)
   const now = settingsOf(garage)
   expect(now.movedOutVersion).toBe(3)
@@ -247,4 +247,59 @@ it('offers Bookmarks alone to an install that saw the second round, with its boo
   expect(core.workFolder().movedOut).toEqual([{ id: 'bookmarks', name: 'Bookmarks', repo: 'billwang7599/kothar-bookmarks' }])
   expect(readFileSync(join(garage, 'chats/space-1/bookmarks.json'), 'utf8')).toBe('{"marks":[3]}')
   expect(settingsOf(garage).movedOutVersion).toBe(3)
+})
+
+// Home left in round 2 and came back into Kothar: never offered again, and a Marketplace copy gives way to the built-in one.
+it('never offers Home, and drops it from a notice that already offered it', () => {
+  const fresh = tempGarage()
+  writeFileSync(join(fresh, 'settings.json'), JSON.stringify({ engines: {}, extensions: { home: { enabled: true } } }))
+  expect(start(fresh).core.workFolder().movedOut?.map((m) => m.id)).not.toContain('home')
+  const offered = tempGarage()
+  writeFileSync(join(offered, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 3, movedOut: ['git', 'home'] }))
+  const { core, handle } = start(offered)
+  expect(core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git'])
+  // Written with the next save.
+  handle({ type: 'movedOut.dismiss', id: 'git' })
+  expect(settingsOf(offered).movedOut).toBeUndefined()
+})
+
+it("uninstalls a Marketplace copy of Home before it can run, keeping Home's chat and settings, so the built-in Home takes over", async () => {
+  const garage = tempGarage()
+  const at = '2026-12-01T10:00:00.000Z'
+  write(garage, 'chats/main/chat.json', JSON.stringify({ id: 'main', name: 'Home', extension: 'home', folders: [], files: [], engine: 'fake', archived: false, createdAt: at }))
+  write(garage, 'chats/main/log.jsonl', JSON.stringify({ at, type: 'user.message', text: 'Remember the milk' }) + '\n')
+  const manifest: ExtensionManifest = { id: 'home', name: 'Home', version: '1.0.0', author: 'Kothar', description: 'Home.', api: 1, uses: ['tools'] }
+  write(garage, 'community/home/manifest.json', JSON.stringify(manifest))
+  write(garage, 'community/home/main.mjs', "globalThis.kotharCommunityHomeRan = true\nexport default { id: 'home', name: 'Home', description: 'Home.', enabledByDefault: true }\n")
+  write(garage, 'community/home/installed.json', JSON.stringify({ source: 'marketplace', repo: 'billwang7599/kothar-home', tag: 'v1.0.0', version: '1.0.0', installedAt: at, sha256: {} }))
+  write(garage, 'extensions/home/kept.json', '{"x":1}')
+  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 3, communityExtensions: true, extensions: { home: { enabled: true } } }))
+
+  // Nothing to do while Home isn't built in.
+  expect(retireCommunityCopies(garage, ['plan'])).toEqual([])
+  expect(existsSync(join(garage, 'community/home/main.mjs'))).toBe(true)
+  expect(retireCommunityCopies(garage, ['plan', 'home'])).toEqual(['home'])
+  expect(existsSync(join(garage, 'community/home'))).toBe(false)
+  const community = await loadCommunityExtensions(garage, (id) => savedOn(garage, id), (id) => savedSwitch(garage, id))
+  expect(community.map((c) => c.manifest.id)).toEqual([])
+  expect((globalThis as { kotharCommunityHomeRan?: boolean }).kotharCommunityHomeRan).toBeUndefined()
+
+  const adapter = createFakeAdapter([], 0)
+  const home: Extension = { id: 'home', name: 'Home', description: 'Home.', enabledByDefault: true, alwaysOn: true, chats: [{ id: 'main', name: 'Home', instructions: 'You are Home.' }] }
+  const core = openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions: [home], community })
+  cores.push(core)
+  // One Home, the built-in one, with its history; its old community switch is dropped; its files stay.
+  expect(core.chats().filter((c) => c.extension === 'home').map((c) => c.id)).toEqual(['main'])
+  expect(core.extensions().filter((e) => e.id === 'home')).toEqual([expect.objectContaining({ alwaysOn: true, enabled: true })])
+  expect(core.extensions().find((e) => e.id === 'home')?.community).toBeUndefined()
+  expect(readFileSync(join(garage, 'chats/main/log.jsonl'), 'utf8')).toContain('Remember the milk')
+  expect(settingsOf(garage).extensions.home?.enabled).toBeUndefined()
+  expect(readFileSync(join(garage, 'extensions/home/kept.json'), 'utf8')).toBe('{"x":1}')
+  expect(core.workFolder().movedOut).toBeUndefined()
+})
+
+it('startCore uninstalls the Marketplace copy of a built-in Home itself', () => {
+  const mainSource = readFileSync(new URL('./main.ts', import.meta.url), 'utf8')
+  expect(mainSource).toContain('if (!options.extensions) retireCommunityCopies(garage, extensions.map((extension) => extension.id))')
+  expect(mainSource.indexOf('retireCommunityCopies(garage')).toBeLessThan(mainSource.indexOf('await loadCommunityExtensions('))
 })

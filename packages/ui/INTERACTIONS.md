@@ -35,7 +35,7 @@ One set of names, used in CSS (styles.css) and in Motion (controls.tsx). A compo
 | `--base` | 220 ms | Default for anything else |
 | `--slow` | 320 ms | Big layout moves: rows making room for a drag, a fold of many rows, a theme change |
 | `--ease` | `cubic-bezier(0.16, 1, 0.3, 1)` | Ease-out: quick to arrive, slow to settle. Every tween |
-| `--ease-in-out` | cubic in-out (`ease` in chat/glide.ts) | Only for scroll glides, which start from rest |
+| `--ease-in-out` | cubic in-out (`ease` in chat/glide.ts) | Only for scroll glides and the setup screen's fade-out over the app, which start from rest |
 | `SPRING.glide` | `{ type: 'spring', bounce: 0, visualDuration: 0.18 }` | Highlights that follow the pointer or keys |
 | `SPRING.base` | `{ type: 'spring', bounce: 0, visualDuration: 0.22 }` | Default spring; selection, the tab underline |
 | `SPRING.layout` | `{ type: 'spring', bounce: 0, visualDuration: 0.32 }` | Layout: reordering, folds, rows leaving |

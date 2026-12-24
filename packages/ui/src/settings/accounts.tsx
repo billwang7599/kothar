@@ -113,7 +113,9 @@ function AccountRow({ account, inUse, detail, connected, use, remove, children }
         data-account-pick
       >
         <span className="grid w-14 shrink-0 place-items-center text-accent" aria-hidden>
-          {inUse && <Check size={14} strokeWidth={2.25} data-account-check />}
+          {/* The check means "in use and ready": the one in use but signed out (or its login expired) shows none, so
+              "Not signed in" never looks ready. It's still the one in use (aria-pressed). */}
+          {inUse && account.signedIn !== false && !account.expired && <Check size={14} strokeWidth={2.25} data-account-check />}
         </span>
         {/* Both lines keep to one line each: the email cuts off with an ellipsis (its whole text on hover), and the grey
             line under it gives way first, never breaking mid-word. */}

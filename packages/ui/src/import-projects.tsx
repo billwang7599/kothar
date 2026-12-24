@@ -46,9 +46,12 @@ export function resetSuggestions() {
   listeners.forEach((listener) => listener())
 }
 
+/** The core's latest suggested projects, with no asking (undefined until the core answers once). */
+export const useSuggested = () => useSyncExternalStore(subscribe, () => suggested)
+
 /** The suggestions, asked for again each time `ask` turns true (undefined until the core answers once). */
 export function useSuggestions(ask: boolean, connected: boolean, send: (m: ClientMessage) => void) {
-  const folders = useSyncExternalStore(subscribe, () => suggested)
+  const folders = useSuggested()
   useEffect(() => {
     if (ask && connected) send({ type: 'projects.suggest' })
   }, [ask, connected, send])

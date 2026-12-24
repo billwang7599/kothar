@@ -54,6 +54,8 @@ type Accounts = ReturnType<typeof openAccounts>
 
 export type ProtocolDeps = {
   broadcast: (message: CoreMessage) => void
+  /** A window's navigator.onLine (connectivity.ts), keyed by its socket's reply, which the server keeps per socket. */
+  reportOnline?: (client: Reply, online: boolean) => void
   /** A turn's file diff from its kept copies (turn-files.ts), for the changes line; undefined once they're gone. */
   changesPatch?: (chat: Chat, key: string, diff: number, name: string) => string | undefined
   /** The time, for when a chat was read. */
@@ -193,6 +195,7 @@ export function openProtocol(deps: ProtocolDeps) {
   const { broadcast, chatFor, marketplace, accounts } = deps
 
   const handlers = {
+    'connectivity.report': (message, reply) => void deps.reportOnline?.(reply, message.online === true),
     // Chats
     'chat.create': (message) =>
       void deps.createChat({

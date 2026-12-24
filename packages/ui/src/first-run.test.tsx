@@ -171,7 +171,8 @@ test('main.tsx sends every New space entry to the one dialog', () => {
   expect(main).toContain("const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])")
   expect(main).toContain('newSpace: () => connected && newSpace(),')
   expect(main).toContain('newSpace={newSpace}')
-  expect(main).toContain('onClick={newSpace}')
+  // No space open's New space… (no-space-open.tsx) gets the same newSpace.
+  expect(main).toContain('<NoSpaceOpen loaded={state.loaded} connected={connected} newSpace={newSpace} />')
   // The sidebar's nav props are passed as one object to the memoized sidebar.
   expect(main).toContain('askName: setNameRequest,')
   expect(main.match(/setNameRequest\(\{ kind: 'new' \}\)/g)).toHaveLength(1)
@@ -313,4 +314,24 @@ test('an empty chat offers three starters; one puts its prompt in that chat’s 
   // A space with no folder has nothing to tour, so no starters.
   render(<EmptyChat chatId="c9" name="storefront" home={false} canAttach={false} connected />)
   expect(buttons().filter((b) => b.hasAttribute('data-starter'))).toHaveLength(0)
+})
+
+test("Home's first open offers How do I use Kothar? as a quiet starter: asked on a click, never on its own", async () => {
+  const { draftOf } = await import('./drafts.ts')
+  const ask = vi.fn()
+  render(<EmptyChat chatId="main" name="Home" home canAttach={false} connected ask={ask} />)
+  const chips = buttons().filter((b) => b.hasAttribute('data-starter'))
+  expect(chips.map((b) => b.textContent)).toEqual(['How do I use Kothar?', 'What are spaces?', 'Plan my week'])
+  // Nothing is sent just by showing them.
+  expect(ask).not.toHaveBeenCalled()
+  act(() => chips[0]!.click())
+  expect(ask).toHaveBeenCalledWith('How do I use Kothar?')
+  expect(draftOf('main') ?? '').toBe('')
+  // Offline, they can't be clicked.
+  render(<EmptyChat chatId="main" name="Home" home canAttach={false} connected={false} ask={ask} />)
+  expect(buttons().filter((b) => b.hasAttribute('data-starter')).every((b) => b.disabled)).toBe(true)
+})
+
+test("chat.tsx sends Home's starter as the chat's message", () => {
+  expect(chatSource).toContain("ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}")
 })

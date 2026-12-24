@@ -16,6 +16,7 @@ import { openCore } from './core.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { localMachine } from './machine.ts'
+import { retireCommunityCopies } from './moved-out.ts'
 import { startServer } from './server.ts'
 import type { Adapter, Machine } from './shared.ts'
 
@@ -68,6 +69,8 @@ export async function startCore(
     // Keeps the computer awake while agents work (keep-awake.ts). The desktop app passes Electron's powerSaveBlocker,
     // npm run dev on a Mac caffeinate; tests pass nothing, so nothing holds.
     keepAwake?: KeepAwakeHold
+    // After a network error, the first wait before a retry (openCore's onlineRetryMs); tests pass a short one.
+    onlineRetryMs?: number
   } = {},
 ) {
   const { env = process.env, home, uiDir, machine = localMachine } = options
@@ -84,6 +87,8 @@ export async function startCore(
   const defaultEngine = engine ?? adapters[0]?.id ?? ''
   const marketplaceUrl = envVar(env, 'MARKETPLACE_URL')
   const githubToken = envVar(env, 'GITHUB_TOKEN')
+  // Home, built in again: a copy installed from the Marketplace while it was out is uninstalled before it can load.
+  if (!options.extensions) retireCommunityCopies(garage, extensions.map((extension) => extension.id))
   const community = options.extensions ? [] : await loadCommunityExtensions(
     garage,
     (id) => savedOn(garage, id),
@@ -104,6 +109,7 @@ export async function startCore(
     ...(options.openTerminal && { openTerminal: options.openTerminal }),
     ...(options.reveal && { reveal: options.reveal }),
     ...(options.keepAwake && { keepAwake: options.keepAwake }),
+    ...(options.onlineRetryMs !== undefined && { onlineRetryMs: options.onlineRetryMs }),
   })
   if (engine) core.setEngineEnabled(engine, true)
   const work = envVar(env, 'WORK')

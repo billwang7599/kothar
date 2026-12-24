@@ -13,7 +13,7 @@ import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
-import { Button, CHAT_NOUN, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
+import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import { SETTINGS_PAGES, SettingsDialog, type SettingsPage } from './settings.tsx'
 import { aboutYouOf } from './context-panel.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
@@ -23,7 +23,8 @@ import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
 import { dismissGetStarted, getStartedDismissed, GetStartedDialog, setUpDone } from './get-started.tsx'
-import { SetupScreen } from './setup-screen.tsx'
+import { introPlayed, SetupScreen } from './setup-screen.tsx'
+import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
@@ -273,12 +274,11 @@ function App() {
   // it does the dialog open, so the user isn't stuck.
   const [defaultRefused, setDefaultRefused] = useState(false)
   const [triedDefaultAfter, setTriedDefaultAfter] = useState<number>()
-  // A brand-new install (no work folder yet) gets the setup screen instead of Get started, once the folder is set.
-  const [setupScreen, setSetupScreen] = useState(false)
-  if (firstRun && state.connected && triedDefaultAfter === undefined) {
-    setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
-    setSetupScreen(true)
-  }
+  // Each time the app opens, the setup screen opens on its intro: it goes on to setup if
+  // setup isn't done, or else into the workspace. Once per window session, so a reload doesn't play it again.
+  const [introDue] = useState(() => !introPlayed())
+  const [setupScreen, setSetupScreen] = useState(introDue)
+  if (firstRun && state.connected && triedDefaultAfter === undefined) setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
   useEffect(() => {
     if (triedDefaultAfter !== undefined) send({ type: 'workFolder.set', path: state.workFolder.defaultPath })
     // Once per window: a refusal opens the dialog instead of trying again.
@@ -420,7 +420,7 @@ function App() {
   const spaceMadeInGetStarted = useRef(false)
   if (!getStartedAsked && state.loaded && state.workFolder.path) {
     setGetStartedAsked(true)
-    if (!getStartedDismissed() && !setupScreen && !setUpDone(state.engines, state.accounts, state.chats)) {
+    if (!getStartedDismissed() && !setupScreen && !introDue && !setUpDone(state.engines, state.accounts, state.chats)) {
       setGetStarted(true)
       setGetStartedSelf(true)
     }
@@ -591,7 +591,7 @@ function App() {
           <AnimatePresence initial={false}>
             {sidebarShown && (
               <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
-                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }}>
+                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }} data-hairline="right">
                   <ResizeHandle panel="sidebar" />
                   <Sidebar
                     hide={sidebarDocks ? undefined : closeOverlay}
@@ -723,6 +723,7 @@ function App() {
                 engines={state.engines}
                 accounts={accounts}
                 connected={state.connected}
+                connectivity={state.connectivity}
                 send={send}
                 openSettings={openSettings}
                 sidebarOpen={sidebarShown}
@@ -744,28 +745,10 @@ function App() {
               />
             ) : (
               <>
-                <header className="flex h-44 shrink-0 items-center border-b px-12">
+                <header className="flex h-44 shrink-0 items-center border-b px-12" data-hairline="bottom">
                   <PanelToggle side="left" label="Sidebar" noun="sidebar" open={sidebarShown} toggle={toggleSidebar} action="toggleSidebar" />
                 </header>
-                <div className="m-auto flex max-w-420 flex-col items-center gap-12 p-24 text-center text-muted">
-                  <strong className="text-body font-semibold text-text">
-                    {state.loaded
-                      ? `No ${CHAT_NOUN.one} open`
-                      : state.connected
-                        ? 'Loading…'
-                        : 'Connecting to the core…'}
-                  </strong>
-                  {state.loaded && (
-                    <div className="flex flex-wrap justify-center gap-8">
-                      <Button variant="primary" disabled={!connected} onClick={newSpace}>
-                        New {CHAT_NOUN.one}…
-                      </Button>
-                      <Button disabled={!connected} onClick={importProjects}>
-                        Import from your setup…
-                      </Button>
-                    </div>
-                  )}
-                </div>
+                <NoSpaceOpen loaded={state.loaded} connected={connected} newSpace={newSpace} />
               </>
             )}
           </div>
@@ -785,18 +768,18 @@ function App() {
           />
           <Setup
             // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
-            open={setupScreen && !firstRun && !settingsOpen}
+            // At launch it covers the window from the first frame, before the core answers, so the app never shows
+            // under it first. It gives way only to Settings, or to the work-folder dialog if first run's default is refused.
+            open={setupScreen && !(firstRun && defaultRefused) && !settingsOpen}
+            instant={!state.loaded}
             close={closeSetupScreen}
             engines={state.engines}
             accounts={state.accounts}
             chats={listed}
-            extensions={state.extensions}
             connected={connected}
             send={send}
             openSettings={openSettingsLink}
-            newSpace={newSpace}
             importProjects={importProjects}
-            openChat={select}
           />
           <Marketplace
             open={marketplace}
