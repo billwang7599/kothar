@@ -8,6 +8,8 @@
     "./catalog-check": "./src/catalog-check.ts",
     "./server-file": "./src/server-file.ts",
     "./cli-access": "./src/cli-access.ts",
+    "./garage-path": "./src/garage-path.ts",
+    "./tailscale": "./src/tailscale.ts",
     "./main": "./src/main.ts",
     "./fake": "./src/adapters/fake.ts",
     "./test-machine": "./src/adapters/test-machine.ts",

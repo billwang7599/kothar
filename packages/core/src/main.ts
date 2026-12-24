@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { homedir, hostname } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Extension } from '@kothar/extension-api'
 import { antigravity } from './adapters/antigravity.ts'
@@ -14,12 +14,15 @@ import { seedNewInstall } from './chat-store.ts'
 import { cliAccessFiles, newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
 import { enginePath } from './engine-path.ts'
+import { defaultGarage } from './garage-path.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
 import { finishInterruptedInstalls } from './marketplace.ts'
 import { retireCommunityCopies } from './moved-out.ts'
+import { DEVICES_FILE, openRemoteAccess, type RemoteAccess } from './remote-access.ts'
 import { startServer } from './server.ts'
+import { publishedPorts, retireOldEntries, savePublishedPorts } from './tailscale.ts'
 import type { Adapter, Machine } from './shared.ts'
 
 /** What a brand-new install's permissions start as: the built-in Always ask profile. */
@@ -37,23 +40,7 @@ export function envVar(env: Record<string, string | undefined>, name: string): s
   return env[`KOTHAR_${name}`]
 }
 
-/**
- * Kothar's garage: `~/Library/Application Support/Kothar` on macOS. Elsewhere (a Linux server) the XDG data folder,
- * `$XDG_DATA_HOME/kothar`, else `~/.local/share/kothar`; a garage already at the macOS path (made before Linux had
- * its own) is kept, so nothing goes missing.
- */
-export function defaultGarage(
-  home = homedir(),
-  platform: NodeJS.Platform = process.platform,
-  env: Record<string, string | undefined> = {},
-  exists: (path: string) => boolean = existsSync,
-) {
-  const mac = join(home, 'Library', 'Application Support', 'Kothar')
-  if (platform === 'darwin' || exists(mac)) return mac
-  // The spec ignores a relative XDG_DATA_HOME.
-  const data = env.XDG_DATA_HOME && isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : join(home, '.local', 'share')
-  return join(data, 'kothar')
-}
+export { defaultGarage } from './garage-path.ts'
 
 /**
  * The engines Kothar offers. The fake engine (scripted replies, no model) is for development and tests only: it's
@@ -103,12 +90,20 @@ export async function startCore(
     // Files and folders of the host's that hold keys no agent may read (the desktop app's Session Storage): kept from
     // every sandbox while the core runs.
     secrets?: string[]
+    // Run as a server other computers pair with (`kothar server run`, the service; also KOTHAR_SERVER=1): opens the
+    // front door (remote-access.ts) even before any device is paired, so the CLI can make a pairing code.
+    server?: boolean
+    // The app version other computers are told (hello, /.well-known/kothar); read from the desktop package if absent.
+    version?: string
+    // Runs tailscale on a server whose port changed since it was shared (retireOldTailscale); tests pass a fake.
+    tailscale?: Pick<Machine, 'run'>
   } = {},
 ) {
   const { env = process.env, home, uiDir, machine = localMachine } = options
   keepRunningOnStrayRejections()
   const adapters = options.adapters ?? registeredAdapters(env)
-  const extensionsDir = options.extensionsDir ?? STOCK_EXTENSIONS_DIR
+  // KOTHAR_EXTENSIONS_DIR: where a packaged server keeps them (its launcher sets it).
+  const extensionsDir = options.extensionsDir ?? envVar(env, 'EXTENSIONS_DIR') ?? STOCK_EXTENSIONS_DIR
   const { extensions, brokenExtensions } = options.extensions ? { extensions: options.extensions, brokenExtensions: [] } : await loadExtensions(extensionsDir)
   const port = Number(envVar(env, 'PORT') ?? 4317)
   const garage = envVar(env, 'GARAGE') ?? defaultGarage(home, process.platform, env)
@@ -151,19 +146,30 @@ export async function startCore(
   if (work) core.setWorkFolder(work)
   await core.refreshEngines()
   const cliToken = newCliToken()
-  const server = await startServer({ core, port, uiOrigin: uiUrl, token, uiDir, cliToken })
+  const access = openAccess(garage, options.server || envVar(env, 'SERVER') === '1', options.version)
+  const server = await startServer({ core, port, uiOrigin: uiUrl, token, uiDir, cliToken, ...(access && { access }) })
   // Its token drives the core with no Origin, so no agent may read it: a sandboxed one could otherwise turn its own chat
   // to Allow all (cli-access.ts). The same for the file it's written through first, and what the host names.
   const { file: cliFile, temp: cliTemp } = cliAccessFiles(garage)
   // And what extensions keep (Extension.keepFromAgents), such as Browser's pairing code.
   const allowReads = [...[cliFile, cliTemp, ...(options.secrets ?? [])].map(keepFromSandbox), keepListFromSandbox(core.extensionSecrets)]
   const removeCliAccess = writeCliAccess(garage, { port: server.port, token: cliToken, pid: process.pid })
+  // In the background: a server start never waits on Tailscale.
+  const retired = access
+    ? retireOldTailscale(garage, server.port, access, options.tailscale ?? machine, home).catch((error: unknown) =>
+        console.error(`Kothar couldn't check its old Tailscale address: ${error instanceof Error ? error.message : String(error)}`),
+      )
+    : Promise.resolve()
   // Sessions need the server's MCP address, so what was queued before the last quit runs only now.
   core.resume()
   return {
     core,
     garage,
     port: server.port,
+    // The front door for other computers, when open (openAccess).
+    access,
+    // Settles once an old Tailscale entry (KOTHAR_PORT changed) is taken down, or there was none: tests wait on it.
+    retired,
     uiUrl,
     token,
     openUrl: `${uiUrl}/#token=${encodeURIComponent(token)}`,
@@ -172,6 +178,59 @@ export async function startCore(
       for (const allow of allowReads) allow()
       await Promise.all([core.close(force), server.close()])
     },
+  }
+}
+
+/**
+ * The front door for other computers (remote-access.ts), opened only on a server or once a device has been paired with
+ * this main folder (devices.json exists). Otherwise it stays shut and the core is exactly what it was without it: no
+ * pairing route, no device origin, nothing read but one missing file. (Imported statically: the desktop build bundles
+ * the core into one file, which a dynamic import would split.)
+ */
+function openAccess(garage: string, server: boolean | undefined, version: string | undefined): RemoteAccess | undefined {
+  if (!server && !existsSync(join(garage, DEVICES_FILE))) return undefined
+  const access = openRemoteAccess({ garage, app: version ?? appVersion(), name: hostname() })
+  if (access.damaged) console.error(`Kothar: ${access.damaged} No other computer can connect until it's fixed or moved.`)
+  return access
+}
+
+/**
+ * On a server shared on Tailscale with another core port before (KOTHAR_PORT changed), takes the old entry down: left
+ * up, it sends Kothar's visitors, device tokens included, to whatever listens on that port next. It isn't shared again
+ * by itself: the user runs expose. Runs tailscale only when tailscale.json names a port other than this one.
+ */
+async function retireOldTailscale(garage: string, port: number, access: RemoteAccess, machine: Pick<Machine, 'run'>, home = homedir()) {
+  const old = publishedPorts(garage).filter((p) => p !== port)
+  if (old.length === 0) return
+  const result = await retireOldEntries({ machine, cwd: home }, { corePort: port, oldCorePorts: old })
+  const failed = (failure: { message: string }) =>
+    console.error(`Kothar's port changed from ${old.join(', ')} to ${port}, and its old Tailscale address couldn't be taken down: ${failure.message}`)
+  if (!result.ok) return failed(result.failure)
+  // Only what this clean-up handled: an expose that ran meanwhile saved the new port and its address, and they stay.
+  // An address whose entry came down is forgotten even when a later one failed.
+  const live = new Set(result.live)
+  for (const origin of access.publicOrigins()) {
+    if (result.removed.includes(Number(new URL(origin).port || 443)) && !live.has(origin)) access.setPublicOrigin(origin, false)
+  }
+  // The old ports stay saved, so the next start tries what's left again.
+  if (result.failure) return failed(result.failure)
+  savePublishedPorts(garage, publishedPorts(garage).filter((p) => !old.includes(p)))
+  if (result.removed.length) {
+    console.log(`Kothar's port changed from ${old.join(', ')} to ${port}, so its old Tailscale address was taken down. Share it again: kothar server expose --tailscale`)
+  }
+}
+
+// The version the desktop app ships as (packages/desktop/package.json), the one number Kothar releases under. A
+// packaged server (npm run package:server) has it in VERSION, beside lib/ where the bundle runs from.
+export function appVersion(): string {
+  try {
+    const { version } = JSON.parse(readFileSync(new URL('../../desktop/package.json', import.meta.url), 'utf8'))
+    if (typeof version === 'string') return version
+  } catch {}
+  try {
+    return readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim() || '0.0.0'
+  } catch {
+    return '0.0.0'
   }
 }
 
@@ -210,9 +269,19 @@ export async function runRestartable(start: (restart: () => void) => ReturnType<
 }
 
 // How long a SIGTERM waits for running turns to end on their own before stopping them as a second signal would, on
-// Linux. A service manager sends SIGTERM once and nobody is there to press Ctrl+C again; systemd SIGKILLs after 90 s,
-// which skips the exit handler that stops engines, and turns can take up to the core's 60 s stop grace to end.
+// Linux and for our macOS service. A service manager sends SIGTERM once and nobody is there to press Ctrl+C again;
+// systemd and launchd SIGKILL after 90 s (TimeoutStopSec, ExitTimeOut), which skips the exit handler that stops engines,
+// and turns can take up to the core's 60 s stop grace to end.
 export const TERM_WAIT_MS = 10_000
+
+/**
+ * termWaitMs for closeOnSignals: on Linux always, on macOS only as our launchd service. `kothar` in a Mac terminal and
+ * the desktop app keep waiting for running turns after a SIGTERM, as before.
+ */
+export function termWaitFor(platform: string, env: Record<string, string | undefined>, { stdoutIsTerminal = false }: { stdoutIsTerminal?: boolean } = {}) {
+  if (platform !== 'linux' && !(platform === 'darwin' && runsAsService(env, { stdoutIsTerminal }))) return undefined
+  return Number(env.KOTHAR_TERM_WAIT_MS) || TERM_WAIT_MS
+}
 
 /**
  * Stops the core on SIGINT, SIGTERM or SIGHUP: the first asks running turns to end, a second stops them, a third
@@ -245,21 +314,51 @@ export function closeOnSignals(close: (force?: boolean) => Promise<void>, { term
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => void shutdown(signal))
 }
 
-if (import.meta.main) {
+/**
+ * Whether this process runs under a service manager, whose log keeps its output (systemd's journal), so the window's
+ * token must never be printed. Our own units set KOTHAR_SERVICE=1: always a service. systemd sets INVOCATION_ID and
+ * JOURNAL_STREAM for every service, but a terminal started by one (GNOME Terminal is a systemd user service) passes them
+ * on to its shells, so with stdout on a real terminal they don't count: a terminal isn't a log.
+ */
+export function runsAsService(env: Record<string, string | undefined>, { stdoutIsTerminal = false }: { stdoutIsTerminal?: boolean } = {}) {
+  if (env.KOTHAR_SERVICE === '1') return true
+  if (stdoutIsTerminal) return false
+  return !!env.INVOCATION_ID || !!env.JOURNAL_STREAM
+}
+
+/**
+ * The lines the core prints when it starts. The window's link carries its token, so it's printed only for a window
+ * on this computer, from a terminal: never on a server (no window there; other computers pair instead) and never as a
+ * service.
+ */
+export function startLines(kothar: { port: number; garage: string; openUrl: string }, { server, service }: { server: boolean; service: boolean }) {
+  const lines = [`Kothar core on ws://127.0.0.1:${kothar.port} (main folder ${kothar.garage})`]
+  if (server) lines.push('Pair a computer with: kothar server pair')
+  else if (!service) lines.push(`Open ${kothar.openUrl}`)
+  return lines
+}
+
+/** Runs the core in this process until a signal stops it: `node main.ts`, npm run dev, and `kothar server run`. */
+export async function runCoreProcess({ server = false }: { server?: boolean } = {}) {
   try {
     // A service (systemd) starts the core with a short PATH; engines are found the same as from a terminal. Not on macOS,
     // whose app sets its PATH from the login shell.
     if (process.platform === 'linux') process.env.PATH = enginePath(process.env.PATH, homedir())
     const env = { ...process.env }
+    const asServer = server || envVar(env, 'SERVER') === '1'
     // The UI must find the core again after a restart, so the token stays the same.
     env.KOTHAR_TOKEN ||= randomBytes(32).toString('base64url')
-    const run = await runRestartable((restart) => startCore({ env, restart, ...(process.platform === 'darwin' && { keepAwake: caffeinateHold }) }))
-    const kothar = run.current()
-    console.log(`Kothar core on ws://127.0.0.1:${kothar.port} (main folder ${kothar.garage})`)
-    console.log(`Open ${kothar.openUrl}`)
-    closeOnSignals(run.close, process.platform === 'linux' ? { termWaitMs: Number(env.KOTHAR_TERM_WAIT_MS) || TERM_WAIT_MS } : {})
+    const run = await runRestartable((restart) =>
+      startCore({ env, restart, server: asServer, ...(process.platform === 'darwin' && { keepAwake: caffeinateHold }) }),
+    )
+    const stdoutIsTerminal = process.stdout.isTTY === true
+    for (const line of startLines(run.current(), { server: asServer, service: runsAsService(env, { stdoutIsTerminal }) })) console.log(line)
+    const termWaitMs = termWaitFor(process.platform, env, { stdoutIsTerminal })
+    closeOnSignals(run.close, termWaitMs === undefined ? {} : { termWaitMs })
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exit(1)
   }
 }
+
+if (import.meta.main) await runCoreProcess()

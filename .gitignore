@@ -9,3 +9,6 @@ dist/
 # npm run package
 packages/desktop/build/
 packages/desktop/release/
+
+# The self-hosted server package (npm run package:server)
+/build/
