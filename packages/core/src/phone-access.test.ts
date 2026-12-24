@@ -1,7 +1,7 @@
 // Phone access (phone-access.ts, server.ts): a phone pairs once over the Tailscale address and from then on is known
 // by two halves, an HttpOnly cookie (which alone only reads) and a key its page keeps (sent in a header or the
 // socket's subprotocol); the window turns it on and off with a fake Tailscale. Never a real Tailscale.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -369,6 +369,37 @@ describe('signing a phone out and turning phone access off', () => {
     expect((await call(port, 'GET', '/chats/nope/image?path=x.png', { headers: cookie(paired.read) })).status).toBe(401)
     expect((await call(port, 'DELETE', `/uploads/${'0'.repeat(32)}`, { origin: PUBLIC, headers: both(paired) })).status).toBe(401)
     expect(await socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
+  })
+
+  it('a signed-out phone’s cookie stops reading a chat’s pictures and files at once, and its open socket closes', async () => {
+    const { port, access, core, garage } = await serve({ access: 'on' })
+    const folder = join(garage, 'project')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'plot.png'), Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'))
+    writeFileSync(join(folder, 'report.pdf'), '%PDF-1.4\n')
+    core.handle({ type: 'chat.create', name: 'Space', folders: [folder] }, () => {})
+    const chatId = encodeURIComponent(core.chats().find((c) => c.name === 'Space')!.id)
+    const picture = `/chats/${chatId}/image?path=plot.png`
+    const file = `/chats/${chatId}/file?path=report.pdf`
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const other = await phonePair(port, access().createPairingCode().code)
+    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
+    await typesOf(phone, 2)
+    // As the page asks for them: an <img> or a same-origin GET names no Origin; a fetch from the page names its own.
+    const asks = [{}, { origin: PUBLIC }]
+    for (const path of [picture, file]) {
+      for (const ask of asks) expect((await call(port, 'GET', path, { ...ask, headers: cookie(paired.read) })).status, path).toBe(200)
+    }
+
+    access().revoke(JSON.parse(paired.answer.body).deviceId)
+    // Nothing awaited between the sign-out and these: the very next request is refused.
+    const after = await Promise.all(
+      [picture, file].flatMap((path) => asks.map((ask) => call(port, 'GET', path, { ...ask, headers: cookie(paired.read) }))),
+    )
+    expect(after.map((a) => a.status)).toEqual([401, 401, 401, 401])
+    expect(await phone.closed).toBe(BAD_TOKEN_CLOSE_CODE)
+    // Another phone, still paired, reads on.
+    expect((await call(port, 'GET', picture, { headers: cookie(other.read) })).status).toBe(200)
   })
 
   it('off shuts every phone out at once, though they stay paired', async () => {
