@@ -7,7 +7,7 @@
 // From the repo root. Measures, with no browser and no engine:
 // - firstUseMs: from a tool call on a stopped extension to its answer (start the process, load main.mjs, hello, run);
 // - idleProcessMB / idleOwnMB: one idle, running extension's process, resident, and what it holds alone (Linux only:
-//   its private pages, not shared libraries);
+//   its anonymous pages, not Node's binary or shared libraries);
 // - idleBusyMsPerS: the CPU that idle process uses, per second (it should sleep on its socket: ~0);
 // - callUs / callSyncReadUs: a warm tool call that returns at once, and one that also reads from Kothar synchronously
 //   (host.chat, the instant-read path);
@@ -130,8 +130,11 @@ export async function measureExtensionProcess({ runs = 9, calls = 2000, compare 
     const rssKb = Number(execFileSync('ps', ['-o', 'rss=', '-p', String(pid)], { encoding: 'utf8' }).trim())
     let ownKb: number | undefined
     try {
+      // Its anonymous pages (heap, stacks), which no other process can share. Not its private pages: a page of Node's
+      // own binary counts as private when no other process happens to have it mapped at that moment, so on a busy
+      // machine the same process read 42.7 MB "private" where it usually reads 19-20, with the same resident size.
       const rollup = readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8')
-      ownKb = ['Private_Clean', 'Private_Dirty'].map((key) => Number(new RegExp(`${key}:\\s+(\\d+)`).exec(rollup)?.[1] ?? 0)).reduce((a, b) => a + b, 0)
+      ownKb = Number(/^Anonymous:\s+(\d+)/m.exec(rollup)?.[1] ?? 0)
     } catch {
       // Not Linux.
     }

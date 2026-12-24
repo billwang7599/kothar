@@ -1,7 +1,7 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
 // the right sidebar (right-sidebar.tsx) beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent as ReactWheelEvent } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
 import { draftOf, draftQuotesOf, saveDraft, saveDraftQuotes, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
@@ -178,6 +178,10 @@ function exactTopIn(list: HTMLElement, el: HTMLElement) {
 const halfDevicePx = () => 0.5 / (globalThis.devicePixelRatio || 1)
 /** Within this of the bottom, the view follows new output down. */
 export const FOLLOW_PX = 16
+/** Keys that scroll the transcript down. */
+const DOWN_KEYS = new Set(['ArrowDown', 'PageDown', 'End', ' '])
+/** How long after the last scroll (or the pointer's last move) the transcript's rows take the pointer again. */
+const SCROLL_HOVER_MS = 150
 
 type TranscriptRowProps = Omit<ComponentProps<typeof TurnSteps>, 'steps'> & {
   row: ReturnType<typeof foldSteps>[number]
@@ -724,6 +728,26 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // Every layout change follows (keepRoom), mostly with nothing held: set only when there was room.
     if (roomRef.current && roomRef.current.style.height !== '0px') roomRef.current.style.height = '0px'
   }
+  /**
+   * Shrinks the room at once to what the view shows of it, so the scroll ends where the view is: what's out of sight
+   * below goes and nothing the user sees moves (the Interrupted row landing included). Only the room's height changes;
+   * the view itself isn't moved here (put).
+   */
+  const roomToView = (list: HTMLElement, room: HTMLElement) => {
+    const content = list.scrollHeight - (parseFloat(room.style.height) || 0)
+    room.style.transition = ''
+    room.style.height = `${Math.max(0, Math.round(list.scrollTop + list.clientHeight - content))}px`
+  }
+  /** After a stop: the room goes, easing (DESIGN.md → Motion), and the view comes down with it to end at the transcript. */
+  const letRoomGo = (list: HTMLElement, room: HTMLElement) => {
+    roomToView(list, room)
+    if (!reducedMotion()) {
+      void room.offsetHeight
+      room.style.transition = 'height var(--base) var(--ease)'
+    }
+    unpin()
+    following.current = true
+  }
   /** Sizes the room under the held message, and scrolls it to the top once it first shows. */
   const keepRoom = () => {
     const list = listRef.current
@@ -750,13 +774,14 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const last = contentRef.current?.lastElementChild
     const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
     const below = end + parseFloat(getComputedStyle(list).paddingBottom) - top
-    // Stopped (Esc, Stop) while the view is where Kothar put it (held, or let go of by a move that came back there): no
-    // reply comes to fill the room, so it goes, and the view eases down with it to end at the transcript (DESIGN.md →
-    // Motion). A user reading above keeps the room, so nothing they see moves.
-    if (stopped && (held.held || (held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1))) {
-      room.style.transition = reducedMotion() ? '' : 'height var(--base) var(--ease)'
-      unpin()
-      following.current = true
+    // Stopped (Esc, Stop): no reply comes to fill the room. While the view is where Kothar put it (held, or let go of by
+    // a stray step within FOLLOW_PX, as at the bottom) it goes, and the view eases down with it to end at the
+    // transcript (DESIGN.md → Motion). A user reading above keeps only the room in view, so nothing they see moves; it
+    // goes once they scroll on down to it (userScrolls).
+    if (stopped) {
+      if (held.held || (held.to !== undefined && Math.abs(list.scrollTop - held.to) <= FOLLOW_PX)) return letRoomGo(list, room)
+      roomToView(list, room)
+      if (!parseFloat(room.style.height)) unpin()
       return
     }
     // Once the user took the view, the room stays as it is, so nothing they see moves. Set only when it changes: each
@@ -802,9 +827,120 @@ export const Chat = memo(function Chat(props: ChatProps) {
     measure()
     keepWindowSoon(true)
   }
+  /**
+   * While the transcript scrolls under a still pointer, a clear layer over its view takes the pointer (the shield):
+   * each row sliding under it changed :hover, and the next scroll event's reads of the layout (the end, the jump
+   * button's gap, the eye) restyled the transcript for it mid-frame, two thirds of plain scrolling's style work. One
+   * layer switched on and off, not the rows: pointer-events set on the rows restyled every row each time it changed.
+   * A sideways swipe over a code block or table that scrolls sideways is passed on to it (passSideways). Not while a
+   * button is down (a text selection being dragged keeps its events) or the pointer just moved
+   * (it's on its way to something); back SCROLL_HOVER_MS after the last scroll, or at once when the pointer moves.
+   */
+  const hover = useRef({ timer: 0, at: 0, moved: -Infinity, pressed: false, unpress: null as (() => void) | null, view: -1, rescue: null as { x: number; y: number } | null })
+  const shieldRef = useRef<HTMLDivElement>(null)
+  // The shield's timer and a press's window listeners live as long as the shield: cleared when it goes, so none fires
+  // into a view that's gone (or a test that has finished). One function for the view's life, so React only calls its
+  // cleanup when the shield leaves, never on a render.
+  const [shieldMounted] = useState(() => (el: HTMLDivElement | null) => {
+    shieldRef.current = el
+    return () => {
+      const h = hover.current
+      window.clearTimeout(h.timer)
+      h.timer = 0
+      h.unpress?.()
+      shieldRef.current = null
+    }
+  })
+  const holdHover = () => {
+    const shield = shieldRef.current
+    const list = listRef.current
+    const h = hover.current
+    const now = performance.now()
+    if (!shield || !list || h.pressed || now - h.moved < SCROLL_HOVER_MS) return
+    h.at = now
+    if (h.timer) return
+    // As tall as the view inside its padding, set when that changes: any taller and it would add room to scroll into.
+    if (h.view !== list.clientHeight) {
+      h.view = list.clientHeight
+      const pad = getComputedStyle(list)
+      const px = `${Math.max(0, h.view - (parseFloat(pad.paddingTop) || 0) - (parseFloat(pad.paddingBottom) || 0))}px`
+      Object.assign(shield.style, { height: px, marginBottom: `-${px}` })
+    }
+    shield.style.pointerEvents = 'auto'
+    const done = () => {
+      const wait = h.at + SCROLL_HOVER_MS - performance.now()
+      h.timer = wait > 0 ? window.setTimeout(done, wait) : 0
+      if (!h.timer) releaseHover()
+    }
+    h.timer = window.setTimeout(done, SCROLL_HOVER_MS)
+  }
+  const releaseHover = () => {
+    const h = hover.current
+    window.clearTimeout(h.timer)
+    h.timer = 0
+    if (shieldRef.current?.style.pointerEvents) shieldRef.current.style.pointerEvents = ''
+  }
+  /** A press: rows take the pointer again at once, and it keeps them while it lasts. */
+  const pressed = (e: ReactPointerEvent<HTMLElement>) => {
+    const h = hover.current
+    // Pressed on a row the pointer went through as the scroll stopped: its click is passed on to that row (clicked).
+    h.rescue = h.timer && e.target === shieldRef.current ? { x: e.clientX, y: e.clientY } : null
+    releaseHover()
+    if (h.pressed) return
+    h.pressed = true
+    const up = () => {
+      h.pressed = false
+      h.unpress = null
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+    h.unpress = up
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+  }
+  /** The click of a press that landed on the transcript itself while its rows ignored the pointer, given to the row. */
+  const clicked = (e: ReactMouseEvent<HTMLElement>) => {
+    const at = hover.current.rescue
+    hover.current.rescue = null
+    if (!at || e.target !== e.currentTarget) return
+    const el = document.elementFromPoint(at.x, at.y)
+    if (!el || el === e.currentTarget || !contentRef.current?.contains(el)) return
+    // The click itself is the init: its position, keys, button and count (a click bubbles and can be cancelled).
+    el.dispatchEvent(new MouseEvent('click', e.nativeEvent))
+  }
+  /**
+   * A sideways wheel or swipe that reached the transcript itself because its rows ignored the pointer: given to the
+   * code block or table under the pointer, as it would have gone with the rows taking it, for the rest of that swipe.
+   */
+  const sideways = useRef<{ el: HTMLElement; at: number } | null>(null)
+  const passSideways = (e: ReactWheelEvent<HTMLElement>) => {
+    if (e.target !== shieldRef.current || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+    const now = performance.now()
+    let to = sideways.current
+    if (!to || now - to.at > SCROLL_HOVER_MS) {
+      sideways.current = null
+      const content = contentRef.current
+      if (!hover.current.timer || !content) return
+      releaseHover()
+      const under = document.elementFromPoint(e.clientX, e.clientY)
+      let el = under instanceof HTMLElement && content.contains(under) ? under : null
+      while (el && el !== content && el.scrollWidth <= el.clientWidth) el = el.parentElement
+      if (!el || el === content) return
+      to = sideways.current = { el, at: now }
+    }
+    to.at = now
+    to.el.scrollLeft += e.deltaX
+  }
+  const pointerMoved = (e: ReactPointerEvent<HTMLElement>) => {
+    // A move of the pointer itself, not one the browser makes up for what slid under it.
+    if (!e.movementX && !e.movementY) return
+    hover.current.moved = performance.now()
+    if (hover.current.timer) releaseHover()
+  }
   const scrolled = () => {
     const list = listRef.current
     if (!list) return
+    holdHover()
     recordScroll(workFolder.debugMode === true, chat.id, send)
     const top = list.scrollTop
     const end = list.scrollHeight - list.clientHeight
@@ -920,6 +1056,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
     letGo()
     // A wheel or trackpad step up lets go at once, before output arriving ahead of its scroll event pulls it back.
     if (deltaY < 0 && (listRef.current?.scrollTop ?? 0) > 0) following.current = false
+    // After a stop, the room still in view goes once the user scrolls on down at the end: the view eases to the transcript.
+    const list = listRef.current
+    const room = roomRef.current
+    if (deltaY > 0 && stopped && pin.current && list && room && list.scrollHeight - list.scrollTop - list.clientHeight <= 1) letRoomGo(list, room)
   }
 
   // The loaded parts of a long chat (state.ts): the latest part, from `from` to the log's end, and while the view is
@@ -1012,8 +1152,17 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const opened = useRef(false)
   /** The first row in view, kept in place while what's above it changes. */
   const viewAnchor = (list: HTMLElement, rows: HTMLElement[]) => {
-    const node = rows.find((row) => topIn(list, row) + row.offsetHeight > list.scrollTop)
-    anchor.current = node && list ? anchorAt(list, node) : null
+    // Rows are in order down the page: the first whose bottom is below the view's top, found by halving (as seeEye).
+    let node: HTMLElement | undefined
+    for (let lo = 0, hi = rows.length - 1; lo <= hi; ) {
+      const mid = (lo + hi) >> 1
+      const row = rows[mid]!
+      if (topIn(list, row) + row.offsetHeight > list.scrollTop) {
+        node = row
+        hi = mid - 1
+      } else lo = mid + 1
+    }
+    anchor.current = node ? anchorAt(list, node) : null
   }
   /** Loads what's near the view and lets go of what's far from it, as plan() says, one step at a time. */
   const keepWindow = () => {
@@ -1030,15 +1179,24 @@ export const Chat = memo(function Chat(props: ChatProps) {
       if (px === undefined) margins.set(el.className, (px = parseFloat(getComputedStyle(el).marginTop) || 0))
       return px
     }
+    // Each row's place is read only if plan() asks for it, once: it reads the loaded edges and a few rows near the view,
+    // so a step no longer reads every loaded row (topIn was plain scrolling's costliest function on a long chat).
     const rows = els.map((el, i): RowBox => {
-      const top = topIn(list, el)
       const turn = el.dataset.turn === undefined ? undefined : Number(el.dataset.turn)
+      let top: number | undefined
+      let bottom: number | undefined
       return {
         ...(turn !== undefined && { turn }),
         part: el.dataset.part === 'window' ? 'window' : 'tail',
-        top,
-        bottom: top + el.offsetHeight,
-        boxTop: turn !== undefined || i === 0 ? top - margin(el) : top,
+        get top() {
+          return (top ??= topIn(list, el))
+        },
+        get bottom() {
+          return (bottom ??= this.top + el.offsetHeight)
+        },
+        get boxTop() {
+          return turn !== undefined || i === 0 ? this.top - margin(el) : this.top
+        },
       }
     })
     const aboveEl = content.querySelector<HTMLElement>('[data-gone="above"]')
@@ -1529,17 +1687,23 @@ export const Chat = memo(function Chat(props: ChatProps) {
           onWheel={(event) => {
             recordScroll(workFolder.debugMode === true, chat.id, send)
             if (recording()) note('wheel', { dy: event.deltaY, mode: event.deltaMode })
+            passSideways(event)
             userScrolls(event.deltaY)
           }}
           onTouchStart={() => userScrolls()}
-          onKeyDown={() => userScrolls()}
+          onKeyDown={(e) => userScrolls(DOWN_KEYS.has(e.key) ? 1 : 0)}
           // A press on the scrollbar (or anywhere in the transcript) takes over from the ↓ button's glide and the held
           // message's scroll to the top.
           onPointerDown={() => {
             stopGlide()
             letGo()
           }}
+          onPointerDownCapture={pressed}
+          onPointerMove={pointerMoved}
+          onClick={clicked}
         >
+          {/* Takes the pointer while the view scrolls (holdHover); otherwise lets it through. No height in the flow. */}
+          <div ref={shieldMounted} className="pointer-events-none sticky top-0 z-30 shrink-0" aria-hidden="true" data-hover-shield="" />
           <div
             className="mx-auto flex w-full max-w-column flex-1 flex-col gap-10"
             ref={contentRef}

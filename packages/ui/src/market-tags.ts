@@ -6,7 +6,7 @@ import type { Tag } from './controls.tsx'
 
 // The riskiest uses, which act as the user: their tags are amber. The rest (running programs, the network, files) every
 // community extension could do anyway, which the trust line says once, so they stay muted.
-export const REACHING: readonly string[] = ['permissions', 'sendMessages', 'reviewSubagents', 'accounts']
+export const REACHING: readonly string[] = ['permissions', 'sendMessages', 'reviewSubagents', 'accounts', 'browser']
 
 /**
  * A use as its tag: its short words and, as the tooltip, its sentence. A use this Kothar doesn't know yet (a newer
@@ -21,7 +21,7 @@ export function useTag(use: string): Tag {
   return { label: words ? words[0]!.toUpperCase() + words.slice(1) : 'Something new', hint: 'A use this version of Kothar doesn’t know yet' }
 }
 
-export const usesTags = (uses: readonly string[]) => uses.map(useTag)
+const usesTags = (uses: readonly string[]) => uses.map(useTag)
 
 /**
  * The tag an extension that keeps running while it's on gets after its uses (ExtensionManifest.background). Every other

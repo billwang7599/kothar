@@ -59,7 +59,7 @@ const COMPLETE_TIMEOUT_MS = 120_000
 // The run's own --gemini-dir, made on the machine that runs agy, with Kothar's settings in it. Arguments go to
 // `agy acp`; KOTHAR_AGY_SETTINGS carries the settings (on the environment, never in `ps`). agy's self-updater is off
 // (AGY_CLI_DISABLE_AUTO_UPDATE), so a session never swaps the binary under another one.
-export const LAUNCH = `dir=$(mktemp -d "\${TMPDIR:-/tmp}/kothar-agy.XXXXXX") || exit
+const LAUNCH = `dir=$(mktemp -d "\${TMPDIR:-/tmp}/kothar-agy.XXXXXX") || exit
 trap 'rm -rf "$dir"' EXIT
 trap 'exit 143' HUP INT TERM
 mkdir -p "$dir/antigravity-cli" || exit

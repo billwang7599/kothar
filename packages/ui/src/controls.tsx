@@ -171,7 +171,7 @@ type HintProps = Omit<ComponentProps<typeof Tooltip.Trigger>, 'asChild'> & {
 }
 
 /** Whether el, or an element inside it that clips its overflow, has more text than it shows. */
-export function isCut(el: Element | null) {
+function isCut(el: Element | null) {
   if (!el) return false
   return [el, ...el.querySelectorAll('*')].some(
     (e) =>
@@ -358,9 +358,15 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
   const [own, setOwn] = useState(false)
   if (!text && own) setOwn(false)
   const shut = useCallback(() => setOwn(false), [])
+  const shown = !!text && (whenCut ? own : (open ?? own))
+  // The tooltip's portal and box mount the first time it opens and stay: a closed one renders nothing in them, and
+  // every row's icon buttons carry one, so never-hovered ones skip two Presence trees each. Root and Trigger always
+  // render, so the trigger itself never remounts (focus, refs and its own state survive the first hover).
+  const [used, setUsed] = useState(false)
+  if (shown && !used) setUsed(true)
   return (
     <Tooltip.Root
-      open={!!text && (whenCut ? own : (open ?? own))}
+      open={shown}
       onOpenChange={(next) => {
         const showing = !!text && next && (!whenCut || isCut(trigger.current))
         setOwn(showing)
@@ -383,11 +389,13 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
       >
         {children}
       </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content asChild side={side} align={align} sideOffset={6} collisionPadding={8}>
-          <HintBubble>{text}</HintBubble>
-        </Tooltip.Content>
-      </Tooltip.Portal>
+      {(used || shown) && (
+        <Tooltip.Portal>
+          <Tooltip.Content asChild side={side} align={align} sideOffset={6} collisionPadding={8}>
+            <HintBubble>{text}</HintBubble>
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      )}
     </Tooltip.Root>
   )
 }
@@ -615,7 +623,7 @@ const BUTTON_VARIANTS = {
   ghost: 'border-transparent text-muted enabled:hover:bg-wash enabled:hover:text-text enabled:active:bg-hover',
 }
 /** The label that's always a ghost button unless a variant is given: backing out never outweighs the answer. */
-export const CANCEL = 'Cancel'
+const CANCEL = 'Cancel'
 /**
  * A confirm's way back out. Cancel, unless the answer itself cancels something ("Cancel plan"): two buttons both saying
  * Cancel leave the user guessing which one cancels, so the way out says Go back.
@@ -1120,7 +1128,7 @@ export const JUMP_LANE_PX = 44
  * Where the toasts sit: above the open chat's ↓ button, over what's below its transcript (waits, queue, the composer:
  * [data-toasts-above]), ending at the composer's right edge; else the window's corner.
  */
-export function toastPlace(view: { width: number; height: number }, below?: { top: number }, composer?: { right: number; width: number }) {
+function toastPlace(view: { width: number; height: number }, below?: { top: number }, composer?: { right: number; width: number }) {
   if (!below || !composer?.width) return { bottom: 16, right: 16 }
   return { bottom: Math.max(16, view.height - below.top + JUMP_LANE_PX + 8), right: Math.max(16, view.width - composer.right) }
 }

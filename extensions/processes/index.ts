@@ -11,14 +11,13 @@ import type { ChatDetail, ChatSummary, Extension, ExtensionAction, ExtensionCont
 // after a restart the ones Kothar's quitting stopped are listed with Run again. Nothing starts again on its own. The
 // Processes tab shows them to the user, once a space has one.
 
-// What every session with Kothar's tools is told (the prompt "instructions").
+// What every session with Kothar's tools is told (the prompt "instructions"): the rules, which some engines (Claude
+// Code) need before they load a tool's description. What each tool does and returns is in its description.
 export const PROCESSES_INSTRUCTIONS =
   'Start anything long-running (a dev server, a watcher, anything that doesn’t exit on its own) with the ' +
   'start_process tool, never in your shell’s background (`&`, nohup, run_in_background): your session ends ' +
-  'with your turn and takes those with it. A process from start_process belongs to the space, keeps running ' +
-  'between messages, and the lead, its subagents and the user all see it. Call list_processes before ' +
-  'starting one and use what is already running instead of starting it twice. read_output shows what it ' +
-  'printed (and its address, once it opens a port); stop_process stops it when it’s no longer needed.'
+  'with your turn and takes those with it. Processes belong to the space, shared by its lead, subagents and the ' +
+  'user, so call list_processes first and use what is already running; stop_process what you no longer need.'
 
 // One of this extension's prompts as the user left it in Settings (host.prompt), else its default, as with a host
 // that has no prompts (a test's).

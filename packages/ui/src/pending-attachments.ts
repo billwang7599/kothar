@@ -4,7 +4,7 @@ import type { FileUpload } from './connection.ts'
 
 const KEY = 'kothar.pendingAttachments'
 /** The most file contents kept in localStorage across a reload, in bytes of base64. */
-export const STORED_BYTES = 2_000_000
+const STORED_BYTES = 2_000_000
 
 const lists = new Map<string, Pending[]>()
 const listeners = new Set<() => void>()

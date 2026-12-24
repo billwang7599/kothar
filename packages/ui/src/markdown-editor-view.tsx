@@ -508,7 +508,7 @@ const math = StateField.define<MathState>({
 })
 
 /** The decorations outside every formula: Markdown read inside TeX (a_1 b_2 as emphasis) isn't Markdown. */
-export function outsideMath(ranges: Range<Decoration>[], spans: MathSpan[]): Range<Decoration>[] {
+function outsideMath(ranges: Range<Decoration>[], spans: MathSpan[]): Range<Decoration>[] {
   if (!spans.length) return ranges
   const sorted = [...ranges].sort((a, b) => a.from - b.from)
   const out: Range<Decoration>[] = []
@@ -736,7 +736,7 @@ async function base64Of(file: Blob): Promise<string> {
 }
 
 /** Ticks or unticks the task whose [ ] starts at pos. */
-export function toggleTask(view: EditorView, pos: number) {
+function toggleTask(view: EditorView, pos: number) {
   const marker = view.state.doc.sliceString(pos, pos + 3)
   if (!/^\[[ xX]\]$/.test(marker)) return false
   view.dispatch({ changes: { from: pos + 1, to: pos + 2, insert: marker[1] === ' ' ? 'x' : ' ' }, userEvent: 'input' })

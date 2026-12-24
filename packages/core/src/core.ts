@@ -81,7 +81,7 @@ import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
 import { appendEntries, openSettings, saveChatFile, shareWithStep } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
-import { QUEUE_FILE } from './queue-store.ts'
+import { QUEUE_FILE, saveQueue } from './queue-store.ts'
 import { HELD_FILE } from './held-store.ts'
 import { messageOf } from './util.ts'
 import { plainFsError } from './fs-errors.ts'
@@ -97,7 +97,7 @@ import { openImportSetup } from './import-setup.ts'
 import { openDebugNotices } from './debug-notice.ts'
 import { STREAMED_FILE } from './streamed-text.ts'
 
-export const STOP_GRACE_MS = 60_000
+const STOP_GRACE_MS = 60_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
 const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, HELD_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
@@ -575,8 +575,20 @@ function assembleCore(options: {
       couldntSave(chat, error)
     }
   }
+  // A queue.json left behind (Chat.queueUnsaved) is written again first, so a message already sent from memory can't
+  // be read back from the old file and sent a second time on the next launch.
+  const saveQueueBehind = (chat: Chat) => {
+    if (!chat.queueUnsaved) return
+    try {
+      saveQueue(chat.dir, chat.queue)
+      chat.queueUnsaved = undefined
+    } catch {
+      // Still can't be written; tried again with the next save.
+    }
+  }
   const saveBehind = (chat: Chat) => {
     try {
+      saveQueueBehind(chat)
       writeLog(chat)
       if (chat.infoUnsaved) saveChat(chat)
     } catch {
@@ -586,6 +598,7 @@ function assembleCore(options: {
   const append = (chat: Chat, entry: ChatEntry) => {
     shareWithStep(chat.entries, entry)
     chat.entries.push(entry)
+    saveQueueBehind(chat)
     writeLog(chat, entry)
     if (chat.infoUnsaved) saveChat(chat)
     broadcast({ type: 'chat.entry', chatId: chat.info.id, entry })
@@ -1050,7 +1063,7 @@ function assembleCore(options: {
     turnFiles,
   })
 
-  const { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided } = openExtensionHosts<Chat>({
+  const { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided, runTool } = openExtensionHosts<Chat>({
     garage,
     home,
     now,
@@ -1480,7 +1493,7 @@ function assembleCore(options: {
         .filter(isOn)
         .flatMap((extension) =>
           toolsOf(extension, chatFor(chatId), listing === true).map((tool) => ({
-            tool: prompts.toolAsSent(extension, tool),
+            tool: runTool(extension, chatId, prompts.toolAsSent(extension, tool)),
             values: extensionValues(extension),
             host: hostFor(extension),
             extension: extension.id,
@@ -1489,25 +1502,20 @@ function assembleCore(options: {
   })
 
   // "What you can use" (core-prompts.ts): the tools the chat's session is offered over Kothar's MCP server, grouped by
-  // Kothar's own and each extension's, with what each extension is for, after the nudge to combine them. Made from
-  // extensions' names and descriptions, so a community extension is listed like a built-in one.
+  // Kothar's own and each extension's, after the nudge to use them. Some engines (Claude Code) show an agent only the
+  // tools' names until it looks one up, so a community extension's line says what it is for (its description's first
+  // sentence). Kothar's own need no such line: their names say it, and those with rules send instructions of their own.
   const toolboxOf = (chat: Chat, listing = false) => {
     const offered: { name: string; extension?: string }[] = mcp.toolsFor(chat.info.id, { listing })
     const own = offered.filter((tool) => !tool.extension).map((tool) => tool.name)
     const groups: ToolboxGroup[] = []
     const starts = own.includes('spawn_subagent')
-    if (starts) {
-      groups.push({
-        name: 'Subagents',
-        about: 'hand a whole task to a new chat below this one, which works while you talk and reports back.',
-        tools: ['spawn_subagent', ...['review_subagent', 'stop_chat'].filter((name) => own.includes(name))],
-      })
-    }
+    if (starts) groups.push({ name: 'Subagents', about: '', tools: ['spawn_subagent', ...['review_subagent', 'stop_chat'].filter((name) => own.includes(name))] })
     const reach = ['list_chats', 'read_chat', 'send_message', ...(starts ? [] : ['stop_chat'])].filter((name) => own.includes(name))
     if (reach.length) groups.push({ name: 'Chats', about: 'read and message the chats this one can reach.', tools: reach })
     for (const extension of extensions) {
       const tools = offered.filter((tool) => tool.extension === extension.id).map((tool) => tool.name)
-      if (tools.length) groups.push({ name: extension.name, about: firstSentence(extension.description), tools })
+      if (tools.length) groups.push({ name: extension.name, about: community.has(extension.id) ? firstSentence(extension.description) : '', tools })
     }
     return groups.length ? toolboxText(corePrompts.textOf('combine'), groups) : undefined
   }
@@ -1579,7 +1587,7 @@ function assembleCore(options: {
     return toolCostOf({
       chat: { id: chat.info.id, name: chat.info.name, engine, engineName: engineLabel(engine) },
       instructions: previewSections(chat),
-      tools: takesMcp(engine) ? mcp.toolsFor(chat.info.id, { listing: true, aliases: true }) : [],
+      tools: takesMcp(engine) ? mcp.toolsFor(chat.info.id, { listing: true }) : [],
       pending,
       ...(engineOn && !noTools && { engineTools: engineOn.on }),
       extensionName: nameOf,

@@ -268,7 +268,7 @@ call that ends after its subagent was discarded) is dropped, never delivered, as
 | `permission` | A permission request answered: `decision` (`allowed` or `denied`) and the `rule` that answered it: a switch, a folder mode, the sandbox, a read-only turn, an extension (`Extension: <name>`) or `You` | Kothar |
 | `turn` | How an extension changed a turn: read only (with the reason), another model list, a composer mode that was on, a message rewritten by `transformMessage` (before and after) | Kothar |
 | `worker` | A child chat an extension started (quiet or not), a message it sent a chat (`host.send`; a subagent's is listed under its parent too), or a report it handed a chat (`host.report`) | `host.createChat`, `host.send`, `host.report` |
-| `tool` | An extension called a tool (`host.callTool`): the input and the result or error | `host.callTool` |
+| `tool` | Tools an extension called (`host.callTool`). Those it calls while the agent's call to one of its own tools runs come as **one** event when that call ends: the title says what was asked and how many steps it took (and how many failed), each step is a section (its input, then its result or error), `result` and `error` are the agent call's own, and `detail` lists failed steps. A call made outside any agent call (a hook, a timer) is an event of its own. Inputs read as text: short fields one to a line, a long one (a page script) after them with its size | `host.callTool` |
 | `retry` | A turn carried on (`host.continue`, with what was sent) or run again (`host.retry`) | `host.continue`, `host.retry` |
 | `account` | An account switch, not tied to a chat | `host.useAccount` |
 | `other` | What an extension reports itself, with its own `label` if it gave one (such as `Browser`) | `host.activity` |

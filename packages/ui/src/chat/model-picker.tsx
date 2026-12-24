@@ -15,7 +15,7 @@ type Props = {
 }
 
 /** The level the chip names: the picked one when it isn't the model's default, else none. */
-export const shownLevel = (menu: Pick<Menu, 'thinking' | 'levels' | 'defaultThinking'>) =>
+const shownLevel = (menu: Pick<Menu, 'thinking' | 'levels' | 'defaultThinking'>) =>
   menu.thinking && menu.levels.length > 0 && menu.thinking !== menu.defaultThinking ? menu.thinking : undefined
 
 export function ModelPicker({ menu, disabled, setModel }: Props) {

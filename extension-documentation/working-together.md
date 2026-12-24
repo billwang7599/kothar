@@ -12,15 +12,16 @@ chat can use right now:
 What you can use, from Kothar and from the extensions the user turned on, is listed below. Use them when they help with
 what the user asked, and do simple work yourself. […]
 
-- Subagents (spawn_subagent, stop_chat): hand a whole task to a new chat below this one, which works while you talk and reports back.
+- Subagents (spawn_subagent, stop_chat)
+- Memory (learn, forget_learned, zoom, date, search)
 - Research (deep_research): Long, multi-source research that ends in a cited report.
 - Notes (list_notes, read_note, write_note, search_notes): …
 - Your extension (your_tool): the first sentence of your description.
 ```
 
 It's made from your extension's `name`, the first sentence of its `description` and the names of the tools it offers
-the chat, so a community extension is listed exactly like a core one. Only extensions with a tool for the chat are
-listed. The user can change the intro in **Settings → Agents → Advanced → Prompts**, and the Inspector shows the whole section under
+the chat. Kothar's own extensions list only their tools, since their names and instructions say the rest. Only
+extensions with a tool for the chat are listed. The user can change the intro in **Settings → Agents → Advanced → Prompts**, and the Inspector shows the whole section under
 "What was sent".
 
 ## Subagents get your tools too
@@ -31,13 +32,13 @@ started it, under the same switches: its per-chat settings apply. The only thing
 is start subagents itself. So "run this in a subagent" works for any tool you write.
 
 Leave a tool out of subagents (`offered: (caller) => !caller.worker`) only when it makes no sense there, such as a tool
-that hands the user a plan to approve in their own chat. Core extensions that do this today:
+that hands the user a plan to approve in their own chat. Extensions that do this today:
 
 | Tool | Extension | Why not in a subagent |
 |---|---|---|
 | `submit_plan` | Plan | It hands the plan in to the user's own chat for approval. |
 | `create_chat` | Home | Only Home makes spaces. |
-| `deep_research` | Research | Not to its own research subagents: research doesn't nest. Any other subagent can run it. |
+| `deep_research` | Research (community) | Not to its own research subagents: research doesn't nest. Any other subagent can run it. |
 
 ## Writing tools an agent can combine
 
@@ -57,7 +58,9 @@ seen your extension, with a dozen others beside it.
 - **Don't name other extensions' tools in your descriptions.** They may be off, renamed or replaced. Describe your
   tool's inputs and outputs, and let the agent find the rest in What you can use.
 - **Keep `instructions` for rules, not a tool list.** Kothar already lists your tools. Use `instructions` for what the
-  agent must always do or never do with them ("Ask before deleting a note").
+  agent must always do or never do with them ("Ask before deleting a note"). Some engines (Claude Code) show the agent
+  only your tools' names until it looks one up, so a rule it needs before then belongs in `instructions`, while how a
+  tool's inputs work belongs in its description.
 - **Make the first sentence of `description` say what the extension is for:** it's the line agents read in What you can
   use.
 - **Make tools safe to run from a subagent:** a subagent runs while the user talks with its lead, and nobody watches it.

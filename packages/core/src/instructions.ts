@@ -9,11 +9,12 @@ export const WRITE_RULES =
   'You can write files only in your work folder, in attached folders set to Edit in place and in git folders edited ' +
   'in place. Every other folder is read-only to you: writes there fail.'
 // Kothar's sandbox keeps a Chrome an agent starts itself from saving to the login keychain; without these flags
-// macOS shows the user a keychain dialog (machine.ts, NO_DIALOG_RULES, now stops it, and this keeps agents off it).
+// macOS showed the user a keychain dialog. machine.ts (NO_DIALOG_RULES) now stops the dialog; this keeps an agent's
+// Chrome off the keychain, so it doesn't run into that error at all. Sent only to sandboxed sessions, with no browser
+// tools in it: Browser's own instructions say to use its tools.
 export const BROWSER_LAUNCH_RULES =
-  "To check a web page, use Kothar's browser tools when you have them. If you must start Chrome or Chromium " +
-  'yourself (Playwright, Puppeteer, `--headless --screenshot`), always pass `--use-mock-keychain ' +
-  '--password-store=basic`, so it never touches the macOS keychain.'
+  'If you start Chrome or Chromium yourself (Playwright, Puppeteer, `--headless --screenshot`), always pass ' +
+  '`--use-mock-keychain --password-store=basic`, so it never touches the macOS keychain.'
 export const FOLDER_RULES =
   "The user sets how you may write in each attached folder that isn't a git repo, as its mode in the space's " +
   'folders panel (the folder button at the top of the chat). To write in one you can\'t, ask them to change its mode ' +
@@ -61,7 +62,7 @@ export const PROCESS_RULES =
   "stop_process for ones started through start_process. If you don't know the PID, leave the process running and say so."
 
 // own: a worker's own worktree (worker-checkouts.ts), not the space's.
-export type InstructionCheckout = { folder: string; path: string; branch: string; own?: boolean }
+type InstructionCheckout = { folder: string; path: string; branch: string; own?: boolean }
 
 // One extension's block among the context items (ExtensionContextInstruction), as the core checked it.
 export type ContextBlock = {
@@ -158,7 +159,7 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
   const plainFolders = folders.filter((f) => !f.repo || f.blocked)
   return [
     ...(role ? [from(parts.sources?.role, 'Role of this chat', role)] : []),
-    ...(workDir !== undefined ? [core('Where you can write', `${WRITE_RULES}\nYour work folder: ${workDir}\n${BROWSER_LAUNCH_RULES}`)] : []),
+    ...(workDir !== undefined ? [core('Where you can write', `${WRITE_RULES}\nYour work folder: ${workDir}`)] : []),
     ...(checkouts.length
       ? [
           core(
@@ -181,6 +182,7 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
     // Every engine's replies are read in Kothar, which links files and shows images from the chat's folders.
     core('Showing files', FILE_RULES),
     core('Stopping processes', PROCESS_RULES),
+    ...(workDir !== undefined ? [core('Starting Chrome yourself', BROWSER_LAUNCH_RULES)] : []),
     ...(toolbox ? [{ ...core('What you can use', toolbox), settings: corePromptLink('combine') }] : []),
     ...extensions.map((text, i) => from(ids[i], 'Instructions', text)),
     ...(workers !== undefined

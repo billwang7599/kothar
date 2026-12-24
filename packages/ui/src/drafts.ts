@@ -95,7 +95,7 @@ export function pruneDrafts(chatIds: Iterable<string>) {
    added or removed, never per keystroke, so each change is written at once. */
 const QUOTES_KEY = 'kothar.draftQuotes'
 /** A quote card in the box: its text, and the log entry of the message it came from. */
-export type DraftQuote = { text: string; entry?: number }
+type DraftQuote = { text: string; entry?: number }
 
 const isQuote = (q: unknown): q is DraftQuote =>
   !!q && typeof q === 'object' && typeof (q as DraftQuote).text === 'string' && ((q as DraftQuote).entry === undefined || typeof (q as DraftQuote).entry === 'number')
@@ -138,8 +138,8 @@ export function saveDraftQuotes(chatId: string, quotes: readonly DraftQuote[]) {
    on an empty box takes the newest back. Kept in this window's localStorage like the drafts, never sent anywhere. */
 const STASH_KEY = 'kothar.draftStash'
 /** The most drafts a chat keeps set aside; stashing one more lets go of the oldest. */
-export const MAX_STASHED = 20
-export type StashedDraft = { text: string; quotes: DraftQuote[] }
+const MAX_STASHED = 20
+type StashedDraft = { text: string; quotes: DraftQuote[] }
 
 function readStash(): Record<string, StashedDraft[]> {
   try {

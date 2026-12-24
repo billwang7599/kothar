@@ -185,11 +185,10 @@ export const SORT_INSTRUCTIONS = [
 ].join('\n')
 
 export const PIN_TOOL_INSTRUCTIONS =
-  "Learned in this chat (in your instructions) holds your own items (from N). Every session gets it after the user's " +
-  'instructions. Note to Learned with learn on your own, at once and without asking, when the user states something ' +
-  'that passes this rule; when they change or revoke one, learn the new one with replaces, or forget the old one with ' +
-  'forget_learned. Forget your own Learned items with forget_learned once they are out of date. If they ask you to ' +
-  'remember something, learn it.\n' +
+  "Learned (in your instructions, after the user's) holds your own items (from N) and goes to every session. Call " +
+  'learn on your own, at once and without asking, when the user states something that passes this rule, and when ' +
+  'they ask you to remember something. When they change or revoke one, learn the new one with replaces, or ' +
+  'forget_learned the old one; forget_learned your own items once they are out of date.\n' +
   PIN_RULE
 
 export const PIN_DESCRIPTION =

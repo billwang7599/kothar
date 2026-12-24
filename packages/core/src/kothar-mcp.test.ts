@@ -361,8 +361,8 @@ describe('Kothar MCP server', () => {
 
       const { names, chats } = await on()
       expect(await names('main')).toContain('spawn_subagent')
-      // spawn_worker and review_worker: spawn_subagent's and review_subagent's old names, still answered.
-      const tools = ['forget', 'list_chats', 'read_chat', 'review_subagent', 'review_worker', 'send_message', 'spawn_subagent', 'spawn_worker', 'stop_chat']
+      // Never the old names spawn_worker and review_worker: they're answered, not listed.
+      const tools = ['forget', 'list_chats', 'read_chat', 'review_subagent', 'send_message', 'spawn_subagent', 'stop_chat']
       expect(await names('aaaa0001')).toEqual(tools)
       expect(await names('bbbb0001')).toEqual(tools)
       chats.push(chat('eeee0001', { parentId: 'bbbb0001', worker: true }))
@@ -376,15 +376,14 @@ describe('Kothar MCP server', () => {
       expect(calls).toEqual([['reviewWorker', 'aaaa0001', 'w1', 'merge']])
     })
 
-    it('still answers to the old name review_worker, the same tool, left out of the tools the chat is shown', async () => {
+    it('still answers to the old name review_worker, the same tool, never listed', async () => {
       const { calls, tool, rpc, grant, mcp } = await on()
       const token = grant('aaaa0001')
       expect(await tool(token, 'review_worker', { workerId: 'w1', action: 'keep' })).toEqual({ isError: false, text: 'Merged subagent "w1"' })
       expect(calls).toEqual([['reviewWorker', 'aaaa0001', 'w1', 'keep']])
-      const listed = (await rpc(token, 'tools/list')).body.result.tools
-      expect(listed.find((t: { name: string }) => t.name === 'review_worker').description).toBe(
-        'The old name of review_subagent, which works the same. Use review_subagent.',
-      )
+      const listed = (await rpc(token, 'tools/list')).body.result.tools.map((t: { name: string }) => t.name)
+      expect(listed).toContain('review_subagent')
+      expect(listed).not.toContain('review_worker')
       expect(mcp.toolsFor('aaaa0001').map((t) => t.name)).toContain('review_subagent')
       expect(mcp.toolsFor('aaaa0001').map((t) => t.name)).not.toContain('review_worker')
     })
@@ -397,19 +396,25 @@ describe('Kothar MCP server', () => {
       expect(calls).toEqual([])
     })
 
-    it('still answers to the old name spawn_worker, the same tool, left out of the tools the chat is shown', async () => {
+    it('still answers to the old name spawn_worker, the same tool, never listed', async () => {
       const { calls, json, rpc, grant, mcp } = await on()
       expect(await json(grant('aaaa0001'), 'spawn_worker', { task: 'Read the tests' })).toEqual({ chatId: 'dddd0001' })
       expect(calls).toEqual([
         ['createChat', { parentId: 'aaaa0001', name: 'Read the tests', worker: true }],
         ['send', 'dddd0001', 'Read the tests'],
       ])
-      const listed = (await rpc(grant('aaaa0001'), 'tools/list')).body.result.tools
-      expect(listed.find((t: { name: string }) => t.name === 'spawn_worker').description).toBe(
-        'The old name of spawn_subagent, which works the same. Use spawn_subagent.',
-      )
+      const listed = (await rpc(grant('aaaa0001'), 'tools/list')).body.result.tools.map((t: { name: string }) => t.name)
+      expect(listed).toContain('spawn_subagent')
+      expect(listed).not.toContain('spawn_worker')
       expect(mcp.toolsFor('aaaa0001').map((t) => t.name)).toContain('spawn_subagent')
       expect(mcp.toolsFor('aaaa0001').map((t) => t.name)).not.toContain('spawn_worker')
+    })
+
+    it("refuses the old name spawn_worker where spawn_subagent isn't offered, as it refuses spawn_subagent", async () => {
+      const { calls, tool, grant, chats } = await on()
+      chats.push(chat('eeee0001', { parentId: 'bbbb0001', worker: true }))
+      expect((await tool(grant('eeee0001'), 'spawn_worker', { task: 'Go' })).isError).toBe(true)
+      expect(calls).toEqual([])
     })
 
     it("spawns a subagent named after its task on its role's models, never an engine it names, and starts it", async () => {

@@ -14,11 +14,12 @@ import {
   type UsageWindow,
 } from '../shared.ts'
 import { cleanUsage } from '../usage.ts'
+import { isoOf, messageOf } from '../util.ts'
 import { onJsonLines } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
 import { codexServers, readSetupFiles } from './setup.ts'
 import { rpcClient } from './rpc.ts'
-import { codexUsageError, codexUsageReport } from './codex-usage.ts'
+import { codexUsageError, codexUsageReport, DAY_MINUTES } from './codex-usage.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import type { ToolImage } from '@kothar/extension-api'
@@ -199,13 +200,6 @@ export function configOf({ kotharMcp, mcpServers = [], writableRoots, developerI
 // The shell tool goes in [features], which CLEAN_CONFIG already opened; TOML takes no table twice.
 const withoutTools = (config: string) => config.replace('[features]\n', '[features]\nshell_tool = false\n')
 
-const isoOf = (epoch: unknown) => {
-  const seconds = Number(epoch)
-  if (!Number.isFinite(seconds) || seconds <= 0) return undefined
-  return new Date(seconds < 1e12 ? seconds * 1000 : seconds).toISOString()
-}
-
-const DAY_MINUTES = 24 * 60
 /**
  * Codex's rate limits (account/rateLimits/updated) as Kothar's UsageWindow: its primary and secondary windows, each
  * with how much is used and when it resets. A window of a day or less is the short one; longer, weekly. Without a
@@ -869,7 +863,7 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
             )
             .then((result) => void ourTurn(String(result?.turn?.id)))
             .catch((error) => {
-              if (!exited) endTurn(error instanceof Error ? error.message : String(error))
+              if (!exited) endTurn(messageOf(error))
             })
         },
         // Codex takes a steered message into the running turn at its next step (turn/steer).

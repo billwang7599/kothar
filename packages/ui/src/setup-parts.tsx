@@ -28,7 +28,7 @@ export const setupFinished = (setup: FirstRunState | undefined) => setup?.done =
 export const extensionsSetUp = (setup: FirstRunState | undefined) => !!setup?.extensions
 
 /** A top-level chat the user made: not Home or another extension's chat, and not a subagent. */
-export const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
+const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
   chats.some((c) => !c.parentId && !c.extension)
 
 /** Some engine is installed, signed in and on. */
@@ -51,7 +51,7 @@ export const returning = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[], set
 export const opensWorkspace = (engines: EngineInfo[], chats: ChatInfo[], setup: FirstRunState | undefined) =>
   returning(chats, setup) && engines.some((e) => e.enabled)
 
-export type EngineCardProps = {
+type EngineCardProps = {
   engine: EngineInfo
   state: EngineReadiness
   canSignIn: boolean

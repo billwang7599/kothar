@@ -7,19 +7,14 @@ hairlines with paper-like layered shadows, a few clear surface heights, mono cap
 This file holds the taste, the principles, [what makes Kothar Kothar](#kothar-identity) and the tokens. How views are
 laid out and behave (popups, rows, folds, toolbars, empty states) is in [PATTERNS.md](PATTERNS.md), which ends with
 the checklist every UI PR runs. How every small moment moves and responds (hover, press, toggles, copy, errors,
-streaming, counts) is in [INTERACTIONS.md](INTERACTIONS.md), with a ranked backlog of what's missing. Every token
-below names the CSS variable and the file it lives in. If you change one, change the other in the same PR.
-
-**Best practice, then our own.** Where the research backs a rule, the rule follows it and links the source. Where
-the research was thin (motion timings, spacing values, Hermès, the specimen look), the doc says so and the value is
-marked *ours*. Following best practice is the floor, not the goal: the [signature ideas](#signature-ideas) are where
-Kothar is meant to go past it.
+streaming, counts) is in [INTERACTIONS.md](INTERACTIONS.md). Every token below names the CSS variable and the file it
+lives in. If you change one, change the other in the same PR. A value marked *ours* is our own taste, not a
+measurement of another app; the [signature ideas](#signature-ideas) are where Kothar means to go past best practice.
 
 ## Taste
 
 Kothar should feel calm, quick and obvious, for someone who has never written code and for someone who lives in the
-terminal. These are the references we design toward. The design research of 2026-12-04 ("Design philosophy research for
-Kothar") checked them; its sources are linked where a rule leans on one.
+terminal. These are the references we design toward, with sources linked where a rule leans on one.
 
 | Reference | What we take | How sure |
 |---|---|---|
@@ -29,8 +24,7 @@ Kothar") checked them; its sources are linked where a rule leans on one.
 | **Hermès's website** | Suave, stoic, calm: lots of space, few elements per screen, quiet type, slow-enough motion. | Our taste; the research found no measured values, so none are claimed |
 | **Kothar's landing page** (the specimen look, `website/DESIGN.md`) | Ink and paper, the field blue, Archivo and Plex Mono, hairlines, mono capital kickers. Every visual earns its place. | Our own style |
 
-Spacing, motion timings and the Hermès and specimen rules are **our choices**, written down as such below, not
-measurements of anyone else's app. Where references pull apart, the order is: the user's task first (Apple), then
+Where references pull apart, the order is: the user's task first (Apple), then
 speed (Raycast), then calm (Hermès, Linear, Things), then the specimen look, which decides how things look once the
 others have decided what's there.
 
@@ -181,8 +175,7 @@ Default theme (`THEMES.default` in `themes.tsx`):
 - Glass keeps its backdrops and tints and takes the same accent.
 - In hand-written CSS, inline styles and arbitrary classes (`shadow-[…var(…)]`), use these runtime names (`--accent`,
   `--text`, `--elevated`). The `--color-*` names exist only while Tailwind builds (`@theme inline reference`), so
-  `var(--color-accent)` is empty in the app: a menu's material once had no background at all, hidden in Chromium by
-  its blur and see-through in WebKit and Firefox. `no-build-colour-vars.test.ts` keeps them out.
+  `var(--color-accent)` is empty in the app. `no-build-colour-vars.test.ts` keeps them out.
 - `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted, faint and amber 4.5:1 in light, labels 3:1 on
   the accent) and that the accent stays far from amber. Run it after any change.
 
@@ -197,8 +190,7 @@ palette for it onto the root, sets `color-scheme`, and sets `data-scheme="light"
   comes after that block, so its see-through `--elevated` wins in both schemes.
 - **Never `light-dark()` or `@media (prefers-color-scheme)` in the window's CSS.** The build (Tailwind's and Vite's
   CSS step) rewrites `light-dark()` into variables switched by `prefers-color-scheme`, so it follows the computer, not
-  the pick. It looked right only while the two agreed: Kothar on Light on a dark Mac showed dark syntax highlighting,
-  and on Dark on a light Mac showed light-grey cards and message box. `scheme-pick.test.ts` keeps both out of
+  the pick. `scheme-pick.test.ts` keeps both out of
   `packages/ui/src`'s stylesheets, and the a11y check (`bench/a11y/scheme.ts`) compares the computed colours in
   headless Chromium with the computer agreeing and disagreeing.
 - **A custom page** (a themed frame) gets the scheme as `color-scheme` in the tokens Kothar writes into it
@@ -224,17 +216,13 @@ dark one in `:root[data-scheme='dark']` ([Light and dark](#light-and-dark)):
 
 Names in use (variables, properties, calls) stay `--text`, and tags and deletions `--red`.
 
-- **Why dark has hues of its own.** Built from the palette alone, a dark code block looked plain: the field-blue accent
-  is a grey-blue only 5.6 from the text in hue and chroma, and names and types were the text itself, set apart only by
-  weight. Keywords, definitions and types now take three hues of their own in the dark, the same in every theme, at a
-  lightness and chroma that read on any dark well and stay calm (chroma 0.09 to 0.11; neon starts near 0.2). They
-  don't follow a Marketplace theme's accent: an orange or cyan accent would collide with numbers or strings. Light
-  keeps the theme's own colours, which already read (the light accent is a strong blue).
+- **Dark has hues of its own.** Keywords, definitions and types take three calm hues in the dark (chroma 0.09 to 0.11;
+  neon starts near 0.2), the same in every theme and never the theme's accent, which could collide with numbers or
+  strings. Light keeps the theme's own colours.
 - **Caps and floors, not new colours.** `oklab(from var(--token) min(l, …) a b)` keeps a theme's colour and only
   limits its lightness (OKLab, not `oklch(from …)`: Chromium drops a near-grey's hue there and paints it faintly
-  pink): the light accent and green are capped because Glass's see-through window let them fall under
-  4.5:1 (they move Default's by under two just-noticeable steps); the dark faint is floored so comments hold 4.5:1
-  on Glass and most themes; the dark muted is capped so punctuation steps back from a near-white text (Nord's).
+  pink): the light accent and green are capped for 4.5:1 on Glass; the dark faint is floored so comments hold 4.5:1;
+  the dark muted is capped so punctuation steps back from a near-white text.
 - **The check** (`syntax-colours.test.ts`), reading the tokens from the stylesheet for every built-in and Marketplace
   test theme: each colour keeps **4.5:1** on the code well (`--panel` over the canvas, and the canvas, over Glass's
   backdrops and its see-through tint); in the dark each stands at least **10** from the text in OKLab (×100, about
@@ -245,8 +233,7 @@ Names in use (variables, properties, calls) stay `--text`, and tags and deletion
 - On a diff's added or removed line every syntax colour is pulled 30% toward the text, so it keeps 4.5:1 on the
   line's tint. The line (`.diff-tinted`, `diff-tints.css`) sets each mixed colour once as `--dt-*`, and a `tok-*` rule
   takes `var(--dt-keyword, var(--syntax-keyword))`. **A `tok-*` rule never declares a custom property:** a code block
-  has thousands of spans, and one on each (an earlier `--tok`) made every code row about 50% slower to style as it
-  scrolled in, which the speed check caught as scrolling slowed. The diff tints live in a file of their own because
+  has thousands of spans, and one on each made code rows about 50% slower to style. The diff tints live in a file of their own because
   Tailwind writes every `color-mix()` in `styles.css` twice (a fallback in an `@supports`), about 1 KB here.
 - `tok-*` classes come from `@lezer/highlight`'s `classHighlighter` (and `highlight-stream.ts`'s table for the older
   modes). It gives a sub-tag its parent's class (a control keyword is `tok-keyword`), so style only the classes it
@@ -271,12 +258,9 @@ its weight (`--weight`), so every size and weight below is a token, never a raw 
 ### Type scale
 
 The sizes follow macOS text styles ([HIG typography](https://developer.apple.com/design/human-interface-guidelines/typography),
-which gives Body 13/16, Callout 12/15, Subheadline 11/14, Footnote 10/13, Title 3 15/20, Title 2 17/22). The
-whitespace and typography research of 2026-12-04 (the Kothar artifact "Research: For a calm, minimal macOS desktop app
-UI…", run mx8l6qcl) confirms these from that page, its strongest source: body is 13 pt on a 16 pt line, Headline is
-13 pt **Bold**, the default size is 13 and the **minimum is 10**, tracking at 13 pt is −0.08 pt (−6/1000 em), and macOS
-has **no Dynamic Type**, so each style's size is fixed (our Appearance size setting is the only scaling). Each size has
-one job:
+which gives Body 13/16, Callout 12/15, Subheadline 11/14, Footnote 10/13, Title 3 15/20, Title 2 17/22): the default
+is 13 and the **minimum is 10**, and macOS has no Dynamic Type, so our Appearance size setting is the only scaling.
+Each size has one job:
 
 | Size | Token | Line height | Tracking | Use |
 |---|---|---|---|---|
@@ -297,9 +281,7 @@ one job:
   headings and titles; a one-line control is centred in its fixed height (`h-28`), so its line height doesn't matter.
   Use these four; drop `leading-[1.2]`, `[1.35]`, `[normal]` when touched.
 - **Tracking:** none on Archivo body sizes (the font is spaced for them). Mono capitals (`label-k`) +0.06em; display
-  and titles −0.005em. Never track lowercase text. *Ours.* Apple's SF Pro table differs (−0.08 pt at 13, 0 at 12,
-  +6/1000 em at 11, per the research above); that table is for SF Pro, whose spacing the system adjusts per size, so it
-  isn't copied onto Archivo.
+  and titles −0.005em. Never track lowercase text. *Ours* (Apple's tracking table is for SF Pro, not Archivo).
 
 ### Weight
 
@@ -312,10 +294,11 @@ one job:
 | 800 | `font-extrabold` (`display`) | Only `display` titles: one line, under about 40 characters, in capitals |
 
 - **The heaviest weight in content is 700.** 800 is for a short `display` title in dialog and page chrome, never for
-  text an agent or user wrote: a heading that can run to three lines at 800 is a wall (see the
-  [worked example](#worked-example-a-report-in-a-narrow-pane)).
+  text an agent or user wrote: a heading that can run to three lines at 800 is a wall.
 - Weights are relative to `--weight` (`--weight-medium` = weight + 100 …), so a user's heavier body keeps its
   hierarchy. Two steps apart at least for a heading over its text (400 → 600).
+- **Raw input is never a title** ([PATTERNS.md](PATTERNS.md#paths-ids-and-raw-text)): a report's h1 is a short title
+  under about 60 characters, with the full question as a quiet paragraph under it.
 
 ### Colour for hierarchy
 
@@ -362,6 +345,7 @@ follow the user's locale.
 - **A running turn's time reads as a clock** past a minute (`1:05`, `1:02:05`, `workingTime`), not `1m 5s`: it ticks
   in place beside "Working…", and a clock's figures change one at a time.
 
+### Wrap or cut
 
 - **Names never cut.** A space, chat, artifact, note, extension or branch title wraps (`break-words`, `text-wrap:
   pretty`). If a name is too long to wrap well, the fix is a shorter name ([Paths, ids and raw text](PATTERNS.md#paths-ids-and-raw-text)),
@@ -370,21 +354,20 @@ follow the user's locale.
   preview of longer content (a message snippet in search). Each cut gets `Hint whenCut`. `line-clamp-2/3` only for
   previews.
 - **A subagent report's heading is its task, not a name.** It shows the whole task the subagent was given (the core
-  keeps it with the report), one line wide as the card, cut only at the card's edge with `Hint whenCut`. A task runs
-  to a paragraph, so wrapping it would make the heading a block; the short name the core cut at about 40 characters
-  left most of the row empty. Why it ended early sits whole on its own line under it, never in the cut.
+  keeps it with the report), one line wide as the card, cut only at the card's edge with `Hint whenCut`, since a task
+  runs to a paragraph and wrapped would make the heading a block. Why it ended early sits whole on its own line under it, never in the cut.
 - **One exception: sidebar rows.** A space, group or launcher row in a sidebar is one line (`h-control`), since the
   reorder slide, the fold and the drag all move rows of one height. Its name truncates and its `Hint whenCut` shows the
   whole name; the name keeps at least 2.5em, so it never squeezes to a sliver. Where the full name matters (the chat
   header's tooltip, the space's own views) it's never cut.
-- Today's 88 `truncate` uses are audited one by one when their files are touched.
+- Older `truncate` uses are checked against these rules when their files are touched.
 
 ### Never a collapsed column
 
 "Names wrap, never cut" means **wrapping at word boundaries within a sane width**. It never means a column one
-syllable wide. Apple's layout guidance says a row grows a line rather than crop its text (HIG
-[Layout](https://developer.apple.com/design/human-interface-guidelines/layout), via the research above); it doesn't say
-the row's name gives up its width to the text beside it.
+syllable wide: a row grows a line rather than crop its text (HIG
+[Layout](https://developer.apple.com/design/human-interface-guidelines/layout)), but its name never gives up its width
+to the text beside it.
 
 - **UI text never breaks mid-word.** Names, titles, labels, messages and errors use `wrap-break-word`
   (`overflow-wrap: break-word`): it breaks only a single token too long for the whole line. Never `wrap-anywhere`,
@@ -407,19 +390,8 @@ the row's name gives up its width to the text beside it.
   fails on any word split across lines, any text under about 6 characters wide that runs past 2 lines, any wrapped
   name squeezed beside a wider cut-off sibling, any text cut to under about 20 characters beside a wider pill or label
   that won't shrink, and any two pieces of text or icons drawn on top of each other. Mark something meant to overlap
-  (a badge on an icon) `data-squeeze-ok`.
-
-**Example** (the maintainer's screenshot, 2026-12-04): a folded research report in the chat. The name, *"Research:
-Design philosophy research for Kothar, a macOS desktop app for driving coding…"*, had `min-w-0` with
-`overflow-wrap: anywhere`; the grey one-line preview beside it had `min-w-0 truncate` and a first line hundreds of
-characters long. Flexbox shrinks items in proportion to their natural width, so the long preview kept about 830 px
-and the name got about 50 px: "Res / earc / h: / Desi / gn …", one row as tall as the screen.
-
-![A report row whose name is squeezed into a one-syllable column beside a wide grey preview](design/squeezed-report-row.png)
-
-The fix: the name gets `min-w-[min(16ch,100%)]`, and the preview gets `flex-1 basis-0`. Now the name takes the full
-row before the preview gets any, and the preview shows in whatever room is left. (A subagent report's heading is then
-cut on one line at the card's edge, with `Hint whenCut`, since it shows the whole task; see Wrap or cut.)
+  (a badge on an icon) `data-squeeze-ok`. Flexbox shrinks items in proportion to their natural width, so without
+  these a long preview beside a name squeezes the name to a column one syllable wide.
 
 ### Documents and Markdown in panes
 
@@ -510,32 +482,25 @@ Space is what makes Kothar calm, and it groups things before any line or box doe
 
 ### Spacing scale
 
-A 4 px grid, with 2 and 6 allowed only inside a control. *Ours,* built from what the code already uses most (counts
-from `packages/ui/src`, 2026-12-04):
+A 4 px grid, with 2 and 6 allowed only inside a control. *Ours*: no reference publishes a pixel scale; the 4 px base
+is the one point every source agrees on.
 
-| Step | Use | Uses today |
-|---|---|---|
-| 2 | Inside a control: icon to tight label, badge padding | 113 |
-| 4 | Icon to label; between a name and its subtitle; list items | 195 |
-| 6 | Inside a control only: a button's or row's vertical padding | 190 |
-| 8 | Between controls in a row; a row's side padding; between a heading and what it heads | 316 |
-| 12 | Between groups inside a section; a pane's padding when it is narrow | 110 |
-| 16 | A pane's padding (popup, dock, side panel, card); between items in a calm list | 49 |
-| 20 | **Between sections** | 11 |
-| 32 | Around a page title; a document's top margin in a wide pane | 2 |
-| 48 | An empty state's breathing room | 0 |
+| Step | Use |
+|---|---|
+| 2 | Inside a control: icon to tight label, badge padding |
+| 4 | Icon to label; between a name and its subtitle; list items |
+| 6 | Inside a control only: a button's or row's vertical padding |
+| 8 | Between controls in a row; a row's side padding; between a heading and what it heads |
+| 12 | Between groups inside a section; a pane's padding when it is narrow |
+| 16 | A pane's padding (popup, dock, side panel, card); between items in a calm list |
+| 20 | **Between sections** |
+| 32 | Around a page title; a document's top margin in a wide pane |
+| 48 | An empty state's breathing room |
 
-- **Sources:** Apple's macOS guidance gives no pixel spacing scale; it asks for comfortable density and margins from
-  the system's layout guides (HIG [Layout](https://developer.apple.com/design/human-interface-guidelines/layout),
-  [Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)). The Linear
-  values often quoted (a 4 px base, 8 px between form rows, 16 px between cards, 96–120 px between page sections) come
-  **only from third-party write-ups** that disagree with each other on the step count; Linear publishes no spacing
-  tokens of its own. The research above found no measured values for Raycast or Things 3. So the scale here is *ours*;
-  the 4 px base is the one point every source agrees on.
-- Off the scale today: 1, 3, 5, 7, 10 (68 uses), 13, 14 (30), 15, 18, 24, 26. Round them in any PR that touches
-  them: 10 → 8 or 12, 14 → 12 or 16, 18 and 24 → 20.
-- **Sections are 20 apart,** everywhere: side panel tabs, popups, Settings pages. The maintainer asked for 16–20; 20 is the
-  one value. Inside a section, 12 at most, so a section's gap is always the biggest on screen and reads as the break.
+- Off-scale values in older code (10, 14, 18, 24…) are rounded in any PR that touches them: 10 → 8 or 12, 14 → 12
+  or 16, 18 and 24 → 20.
+- **Sections are 20 apart,** everywhere: side panel tabs, popups, Settings pages. Inside a section, 12 at most, so a
+  section's gap is always the biggest on screen and reads as the break.
 
 ### Group with space first
 
@@ -593,38 +558,11 @@ the pane's edge. Density is for when the user wants to see many items at once an
 - Gaps between sections stay 20. What gives way is the layout: toolbars wrap or move into Actions, side-by-side
   columns stack, shortcuts shown inline hide ([PATTERNS.md](PATTERNS.md#narrow-widths)).
 
-## Worked example: a report in a narrow pane
-
-The maintainer's screenshot of 2026-12-04: a research report open in the Artifacts popup, about 300 px wide.
-
-**Before:**
-
-- The document's h1 is the whole research question, nine lines of 19 px Archivo at 800, 104% wide, so the first
-  screen holds no content at all.
-- The text sits about 8 px from the pane's left edge, closer than the header's 16.
-- The header stacks six rows in four styles: "← This space", the title in "Research: …" form cut after two lines, a
-  "Document" pill, a mono "v1 of 1" pager with arrows and ⋯, a Preview/Code switch, and Copy and Download as plain
-  text.
-
-**What the rules say:**
-
-| Rule | Instead |
-|---|---|
-| [Raw input is never a title](PATTERNS.md#paths-ids-and-raw-text) | The report's h1 and the artifact's title are a short title (under about 60 characters); the full question is a quiet paragraph under it |
-| [Heaviest weight in content is 700](#weight); [h1 is 16](#documents-and-markdown-in-panes) | 16 px at 700, two lines at most |
-| [Padding never collapses](#narrow-widths) | 12 at the sides in this pane, the same edge as the header |
-| [Names never cut](#wrap-or-cut) | The title wraps in the detail head |
-| [Say it once](#principles), [hide what's empty](#principles) | No "Research:" prefix (the list already says what kind it is), no "Document" pill, no pager when there's one version |
-| [Mono](#mono) | "v2 of 3" in Archivo, and only when there's more than one |
-| [One primary action](#principles) | Open beside chat (or nothing in the dock), with Copy, Download, Rename and Delete in the ⋯ menu |
-
 ## Surfaces
 
-**Decision (2026-12-17, *ours*).** The app read flat: canvas, sidebar, cards, the composer and menus were nearly one
-tone, a card on the light canvas was *darker* than the page (so its shadow said "raised" while its fill said "pressed
-in"), hairlines did all the separating, and a turn's tool steps and a subagent's report were a rule beside more text.
-Apple's layering (HIG [Materials](https://developer.apple.com/design/human-interface-guidelines/materials)) fixes this
-with a few heights, each nearer the light than the one under it. Kothar keeps four:
+*Ours*, after Apple's layering (HIG [Materials](https://developer.apple.com/design/human-interface-guidelines/materials)):
+a few heights, each nearer the light than the one under it, so a card is never darker than the page it sits on. Kothar
+keeps four:
 
 | Height | Surface | What | Shadow |
 |---|---|---|---|
@@ -658,9 +596,8 @@ with a few heights, each nearer the light than the one under it. Kothar keeps fo
 
 ## Switches
 
-**Decision (2026-12-17, *ours*).** In the dark, On (the soft field blue with a near-white knob) read close to
-disabled: the knob barely stood out from the light blue, and the whole switch looked like a dimmed one. The accent
-stays; the knob does the work instead, as on Material's switches and the page kit's `k-switch`.
+*Ours.* The knob, not a paler track, says On, so On never reads as disabled (as on Material's switches and the page
+kit's `k-switch`).
 
 - **Off:** a shallow well (`--switch-off`, the faint grey at 50%, with an inset shade at its top, `--switch-well`) and a
   near-white knob (`--switch-knob`) with a soft shade (`--switch-knob-shade`, stronger in the dark).
@@ -674,7 +611,7 @@ stays; the knob does the work instead, as on Material's switches and the page ki
 
 ## Empty states
 
-**Decision (2026-12-17, *ours*).** One line in a big empty box read as unfinished. Every empty view uses `EmptyState`
+*Ours.* Every empty view uses `EmptyState`
 (empty-state.tsx): a 20 px glyph from the icon set on a 44 px lifted tile (`--elevated`, `shadow-raised`, `rounded-xl`),
 the one line in `text-body` semibold, one quiet line saying what will show up, then at most the one action, starters
 or the keys worth knowing (`EmptyKey`, a lifted key cap with what it does, from the live keymap). It rises 4 px once as
@@ -683,11 +620,10 @@ it shows (`empty-rise`; none under Reduce Motion). A popup holding only an empty
 usual size once something arrives. Today: the Inbox and the window with no space open. Layout rules are in
 [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
 
-**Empty chats are calmer still (2026-12-18, *ours*; Apple, Raycast, Hermès).** A chat with no messages already has its
+**Empty chats are calmer still.** A chat with no messages already has its
 message box, the thing to do, so its empty state has no glyph tile and only what the box can't say. **Home:** one
 greeting line ("Ask Home anything.", `text-body` semibold), a few quiet starter questions, and for a new user one faint
-line of community extensions to try. Nothing repeated from elsewhere: New space lives in the sidebar, and the old
-"Including how Kothar works…" line is what the starters show. **A space:** no title (the header names it), one quiet
+line of community extensions to try; nothing repeated from elsewhere (New space lives in the sidebar). **A space:** no title (the header names it), one quiet
 `text-sm` line on where agents work (the folder in the code face), and one key, the palette's (`KeyHints max={1}`),
 since ⌘P reaches every other. No starters, no "Drop files" line (dragging shows its own overlay) and no Add a folder
 button: the header's folder button is the one way, and the line points at it. Starters use `CHIP` (starters.tsx), a
@@ -696,7 +632,7 @@ brings the text to `--text` with the accent edge, pressed settles a shade darker
 
 ## Key caps
 
-**Decision (2026-12-18, *ours*).** A key is always drawn the same way: `KEY_CAP` (key-hints.tsx), a quiet lifted cap
+A key is always drawn the same way: `KEY_CAP` (key-hints.tsx), a quiet lifted cap
 (`bg-elevated`, `shadow-raised`, `rounded-sm`, `--muted` text in the sans face), with the text size from where it sits
 (`text-2xs` in a hint line, `text-sm` in an empty state). `EmptyKey` and `ListKeyHints` both use it.
 
@@ -751,18 +687,12 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
 
 ## Motion
 
-**Decisions (2026-12-04).** The research found Apple's advice (a spring with bounce 0 when unsure,
-[WWDC23](https://developer.apple.com/videos/play/wwdc2023/10158/)) and that Raycast has no open or close animation,
-but no measured timings for Raycast, Spotlight or Hermès. The numbers below are **our own choices**, picked to
-feel quick and calm, not copied from anyone. Motion's spring takes Apple's two numbers directly (`visualDuration`
-and `bounce`), so no conversion is needed. The full set of motion tokens (`--instant` to `--slow`, `SPRING.glide`,
-`.base`, `.layout`) and one entry per interaction are in [INTERACTIONS.md](INTERACTIONS.md).
-
-**Revised (2026-12-04): hover glides.** The first version of this section kept hover per row ("never a sliding
-shared highlight"). The maintainer asked for the opposite: a hover highlight that glides between items in lists,
-sidebars, menus and tabs instead of blinking. The rule now: one wash per list that appears in place and glides only
-from one item to the next ([INTERACTIONS.md → 01](INTERACTIONS.md#01-hover-glides-between-items)). The per-row trail
-below stays as the fallback for anything not yet moved to the shared highlight.
+Springs follow Apple (bounce 0, [WWDC23](https://developer.apple.com/videos/play/wwdc2023/10158/)), in its two numbers
+(`visualDuration`, `bounce`), and what opens many times a day has no animation, as in Raycast. The timings are
+**ours**. The full set of motion tokens (`--instant` to `--slow`, `SPRING.glide`, `.base`, `.layout`) and one entry
+per interaction are in [INTERACTIONS.md](INTERACTIONS.md). Hover is one wash per list that appears in place and glides
+from item to item ([INTERACTIONS.md → 01](INTERACTIONS.md#01-hover-glides-between-items)); the per-row trail below is
+the fallback for anything not yet moved to it.
 
 | What moves | Decision | Today |
 |---|---|---|
@@ -778,7 +708,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
 | Loading dots for a short wait (a page of older messages) | Out of sight for 500 ms, then a 150 ms fade in (`.loading-later`); the row keeps its room meanwhile, so nothing moves when they appear. A wait shorter than that, such as a pause at the loaded edge, shows nothing | ✓ the transcript's "Loading earlier messages" |
 | A card another window answered first (this window's Approve, Deny or Submit came a step late) | No error and no toast: the card turns into the other window's answer, and a quiet `text-xs` `--muted` "in another window" eases in beside it, a 2 px rise and fade over `--base`, `--ease`. Never shows the request's id. Reduce Motion: it's simply there | ✓ `AnsweredElsewhere`, chat/permission.tsx |
-| The room under a held message after Esc or Stop | No reply comes to fill it, so it shrinks over `--base`, `--ease`, and the transcript eases down to end above the message box. Only while Kothar has the view: if the user scrolled since sending, it stays and nothing moves. A reply that finishes keeps its room | Gone at once |
+| The room under a held message after Esc or Stop | No reply comes to fill it. It first takes in the Interrupted row at once (the view never steps up for it), then shrinks over `--base`, `--ease`, and the transcript eases down to end above the message box. That's while Kothar has the view, or the user only nudged it (within 16 px). If they scrolled up to read, the room out of sight goes at once and nothing they see moves; what's left in view goes, the same way, once they scroll on down at the end (wheel, trackpad or a down key). A reply that finishes keeps its room | Gone at once |
 | Scroll jumps (↓ to the bottom, jump to a message) | Ease-in-out, 250–450 ms by distance; any wheel, touch or key stops it | Instant |
 | The startup intro (setup screen only, once each time the app opens) | Dots drift in from the window's edges and settle into the stencil K over ~1.7 s (each eased like `--ease`, staggered left to right, on gently bowed paths), in the accent; the solid K in `--text` takes over, the accent passes over it once, then the canvas stops. **When setup is next** (a new install, or setup not finished): once the light has passed (~2.5 s) the heading fades in under it (800 ms, `--ease`, 8 px rise), then ~700 ms later one quiet `text-sm` `--muted` line, "Press any key to continue" (700 ms, 4 px rise), and it waits: no timer moves it on, and the line doesn't pulse (no decorative loops). A click or key before then jumps to that finished screen (both lines in 350 ms); the next goes on to setup (Pick your AI, then Where do you want to start? when there's something to import). **When setup is done** there's no prompt and no wait: the heading comes in under the light (from ~2.0 s), and ~500 ms after the light has passed (2.9 s) the intro goes on into the workspace by itself; a click or key goes on at once. If the engines aren't known yet it keeps the setup rule (prompt shown) until they are. Going on plays the intro in reverse (the exit, ~0.8–1.1 s): the solid K and the words give way to their dots over 180 ms, then one of two variants, picked by `INTRO_EXIT` in `setup-screen.tsx` (default `lines`). **Lines:** the dots stream (eased in and out, gently bowed, left dots to left points, set off over 150 ms, 420–520 ms each) to the next screen's structural hairlines, measured from the real DOM as it exits (elements marked `data-hairline`: `right` or `bottom` for an edge, `outline` for a bordered box, `text` for a heading's letters), and draw them in each one's own border colour as they land. Into the app that's the sidebar's edge, the header's divider and the composer's outline, already laid out under the screen; into setup, Pick your AI mounts held (invisible, `inert`) so its heading and engine cards can be measured, and the dots gather into the heading's letters and the cards' outlines. Once ~92% have landed (760 ms at most) the next screen fades in over 450 ms (`--ease`, no rise, so the drawn lines sit exactly on the real ones), then the canvas goes. With nothing to measure within 260 ms it dissolves instead. **Dissolve:** the dots drift out from the K's middle and fade over ~700 ms; the next screen fades in from 420 ms (450 ms, 8 px rise). Into the workspace, the next screen fading in is the whole setup screen fading out over the app. A key or click during the exit jumps to its end. **Leaving setup for the app** (Start new or Import from your setup on Where do you want to start?, or Continue on Pick your AI when there's nothing to import) plays the same lines hand-off with no K: the step gives way to its dots over 180 ms (the heading's letters from its `data-hairline="text"`, the words marked `data-handoff-text`, and dots every ~5 px along its cards' `outline`s, in the accent), they draw the app's hairlines, and the setup screen fades out over the app (~1–1.2 s in all); the step is `inert` meanwhile, and Import opens over the app once it's over. Esc leaves with a plain fade. Pick your AI has one way past, Skip for now beside Check again (Continue once an AI is ready), never a second Skip in the corner. Nothing persists: once the exit ends the canvas is removed and no frame is asked for, so there's no particle background behind setup or the app and zero idle CPU. Reduced motion: the K, heading and line just fade in, by the same rule (a key or click when setup is next; on by itself at ~0.9 s when it's done), and going on is a plain crossfade with no particles. It plays once per launch: a reload or hot reload in the same window doesn't replay it (`sessionStorage`), a new window does. A reload while setup isn't finished still opens setup, on Pick your AI (`setup-gate.ts`), so it never lands on Home half set up. Frames stay cheap on a slow first launch: nothing is measured per frame, the dots are drawn in a dozen batched fills, the light fills only the K's box, and idle-time loading waits until it's still (`idle-gate.ts`). Never reused on the website or elsewhere | ✓ `intro-field.ts`, `setup-screen.tsx` |
 | Nothing | Bounces, overshoots or loops for decoration | Same |
@@ -832,8 +762,7 @@ Reduced motion turns every row above into an instant change. Everything not list
   Working… gives way to the box's reconnecting words.
 - **Loops are cheap:** every endless animation uses `steps()` at about 20 frames a second, never a smooth curve, and
   holds still while the window is unfocused or hidden (`window-focus.ts` sets `html[data-unfocused]`). Smooth loops
-  repainted every display frame for as long as a chat ran: with three running chats, about 25% CPU against 4% stepped
-  and 0.5% paused (kothar-ci). `window-focus.test.ts` checks both.
+  cost about 25% CPU with three running chats, against 4% stepped. `window-focus.test.ts` checks both.
 
 ## Sliders
 
@@ -899,9 +828,9 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
 
 ## A part that didn't load
 
-**Decision (2026-12-20, *ours*).** Settings, the Marketplace, the work-folder dialog, Import, the folders panel and the
-Notes editor load their code after launch (`late.ts`). If the window's build was replaced while it was open (switching
-builds does it), those files are gone and the load fails. It used to show nothing at all. Now:
+Settings, the Marketplace, the work-folder dialog, Import, the folders panel and the Notes editor load their code
+after launch (`late.ts`). If the window's build was replaced while it was open, those files are gone and the load
+fails:
 
 - **One quiet retry first.** A failed load is tried again once after 600 ms (`LATE_RETRY_MS`), with nothing shown.
 - **Then one error notice, with Try again.** "This part of Kothar didn't load." in plain words, never the exception (it
@@ -961,7 +890,7 @@ case ("Network", "Your chats", "Runs npx"), in a round-ended hairline pill (`--b
 words never wrap: the row wraps only between tags. The longer sentence is its tooltip (the usual delay, instant between
 neighbours) and never repeats the label; a tag with one is a Tab stop, so the keyboard reads it too. On hover or focus
 it brightens from `--muted` to `--text` over a `--wash` fill (`--fast`, `--ease`). Uses that act as the user are amber
-with an amber hairline; a use new since the version the user turned on gets a small accent dot before its words, and
+with an amber hairline (**Browser** among them: it acts in the user's signed-in Chrome); a use new since the version the user turned on gets a small accent dot before its words, and
 "new" for a screen reader. The row is a list named "What {name} asks for". Tags come from the manifest's use ids
 (`EXTENSION_USE_TAGS` in core `shared.ts`, with `EXTENSION_USES` as the tooltips), so a maker writes no words for them;
 an id this Kothar doesn't know yet reads as its words ("webSearch" → "Web search"), never the raw id. An extension whose
@@ -1009,8 +938,7 @@ Home's first welcome (an empty Home) names the idea once for a new user, quietly
 Notes · Research", from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each name is a `--muted` text button
 (its one-line description in a tooltip) that opens the Marketplace on its entry, where Install asks once and turns it
 on. Ones installed already drop out, and the line goes once all are. Showing it sends nothing. While the Marketplace is
-off, or setup dealt with extensions, it isn't shown. (Until 2026-12-18 Home showed setup's whole group of switches;
-on the first screen it read louder than the message box.)
+off, or setup dealt with extensions, it isn't shown.
 
 The group (`SuggestedExtensions`): its first row the **Community extensions** master switch (with a short ⓘ, and the
 same confirm as Settings), then each suggestion as a name over one short line, with only its switch turning it on or

@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import type { SshHost } from '@kothar/core/shared'
 import { Button, showToast } from './controls.tsx'
 
-export const SSH_HOSTS_LABEL = 'Allowed SSH hosts'
+const SSH_HOSTS_LABEL = 'Allowed SSH hosts'
 export const SSH_HOSTS_ABOUT =
   'ssh, scp, sftp and rsync run without asking when every server they reach is listed here, even while network ' +
   'commands ask, and may read the key listed with it (no other file in ~/.ssh). Write a host as host.example.com, ' +

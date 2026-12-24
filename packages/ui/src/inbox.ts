@@ -23,7 +23,7 @@ export type InboxEntry = {
   context?: string
 } & ({ kind: 'permission'; permission: Permission } | { kind: 'question'; question: QuestionItem } | { kind: 'wait'; wait: ChatWait })
 
-export type InboxGroup = { space: ChatView; entries: InboxEntry[] }
+type InboxGroup = { space: ChatView; entries: InboxEntry[] }
 
 // When each wait was first seen: waits carry no time of their own.
 const waitSeen = new Map<string, number>()

@@ -51,13 +51,13 @@ export const INTRO_EXIT: ExitVariant = import.meta.env.VITE_KOTHAR_INTRO_EXIT ==
  * invisible, to be measured for them. revealed: the next screen is fading in over the last of the dots. over: the
  * canvas has gone. plain: there was no particle exit (reduced motion, no canvas), so the screens just crossfade.
  */
-export type IntroExit = 'none' | 'gathering' | 'revealed' | 'over' | 'plain'
+type IntroExit = 'none' | 'gathering' | 'revealed' | 'over' | 'plain'
 
 /**
  * Where the hand-off from the last step into the app is. none: not leaving. playing: the step's dots are on their way to
  * the app's lines. revealed: the screen is fading out over the app. over: the canvas has gone.
  */
-export type Handoff = 'none' | 'playing' | 'revealed' | 'over'
+type Handoff = 'none' | 'playing' | 'revealed' | 'over'
 const handingOff = (handoff: Handoff) => handoff === 'playing' || handoff === 'revealed'
 
 type Props = {
@@ -365,7 +365,7 @@ function StepDots({ steps, step }: { steps: SetupStep[]; step: SetupStep }) {
   )
 }
 
-export { introPlayed, savedSetupStep } from './setup-session.ts'
+export { introPlayed } from './setup-session.ts'
 
 /** The welcome, in Kothar's voice, and the one quiet line under it that says how to go on. */
 export const WELCOME = {

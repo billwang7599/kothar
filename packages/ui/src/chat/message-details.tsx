@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, MessageDetailInfo } from '@kothar/core/shared'
 import { Chevron, Hint, MOTION } from '../controls.tsx'
-import { ExtensionViewer } from '../extension-view.tsx'
+import { ExtensionViewer } from '../extension-viewer.tsx'
 import type { PanelView } from '../state.ts'
 
 type Kind = MessageDetailInfo['kinds'][number]
@@ -18,8 +18,6 @@ export function detailsFor(details: readonly MessageDetailInfo[] | undefined, ki
   if (!details?.length || entry === undefined) return []
   return details.filter((d) => d.kinds.includes(kind) && (!d.entries || d.entries.includes(entry)))
 }
-
-const NO_ACT = () => {}
 
 type DetailProps = {
   detail: MessageDetailInfo
@@ -59,7 +57,6 @@ function MessageDetail({ detail, chatId, entry, connected, send, view }: DetailP
               <ExtensionViewer
                 view={view?.view}
                 error={view?.error}
-                act={NO_ACT}
                 extension={extension}
                 name={detail.label}
                 retry={() => send({ type: 'extension.detail.get', chatId, extension, detail: id, entry })}

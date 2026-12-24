@@ -65,7 +65,7 @@ export function frameCsp(web = false, libraries: readonly FrameLibrary[] = [], k
 const APP_ORIGIN = /^(?:https:\/\/(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d{1,5})?|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?)$/i
 const APP_SOCKET = /^wss:\/\/(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d{1,5})?$/i
 
-export type AppCsp = { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[]; baseUriDomains?: string[] }
+type AppCsp = { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[]; baseUriDomains?: string[] }
 
 /** The origins of a list an MCP App declared that Kothar lets through; anything else (paths, *, other schemes) is dropped. */
 export function appOrigins(list: string[] | undefined, sockets = false) {
@@ -134,7 +134,7 @@ const ESCAPE_KEY = 'kotharEscape'
 const ESCAPE_PASS = `addEventListener('keydown',(e)=>{if(e.key!=='Escape'||!e.isTrusted)return;setTimeout(()=>{if(!e.defaultPrevented)try{parent.postMessage({${ESCAPE_KEY}:1},'*')}catch(x){}})});`
 
 /** Whether a message from a frame is its page passing on an Esc it didn't use. */
-export const frameEscapeOf = (data: unknown) => (data as Record<string, unknown> | null)?.[ESCAPE_KEY] === 1
+const frameEscapeOf = (data: unknown) => (data as Record<string, unknown> | null)?.[ESCAPE_KEY] === 1
 
 // Runs first in every page: a click on a link never navigates the frame. A real click on an http(s) link posts its URL
 // up; javascript: and #fragment links are left to the page. It also passes an unused Esc up (ESCAPE_PASS).

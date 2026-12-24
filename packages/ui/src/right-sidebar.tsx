@@ -6,7 +6,8 @@ import type { ClientMessage, ContextItem, ExtensionInfo, PanelTab as ExtensionTa
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { PanelToggle } from './controls.tsx'
 import type { Pickers } from './context-parts.tsx'
-import { ExtensionViewer, whileStale } from './extension-view.tsx'
+import { ExtensionViewer } from './extension-viewer.tsx'
+import { whileStale } from './extension-links.ts'
 import { sideEntries } from './extension-popups.tsx'
 import { MIN_WINDOW_PX } from './layout.ts'
 import { iconShown, rowEntries, useIconChoices, useRowItems } from './icon-visibility.ts'
@@ -14,7 +15,7 @@ import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { chooseSideTab, extensionTabId, spaceOf, usePanelTab } from './panel-tab.ts'
 import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
-import { onReveal, revealLater } from './search.tsx'
+import { onReveal } from './search.tsx'
 import { useBindings } from './shortcuts.ts'
 import { UpgradeNotice } from './upgrade-notice.tsx'
 import { SidebarTabBar, useNavStyle, useTabBarShown } from './sidebar-nav.tsx'
@@ -187,12 +188,8 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean; s
           view={tabView}
           error={panelView?.error}
           name={panelTitle}
-          retry={() => send({ type: 'extension.panel.get', chatId, extension: extensionTab.extension, panel: extensionTab.id, place })}
-          act={act}
-          set={set}
-          reveal={(path) => send({ type: 'reveal', path })}
-          // Over the chat, the sidebar then closes (closeOnJump).
-          showMessage={(entry) => revealLater({ chatId, entry })}
+          // Its showMessage reveals over the chat, and the sidebar then closes (closeOnJump).
+          panel={{ chatId, id: extensionTab.id, place, send }}
         />
       </div>
     </div>

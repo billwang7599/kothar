@@ -71,7 +71,7 @@ export function makeRunnerScript(base = tmpdir()): string {
   }
 }
 // How long a process may take to connect and say hello before its start counts as failed.
-export const EXTENSION_START_MS = 15_000
+const EXTENSION_START_MS = 15_000
 
 export type ProcessOptions = {
   machine: Machine
@@ -225,7 +225,7 @@ export function processLaunch(options: ProcessOptions): Launch & { readonly pid:
 
 // Why a runner didn't load its extension, from the end of its stderr: the error it threw, with its code (so a missing
 // package reads as one), or what it printed last.
-export function loadErrorFrom(stderrTail: string): Error {
+function loadErrorFrom(stderrTail: string): Error {
   const lines = stderrTail.trim().split('\n').filter(Boolean)
   const said = lines.findLast((line) => line.startsWith(`${LOAD_ERROR} `))
   if (said) {

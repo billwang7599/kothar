@@ -746,7 +746,9 @@ export type ExtensionHost = {
   // Runs another extension's agent tool (ExtensionTool) as if chatId's agent called it, such as the Artifacts
   // extension's create_artifact, and returns what it returns. Only a tool that's on for that chat and offered to it
   // (as its agent would see it); rejects otherwise, or with the tool's own error. For handing work to another
-  // extension through its public tools rather than its files.
+  // extension through its public tools rather than its files. Browser's tools also need "browser" in the manifest's uses.
+  // The Activity shows the calls made while the agent's call to one of this extension's own tools runs as one step,
+  // folded under that call, rather than one row each.
   callTool(chatId: string, name: string, input: Record<string, unknown>): Promise<unknown>
   // Whether one of this extension's composerToggles is on for the chat (its default if the chat never set it). Throws
   // for a toggle the extension doesn't have.
@@ -2354,6 +2356,9 @@ export type ExtensionUse =
   | 'network'
   // host.home; and Node's own APIs: node:fs, for anything outside host.storage
   | 'files'
+  // host.callTool on Browser's tools (with tools): pages in the user's signed-in Chrome. A core feature that acts as the
+  // user outside Kothar gets a use of its own, so the install confirm names it; calling its tools without it is refused.
+  | 'browser'
 
 // A moment: an ISO string, epoch ms or a Date.
 export type TimeWordsWhen = string | number | Date

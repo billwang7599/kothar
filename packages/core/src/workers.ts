@@ -21,9 +21,8 @@ import { isRecord } from './util.ts'
 
 export const WORKER_INSTRUCTIONS =
   'Do the work yourself by default. Start a subagent with spawn_subagent only for a task that runs long or can run in ' +
-  'parallel with other work, or when the user asks for one. Give each subagent a whole task it can finish on its ' +
-  "own. Its final reply comes back to you as a message, so don't wait for it or poll it; tell the user what you " +
-  'started and carry on. To stop a subagent you no longer need, use stop_chat.'
+  'parallel with other work, or when the user asks for one, and give it a whole task it can finish on its own. Its ' +
+  "report comes back to you as a message, so don't wait for it or poll it; tell the user what you started and carry on."
 
 // New installs run at most 2 subagents per chat at once, since each may get its own copy of the repo and runs its own
 // session on the user's login: seedNewInstall saves it. A settings.json with no limit saved is from an install before

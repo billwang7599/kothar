@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
@@ -7,7 +7,8 @@ import { Button, escapeClaimed, Hint, MOTION, onToast, returnFocus, tabToToasts 
 import { PanelIcon } from './panel-icons.tsx'
 import { revealLater } from './search.tsx'
 import { ActionsScope } from './actions-list.tsx'
-import { ExtensionViewer, whileStale } from './extension-view.tsx'
+import { ExtensionViewer } from './extension-viewer.tsx'
+import { whileStale } from './extension-links.ts'
 import { choosePanelTab, currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, usePopup } from './panel-tab.ts'
 import { clampPopup, type PopupSize, POPUP_DEFAULT_WIDTH, POPUP_MIN, POPUP_MARGIN, POPUP_STEP, POPUP_TOP, resetPopupSize, setPopupSize, usePopupSize } from './popup-size.ts'
 import { conflictsOf, normalize, parseBinding, refusal, registerShortcut, shortcutActions, type ShortcutHandlers } from './shortcuts.ts'
@@ -35,7 +36,7 @@ export function GrowIcon({ grown }: { grown: boolean }) {
   )
 }
 
-export const isPopup = (panel: PanelTab) => panel.placement === 'popup'
+const isPopup = (panel: PanelTab) => panel.placement === 'popup'
 
 // Popups and docks the user just opened from a launcher or keys: their first draw tells the extension
 // (ExtensionPanel.onOpen). Anything else that opens one (host.showPanel, a row's or button's popup) leaves no mark.
@@ -43,6 +44,19 @@ const userOpened = new Set<string>()
 /** Whether the user just opened this popup or dock from its launcher or keys; asking clears it. */
 export function takeUserOpened(id: string) {
   return userOpened.delete(id)
+}
+
+/**
+ * Asks the core for a popup's or dock's view while it shows (marked opened when the user just opened it), and tells it
+ * when it stops: closed, or showing another, Kothar may stop its extension for idling again (a lost connection says so
+ * itself).
+ */
+export function usePanelAsked(chatId: string, extension: string | undefined, id: string | undefined, place: 'popup' | 'dock', connected: boolean, send: (m: ClientMessage) => void) {
+  useEffect(() => {
+    if (!connected || !extension || !id) return
+    send({ type: 'extension.panel.get', chatId, extension, panel: id, place, ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
+    return () => send({ type: 'extension.panel.close', chatId, extension, panel: id, place })
+  }, [chatId, connected, extension, id, place, send])
 }
 
 /** Tests: forgets every "just opened" mark and closes the popup, so the next test's first view request starts clean. */
@@ -158,12 +172,7 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   const id = panel?.id
   const tabId = panel && extensionTabId(panel.extension, panel.id)
   const content = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!connected || !extension || !id) return
-    send({ type: 'extension.panel.get', chatId, extension, panel: id, place: 'popup', ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
-    // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
-    return () => send({ type: 'extension.panel.close', chatId, extension, panel: id, place: 'popup' })
-  }, [chatId, connected, extension, id, send])
+  usePanelAsked(chatId, extension, id, 'popup', connected, send)
   const shown = panel && panelViews?.[panelKey(chatId, panel.extension, panel.id)]
   const view = shown?.view
   // Once the view is there, its autofocus field takes focus, while nothing else in the popup has it.
@@ -179,22 +188,16 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
     <ActionsScope>
       <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content} full={panel?.size === 'full'}>
         {panel && (
-          <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
-            <ExtensionViewer
-              extension={panel.extension}
-              view={view}
-              error={shown?.error}
-              name={panel.title}
-              retry={() => send({ type: 'extension.panel.get', chatId, extension: panel.extension, panel: panel.id, place: 'popup' })}
-              act={(action) => send({ type: 'extension.panel.action', chatId, extension: panel.extension, panel: panel.id, action })}
-              set={(key, value) => send({ type: 'extension.space.set', chatId, extension: panel.extension, key, value })}
-              reveal={(path) => send({ type: 'reveal', path })}
-              showMessage={(entry) => {
-                revealLater({ chatId, entry })
-                openPopup(null)
-              }}
-            />
-          </div>
+          <PaneView
+            shown={shown}
+            name={panel.title}
+            extension={panel.extension}
+            panel={{ chatId, id: panel.id, place: 'popup', send }}
+            showMessage={(entry) => {
+              revealLater({ chatId, entry })
+              openPopup(null)
+            }}
+          />
         )}
       </PopupFrame>
     </ActionsScope>
@@ -403,6 +406,15 @@ function PopupResizer({ id, title, box, saved }: { id: string; title: string; bo
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
         <path d="M13 7l-6 6M13 11l-2 2" />
       </svg>
+    </div>
+  )
+}
+
+/** A popup's or dock's content: the panel's view, scrolling, padded as its header is (never under 12, DESIGN.md). */
+export function PaneView({ shown, name, ...props }: { shown?: State['panelViews'][string]; name?: string } & Pick<ComponentProps<typeof ExtensionViewer>, 'extension' | 'panel' | 'showMessage'>) {
+  return (
+    <div className="pane-content flex min-h-0 flex-1 flex-col overflow-y-auto p-16 @max-[360px]:p-12" {...whileStale(shown?.stale)}>
+      <ExtensionViewer {...props} view={shown?.view} error={shown?.error} name={name} />
     </div>
   )
 }

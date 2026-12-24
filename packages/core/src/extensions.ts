@@ -150,6 +150,11 @@ export function panelTabOf(extension: string | Pick<Extension, 'id' | 'icons'>, 
   }
 }
 
+// Core features whose tools a community extension may run through host.callTool only when its manifest also lists a
+// use of their own, by the feature's extension id. Browser acts as the user in their signed-in Chrome, so the install
+// confirm names it as its own tag rather than hiding it under "Agent tools".
+export const TOOL_USES: Readonly<Record<string, ExtensionUse>> = { browser: 'browser' }
+
 // What each host call needs listed. FREE_HOST_CALLS need nothing; any other call is refused. The out-of-process
 // protocol's host table (@kothar/extension-api/protocol) must agree; extension-protocol.test.ts checks it.
 export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
@@ -419,13 +424,14 @@ export function usesOf(extension: Extension): ExtensionUse[] {
 // added later is closed to community extensions until it's listed in HOST_USES or FREE_HOST_CALLS.
 // Whether uses lets an extension do use. Chat files used to come with memory, so an extension written then, which lists
 // memory, still gets them.
-export const listedIn = (uses: readonly ExtensionUse[]) => (use: ExtensionUse) =>
+const listedIn = (uses: readonly ExtensionUse[]) => (use: ExtensionUse) =>
   uses.includes(use) || (use === 'chatFiles' && uses.includes('memory'))
 
 // What an extension does that it didn't ask for, in plain words ("reads your chats and makes model calls on your
 // accounts"), for a message that names the extension and says it needs an update.
 const doesUnasked = (uses: readonly ExtensionUse[]) => {
-  const said = uses.map((use) => EXTENSION_USES[use].toLowerCase())
+  // Only the first letter lowered, so names keep theirs (MCP, Chrome).
+  const said = uses.map((use) => EXTENSION_USES[use][0]!.toLowerCase() + EXTENSION_USES[use].slice(1))
   return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0]
 }
 

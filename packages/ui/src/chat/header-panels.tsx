@@ -6,9 +6,10 @@ import { m } from 'motion/react'
 import { Popover } from 'radix-ui'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { Button, Hint, MOTION } from '../controls.tsx'
-import { ExtensionViewer, whileStale } from '../extension-view.tsx'
+import { ExtensionViewer } from '../extension-viewer.tsx'
+import { whileStale } from '../extension-links.ts'
 import { PanelIcon } from '../panel-icons.tsx'
-import { onReveal, revealLater } from '../search.tsx'
+import { onReveal } from '../search.tsx'
 import { panelKey, type State } from '../state.ts'
 
 export const isHeaderPanel = (panel: PanelTab) => panel.placement === 'header'
@@ -77,11 +78,7 @@ export function HeaderPanelButton({ chatId, panel, panelViews, connected, send }
               view={shown?.view}
               error={shown?.error}
               name={panel.title}
-              retry={() => send({ type: 'extension.panel.get', chatId, extension, panel: id, place: 'header' })}
-              act={(action) => send({ type: 'extension.panel.action', chatId, extension, panel: id, action })}
-              set={(key, value) => send({ type: 'extension.space.set', chatId, extension, key, value })}
-              reveal={(path) => send({ type: 'reveal', path })}
-              showMessage={(entry) => revealLater({ chatId, entry })}
+              panel={{ chatId, id, place: 'header', send }}
             />
           </m.div>
         </Popover.Content>

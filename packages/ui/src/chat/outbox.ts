@@ -31,7 +31,7 @@ export type Held = { id: string; message: HeldSend; names?: string[]; parked?: t
 type Storage = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
 
 /** Where a held message's inline files wait when they don't fit in sessionStorage, by the held message's id. */
-export type Parked = {
+type Parked = {
   put(id: string, attachments: Upload[]): Promise<void>
   get(id: string): Promise<Upload[] | undefined>
   drop(id: string): void
@@ -39,7 +39,7 @@ export type Parked = {
 
 export const OUTBOX_KEY = 'kothar.outbox'
 /** The id of what this tab holds, saved beside it, so a duplicated tab's copy can be told from a reload. */
-export const OUTBOX_TAB_KEY = 'kothar.outbox.tab'
+const OUTBOX_TAB_KEY = 'kothar.outbox.tab'
 /** How long a restoring window waits for another tab to say it holds the same messages. */
 export const CLAIM_MS = 150
 
@@ -225,7 +225,7 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
   }
 }
 
-export type Outbox = ReturnType<typeof createOutbox>
+type Outbox = ReturnType<typeof createOutbox>
 
 /** The window's parked files, in IndexedDB, which holds far more than sessionStorage; none where it's missing. */
 function browserParked(): Parked | undefined {

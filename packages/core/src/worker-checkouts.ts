@@ -21,16 +21,16 @@ import { freeName } from './checkouts.ts'
 import { messageOf } from './util.ts'
 
 const GIT_TIMEOUT_MS = 120_000
-export const SETUP_TIMEOUT_MS = 15 * 60_000
+const SETUP_TIMEOUT_MS = 15 * 60_000
 // How much of a setup script's output its note keeps: the end, where errors are.
 const SETUP_OUTPUT_MAX_CHARS = 4000
 export const WORKERS_DIR = 'workers'
 const SLUG_MAX_CHARS = 30
 // A subagent's own branch: kothar-subagent/<space>/<id>-<task>. Branches made before the rename keep kothar-worker/ and
 // still count as subagents' wherever one is recognized.
-export const SUBAGENT_BRANCH_PREFIX = 'kothar-subagent/'
+const SUBAGENT_BRANCH_PREFIX = 'kothar-subagent/'
 const OLD_SUBAGENT_BRANCH_PREFIX = 'kothar-worker/'
-export const isSubagentBranch = (branch: string) => branch.startsWith(SUBAGENT_BRANCH_PREFIX) || branch.startsWith(OLD_SUBAGENT_BRANCH_PREFIX)
+const isSubagentBranch = (branch: string) => branch.startsWith(SUBAGENT_BRANCH_PREFIX) || branch.startsWith(OLD_SUBAGENT_BRANCH_PREFIX)
 // Who commits a worker's leftovers when the repo names nobody.
 const FALLBACK_IDENTITY = ['-c', 'user.name=Kothar', '-c', 'user.email=kothar@localhost']
 // git's empty tree: what a repo's first commit is counted from.

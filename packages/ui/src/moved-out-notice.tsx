@@ -36,10 +36,10 @@ const names = (moved: readonly Moved[]) =>
   moved.length < 2 ? (moved[0]?.name ?? '') : `${moved.slice(0, -1).map((m) => m.name).join(', ')} and ${moved.at(-1)!.name}`
 
 // Up to this many offered, each has its own Install; more, and one Install all asks once for every one of them.
-export const EACH_UP_TO = 2
+const EACH_UP_TO = 2
 
 /** The words for one offered or more: what moved, and that nothing of theirs was lost. */
-export const offerText = (moved: readonly Moved[]) =>
+const offerText = (moved: readonly Moved[]) =>
   `${names(moved)} ${moved.length === 1 ? 'is' : 'are'} now in the Marketplace. Everything you had in ${moved.length === 1 ? 'it' : 'them'} is kept.`
 
 const OFF_TOO = 'Community extensions are off, so this turns them on too. Each other one stays as you left it.'
@@ -55,7 +55,7 @@ export function installQuestion(moved: Moved, communityExtensions: boolean) {
 }
 
 /** Asked once before installing every one offered: what, from where, that they run code, and what else turns on. */
-export function installAllQuestion(moved: readonly Moved[], communityExtensions: boolean) {
+function installAllQuestion(moved: readonly Moved[], communityExtensions: boolean) {
   const paragraphs = [
     `${names(moved)}, from ${moved.map((m) => `github.com/${m.repo}`).join(', ')}. Like every community extension, they run code on your computer with your permissions.`,
     communityExtensions ? undefined : OFF_TOO,

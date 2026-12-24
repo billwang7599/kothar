@@ -18,7 +18,7 @@ import { messageOf } from './util.ts'
 
 export const UPGRADES_FILE = 'upgrades.json'
 export const RUN_ATTEMPTS = 3
-export const RETRY_MS = 30_000
+const RETRY_MS = 30_000
 
 // '' is Kothar as a whole (an upgrade without per), else a space's id.
 type Place = string

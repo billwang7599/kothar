@@ -8,8 +8,8 @@ import { join } from 'node:path'
 /** How big the file may grow before it's moved aside to scroll-debug.old.jsonl and started again. */
 export const MAX_BYTES = 20 * 1024 * 1024
 /** At most this many lines, each at most LINE_CHARS long, from one batch: anything past it is dropped. */
-export const BATCH_LINES = 5000
-export const LINE_CHARS = 2000
+const BATCH_LINES = 5000
+const LINE_CHARS = 2000
 export const SCROLL_DEBUG_FILE = 'scroll-debug.jsonl'
 
 export function openScrollDebug(deps: { chatsDir: string; has: (chatId: string) => boolean; debugMode: () => boolean }) {

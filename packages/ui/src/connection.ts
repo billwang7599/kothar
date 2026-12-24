@@ -83,7 +83,7 @@ export function dropUpload(id: string) {
 }
 
 /** Where a picture a chat's reply shows is served (core.chatImage); the core finds the path in the chat's places. */
-export function chatImageUrl(socketUrl: string, chatId: string, path: string) {
+function chatImageUrl(socketUrl: string, chatId: string, path: string) {
   const url = new URL(socketUrl)
   url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
   url.pathname = `/chats/${encodeURIComponent(chatId)}/image`
@@ -96,7 +96,7 @@ export const windowChatImageUrl = (chatId: string, path: string) =>
   chatImageUrl(windowCoreUrl(), chatId, path)
 
 /** Where a file an extension's file view shows is served (core.chatFile, a PDF); the core finds it in the chat's places. */
-export function chatFileUrl(socketUrl: string, chatId: string, path: string) {
+function chatFileUrl(socketUrl: string, chatId: string, path: string) {
   const url = new URL(socketUrl)
   url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
   url.pathname = `/chats/${encodeURIComponent(chatId)}/file`
@@ -109,7 +109,7 @@ export const windowChatFileUrl = (chatId: string, path: string) =>
   chatFileUrl(windowCoreUrl(), chatId, path)
 
 /** Where a picture in an extension's own folders is served (core.extensionFile); the core checks the path. */
-export function extensionFileUrl(socketUrl: string, extension: string, path: string) {
+function extensionFileUrl(socketUrl: string, extension: string, path: string) {
   const url = new URL(socketUrl)
   url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
   url.pathname = `/extensions/${encodeURIComponent(extension)}/files`
@@ -269,7 +269,7 @@ export function useCore(dispatch: (action: Action) => void) {
 }
 
 /** Where the core lists the fonts installed on this machine (core system-fonts.ts). */
-export function fontsUrl(socketUrl: string) {
+function fontsUrl(socketUrl: string) {
   const url = new URL(socketUrl)
   url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
   url.pathname = '/fonts'

@@ -5,6 +5,8 @@ export declare const NATIVE_HOST: string
 export declare const FORWARDED: Set<string>
 export declare const WATCHABLE: Set<string>
 export declare const TRIM_PARAM: string
+export declare const RECONNECT_ALARM: string
+export declare function keepAlarm(chrome: any): Promise<void>
 export declare function trimTree<T>(result: T): T
 export declare function parseCode(code: unknown): { port: number; token: string } | undefined
 export declare function errorText(error: unknown): string

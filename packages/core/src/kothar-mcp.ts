@@ -10,7 +10,7 @@ import { searchChats } from './search.ts'
 import type { ModelPick } from './models.ts'
 import { MAX_SPACE_HOPS } from './space-messages.ts'
 import { subagentName, type Answers, type ChatInfo, type ChatState, type ModelRole, type Question } from './shared.ts'
-import { isRecord } from './util.ts'
+import { isRecord, messageOf } from './util.ts'
 
 const READ_CHAT_DEFAULT_LAST = 20
 
@@ -301,7 +301,7 @@ const pickText = (pick: ModelPick) => `${pick.model} (${pick.label}, ${pick.engi
 
 // The one model spawn_subagent's model (and engine, if given) names among the picks; else an error naming the choices,
 // never a fallback to the subagent models.
-export function pickFor(picks: ModelPick[], model: string | undefined, engine: string | undefined): ModelPick {
+function pickFor(picks: ModelPick[], model: string | undefined, engine: string | undefined): ModelPick {
   const choices = picks.length ? `Pick one of: ${picks.map(pickText).join('; ')}.` : 'No engine that is on and signed in lists models.'
   if (model === undefined) throw new Error(`Give a model with engine "${engine}". ${choices}`)
   const named = picks.filter((p) => p.model === model && (engine === undefined || p.engine === engine))
@@ -313,9 +313,23 @@ export function pickFor(picks: ModelPick[], model: string | undefined, engine: s
   throw new Error(`Model "${model}" isn't available${where}. ${choices}`)
 }
 
-// Old names a tool still answers to, offered beside it so instructions written for the old name (a user's edited
-// prompt or AGENTS.md) still work: alias -> the tool's name today.
+// Old names a tool still answers to: alias -> the tool's name today. Never listed (each listed tool costs every session
+// context), but a tools/call to one runs the tool under its new name (callsUnderNewNames), so a client that kept the old
+// name from an older session still gets an answer.
 const TOOL_ALIASES: Record<string, string> = { spawn_worker: 'spawn_subagent', review_worker: 'review_subagent' }
+
+// Renames a tools/call to an old name (TOOL_ALIASES) as it arrives, before the server looks it up. A message is
+// anything JSON-RPC; only a tools/call naming an alias changes.
+const underNewName = (message: unknown) => {
+  const call = message as { method?: unknown; params?: { name?: unknown } } | null
+  if (!call || call.method !== 'tools/call' || !call.params || typeof call.params.name !== 'string') return message
+  const name = TOOL_ALIASES[call.params.name]
+  return name ? { ...call, params: { ...call.params, name } } : message
+}
+const callsUnderNewNames = (transport: { onmessage?: ((message: any, extra?: any) => void) | undefined }) => {
+  const deliver = transport.onmessage
+  if (deliver) transport.onmessage = (message, extra) => deliver(underNewName(message), extra)
+}
 
 export const CORE_TOOL_NAMES = [...Object.keys(TOOLS), ...Object.keys(TOOL_ALIASES)]
 
@@ -367,7 +381,7 @@ export function openKotharMcp(hub: Hub) {
         const text = typeof result === 'string' ? result : JSON.stringify(result)
         return { content: [{ type: 'text' as const, text }] }
       } catch (error) {
-        const text = error instanceof Error ? error.message : String(error)
+        const text = messageOf(error)
         return { isError: true, content: [{ type: 'text' as const, text }] }
       }
     }
@@ -384,10 +398,6 @@ export function openKotharMcp(hub: Hub) {
       )
     for (const [name, tool] of Object.entries(TOOLS)) {
       if (offers(caller, tool)) register(name, tool, describe(tool, caller))
-    }
-    for (const [alias, name] of Object.entries(TOOL_ALIASES)) {
-      const tool = TOOLS[name]
-      if (tool && offers(caller, tool)) register(alias, tool, `The old name of ${name}, which works the same. Use ${name}.`)
     }
     const taken = new Set(CORE_TOOL_NAMES)
     for (const { tool, values, host, extension } of extensionToolsFor(caller)) {
@@ -424,24 +434,15 @@ export function openKotharMcp(hub: Hub) {
     },
     revoke: (token: string) => callers.delete(token),
     // The tools the chat's session is offered, as it sees them, with the extension each is from (none: Kothar's own).
-    // Old names (TOOL_ALIASES) are left out: they're the same tools, offered only so older instructions still work.
+    // Old names (TOOL_ALIASES) aren't offered, only answered.
     // listing: only counting them (Settings → Tools and context), so extensions start nothing to list theirs.
-    // aliases: the old names too, as sent, since they cost context like any tool.
-    toolsFor(chatId: string, options: { listing?: boolean; aliases?: boolean } = {}) {
+    toolsFor(chatId: string, options: { listing?: boolean } = {}) {
       const chat = hub.chats().find((c) => c.id === chatId)
       if (!chat) return []
-      const aliases = options.aliases
-        ? Object.entries(TOOL_ALIASES).flatMap(([alias, name]) => {
-            const tool = TOOLS[name]
-            if (!tool || !offers(chat, tool)) return []
-            return [{ name: alias, description: `The old name of ${name}, which works the same. Use ${name}.`, schema: z.toJSONSchema(inputOf(tool, chat)) }]
-          })
-        : []
       return [
         ...Object.entries(TOOLS)
           .filter(([, tool]) => offers(chat, tool))
           .map(([name, tool]) => ({ name, description: describe(tool, chat), schema: z.toJSONSchema(inputOf(tool, chat)) })),
-        ...aliases,
         ...extensionToolsFor(chat, options.listing === true).map(({ tool, extension }) => ({
           name: tool.name,
           description: tool.description,
@@ -464,6 +465,7 @@ export function openKotharMcp(hub: Hub) {
         enableJsonResponse: true,
       })
       await serverFor(callerId).connect(transport)
+      callsUnderNewNames(transport)
       await transport.handleRequest(request, response)
     },
   }

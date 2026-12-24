@@ -46,13 +46,20 @@ test('what the window reads at launch leaves out KaTeX, CodeMirror and the Setti
 test('what the window reads at launch leaves out the syntax colouring (highlight.ts and its Lezer parsers)', () => {
   const { files, packages } = launchFiles()
   expect(files).toContain('code-colours.ts')
-  expect(files).toContain('extension-view.tsx')
-  expect(files).toContain('diff-view.tsx')
+  expect(files).toContain('diff-paint.ts')
   expect(files).not.toContain('highlight.ts')
   // The second set (shell, diff, Rust…) comes later still, only when a block in one of them needs it.
   expect(files).not.toContain('highlight-more.ts')
   expect(files).not.toContain('highlight-stream.ts')
   expect(packages.filter((name) => name.startsWith('@lezer/') || name.startsWith('@codemirror/'))).toEqual([])
+})
+
+test('what the window reads at launch leaves out extension panels and the diff view: they load late', () => {
+  const { files } = launchFiles()
+  expect(files).toContain('extension-viewer.tsx')
+  expect(files).toContain('extension-links.ts')
+  expect(files).not.toContain('extension-view.tsx')
+  expect(files).not.toContain('diff-view.tsx')
 })
 
 test("the window's list of Settings pages is Settings' own", () => {

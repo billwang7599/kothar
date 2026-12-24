@@ -8,7 +8,7 @@ import { isMac } from './shortcuts.ts'
 /** What a late view (late.ts) says when its code didn't load, twice: plain words, never the exception (it's logged). */
 export const LATE_FAILED_TEXT = "This part of Kothar didn't load."
 /** Why Try again may not be enough: the build changed under the window, and only a reload reads the new files. */
-export const lateFailedHint = () => `New build? ${isMac() ? '⌘R' : 'Ctrl+R'} reloads the window`
+const lateFailedHint = () => `New build? ${isMac() ? '⌘R' : 'Ctrl+R'} reloads the window`
 
 type Props = {
   /** A small sheet over the window (a dialog's code), rather than a notice in the view's own place. */

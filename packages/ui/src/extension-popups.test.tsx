@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
@@ -16,6 +17,9 @@ import { currentPopup, openPopup, usePanelTab } from './panel-tab.ts'
 import { reloadPopupSizes } from './popup-size.ts'
 import { reloadShortcuts, setBinding, shortcutActions } from './shortcuts.ts'
 import { panelKey, type ChatView, type State } from './state.ts'
+
+// Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.
+beforeAll(async () => void (await LateExtensionViewer.late.start()))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 // The Notes editor loads late (markdown-editor.tsx); its tests draw it with its code already in.

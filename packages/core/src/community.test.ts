@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Extension, ExtensionHost, ExtensionManifest } from '@kothar/extension-api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createFakeAdapter } from './adapters/fake.ts'
+import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
 import { extensionsOverRpc } from './extension-rpc.ts'
@@ -11,7 +13,7 @@ import { communityDir, openMarketplace, type Fetch } from './marketplace.ts'
 import { FREE_HOST_CALLS, guardHost, hostCallsOf, hostUsesOf, HOST_USES, loadCommunityExtensions, nodeUsesOf, usesOf } from './extensions.ts'
 import { approvalsFile, historyFile } from './approvals.ts'
 import { checkExtensionManifest } from './catalog-check.ts'
-import type { CatalogEntry, CoreMessage } from './shared.ts'
+import type { CatalogEntry, CoreMessage, SessionOptions } from './shared.ts'
 import { CATALOG_URL, fakeGitHub } from './test-github.ts'
 import { runRestartable, savedOn, savedSwitch } from './main.ts'
 import { until } from './test-wait.ts'
@@ -74,6 +76,11 @@ describe('the manifest', () => {
       { ...manifest, version: 'latest' },
     ]
     for (const value of bad) expect(() => checkExtensionManifest(value), JSON.stringify(value)).toThrow()
+  })
+
+  it('may say it uses Browser, which sorts with the other uses', () => {
+    const manifest = manifestOf('reader', { uses: ['browser', 'network', 'tools'] })
+    expect(checkExtensionManifest(manifest).uses).toEqual(['network', 'browser', 'tools'])
   })
 
   it('may say it runs in the background; only true is kept', () => {
@@ -363,6 +370,48 @@ describe('the core', () => {
 
     const next = start({ garage, community: await loadCommunityExtensions(garage, (id) => settingsOf(garage).extensions?.[id]?.enabled) })
     expect(next.core.extensions().find((m) => m.id === 'greeter')!.community?.running).toBe('1.0.0')
+  })
+
+  it("lists a community extension's tools with what it is for, and a built-in one's by name only", async () => {
+    const garage = tempGarage()
+    const tool = (name: string) => `{ name: '${name}', description: 'x', inputSchema: { type: 'object', properties: {} }, offered: () => true, run: () => 'ok' }`
+    install(garage, 'greeter', source('greeter', `, tools: [${tool('say_hi')}]`), manifestOf('greeter', { uses: ['tools'] }))
+    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { greeter: { enabled: true } } }))
+    const sessions: SessionOptions[] = []
+    const adapter = createFakeAdapter((options) => (sessions.push(options), [{ type: 'text.delta', text: 'ok' } as FakeStep]), 0, { kotharMcp: true })
+    const stock: Extension = {
+      id: 'stock',
+      name: 'Stock',
+      description: 'Built in, and says so.',
+      enabledByDefault: true,
+      tools: [{ name: 'stock_tool', description: 'x', inputSchema: { type: 'object', properties: {} }, offered: () => true, run: () => 'ok' }],
+    }
+    const core = openCore({
+      garage,
+      adapters: [adapter],
+      defaultEngine: adapter.id,
+      machine: sandboxingMachine,
+      extensions: [stock],
+      community: await loadCommunityExtensions(garage, () => true),
+    })
+    cores.push(core)
+    // Kothar's MCP server, as main.ts serves it: without it a session gets no tools to list.
+    const http = createServer()
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
+    const handler = core.serveMcp(`http://127.0.0.1:${(http.address() as AddressInfo).port}/mcp`)
+    http.on('request', (request, response) => void handler(request, response))
+    try {
+      core.handle({ type: 'engine.setEnabled', engine: adapter.id, enabled: true }, () => {})
+      core.handle({ type: 'workFolder.set', path: join(garage, 'work') }, () => {})
+      core.handle({ type: 'chat.create', name: 'A space' }, () => {})
+      core.handle({ type: 'chat.send', chatId: core.chats()[0]!.id, text: 'hi' }, () => {})
+      await until(() => sessions.length > 0, { what: 'the session' })
+      const lines = sessions[0]!.instructions.split('\n')
+      expect(lines).toContain('- Extension greeter (say_hi): Does a thing.')
+      expect(lines).toContain('- Stock (stock_tool)')
+    } finally {
+      await new Promise<void>((resolve) => (http.close(() => resolve()), http.closeAllConnections()))
+    }
   })
 
   it('runs a loaded extension with a host that refuses calls its manifest did not list', async () => {

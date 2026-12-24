@@ -23,7 +23,7 @@ type Entry = Exclude<ExtensionMenuItem, { type: 'divider' }>
 type Act = (action: ExtensionAction) => void
 
 /** The action id ⌘K is under in Settings → Shortcuts. */
-export const ACTIONS_SHORTCUT = 'actions'
+const ACTIONS_SHORTCUT = 'actions'
 const NEEDS_DESKTOP = 'Needs the desktop app'
 // The default spring with no bounce (DESIGN.md, Motion).
 
@@ -189,7 +189,7 @@ export function focusList(content: EventTarget | null) {
 type ButtonProps = { label?: string; ref?: (el: HTMLButtonElement | null) => void } & React.ComponentProps<'button'>
 
 /** A ghost button reading Actions, with ⌘K (as remapped in Settings → Shortcuts) after it. */
-export function ActionsButton({ label, ref, ...props }: ButtonProps) {
+function ActionsButton({ label, ref, ...props }: ButtonProps) {
   const keys = useBindings()[ACTIONS_SHORTCUT] ?? null
   return (
     <Button

@@ -66,7 +66,7 @@ export function forgetFileLinks() {
 }
 
 /** Where paths are links: the chat they're checked for, and how to open them. Without it, paths stay text. */
-export type FileLinkScope = {
+type FileLinkScope = {
   chatId: string
   send: (m: ClientMessage) => void
   connected: boolean

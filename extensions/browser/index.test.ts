@@ -11,6 +11,7 @@ import { until as waitUntil } from '@kothar/core/test-wait'
 import { createAgent } from './chrome-extension/agent.js'
 import browser, {
   BROWSER_INSTRUCTIONS,
+  NOT_CONNECTED_NOTE,
   createBrowserExtension,
   HAND_OFF_TOOL,
   OLD_PROFILE_FOLDERS,
@@ -120,9 +121,11 @@ it('tells agents to use the tools, close tabs, and hand sign-ins to the user in 
   await pair()
   const text = extension.instructions!({ chat, tools: true }, { ...context, host: {} as never })!
   expect(text).toBe(`${BROWSER_INSTRUCTIONS} ${YOUR_CHROME_INSTRUCTIONS}`)
-  for (const word of ['browser_open', 'snapshot', 'cursor', 'screenshot', 'browser_cdp', 'Close', HAND_OFF_TOOL, SHOW_TOOL]) {
+  for (const word of ['browser_open', 'snapshot', 'screenshot', 'browser_cdp', 'close the tabs', HAND_OFF_TOOL, SHOW_TOOL]) {
     expect(text).toContain(word)
   }
+  // How a long page comes in parts is browser_snapshot's own description's to say.
+  expect(browser.tools!.find((t) => t.name === 'browser_snapshot')!.description).toContain('pass the cursor it gives')
   expect(text).toContain("user's own Chrome")
   expect(text).toContain('Never ask them for passwords')
   expect(text).not.toMatch(/headless|Kothar's own profile|plain window/i)
@@ -143,9 +146,13 @@ it('offers the browser tools in a space and its subagents only once Chrome has c
   const space = chat('sales')
   const worker = chat('worker', { parentId: 'sales', worker: true })
   const instructions = () => extension.instructions!({ chat: space, tools: true }, context)
-  // On, but Chrome never connected: nothing for agents yet, neither tools nor their instructions.
+  // On, but Chrome never connected: no tools yet, only one line saying why, so the agent can tell the user.
   for (const t of extension.tools!) expect(t.offered(space)).toBe(false)
-  expect(instructions()).toBeUndefined()
+  expect(instructions()).toBe(NOT_CONNECTED_NOTE)
+  expect(NOT_CONNECTED_NOTE).toContain('Settings → Browser')
+  expect(NOT_CONNECTED_NOTE).not.toContain('\n')
+  expect(NOT_CONNECTED_NOTE.length).toBeLessThan(160)
+  expect(extension.instructions!({ chat: space, tools: false }, context)).toBeUndefined()
   await expect(cdpUrl('sales')).rejects.toThrow(notConnected('unpaired'))
   const began = Date.now()
   await expect(Promise.resolve(tool('browser_open').run({ url: 'https://example.com' }, { caller: space, ...context }))).rejects.toThrow(notConnected('unpaired'))
@@ -162,6 +169,7 @@ it('offers the browser tools in a space and its subagents only once Chrome has c
     expect(t.offered(detail('nowhere'))).toBe(false)
   }
   expect(instructions()).toContain('browser_open')
+  expect(instructions()).not.toContain(NOT_CONNECTED_NOTE)
   // The tool list stays short: about 1,600 tokens (Playwright MCP's: about 5,900).
   const listed = JSON.stringify(extension.tools!.filter((t) => BROWSER_TOOL_NAMES.includes(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
   expect(listed.length).toBeLessThan(5_700)
@@ -420,7 +428,7 @@ it('asks an older copy that can reload itself to do so, once, and only then asks
 // The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome
 // keeps running an unpacked extension's old files until it's reloaded, and Kothar tells by the version, so a change to
 // the files needs a new version: bump manifest.json's and put the new pair here.
-const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953', '1.4.0': '5cdaa0ecbb248c57', '1.5.0': '37f6aa89641e1da7', '1.6.0': '8b600370792773fe', '1.6.1': 'b1e54c4d9d4d972a', '1.6.2': '6b1d428208c1d10d' }
+const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953', '1.4.0': '5cdaa0ecbb248c57', '1.5.0': '37f6aa89641e1da7', '1.6.0': '8b600370792773fe', '1.6.1': 'b1e54c4d9d4d972a', '1.6.2': '6b1d428208c1d10d', '1.6.3': 'c937c6b9bdcddf40' }
 it('the Chrome extension gets a new version whenever its files change, so Chrome is told to load them', () => {
   const names = readdirSync(EXTENSION_DIR).filter((name) => !name.endsWith('.d.ts')).sort()
   const hash = createHash('sha256')
@@ -484,7 +492,7 @@ it('waits once for a closed Chrome, then fails at once for a while saying Chrome
   await expect(call()).rejects.toThrow(notConnected('closed'))
   // The next one doesn't wait again: it can't be shorter than the wait if it did.
   const began = performance.now()
-  await expect(call()).rejects.toThrow("Chrome isn't open")
+  await expect(call()).rejects.toThrow("Chrome isn't connected")
   expect(performance.now() - began).toBeLessThan(1000)
 })
 

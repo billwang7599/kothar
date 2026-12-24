@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { messageOf } from './util.ts'
 
 // Opens the user's terminal app at a folder, for the Open in Terminal buttons. It runs on this computer, where the user
 // is, not through the Machine: the terminal is the user's window, not a command an agent runs.
@@ -87,7 +88,7 @@ export function launchesFor(
   ]
 }
 
-export const nameOf = (choice: string | undefined) => MAC_TERMINALS.find((t) => t.id === choice)?.name
+const nameOf = (choice: string | undefined) => MAC_TERMINALS.find((t) => t.id === choice)?.name
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === 'ENOENT'
 
@@ -126,7 +127,7 @@ export async function openTerminal(
   const picked = nameOf(choice)
   if (picked && platform === 'darwin') throw new Error(`Couldn't open ${picked}. Is it installed?`)
   if (missing(last)) throw new Error('No terminal app found')
-  throw new Error(`Couldn't open a terminal: ${last instanceof Error ? last.message : String(last)}`)
+  throw new Error(`Couldn't open a terminal: ${messageOf(last)}`)
 }
 
 // Without a home folder there's no plist to read, and the automatic choice falls back to Terminal.

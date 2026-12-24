@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { accountName } from './shared.ts'
 import { readSaved } from './chat-store.ts'
-import { writeFileAtomic } from './util.ts'
+import { messageOf, writeFileAtomic } from './util.ts'
 import type { Account, AccountChoice, AccountStatus, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'
@@ -282,7 +282,7 @@ export function openAccounts(options: {
         if (!current()) return
         attempt.flow = undefined
         rmSync(dir, { recursive: true, force: true })
-        const message = error instanceof Error ? error.message : String(error)
+        const message = messageOf(error)
         update(engine, { login: { error: `Could not add the key: ${message}` } })
       })
   }

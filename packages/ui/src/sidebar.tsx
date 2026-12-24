@@ -800,7 +800,7 @@ type GroupRowProps = {
 
 const NEEDING: Record<ChatStatus, string> = { waiting: 'waiting', stopping: 'stopping', running: 'running', idle: 'unread' }
 /** What a folded group's dot says to screen readers, from two up: "2 waiting", "3 unread". */
-export const needingLabel = (count: number, status: ChatStatus) => `${count} ${NEEDING[status]}`
+const needingLabel = (count: number, status: ChatStatus) => `${count} ${NEEDING[status]}`
 
 /**
  * False once the component has unmounted. Radix's hover card can leave an open timer behind when it's opened twice

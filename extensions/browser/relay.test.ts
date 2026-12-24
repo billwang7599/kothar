@@ -82,6 +82,8 @@ it('tries a closed Kothar again soon, then every half minute once it has been go
     WebSocket: socketWith(ORIGIN),
     now: () => clock,
     setTimer: (run: () => void, ms: number) => {
+      // A try's own time limit (reconnect.test.ts covers it), not a wait between tries.
+      if (ms === 10_000) return 0
       waits.push(ms)
       again = run
       return 0
@@ -167,6 +169,10 @@ it('says why Chrome is not there, and what the user does about it, never the old
   expect(new Set(['off', 'unpaired', 'newCode', 'closed', 'portBusy'].map((s) => notConnected(s as never))).size).toBe(5)
   expect(notConnected('unpaired')).toContain('Settings → Browser')
   expect(notConnected('portBusy', 41751)).toContain('port 41751')
+  // Chrome open with its extension cut off reads the same as Chrome closed: the text names both, and the fix for each.
+  expect(notConnected('closed')).not.toContain("Chrome isn't open")
+  expect(notConnected('closed')).toContain('chrome://extensions')
+  expect(notConnected('closed')).toContain('Settings → Browser')
   await agent.pair(relay.code)
   await until(() => relay.state === 'connected')
 })

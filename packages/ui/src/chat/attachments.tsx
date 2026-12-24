@@ -81,7 +81,7 @@ export function FileName({ name, className = '' }: { name: string; className?: s
   )
 }
 
-export function FileLabel({ name, size, actions }: { name: string; size: number; actions?: ReactNode }) {
+function FileLabel({ name, size, actions }: { name: string; size: number; actions?: ReactNode }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-4 leading-[1.35]">
       <FileName name={name} className="text-ui" />

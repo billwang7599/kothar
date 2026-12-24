@@ -10,7 +10,7 @@ export type KeepAwakeHold = () => () => void
 
 // Bridges the gap between back-to-back work (a turn ending and the next queued message, a subagent reporting and its
 // lead waking), so the blocker isn't dropped and taken again every few seconds.
-export const KEEP_AWAKE_GRACE_MS = 30_000
+const KEEP_AWAKE_GRACE_MS = 30_000
 
 // Reference counted by key: a chat holds `chat:<id>` while it runs, each model call a key of its own. The blocker is
 // held while any key is, and let go KEEP_AWAKE_GRACE_MS after the last one ends; one key set twice counts once, and

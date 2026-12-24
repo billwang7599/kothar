@@ -12,7 +12,7 @@ export type OpenWithRow = (typeof OPEN_WITH_ROWS)[number]
 export const DEFAULT_APP = 'system'
 
 // Files the Pictures row opens, by extension (lowercase, with the dot). SVG is a picture here, though it's text.
-export const PICTURE_EXTENSIONS = new Set(
+const PICTURE_EXTENSIONS = new Set(
   ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'ico', 'icns', 'psd', 'raw', 'dng'].map(
     (ext) => `.${ext}`,
   ),

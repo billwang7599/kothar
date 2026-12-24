@@ -268,7 +268,7 @@ export function ContextMenu({ children, items, disabled, label, data }: ContextP
 // ─── The ⋯ button ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Three dots, filled, on the 16 grid at the icon size. */
-export function MoreIcon({ size = 14 }: { size?: number }) {
+function MoreIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="shrink-0">
       <circle cx="3.5" cy="8" r="1.25" />
@@ -354,32 +354,36 @@ export function MoreMenu(props: MoreMenuProps) {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       {hint ? <Hint text={!open && hint}>{trigger}</Hint> : trigger}
-      <Popover.Portal>
-        <Popover.Content
-          align={align}
-          side={side}
-          sideOffset={4}
-          collisionPadding={8}
-          // No animation: it's there at once, and gone at once (DESIGN.md, Motion).
-          className={LIST_PANEL}
-          onOpenAutoFocus={(e) => {
-            e.preventDefault()
-            focusList(e.currentTarget)
-          }}
-          onCloseAutoFocus={focus.onCloseAutoFocus}
-          // A popover is a dialog to screen readers: it's named for its list.
-          aria-label={label}
-          data-menu
-        >
-          <MoreList label={label} items={typeof items === 'function' ? items() : items} keys={keys} close={() => setOpen(false)} pick={focus.pick} />
-        </Popover.Content>
-      </Popover.Portal>
+      {/* Only while open: every row has a ⋯, and a closed list's portal is two Presence trees that show nothing. It has
+          no closing animation to wait for, so it goes the moment it closes, as before. */}
+      {open && (
+        <Popover.Portal>
+          <Popover.Content
+            align={align}
+            side={side}
+            sideOffset={4}
+            collisionPadding={8}
+            // No animation: it's there at once, and gone at once (DESIGN.md, Motion).
+            className={LIST_PANEL}
+            onOpenAutoFocus={(e) => {
+              e.preventDefault()
+              focusList(e.currentTarget)
+            }}
+            onCloseAutoFocus={focus.onCloseAutoFocus}
+            // A popover is a dialog to screen readers: it's named for its list.
+            aria-label={label}
+            data-menu
+          >
+            <MoreList label={label} items={typeof items === 'function' ? items() : items} keys={keys} close={() => setOpen(false)} pick={focus.pick} />
+          </Popover.Content>
+        </Popover.Portal>
+      )}
     </Popover.Root>
   )
 }
 
 /** The entries as Actions list entries: each one's index is its action, so a pick runs the entry it came from. */
-export type MoreListProps = {
+type MoreListProps = {
   label: string
   items: readonly MenuEntry[]
   keys: ReturnType<typeof useBindings>

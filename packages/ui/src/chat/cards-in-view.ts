@@ -75,8 +75,3 @@ export function useCardsInView(chatId: string, cards: readonly Card[]): string {
 export function resetCardsInView() {
   inView.clear()
 }
-
-/** For tests: say a card is in view, or not, as the observer would. */
-export function markCardInView(chatId: string, extension: string, view: string, key: string, shown: boolean) {
-  set(keyOf(chatId, extension, view, key), shown)
-}

@@ -7,7 +7,7 @@ import { Button, ErrorText } from './controls.tsx'
 import { Section, SettingRow } from './settings/rows.tsx'
 import { Banner } from './banners.tsx'
 
-export const UPGRADES_HINT = 'Runs only when you click Update, and keeps a backup.'
+const UPGRADES_HINT = 'Runs only when you click Update, and keeps a backup.'
 
 /** The update's status as one line, as the app's own says "Kothar X is available". */
 export function upgradeStatus(upgrade: UpgradeInfo): string {
@@ -26,7 +26,7 @@ export function upgradeStatus(upgrade: UpgradeInfo): string {
 }
 
 /** Whether the sidebar tab shows a notice: anything but up to date, unless the user said Not now to this version. */
-export const noticeShown = (upgrade: UpgradeInfo | undefined): upgrade is Exclude<UpgradeInfo, { status: 'current' }> =>
+const noticeShown = (upgrade: UpgradeInfo | undefined): upgrade is Exclude<UpgradeInfo, { status: 'current' }> =>
   !!upgrade && upgrade.status !== 'current' && !('muted' in upgrade && upgrade.muted)
 
 // "Updated" goes at the next start once a window has shown it: each is told once per window.

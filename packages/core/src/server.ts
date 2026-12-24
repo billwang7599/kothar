@@ -7,6 +7,7 @@ import { WebSocketServer, WebSocket } from 'ws'
 import type { Core } from './core.ts'
 import { UploadTooBig } from './uploads.ts'
 import { cachedSystemFonts } from './system-fonts.ts'
+import { messageOf } from './util.ts'
 import { BAD_TOKEN_CLOSE_CODE, IMAGE_TYPES, type CoreMessage } from './shared.ts'
 
 // Hashing first gives equal lengths, which timingSafeEqual needs, without leaking the token's length.
@@ -233,7 +234,7 @@ export async function startServer(options: {
     for (const message of core.startupProblems()) send(socket, { type: 'error', message })
     // One reply per socket, so the core can tell windows apart (connectivity.ts keys each window's report by it).
     const reply = (message: CoreMessage) => send(socket, message)
-    const failed = (error: unknown) => send(socket, { type: 'error', message: error instanceof Error ? error.message : String(error) })
+    const failed = (error: unknown) => send(socket, { type: 'error', message: messageOf(error) })
     socket.on('message', (data) => {
       try {
         // Async handlers reject rather than throw, such as one naming a chat that's gone (a second window, a window

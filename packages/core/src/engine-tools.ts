@@ -36,7 +36,7 @@ export type SavedEngineTools = {
 // for it) or, for Settings, what's on anywhere.
 export type Provided = ReadonlyMap<ToolCapability, string>
 
-export function defaultOn(spec: Pick<EngineToolSpec, 'group' | 'on' | 'capability'>, provided: Provided): boolean {
+function defaultOn(spec: Pick<EngineToolSpec, 'group' | 'on' | 'capability'>, provided: Provided): boolean {
   if (spec.on !== undefined) return spec.on
   if (spec.group === 'core') return true
   if (spec.group === 'outside') return false

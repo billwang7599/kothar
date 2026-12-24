@@ -114,6 +114,8 @@ const markdown = (dir) =>
 const docs = [
   join(root, 'README.md'),
   join(root, 'CONTRIBUTING.md'),
+  // Contributor docs moved out of CONTRIBUTING.md (decisions, performance, releasing, testing), not plans or audits.
+  ...readdirSync(join(root, 'docs'), { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.md')).map((e) => join(root, 'docs', e.name)),
   ...markdown(join(root, 'website/src/content/docs')),
   ...markdown(join(root, 'extension-documentation')),
 ]

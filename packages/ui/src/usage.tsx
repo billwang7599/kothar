@@ -10,7 +10,7 @@ import { fractionOf, LEVEL_WORDS, levelOf, percentOf, shortReset, sortedWindows,
 
 const FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'costUsd', 'turns', 'calls', 'unpriced'] as const
 
-export const sumUsage = (all: readonly (UsageTotals | undefined)[]): UsageTotals | undefined => {
+const sumUsage = (all: readonly (UsageTotals | undefined)[]): UsageTotals | undefined => {
   const present = all.filter((totals): totals is UsageTotals => totals !== undefined)
   if (!present.length) return undefined
   const sum = Object.fromEntries(FIELDS.map((field) => [field, 0])) as UsageTotals

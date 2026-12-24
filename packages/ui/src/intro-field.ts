@@ -158,7 +158,7 @@ let scratch: CanvasRenderingContext2D | null | undefined
  * The points of an element's text, in window pixels, `step` apart: where a word's dots start, or a heading's land. One
  * line of text, drawn as the element draws it (its font, spacing, case and alignment). None without a 2D context.
  */
-export function textPoints(element: HTMLElement, step: number): { x: number; y: number }[] {
+function textPoints(element: HTMLElement, step: number): { x: number; y: number }[] {
   const rect = element.getBoundingClientRect()
   const text = element.textContent?.trim()
   if (!text || rect.width < 1 || rect.height < 1) return []

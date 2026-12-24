@@ -17,7 +17,7 @@ const SCRIPT_BEFORE = /(?:\b(?:ba|z|da|k|fi)?sh(?:\s+-\S+)*\s+-\w*c|\beval)\s*$/
 // The command with quoted text hidden, so `grep 'a|pkill'` or `git commit -m "stop (pkill)"` hold no command. Kept:
 // a quote a shell runs (`bash -c "pkill x"`), command substitutions in double quotes ("$(pkill x)"), and a quoted word
 // that is itself one of these programs ("pkill" x), unquoted.
-export const unquoted = (command: string): string => {
+const unquoted = (command: string): string => {
   let out = ''
   let i = 0
   // Each open "$(" inside double quotes, by the depth of parentheses it opened at.

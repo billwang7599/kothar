@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { allowed, busyMarkdown, compare, MARGINS, markdown, ratchet } from '../perf/check.ts'
+import { allowed, busyMarkdown, compare, confirm, MARGINS, markdown, ratchet, scenarioOf } from '../perf/check.ts'
 
 test('the PR summary lists what got slower first, then every metric against its baseline', () => {
   const { rows, failed } = compare({ 'scroll.frameP95': 33.3, 'idle.heapMB': 40 }, { 'scroll.frameP95': 80, 'idle.heapMB': 30 })
@@ -61,4 +61,35 @@ test('extension processes: an idle one left running fails at once; first use, si
   assert.ok(allowed('extensions.firstUseMs', 38.8) < 60)
   assert.ok(allowed('extensions.idleProcessMB', 61.2) < 70)
   assert.ok(allowed('extensions.callUs', 52.5) < 1000)
+})
+
+test('a slowdown has to show twice: over once is noise, over both times fails', () => {
+  const base = { 'scroll.droppedFrames': 23, 'scroll.layoutMs': 500, 'startup.interactiveMs': 356 }
+  const first = compare(base, { 'scroll.droppedFrames': 33, 'scroll.layoutMs': 520, 'startup.interactiveMs': 951 })
+  const second = compare(base, { 'scroll.droppedFrames': 24, 'scroll.layoutMs': 700, 'startup.interactiveMs': 940 })
+  const { rows, failed } = confirm(first, second, ['scroll', 'startup'])
+  assert.deepEqual(failed.map((r) => r.name), ['startup.interactiveMs'])
+  assert.equal(rows.find((r) => r.name === 'scroll.droppedFrames')?.status, 'noise')
+  assert.equal(rows.find((r) => r.name === 'scroll.droppedFrames')?.now, 24)
+  // Over only the second time is noise too.
+  assert.equal(rows.find((r) => r.name === 'scroll.layoutMs')?.status, 'noise')
+  assert.match(markdown(rows, failed), /⚠️ over once, not twice/)
+})
+
+test('the streaming frame counts keep their first result: judged against a same-job base, never one run again', () => {
+  const base = { 'stream.droppedFrames': 85, 'stream.scriptMs': 1000 }
+  const first = compare(base, { 'stream.droppedFrames': 157, 'stream.scriptMs': 1500 })
+  const second = compare(base, { 'stream.droppedFrames': 90, 'stream.scriptMs': 1490 })
+  const { rows, failed } = confirm(first, second, ['stream'])
+  assert.equal(rows.find((r) => r.name === 'stream.droppedFrames')?.status, 'noisy')
+  assert.equal(rows.find((r) => r.name === 'stream.droppedFrames')?.now, 157)
+  assert.deepEqual(failed.map((r) => r.name), ['stream.scriptMs'])
+})
+
+test('metrics of scenarios that were not measured again keep their first result', () => {
+  const base = { 'bundle.initialJsKB': 100, 'idle.heapMB': 40 }
+  const first = compare(base, { 'bundle.initialJsKB': 101, 'idle.heapMB': 30 })
+  const { failed } = confirm(first, compare(base, {}), [])
+  assert.deepEqual(failed.map((r) => r.name), ['bundle.initialJsKB'])
+  assert.equal(scenarioOf('scrollWhileStreaming.driftPx'), 'stream')
 })

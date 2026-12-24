@@ -47,7 +47,8 @@ test('a long word wraps instead of pushing the pane sideways, and ordinary words
 
 test('in a pane or popup a document stops at a reading width; the chat column is not capped', () => {
   expect(rule('.pane-content .markdown')['max-width']).toBe('68ch')
-  expect(source('./extension-dock.tsx')).toMatch(/className="pane-content /)
+  // The dock draws its content with the popup's PaneView.
+  expect(source('./extension-dock.tsx')).toContain('<PaneView ')
   expect(source('./extension-popups.tsx')).toMatch(/className="pane-content /)
   expect(source('./chat/parts.tsx')).not.toContain('pane-content')
 })

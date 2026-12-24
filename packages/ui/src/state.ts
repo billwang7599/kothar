@@ -545,7 +545,7 @@ function sameValue(a: unknown, b: unknown): boolean {
  * at its front) or the start. A page loaded or let go of then redraws only rows that really changed (a turn it joined
  * up again), not every loaded row (a row is the same while its items are, chat/transcript-items.tsx sameRow).
  */
-export function keepItems(next: Item[], before: readonly Item[], from: 'end' | 'start'): Item[] {
+function keepItems(next: Item[], before: readonly Item[], from: 'end' | 'start'): Item[] {
   const n = Math.min(next.length, before.length)
   let kept = 0
   const out = next.slice()
@@ -614,7 +614,7 @@ function withoutBack(part: Slice, at: number): Slice {
  * nowhere near what's loaded (a jump to a message far back) becomes the window in place of the one before. Without a
  * window, a page before the latest part goes in front of it, as before (withOlder).
  */
-export function withPage(chat: ChatView, page: Page): ChatView {
+function withPage(chat: ChatView, page: Page): ChatView {
   const tailFrom = chat.from ?? 0
   const window = chat.window
   if (page.after === undefined) {
@@ -1193,7 +1193,7 @@ export const groupOf = (chat: Pick<ChatView, 'group'>, groups: readonly SpaceGro
  * How active spaces sort, top to bottom as the sidebar lists them: pinned first, then each group's spaces in the
  * groups' order, then the ungrouped ones; by their place within each.
  */
-export function bySidebarPlace(groups: readonly SpaceGroup[]) {
+function bySidebarPlace(groups: readonly SpaceGroup[]) {
   const rank = (c: ChatView) => {
     if (c.pinned) return -1
     const group = groupOf(c, groups)
@@ -1269,10 +1269,10 @@ export const workerRequests = (chats: ChatView[], chatId: string): WorkerRequest
  * Reconnect's wait: a turn cut off by a network error, held until the connection is back. The user needn't act on it
  * (it continues by itself), so it never badges the Inbox, and the box says it waits for the connection. Known by id
  * since an extension's wait can't yet say it needs no answer (a gap in the extension API, like the defaults in
- * CONTRIBUTING's Decisions); Reconnect is a built-in part of Kothar.
+ * docs/decisions.md); Reconnect is a built-in part of Kothar.
  */
-export const CONNECTION_WAIT = 'reconnect'
-export const waitsForConnection = (wait: { extension: string; goesOn?: boolean }) => wait.extension === CONNECTION_WAIT && !wait.goesOn
+const CONNECTION_WAIT = 'reconnect'
+const waitsForConnection = (wait: { extension: string; goesOn?: boolean }) => wait.extension === CONNECTION_WAIT && !wait.goesOn
 
 /**
  * A wait the chat gets past by itself (ExtensionWait.goesOn), such as Reconnect's pause until a usage limit resets:
@@ -1321,7 +1321,7 @@ export const engineName = (engine?: Pick<EngineInfo, 'id' | 'name'>) => engine?.
 // A model on an engine as one Select value; model ids can hold '/', never a newline.
 // A model list in Settings → Models: Kothar's own (Chat, Workers), then each role an extension that's on declares
 // (the core sends an extension's modelRoles only while it runs), in extension order.
-export type ShownRole = { id: string; label: string; description?: string; extension?: string }
+type ShownRole = { id: string; label: string; description?: string; extension?: string }
 const CORE_ROLE_ABOUT: Record<(typeof CORE_MODEL_ROLES)[number], string> = {
   chat: 'Chats you start.',
   workers: 'Every subagent no other list is for.',
@@ -1350,7 +1350,7 @@ export const fromModelKey = (key: string) => {
 }
 
 // name: the model's own label; label: with its engine added when more than one engine offers models; group: the engine.
-export type ModelChoice = { engine: string; model: string; name: string; label: string; group: string }
+type ModelChoice = { engine: string; model: string; name: string; label: string; group: string }
 
 /** The model menus' search box (Select's `search`): the composer's chip and Settings' Add model. */
 export const MODEL_SEARCH = { label: 'Search models', empty: 'No models match' }

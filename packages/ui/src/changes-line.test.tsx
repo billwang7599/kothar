@@ -3,10 +3,14 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import { DiffView as LateDiffView } from './chat/changes-line.tsx'
 import type { ChangeItem, ChatEntry, ClientMessage } from '@kothar/core/shared'
 import { ChangesLine, changesDiffed, resetChangesLine, summaryOf, totalsOf, wholeOf, type ChangeTargets } from './chat/changes-line.tsx'
 import { foldSteps, itemsOf, type Item } from './state.ts'
+
+// The changes line's diff view loads late (changes-line.tsx); its tests draw it with its code already in.
+beforeAll(async () => void (await LateDiffView.late.start()))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

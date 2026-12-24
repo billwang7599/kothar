@@ -87,7 +87,7 @@ function landing(feed: HTMLElement, articles: HTMLElement[], last: HTMLElement |
 }
 
 /** The transcript's place for the message last focused in it: a ref, so moving between messages draws nothing. */
-export type FeedPlace = { current: HTMLElement | null }
+type FeedPlace = { current: HTMLElement | null }
 
 /** Remembers which message focus is in, for the next time Tab comes into the transcript. */
 export function notePlace(e: { target: EventTarget; currentTarget: HTMLElement }, place: FeedPlace) {

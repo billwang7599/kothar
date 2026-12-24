@@ -57,7 +57,7 @@ export function profileLine(id: string, custom: readonly PermissionProfile[] = [
   return profile ? shortSwitchesLine(profile.switches) : PROFILE_LINES.custom!
 }
 
-export const NEVER_ASKS =
+const NEVER_ASKS =
   'Some engines never ask before running a tool: there, only the sandbox and Allow all make a difference.'
 
 type View = { chat: ChatView; above: ChatView[]; workFolder: WorkFolder }
@@ -81,7 +81,7 @@ export function permissionProfile({ chat, above, workFolder }: View): string {
 }
 
 /** A profile's name and what it allows, in a line: a built-in's own words, or a user profile's switches summed up. */
-export function profileSummary(id: string, custom: readonly PermissionProfile[] = []) {
+function profileSummary(id: string, custom: readonly PermissionProfile[] = []) {
   if (id === 'custom') return CUSTOM
   const profile = profileOf(id, custom)
   if (!profile) return CUSTOM
@@ -104,9 +104,9 @@ export function switchesSummary(switches: Partial<Record<PermissionSwitch, boole
 }
 
 /** What the Switch permissions key switches to: Read only from Always ask, Always ask from anything else. Never Allow all. */
-export const nextProfile = (profile: string) => (profile === 'always-ask' ? 'read-only' : 'always-ask')
+const nextProfile = (profile: string) => (profile === 'always-ask' ? 'read-only' : 'always-ask')
 
-export type ChipProps = View & {
+type ChipProps = View & {
   disabled: boolean
   send: (m: ClientMessage) => void
   /** Opens Settings → Permissions with this profile picked ('custom': none in particular). */
@@ -136,7 +136,7 @@ export function cycleProfile(props: Omit<ChipProps, 'disabled'>, byKey = false) 
 }
 
 /** The toast a keyboard switch of the chat's permissions shows: the new profile, the old one, and Undo when it can go back. */
-export const profileToast = (name: string, was: string, undo?: () => void) => ({
+const profileToast = (name: string, was: string, undo?: () => void) => ({
   message: `Permissions in this chat: ${name} (was ${was}), from the next message`,
   ...(undo && { action: { label: 'Undo', run: undo } }),
 })
@@ -171,7 +171,7 @@ export function looserThanDefault({ chat, above, workFolder }: View) {
 }
 
 /** The chip's hover hint: the profile's name, and whose it is when the chat follows its space's. The menu says the rest. */
-export const shortChipHint = (name: string, view: Pick<View, 'chat' | 'above'>) => {
+const shortChipHint = (name: string, view: Pick<View, 'chat' | 'above'>) => {
   const from = inheritedFrom(view)
   return `Permissions: ${name}${from ? `, from ${from}` : ''}`
 }

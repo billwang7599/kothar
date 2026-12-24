@@ -69,7 +69,7 @@ export function repliesOwed(entries: readonly ChatEntry[]): { to: { chatId: stri
 }
 
 /** What send_message says when a chain is at the cap. */
-export const hopCapText = (name: string) =>
+const hopCapText = (name: string) =>
   `Not sent to "${name}": this chain of messages between spaces has already gone ${MAX_SPACE_HOPS} hops, which is as ` +
   'far as Kothar lets spaces wake each other. Finish with what you have and tell the user; they can send it on.'
 
@@ -83,7 +83,7 @@ export const UNANSWERED = {
 
 /** The turn (its input's `at`) whose reply went back, and the senders it went to. */
 export type Replied = { at: string; sent: string[] }
-export const REPLIED_FILE = 'space-replies.json'
+const REPLIED_FILE = 'space-replies.json'
 
 /** What a space's folder says its latest reply went to; none for a space that never replied, or a file that's unreadable. */
 export function readReplied(dir: string): Replied | undefined {
