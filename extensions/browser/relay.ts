@@ -115,7 +115,8 @@ export const WRONG_CODE = 4001
 // A call only the relay answers, on a tab's session: { on } turns passing on all its events on or off.
 export const ALL_EVENTS = 'Kothar.allEvents'
 
-export type RelayTab = { url: string; title: string; active: boolean }
+// popup: a pop-up window's tab (a sign-in), which Chrome keeps outside the tab group.
+export type RelayTab = { url: string; title: string; active: boolean; popup?: boolean }
 
 export type Relay = {
   readonly port: number
@@ -634,8 +635,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       return focused
     },
     async tabs(spaceId) {
-      const tabs = await call<{ url: string; title: string; active: boolean }[]>('tabs', { space: spaceId })
-      return tabs.map(({ url, title, active }) => ({ url, title, active }))
+      const tabs = await call<RelayTab[]>('tabs', { space: spaceId })
+      return tabs.map(({ url, title, active, popup }) => ({ url, title, active, ...(popup === true && { popup }) }))
     },
     close: () =>
       new Promise<void>((resolve) => {

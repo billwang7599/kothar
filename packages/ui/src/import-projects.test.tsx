@@ -222,6 +222,18 @@ test('New space offers Import from your setup…, and Rename doesn’t', () => {
   expect([...pair.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Cancel', 'Create'])
 })
 
+test("New space's Cancel is a ghost button, so it never outweighs Create while the name is empty", () => {
+  render(<NameDialog request={{ kind: 'new' }} connected send={() => {}} close={() => {}} />)
+  const cancel = button('Cancel')!
+  const create = button('Create')!
+  // Empty name: Create is disabled (no fill), and Cancel has no fill or lift either.
+  expect(create.disabled).toBe(true)
+  expect(cancel.classList).toContain('border-transparent')
+  expect(cancel.className).not.toContain('enabled:bg-raised')
+  expect(cancel.className).not.toContain('shadow-raised')
+  expect(create.className).toContain('enabled:bg-accent')
+})
+
 test('⌘P lists Import from your setup… while connected, found by words a switcher would type', () => {
   const noop = () => {}
   const context = (change: Partial<AppCommandsContext>): AppCommandsContext => ({

@@ -57,6 +57,8 @@ import {
   type Usage,
   type UsageWindow,
   type WorkerReport,
+  COMMAND_SANDBOX_REFUSAL,
+  SANDBOX_REFUSAL,
 } from './shared.ts'
 import { saveToolImages } from './tool-image-files.ts'
 import { openStreamedText } from './streamed-text.ts'
@@ -66,9 +68,8 @@ import { messageOf } from './util.ts'
 
 // Where the Machine can't sandbox (Linux, Windows for now), a chat runs only once the user allows edits anywhere.
 export const UNSANDBOXED_NEEDS_EDIT_ANYWHERE = true
-// Why a send or a command is refused there: names the profile to pick, not a switch.
-export const SANDBOX_REFUSAL = "Kothar can't sandbox engines on this system yet. To run this chat without it, pick Allow all from the shield in its message box, or a profile of your own that allows edits outside the work folder."
-export const COMMAND_SANDBOX_REFUSAL = "Kothar can't sandbox commands on this system yet. To run them without it, pick Allow all from the shield in this chat's message box, or a profile of your own that allows edits outside the work folder."
+// Why a send or a command is refused there (shared.ts, so the app can offer Allow all beside it).
+export { COMMAND_SANDBOX_REFUSAL, SANDBOX_REFUSAL }
 
 type Sandbox = { writable: string[]; tmpDir: string; readOnly?: string[] }
 
@@ -528,9 +529,15 @@ export function openTurns(deps: TurnDeps) {
     const reply = chat.entries.slice(asked + 1).findLast((e) => e.type === 'text.completed')
     const text = reply?.type === 'text.completed' ? reply.text : ''
     const { changes: lines, summary } = changes ?? {}
+    const { name } = subagentName(chat.info.name)
+    // Its whole task, when its name is that task cut short: the message it was started with.
+    const first = chat.entries.find((e) => e.type === 'user.message')
+    const started = first?.type === 'user.message' ? first.text.replace(/\s+/g, ' ').trim() : ''
+    const fromTask = subagentName(started)
+    const task = fromTask.cut && fromTask.name === name ? started : undefined
     return {
       text,
-      report: { chatId: chat.info.id, name: subagentName(chat.info.name).name, ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
+      report: { chatId: chat.info.id, name, ...(task && { task }), ...(error && { error }), ...(lines?.length && { changes: lines }), ...(summary?.length && { summary }) },
     }
   }
 
@@ -578,8 +585,8 @@ export function openTurns(deps: TurnDeps) {
     const again = chat.entries.slice(start, end + 1).map((e): QueuedMessage => {
       const id = randomBytes(4).toString('hex')
       if (e.type === 'worker.report') {
-        const { chatId, name, error, from } = e
-        return { id, text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }) } }
+        const { chatId, name, task, error, from } = e
+        return { id, text: e.text, report: { chatId, name, ...(task !== undefined && { task }), ...(error !== undefined && { error }), ...(from !== undefined && { from }) } }
       }
       const { text, attachments } = e as Extract<ChatEntry, { type: 'user.message' }>
       return { id, text, ...(attachments && { attachments }) }

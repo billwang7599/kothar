@@ -59,7 +59,7 @@ describe('a refused draft comes back', () => {
     expect(t.refused()).toEqual([
       { type: 'chat.refused', chatId: 'main', text: 'hello there', attachments: [inline, big], error: SANDBOX_REFUSAL },
     ])
-    expect(SANDBOX_REFUSAL).toMatch(/pick Allow all from the shield/)
+    expect(SANDBOX_REFUSAL).toMatch(/Pick Allow all from the shield/)
     expect(SANDBOX_REFUSAL).not.toMatch(/editAnywhere/)
     expect(t.entries()).toEqual([])
     // The streamed file is staged again under its id, so sending it again works; nothing is left in attachments.
@@ -140,8 +140,9 @@ describe('the refusal wording', () => {
   it('names a profile, not a switch', () => {
     for (const text of [SANDBOX_REFUSAL, COMMAND_SANDBOX_REFUSAL]) {
       expect(text).toMatch(/^Kothar can't sandbox (engines|commands) on this system yet\. /)
-      expect(text).toContain('pick Allow all from the shield')
-      expect(text.length).toBeLessThan(220)
+      expect(text).toContain('Pick Allow all from the shield')
+      // Two lines of a toast at most, not four.
+      expect(text.length).toBeLessThan(110)
     }
   })
 })

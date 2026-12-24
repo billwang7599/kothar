@@ -96,6 +96,15 @@ export function fullWarnings(messages: readonly MemoryMessage[], sent: number, v
 }
 // Under the slider when STABLE_TAIL_CHARS cut the number: what went instead.
 export const cappedText = (sent: number) => `Only ${sent} fit in full now: the latest messages are long.`
+// A group cut at the edge of the stretch shown, so it has no summary of its own (its summary covers messages outside).
+export const CUT_GROUP_TEXT = 'Only part of a group is here, so it has no summary of its own. Open it to read its messages.'
+// Under Messages in full when the chat follows Settings' number.
+export const FROM_SETTINGS = 'From Settings'
+// Under the Word for word row when it counts more than the number set: the rest are newer than memory's last rebuild.
+export const fullSplitText = (kept: number, newer: number) => `${kept} from Messages in full, plus the ${newer === 1 ? 'newest' : `${newer} newest`}`
+// The tab's button into the popup.
+export const BROWSE_LABEL = 'Browse history'
+export const BROWSE_HINT = 'Every message and summary, by when it was written'
 export const GROUP_HISTORY = { text: 'In the full history', about: 'The whole log. Agents zoom into it when they need more.' }
 
 const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
@@ -135,10 +144,68 @@ export const STATS_HINT = {
   total: 'Before instructions, Learned and tools',
 }
 
+// Times, short and in the reader's own clock: "Dec 7, 3:35 PM". The popup titles stretches and messages by them, with
+// ids second (in hints), since nobody remembers a chat by "#0–15" (ME-01).
+const dateOf = (at: string) => {
+  const date = new Date(at)
+  return Number.isNaN(date.getTime()) ? undefined : date
+}
+const DAY = { month: 'short', day: 'numeric' } as const
+const CLOCK = { hour: 'numeric', minute: '2-digit' } as const
+export const when = (at: string) => dateOf(at)?.toLocaleString('en-US', { ...DAY, ...CLOCK }) ?? at
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
+// From one time to another, said once where they share it: "Dec 7, 3:35 PM", "Dec 7, 3:35 – 4:10 PM" (or with both
+// halves of the day named when they differ), "Dec 7, 3:35 PM – Dec 9, 1:02 PM".
+export function spanWhen(fromAt: string, toAt: string) {
+  const a = dateOf(fromAt)
+  const b = dateOf(toAt)
+  if (!a || !b) return fromAt === toAt ? fromAt : `${fromAt} – ${toAt}`
+  const start = a.toLocaleString('en-US', { ...DAY, ...CLOCK })
+  if (!sameDay(a, b)) return `${start} – ${b.toLocaleString('en-US', { ...DAY, ...CLOCK })}`
+  const end = b.toLocaleString('en-US', CLOCK)
+  if (end === a.toLocaleString('en-US', CLOCK)) return start
+  // "3:35 – 4:10 PM" when both are PM; "11:50 AM – 12:10 PM" when not.
+  const half = (text: string) => text.slice(-2)
+  const startClock = a.toLocaleString('en-US', CLOCK)
+  const day = a.toLocaleString('en-US', DAY)
+  return half(startClock) === half(end) ? `${day}, ${startClock.slice(0, -3)} – ${end}` : `${day}, ${startClock} – ${end}`
+}
+const sameDayAt = (a: string, b: string) => {
+  const [x, y] = [dateOf(a), dateOf(b)]
+  return !!x && !!y && sameDay(x, y)
+}
+// A bar cell's label, short enough for a narrow cell: its clock time when the whole stretch is one day, else its date.
+const cellWhen = (at: string, oneDay: boolean) => dateOf(at)?.toLocaleString('en-US', oneDay ? CLOCK : DAY) ?? at
+// Who wrote a message, in plain words, for the popup's rows.
+export const KIND_LABEL: Record<MemoryMessage['kind'], string> = {
+  user: 'You',
+  talk: 'Agent',
+  work: 'Subagent report',
+  note: 'Agent, cut off',
+  tool: 'Tool call',
+  echo: 'Tool output',
+}
+
+// The same names inside a line of text. Lines agents get tag each message's words with its kind ("user: … talk: …");
+// the popup shows them with these names instead. Display only: the text agents get keeps its tags. A tag counts at the
+// start of the line or after a space, but not after "a"/"the" and the like, so "the user: Bill" in a message stays.
+const INLINE_KIND: Record<MemoryMessage['kind'], string> = {
+  user: 'You',
+  talk: 'Agent',
+  work: 'Subagent',
+  note: 'Agent (cut off)',
+  tool: 'Tool call',
+  echo: 'Tool output',
+}
+const KIND_TAG = /(^|(?<!\b(?:a|an|the|this|that|each|every|per|one|my|your|our|their|its)) )(user|talk|work|note|tool|echo): /gi
+export const labelKinds = (text: string) =>
+  text.replace(KIND_TAG, (match, before: string, kind: string) =>
+    kind === kind.toLowerCase() ? `${before}${INLINE_KIND[kind as MemoryMessage['kind']]}: ` : match,
+  )
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 export const formatChars = (chars: number) =>
   chars < 1000 ? `${chars}` : chars < 1_000_000 ? `${(chars / 1000).toFixed(chars < 10_000 ? 1 : 0)}k` : `${(chars / 1_000_000).toFixed(1)}M`
-export const rangeText = (from: number, to: number) => (to - from === 1 ? `#${from}` : `#${from}–${to - 1}`)
 // Show token counts (Settings → Appearance), off by default: the host gives an estimate for any text while it's on and
 // undefined while it's off. While off, the panels show no ≈tokens and no character counts; a host without
 // estimateTokens (a test's) counts as off.
@@ -152,8 +219,9 @@ const sizeText = (chars: number, sent: number) =>
 // The strip: the whole log left to right, as an estimate: one band per way of sending (explore.ts, bandsOf), as wide as
 // its share of the messages, so it's drawn at once at any length; the popup shows the detail. Drawn in a frame of its
 // own (html view, theme: true), so its colours are the palette's, written out for light and dark. mark: a range to
-// underline, such as the picked part.
-export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }) {
+// underline, such as the picked part. Its text is the app's (--k-font from the page kit), like the popup's times, never
+// a system or code font.
+export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }, ends: [string, string] = [`#0`, `#${map.messages - 1}`]) {
   const total = Math.max(1, map.messages)
   const pct = (count: number) => `${((count / total) * 100).toFixed(3)}%`
   const bars = bandsOf(map)
@@ -165,19 +233,23 @@ export function stripHtml(map: MemoryMap, mark?: { from: number; to: number }) {
 @media (prefers-color-scheme:dark){:root{--full:#8a9dc4;--summary:#73b07f;--pending:#d9a24a;--lines:#85847e;--out:#2c2f38;--muted:#a9a8a2}}
 html,body{margin:0;background:transparent;overflow:hidden}
 body{padding:8px}
-body{font:11px ui-monospace,"IBM Plex Mono",monospace;color:var(--muted)}
+body{font:var(--k-text-xs,11px) var(--k-font,system-ui,sans-serif);font-variant-numeric:tabular-nums;color:var(--muted)}
 .bar{display:flex;height:14px;gap:2px;position:relative}
 .bar i{display:block;min-width:5px;height:100%;border-radius:2px}
 .full{background:var(--full)}.summary{background:var(--summary)}.pending{background:var(--pending)}
 .lines{background:var(--lines)}.left-out{background:repeating-linear-gradient(135deg,var(--out) 0 3px,transparent 3px 6px);outline:1px solid var(--out);outline-offset:-1px}
 .track{position:relative;height:4px;margin-top:2px}.track b{position:absolute;top:0;height:3px;min-width:3px;background:var(--muted)}
 .ends{display:flex;justify-content:space-between;margin-top:6px}
-</style><div class="bar">${bars}</div><div class="track">${marker}</div><div class="ends"><span>#0</span><span>#${map.messages - 1}</span></div>`
+</style><div class="bar">${bars}</div><div class="track">${marker}</div><div class="ends"><span>${escapeHtml(ends[0])}</span><span>${escapeHtml(ends[1])}</span></div>`
 }
 
-const strip = (map: MemoryMap, mark?: { from: number; to: number }): ExtensionView => ({
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+// The strip's ends, by when the chat's first and last messages were written, not by their ids (ME-01).
+const stripEnds = (messages: readonly MemoryMessage[]): [string, string] | undefined =>
+  messages.length ? [when(messages[0]!.at), when(messages.at(-1)!.at)] : undefined
+const strip = (map: MemoryMap, messages: readonly MemoryMessage[], mark?: { from: number; to: number }): ExtensionView => ({
   type: 'html',
-  html: stripHtml(map, mark),
+  html: stripHtml(map, mark, stripEnds(messages)),
   label: `How the ${plural(map.messages, 'message')} of this chat reach the next session`,
   height: 58,
   theme: true,
@@ -213,7 +285,9 @@ const waitingLine = (map: MemoryMap): ExtensionView | undefined =>
 // and the keyboard lands on it; shown, how many messages a short stretch lists (MESSAGE_PAGE more each Show more).
 // Rolling mode: picked, "summary", "left out" or a message "m<id>".
 type Picked = string | undefined
-type ChatState = { picked: Picked; path: Range[]; message?: number; came?: Range; shown: number }
+// A level of the path may carry a name: the tab's row it was opened from ("One line each"), said in the breadcrumb.
+type Level = Range & { label?: string }
+type ChatState = { picked: Picked; path: Level[]; message?: number; came?: Range; shown: number }
 const fresh = (): ChatState => ({ picked: undefined, path: [], shown: MESSAGE_PAGE })
 
 export function createMemoryPanels(deps: PanelDeps) {
@@ -325,7 +399,7 @@ export function createMemoryPanels(deps: PanelDeps) {
               },
             ],
           }
-        : { type: 'text', small: true, tone: 'muted', text: full.from === 'lead' ? 'From the chat that started it' : 'Default' }
+        : { type: 'text', small: true, tone: 'muted', text: full.from === 'lead' ? 'From the chat that started it' : FROM_SETTINGS }
     const row: ExtensionView = {
       type: 'slider',
       label: FULL_LABEL,
@@ -366,22 +440,33 @@ export function createMemoryPanels(deps: PanelDeps) {
   }
 
   const logView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
-      const { mode, messages, map } = mapOf(context, chat)
+      const view = mapOf(context, chat)
+      const { mode, messages, map } = view
       const shown = countsShown(context)
       if (!messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
-      const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => ({
+      // Word for word counts the number set above plus the messages since memory was last rebuilt, which also go in
+      // full: said under the row, so two numbers for "in full" don't read as a mistake (ME-04).
+      const kept = mode === 'tree' && view.full ? (view.capped ?? view.full.value) : undefined
+      const about = (kind: PartKind, count: number) => {
+        const newer = kept !== undefined && kind === 'full' ? count - kept : 0
+        return newer > 0 ? fullSplitText(kept!, newer) : undefined
+      }
+      const rows: ExtensionListItem[] = totalsOf(map).map(({ kind, count, chars, sent }) => {
+        const description = [about(kind, count), shown ? sizeText(chars, sent) : undefined].filter(Boolean).join(' · ')
+        return {
         key: kind,
         label: `${PART_LABEL[kind]} · ${count.toLocaleString('en-US')}`,
-        ...(shown && { description: sizeText(chars, sent) }),
+        ...(description && { description }),
         dot: PART_TONE[kind],
         hint: PART_HINT[kind],
         popup: MAP_ID,
         // The popup opens on the stretch this kind covers; the summaries cover most of the chat, so on the whole of it.
         action: {
           name: 'pick',
-          value: mode !== 'tree' ? pickOfPart(map.parts.find((part) => part.kind === kind)!) : kind === 'summary' ? 'range:' : `range:${rangeKey(spanOf(map.parts, kind)!)}`,
+          value: mode !== 'tree' ? pickOfPart(map.parts.find((part) => part.kind === kind)!) : kind === 'summary' ? 'range:' : `range:${rangeKey(spanOf(map.parts, kind)!)}:${kind}`,
         },
-      }))
+      }
+      })
       const noSummaries = mode === 'tree' && !map.parts.some((part) => part.kind === 'summary')
       // Only one of the two lines: with no summaries at all, NO_SUMMARIES_TEXT already says they're coming.
       const waiting = mode === 'tree' && !map.whole && !noSummaries ? waitingLine(map) : undefined
@@ -402,7 +487,7 @@ export function createMemoryPanels(deps: PanelDeps) {
                   { type: 'text', small: true, tone: 'muted', text: plural(map.count, 'message'), hint: STATS_HINT.messages },
                 ],
               },
-              strip(map),
+              strip(map, messages),
               ...(map.whole ? [wholeLine] : noSummaries ? [noSummariesLine] : []),
             ],
           },
@@ -415,6 +500,8 @@ export function createMemoryPanels(deps: PanelDeps) {
               ...(waiting ? [waiting] : []),
             ],
           },
+          // The rows open the popup too, but read as a legend: this is the way in that looks like one (ME-03).
+          { type: 'row', children: [{ type: 'button', label: BROWSE_LABEL, hint: BROWSE_HINT, popup: MAP_ID, action: { name: 'pick', ...(mode === 'tree' && { value: 'range:' }) } }] },
         ],
       }
   }
@@ -426,8 +513,11 @@ export function createMemoryPanels(deps: PanelDeps) {
     const value = typeof action.value === 'string' ? action.value : undefined
     if (deps.mode(context) === 'tree') {
       const count = deps.messages(context, chat.id).length
-      const range = value?.startsWith('range:') ? parseRange(value.slice(6), count) : undefined
-      Object.assign(state, fresh(), { path: range && range.to - range.from < count ? [range] : [] })
+      // "range:from-to", or "range:from-to:kind" from a part's row, so the breadcrumb names that part.
+      const [stretch, kind] = value?.startsWith('range:') ? value.slice(6).split(':') : []
+      const range = stretch ? parseRange(stretch, count) : undefined
+      const label = kind && kind in PART_LABEL ? PART_LABEL[kind as PartKind] : undefined
+      Object.assign(state, fresh(), { path: range && range.to - range.from < count ? [{ ...range, ...(label && { label }) }] : [] })
       return
     }
     state.picked = value
@@ -436,7 +526,7 @@ export function createMemoryPanels(deps: PanelDeps) {
   const messageView = (message: MemoryMessage, shown: boolean): ExtensionView[] => {
     const cut = message.text.length > MESSAGE_SHOWN_CHARS
     return [
-      { type: 'text', small: true, tone: 'muted', text: `${message.kind} · ${message.at}${shown ? ` · ${formatChars(message.text.length)} chars` : ''}` },
+      ...(shown ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: `${formatChars(message.text.length)} chars` }] : []),
       { type: 'markdown', text: cut ? message.text.slice(0, MESSAGE_SHOWN_CHARS) : message.text },
       ...(cut
         ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Cut short here. Agents can zoom into the whole message.' }]
@@ -444,16 +534,20 @@ export function createMemoryPanels(deps: PanelDeps) {
     ]
   }
 
-  // A message's time, short: "Dec 7, 3:35 PM".
-  const when = (at: string) => {
-    const date = new Date(at)
-    return Number.isNaN(date.getTime()) ? at : date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  // A stretch's ids for a hint, where they're secondary: "Messages 16–31".
+  const idsText = ({ from, to }: Range) => (to - from === 1 ? `Message ${from}` : `Messages ${from}–${to - 1}`)
+  // A stretch by when it was written, from its first conversation message to its last: what a person remembers it by.
+  const stretchWhen = (messages: readonly MemoryMessage[], { from, to }: Range) => {
+    let first = from
+    while (first < to - 1 && !isConversation(messages[first]!.kind)) first++
+    let last = to - 1
+    while (last > first && !isConversation(messages[last]!.kind)) last--
+    return spanWhen(messages[first]!.at, messages[last]!.at)
   }
-  const spanText = ({ from, to }: Range) => (to - from === 1 ? `#${from}` : `#${from}–${to - 1}`)
 
   // Tree mode's actions. zoom: into a stretch, from a bar cell, a stretch dragged across the bar, or a list row (a
-  // stretch of one message opens it). open: one message whole. up: one level out (the breadcrumb's ←, Backspace, ⌘↑
-  // or Esc). crumb: back to a level of the breadcrumb, 0 the whole chat.
+  // stretch of one message opens it). open: one message whole. up: one level out (the breadcrumb's ←, Backspace or
+  // ⌘↑; Esc closes the popup, as in every popup). crumb: back to a level of the breadcrumb, 0 the whole chat.
   const explore = (state: ChatState, action: ExtensionAction, count: number) => {
     const here = state.path.at(-1) ?? { from: 0, to: count }
     if (action.name === 'zoom') {
@@ -472,9 +566,14 @@ export function createMemoryPanels(deps: PanelDeps) {
     }
   }
 
-  // Where the popup is: Whole chat › #8192–12287 › #10240–10303 › #10250. Each level but the last goes back to it.
-  const breadcrumb = (state: ChatState): ExtensionView => {
-    const levels = [{ label: 'Whole chat' }, ...state.path.map((range) => ({ label: spanText(range) })), ...(state.message !== undefined ? [{ label: `#${state.message}` }] : [])]
+  // Where the popup is: Whole chat › Dec 7, 3:35 – 4:10 PM › Dec 7, 3:41 PM, each level by when it was written (or by
+  // the tab's row it was opened from), its ids in its hint. Each level but the last goes back to it.
+  const breadcrumb = (state: ChatState, messages: readonly MemoryMessage[]): ExtensionView => {
+    const levels: { label: string; hint?: string }[] = [
+      { label: 'Whole chat' },
+      ...state.path.map((range) => ({ label: range.label ?? stretchWhen(messages, range), hint: idsText(range) })),
+      ...(state.message !== undefined ? [{ label: when(messages[state.message]!.at), hint: idsText({ from: state.message, to: state.message + 1 }) }] : []),
+    ]
     return {
       type: 'breadcrumb',
       label: 'Where you are in this chat',
@@ -498,7 +597,7 @@ export function createMemoryPanels(deps: PanelDeps) {
         type: 'row',
         children: [
           ...(kind ? [{ type: 'badge' as const, text: PART_LABEL[kind], tone: PART_TONE[kind], hint: PART_HINT[kind] }] : []),
-          { type: 'text', small: true, tone: 'muted', text: `${message.kind} · ${when(message.at)}${counts ? ` · ${formatChars(message.text.length)} chars` : ''}` },
+          { type: 'text', small: true, tone: 'muted', text: `${KIND_LABEL[message.kind]} · ${when(message.at)}${counts ? ` · ${formatChars(message.text.length)} chars` : ''}` },
         ],
       },
       { type: 'markdown', text: cut ? message.text.slice(0, MESSAGE_SHOWN_CHARS) : message.text },
@@ -523,12 +622,15 @@ export function createMemoryPanels(deps: PanelDeps) {
     // Messages were deleted since: what was opened may not exist any more, so start from the whole chat.
     if (state.path.some((range) => range.to > count) || (state.message ?? 0) >= count) Object.assign(state, fresh())
     const here = state.path.at(-1) ?? { from: 0, to: count }
+    // How many messages are in view: the whole chat's, or the stretch's out of them, so a stretch never reads as the
+    // whole chat (ME-06).
+    const inView = state.path.length ? `${talk(here).toLocaleString('en-US')} of ${plural(map.count, 'message')}` : plural(map.count, 'message')
     const header: ExtensionView = {
       type: 'row',
       justify: 'between',
       children: [
-        breadcrumb(state),
-        { type: 'text', small: true, tone: 'muted', text: counts ? `${plural(map.count, 'message')} · next session ${tokensText(map.sent)}` : plural(map.count, 'message'), hint: STATS_HINT.messages },
+        breadcrumb(state, messages),
+        { type: 'text', small: true, tone: 'muted', text: counts ? `${inView} · next session ${tokensText(map.sent)}` : inView, hint: STATS_HINT.messages },
       ],
     }
     if (state.message !== undefined) {
@@ -545,9 +647,11 @@ export function createMemoryPanels(deps: PanelDeps) {
     const kinds = groups.map((group) => kindOf(map.parts, group))
     const came = state.came && groups.find((group) => group.from === state.came!.from && group.to === state.came!.to)
     const size = groups.find((group) => group.block)?.block?.n
+    // The bar's cells start with a clock time when the stretch is one day, else a date: short enough for a narrow cell.
+    const oneDay = groups.length > 0 && sameDayAt(messages[groups[0]!.from]!.at, messages[groups.at(-1)!.to - 1]!.at)
     const bar: ExtensionView = {
       type: 'icicle',
-      label: `Messages ${spanText(here)}, by how the next session gets them`,
+      label: `${stretchWhen(messages, here)}, by how the next session gets them`,
       from: here.from,
       to: here.to,
       action: 'zoom',
@@ -559,15 +663,16 @@ export function createMemoryPanels(deps: PanelDeps) {
             key: rangeKey(group),
             from: group.from,
             to: group.to,
-            // Where it starts, short enough not to be cut in a narrow cell; the list below gives the whole range.
-            label: `#${group.from}`,
+            // When it starts, short enough not to be cut in a narrow cell; its ids on hover, the list below in full.
+            label: cellWhen(messages[group.from]!.at, oneDay),
+            hint: idsText(group),
             ...(kinds[i] && { tone: PART_TONE[kinds[i]!] }),
           })),
         },
       ],
       ...(came && { selected: rangeKey(came) }),
       legend: KIND_ORDER.filter((kind) => kinds.includes(kind)).map((kind) => ({ tone: PART_TONE[kind], label: PART_LABEL[kind], hint: PART_HINT[kind] })),
-      ends: [`#${here.from}`, `#${here.to - 1}`],
+      ends: [when(messages[here.from]!.at), when(messages[here.to - 1]!.at)],
     }
     // The stretch's own summary, when it's one block of the tree: the line agents get when they zoom out this far.
     const node = state.path.length && isNode(count, here.from, here.to - here.from) ? nodeOf(messages, summaries, here.from, here.to - here.from, read) : undefined
@@ -578,20 +683,25 @@ export function createMemoryPanels(deps: PanelDeps) {
             gap: 'tight',
             children: [
               { type: 'text', small: true, tone: 'muted', text: node.state === 'pending' ? 'Not summarized yet. Until it is, agents get this cut-short stand-in:' : `Summary of these ${plural(talk(here), 'message')}` },
-              { type: 'text', text: node.text },
+              { type: 'text', text: labelKinds(node.text) },
               { type: 'text', small: true, tone: 'muted', text: `Agents open it with zoom(${here.from}, ${here.to - here.from})` },
             ],
           },
         ]
       : []
     const listed = short ? Math.min(groups.length, state.shown) : groups.length
+    // Groups by when they were written; a burst of messages can give two the same minute, and only then do their
+    // numbers follow, so no two rows read alike.
+    const spans = short ? [] : groups.map((group) => stretchWhen(messages, group))
+    const titles = spans.map((span, i) => (spans.indexOf(span) !== spans.lastIndexOf(span) ? `${span} · ${idsText(groups[i]!).replace(/^Messages? /, '')}` : span))
     const items: ExtensionListItem[] = short
       ? groups.slice(0, listed).map((group, i) => {
           const message = messages[group.from]!
           return {
             key: `m${group.from}`,
-            label: `#${group.from} ${message.kind}`,
+            label: KIND_LABEL[message.kind],
             detail: when(message.at),
+            hint: idsText(group),
             description: oneLine(message.text).slice(0, 300),
             ...(kinds[i] && { dot: PART_TONE[kinds[i]!] }),
             ...(came === group && { selected: true }),
@@ -602,14 +712,15 @@ export function createMemoryPanels(deps: PanelDeps) {
           const line = group.block ? nodeOf(messages, summaries, group.block.id, group.block.n, read) : undefined
           const description = line
             ? line.state === 'pending'
-              ? `Not summarized yet. ${line.text}`
-              : line.text
+              ? `Not summarized yet. ${labelKinds(line.text)}`
+              : labelKinds(line.text)
             : group.to === count
               ? 'The newest messages, not one group yet.'
-              : 'Part of a group that reaches past this stretch.'
+              : CUT_GROUP_TEXT
           return {
             key: rangeKey(group),
-            label: spanText(group),
+            label: titles[i]!,
+            hint: idsText(group),
             detail: counts && line ? `${plural(talk(group), 'message')} · ${tokensText(line.text.length)}` : plural(talk(group), 'message'),
             description,
             ...(kinds[i] && { dot: PART_TONE[kinds[i]!] }),
@@ -625,7 +736,7 @@ export function createMemoryPanels(deps: PanelDeps) {
         header,
         { type: 'stack', gap: 'normal', children: [bar, ...(waiting ? [waiting] : [])] },
         ...own,
-        { type: 'list', label: short ? `Messages ${spanText(here)}` : `Groups in ${spanText(here)}`, items },
+        { type: 'list', label: short ? `Messages ${stretchWhen(messages, here)}` : `Groups in ${stretchWhen(messages, here)}`, items },
         ...(listed < groups.length
           ? [
               {
@@ -641,22 +752,22 @@ export function createMemoryPanels(deps: PanelDeps) {
     }
   }
 
-  const overview = (map: MemoryMap, mode: Mode, counts: boolean): ExtensionView => ({
+  const overview = (map: MemoryMap, messages: MemoryMessage[], counts: boolean): ExtensionView => ({
     type: 'stack',
     gap: 'normal',
     children: [
-      strip(map),
+      strip(map, messages),
       ...(map.whole ? [wholeLine] : []),
       {
         type: 'list',
         label: 'Parts of the log',
         items: map.parts.map((part) => ({
           key: `${part.kind}:${part.from}`,
-          label: `${PART_LABEL[part.kind]} ${rangeText(part.from, part.to)}`,
+          label: PART_LABEL[part.kind],
           detail: part.sent ? (counts ? tokensText(part.sent) : 'Sent') : 'Not sent',
-          description: counts ? `${plural(part.to - part.from, 'message')} · ${sizeText(part.chars, part.sent)}` : plural(part.to - part.from, 'message'),
+          description: [stretchWhen(messages, part), plural(part.to - part.from, 'message'), ...(counts ? [sizeText(part.chars, part.sent)] : [])].join(' · '),
           dot: PART_TONE[part.kind],
-          hint: PART_HINT[part.kind],
+          hint: `${PART_HINT[part.kind]} ${idsText(part)}.`,
           action: { name: 'pick', value: pickOfPart(part) },
         })),
       },
@@ -668,17 +779,19 @@ export function createMemoryPanels(deps: PanelDeps) {
     const { summary, from, omitted, start } = rollingParts(messages, rolling, ZOOMABLE)
     const messageRow = (id: number, full: boolean): ExtensionListItem => ({
       key: `m${id}`,
-      label: `#${id} ${oneLine(`${messages[id]!.kind}: ${messages[id]!.text}`)}`,
+      label: oneLine(`${KIND_LABEL[messages[id]!.kind]}: ${messages[id]!.text}`),
+      detail: when(messages[id]!.at),
+      hint: idsText({ from: id, to: id + 1 }),
       selected: picked === `m${id}`,
       action: { name: 'pick', value: `m${id}` },
       ...(full && { badges: [{ text: 'Full', tone: 'accent' as const }] }),
     })
     const items: ExtensionListItem[] = [
       ...(summary
-        ? [{ key: 'summary', label: `Summary ${rangeText(0, summary.upTo)}`, dot: 'success' as const, selected: picked === 'summary', action: { name: 'pick', value: 'summary' } }]
+        ? [{ key: 'summary', label: 'Summary', detail: plural(summary.upTo, 'message'), hint: idsText({ from: 0, to: summary.upTo }), dot: 'success' as const, selected: picked === 'summary', action: { name: 'pick', value: 'summary' } }]
         : []),
       ...(omitted > from
-        ? [{ key: 'left out', label: `Left out ${rangeText(from, omitted)}`, dot: 'faint' as const, selected: picked === 'left out', action: { name: 'pick', value: 'left out' } }]
+        ? [{ key: 'left out', label: 'Left out', detail: plural(omitted - from, 'message'), hint: idsText({ from, to: omitted }), dot: 'faint' as const, selected: picked === 'left out', action: { name: 'pick', value: 'left out' } }]
         : []),
     ]
     for (let id = omitted; id < start; id++) items.push(messageRow(id, false))
@@ -701,13 +814,13 @@ export function createMemoryPanels(deps: PanelDeps) {
         type: 'stack',
         gap: 'normal',
         children: [
-          strip(map, { from: 0, to: from }),
-          { type: 'heading', text: `Summary of messages ${rangeText(0, summary.upTo)}` },
+          strip(map, messages, { from: 0, to: from }),
+          { type: 'heading', text: `Summary of the first ${plural(summary.upTo, 'message')}` },
           {
             type: 'text',
             small: true,
             tone: 'muted',
-            text: `Covers ${plural(summary.upTo, 'message')}, up to ${summary.at}.${counts ? ` ${formatChars(summary.text.length)} chars (${tokensText(summary.text.length)}).` : ''}`,
+            text: `${stretchWhen(messages, { from: 0, to: summary.upTo })}.${counts ? ` ${formatChars(summary.text.length)} chars (${tokensText(summary.text.length)}).` : ''}`,
           },
           { type: 'text', text: summary.text },
         ],
@@ -718,8 +831,8 @@ export function createMemoryPanels(deps: PanelDeps) {
         type: 'stack',
         gap: 'normal',
         children: [
-          strip(map, { from, to: omitted }),
-          { type: 'heading', text: `Messages ${rangeText(from, omitted)}` },
+          strip(map, messages, { from, to: omitted }),
+          { type: 'heading', text: `${plural(omitted - from, 'message')} left out` },
           { type: 'text', text: LEFT_OUT_TEXT },
           { type: 'text', small: true, tone: 'muted', text: 'The next fold of the summary takes them in.' },
         ],
@@ -732,8 +845,8 @@ export function createMemoryPanels(deps: PanelDeps) {
         type: 'stack',
         gap: 'normal',
         children: [
-          strip(map, { from: id, to: id + 1 }),
-          { type: 'heading', text: `Message #${id}` },
+          strip(map, messages, { from: id, to: id + 1 }),
+          { type: 'heading', text: `${KIND_LABEL[messages[id]!.kind]}, ${when(messages[id]!.at)}` },
           { type: 'row', children: [{ type: 'badge', text: full ? 'In full' : 'One line', tone: full ? 'accent' : 'muted' }] },
           ...(full ? [] : [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Sent as one line until the next fold takes it into the summary.' }]),
           { type: 'divider' },
@@ -741,7 +854,7 @@ export function createMemoryPanels(deps: PanelDeps) {
         ],
       }
     }
-    return overview(map, 'rolling', counts)
+    return overview(map, messages, counts)
   }
 
   const map: ExtensionPanel = {
@@ -755,7 +868,7 @@ export function createMemoryPanels(deps: PanelDeps) {
       const counts = countsShown(context)
       if (!view.messages.length) return { type: 'empty', title: 'No messages yet', text: 'This chat has nothing to remember yet.' }
       if (view.map.whole && view.mode === 'rolling') {
-        return { type: 'stack', gap: 'normal', children: [strip(view.map), wholeLine, ...totalLine(view.map, counts)] }
+        return { type: 'stack', gap: 'normal', children: [strip(view.map, view.messages), wholeLine, ...totalLine(view.map, counts)] }
       }
       if (view.summaries) {
         if (view.map.whole) {

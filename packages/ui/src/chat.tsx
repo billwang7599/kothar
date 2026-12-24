@@ -25,7 +25,7 @@ import { openFoldersPanel } from './chat/space-folders.tsx'
 import { choosePanelTab, extensionTabId, openDock, openPopup, useDock } from './panel-tab.ts'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
 import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.ts'
-import { confirm, Hint, MOTION, SidePanel, useSettled } from './controls.tsx'
+import { confirm, Hint, JUMP_LANE_PX, MOTION, SidePanel, useSettled } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import {
   fromModelKey,
@@ -47,7 +47,8 @@ import {
 import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './search.tsx'
 import { useCardsInView } from './chat/cards-in-view.ts'
 import { ArchivedNote, EngineNote, OfflineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
-import { useOffline } from './online.ts'
+import { isOnline, useOffline } from './online.ts'
+import { outbox, useHeld } from './chat/outbox.ts'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
 import { ANCHORS, settingAnchor } from './settings/search.ts'
@@ -65,7 +66,7 @@ import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
 import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
-import { FEED_ARTICLE, moveInFeed } from './chat/feed.ts'
+import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
 import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.tsx'
 import { streamingNow } from './connection.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
@@ -374,6 +375,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
   // Offline as this window knows it (navigator.onLine) or the core does (its calls failed on the network).
   const offline = useOffline(props.connectivity ?? ONLINE)
+  // Messages this window held while the computer was offline (chat/outbox.ts), shown as queued; the socket sends them
+  // once it's open and the computer is back online (connection.ts).
+  const heldSends = useHeld(chat.id)
   const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
@@ -397,6 +401,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const listRef = useRef<HTMLDivElement>(null)
   const quoteRef = useRef<((quote: Quote) => void) | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  // The message focus was last in, where Tab lands coming back into the transcript (chat/feed.ts).
+  const feedPlace = useRef<HTMLElement | null>(null)
   // True while the user is at the bottom: new output then scrolls into view. Scrolling up turns it off.
   const following = useRef(true)
   // True during a jump to the bottom, so the smooth scroll's own steps don't count as scrolling up.
@@ -1006,7 +1012,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const attachments = pending.flatMap((p) => uploadOf(p) ?? [])
     const steering = steer && steers
     // draft: a refused message comes back (chat.refused), so nothing typed is lost.
-    send({ type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }), draft: true })
+    const message = { type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }), draft: true } as const
+    // The computer says it's offline: the window holds the message and shows it queued, rather than handing it to a
+    // socket that may not deliver it until the network's back (chat/outbox.ts). It goes once this window is back.
+    const holding = !isOnline()
+    if (holding) outbox.hold(message, attachments.map((a) => a.name))
+    else send(message)
     // Sending goes back to the latest output: a window far back is let go of, and whatever had the view lets go of
     // it: the ↓ button's glide, a message a bookmark, search or quote brought into view (held or still on its way), and
     // a jump far back still waiting for its page, which would otherwise pull the view back up when it lands.
@@ -1021,7 +1032,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       unpin()
       following.current = true
       toBottom()
-    } else if (chat.status === 'idle') {
+    } else if (chat.status === 'idle' && !holding) {
       const users = listRef.current?.querySelectorAll('[data-part="tail"][data-item-kind="user"]').length ?? 0
       // The message comes back as the log's next entry: found by that, not by how many messages are drawn, which a
       // page of older ones loading in (or let go of) before it arrives changes.
@@ -1207,6 +1218,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         data-chat-pane
         {...dropHandlers}
+        onKeyDown={(e) => tabPastFeed(e, contentRef.current, feedPlace)}
       >
         <div aria-live="polite" aria-atomic="true" className="sr-only" data-ask-announcement>
           <span key={said.n}>{said.text}</span>
@@ -1253,6 +1265,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
           // edges keeps the column centred under a visible scrollbar, in line with the composer below.
           className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
           data-transcript-scroller=""
+          // While the ↓ button shows, the transcript fades out under its lane rather than running behind it (styles.css).
+          data-jump-lane={jumpShown || undefined}
+          style={jumpShown ? ({ '--jump-lane': `${JUMP_LANE_PX}px` } as CSSProperties) : undefined}
           ref={watchList}
           onScroll={scrolled}
           onWheel={(event) => userScrolls(event.deltaY)}
@@ -1274,6 +1289,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
             // The window lost Kothar: the reply streaming in has stopped, so its caret stops too (styles.css).
             data-disconnected={connected ? undefined : ''}
             onKeyDown={moveInFeed}
+            onFocus={(e) => notePlace(e, feedPlace)}
           >
             <ChatImages.Provider value={images}>
             <FileLinks.Provider value={fileLinks}>
@@ -1420,8 +1436,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
           )}
           {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
               while Reconnect's own bar above the box says the turn waits for the connection: one line, not two. */}
-          {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} />}
-          <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} />
+          {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
+          <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
           {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
           {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
           {viewOnly && !archived && (

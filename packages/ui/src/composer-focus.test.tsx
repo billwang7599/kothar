@@ -105,7 +105,10 @@ const render = (chats = CHATS, first = 'alpha') => act(() => root.render(<App ch
 const box = () => container.querySelector<HTMLTextAreaElement>('[data-composer] textarea')
 const key = (init: KeyboardEventInit) => act(() => void dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })))
 const mac = navigator.platform.startsWith('Mac')
+// For checks that nothing happens: a few frames go by. A check that something does happen waits for it (lands()),
+// since a busy test computer can take longer than any fixed wait.
 const frames = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+const lands = (on: () => Element | null) => act(() => vi.waitFor(() => expect(document.activeElement).toBe(on())))
 const row = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('nav button')].find((b) => b.textContent?.trim() === name)!
 
 test('Next space puts the cursor in the new chat, at the end of its draft', async () => {
@@ -113,7 +116,7 @@ test('Next space puts the cursor in the new chat, at the end of its draft', asyn
   render()
   expect(document.activeElement).toBe(document.body)
   key({ key: 'ArrowDown', code: 'ArrowDown', ...(mac ? { metaKey: true } : { ctrlKey: true }) })
-  await frames()
+  await lands(box)
   const node = box()!
   expect(node.value).toBe('half a thought')
   expect(document.activeElement).toBe(node)
@@ -124,19 +127,16 @@ test('Ctrl+Tab back to the last chat focuses its box, from inside the old box to
   saveDraft('alpha', 'from alpha')
   render()
   act(() => row('beta').click())
-  await frames()
-  expect(document.activeElement).toBe(box())
+  await lands(box)
   key({ key: 'Tab', code: 'Tab', ctrlKey: true })
-  await frames()
-  expect(box()!.value).toBe('from alpha')
-  expect(document.activeElement).toBe(box())
+  await act(() => vi.waitFor(() => expect(box()!.value).toBe('from alpha')))
+  await lands(box)
 })
 
 test('a sidebar click puts the cursor in the chat it opens', async () => {
   render()
   act(() => row('gamma').click())
-  await frames()
-  expect(document.activeElement).toBe(box())
+  await lands(box)
 })
 
 test('the first render takes no focus: only a switch does', async () => {
@@ -176,8 +176,7 @@ test('a dialog closing (as ⌘O does after a pick) is waited for, then the box t
   await frames()
   expect(document.activeElement).not.toBe(box())
   dialog.remove()
-  await frames()
-  expect(document.activeElement).toBe(box())
+  await lands(box)
 })
 
 test("a subagent's view-only chat has no box, and nothing else is focused", async () => {

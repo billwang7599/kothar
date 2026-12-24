@@ -1,9 +1,10 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react'
-import type { Account, EngineInfo } from '@kothar/core/shared'
+import type { Account, ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { AnimatePresence, m } from 'motion/react'
-import { Button } from './controls.tsx'
+import { Button, CopyButton } from './controls.tsx'
 import { accountName } from './accounts.ts'
-import { ENGINE_STATUS } from './engine-state.tsx'
+import { CheckAgainButton, ENGINE_STATUS, useCheckAgain } from './engine-state.tsx'
+import { needsSignIn, SignInAgain } from './sign-in-again.tsx'
 import { engineName } from './state.ts'
 
 // One notice, two shapes: a Banner across the top of a pane, and a Callout boxed in with what it's about. Each tone has
@@ -99,20 +100,72 @@ export function Callout({ tone, children, action, lead, urgent, dot = true, flus
   )
 }
 
-/** The open chat's engine can't run: not installed, or not signed in (as its active account). */
-export function EngineBanner({ engine, account, openEngines }: { engine: EngineInfo; account?: Account; openEngines: () => void }) {
+type EngineBannerProps = {
+  engine: EngineInfo
+  /** The engine's accounts, so a signed-out login can sign in right here. */
+  accounts?: EngineAccounts
+  account?: Account
+  connected?: boolean
+  send?: (m: ClientMessage) => void
+  openEngines: () => void
+}
+
+/**
+ * The open chat's engine can't run: not installed, or not signed in (as its active account). It offers the next step
+ * in place: Sign in… runs the engine's own sign-in here (its progress in the banner, as on the Accounts page), and a
+ * missing engine shows its install command to copy. Only where neither can happen here (an API-key-only engine, an
+ * ACP agent's command) does it fall back to Open Engines. Check again re-detects the engines on this computer, for a
+ * sign-in or install done in a terminal. Nothing runs or installs by itself.
+ */
+export function EngineBanner({ engine, accounts, account, connected = true, send, openEngines }: EngineBannerProps) {
   const named = engine.installed && account && account.id !== 'default' ? ` as ${accountName(account)}` : ''
+  const signIn = engine.installed && send && needsSignIn(accounts, account) ? account : undefined
+  const install = !engine.installed ? engine.install : undefined
   return (
     <Banner
       tone="warning"
+      data-engine-banner
       action={
-        <Button size="small" onClick={openEngines}>
-          Open Engines
-        </Button>
+        <>
+          {signIn && accounts && send ? (
+            <SignInAgain accounts={accounts} account={signIn} connected={connected} send={send} label="Sign in…" />
+          ) : install ? (
+            <span className="flex min-w-0 items-center gap-2 rounded border bg-bg py-1 pr-1 pl-8" data-install-command>
+              <code className="min-w-0 truncate font-mono text-xs" title={install}>
+                {install}
+              </code>
+              <CopyButton text={install} label={`Copy the command that installs ${engineName(engine)}`} className="opacity-100!" />
+            </span>
+          ) : (
+            <Button size="small" onClick={openEngines}>
+              Open Engines
+            </Button>
+          )}
+          {send && <EngineCheckAgain engines={[engine]} send={send} connected={connected} />}
+        </>
       }
     >
       {engineName(engine)} · {ENGINE_STATUS[engine.installed ? 'signedOut' : 'missing'].text}
       {named}.{engine.detail && ` ${engine.detail}`}
+      {install && ' Run this in a terminal, then Check again.'}
     </Banner>
+  )
+}
+
+function EngineCheckAgain({ engines, send, connected }: { engines: EngineInfo[]; send: (m: ClientMessage) => void; connected: boolean }) {
+  const check = useCheckAgain(engines, send)
+  return <CheckAgainButton check={check} connected={connected} quiet />
+}
+
+/**
+ * The full-width banners above the chat column: one at a time, most urgent first. Pass them in urgency order; each
+ * renders itself or nothing, and only the first that renders shows (styles.css hides the rest), so the next one comes
+ * once the one above is dealt with. A wrapper with no box of its own, so the banners stay lines of the column.
+ */
+export function TopBanners({ children }: { children: ReactNode }) {
+  return (
+    <div className="contents" data-top-banners>
+      {children}
+    </div>
   )
 }

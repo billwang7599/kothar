@@ -130,7 +130,10 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
             <div className="mx-auto flex w-full max-w-column flex-col gap-20">
               {groups.map((group) => (
                 <section key={group.space.id} aria-label={group.space.name} className="flex min-w-0 flex-col gap-10">
-                  <h3 className="label-k wrap-break-word text-pretty text-faint">{group.space.name}</h3>
+                  {/* The user's own name for the space: content in their case, not a mono capital kicker. */}
+                  <h3 className="wrap-break-word text-pretty text-sm font-semibold text-text" data-inbox-space>
+                    {group.space.name}
+                  </h3>
                   <ul className="flex flex-col gap-16">
                     {group.entries.map((entry) =>
                       words.has(entry.key) ? (
@@ -147,8 +150,9 @@ export function InboxPopup({ chats, selectedId, connected, send, select }: Inbox
                         </m.li>
                       ) : (
                       <li key={entry.key} className="flex min-w-0 flex-col gap-6" data-inbox-entry={entry.key}>
+                        {/* Open follows the line's words, next to the name it opens, not across the popup. */}
                         <div className="flex min-w-0 items-center gap-8 text-sm">
-                          <span className="min-w-0 flex-1 truncate">
+                          <span className="min-w-0 truncate">
                             {fromInSpace(entry) ? (
                               <>
                                 <strong className="font-semibold">{fromInSpace(entry)}</strong>

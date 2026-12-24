@@ -7,7 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, FirstRunState } from '@kothar/core/shared'
-import { retireSetupKeys } from './setup-parts.tsx'
+import { INSTALL_WORDS, retireSetupKeys } from './setup-parts.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
 import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
@@ -106,11 +106,11 @@ test('intro: shows only the mark, the welcome and its prompt, with no Skip setup
   press(' ')
   expect(phase()).toBe('ready')
   expect(button('Skip setup')).toBeUndefined()
-  // On the steps after it, Skip setup is there (no AI is ready yet).
+  // On the steps after it, the one way past is Skip for now (no AI is ready yet).
   press(' ')
   await settle()
   expect(title()).toBe('Pick your AI')
-  expect(button('Skip setup')).toBeTruthy()
+  expect(button('Skip for now')).toBeTruthy()
 })
 
 test('the step dots sit with the step, over its heading, not apart in the top bar', async () => {
@@ -140,7 +140,7 @@ test('intro: Esc is any key: it finishes the intro, then goes on to setup, never
   await settle()
   expect(close).not.toHaveBeenCalled()
   expect(title()).toBe('Pick your AI')
-  // On the steps, Esc still closes setup as skipped, as Skip setup does.
+  // On the steps, Esc still closes setup as skipped, as Skip for now does.
   esc()
   expect(close).toHaveBeenCalledWith(false)
 })
@@ -383,20 +383,38 @@ test('Pick your AI: Skip for now while none is ready, Continue once one is', asy
 
 
 
-test('Skip setup closes it as skipped, from any step', () => {
-  const { close } = show({ start: 'ai', engines: [missingEngine] })
-  click(button('Skip setup'))
-  expect(close).toHaveBeenCalledWith(false)
-})
-
-test('Pick your AI drops Skip setup once an AI is ready: Continue is the way on, not two ways out', () => {
-  const { draw } = show({ start: 'ai', engines: [missingEngine] })
-  expect(button('Skip setup')).toBeTruthy()
+test('Pick your AI has one way past, not two: Skip for now, and no Skip setup in the corner', async () => {
+  const { close, draw } = show({ start: 'ai', engines: [missingEngine] })
+  const skips = [...screen().querySelectorAll('button')].filter((b) => /skip/i.test(b.textContent ?? ''))
+  expect(skips.map((b) => b.textContent)).toEqual(['Skip for now'])
   expect(button('Continue')).toBeUndefined()
   expect(screen().textContent).toContain('Turn on one.')
   draw([readyEngine])
-  expect(button('Skip setup')).toBeUndefined()
+  expect(button('Skip for now')).toBeUndefined()
   expect(button('Continue')).toBeTruthy()
+  draw([missingEngine])
+  click(button('Skip for now'))
+  await settle()
+  expect(close).toHaveBeenCalled()
+})
+
+test('a Not installed card is never a dead end: it says what to do and offers the way', () => {
+  const agent = engine({ id: 'acp-x', name: 'X agent', installed: false, detail: 'x not found', acp: { id: 'acp-x', name: 'X agent', command: 'x', args: [], env: {} } })
+  const bare = engine({ id: 'bare', name: 'Bare', installed: false })
+  const { openSettings } = show({ start: 'ai', engines: [missingEngine, agent, bare] })
+  const card = (name: string) => screen().querySelector<HTMLElement>(`li[aria-label="${name}"]`)!
+  // An install command to copy, with how to use it.
+  expect(card('Alpha').textContent).toContain(INSTALL_WORDS.command)
+  expect(card('Alpha').querySelector('[data-install-command] code')?.textContent).toBe('npm i -g alpha')
+  // An ACP agent whose command isn't found: what detection said, and the way to its row in Settings.
+  expect(card('X agent').textContent).toContain('x not found')
+  expect(card('X agent').textContent).toContain(INSTALL_WORDS.agent)
+  const edit = [...card('X agent').querySelectorAll('button')].find((b) => b.textContent === 'Edit agent…')!
+  click(edit)
+  expect(openSettings).toHaveBeenCalledWith('engines', 'setting-engine-acp-x')
+  // Neither: still a line saying what to do, with Check again beside the cards.
+  expect(card('Bare').textContent).toContain(INSTALL_WORDS.other)
+  expect(button('Check again')).toBeTruthy()
 })
 
 test('main opens it on the intro each time the app opens, from the first frame; reopened, it starts on Pick your AI', () => {

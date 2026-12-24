@@ -90,18 +90,20 @@
   background-color: var(--glass-base);
 }
 
-/* A lone dialog keeps the app behind it, blurred by filter: backdrop-filter misrenders here. Nested ones stay solid. */
+/* A lone dialog keeps the app behind it, blurred by filter: backdrop-filter misrenders here. Nested ones stay solid.
+   ⌘O and ⌘P (a dialog whose own child is its listbox, PaletteShell) float over a sharp window with only their shadow,
+   as in every other theme, and stay solid like a menu (DESIGN.md → Motion). */
 @media (prefers-reduced-motion: no-preference) {
   :root[data-glass='vibrancy'] #root {
     transition: filter 0.18s ease-out;
   }
 }
 
-:root[data-glass='vibrancy'] body:has(> [role$='dialog'][data-state='open']) > #root {
+:root[data-glass='vibrancy'] body:has(> [role$='dialog'][data-state='open']):not(:has(> [role$='dialog'][data-state='open'] > [role='listbox'])) > #root {
   filter: blur(16px) opacity(0.7);
 }
 
-:root[data-glass='vibrancy'] body > [role$='dialog']:not([role$='dialog'][data-state='open'] ~ *) {
+:root[data-glass='vibrancy'] body > [role$='dialog']:not([role$='dialog'][data-state='open'] ~ *):not(:has(> [role='listbox'])) {
   background-color: var(--glass-dialog);
 }
 
@@ -824,11 +826,10 @@
     border: 1px solid var(--border);
   }
 
+  /* The agent's own words, in its case: sans semibold at the table's size, never mono capitals. */
   .markdown th {
     background: var(--panel);
-    font: var(--weight-semibold) var(--text-xs) / 1.4 var(--mono);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-weight: var(--weight-semibold);
     text-align: left;
   }
 
@@ -1284,6 +1285,12 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   font-style: italic;
 }
 
+/* The banners over the chat column show one at a time (TopBanners, banners.tsx): the first one there, in the urgency
+   order main.tsx lists them in, and the rest wait their turn. Two stacked pushed the chat down 66 px. */
+[data-top-banners] > :not(:first-child) {
+  display: none;
+}
+
 /* A revealed message (search, a quoted message, Plan's Show plan) tints its row; when the row holds an extension's card,
    which is narrower than the column, the card itself lights up instead of the row's empty width beside it. */
 [data-revealed]:has([data-note-view]) {
@@ -1434,5 +1441,56 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 @keyframes field-in {
   from {
     opacity: 0;
+  }
+}
+
+/* The chat header's bottom rule fades in only once the transcript is scrolled, so a chat at its top has no line under
+   the header (t3ref #8). Scroll-driven, so nothing renders as the transcript scrolls: the scroller names its timeline,
+   the chat pane shares it with the header beside it, and the rule's colour follows the first 16 px of scroll. Where
+   scroll timelines aren't supported (Firefox) the rule simply stays, as before. */
+@supports (animation-timeline: scroll()) {
+  [data-chat-pane] {
+    timeline-scope: --transcript;
+  }
+  [data-transcript-scroller] {
+    scroll-timeline: --transcript block;
+  }
+  [data-chat-header] {
+    border-bottom-color: transparent;
+    animation: header-rule linear both;
+    animation-timeline: --transcript;
+    animation-range: 0 16px;
+  }
+}
+
+@keyframes header-rule {
+  to {
+    border-bottom-color: var(--border);
+  }
+}
+
+/* The ↓ button's lane (JUMP_LANE_PX, set as --jump-lane while the button shows): the transcript fades out above the
+   button, so it never sits on a line of text, and a message a key brings into view (scrollIntoView) stops above it.
+   A mask, not a painted gradient, so it works on every theme, Glass's see-through window included. The fade grows in
+   with the button (--base) and goes with it at once. */
+@property --jump-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+[data-transcript-scroller][data-jump-lane] {
+  --jump-fade: var(--jump-lane);
+  scroll-padding-bottom: calc(var(--jump-lane) + 20px);
+  mask-image: linear-gradient(to top, transparent var(--jump-fade), #000 calc(var(--jump-fade) + 20px));
+  animation: jump-lane-in var(--base) var(--ease);
+}
+@keyframes jump-lane-in {
+  from {
+    --jump-fade: 0px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-transcript-scroller][data-jump-lane] {
+    animation: none;
   }
 }

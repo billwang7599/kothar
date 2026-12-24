@@ -32,7 +32,7 @@ describe('searchChats', () => {
       ['a', 'user', 0],
     ])
     const [first] = hits
-    expect(first!.snippet).toBe('The login form now validates')
+    expect(first!.snippet).toBe('The login form · now validates')
     expect(first!.snippet.slice(first!.match.start, first!.match.start + first!.match.length)).toBe('login')
   })
 
@@ -54,17 +54,41 @@ describe('searchChats', () => {
       match: 'login',
     })
     expect(one('## Summary\n\n- [x] fixed *the* bug\n> quoted ~~old~~ note\n1. step one', 'bug')).toEqual({
-      snippet: 'Summary fixed the bug quoted old note step one',
+      snippet: 'Summary · fixed the bug · quoted old note · step one',
       match: 'bug',
     })
     expect(one('| File | Change |\n|---|:---:|\n| a.ts | adds **login** |\n\n```ts\nconst x = 1\n```\n---\nend', 'login')).toEqual({
-      snippet: 'File Change a.ts adds login const x = 1 end',
+      snippet: 'File Change · a.ts adds login · const x = 1 · end',
       match: 'login',
     })
     // A match across marks keeps only its words; snake_case, 2 * 3 and a query of marks alone stay as they are.
     expect(one('**Changed:** it', 'Changed:**')).toEqual({ snippet: 'Changed: it', match: 'Changed:' })
     expect(one('run read_file_now with 2 * 3', 'file')).toEqual({ snippet: 'run read_file_now with 2 * 3', match: 'file' })
     expect(one('**bold** text', '**')).toEqual({ snippet: '**bold** text', match: '**' })
+  })
+
+  it('starts a preview at a word, never mid-word, joins blocks with " · " and marks cuts with one "…"', () => {
+    const text = '## What changed\n\nI read the config loader and the route table. The slow part is in the router.'
+    const [hit] = searchChats([{ id: 'w', name: 'W', entries: [reply('2026-01-06T00:00:00Z', text)] }], 'route')
+    const words = text.replace(/^## /, '').replace('\n\n', ' · ')
+    // The preview is a run of whole words from the message, after the cut mark.
+    expect(hit!.snippet.startsWith('…')).toBe(true)
+    expect(hit!.snippet).not.toContain('...')
+    const shown = hit!.snippet.slice(1)
+    expect(words.includes(shown)).toBe(true)
+    expect(words[words.indexOf(shown) - 1]).toMatch(/\s/)
+    expect(hit!.snippet.slice(hit!.match.start, hit!.match.start + hit!.match.length)).toBe('route')
+    expect(hit!.match.start).toBeLessThanOrEqual(41)
+    // Near the top, the heading reads as its own block, not glued to the paragraph.
+    const [top] = searchChats([{ id: 'w', name: 'W', entries: [reply('2026-01-06T00:00:00Z', text)] }], 'config')
+    expect(top!.snippet.startsWith('What changed · I read the config')).toBe(true)
+    // A line break inside a paragraph is still just a space.
+    const [soft] = searchChats([{ id: 's', name: 'S', entries: [reply('2026-01-06T00:00:00Z', 'one line\nnext line')] }], 'next')
+    expect(soft!.snippet).toBe('one line next line')
+    // A word longer than the room before the match is left out rather than cut, so the match stays in view.
+    const [path] = searchChats([{ id: 'p', name: 'P', entries: [user('2026-01-06T00:00:00Z', `see ${'a/'.repeat(40)}needle.ts now`)] }], 'needle')
+    expect(path!.snippet.slice(path!.match.start, path!.match.start + 6)).toBe('needle')
+    expect(path!.match.start).toBeLessThanOrEqual(41)
   })
 
   it('reads only the lines around a match in a very long message, marking the cuts', () => {

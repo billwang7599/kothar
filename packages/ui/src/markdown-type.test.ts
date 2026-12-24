@@ -63,3 +63,11 @@ test('reading text is 13, as macOS Body, and the Appearance size still scales it
   expect(css).toContain('--text-lead: calc(14px * var(--text-scale));')
   expect(source('./chat/parts.tsx')).toMatch(/ASSISTANT = '[^']*text-body leading-\[1\.6\]/)
 })
+
+test("a table's heads are the agent's words: sans semibold in their own case, never mono capitals", () => {
+  const th = rule('.markdown th')
+  expect(th['font-weight']).toBe('var(--weight-semibold)')
+  expect(th['text-transform']).toBeUndefined()
+  expect(th['letter-spacing']).toBeUndefined()
+  expect(JSON.stringify(th)).not.toContain('--mono')
+})

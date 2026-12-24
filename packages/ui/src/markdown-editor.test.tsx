@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { EditorState } from '@codemirror/state'
-import { ensureSyntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
@@ -76,10 +76,26 @@ function mount(props: Partial<Parameters<typeof MarkdownEditor>[0]> = {}) {
 }
 
 // What the preview does to a text with no line active: [kind, text] in document order.
+// A state whose syntax tree covers the whole text. ensureSyntaxTree finishes the parse, but a state keeps the tree it was
+// made with (syntaxTree(state)), which is whole only if the first 20 ms of parsing was enough: on a busy computer it
+// wasn't, and the end of the text (a code block) went undrawn. An empty transaction hands the finished tree on.
+function parsed(state: EditorState): EditorState {
+  ensureSyntaxTree(state, state.doc.length, 5000)
+  const next = state.update({}).state
+  expect(syntaxTree(next).length).toBe(next.doc.length)
+  return next
+}
+// The same for a mounted editor, whose view then holds the parsed state.
+function parsedView(v: ReturnType<ReturnType<typeof mount>['view']>): EditorState {
+  ensureSyntaxTree(v.state, v.state.doc.length, 5000)
+  act(() => v.dispatch({}))
+  expect(syntaxTree(v.state).length).toBe(v.state.doc.length)
+  return v.state
+}
+
 function preview(text: string, active: number[] = []) {
   const { view } = mount({ text })
-  const state = view().state
-  ensureSyntaxTree(state, state.doc.length, 5000)
+  const state = parsedView(view())
   return previewDecorations(state, new Set(active))
     .sort((a, b) => a.from - b.from)
     .map((r) => {
@@ -127,6 +143,13 @@ test('bullets become dots, quotes and code blocks are styled per line', () => {
   const found = preview('- one\n- two\n\n> quoted\n\n```\ncode\n```')
   expect(found.filter(([kind]) => kind === 'widget')).toHaveLength(2)
   expect(found.filter(([kind]) => kind === 'cm-md-quote')).toHaveLength(1)
+  expect(found.filter(([kind]) => kind === 'cm-md-codeblock')).toHaveLength(3)
+})
+
+// A state parses only its first 3,000 characters up front, as a busy computer's first 20 ms may parse only a few lines:
+// either way the tests' preview must draw from the finished tree, not the one the state was made with.
+test('a code block past the first parse is styled too', () => {
+  const found = preview(`${'line\n\n'.repeat(700)}\`\`\`\ncode\n\`\`\``)
   expect(found.filter(([kind]) => kind === 'cm-md-codeblock')).toHaveLength(3)
 })
 
@@ -202,7 +225,7 @@ function enterAt(text: string, pos = text.length) {
   const { view } = mount({ text, docKey: `enter-${enters++}` })
   const v = view()
   act(() => v.dispatch({ selection: { anchor: pos } }))
-  ensureSyntaxTree(v.state, v.state.doc.length, 5000)
+  parsedView(v)
   const handled = continueList(v)
   return { handled, text: v.state.doc.toString(), cursor: v.state.selection.main.head }
 }
@@ -269,7 +292,7 @@ test('a table reads as a table while the cursor is outside it', () => {
   const text = 'Top\n\n| a | b |\n|---|---|\n| **1** | 2 |\n\nEnd'
   const { view } = mount({ text, docKey: 'table' })
   const v = view()
-  ensureSyntaxTree(v.state, v.state.doc.length, 5000)
+  parsedView(v)
   expect(tableDecorations(v.state).size).toBe(1)
   act(() => v.dispatch({ selection: { anchor: text.indexOf('**1**') } }))
   expect(tableDecorations(v.state).size).toBe(0)
@@ -301,8 +324,7 @@ test('code is coloured: languages Kothar parses as code views colour them, other
 
 test('a code block is coloured as one run, so a parsed string or comment can span lines', () => {
   const { view } = mount({ text: '```ts\n/* one\ntwo */ let x = 1\n```' })
-  const state = view().state
-  ensureSyntaxTree(state, state.doc.length, 5000)
+  const state = parsedView(view())
   const comment = previewDecorations(state, new Set())
     .filter((r) => (r.value.spec as { class?: string }).class === 'tok-comment')
     .map((r) => state.doc.sliceString(r.from, r.to))
@@ -449,8 +471,8 @@ test('without files or a paste action, a pasted picture adds nothing', () => {
 })
 
 // The math the editor draws: [kind, source] for each formula, kind 'block', 'inline' or 'source' (the cursor's in it).
-function formulas(state: EditorState) {
-  ensureSyntaxTree(state, state.doc.length, 5000)
+function formulas(unparsed: EditorState) {
+  const state = parsed(unparsed)
   const out: [string, string][] = []
   mathDecorations(state, mathSpans(state.doc.toString(), keptFromTree(state))).between(0, state.doc.length, (from, to, value) => {
     const spec = value.spec as { widget?: { display: boolean }; class?: string }

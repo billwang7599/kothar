@@ -251,6 +251,14 @@ export type EngineToolRow = {
 // ≈tokens: the one estimate behind every token count Kothar shows (Settings → Tools and context, a space's folders panel), so
 // they all match. Characters / 4, rounded up: no tokenizer, since each engine's model splits text its own way and this
 // only needs to be close enough to compare.
+// Why a send or a command is refused where the Machine can't sandbox (turn.ts): names the profile to pick, not a switch.
+// Short enough for two lines of a toast; the FAQ names the other way out (a profile that allows edits outside). Shared so
+// the app knows them and offers the shield's Allow all confirm beside them.
+export const SANDBOX_REFUSAL = "Kothar can't sandbox engines on this system yet. Pick Allow all from the shield to run without it."
+export const COMMAND_SANDBOX_REFUSAL = "Kothar can't sandbox commands on this system yet. Pick Allow all from the shield to run them without it."
+/** Whether an error is one of those refusals, which Allow all would let through. */
+export const refusedForSandbox = (error: string) => error === SANDBOX_REFUSAL || error === COMMAND_SANDBOX_REFUSAL
+
 export const CHARS_PER_TOKEN = 4
 export const estimateTokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN)
 // A tool as the model sees it: its name, description and JSON input schema.
@@ -1266,7 +1274,9 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 // changesText), so the lead knows there's work to review.
 // summary: the same in plain words for the user (changeSummary), one line per repo, shown under the report once its
 // review card is gone (its copy removed, its work sent for review).
-export type WorkerReport = { chatId: string; name: string; error?: string; from?: string; changes?: string[]; summary?: string[] }
+// task: a subagent's whole task when its name is that task cut short (subagentName), for its report's heading: the
+// subagent's chat, the only other place it's kept, goes once it reports. For the user only; agents never see it.
+export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[] }
 
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back.

@@ -18,8 +18,8 @@ you're set up, that key takes you straight into Kothar. The first time, it goes 
 **Pick your AI** (turn on an engine, or sign in to it). If Kothar finds projects or setup from your other agent apps,
 one more step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes
 into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where **New space…** makes
-your first space whenever you want one. Memory is on from the start; there's nothing to pick. **Skip setup** (or
-**Skip for now**) goes into Kothar as it is, and setup comes back the next time Kothar opens until an engine is ready.
+your first space whenever you want one. Memory is on from the start; there's nothing to pick. **Skip for now** (or
+**Esc**) goes into Kothar as it is, and setup comes back the next time Kothar opens until an engine is ready.
 To open it yourself, use **Open setup** in the command palette (**⌘P**) or **Settings → Engines**. Agents work in a
 folder Kothar makes for them, `~/Library/Application Support/Kothar/work`; change it any time in **Settings →
 General**.
@@ -97,8 +97,8 @@ The new space opens with **Start working in** and its name in the middle. Its
 folder is named at the top of the chat: click it to see the space's folders and files, and the instruction files
 agents read from them.
 
-![The New space dialog over Home. Name reads acme-app and Folder reads ~/code/acme-app, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
-![The New space dialog over Home. Name reads acme-app and Folder reads ~/code/acme-app, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
+![The New space dialog over Home. Name reads storefront and Folder reads ~/code/storefront, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
+![The New space dialog over Home. Name reads storefront and Folder reads ~/code/storefront, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
 
 ## 4. Pick the engine and model
 
@@ -140,8 +140,8 @@ focuses **Approve** without approving it; press **Enter** to approve. To let som
 The turn finishes, its tool calls fold into one row that says what they did (such as **Read 3 files**), and the reply
 stays. Click that row to see each step. Type your next message whenever you like, even while a turn runs.
 
-![The finished reply: a folded 3 steps row, then an answer describing the storefront project and its files.](../../../assets/docs/getting-started/6-reply-light.webp)
-![The finished reply: a folded 3 steps row, then an answer describing the storefront project and its files.](../../../assets/docs/getting-started/6-reply-dark.webp)
+![The finished reply: a folded Read 3 files row, then an answer describing the storefront project and its files.](../../../assets/docs/getting-started/6-reply-light.webp)
+![The finished reply: a folded Read 3 files row, then an answer describing the storefront project and its files.](../../../assets/docs/getting-started/6-reply-dark.webp)
 
 ## 8. Where to go next
 

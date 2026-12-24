@@ -36,7 +36,8 @@ others have decided what's there.
 
 ## Principles
 
-1. **One primary action shows.** It's the only filled button in the view. Secondary actions go in the view's
+1. **One primary action shows.** It's the only filled button in the view. Beside it, Cancel is a ghost button, so it
+   never outweighs the primary, even while the primary is disabled (New space with no name yet). Secondary actions go in the view's
    **Actions** list (⌘K): searchable by name, each with its key. The button that opens it stays visible, labelled
    with ⌘K, so nobody has to know it's there ([PATTERNS.md](PATTERNS.md#actions)).
 2. **Most-used first, the rest one step away.** Show the controls people use most; defer rare ones. At most **two
@@ -109,14 +110,14 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Spaces** | A named chat with its own folders and instructions; the sidebar's main list | Rows show the name only; status by exception (a dot only when it isn't ordinary) |
 | **Home** | The personal assistant, pinned at the top of the sidebar, which sees every space and makes new ones | Always first; never shows files or folders |
 | **Launchers** | Inbox, Artifacts, Research and Notes: labelled rows at the top of the left sidebar, each opening its popup; one hairline (12 above and below) then sets Home apart, the overall space, and only while both show | Same row as spaces; a count only above zero; the popup layout in [PATTERNS.md → Popups](PATTERNS.md#popups) |
-| **Composer** | The message box: one calm row under it with Attach, the model's short name, an icon shield for permissions, Research, and one round button that is Send, or Stop while a turn runs and the box is empty. Extras fold into one ⋯ when narrow | Typing adds or removes no button; the round one crossfades between Stop and Send, Esc stops, and Enter's meaning is in Send's hint ([INTERACTIONS.md → Send and Stop](INTERACTIONS.md#17-send-and-stop)). While a turn runs the placeholder says it in plain words ("Working… Type to add to this turn"), never "steers". The shield is the one place that says the chat's permissions: the header shows Allow all only when there's no box. Its menu gives each profile one short line, the full rules in the row's tooltip. Shift+Tab always moves focus; ⌘⇧P (remappable) switches Always ask ⇄ Read only. `/` opens a **tray** out of the box's top edge: the box's width and radius, on the box's own solid `bg-elevated` (never `material`, so the chat can't show through), its bottom tucked 12 px behind the box |
+| **Composer** | The message box: one calm row under it with Attach, the model's short name, an icon shield for permissions, Research, and one round button that is Send, or Stop while a turn runs and the box is empty. Extras fold into one ⋯ when narrow | Typing adds or removes no button; the round one crossfades between Stop and Send, Esc stops, and Enter's meaning is in Send's hint ([INTERACTIONS.md → Send and Stop](INTERACTIONS.md#17-send-and-stop)). While a turn runs the placeholder says it in plain words ("Working… Type to add to this turn"), never "steers". While an extension waits on the user (a plan to approve, Chrome handed over) nothing is working, so the box reads as the user's turn: no shimmer, Send in place of Stop (Esc still stops), and "Write back, or answer above", with no "when" a narrow box would cut. The shield is the one place that says the chat's permissions: the header shows Allow all only when there's no box. Its menu gives each profile one short line, the full rules in the row's tooltip. Shift+Tab always moves focus; ⌘⇧P (remappable) switches Always ask ⇄ Read only. `/` opens a **tray** out of the box's top edge: the box's width and radius, on the box's own solid `bg-elevated` (never `material`, so the chat can't show through), its bottom tucked 12 px behind the box |
 | **Memory** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
 | **Actions ⌘K** | One searchable list of a view's secondary actions, behind a visible "Actions ⌘K" button | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
 | **Parts of Kothar in Settings** | A core piece (Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Plan, Reconnect…) are sections of Agents. Settings → Extensions lists only what's installed from the Marketplace, with one Category select and one Sort by | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
 | **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
-| **Offline** | One muted line above the message box, with a slashed-cloud icon: "You're offline. Messages send when you're back." A message sent offline waits in the queue, whose last line says the same instead, and goes on its own once the computer is back online. On network errors alone (the computer says online) the line is "Can't reach the internet right now", with the why in a `Hint`, and messages still send | Muted, never amber (nothing needs the user) or red (nothing failed); one line in one place. Kothar never pings anything to find out: the computer's online state and the errors of calls already made. `OfflineNote` in above-composer.tsx, `useOffline` in online.ts |
+| **Offline** | One muted line above the message box, with a slashed-cloud icon: "You're offline. Messages send when you're back." A message sent offline waits in the queue, whose last line says the same instead, and goes on its own once the computer is back online. While the computer says it's offline the window holds the message itself (`chat/outbox.ts`, kept across a reload) rather than trust its socket, so it shows as a queued row at once, × takes it back, and it goes once the window is back online and connected to Kothar. On network errors alone (the computer says online) the line is "Can't reach the internet right now", with the why in a `Hint`, and messages still send | Muted, never amber (nothing needs the user) or red (nothing failed); one line in one place. Kothar never pings anything to find out: the computer's online state and the errors of calls already made. `OfflineNote` in above-composer.tsx, `useOffline` in online.ts |
 | **≈tokens** | Hidden unless Show token counts is on (Settings → Appearance, or the Context tab's ⋯ menu). Then, wherever something adds to what the agent reads, its cost shows as `≈1.2k`, each thing counted once: a group totals its items only when two or more have a count. The chat header's usage chip follows it too: with it off the chip shows the cost only (nothing when the engine reports none), and its card drops the token rows | Quiet, right-aligned, `tabular-nums`; no empty slot kept while hidden |
 
 ## Signature ideas
@@ -160,7 +161,7 @@ Default theme (`THEMES.default` in `themes.tsx`):
 |---|---|---|---|
 | `--bg` | `#0e1016` (site `--ink`) | `#f4f3ee` | The chat pane and inputs |
 | `--panel` | `#13161d` | `#ebeae3` (≈ site `--paper`) | Sidebar, side panel, cards, dialogs, menus |
-| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, inline code, the open chat's row, buttons |
+| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, inline code, buttons, half of it for a hovered row |
 | `--hover` | `#232731` | `#d9d7ce` | Hover on raised things |
 | `--border` | `#2c2f38` (Wiki dark hairline) | `#cfcdc4` (Wiki light hairline) | Every hairline |
 | `--text` | `#edece6` (site `--paper`) | `#0e1016` (site `--ink`) | Text |
@@ -289,6 +290,14 @@ follow the user's locale.
 - **Cut only what isn't a name:** a path (`PathLabel`, cut from the left so the file name stays), an id, a one-line
   preview of longer content (a message snippet in search). Each cut gets `Hint whenCut`. `line-clamp-2/3` only for
   previews.
+- **A subagent report's heading is its task, not a name.** It shows the whole task the subagent was given (the core
+  keeps it with the report), one line wide as the card, cut only at the card's edge with `Hint whenCut`. A task runs
+  to a paragraph, so wrapping it would make the heading a block; the short name the core cut at about 40 characters
+  left most of the row empty. Why it ended early sits whole on its own line under it, never in the cut.
+- **One exception: sidebar rows.** A space, group or launcher row in a sidebar is one line (`h-control`), since the
+  reorder slide, the fold and the drag all move rows of one height. Its name truncates and its `Hint whenCut` shows the
+  whole name; the name keeps at least 2.5em, so it never squeezes to a sliver. Where the full name matters (the chat
+  header's tooltip, the space's own views) it's never cut.
 - Today's 88 `truncate` uses are audited one by one when their files are touched.
 
 ### Never a collapsed column
@@ -329,8 +338,9 @@ and the name got about 50 px: "Res / earc / h: / Desi / gn …", one row as tall
 
 ![A report row whose name is squeezed into a one-syllable column beside a wide grey preview](design/squeezed-report-row.png)
 
-The fix: the name gets `min-w-[min(16ch,100%)] wrap-break-word`, and the preview gets `flex-1 basis-0`. Now the name wraps
-between words over the full row, and the preview shows in whatever room is left.
+The fix: the name gets `min-w-[min(16ch,100%)]`, and the preview gets `flex-1 basis-0`. Now the name takes the full
+row before the preview gets any, and the preview shows in whatever room is left. (A subagent report's heading is then
+cut on one line at the card's edge, with `Hint whenCut`, since it shows the whole task; see Wrap or cut.)
 
 ### Documents and Markdown in panes
 
@@ -345,6 +355,7 @@ are a document's structure, so they sit **one or two steps above the body, never
 | h4–h6 | 13 | 600, `text-muted` | 12 / 4 |
 | Paragraph, list, table, code block | body | 400 | 0 / 12 |
 | `**bold**` | body | 600 | |
+| Table head | the table's 13 | 600, sans, as written (no capitals, no mono) | on `--panel` |
 | List item | body | 400 | 4 between items; 20 indent |
 | Inline code | 0.88em mono | 400 | |
 | Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`) |
@@ -386,9 +397,11 @@ are a document's structure, so they sit **one or two steps above the body, never
 
 | Element | Style | Where |
 |---|---|---|
-| Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), Settings' list headings, panel tabs, Settings section headings, Markdown table heads |
+| Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), Settings' list headings, panel tabs, Settings section headings. Never for words someone else wrote: a Markdown table's heads and a space's name (the Inbox's groups) are content, in sans 600 and their own case |
 | Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Marketplace, New space, the work folder, extension setup, Settings pages |
+| Confirm questions | Sentence case, never `display`: `text-title` 700, 104% wide, over a body; `text-body` alone. A question in capitals shouts. The dialog is padded 16 px all round | `confirm()` (`ConfirmDialog`, controls.tsx) |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
+| Dialog answers | **Cancel is always a ghost** (`Button` draws a plain "Cancel" as one unless a variant is given), so backing out never looks heavier than the answer. The answer is `primary`; disabled, it stays the accent at 35%, still the default. A destructive answer in a confirm (Delete, Allow all) is `dangerSolid`, filled red; the outlined `danger` is for lone buttons in a page | every dialog's footer |
 
 - Messages are 13, macOS's Body, like every other reading text; `text-body` and `text-ui` share the size but not the
   line height (1.6 for reading, 1.45 for UI).
@@ -437,7 +450,8 @@ from `packages/ui/src`, 2026-12-04):
 1. **Space** separates groups: 20 between sections, 12 between groups, 4–8 inside one.
 2. **A kicker** (`label-k`) names a group when space alone doesn't say what it is.
 3. **A hairline** only where space can't: between a header and scrolling content, between side-by-side panes, between
-   a toolbar and a list. Never a hairline and a 20 gap together, and never a hairline between every row.
+   a toolbar and a list. The chat header's rule shows only once the transcript is scrolled: at the top, nothing runs
+   under it, so it fades in over the first 16 px of scroll (a scroll timeline in styles.css; Firefox keeps it always). Never a hairline and a 20 gap together, and never a hairline between every row.
 4. **A box** (border or fill) only for a thing the user acts on as one unit: a card, an approval, a code block. Never
    a box around a section that space already groups, and never a box in a box.
 
@@ -530,6 +544,11 @@ with a few heights, each nearer the light than the one under it. Kothar keeps fo
   `--faint` at 4.5:1, `themes.test.tsx`). Glass keeps its see-through panel (`:root[data-glass]`).
 - **`material`** is `--elevated` at 94% with what's under it blurred (20 px, saturate 1.5), as macOS menus are; on a
   see-through window it goes solid like every floating layer, and blurs nothing (the OS already does).
+- **A dialog on the see-through window** (Glass over the window blur) blurs and dims the app behind it and takes a
+  light tint (`--glass-dialog`). ⌘O and ⌘P don't: they float over a sharp window with only their `shadow-overlay` and
+  stay solid like a menu, as in every other theme (styles.css, `palette-glass.test.tsx`).
+- **A toast's shadow is never cut.** Toasts grow in with `MOTION.collapse`, which clips only while it moves; once open
+  the shadow falls soft past the toast's box (`collapse-unclips.test.tsx`).
 - **What's read sits in, what's acted on stands up.** A code block is a sunken well; cards, the composer and controls
   are lifted. Never a lifted box inside a lifted box ([Group with space first](#group-with-space-first)).
 - **A row lit on a lifted surface** uses the ink wash, `bg-wash` (the text's colour at 7%): it shows on any surface,
@@ -581,6 +600,8 @@ pressed. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-st
 "↑↓ Navigate · Enter Select · Esc Close" (`ListKeyHints`, `text-xs` `--faint`, middots between, behind a hairline).
 ⌘O's search, ⌘P's commands and an Actions list long enough to have its search field show it; a short Actions list
 (no field) is read at a glance and doesn't. It's plain text, never buttons, and names only keys the list really takes.
+⌘O and ⌘P end the line with the keys that open them ("⌘O Search"), right-aligned in the rows' key column (the list's
+scrollbar gutter plus a row's 8 px). Never inside the field, where a key reads like typed text.
 The arrows cap has a spoken label ("Up and down arrows") for screen readers.
 
 ## Shape and depth
@@ -592,8 +613,11 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
   from above. Dark shadows are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink
   at 3–26% per layer. Which surface takes which level is in [Surfaces](#surfaces).
 - **Selectable rows** (row-states.ts), in the sidebar, extension lists (Notes, Research, Artifacts, Inbox, …) and the
-  Memory tab's list, share one look. The open row is raised (`--raised`) with a 2 px accent edge on its left; a
-  hovered row gets only half that wash and no accent, and hovering the open row leaves it as it is. Keyboard focus
+  Memory tab's list, share one look. The open row is lifted like a card (`bg-elevated` with `shadow-raised`) with a
+  2 px accent edge on its left; a hovered row gets only a flat wash, half `--raised`, with no accent, and hovering the
+  open row leaves it as it is. The two go opposite ways from the panel (paper above it, a shade into it): a full
+  `--raised` fill was only 4 shades past the hover wash in the light theme, and nothing darker keeps `--faint` at
+  4.5:1. The sidebar's launcher and tab rows use the same two states. Keyboard focus
   keeps the accent outline from styles.css, so open, hovered and focused never look alike.
 - **Long menus** (`Select`'s `search`, used by the model menus): capped at about ten rows (360 px with the box,
   never taller than the room beside the trigger), scrolling under sticky group headings. Past `SEARCH_AFTER` (8)
@@ -637,7 +661,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | What moves | Decision | Today |
 |---|---|---|
 | Anything Motion animates, by default | Spring, `bounce: 0`, `visualDuration: 0.22` s (the same 220 ms as `--base`) | `TRANSITION`: a 0.22 s ease-out tween |
-| Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale | `MOTION.menu`: 150 ms rise of 4 px |
+| Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale. ⌘O and ⌘P float with no scrim, like Spotlight: their `shadow-overlay` sets them apart, so opening never flashes the window grey | `MOTION.menu`: 150 ms rise of 4 px |
 | Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | Varies |
 | The composer's `/` tray | Grows up out of the box's top edge (a clip reveal from the bottom over `--base`, `--ease`) with the menus' 80 ms fade; it never rises or drops over the chat. Closing is instant. Reduce Motion: the fade only | ✓ styles.css `.slash-tray` |
 | Rows when a list's order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, a group moved, another window) | Each row slides from where it was to its new place (`SPRING.layout`), at most `REORDER_TRAVEL` (120 px); further, it slides in that far and fades in. Never a snap, never a row flying the length of the list | ✓ the sidebar's spaces and groups (`ReorderSlide`, reorder.ts) |
@@ -647,7 +671,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | The open item's marker (row accent edge, tab underline) | Slides to the newly opened item (`layoutId`, default spring) | Switches in place |
 | Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
 | Scroll jumps (↓ to the bottom, jump to a message) | Ease-in-out, 250–450 ms by distance; any wheel, touch or key stops it | Instant |
-| The startup intro (setup screen only, once each time the app opens) | Dots drift in from the window's edges and settle into the stencil K over ~1.7 s (each eased like `--ease`, staggered left to right, on gently bowed paths), in the accent; the solid K in `--text` takes over, the accent passes over it once, then the canvas stops. Once the light has passed (~2.5 s) the heading fades in under it (800 ms, `--ease`, 8 px rise), then ~700 ms later one quiet `text-sm` `--muted` line, "Press any key to continue" (700 ms, 4 px rise), and it waits: no timer moves it on, and the line doesn't pulse (no decorative loops). A click or key before then jumps to that finished screen (both lines in 350 ms); the next goes on, to setup (Pick your AI, then Where do you want to start? when there's something to import) if setup isn't done, or else into the workspace. Going on plays the intro in reverse (the exit, ~0.8–1.1 s): the solid K and the words give way to their dots over 180 ms, then one of two variants, picked by `INTRO_EXIT` in `setup-screen.tsx` (default `lines`). **Lines:** the dots stream (eased in and out, gently bowed, left dots to left points, set off over 150 ms, 420–520 ms each) to the next screen's structural hairlines, measured from the real DOM as it exits (elements marked `data-hairline`: `right` or `bottom` for an edge, `outline` for a bordered box, `text` for a heading's letters), and draw them in each one's own border colour as they land. Into the app that's the sidebar's edge, the header's divider and the composer's outline, already laid out under the screen; into setup, Pick your AI mounts held (invisible, `inert`) so its heading and engine cards can be measured, and the dots gather into the heading's letters and the cards' outlines. Once ~92% have landed (760 ms at most) the next screen fades in over 450 ms (`--ease`, no rise, so the drawn lines sit exactly on the real ones), then the canvas goes. With nothing to measure within 260 ms it dissolves instead. **Dissolve:** the dots drift out from the K's middle and fade over ~700 ms; the next screen fades in from 420 ms (450 ms, 8 px rise). Into the workspace, the next screen fading in is the whole setup screen fading out over the app. A key or click during the exit jumps to its end. **Leaving setup for the app** (Start new or Import from your setup on Where do you want to start?, or Continue on Pick your AI when there's nothing to import) plays the same lines hand-off with no K: the step gives way to its dots over 180 ms (the heading's letters from its `data-hairline="text"`, the words marked `data-handoff-text`, and dots every ~5 px along its cards' `outline`s, in the accent), they draw the app's hairlines, and the setup screen fades out over the app (~1–1.2 s in all); the step is `inert` meanwhile, and Import opens over the app once it's over. Skip setup leaves with a plain fade. Nothing persists: once the exit ends the canvas is removed and no frame is asked for, so there's no particle background behind setup or the app and zero idle CPU. Reduced motion: the K, heading and line just fade in, it still waits for a key or click, and going on is a plain crossfade with no particles. It plays once per launch: a reload or hot reload in the same window doesn't replay it (`sessionStorage`), a new window does. A reload while setup isn't finished still opens setup, on Pick your AI (`setup-gate.ts`), so it never lands on Home half set up. Never reused on the website or elsewhere | ✓ `intro-field.ts`, `setup-screen.tsx` |
+| The startup intro (setup screen only, once each time the app opens) | Dots drift in from the window's edges and settle into the stencil K over ~1.7 s (each eased like `--ease`, staggered left to right, on gently bowed paths), in the accent; the solid K in `--text` takes over, the accent passes over it once, then the canvas stops. Once the light has passed (~2.5 s) the heading fades in under it (800 ms, `--ease`, 8 px rise), then ~700 ms later one quiet `text-sm` `--muted` line, "Press any key to continue" (700 ms, 4 px rise), and it waits: no timer moves it on, and the line doesn't pulse (no decorative loops). A click or key before then jumps to that finished screen (both lines in 350 ms); the next goes on, to setup (Pick your AI, then Where do you want to start? when there's something to import) if setup isn't done, or else into the workspace. Going on plays the intro in reverse (the exit, ~0.8–1.1 s): the solid K and the words give way to their dots over 180 ms, then one of two variants, picked by `INTRO_EXIT` in `setup-screen.tsx` (default `lines`). **Lines:** the dots stream (eased in and out, gently bowed, left dots to left points, set off over 150 ms, 420–520 ms each) to the next screen's structural hairlines, measured from the real DOM as it exits (elements marked `data-hairline`: `right` or `bottom` for an edge, `outline` for a bordered box, `text` for a heading's letters), and draw them in each one's own border colour as they land. Into the app that's the sidebar's edge, the header's divider and the composer's outline, already laid out under the screen; into setup, Pick your AI mounts held (invisible, `inert`) so its heading and engine cards can be measured, and the dots gather into the heading's letters and the cards' outlines. Once ~92% have landed (760 ms at most) the next screen fades in over 450 ms (`--ease`, no rise, so the drawn lines sit exactly on the real ones), then the canvas goes. With nothing to measure within 260 ms it dissolves instead. **Dissolve:** the dots drift out from the K's middle and fade over ~700 ms; the next screen fades in from 420 ms (450 ms, 8 px rise). Into the workspace, the next screen fading in is the whole setup screen fading out over the app. A key or click during the exit jumps to its end. **Leaving setup for the app** (Start new or Import from your setup on Where do you want to start?, or Continue on Pick your AI when there's nothing to import) plays the same lines hand-off with no K: the step gives way to its dots over 180 ms (the heading's letters from its `data-hairline="text"`, the words marked `data-handoff-text`, and dots every ~5 px along its cards' `outline`s, in the accent), they draw the app's hairlines, and the setup screen fades out over the app (~1–1.2 s in all); the step is `inert` meanwhile, and Import opens over the app once it's over. Esc leaves with a plain fade. Pick your AI has one way past, Skip for now beside Check again (Continue once an AI is ready), never a second Skip in the corner. Nothing persists: once the exit ends the canvas is removed and no frame is asked for, so there's no particle background behind setup or the app and zero idle CPU. Reduced motion: the K, heading and line just fade in, it still waits for a key or click, and going on is a plain crossfade with no particles. It plays once per launch: a reload or hot reload in the same window doesn't replay it (`sessionStorage`), a new window does. A reload while setup isn't finished still opens setup, on Pick your AI (`setup-gate.ts`), so it never lands on Home half set up. Never reused on the website or elsewhere | ✓ `intro-field.ts`, `setup-screen.tsx` |
 | Nothing | Bounces, overshoots or loops for decoration | Same |
 
 Reduced motion turns every row above into an instant change. Everything not listed keeps today's values below.
@@ -683,6 +707,9 @@ Reduced motion turns every row above into an instant change. Everything not list
   box glides from the old one's place and size to its own while its text fades in, so sweeping across a toolbar
   never blinks. A closing tooltip leaves a ghost (a copy hidden from screen readers) for 120 ms to bridge the gap
   between triggers; a click or key closes with no ghost. Only the first tooltip waits for the open delay.
+- **A tooltip never outlives a press:** any click or key anywhere closes every open tooltip, so one shown under the
+  pointer isn't left over the panel its shortcut toggled or a dialog that opened. It comes back only once the pointer
+  leaves its trigger and returns.
 - **Hover washes trail:** a button, link, menu item, tab or anything with a `hover:` class lights at once under the
   pointer and fades out over 150 ms (zero-specificity base rules, so an element's own `transition-*` utility wins).
   This is the fallback; lists move to the shared gliding highlight as they're touched (see above).
@@ -821,6 +848,22 @@ While the reply runs it has no row; the row comes once, when the turn ends, at t
   keyboard focus like any message's (`COPY_REVEAL`); always on touch screens. A text the reply goes on after keeps only
   its marks, such as a bookmark set on it before.
 - **Copied says so below the button** (`CopyButton`'s `side="bottom"`), never over the reply's words.
+
+### The transcript and the keyboard
+
+The transcript is one Tab stop, so a long chat never stands between the header and the message box
+(`tabPastFeed` in `chat/feed.ts`, on the chat pane).
+
+- **Tab in lands on one message:** the one focus was last on while it's still in view, else the lowest one in view,
+  else the newest. Shift+Tab from the box lands the same way (after a waiting card, which comes first).
+- **From there Tab walks only that message's part:** its own buttons, then the step rows and cards under it up to the
+  next message, then leaves for the box (Shift+Tab: back through them, the message, then the header).
+- **↑↓ move between messages, Home and End to the first and newest** (`moveInFeed`); each message is an `article`
+  with its place in the `feed`, and the focus ring is the usual one.
+- **The ↓ button never sits on text.** While it shows, the transcript fades out over its lane (`JUMP_LANE_PX`, the
+  button and its 12 px above the box, then a 20 px fade), with a mask rather than a painted gradient so every theme,
+  Glass included, gets it; `scroll-padding-bottom` keeps a message a key brings into view above it. The fade grows in
+  with the button (`--base`) and goes with it.
 
 ### Turn rhythm
 

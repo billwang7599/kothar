@@ -240,16 +240,15 @@ describe('the tools', () => {
       t.messages.flatMap((m) =>
         m.type === 'chat.entry' && m.chatId === chatId && m.entry.type === 'user.message' ? [m.entry.text] : [],
       )
-    const started = await t.tool(
-      'start_process',
-      { command: 'echo first; sleep 0.6; echo last; exit 2', name: 'ci', notify: 'exit' },
-      'sub001',
-    )
+    // It ends when the test says so (the gate file), not after a fixed time: start_process reports after its settle
+    // time, which a busy computer stretched past the 0.6 s the process used to live.
+    const gate = join(tempDir(), 'go')
+    const command = `echo first; until [ -e '${gate}' ]; do sleep 0.05; done; echo last; exit 2`
+    const started = await t.tool('start_process', { command, name: 'ci', notify: 'exit' }, 'sub001')
     expect(started.status).toBe('running')
+    writeFileSync(gate, '')
     await until(() => sentTo('sub001').length > 0)
-    expect(sentTo('sub001')).toEqual([
-      '[Process "ci" (p1) exited with code 2: echo first; sleep 0.6; echo last; exit 2]\n\nIts last lines:\n\nfirst\nlast',
-    ])
+    expect(sentTo('sub001')).toEqual([`[Process "ci" (p1) exited with code 2: ${command}]\n\nIts last lines:\n\nfirst\nlast`])
     expect(sentTo(t.spaceId)).toEqual([])
     expect(t.messages.some((m) => m.type === 'chat.status' && m.chatId === 'sub001' && m.status === 'running')).toBe(true)
   })

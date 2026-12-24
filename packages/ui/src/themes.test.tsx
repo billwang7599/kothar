@@ -57,8 +57,14 @@ const fade = (color: string, by: number) => {
 
 const declarations = (selector: string) => css.split(`${selector} {`)[1]?.split('}')[0] ?? ''
 
+// The app under an open dialog, unless that dialog is ⌘O or ⌘P (its own child is its listbox): those float over a sharp
+// window (palette-glass.test.tsx).
+const OPEN_DIALOG = `[role$='dialog'][data-state='open']`
+const APP_UNDER_DIALOG = `:root[data-glass='vibrancy'] body:has(> ${OPEN_DIALOG}):not(:has(> ${OPEN_DIALOG} > [role='listbox'])) > #root`
+const LONE_DIALOG = `:root[data-glass='vibrancy'] body > [role$='dialog']:not(${OPEN_DIALOG} ~ *):not(:has(> [role='listbox']))`
+
 function appUnderDialog() {
-  const app = declarations(`:root[data-glass='vibrancy'] body:has(> [role$='dialog'][data-state='open']) > #root`)
+  const app = declarations(APP_UNDER_DIALOG)
   const [, blurPx, opacity] = app.match(/filter: blur\((\d+)px\) opacity\(([\d.]+)\);/) ?? []
   return { blurPx: Number(blurPx), opacity: Number(opacity) }
 }
@@ -174,12 +180,12 @@ describe('theme table', () => {
     const vibrancy = `:root[data-glass='vibrancy']`
     const open = `[role$='dialog'][data-state='open']`
     const alone = `:not(${open} ~ *)`
-    expect(declarations(`${vibrancy} body:has(> ${open}) > #root`)).not.toMatch(/\bopacity:/)
+    expect(declarations(APP_UNDER_DIALOG)).not.toMatch(/\bopacity:/)
     const { blurPx, opacity } = appUnderDialog()
     expect(blurPx).toBeGreaterThan(0)
     expect(opacity).toBeGreaterThan(0)
     expect(opacity).toBeLessThan(1)
-    const dialog = declarations(`${vibrancy} body > [role$='dialog']${alone}`)
+    const dialog = declarations(LONE_DIALOG)
     expect(dialog).toMatch(/background-color: var\(--glass-dialog\);/)
     expect(declarations(`${vibrancy} body > .bg-backdrop${alone}`)).toMatch(/background-color: transparent;/)
     const motion = css.split('@media (prefers-reduced-motion: no-preference) {')[1]?.split('}')[0] ?? ''

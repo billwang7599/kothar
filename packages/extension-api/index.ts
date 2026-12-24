@@ -235,7 +235,8 @@ export type ChatEntry = { at: string } & (
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a worker with its own checkouts changed something there, one line per repo; it waits for review.
   // summary: the same in plain words, as the user reads it (its own work only, and where it went).
-  | { type: 'worker.report'; text: string; chatId: string; name: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[] }
+  // task: a subagent's whole task, when its name is that task cut short (its chat, the only other copy, is gone).
+  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[] }
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.
@@ -1520,10 +1521,9 @@ export type ExtensionView =
     }
   // Where a view is, as a folder path: "All › Research", top first. The last item is where the view is now (read as the
   // current page by screen readers); the others are links that send their action, such as going back up to All. up:
-  // the action for one level up, sent by a ← button before the path and, in a popup, by Backspace, Esc or ⌘↑ while the
-  // keyboard isn't in a text field (⌘↑ then doesn't switch space, and Esc doesn't close the popup). Leave it out at the
-  // top, where Esc closes the popup. label names the path for
-  // screen readers ("Notes folders").
+  // the action for one level up, sent by a ← button before the path and, in a popup, by Backspace or ⌘↑ while the
+  // keyboard isn't in a text field (⌘↑ then doesn't switch space). Esc always closes the popup, at any level. Leave it
+  // out at the top. label names the path for screen readers ("Notes folders").
   | { type: 'breadcrumb'; label: string; items: { label: string; action?: ExtensionAction; hint?: string }[]; up?: ExtensionAction }
   // A search box. As the user types it sends the action named action with value: the text (after a short pause), so the
   // panel can draw what matches. key: a new key starts over at value; otherwise what's typed stays as the panel draws

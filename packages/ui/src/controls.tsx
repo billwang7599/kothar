@@ -39,10 +39,12 @@ export const MOTION = {
   // Menus and tooltips open dozens of times a day, so they just appear: at most a --quick (80 ms) fade, never a rise
   // (INTERACTIONS.md [07]).
   menu: { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.08, ease: EASE_OUT } },
-  // Overflow is hidden only while animating, so focus rings aren't clipped once open.
+  // Overflow is hidden only while animating, so focus rings and a toast's shadow aren't clipped once open. The open state
+  // names overflow too: Motion paints a transitionEnd value only if it already tracks that value, and without it the box
+  // stayed clipped until something else redrew it (collapse-unclips.test.tsx).
   collapse: {
     initial: { height: 0, opacity: 0, overflow: 'hidden' },
-    animate: { height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } },
+    animate: { height: 'auto', opacity: 1, overflow: 'hidden', transitionEnd: { overflow: 'visible' } },
     exit: { height: 0, opacity: 0, overflow: 'hidden' },
   },
 } as const
@@ -67,7 +69,7 @@ export function SidePanel({ side, overlay, children }: { side: 'left' | 'right';
       className={`flex ${position}`}
       // Clipped only while sliding, so a resize handle can reach past the edge once open.
       initial={{ width: 0, overflow: 'hidden' }}
-      animate={{ width: 'auto', transitionEnd: { overflow: 'visible' } }}
+      animate={{ width: 'auto', overflow: 'hidden', transitionEnd: { overflow: 'visible' } }}
       exit={{ width: 0, overflow: 'hidden' }}
       {...sheet}
     >
@@ -172,15 +174,23 @@ const bubbles = {
   last: null as DOMRect | null,
   ghost: null as HTMLElement | null,
   pressedAt: -Infinity,
+  /** How to close each tooltip open now on its own (not one its caller holds open): a click or key closes them all. */
+  closers: new Set<() => void>(),
 }
 const dropGhost = () => {
   bubbles.ghost?.remove()
   bubbles.ghost = null
 }
 if (typeof document !== 'undefined') {
+  // A click or key anywhere closes every tooltip at once: one opened by hover stays shut until the pointer leaves its
+  // trigger (Radix opens it once per entry), so it never outlives its click, or a shortcut pressed under it, and is
+  // never left over a dialog that click or key opened.
   const press = () => {
     bubbles.pressedAt = performance.now()
     dropGhost()
+    const open = [...bubbles.closers]
+    bubbles.closers.clear()
+    for (const close of open) close()
   }
   document.addEventListener('pointerdown', press, true)
   document.addEventListener('keydown', press, true)
@@ -299,11 +309,15 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
   // caller's open when it gives one, else our own. With no text it's shut, and our own forgets it was open.
   const [own, setOwn] = useState(false)
   if (!text && own) setOwn(false)
+  const shut = useCallback(() => setOwn(false), [])
   return (
     <Tooltip.Root
       open={!!text && (whenCut ? own : (open ?? own))}
       onOpenChange={(next) => {
-        setOwn(!!text && next && (!whenCut || isCut(trigger.current)))
+        const showing = !!text && next && (!whenCut || isCut(trigger.current))
+        setOwn(showing)
+        if (showing) bubbles.closers.add(shut)
+        else bubbles.closers.delete(shut)
         if (!whenCut) onOpenChange?.(next)
       }}
       disableHoverableContent
@@ -541,13 +555,19 @@ export const GROUP = `flex flex-col px-14 ${CARD}`
 export const SECTION_LABEL = 'flex items-center gap-6 label-k text-faint'
 export const NAV_LABEL = `mx-8 mt-14 mb-4 ${SECTION_LABEL}`
 
-const PRESSABLE = 'enabled:shadow-raised enabled:active:shadow-sunken disabled:text-faint'
+const PRESS = 'enabled:shadow-raised enabled:active:shadow-sunken'
+const PRESSABLE = `${PRESS} disabled:text-faint`
 const BUTTON_VARIANTS = {
   default: `enabled:bg-raised enabled:hover:bg-hover ${PRESSABLE}`,
-  primary: `enabled:border-accent enabled:bg-accent enabled:text-on-accent enabled:hover:bg-accent-hover ${PRESSABLE}`,
+  // Disabled, it stays the accent, dimmed, so the default answer still reads as one while it waits (a name to type).
+  primary: `enabled:border-accent enabled:bg-accent enabled:text-on-accent enabled:hover:bg-accent-hover ${PRESS} disabled:border-transparent disabled:bg-accent/35 disabled:text-on-accent/80`,
   danger: `enabled:text-red enabled:hover:border-red enabled:hover:bg-red/10 ${PRESSABLE}`,
+  // A confirm's destructive answer (Delete, Allow all): filled red, the one loud button in its dialog.
+  dangerSolid: `enabled:border-red enabled:bg-red enabled:text-on-accent enabled:hover:bg-red/90 ${PRESSABLE}`,
   ghost: 'border-transparent text-muted enabled:hover:bg-wash enabled:hover:text-text enabled:active:bg-hover',
 }
+/** The label that's always a ghost button unless a variant is given: backing out never outweighs the answer. */
+export const CANCEL = 'Cancel'
 // Full-size buttons keep a key-like press (the press utility), in the same sentence-case text as every other button, so
 // a core button and an extension's read the same side by side.
 const BUTTON_FACE = 'press font-medium'
@@ -567,7 +587,9 @@ type ButtonProps = ComponentProps<'button'> & {
   size?: keyof typeof BUTTON_SIZES
 }
 
-export function Button({ variant = 'default', size = 'normal', className = '', ...props }: ButtonProps) {
+export function Button({ variant: given, size = 'normal', className = '', ...props }: ButtonProps) {
+  // Cancel is a ghost everywhere (DESIGN.md → Elements today), so no dialog draws it raised beside a lighter answer.
+  const variant = given ?? (props.children === CANCEL ? 'ghost' : 'default')
   const face = size === 'normal' && variant !== 'ghost' ? BUTTON_FACE : PRESS_SMALL
   const classes = `rounded border whitespace-nowrap ${face} ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`
   return <button className={classes} {...props} />
@@ -1169,10 +1191,13 @@ export function ConfirmDialog() {
               onCloseAutoFocus={focus.restore}
             >
               <m.div
-                className="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-elevated pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
+                className="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-elevated py-16 pr-2 pl-16 text-text shadow-overlay"
+                // 16 px all round: the right side's 2 px sits beside scroll-inset's 14 px scrollbar gutter.
+                data-confirm
                 {...MOTION.pop}
               >
                 <div className="flex flex-col gap-8">
+                  {/* A question in sentence case, never display capitals: a question in capitals shouts. */}
                   <AlertDialog.Title
                     className={`leading-[1.4] whitespace-pre-line ${body ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
                   >
@@ -1186,10 +1211,12 @@ export function ConfirmDialog() {
                 </div>
                 <div className="flex justify-end gap-8">
                   <AlertDialog.Cancel asChild>
-                    <Button ref={cancelRef}>Cancel</Button>
+                    <Button ref={cancelRef} variant="ghost">
+                      {CANCEL}
+                    </Button>
                   </AlertDialog.Cancel>
                   <AlertDialog.Action asChild onClick={() => settleConfirm(true)}>
-                    <Button ref={okRef} variant={danger ? 'danger' : 'primary'}>
+                    <Button ref={okRef} variant={danger ? 'dangerSolid' : 'primary'}>
                       {ok ?? 'OK'}
                     </Button>
                   </AlertDialog.Action>

@@ -162,7 +162,7 @@ function ChatRow(props: RowProps) {
   return (
     <RowContext label={chat.name} items={menu}>
     <m.div
-      className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-colors ${highlight}`}
+      className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-[background-color,color,box-shadow] ${highlight}`}
       {...GLIDE_ROW}
       {...MOTION.collapse}
       initial={animate && !landed && MOTION.collapse.initial}
@@ -1046,7 +1046,10 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                   {/* Cancel and Create wrap as a pair, so a narrow window never leaves Create alone on a row. */}
                   <span className="ml-auto flex gap-8" data-dialog-buttons>
                     <Dialog.Close asChild>
-                      <Button type="button">Cancel</Button>
+                      {/* Ghost, so it never outweighs Create, the one main button (disabled-looking until there's a name). */}
+                      <Button type="button" variant="ghost">
+                        Cancel
+                      </Button>
                     </Dialog.Close>
                     <Button variant="primary" disabled={!connected || !name.trim() || waiting}>
                       {waiting ? 'Creating…' : 'Create'}

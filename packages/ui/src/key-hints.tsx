@@ -19,8 +19,8 @@ const CORE_HINTS: KeyHint[] = [
 const SHORTCUTS_HINT: KeyHint = { id: 'shortcuts', label: 'All shortcuts', hint: 'Every shortcut, remappable' }
 
 /**
- * The hints to show for these bindings: the core actions, then the full list, four at most so the row stays on one
- * line. Extension panels' keys are left to the full list and the palette. Actions without keys are dropped.
+ * The hints to show for these bindings: the core actions, then the full list, four at most (two rows of two at most).
+ * Extension panels' keys are left to the full list and the palette. Actions without keys are dropped.
  */
 export function keyHints(keys: Record<string, string | null>): (KeyHint & { keys: string })[] {
   return [...CORE_HINTS, SHORTCUTS_HINT].flatMap((h) => {
@@ -32,8 +32,16 @@ export function keyHints(keys: Record<string, string | null>): (KeyHint & { keys
 export function KeyHints({ className = '', align = 'center' }: { className?: string; align?: 'center' | 'start' }) {
   const hints = keyHints(useBindings())
   if (!hints.length) return null
+  // Four don't fit on one line in an empty state's column, and wrapping left the last alone on a second line: two
+  // even rows of two instead, each column starting in line. Fewer stay one row.
+  const layout = hints.length === 4 ? 'grid grid-cols-[repeat(2,auto)] justify-items-start' : 'flex flex-wrap'
   return (
-    <ul aria-label="Keyboard shortcuts" className={`flex flex-wrap ${align === 'center' ? 'justify-center' : 'justify-start'} gap-x-12 gap-y-4 text-sm text-faint ${className}`} data-key-hints>
+    <ul
+      aria-label="Keyboard shortcuts"
+      className={`${layout} ${align === 'center' ? 'justify-center' : 'justify-start'} gap-x-12 gap-y-4 text-sm text-faint ${className}`}
+      data-key-hints
+      data-key-grid={hints.length === 4 || undefined}
+    >
       {hints.map((h) => {
         const button = (
           <button

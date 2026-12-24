@@ -198,6 +198,28 @@ test('a long space name wraps between words above its cards instead of being cut
   expect(heading.className).toContain('wrap-break-word')
 })
 
+test('a space’s name heads its group as the user wrote it: sans semibold, not a mono capital kicker', () => {
+  render([waiting('a', 'r1', 'Design system with a rather long name')])
+  act(() => openPopup(INBOX_ID))
+  const heading = popup()!.querySelector<HTMLElement>('section h3')!
+  expect(heading.textContent).toBe('Design system with a rather long name')
+  expect(heading.className).not.toContain('label-k')
+  expect(heading.className).not.toMatch(/\b(uppercase|font-mono)\b/)
+  expect(heading.className).toContain('font-semibold')
+  expect(heading.className).toContain('text-text')
+})
+
+test('Open sits right after its card’s waiting line, near the name, not pushed to the far edge', () => {
+  render([chat('here'), waiting('there', 'r2', 'Website')])
+  act(() => openPopup(INBOX_ID))
+  const open = buttonIn(popup()!.querySelector('[data-inbox-entry]')!, 'Open')!
+  const line = open.previousElementSibling!
+  expect(line.textContent).toMatch(/waiting/i)
+  // Nothing on the line grows to fill it, so Open follows the words.
+  for (const el of [line, ...line.querySelectorAll('*')]) expect(el.className).not.toMatch(/\bflex-1\b|\bgrow\b/)
+  expect(open.className).not.toMatch(/\bml-auto\b/)
+})
+
 test('Open switches to the card’s space and puts focus on its card there', async () => {
   render([chat('here'), waiting('there', 'r2', 'Website')])
   act(() => openPopup(INBOX_ID))

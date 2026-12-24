@@ -178,9 +178,12 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       stopped: 'The hand-off was stopped.',
     }[how]
     const list = tabs.length
-      ? tabs.map((t) => `${t.active ? '* ' : '- '}${t.title ? `${t.title} — ` : ''}${t.url}`).join('\n')
+      ? tabs.map((t) => `${t.active && !t.popup ? '* ' : '- '}${t.popup ? '(pop-up window) ' : ''}${t.title ? `${t.title} — ` : ''}${t.url}`).join('\n')
       : '(no tabs)'
-    return `${said} Your tabs are still in the Kothar tab group in the user's Chrome. Open tabs (* is the one in front):\n${list}`
+    const popups = tabs.some((t) => t.popup)
+      ? " A pop-up window (a sign-in, say) opened from your tab is still open outside the group: it's in browser_tabs."
+      : ''
+    return `${said} Your tabs are still in the Kothar tab group in the user's Chrome.${popups} Open tabs (* is the one in front):\n${list}`
   }
 
   // Shows the user the chat's tab in their Chrome and waits for Done.

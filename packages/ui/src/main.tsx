@@ -51,8 +51,11 @@ import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } 
 import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
-import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
-import { Banner, EngineBanner, LostConnection } from './banners.tsx'
+import { folderName, folderOf, initialState, lineOf, reduce, type Action, storedFlag } from './state.ts'
+import { setAllowAllAsker } from './chat/allow-all-request.ts'
+import { chooseProfile } from './chat/permission-chip.tsx'
+import { Banner, EngineBanner, LostConnection, TopBanners } from './banners.tsx'
+import { engineBlockOf, EngineBlockContext } from './engine-state.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
@@ -248,9 +251,21 @@ function App() {
   )
   const send = useCore(receive)
   const dismissToast = useCallback((id: number) => dispatch({ type: 'toast.dismiss', id }), [])
+  // What a toast's "Allow all…" opens (allow-all-request.ts): the shield's confirm for that chat as it is now.
+  const allowAllRef = useRef({ chats: state.chats, workFolder: state.workFolder, send })
+  // oxlint-disable-next-line react/refs -- the latest values, read when the toast's button is pressed, never during render
+  allowAllRef.current = { chats: state.chats, workFolder: state.workFolder, send }
   useEffect(() => {
     setToastSink((toast) => dispatch({ type: 'toast', toast }))
-    return () => setToastSink()
+    setAllowAllAsker((chatId) => {
+      const { chats, workFolder, send } = allowAllRef.current
+      const chat = chats.find((c) => c.id === chatId)
+      if (chat) chooseProfile('allow-all', { chat, above: lineOf(chats, chat).slice(1), workFolder, send })
+    })
+    return () => {
+      setToastSink()
+      setAllowAllAsker()
+    }
   }, [])
   const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [])
   // The chat view lets go of the part of a long chat far from where it's scrolled (state.ts unloaded).
@@ -364,6 +379,8 @@ function App() {
   const accounts = state.accounts.find((a) => a.engine === selected?.engine)
   const activeAccount = accounts?.accounts.find((a) => a.id === accounts.active)
   const signedIn = activeAccount?.signedIn ?? engine?.signedIn
+  // Whether an engine can take a message, for the message box (EngineBlockContext); the same test as the banner's.
+  const engineBlock = useCallback((id: string | undefined) => engineBlockOf(state.engines, state.accounts, id), [state.engines, state.accounts])
 
   const connected = state.connected
   const { catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions, marketplace: marketplaceOn } = state
@@ -566,6 +583,7 @@ function App() {
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
       <MarketplaceLinkContext.Provider value={openMarketplaceOn}>
+      <EngineBlockContext.Provider value={engineBlock}>
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
@@ -629,50 +647,54 @@ function App() {
             )}
           </AnimatePresence>
           <div className="flex min-w-0 flex-1 flex-col">
-            {quitting && (
-              <Banner
-                tone="warning"
-                action={
-                  <Button variant="danger" size="small" onClick={() => void window.kothar?.forceQuit()}>
-                    Force quit
-                  </Button>
-                }
-              >
-                Stopping engines…
-              </Banner>
-            )}
-            {!quitting && <UpdateNotice info={updates} running={running} />}
-            {!quitting && <GitModeNotice workFolder={state.workFolder} send={send} openSettings={openSettingsLink} />}
-            {!quitting && (
-              <MovedOutNotice
-                shape="banner"
-                covered={settingsOpen}
-                workFolder={state.workFolder}
-                extensions={state.extensions}
-                marketFailures={state.marketFailures}
-                communityExtensions={communityExtensions}
-                restart={state.restart}
-                running={running}
-                connected={connected}
-                send={send}
-              />
-            )}
-            {state.rejected && (
-              <Banner tone="error" urgent>
-                The core rejected this window. Open the link the core printed; it carries the token.
-              </Banner>
-            )}
-            {state.connected && !quitting && state.restart.changes.length > 0 && (
-              <Banner
-                tone="warning"
-                action={<RestartButton restart={state.restart} running={running} connected={connected} send={send} />}
-              >
-                Restart Kothar to apply community extension changes: {changesText(state.restart.changes)}.
-              </Banner>
-            )}
-            {engine?.enabled && (!engine.installed || !signedIn) && (
-              <EngineBanner engine={engine} account={activeAccount} openEngines={() => openSettings('engines')} />
-            )}
+            {/* One banner at a time, most urgent first (TopBanners): two stacked pushed the chat down 66 px. The next
+                one shows once the one above it is dealt with. */}
+            <TopBanners>
+              {state.rejected && (
+                <Banner tone="error" urgent>
+                  The core rejected this window. Open the link the core printed; it carries the token.
+                </Banner>
+              )}
+              {quitting && (
+                <Banner
+                  tone="warning"
+                  action={
+                    <Button variant="danger" size="small" onClick={() => void window.kothar?.forceQuit()}>
+                      Force quit
+                    </Button>
+                  }
+                >
+                  Stopping engines…
+                </Banner>
+              )}
+              {engine?.enabled && (!engine.installed || !signedIn) && (
+                <EngineBanner engine={engine} accounts={accounts} account={activeAccount} connected={connected} send={send} openEngines={() => openSettings('engines')} />
+              )}
+              {state.connected && !quitting && state.restart.changes.length > 0 && (
+                <Banner
+                  tone="warning"
+                  action={<RestartButton restart={state.restart} running={running} connected={connected} send={send} />}
+                >
+                  Restart Kothar to apply community extension changes: {changesText(state.restart.changes)}.
+                </Banner>
+              )}
+              {!quitting && (
+                <MovedOutNotice
+                  shape="banner"
+                  covered={settingsOpen}
+                  workFolder={state.workFolder}
+                  extensions={state.extensions}
+                  marketFailures={state.marketFailures}
+                  communityExtensions={communityExtensions}
+                  restart={state.restart}
+                  running={running}
+                  connected={connected}
+                  send={send}
+                />
+              )}
+              {!quitting && <GitModeNotice workFolder={state.workFolder} send={send} openSettings={openSettingsLink} />}
+              {!quitting && <UpdateNotice info={updates} running={running} />}
+            </TopBanners>
             {/* Last before the header, which it floats just under: it never moves the chat. */}
             <LostConnection show={!state.connected && !state.rejected && !quitting} />
             <Settings
@@ -845,6 +867,7 @@ function App() {
           <ConfirmDialog />
         </div>
       </MotionConfig>
+      </EngineBlockContext.Provider>
       </MarketplaceLinkContext.Provider>
     </SettingsLinkContext.Provider>
   )

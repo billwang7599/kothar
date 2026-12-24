@@ -144,6 +144,26 @@ describe('render', () => {
     expect(refs.get('e3')).toBeUndefined()
   })
 
+  it("forgets refs for elements gone from the last two reads, so a page that never navigates doesn't pile them up", () => {
+    const refs = new Refs()
+    const feed = (from: number) =>
+      tree([
+        ['1', undefined, 'RootWebArea', 'Feed', { url: 'https://feed.test/' }, 1],
+        ...Array.from({ length: 50 }, (_, i): Spec => [`${from + i}`, '1', 'button', `Like ${from + i}`, { focusable: true }, from + i]),
+      ])
+    // A single-page app swaps its whole feed for new elements on every read.
+    for (let read = 0; read < 40; read++) render({ session: '', nodes: feed(1000 + read * 50) }, { refs })
+    expect(refs.size).toBeLessThanOrEqual(100)
+    // The last read's refs still work, and the one before's.
+    const last = format(render({ session: '', nodes: feed(1000 + 39 * 50) }, { refs }))
+    const ref = last[0]!.match(/\[(e\d+)\]/)![1]!
+    expect(refs.get(ref)).toEqual({ session: '', backendNodeId: 1000 + 39 * 50 })
+    expect(refs.get('e1')).toBeUndefined()
+    // Numbers are never given twice: an element back after being forgotten gets a new one.
+    const again = format(render({ session: '', nodes: feed(1000) }, { refs }))
+    expect(again[0]).not.toContain('[e1]')
+  })
+
   it('cuts very long text', () => {
     const long = 'word '.repeat(200)
     const lines = render({ session: '', nodes: tree([['1', undefined, 'RootWebArea', ''], ['2', '1', 'StaticText', long]]) }, { refs: new Refs() })

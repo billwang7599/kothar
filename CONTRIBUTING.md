@@ -209,6 +209,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   ~813 (7 tools). A page's snapshot was 36–69% of Playwright's size (an article 69%, a form 36%, a 50-row list 56%, a
   sign-in iframe 38%), the less prose the bigger the saving; and Playwright's actions linked the snapshot as a file the
   agent then read again. The benchmark went with Playwright; these numbers are what's left of it.
+- **A long poll still costs about a second per open** (`LONG_REQUEST_MS`). Before headers, a long poll and a slow API
+  call look the same, so counting requests out sooner would read some pages before their data comes. Speed lost, not
+  content.
+- **A pop-up window an agent's tab opens (a sign-in) stays its space's outside the tab group** (`popups` in agent.js):
+  Chrome can't group a pop-up window's tab, and leaving it lost the agent the sign-in.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
 - **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in setup's Pick your AI and in Settings → Extensions.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
@@ -240,6 +245,40 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   accounts files go to a file beside them, flushed, then renamed over, because a crash mid-write once left Kothar
   unable to start. A damaged chat is left out and left as it is; a damaged settings.json or accounts file stops the
   core with an error naming it, never falls back to defaults that the next save would write over it.
+- **Sidebar row names truncate, with the full name on hover** (`Hint whenCut`), instead of wrapping like other names:
+  the sidebar's reorder slide, fold and drag all assume one-line rows. Revisit only with those animations.
+- **An animation that unclips when done names `overflow: 'hidden'` in its open state too** (`MOTION.collapse`,
+  `SidePanel`), though the start already has it: Motion paints a `transitionEnd` value only if it already tracks it, so
+  without it every toast kept a cut-off shadow (a grey band) until something redrew it.
+- **The transcript is one Tab stop** (`tabPastFeed`, `chat/feed.ts`): Tab lands on one message, walks only its part,
+  then leaves for the message box; ↑↓ move between messages. Don't make every message's buttons Tab stops again: in a
+  70-turn chat that was ~127 presses from the header to the box. The handler sits on the chat pane, not the feed,
+  because Tab coming in starts outside it.
+- **The ↓ button's lane fades the transcript, it doesn't push it** (`data-jump-lane`, styles.css): a mask over the
+  bottom `JUMP_LANE_PX`, not padding or an in-flow lane, which would move the view each time the button came and went.
+- **A message sent while the computer is offline waits in the window, not the socket** (`chat/outbox.ts`). An open
+  socket doesn't mean it delivers: the message could sit unseen in it until the network was back. Held, it shows as a
+  queued row with ×, and the socket sends it (connection.ts) once open and online. Don't send it straight to the socket.
+- **An extension waiting on the user shows Send, not Stop** (`composer.tsx` `yourTurn`). Nothing is working while a
+  plan waits for approval, so a red Stop and "…after this turn" read wrong. Esc still stops, and the hint says so.
+- **A subagent's report keeps its whole task** (`WorkerReport.task`, only when its name cuts the task short), because
+  its chat, the only other copy, goes once it reports. The heading shows it on one line, cut at the card's edge; the
+  lead's agent still reads only the short name. Its ⋯ has Open subagent chat, disabled with why once the chat is gone.
+- **Esc closes a popup at any depth; it never goes up a level** (`goesUp` in `extension-breadcrumb.tsx`). Backspace,
+  ⌘↑ and the ← button go up. Esc going up in Memory's history meant several presses to leave, unlike every other popup.
+- **No engine ready blocks Send in the box, not in the core** (`EngineBlockContext`, `engine-state.tsx`): while the
+  chat's engine is on but not installed or not signed in, the box says why and Enter only toasts it, so a turn never
+  starts into an unrelated error. The core still starts what it's sent, since detection can be stale; the banner's
+  Check again looks again. The banners over the chat show one at a time (`TopBanners`), most urgent first.
+- **The sandbox refusal's "Allow all…" is a UI toast action, not a protocol field.** The refusal texts live in
+  `shared.ts` and the app knows them; the button only opens the shield's confirm for the refused chat
+  (`chat/allow-all-request.ts`), so no message type grows a sandbox-only field.
+- **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
+  only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
+  longer than the 40 characters kept before a match is skipped, so the match stays in view.
+- **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
+  tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
+  a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
 
 ## Pull requests
 

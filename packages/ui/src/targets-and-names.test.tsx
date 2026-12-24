@@ -245,3 +245,62 @@ test("while older messages wait to load, the feed doesn't claim a size", () => {
   render({ from: 12 })
   expect(articles().map((a) => a.getAttribute('aria-setsize'))).toEqual(['-1', '-1', '-1', '-1'])
 })
+
+// What Tab can stop on, in the order the browser walks them (no positive tabindex in the app).
+const tabStops = () =>
+  [...document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')].filter(
+    (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && !el.closest('[inert], [hidden]'),
+  )
+const tab = (back = false) => {
+  const from = document.activeElement as HTMLElement
+  const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: back, bubbles: true, cancelable: true })
+  act(() => {
+    from.dispatchEvent(event)
+  })
+  // jsdom doesn't move focus on Tab: do what the browser would when nothing took the key.
+  if (!event.defaultPrevented) {
+    const all = tabStops()
+    act(() => all[all.indexOf(from) + (back ? -1 : 1)]?.focus())
+  }
+  return document.activeElement as HTMLElement
+}
+
+test('the transcript is one Tab stop: in at one message, through its controls, out to the message box', () => {
+  render()
+  const feed = container.querySelector<HTMLElement>('[role="feed"]')!
+  const list = articles()
+  const box = container.querySelector('textarea')!
+  // The last stop above the transcript: the header's.
+  const above = tabStops().filter((el) => feed.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING).at(-1)!
+  act(() => above.focus())
+  // In: the newest message (nothing is laid out in jsdom, so nothing counts as in view), not the oldest's buttons.
+  expect(tab()).toBe(list[3])
+  // Through the newest message's own controls only, then out to the message box.
+  const walked: HTMLElement[] = []
+  for (let i = 0; i < 10 && document.activeElement !== box; i++) walked.push(tab())
+  expect(document.activeElement).toBe(box)
+  expect(walked.length).toBeGreaterThan(1)
+  expect(walked.slice(0, -1).every((el) => list[3]!.contains(el))).toBe(true)
+  // Shift+Tab from the box comes back to that message, and once more leaves for the header.
+  expect(tab(true)).toBe(list[3])
+  expect(tab(true)).toBe(above)
+})
+
+test('Tab comes back to the message you moved to, and walks the step rows that follow it', () => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 100, height: 100, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON() {} })
+  render()
+  const list = articles()
+  const box = container.querySelector('textarea')!
+  act(() => list[3]!.focus())
+  press(list[3]!, 'Home')
+  expect(document.activeElement).toBe(list[0])
+  // The first message's part: its controls, then the Read step under it, but not the reply after it.
+  const step = container.querySelector<HTMLElement>('[data-item-kind]:not([role="article"]) button')!
+  const walked: HTMLElement[] = []
+  for (let i = 0; i < 10 && document.activeElement !== box; i++) walked.push(tab())
+  expect(walked).toContain(step)
+  expect(walked.some((el) => list[1]!.contains(el) || list[2]!.contains(el))).toBe(false)
+  // Back in from below: the message focus was last on, since it's still in view.
+  expect(tab(true)).toBe(list[0])
+  vi.restoreAllMocks()
+})

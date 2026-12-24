@@ -46,6 +46,10 @@ Inbox, Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. 
   controls at a window's bottom). Where it was saved is in Actions → Copy path, not a "Saved as /Users/…" line.
 - **Empty popup:** a sentence and the one action that fills it ([Empty states](#empty-states)), centred in the
   detail area, not in a popup-sized void.
+- **Esc closes the popup**, from any depth. A popup that drills down (Memory's history, a folder path) goes up a level
+  with its ← button, Backspace or ⌘↑, never Esc.
+- **A way into a popup looks like a control:** a button (Memory's **Browse history**), not only rows that read as a
+  legend.
 - Don't: give a popup two filled buttons, put the same name in the header and the list head, or open on an empty
   detail when the list has items (open the first one).
 
@@ -118,12 +122,12 @@ of options. Both places draw it on the same slider (DESIGN.md → Sliders).
 
 ```
 Messages in full ⓘ                 ━━━━●─────────────   4
-Default
+From Settings
 ```
 
 - The name is the setting's, word for word. The number stays visible beside the slider; the trade-off is the ⓘ after
   the name, never hover-only text for the number itself.
-- Under the name, one quiet `text-sm` `--muted` line says where the number comes from: **Default** (Settings), **From
+- Under the name, one quiet `text-sm` `--muted` line says where the number comes from: **From Settings**, **From
   the chat that started it** (a subagent), or **This chat only** followed by a ghost **Use default** (its tooltip names
   the default). No badge, no reset icon.
 - Its stops go one at a time while small, then bigger (`FULL_STEPS`). Picking the default follows it again, so a later
@@ -262,6 +266,12 @@ the way in stays visible and shows its keys.
   page of their own (MCP servers, Skills) shows one row pointing there with **Open**, not a copy of that list.
 - **Marketplace list:** `SortControl` at the end of the filter row: Name (A to Z, the default) or Installed
   (installed first). Kept in `localStorage`; a search's groups and the Installed / Available groups keep the same order.
+- **Search previews** (⌘O's message hits, `snippet` in core `search.ts`): one line, starting at a word, never inside
+  one, at most about 40 characters before the match so the match shows even at 420 px; the cut is marked "…" (one
+  character, never "..."). Blocks a message keeps apart (a heading and its paragraph, list items, table rows) are
+  joined with " · ", so "What changed" doesn't run into "I read". The end is cut by CSS with its own ellipsis.
+- **Inbox groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker;
+  each card's **Open** sits right after its "waiting 4m" line, beside the name, not at the far edge.
 - Don't: add a list's own sort menu or a second search box.
 
 ### MCP servers: ready-made, your own, community
@@ -320,6 +330,8 @@ with paths and ids. Hidden by default, never unreachable.
   its short title. The full path is in the `Hint` and in Copy path.
 - **Long paths** that must show use `PathLabel` (path-label.tsx), cut from the left of the folders so the file name
   stays.
+- **Message numbers** (a chat's `#0–15`, `#147`) are ids too: a stretch of a chat or a message is titled by when it
+  was written ("Dec 7, 3:35 – 4:10 PM") and who wrote it, with its numbers in the `Hint` (Memory's popup).
 - **Ids** (chat ids, slugs, engine ids such as `claude-code`) never show unless the user is a developer looking for
   them, and then only in a tooltip, Actions → Copy id, or a developer-only detail line.
 - **Raw input** (a prompt, Markdown source) is never a title. Make a short title from it, and show the full text in
@@ -346,11 +358,24 @@ with paths and ids. Hidden by default, never unreachable.
   always `--color-warning-bg`) and `error` (red, something failed). Words stay in the text colour; the dot carries the
   tone, and the action buttons sit at the end and wrap under the words when narrow.
 - It's a `status`; `urgent` makes it an `alert`, for work that's stopped until it changes.
+- The chat column's banners show one at a time (`TopBanners`): listed in urgency order (the window rejected, quitting,
+  the engine can't run, restart to apply, then news), only the first one there shows, and the next comes once it's
+  dealt with. Never stack two lines of notices over the header.
+- A notice offers the next step in place when it can, rather than a trip to Settings: the engine banner's **Sign in…**
+  runs the sign-in right in the banner (`SignInAgain`, as on the Accounts page), and a missing engine shows its install
+  command with Copy and **Check again**. Kothar never runs an install itself. Open Engines is only the fallback.
+- While the chat's engine can't run (on, but not installed or not signed in), the message box says why in its
+  placeholder ("Sign in to Claude Code to send") and Send's hint, looks unready (flat, no lift), and stays typeable so
+  nothing is lost. Enter keeps the text and shows a toast saying why, never an unrelated error from a turn that can't
+  start (`EngineBlockContext`, `blockedWords` in `engine-state.tsx`).
 - A toast (`showToast`) reports something the user did or something that broke. It says what happened in plain
   words and offers one action (Retry, Undo, Open). It never shows an exception message ("Cannot read properties of
   undefined"); that goes to the log, behind a "Details" link.
 - Toasts stack at the right, above everything below the chat's transcript (`data-toasts-above`: waits, queue, the
   box) and the ↓ button's lane over it (`JUMP_LANE_PX`), so they never cover a button you might want.
+- A toast about one chat may offer the way out for that chat as its one action, named like the control it stands in
+  for with an ellipsis ("Allow all…" on the sandbox refusal). It opens that control's own confirm for the chat it came
+  from and never makes the change itself. A toast with no chat behind it gets no such button.
 - The same toast twice (same words, tone and button) never stacks: the one showing counts it (×2) and its time starts
   over (`withToast` in `state.ts`).
 - A setting changed by a key, with nothing else on screen saying so, gets a toast naming the new value and the old one,
