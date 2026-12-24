@@ -599,38 +599,66 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
   finger can't drag it wider), docked only while the chat keeps 560 px beside it: on its side the sidebar docks (and the
   right panel from 1160 px), upright it opens over the chat from the header's button, as Mail and Notes do. The chat's
   column keeps its 560 px measure, about 69 characters at 15 px.
-- **A finger gets 44 px.** `--control` is 44 px, so rows, buttons and fields grow to it. A small control (an icon
-  button, a ⋯, a Copy, an extension's message action, Send and Stop, the fold chevron) keeps its look and takes a finger
-  anywhere in a 44 px square around its centre (`touch-hit`: an invisible `::after`).
-- **A finger lands on the nearest control.** Squares never overlap a neighbour: a tap on any visible part of a button
-  hits that button, and two neighbours split the space between them. So on touch, small neighbours sit 44 px apart
+- **A finger gets 44 px, everywhere.** `touch.css` holds the sizes as tokens; use one of them, never a number of your own:
+
+  | Token | Size | For |
+  |---|---|---|
+  | `--control` | 44 px tall | Rows, buttons, fields, tabs, a tablet's menu rows, a tool call's row, Advanced and other folds |
+  | `--touch-menu-row` | 52 px tall | A row in a phone's menu |
+  | `--touch-menu-text` | 17 px, growing with the text | That row's words |
+  | `--touch-primary` | 40 px round | Send and Stop, the ↓ to the newest output |
+  | `--touch-small` | 32 px tall | A small button with words, a code block's buttons |
+  | `--touch-icon` | 20 px, growing with the text | An icon that is the whole button |
+  | `--touch-icon-bar` | 22 px, growing with the text | The same in the chat header and the message box |
+
+  A desktop's 20–30 px row grows to `--control` by itself (`touch.css`'s first rule, by role). A small control (an icon
+  button, a ⋯, a Copy, an extension's message action, the fold chevron, a switch, an ⓘ) takes a finger anywhere in a 44 px
+  square around it (`touch-hit`: an invisible `::after`), and its icon is drawn at the size above: a 14 px icon in a good
+  44 px square still reads as too small to press. A switch is 48 × 28 and a slider's knob 24, on a 44 px strip.
+- **A phone's menu is a list to pick from by thumb**: what the message box's +, model and shield open, any ⋯ and any
+  select. 52 px rows, 17 px text, 22 px icons at the start (only where every row has one) with the tick at the end, a
+  second line for what a choice does. It opens over the keyboard and scrolls inside what's left, always with a whole row
+  in sight; on its side the model menu scrolls as one, thinking levels included.
+- **Fewer, bigger controls.** A row that gets crowded wraps or moves its rare actions into the ⋯; it never shrinks them.
+- **A press shows at once**: a small control's square lights with the ink wash, a row or button dims to 65%. Colour and
+  opacity only, so a press never lays anything out.
+- **A finger lands on the nearest control.** Squares never overlap a neighbour. Small neighbours sit 44 px apart
   centre to centre: `gap-20` between 24 px icons (a reply's bar, a message's ⋯ and Copy, a panel or popup header), a
-  code block's buttons at `FINGER_RIGHT`, the fold chevron 22 px before the row's ⋯ and 12 px after its name, a 12 px gap in the composer's
-  right group; and a square never reaches into the row above: the Spaces label is 44 px tall around New group, the
-  composer's bottom row 44 px under the box; an extension row's buttons that wrap leave 20 px between lines; a reply's
-  bar sits 10 px up in a 10 px taller end, since a row clips what hangs outside it. `phone:check`'s `fairFingers` goes
-  over every pair on the main screens.
+  code block's buttons at `FINGER_RIGHT`, the fold chevron 22 px before the row's ⋯ and 12 px after its name; or are 44 px
+  wide themselves, edge to edge (the message box's row, find in chat, a queued message, Sort by, a sidebar's icon tabs).
+  A square never reaches into the row above: the Spaces label is 44 px tall around New group; an extension row's
+  buttons that wrap leave 20 px between lines; a reply's bar sits 10 px up in a 10 px taller end, and a chat row is 10 px
+  wider each side, since a row clips what hangs outside it; an ⓘ's square sits higher than its icon, clear of the field
+  under it. `phone:check`'s sizes part (`bench/phone/sizes.ts`) opens every screen and holds 44 × 44 and no overlap for
+  every control on it.
 - **Nothing waits on hover.** What a mouse reveals on hover shows at rest on a touch screen (`[@media(hover:none)]:opacity-100`,
   as the sidebar's ⋯ and a reply's Copy already did). Tooltips don't open on touch, so a tooltip never holds the only way
   to something.
-- **No key hints on touch.** A touch screen has no keys to press: Settings' `/`, a question's 1, 2, 3 and an empty
-  state's shortcut (`EmptyKey`) don't show there.
+- **No key hints on touch.** A touch screen has no keys to press: Settings' `/`, a question's 1, 2, 3, an empty
+  state's shortcut (`EmptyKey`), a menu's keys and the line of keys under a list don't show there.
 - **A code block's buttons sit in its top line.** Shown at rest without hover, they'd cover the code, so on touch every
   block keeps its top line (named or empty, never the compact one-line row) and Copy code, Wrap lines and Run sit in
   it: the code reads in full, scrolling sideways at most.
-- **The message box is one line at rest on a phone**, + and Send at its ends, as in Messages: 46 px, not 86. A tap in it,
-  or a draft left in it, opens its second row with the model and permissions; a menu opened from that row keeps it open.
+- **The message box is one line at rest on a phone**, + and Send at its ends, as in Messages: 50 px, not 90. A tap in it opens
+  its second row with the model and permissions; a menu opened from that row keeps it open. A draft left in it is one
+  line too: its first with words in it, fading out at Send where it goes on. A tap opens all of it with the cursor where
+  it was left, and Send sends it from there.
   A looser permission's amber shield shows at rest too, since it's a warning. + holds files and modes at every phone
   width. It's `touch.css` alone, from what the box already says about itself (its placeholder, its focus), so nothing
-  measures or re-renders. The second row fades in (opacity, 200 ms; at once with Reduce Motion).
+  measures or re-renders. The second row and a folded draft fade in (opacity, 200 ms; at once with Reduce Motion).
 - **The chat keeps most of what the keyboard leaves.** The box grows to six lines, not twelve, then scrolls; it sits 8 px
-  from the screen's sides and the keyboard; the transcript pads 12 px at its ends, not 24. On its side a phone has about
+  from the screen's sides and 6 from the keyboard; the transcript pads 12 px at its ends, not 24. On its side a phone has about
   190 px over its keyboard, so there the box stops at two lines and the chat's header steps aside while the keyboard is
   up (`data-keyboard`, from touch-keyboard.ts).
-- **Send is a thumb's 36 px round button**, and Stop in its place is a filled round one, not a bare red square.
+- **Send is a thumb's 40 px round button** (`--touch-primary`), and Stop in its place is a filled round one, not a bare red square.
 - **The keyboard stays after Send** (a tap on the box's row, or on a button in the chat such as Approve, never takes
-  focus from the box, so nothing moves from under the finger) **and goes when a finger pulls the transcript down to read
-  back**, as in Messages (`touch-keyboard.ts`). Nothing brings it up but a tap in a field.
+  focus from the box, so nothing moves from under the finger). Nothing brings it up but a tap in a field.
+- **Any of three gestures puts the keyboard away** (`touch-keyboard.ts`): a tap on the chat's words or the space around
+  them, pulling the transcript down to read back, or a swipe down from the message box. Not a tap on what answers one (a
+  button, a link, a fold, anything with a pointer cursor), a long press, a tap that stops the chat coasting or lets go of
+  selected words, a swipe while a long draft can still scroll that way, or a drag of the cursor or a selection's end. A
+  new thing in the chat that takes a tap is a real button or link, or shows `cursor: pointer`. The bar over an iPhone's
+  keys (‹ › ✓) is iOS's own: a page can't change or hide it.
 - **Your message gets its full width on a phone**, its Copy and ⋯ under it. Beside it they took 88 of 358 px, and a
   sentence broke into five short lines.
 - **The box says what the chat is doing, never which key to press**: "Working…", not "Working… Enter sends it".
@@ -644,7 +672,8 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
 - **The app keeps to the safe area and above the keyboard.** #root is inset by `env(safe-area-inset-*)` (the page asks
   for `viewport-fit=cover`): index.html's style says so before any code runs, and `viewport.ts` writes the same inset
   inline, plus the on-screen keyboard's height while it's up (from the visual viewport), so the message box stays in
-  sight above it. The inline inset replaces the style's, never adds to it, so the safe area counts once; the screens
+  sight above it. The home bar's room goes while the keyboard covers it. Measure the keyboard against the page's height
+  (`pageHeight`), never `innerHeight`, which on an iPhone shrinks with it. The inline inset replaces the style's, never adds to it, so the safe area counts once; the screens
   before the app ([A phone's first screen](#a-phones-first-screen)) sit in the same #root.
 - **Nothing you type in sits under the keyboard.** What opens over the window (search, the command palette, dialogs, a
   tablet's popups) lies outside #root, against the window's full height, which doesn't shrink with the keyboard. So

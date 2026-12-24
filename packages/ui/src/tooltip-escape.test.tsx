@@ -3,7 +3,7 @@
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
-import { Dialog, Tooltip } from 'radix-ui'
+import { Dialog, DropdownMenu, Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Hint } from './controls.tsx'
 
@@ -86,4 +86,33 @@ test('Esc with no tooltip showing closes the popup once', async () => {
   act(() => search.focus())
   key(search, 'Escape')
   expect(closed).toHaveBeenCalledTimes(1)
+})
+
+// A tooltip that opens over an open menu (a reply's ⋯ under the message box's + menu, on a phone) must not take the tap
+// meant for a row: neither its own box, which Radix gives pointer events over a modal menu, nor the one it's placed with.
+test('a tooltip over an open menu takes no tap', async () => {
+  const page = (hovered: boolean) => (
+    <LazyMotion features={domAnimation}>
+      <Tooltip.Provider>
+        <DropdownMenu.Root open>
+          <DropdownMenu.Trigger>Add</DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content>
+              <DropdownMenu.Item>Plan first</DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+        <Hint text="More" open={hovered}>
+          <button>Dots</button>
+        </Hint>
+      </Tooltip.Provider>
+    </LazyMotion>
+  )
+  await act(async () => root.render(page(false)))
+  expect(document.body.style.pointerEvents).toBe('none')
+  await act(async () => root.render(page(true)))
+  await vi.waitFor(() => expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('More'))
+  const wrapper = document.querySelector('[role="tooltip"]')!.closest<HTMLElement>('[data-radix-popper-content-wrapper]')!
+  expect(wrapper.style.pointerEvents).toBe('none')
+  expect((wrapper.firstElementChild as HTMLElement).style.pointerEvents).toBe('none')
 })

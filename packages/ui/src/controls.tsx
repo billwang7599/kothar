@@ -288,6 +288,8 @@ function HintBubble({ children, ref, ...radix }: HintBubbleProps) {
       box.current = el
       if (typeof ref === 'function') ref(el)
       else if (ref) ref.current = el
+      // Radix's box around ours lets the pointer through too (see its style below).
+      if (el?.parentElement) el.parentElement.style.pointerEvents = 'none'
     },
     [ref],
   )
@@ -340,6 +342,8 @@ function HintBubble({ children, ref, ...radix }: HintBubbleProps) {
     <m.div
       {...radix}
       ref={setBox}
+      // Over an open menu Radix gives a tooltip pointer events back, and it took the tap meant for the menu's row.
+      style={{ ...radix.style, pointerEvents: 'none' }}
       data-glide={gliding ? '' : undefined}
       className="pointer-events-none relative z-50 max-w-280 px-8 py-4 text-sm leading-[1.4] text-text"
       initial={gliding || (from && reduce) ? false : MOTION.menu.initial}

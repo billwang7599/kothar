@@ -3,9 +3,65 @@
 /* Touch (DESIGN.md → Touch): a phone or tablet, where the main pointer is a finger. Nothing here applies with a mouse or
    trackpad, so the desktop's density never changes. Unlayered, so it wins over the utilities it adjusts. */
 @media (pointer: coarse) {
-  /* Every control-height row and button (sidebar rows, buttons, fields, menu rows) is a finger's 44 px. */
+  /* The phone's sizes, the only ones (DESIGN.md → Touch): a row, button or field is --control; an icon that is the whole
+     button is --touch-icon, or --touch-icon-bar in the bars a thumb goes to most (the chat header, the message box), both
+     growing with the text; a small button that has words is --touch-small tall; Send is --touch-primary; a row in a
+     phone's menu is --touch-menu-row, in --touch-menu-text. */
   :root {
     --control: 44px;
+    --touch-icon: max(20px, calc(16px * var(--text-scale)));
+    --touch-icon-bar: max(22px, calc(18px * var(--text-scale)));
+    --touch-small: 32px;
+    --touch-primary: 40px;
+    --touch-menu-row: 52px;
+    --touch-menu-text: max(17px, calc(14px * var(--text-scale)));
+  }
+  /* Whatever a desktop draws as a 20-30 px row, tab or text button (a menu's rows, a tool call, Advanced) is 44 px tall
+     here. Left out: the small controls below, which keep their look and take a 44 px square instead, and words a sentence
+     runs through. */
+  :where(
+    :is(button, summary, [role^='menuitem'], [role='option'], [role='tab'], [data-testid='extension-docs'], a.min-h-24, label:has(> input:is([type='checkbox'], [type='radio']))):not(
+        .touch-hit,
+        .absolute,
+        .rounded-full,
+        [role='switch'],
+        [role='checkbox'],
+        [data-row-more],
+        [data-roving],
+        :is(p, .markdown) *
+      ),
+    [data-actions-search],
+    [data-popup] li.h-28,
+    input:is(.h-24, .h-26)
+  ) {
+    min-height: var(--control);
+  }
+  /* Taller than its words, it centres them. */
+  button.items-baseline {
+    align-items: center;
+  }
+  [data-testid='extension-docs'] {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 4px;
+  }
+  input:is([type='checkbox'], [type='radio']) {
+    width: 20px;
+    height: 20px;
+  }
+  [role='radio'] {
+    min-width: var(--control);
+  }
+  /* A slider takes a finger anywhere along a 44 px strip, and its knob shows from under one. */
+  [data-slider] > .h-20 {
+    height: var(--control);
+  }
+  [role='slider'] {
+    width: 24px;
+    height: 24px;
+  }
+  [role='radiogroup'].h-26 {
+    height: auto;
   }
   /* A field under 16 px makes iOS zoom the page in when it's focused, and never zoom back out. */
   textarea,
@@ -24,25 +80,194 @@
   }
   /* The chat's name may wrap to a second line at the larger text: the header grows to hold it, not clip it. */
   [data-chat-header] {
+    gap: 0;
     height: auto;
     min-height: var(--control);
-    padding-block: 2px;
+    padding: 0 4px;
+    /* The ring, the account, extensions' buttons and the toggles are 44 px each, edge to edge. */
+    button:not([data-warning-chip]) {
+      min-width: var(--control);
+      height: var(--control);
+      justify-content: center;
+      color: var(--text);
+    }
+    svg {
+      width: var(--touch-icon-bar);
+      height: var(--touch-icon-bar);
+    }
+    [aria-expanded] > svg {
+      stroke-width: 1.4;
+    }
+    [data-back] {
+      margin: 0;
+      padding: 0;
+    }
+  }
+  [data-header-folders] {
+    margin: 0;
+    padding: 0;
+  }
+  [data-chat-name] {
+    max-width: calc(100% - 54px);
   }
   /* A small control (an icon button, a ⋯, Send) keeps its look but takes a finger anywhere in a 44 px square around its
      centre: an invisible box drawn past its edges. */
-  .touch-hit:not(.absolute) {
+  :is(.touch-hit, [role='switch'], [data-row-more], button.rounded-full, [data-roving]):not(.absolute, .fixed) {
     position: relative;
   }
-  .touch-hit::after {
+  :is(.touch-hit, [role='switch'], [data-row-more], button.rounded-full, [data-roving], [data-attachments] button)::after {
     content: '';
     position: absolute;
     inset: min(0px, calc(50% - 22px));
+  }
+  /* Its icon is what a finger aims at, so it's drawn larger than a mouse's: 14 px looked lost in its own 44. */
+  :is(.touch-hit:is(.size-24, .size-26, .size-32), [data-back]) svg {
+    width: var(--touch-icon);
+    height: var(--touch-icon);
+  }
+  /* The ⋯'s three dots, a little heavier. */
+  .touch-hit svg[fill='currentColor'] > circle {
+    r: 1.6px;
+  }
+  /* × and arrows drawn as text. */
+  .touch-hit.size-24 {
+    font-size: var(--touch-icon);
+  }
+  [data-fold-toggle] [data-fold-chevron] > ::before {
+    font-size: 20px;
+  }
+  .touch-hit.h-24 {
+    height: var(--touch-small);
+    min-width: var(--touch-small);
+  }
+  /* A plan's Approve, Edit and the rest are answers, as tall as an approval's. */
+  [data-note-view] .touch-hit.h-24 {
+    height: var(--control);
+    padding-inline: 12px;
+  }
+  .touch-hit.size-32 {
+    width: var(--touch-primary);
+    height: var(--touch-primary);
+  }
+  [data-row-more] svg {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+  }
+  /* The ⓘ ends a hint, with its field right under: its square sits higher, clear of it, and a section's own button gives
+     it the room. */
+  button[data-row-more]::after {
+    inset: calc(1lh - 42px) -14px -2px;
+  }
+  section > .pb-4:has(> button) + p {
+    padding-top: 20px;
+  }
+  /* A popup's ✕ is 10 px from the screen's side, so its square is whole. */
+  [data-popup] [aria-label^='Close '] {
+    margin-right: 2px;
+  }
+  /* Pressed, at once: a small control lights its whole square, a row or button dims. */
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .touch-hit:not([data-send-or-stop]):enabled:active::after {
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+  }
+  :is(button:enabled:not(.touch-hit, [role='switch']), summary, [role='option']):active {
+    opacity: 0.65;
+  }
+  /* A switch the size of a phone's: 48 × 28, its knob 22, sliding (and stretching while held) as the desktop's does. */
+  [role='switch'] {
+    width: 48px;
+    height: 28px;
+    > span {
+      width: 22px;
+      height: 22px;
+      &[data-state='checked'] {
+        translate: 20px 0;
+      }
+    }
+    &:enabled:active > span {
+      width: 26px;
+      &[data-state='checked'] {
+        translate: 16px 0;
+      }
+    }
+  }
+  /* Small buttons side by side in a bar or a list's row are 44 px each, edge to edge, so none reaches into the next. */
+  :is([data-find-bar], [data-sort], [data-popup] li.h-28, [aria-label='Queued messages']) .touch-hit {
+    min-width: 44px;
+    height: 44px;
+  }
+  [data-find-bar] {
+    height: 48px;
+    gap: 0;
+    padding-inline: 12px 2px;
+  }
+  [data-popup] li.h-28 {
+    height: auto;
+  }
+  [data-row-action] {
+    margin-left: 4px;
+  }
+  /* A sidebar's icon tabs: 44 px apart; their height stays, as the open one's underline is placed from it. */
+  [aria-label$='sidebar icons'] :is(.size-24, .size-26) {
+    width: 44px;
+  }
+  /* No keys to press here. */
+  [data-list-keys],
+  :is([data-menu], [role='listbox']) kbd {
+    display: none;
+  }
+  /* The phone's own scrollbar, floating over the list, for the desktop's 14 px one (scroll-inset): it takes no room, so
+     what that gutter kept clear at the list's end is padding. */
+  .scroll-inset {
+    scrollbar-width: thin;
+    scrollbar-gutter: auto;
+    &:is(.pr-0, .pl-6) {
+      padding-right: 14px;
+    }
+    &:is(.pr-2, [class*=':pr-2']) {
+      padding-right: 16px;
+    }
+    @media (min-width: 600px) {
+      &[class*=':pr-18'] {
+        padding-right: 32px;
+      }
+    }
+    @media (min-width: 720px) {
+      &.pr-10 {
+        padding-right: 24px;
+      }
+    }
+  }
+  /* A chat row clips what hangs outside it (content-visibility), so it's 10 px wider each side, into the pane's padding:
+     a message's and a reply's Copy at the column's edge keep their whole square. */
+  [data-item-kind] {
+    margin-inline: -10px;
+    padding-inline: 10px;
+  }
+  /* A code block's buttons, and the top line they sit in, 44 px. */
+  .markdown .code-label {
+    height: var(--control);
+  }
+  .markdown .code-block > .touch-hit.absolute {
+    top: 6px;
+    width: var(--touch-small);
+    height: var(--touch-small);
   }
   /* A message's and a reply's small buttons sit 44 px apart, so each finger square (touch-hit) is its own; the bubble
      keeps its 6 px from them. */
   [data-bubble-row],
   [data-reply-bar] {
     gap: 20px;
+  }
+  [data-bubble-row] {
+    min-height: var(--control);
+    > button {
+      margin-top: 10px;
+    }
   }
   [data-bubble-row] > [data-find-text] {
     margin-left: -14px;
@@ -55,18 +280,56 @@
   [data-reply-bar] {
     bottom: 10px;
   }
-  /* The message box's row is a finger's 44 px, so its buttons' squares stay below the text, and don't overlap. */
+  /* The message box's row is 48 px: 44 px buttons side by side, none reaching into the text or a neighbour. */
   [data-composer-toolbar] {
-    min-height: 44px;
+    min-height: 48px;
     padding-bottom: 0;
+    button:not([data-send-or-stop]) {
+      min-width: 44px;
+      height: 44px;
+      font-size: var(--text-ui);
+    }
+    svg:is([width='14'], [width='16']) {
+      width: var(--touch-icon-bar);
+      height: var(--touch-icon-bar);
+    }
   }
-  [data-composer-right] {
-    gap: 12px;
+  [data-composer] textarea {
+    min-height: var(--control);
+  }
+  /* Clear of the shield beside it: a miss would send. */
+  [data-composer-right] > :last-child:not(:first-child) {
+    margin-left: 8px;
   }
   /* Send and Stop are the box's one primary target: a thumb's round button, not the desktop's 26 px. */
   [data-send-or-stop] {
-    width: 36px;
-    height: 36px;
+    width: var(--touch-primary);
+    height: var(--touch-primary);
+  }
+  /* A waiting file: a 64 px picture or chip, its × a 28 px button in the corner. */
+  [data-attachments] {
+    gap: 12px;
+    max-height: 156px;
+    padding: 8px 8px 0;
+    li > * {
+      min-height: 64px;
+    }
+    li > .size-48,
+    li > .size-48 > img {
+      width: 64px;
+      height: 64px;
+    }
+    li > button {
+      top: 0;
+      right: 0;
+      width: 28px;
+      height: 28px;
+      min-height: 0;
+      font-size: 18px;
+    }
+    li > .pr-20 {
+      padding-right: 40px;
+    }
   }
   [data-stop]:enabled {
     background: color-mix(in srgb, var(--red) 12%, transparent);
@@ -81,9 +344,9 @@
     [data-pane-x] {
       padding-inline: 16px;
     }
-    /* The message box sits 8 px from the screen's sides and from the keyboard (or the safe area) under it. */
+    /* The message box sits 8 px from the screen's sides, 6 from the keyboard (or the safe area) under it. */
     [data-toasts-above] {
-      padding: 0 8px 8px;
+      padding: 0 8px 6px;
     }
     [data-toasts-above] > .bottom-full {
       inset-inline: 16px;
@@ -97,8 +360,8 @@
     [data-bubble-row] {
       flex-wrap: wrap;
       justify-content: flex-end;
-      row-gap: 4px;
-      padding-bottom: 8px;
+      row-gap: 8px;
+      padding-bottom: 10px;
       &::before {
         content: '';
         order: -1;
@@ -114,17 +377,76 @@
       }
     }
     [data-composer] [data-hairline='outline'] {
-      border-radius: 23px;
+      border-radius: 25px;
     }
-    /* One line is 44 px, the row's height, and the box grows to six, not twelve: with the keyboard up, twelve left two
+    /* One line is 48 px, the row's height, and the box grows to six, not twelve: with the keyboard up, twelve left two
        lines of chat. Past that it scrolls. */
     [data-composer] textarea {
       max-height: calc(6lh + 20px);
-      padding: 10px 16px;
+      padding: 12px 16px;
     }
     [data-composer] [data-status] {
-      top: 10px;
+      top: 12px;
       inset-inline: 16px;
+    }
+    /* In use, the row under the text is its 44 px alone, and the text ends nearer it: the chat keeps the room. */
+    [data-composer]:has(textarea:focus) {
+      textarea {
+        padding-bottom: 8px;
+      }
+      [data-composer-toolbar] {
+        min-height: var(--control);
+      }
+    }
+    /* What a button opens (the message box's +, model and shield, any ⋯, a select) is a list to pick from by thumb: big
+       rows, big text, icons to match, and it scrolls inside what the keyboard leaves. */
+    [data-menu],
+    [role='listbox'][data-side] {
+      min-width: min(260px, 100vw - 16px);
+    }
+    [role='listbox'][data-side] {
+      max-height: min(480px, var(--radix-select-content-available-height));
+    }
+    [data-menu] [role^='menuitem'],
+    [data-side] [role='option'] {
+      flex-shrink: 0;
+      gap: 12px;
+      min-height: var(--touch-menu-row);
+      padding-inline: 12px;
+      font-size: var(--touch-menu-text);
+      line-height: 1.3;
+      > [aria-hidden] {
+        width: var(--touch-icon-bar);
+        height: auto;
+      }
+      svg {
+        width: var(--touch-icon-bar);
+        height: var(--touch-icon-bar);
+      }
+      .text-xs {
+        font-size: var(--text-sm);
+      }
+    }
+    /* With icons too, the tick goes to the row's end, so the icons and names line up. */
+    [data-menu] [role^='menuitem'] > [aria-hidden]:first-child:has(+ [aria-hidden]) {
+      order: 1;
+    }
+    :is([data-menu], [data-side]) .min-h-22,
+    [role='listbox'][data-side] .h-22.text-xs {
+      min-height: 36px;
+      padding-inline: 12px;
+      font-size: var(--text-sm);
+    }
+    [data-thinking-choice] {
+      button {
+        flex: 1;
+        font-size: var(--text-ui);
+      }
+      > span {
+        flex-basis: 100%;
+        padding: 4px 8px 0;
+        font-size: var(--text-sm);
+      }
     }
     /* One + for files and modes at every phone width, in place of the paperclip and the sliders. */
     [data-composer-more] {
@@ -139,33 +461,48 @@
     }
     [data-composer-more]::before {
       content: '';
-      width: 18px;
-      height: 18px;
+      width: 22px;
+      height: 22px;
+      color: var(--text);
       background:
-        linear-gradient(currentColor 0 0) center / 100% 1.75px no-repeat,
-        linear-gradient(currentColor 0 0) center / 1.75px 100% no-repeat;
+        linear-gradient(currentColor 0 0) center / 100% 2.25px no-repeat,
+        linear-gradient(currentColor 0 0) center / 2.25px 100% no-repeat;
     }
-    /* At rest the box is one line, + and Send at its ends, as in Messages. A tap in it (or a draft left in it) opens its
-       second row, with the model and permissions; a menu opened from that row keeps it open. A looser permission's
-       amber shield shows even at rest: it's a warning. */
-    [data-composer]:has(textarea:placeholder-shown, [data-status]):not(
-        :has(textarea:focus, [data-composer-right] [data-state='open'], [data-composer-right] :focus:not([data-send-or-stop]))
+    /* At rest the box is one line, + and Send at its ends, as in Messages. A tap in it opens its second row, with the
+       model and permissions; a menu opened from that row keeps it open. A looser permission's amber shield shows even at
+       rest: it's a warning. A draft left in it is one line too, its first, fading out at Send where it goes on; a tap brings
+       all of it back (touch-keyboard.ts). */
+    [data-composer]:not(
+        :has(textarea:focus, [data-cant-send], [data-composer-right] :is([data-state='open'], [aria-expanded='true']), [data-composer-right] :focus:not([data-send-or-stop]))
       ) {
-      --box-end: 52px;
+      --box-end: 56px;
       &:has([data-loose]) {
-        --box-end: 92px;
+        --box-end: 104px;
       }
       textarea {
-        width: calc(100% - 44px - var(--box-end));
-        margin-left: 44px;
+        width: calc(100% - 52px - var(--box-end));
+        margin-left: 52px;
         padding-inline: 0;
       }
+      textarea:not(:placeholder-shown) {
+        height: 48px;
+        /* Borders for the padding above and below: text shows through padding, and it's one line. */
+        padding-block: 0;
+        border-block: 12px solid transparent;
+        overflow: hidden;
+        white-space: pre;
+        mask-image: linear-gradient(to left, transparent, #000 32px);
+        animation: composer-row 200ms var(--ease) both;
+        &:dir(rtl) {
+          mask-image: linear-gradient(to right, transparent, #000 32px);
+        }
+      }
       [data-status] {
-        inset-inline: 44px var(--box-end);
+        inset-inline: 52px var(--box-end);
       }
       [data-composer-toolbar] {
         position: relative;
-        margin-top: -44px;
+        margin-top: -48px;
         pointer-events: none;
         > * {
           pointer-events: auto;
@@ -186,11 +523,19 @@
       display: none;
     }
     [data-composer] textarea {
-      max-height: calc(2lh + 20px);
+      max-height: calc(2lh + 24px);
+    }
+    /* The model menu scrolls as one: its thinking levels, held at the bottom, left no room for a model. */
+    [role='listbox'][data-side]:has([data-select-footer]) {
+      overflow-y: auto;
+      > [data-radix-select-viewport] {
+        flex: none !important;
+        overflow: visible !important;
+      }
     }
     /* One row of files, scrolling: a second pushed Send under the keyboard. */
     [data-attachments] {
-      max-height: 56px;
+      max-height: 76px;
     }
     [data-total] {
       display: none;
@@ -203,7 +548,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-composer-right] > * {
+  [data-composer-right] > *,
+  [data-composer] textarea {
     animation: none !important;
   }
 }
