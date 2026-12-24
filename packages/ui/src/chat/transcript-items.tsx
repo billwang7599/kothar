@@ -35,6 +35,7 @@ import { errorWords } from './error-words.ts'
 import { SignInAgain } from '../sign-in-again.tsx'
 import { UsageCard } from './usage-card.tsx'
 import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
+import { DiffCounts, EditDiffs } from './edit-diff.tsx'
 import { showInMarketplace } from '../marketplace.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding } from './row-facts.ts'
 
@@ -404,6 +405,18 @@ type Report = Extract<Item, { kind: 'report' }>
  * that it says why there's nowhere to go, rather than the name just stopping being a link.
  */
 export const SUBAGENT_CLOSED = 'Subagents close once they report. This report is what stays.'
+export const SPACE_GONE = 'That space was deleted.'
+
+/**
+ * A message between spaces (space-messages.ts in the core): "From" when another space's agent sent it here, "Reply
+ * from" when it answers one this chat sent. Never drawn as the user's words.
+ */
+export const spaceKicker = (item: Report) => (item.space ? (item.space.reply ? 'Reply from' : 'From') : undefined)
+
+/** A space message's ⋯ item to that space, there while the space is. */
+export function openSpaceItem(open: (() => void) | undefined): MessageMenuItem {
+  return { label: 'Open space', run: () => open?.(), ...(!open && { disabledReason: SPACE_GONE }) }
+}
 export function openSubagentItem(open: (() => void) | undefined): MessageMenuItem {
   return { label: 'Open subagent chat', run: () => open?.(), ...(!open && { disabledReason: SUBAGENT_CLOSED }) }
 }
@@ -414,7 +427,7 @@ export function openSubagentItem(open: (() => void) | undefined): MessageMenuIte
  * else the task its Started subagent row in the loaded part of the chat started it with.
  */
 export function reportTask(item: Report, items: readonly Item[] = [], chatName?: (chatId: string) => string): string | undefined {
-  if (item.from !== undefined) return undefined
+  if (item.from !== undefined || item.space) return undefined
   if (item.task) return item.task
   if (!item.name.endsWith('…')) return undefined
   const cut = item.name.slice(0, -1).trim()
@@ -464,8 +477,15 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
     </Hint>
   )
   const preview = item.text.split('\n').find((l) => l.trim())?.replace(/[*_`#>]/g, '').trim() || 'No reply'
+  const fromSpace = spaceKicker(item)
+  const subagent = item.from === undefined && !fromSpace
+  const label = fromSpace
+    ? `${item.space?.reply ? 'Reply from' : 'Message from'} space ${item.name}`
+    : subagent
+      ? `Report from subagent ${item.name}`
+      : `Report: ${item.name}`
   return (
-    <section aria-label={item.from === undefined ? `Report from subagent ${item.name}` : `Report: ${item.name}`} className={`flex flex-col gap-4 px-12 py-8 ${CARD}`}>
+    <section aria-label={label} data-space-message={fromSpace ? (item.space?.reply ? 'reply' : 'message') : undefined} className={`flex flex-col gap-4 px-12 py-8 ${CARD}`}>
       <div className="flex min-w-0 items-center gap-6 text-sm text-muted">
         <button
           type="button"
@@ -483,13 +503,13 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
             one-line name's natural minimum is all of it, which would push the card's edge out instead of cutting. The
             spaces between the parts are for screen readers and copying; the gap draws them. */}
         <span className="flex min-w-[min(34ch,100%)] items-baseline gap-4" data-report-heading>
-          {item.from === undefined && (
+          {(subagent || fromSpace) && (
             <>
-              <span className="label-k shrink-0 text-faint">Subagent</span>{' '}
+              <span className="label-k shrink-0 text-faint">{fromSpace ?? 'Subagent'}</span>{' '}
             </>
           )}
           <span className="flex min-w-0">{name}</span>
-          {item.from === undefined && (
+          {subagent && (
             <>
               {' '}
               <span className="shrink-0 whitespace-nowrap">· reported</span>
@@ -651,13 +671,13 @@ type ReplyEndProps = Pick<ItemProps, 'chat' | 'connected' | 'send' | 'messageAct
 /**
  * A finished reply's last row, with the reply's Copy, ⋯ and extensions' buttons at its foot, after whatever ends it (an
  * error, Interrupted, a card, its steps). They float over the space under the reply (DESIGN.md → A reply's Copy and ⋯),
- * which every reply's end keeps inside its own box (`pb-26`, the turn's rhythm; a row skipping drawing off screen clips
+ * which every reply's end keeps inside its own box (`--reply-end-room`, 26 px at the default text size, the turn's rhythm; a row skipping drawing off screen clips
  * what hangs outside it), so they take no room of their own and nothing moves when they show.
  */
 function ReplyEnd({ text, chat, connected, send, messageActions, children }: ReplyEndProps) {
   const live = useContext(LiveChat)
   return (
-    <div className="relative flex flex-col pb-26" data-reply-end>
+    <div className="relative flex flex-col pb-(--reply-end-room)" data-reply-end>
       {children}
       {text && <div className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
         <CopyButton label="Copy reply" side="bottom" text={() => replyText(live.current ?? chat, text)} />
@@ -903,7 +923,17 @@ function ItemBody(props: ItemProps) {
               <>
                 {actions('work', item.entry, undefined, 'marked')}
                 {actions('work', item.entry)}
-                {menu('work', item.entry, 'More for this report', undefined, item.from === undefined ? () => [openSubagentItem(openChat?.(item.chatId))] : undefined)}
+                {menu(
+                  'work',
+                  item.entry,
+                  item.space ? 'More for this message' : 'More for this report',
+                  undefined,
+                  item.space
+                    ? () => [openSpaceItem(openChat?.(item.chatId))]
+                    : item.from === undefined
+                      ? () => [openSubagentItem(openChat?.(item.chatId))]
+                      : undefined,
+                )}
               </>
             }
           />
@@ -1048,6 +1078,9 @@ function ItemBody(props: ItemProps) {
       const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
       // A running call's name carries the Working… shimmer (stepped, paused while the window is in the background).
       const running = item.state === 'running' ? 'shimmer' : ''
+      // What an edit changes, while it runs or waits for a yes and once done; a failed, denied or stopped edit changed
+      // nothing, so it shows none.
+      const diffs = item.diffs?.length && (item.state === 'running' || item.state === 'waiting' || item.state === 'done') ? item.diffs : undefined
       const row = (
         <Row
           // Starting a subagent is a step like any other, not a filled bar between the reply and its report card.
@@ -1068,6 +1101,7 @@ function ItemBody(props: ItemProps) {
                   </span>
                 </>
               )}
+              {diffs && <DiffCounts diffs={diffs} />}
               {item.permission && !quietlyAllowed(chat, item.permission) && <Verdict permission={item.permission} />}
               {item.state === 'running' ? (
                 // How long it's run, ticking in place (LiveTime): the row doesn't render again each second.
@@ -1118,9 +1152,10 @@ function ItemBody(props: ItemProps) {
         </Row>
       )
       const shown =
-        item.images?.length || item.frame ? (
+        item.images?.length || item.frame || diffs ? (
           <div className="flex flex-col gap-4">
             {row}
+            {diffs && <EditDiffs diffs={diffs} chatId={chat.id} toolId={item.toolId} />}
             {!!item.images?.length && <ToolImages paths={item.images} />}
             {item.frame && <ToolFrameView chatId={chat.id} frame={item.frame} send={send} connected={connected} running={chat.status === 'running'} />}
           </div>

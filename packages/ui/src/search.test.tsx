@@ -53,6 +53,33 @@ test('with a query, names come first (prefix matches first), then message hits',
   expect(paletteResults(CHATS, '', 'SERVER', undefined).map((r) => r.chat.id)).toEqual(['api'])
 })
 
+test('messages are grouped by chat, best chats first: a name match, then the most matches, then the newest', () => {
+  const at = (chatId: string, when: string, nth: number): SearchHit => ({ ...hit(chatId, nth), at: when })
+  // The core's order: newest first, chats interleaved.
+  const hits = [
+    at('main', '2026-03-05T00:00:00Z', 0),
+    at('api', '2026-03-04T00:00:00Z', 0),
+    at('web', '2026-03-03T00:00:00Z', 0),
+    at('api', '2026-03-02T00:00:00Z', 1),
+    at('main', '2026-03-01T00:00:00Z', 1),
+    at('api', '2026-02-28T00:00:00Z', 2),
+  ]
+  const results = paletteResults(CHATS, '', 'web', hits)
+  // Website's name matches, so it leads (its messages under its name, no separate name row); then API server with three
+  // matches, then Home with two. Each chat's messages stay newest first, and only a group's first row heads it.
+  expect(results.map((r) => [r.chat.id, r.hit?.nth ?? null, !!r.heads])).toEqual([
+    ['web', 0, true],
+    ['api', 0, true],
+    ['api', 1, false],
+    ['api', 2, false],
+    ['main', 0, true],
+    ['main', 1, false],
+  ])
+  // A chat with as many matches as another but newer ones comes first.
+  const tied = paletteResults(CHATS, '', 'zzz', [at('main', '2026-03-01T00:00:00Z', 0), at('api', '2026-03-02T00:00:00Z', 0)])
+  expect(tied.map((r) => r.chat.id)).toEqual(['api', 'main'])
+})
+
 test('ago reads short', () => {
   const now = Date.parse('2026-03-10T12:00:00Z')
   expect(ago('2026-03-10T11:59:30Z', now)).toBe('just now')
@@ -150,6 +177,30 @@ test('typing searches the core once, after a pause, and shows its hits with the 
   expect(selected).toEqual(['api'])
   expect(takeReveal('api')).toEqual({ chatId: 'api', query: 'web', nth: 2, entry: 2 })
   expect(takeReveal('api')).toBeNull()
+})
+
+test('each chat’s matches sit under its name, a heading the arrows pass over, and ↑↓ still walk every match in order', () => {
+  const sent: ClientMessage[] = []
+  const selected: string[] = []
+  render({}, sent, selected, [])
+  type('deploy')
+  act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS))
+  const hits = [hit('api', 0), hit('main', 0), hit('api', 1)]
+  render({ search: { id: 1, query: 'deploy', hits } }, sent, selected, [])
+  const headings = [...document.querySelectorAll('[data-palette-group]')]
+  expect(headings.map((h) => h.textContent)).toEqual(['API server', 'Home'])
+  // Headings aren't options: the arrows only land on matches, API server's two, then Home's.
+  expect(headings.every((h) => h.getAttribute('role') === 'presentation')).toBe(true)
+  expect(options().map((o) => o.getAttribute('data-palette-hit'))).toEqual(['api', 'api', 'main'])
+  // A match under its heading shows its line, not the chat's name again (only screen readers hear it).
+  const first = options()[0]!
+  expect(first.querySelector('.sr-only')!.textContent).toBe('API server: ')
+  expect(first.textContent!.replace('API server: ', '')).not.toContain('API server')
+  key('ArrowDown')
+  key('ArrowDown')
+  expect(selectedOption()).toBe(2)
+  key('Enter')
+  expect(selected).toEqual(['main'])
 })
 
 test('says when nothing matches', () => {

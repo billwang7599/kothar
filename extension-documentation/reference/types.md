@@ -50,8 +50,8 @@ A **space** is a chat with no `parentId` and no `extension`.
 
 | `type` | Fields | What it is |
 |---|---|---|
-| `user.message` | `text`, `attachments?`, `midTurn?` | A message you sent. `midTurn` is set when it was sent while a turn ran and taken in by that turn. |
-| `worker.report` | `text`, `chatId`, `name`, `error?`, `changes?`, `summary?` | A subagent's final reply, delivered to its lead. `changes` says what it changed in its own worktree, for the lead; `summary` says the same in plain words. |
+| `user.message` | `text`, `attachments?`, `midTurn?`, `from?` | A message you sent. `midTurn` is set when it was sent while a turn ran and taken in by that turn. `from` is set, to the extension's id, when an extension sent it with `host.send` instead. |
+| `worker.report` | `text`, `chatId`, `name`, `error?`, `changes?`, `summary?`, `space?` | A subagent's final reply, delivered to its lead. `changes` says what it changed in its own worktree, for the lead; `summary` says the same in plain words. With `space` (`{ hops, reply? }`) it's a message from another space instead (`chatId` and `name` are that space's): its agent sent it, or, with `reply`, it's that space's answer to a message this chat sent. `hops` counts the space-to-space messages that led to it. |
 | `permission.resolved` | `requestId`, `allow`, `auto?` | A permission request was answered. `auto` is set when Kothar or an extension answered it. |
 | `permission.requested` | the engine event's fields, plus `sshHost?` and `buttons?` | As the engine sent it. `sshHost` (`{ host, key? }`) is set by Kothar when the command reaches one SSH server that its card can offer to always allow. `buttons` (`{ allow, deny, danger? }`) is set on Kothar's own cards that ask in their own words: `forget`'s Forget and Cancel, and a subagent review's Merge, Squash or Discard and Cancel. `danger` marks a yes that can't be undone (Forget, Discard), drawn red; without it the yes is the card's primary button. |
 | `question.resolved` | `requestId`, `answers?` | An agent's question was answered, or declined if there are no answers. |
@@ -84,8 +84,8 @@ all of them.
 | `text.delta` | `text` | A piece of the reply, as it streams. |
 | `text.completed` | `text` | A finished block of reply text. |
 | `thinking.delta` | `text` | A piece of the agent's thinking. |
-| `tool.started` | `toolId`, `name`, `kind`, `summary`, `input`, `path?` | The agent called a tool. |
-| `tool.completed` | `toolId`, `output`, `isError`, `stopped?` | A tool call finished. `stopped`: it was cut short and the engine never reported its result. |
+| `tool.started` | `toolId`, `name`, `kind`, `summary`, `input`, `path?`, `diffs?` | The agent called a tool. `diffs` (`EditDiff[]`: `path`, `change?`, `hunks`, `added`, `removed`, `omitted?`): what an edit call changes, when its input says. |
+| `tool.completed` | `toolId`, `output`, `isError`, `stopped?`, `diffs?` | A tool call finished. `stopped`: it was cut short and the engine never reported its result. `diffs`: what an edit call changed, when the result says more than its start (line numbers); they replace the start's. |
 | `permission.requested` | `requestId`, `toolId?`, `name`, `kind`, `summary`, `path?`, `command?`, `input` | The agent asks to do something. |
 | `question.asked` | `requestId`, `toolId?`, `questions` | The agent asks you questions with options to pick. |
 | `limit.reached` | `message`, `resetsAt?` | The account ran into a usage or rate limit. |

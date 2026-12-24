@@ -40,10 +40,14 @@ Built-in extensions aren't held to `uses`.
 ### Who may reach whom
 
 When an agent calls your tool and names another chat, check that it may act on that chat before you read or message
-it. `reaches` uses the same rule as Kothar's own `list_chats`, `read_chat`, `send_message` and `stop_chat` tools:
+it. `reaches` uses the same rule as Kothar's own `list_chats`, `read_chat`, `search_chats`, `send_message` and
+`stop_chat` tools:
 
 - A chat reaches its own subagents.
 - A chat that sees every chat, such as Home, also reaches every other chat, except other chats' subagents.
+- While **Settings → Permissions → Spaces can see each other** is on (the default), a space also reaches every other
+  space, but not their subagents, and not a chat an extension owns, such as Home. Kothar's own `stop_chat` never
+  stops one space from another; if your tool stops or changes a chat, refuse the same.
 - No chat reaches itself.
 
 ```ts
@@ -86,7 +90,7 @@ export { lastQuestion, workFolder }
 
 | Call | What it does |
 |---|---|
-| `send(chatId, text)` | Sends a message as if you typed it. If a turn is running, it waits in the queue behind it. |
+| `send(chatId, text)` | Sends a message as if you typed it. If a turn is running, it waits in the queue behind it. It's logged with `from` set to your extension's id. |
 | `report(chatId, { name, text, error? })` | Hands the chat's agent the result of background work it started, as a subagent's final reply reaches its lead: shown in the transcript as a folded report under `name`, queued behind a running turn (or sent at once when the chat is idle), and waking the agent to tell the user. `text` is what the agent reads; `error` says why the work failed or ended early. Research uses it for runs the agent didn't wait for. Throws when the chat is gone or archived. |
 | `createChat({ name?, folders?, files?, engine?, parentId?, role?, quiet?, task? })` | Makes a new chat and returns `{ id }`. Without `parentId` it's a space and needs a `name`; `folders` and `files` are absolute paths that go into its context. With `parentId` it's a subagent: see [Start a subagent](#start-a-subagent). |
 | `retry(chatId)` | Sends the chat's last message again, ahead of anything queued. |

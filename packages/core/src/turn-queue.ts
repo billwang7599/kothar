@@ -103,7 +103,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     chat.modes = modes.length ? new Set(modes) : undefined
     try {
       const text = typed.flatMap((part) => (part.text ? [part.text] : [])).join('\n\n')
-      const each = typed.map(({ text, attachments }) => ({ text, ...(attachments && { attachments }) }))
+      const each = typed.map(({ text, attachments, from }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }) }))
       send(chat, text, typed.flatMap((part) => part.attachments ?? []), reports, undefined, each)
     } catch (error) {
       chat.modes = undefined

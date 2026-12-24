@@ -4,7 +4,9 @@
 // Chrome through the relay; the relay's own cost is measured apart, with the fake Chrome the relay tests use.
 //
 // The pages stand for what makes real sites slow: one that keeps polling (analytics, ads), one holding a request open
-// (a long poll, a chat widget), and one with a slow image (the load event late, the page usable at once).
+// (a long poll, a chat widget), one with a slow image (the load event late, the page usable at once), and one whose
+// document streams in and never ends (no DOMContentLoaded). A page with console errors and a failed request times
+// browser_console, browser_network and browser_find, and checks what they find.
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -25,6 +27,7 @@ const PAGES: Record<string, string> = {
   '/longpoll': page(FORM, "fetch('/hang')"),
   '/slowimg': page(`${FORM}<img src="/img" alt="Hero">`),
   '/xhr': page(FORM, "go.onclick = async () => { await fetch('/api'); out.textContent = 'Saved' }"),
+  '/debug': page(FORM, "console.log('Booted', { n: 1 }); console.error('Cart failed'); fetch('/missing'); setTimeout(() => { throw new Error('Late boom') }, 0)"),
 }
 
 const server = createServer((request, response) => {
@@ -33,6 +36,14 @@ const server = createServer((request, response) => {
   if (path === '/img') return void setTimeout(() => response.writeHead(200, { 'content-type': 'image/gif' }).end(), 3000)
   if (path === '/api') return void setTimeout(() => response.writeHead(200).end('{}'), 100)
   if (path === '/beacon') return void response.writeHead(204).end()
+  if (path === '/stream') {
+    // The page arrives and keeps streaming: its document never ends.
+    response.writeHead(200, { 'content-type': 'text/html' })
+    response.write(`<!doctype html><html><head><title>Bench</title></head><body>${FORM}${' '.repeat(2048)}`)
+    const more = setInterval(() => response.write('<p>tick</p>'), 200)
+    response.on('close', () => clearInterval(more))
+    return
+  }
   const html = PAGES[path]
   if (!html) return void response.writeHead(404).end()
   response.writeHead(200, { 'content-type': 'text/html' }).end(html)
@@ -94,6 +105,15 @@ for (let i = 0; i < RUNS; i++) {
   await time('act: click that fetches', () => run(tools, 'browser_act', { action: 'click', ref: ref(xhr, 'button "Go"') }))
   await time('act: click a link (navigates)', () => run(tools, 'browser_act', { action: 'click', ref: ref(xhr, 'link "Home"') }))
   await time('screenshot', () => run(tools, 'browser_screenshot', {}))
+  await time('open: page that streams in', () => run(tools, 'browser_open', { url: `${base}/stream` }))
+  // The tools from 18 December 2026; skipped on code from before them.
+  if (tools.tools.some((t) => t.name === 'browser_console')) {
+    await run(tools, 'browser_open', { url: `${base}/debug` })
+    const logged = String(await time('console (first ask)', () => run(tools, 'browser_console', {})))
+    const requests = String(await time('network (first ask)', () => run(tools, 'browser_network', {})))
+    const found = String(await time('find', () => run(tools, 'browser_find', { text: 'search' })))
+    if (i === 0) for (const [what, text] of [['console', logged], ['network', requests], ['find', found]]) console.error(`--- ${what}\n${text}`)
+  }
   await tools.stop()
 }
 

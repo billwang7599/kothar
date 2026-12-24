@@ -29,8 +29,9 @@ export function keyHints(keys: Record<string, string | null>): (KeyHint & { keys
   })
 }
 
-export function KeyHints({ className = '', align = 'center' }: { className?: string; align?: 'center' | 'start' }) {
-  const hints = keyHints(useBindings())
+/** max: at most this many, most useful first (an empty chat shows only the palette, which reaches the rest). */
+export function KeyHints({ className = '', align = 'center', max = 4 }: { className?: string; align?: 'center' | 'start'; max?: number }) {
+  const hints = keyHints(useBindings()).slice(0, max)
   if (!hints.length) return null
   // Four don't fit on one line in an empty state's column, and wrapping left the last alone on a second line: two
   // even rows of two instead, each column starting in line. Fewer stay one row.

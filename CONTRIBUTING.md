@@ -209,9 +209,14 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   ~813 (7 tools). A page's snapshot was 36–69% of Playwright's size (an article 69%, a form 36%, a 50-row list 56%, a
   sign-in iframe 38%), the less prose the bigger the saving; and Playwright's actions linked the snapshot as a file the
   agent then read again. The benchmark went with Playwright; these numbers are what's left of it.
-- **A long poll still costs about a second per open** (`LONG_REQUEST_MS`). Before headers, a long poll and a slow API
-  call look the same, so counting requests out sooner would read some pages before their data comes. Speed lost, not
-  content.
+- **A page is ready at DOMContentLoaded plus a quiet network, and a request open half a second stops counting**
+  (`LONG_REQUEST_MS` 500, was 1,000). A document still streaming in is read 3 s after it arrived (`READY_CAP_MS`), not
+  at the 30 s timeout. Chosen on 18 December 2026 for pages with long polls and streams; the cost is that an API call
+  slower than half a second can land after the snapshot. The 200 ms quiet window stays, so normal pages aren't slower.
+- **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome
+  hands over the console so far, the page's timing list gives the earlier requests (no method or body), and the extra
+  events are passed on for that tab only (`Kothar.watchEvents`). Don't record every tab from the start: busy pages send
+  a lot, and nobody asked.
 - **A pop-up window an agent's tab opens (a sign-in) stays its space's outside the tab group** (`popups` in agent.js):
   Chrome can't group a pop-up window's tab, and leaving it lost the agent the sign-in.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
@@ -225,7 +230,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   open over the chat from their button or shortcut, then dock again as the user left them. Keep it at or under 440: a
   1024 px window must still dock both at their default widths.
 - **Install turns a community extension on, everywhere.** The Marketplace's Install asks once (where it's from, what it
-  says it uses) and then installs and turns it on, as setup's and Home's suggestions do. Only an update turns it off
+  says it uses) and then installs and turns it on, as setup's suggestions do. Only an update turns it off
   until the user turns it on again.
 - **The catalog's developer examples (Hello) are listed only in Debug mode** (`EXAMPLE_EXTENSIONS`), so everyone else
   sees only extensions meant for use.
@@ -276,9 +281,63 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
   only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
   longer than the 40 characters kept before a match is skipped, so the match stays in view.
+- **Spaces see each other, on by default** (`reach.ts`, `space-messages.ts`, Settings → Permissions, saved only when off
+  as `spacesSeeEachOther: false`): a space's lead lists, reads, searches (`search_chats`) and messages the other
+  spaces, never their subagents, never Home, and never stops one. A space is a top-level chat no extension owns
+  (`isSpace`), the one place reach looks at `extension`, since Home's own rule (`seesAll`) already covers it. Off, the
+  rule and every tool list and description are exactly as before.
+- **A message between spaces rides a `worker.report` with `space`**, not a user message: it's drawn as "From <space>",
+  never as the user's words, and it wakes the space as a subagent's report wakes its lead. It never steers in; it waits
+  for the running turn, so the turn it starts is one turn, whose final reply goes back to the sender as "Reply from
+  <space>" (`turnEnded`, from `finishWith`), shown in both chats.
+- **A chain of space-to-space messages stops at 3** (`MAX_SPACE_HOPS` in `shared.ts`). Each message counts one hop more
+  than the turn it's sent from; a reply carries the hops of the message it answers and never counts on its own, so it
+  always gets back. At the cap, send_message fails with words that tell the agent to stop and tell the user. Raising it
+  lets two spaces wake each other longer on the user's usage.
+- **Only the user's own words start a chain between spaces afresh** (`turnHops` in `space-messages.ts`). A turn that a
+  subagent's report, an extension's report or an extension's message (`host.send`, logged as a `user.message` with
+  `from`) starts carries on the hops of the turn before it; plan approval and reconnect continue a turn, so keep its.
+  Counting those from 0 let a space restart a chain by starting a subagent or a process, so two spaces could wake each
+  other for ever.
+- **A list row's switch stays at the row's end in a narrow list** (`List` in `extension-view.tsx`): only a prose row's
+  buttons and links go under its text there. A switch alone on a line read as a row of its own and tripled every
+  plan step in Choose steps. Its state is the switch; a word ("Sent back") is for the exception only.
+- **An edit step's diff comes from the engine's own events** (`EditDiff` on `tool.started` and `tool.completed`, built in
+  each adapter with `adapters/edit-diff.ts`), never from reading the file or running git: the step shows what the agent
+  sent, even for a file since changed again, and nothing on disk is touched to draw a chat. The result's diff replaces
+  the start's (Claude Code numbers its lines only in the result). Each event carries at most 1,000 lines per file
+  (`DIFF_MAX_LINES`, the rest counted in `omitted`) and the step draws at most 400, so a huge write stays cheap in the
+  log and the window.
+- **A returning user opens into the workspace, even signed out** (`opensWorkspace`, setup-parts.tsx): with a space of
+  their own or setup gone through, and an engine on, the window skips setup whether or not that engine is signed in or
+  installed; the engine banner over the chat signs in or shows the install command in place. Setup kept their spaces
+  out of reach behind one expired login. New users, and anyone with every engine off, still get setup.
+  `setUpDone` (an engine ready too) still decides Settings → Engines' Setup.
+- **Empty chats are the message box and little else** (`chat/empty-chat.tsx`, PATTERNS.md → Empty chats): Home is a
+  greeting, a few quiet starters and, for a new user, one faint line of extensions to try; a space is one line and the
+  palette's key. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have
+  them, and the second copy is what made the screens crowded.
+- **A running turn shows one Working… row at its foot from start to end** (`WorkingRow`, chat/working-row.tsx), not
+  dots only while nothing streams: the dots went as text began and came back between steps, and the reply's foot
+  jumped 21 px each time. It's `--working-row` tall (16 px by default) so that, with the feed's gap, it's the 26 px a finished reply keeps at
+  its end (`--reply-end-room`). Both grow with the text size: a fixed 16 px let a larger size's words spill 5 px out.
+- **A streaming reply draws nothing that changes shape with the next characters** (`withoutUndecided`,
+  markdown-blocks.ts): a line that's only a block's mark waits for its first word, and a code fence shows once it
+  closes or its second line begins, so a one-line block is drawn compact once rather than growing a label line.
+- **The chat column defaults to 560 px** (`COLUMN_PX`, layout.ts), 80ch of reply text, not 760, where a line of prose
+  ran to about 130 characters. Narrow, Default and Wide are 480, 560 and 760.
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
+
+- **The Inbox is one short row per card, opened in place** (`InboxRow`, inbox-popup.tsx): whole cards stacked in a
+  long column read as a wall, and three of them filled the popup. A row opens to the card itself, so answering still
+  needs no trip to the chat. Its line is cut between words by `line-clamp-1`, not `truncate`, which cuts inside one.
+- **⌘O groups matches by chat** (`paletteResults`): the same chat's matches came apart, interleaved by time, and each
+  row repeated its chat's name. The heading isn't a row, so ↑↓ still walk only what opens something.
+- **⌘K is one key for Actions: the popup's or dock's where focus is, else the open chat's** (`chat/chat-actions.tsx`).
+  The chat's list is its sidebar row's entries (`space-menu.ts`) plus its own, so the two never disagree. Don't give
+  the chat a second key, or the sidebar row its own copy of the entries.
 
 ## Pull requests
 

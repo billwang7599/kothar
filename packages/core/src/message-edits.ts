@@ -134,7 +134,10 @@ function previewOf(entries: readonly Entry[], taken: number[]): string {
   const found = taken.map((i) => entries[i]!)
   const input = found.find(isInput)
   if (input?.type === 'user.message') return `${input.text.startsWith('[subagent "') ? 'Message' : 'You'}: ${oneLine(input.text) || '(attachments)'}`
-  if (input?.type === 'worker.report') return `Report from ${input.name}: ${oneLine(input.text) || '(no reply)'}`
+  if (input?.type === 'worker.report') {
+    const from = input.space ? (input.space.reply ? 'Reply from' : 'From') : 'Report from'
+    return `${from} ${input.name}: ${oneLine(input.text) || '(no reply)'}`
+  }
   const said = found.find((e) => e.type === 'text.completed')
   if (said?.type === 'text.completed') return `Reply: ${oneLine(said.text)}`
   const tool = found.find((e) => e.type === 'tool.started')
@@ -315,11 +318,11 @@ export function openMessageEdits(deps: MessageEditsDeps) {
       const start = groupStart(chat.entries, entry)
       const before = chat.entries.slice(start, entry).flatMap((e): Omit<QueuedMessage, 'id'>[] => {
         if (e.type === 'worker.report' && e.quiet !== true) {
-          const { chatId, name, error, from } = e
-          return [{ text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }) } }]
+          const { chatId, name, error, from, space } = e
+          return [{ text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) } }]
         }
         if (e.type !== 'user.message') return []
-        return [{ text: e.text, ...(e.attachments && { attachments: e.attachments }) }]
+        return [{ text: e.text, ...(e.attachments && { attachments: e.attachments }), ...(e.from !== undefined && { from: e.from }) }]
       })
       const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
       remove(chat, entriesFrom(chat.entries, start), kept)

@@ -32,6 +32,15 @@ describe('toolLabel', () => {
   const names: Record<string, string> = { w1: 'Fix the login bug' }
   const chatName = (id: string) => names[id] ?? id
 
+  test('a submitted plan’s row gives its step count, not the goal the plan card shows just under it', () => {
+    const goal = 'Make the pricing page load in under one second'
+    expect(toolLabel('mcp__kothar__submit_plan', { goal, steps: ['Measure', 'Lazy-load', 'Measure again'] })).toEqual({
+      label: 'Submitted plan · 3 steps',
+    })
+    expect(toolLabel('mcp__kothar__submit_plan', { goal, steps: ['Measure'] })).toEqual({ label: 'Submitted plan · 1 step' })
+    expect(toolLabel('mcp__kothar__submit_plan', { goal })).toEqual({ label: 'Submitted plan' })
+  })
+
   test('fills labels in from the arguments', () => {
     expect(toolLabel('mcp__kothar__spawn_subagent', { task: 'Fix the\n  login bug' })).toEqual({
       label: 'Started subagent',

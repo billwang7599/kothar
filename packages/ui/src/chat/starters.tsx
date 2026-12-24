@@ -1,5 +1,6 @@
-// Starter prompts: a few ideas of what to ask, as chips in an empty chat. In a space a click puts the prompt in the
-// message box, unsent, so the user can change it first. Home's are whole questions, so a click asks one.
+// Starter prompts: a few ideas of what to ask, as quiet chips in Home's empty chat. Home's are whole questions, so a
+// click asks one; without an ask (a test, an extension's chat) a click puts the prompt in the box, unsent. A space's
+// empty chat has none: it's the message box and one line (PATTERNS.md → Empty chats).
 import { offerDraft } from '../drafts.ts'
 import { wantComposerFocus } from '../composer-focus.ts'
 
@@ -15,13 +16,6 @@ export const HOME_STARTERS: Starter[] = [
   { label: 'Plan my week', prompt: 'Help me plan my week. Ask me what’s on first.' },
 ]
 
-/** For a space, with a folder to work in. */
-export const SPACE_STARTERS: Starter[] = [
-  { label: 'Tour this folder', prompt: 'Give me a quick tour of this folder: what’s in it, how it’s laid out, and where to start.' },
-  { label: 'Suggest fixes', prompt: 'Look through this folder and suggest three small things worth fixing first.' },
-  { label: 'Write tests', prompt: 'Find the most important code here that has no tests, and write tests for it.' },
-]
-
 /** Puts a starter's prompt in the chat's box and focuses it. */
 export function pickStarter(chatId: string, prompt: string) {
   offerDraft(chatId, prompt)
@@ -29,11 +23,12 @@ export function pickStarter(chatId: string, prompt: string) {
 }
 
 /**
- * A round chip in an empty state (a starter, Home's New space…): a lifted pill that takes the accent edge on hover and
- * settles a shade darker while pressed (DESIGN.md → Empty states).
+ * A quiet round chip in an empty chat (Home's starters): a hairline pill on the page in muted text, no lift or shadow,
+ * so a suggestion never reads as louder than the message box. Hover brings the text up and the accent edge; pressed
+ * settles a shade darker (DESIGN.md → Empty states).
  */
 export const CHIP =
-  'rounded-full border bg-elevated px-12 py-4 text-sm text-text shadow-raised transition-[background-color,border-color,box-shadow] duration-(--fast) ease-(--ease) enabled:hover:border-accent enabled:active:bg-hover enabled:active:shadow-none disabled:opacity-60'
+  'rounded-full border px-12 py-4 text-sm text-muted transition-[color,background-color,border-color] duration-(--fast) ease-(--ease) enabled:hover:border-accent enabled:hover:text-text enabled:active:bg-hover disabled:opacity-60'
 
 type Props = { chatId: string; starters: Starter[]; disabled?: boolean; className?: string; onPick?: (starter: Starter) => void }
 

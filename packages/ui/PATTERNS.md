@@ -89,6 +89,9 @@ One short line about it
 - The full description and the wiki link live at the top of that page.
 - Extensions draw this with `ExtensionListItem.button.switch` (proposed by MCPTOGGLE); the core draws it with
   `SettingRow` + `Switch` (settings/rows.tsx). Today clicking a `SettingRow`'s name flips its switch; that goes.
+- In a narrow list the switch stays at the row's end and the name wraps beside it, never a switch on a line of its
+  own. The switch is the state: don't add an "On"/"Approved" word beside every row; a word marks only the exception
+  (such as "Sent back" on a plan step turned off).
 - Don't: put an "Options…" button, a gear and a › on the same row, or flip a switch from a click on its name.
 
 ### Parts of Kothar in Settings (core pieces)
@@ -223,6 +226,13 @@ the way in stays visible and shows its keys.
   One panel, rows 26 tall with 8 at the sides, names that wrap between words, a gliding wash, no open animation;
   danger rows are red and sit last under a divider; a ticked row is a checked item for screen readers. The ⋯ is always
   `MoreButton`. Never style a Radix menu by hand.
+- **A chat's Actions (⌘K):** in the open chat, ⌘K opens its Actions under its name in the header
+  (`chat/chat-actions.tsx`), the same panel and rows as a ⋯: for a space its sidebar row's entries (`space-menu.ts`,
+  shared, so the two never drift), plus Find in this chat, Show folders and files, the chat's extension commands and
+  Stop while it works; Delete… last. Rename turns the header's name into a `NameField` where it stands; Move to…
+  swaps the list for the groups (New group… stays the sidebar's, where the new group is named in place). The key shows
+  in the name's tooltip, never as text in the header. In a popup or dock (focus in it), ⌘K is that view's Actions;
+  over a dialog or menu it does nothing.
 - **Rows:** a row's secondary actions open the same list from a ⋯ icon (`MoreMenu` in `menu.tsx`, which feeds a
   row's entries to `actions-list.tsx`), shown on the selected row and on hover or
   focus, or from ⌘K while the row is selected. ⋯ and Actions are one component, so a mouse user and a keyboard
@@ -270,8 +280,19 @@ the way in stays visible and shows its keys.
   one, at most about 40 characters before the match so the match shows even at 420 px; the cut is marked "…" (one
   character, never "..."). Blocks a message keeps apart (a heading and its paragraph, list items, table rows) are
   joined with " · ", so "What changed" doesn't run into "I read". The end is cut by CSS with its own ellipsis.
-- **Inbox groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker;
-  each card's **Open** sits right after its "waiting 4m" line, beside the name, not at the far edge.
+- **Inbox groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker.
+- **Inbox rows** (`InboxRow`, inbox-popup.tsx): each card is one short row, a disclosure button: `Chevron`, who or
+  what in 600 (a subagent's name, else **Approval**, **Question** or the wait's own words), one muted line cut between
+  words (`line-clamp-1`, never `truncate`, which cuts inside a word), and the wait in `text-faint` at the end ("now",
+  "4m"). The line never repeats the space, which heads the group. Enter or a click opens the row to the card itself
+  (the agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a
+  lone card shows open. ↑↓ (Home, End) move focus between rows across groups, and the first row has focus as the popup
+  opens (`PopupFrame firstFocus`). Inside an open card the keys are the card's.
+- **Search groups** (⌘O): a query's message matches sit under their chat's name, a small `text-xs` 600 `--muted`
+  heading (`role="presentation"`, wrapping, never cut) that the arrows pass over; the rows under it show only the
+  match's line and its time, the chat's name in `sr-only` text for screen readers. A chat whose name matches comes
+  first, as its own row with no matches or as the heading of them; then the chats with the most matches, then the
+  newest. ↑↓ walk every row in the order shown.
 - Don't: add a list's own sort menu or a second search box.
 
 ### MCP servers: ready-made, your own, community
@@ -309,7 +330,26 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
   one, show the Add control alone.
 - A side panel tab with nothing in it says so in one line. How to get something there goes in a `Hint` or the wiki
   (Plan's "Pick Plan first in the message box's Mode menu…" is three lines).
-- Don't: mix button shapes in one empty state (Home's square "New space…" beside rounded suggestion pills).
+- Don't: mix button shapes in one empty state (a square button beside rounded suggestion pills).
+
+### Empty chats
+
+```
+                     Ask Home anything.
+     ( How do I use Kothar? ) ( What are spaces? ) ( Plan my week )
+
+        Community extensions to try: Git · Notes · Research
+ ┌──────────────────────────────────────────────────────────┐
+ │ Message                                                  │
+ └──────────────────────────────────────────────────────────┘
+```
+
+- **The message box is the action.** An empty chat has no glyph tile and says only what the box can't: Home one
+  greeting line and a few quiet questions; a space one quiet line on where agents work and the palette's key.
+- **Never repeat what's a step away.** New space is in the sidebar; Add a folder is the header's folder button, which a
+  folderless space's line points at. Don't add a second button for either.
+- **Suggestions stay quieter than the box:** hairline pills (`CHIP`) or faint text links, never lifted cards or
+  switches on a first screen.
 
 ## Counts and badges
 
@@ -418,10 +458,13 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
   its height on the intro, so nothing shifts when Skip setup appears.
 - **The way on** sits bottom right: a ghost **Skip for now** until the step has done something, then a primary
   **Continue**. It always works, offline or not.
-- **Skip setup** (top right) shows on Pick your AI only until an AI is ready; then Continue is the way on.
+- **One way past:** no Skip setup in the corner; Skip for now turns into Continue once an AI is ready.
 - **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
 - **A reload mid-setup comes back to setup.** The intro doesn't replay, but if the main folder's setup isn't done the
   window opens on Pick your AI, never on Home (`setup-gate.ts`).
+- **Setup is for new users.** Someone who's been here before (a space of their own, or setup gone through) opens into
+  the workspace even when their engine is signed out or not installed: the engine banner over the chat signs in or
+  shows the install command (`opensWorkspace`). Only with every engine off does setup open again.
 - **Leaving for the app** plays the intro's hand-off: the step's heading, words and card outlines turn into dots that
   draw the app's lines, then the app fades in ([the startup intro](DESIGN.md)). Mark new step text `data-handoff-text`
   and new cards `data-hairline="outline"` so they take part.

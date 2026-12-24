@@ -9,7 +9,8 @@ A **space** is a named chat with its own folders, files and `AGENTS.md`. Give ea
 own space.
 
 - **New space** in the sidebar (⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
-  one, or leave it empty. A space with no folder shows **Add a folder…** until you add one. **File → New space from
+  one, or leave it empty. A space with no folder works in a scratch folder until you add one with the folder button
+  at the top of the chat, which says **Add a folder**. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder. From a terminal,
   [`kothar space .`](/docs/cli/#kothar-space) opens the folder you're in as a space, making it the first time.
 - **Import from your setup…** makes several spaces at once, one per folder, and brings over your other agent apps'
@@ -51,9 +52,31 @@ own space.
   in its own folder in Kothar's main folder. Renaming a space moves nothing, two spaces can share a name, and
   deleting a space deletes all of it. Only what you share across spaces, such as notes and skills, is kept apart.
 
+## Spaces that talk to each other
+
+A space's agent can look at your other spaces and ask them things, so one project can check how another did
+something without you copying it across.
+
+- It can list your other spaces, read what was said in them and search them. It never sees their subagents.
+- It can send another space a message. That message shows in the other space as its own block, **From** and the
+  sending space's name, never as something you wrote. If that space is idle, it starts working on it; if it's busy,
+  the message waits for its current reply to end.
+- When that reply ends, it goes back to the space that asked, shown there as **Reply from** and the space's name, and
+  wakes it the way a subagent's report wakes its lead. So both spaces show who asked what, and what came back.
+- A space can never stop another space. Messages back and forth stop after 3 in a row, so two spaces can't keep
+  waking each other; the agent is told, and tells you instead.
+- **Settings → Permissions → Spaces can see each other** turns this off. Off, each space reaches only its own
+  subagents. Home always sees every space.
+
 ## Search and commands
 
-- **⌘O** (**Ctrl+O** on Windows and Linux) searches Home and every space by name and by what was said in them.
+- **⌘O** (**Ctrl+O** on Windows and Linux) searches Home and every space by name and by what was said in them. The
+  messages it finds are grouped by chat, each group under the chat's name: a chat whose name matches comes first, then
+  the chats with the most matches. **↑** and **↓** go through every match in order, and **Enter** opens the chat at it.
+- **⌘K** (**Ctrl+K**) opens the actions for the chat you're in, under its name at the top: **Rename** (the name turns
+  into a field where it is), **Find in this chat**, **Show folders and files**, **Pin**, **Move to…**, **Archive**,
+  what its extensions add, **Stop** while it works, and **Delete…**. They're the same as in its sidebar row's **⋯**.
+  Type to filter, then **Enter** runs one. In a popup or a panel with an **Actions** button, ⌘K opens that one instead.
 - **⌘F** (**Ctrl+F**) finds words in the chat you're reading, its whole history included, even the parts that haven't
   loaded yet. Every match is marked and the current one is filled in; the bar counts them (**3 of 12**). **Enter** goes
   to the next match and **Shift+Enter** to the one before, then **Esc** closes the bar and puts you back in the message
@@ -114,11 +137,13 @@ permission requests, questions, and bars an extension shows while it waits for y
   how many cards wait, and so does its name for screen readers. It's there with or without a chat open, and it can't be hidden.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
-- Cards are grouped by space, the one waiting longest first. Each says where it's from (**space › subagent**), how long
-  it has waited and the agent's last line, then shows the same buttons as in the chat. An answer in either place
-  answers both. A plan's card also has **Approve**, beside **Show plan**, so you can approve it without opening the
-  chat; to edit it, choose steps or cancel it, use **Show plan**.
-- **Open** goes to the card in its chat.
+- Cards are grouped by space, the one waiting longest first. Each is one short row: what it is (**Approval**,
+  **Question**, a plan's **Plan ready**) or which subagent it's from, one line of what it's about, and how long it has
+  waited. **↑** and **↓** move between the rows and **Enter** opens one to its card: the agent's last line and the same
+  buttons as in the chat. An answer in either place answers both. A lone card shows open. A plan's card also has
+  **Approve**, beside **Show plan**, so you can approve it without opening the chat; to edit it, choose steps or
+  cancel it, use **Show plan**.
+- **Open chat**, under an open card, goes to the card in its chat.
 - When several chats need you at once, the one notification they share opens the Inbox.
 - Finished and unread chats stay in the sidebar, not the Inbox.
 
@@ -243,9 +268,9 @@ switch.
 - Ask it how Kothar works: **How do I use Kothar?** and **What are spaces?** wait in an empty Home as starter
   questions, sent when you click one. Home answers from a guide that ships with each version of Kothar, so it matches
   the app you have.
-- An empty Home also suggests a few **community extensions** (Git, Notes, Research), each with a switch.
-  Turning one on asks once, then installs it from the Marketplace; it starts when Kothar restarts. The rest are in the
-  Marketplace (⌘⇧X). Nothing is downloaded until you turn one on.
+- When you're new, an empty Home also names a few **community extensions** to try (Git, Notes, Research). Click one
+  to see it in the Marketplace, where **Install** asks once, then installs and turns it on; it starts when Kothar
+  restarts. The rest are in the Marketplace (⌘⇧X). Nothing is downloaded until you install one.
 - Ask it general questions and personal tasks.
 - It sees every space: ask "what's happening everywhere?", or have it send a message to a space.
 - It can make new spaces for you.

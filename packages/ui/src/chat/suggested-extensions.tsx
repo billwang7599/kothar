@@ -1,15 +1,15 @@
-// Home's first welcome: a few community extensions to start with (SUGGESTED_EXTENSIONS, shipped with Kothar), so a new
-// user learns that the Marketplace exists and what lives there. Showing them reads nothing from the network. The group's
-// first row is the master switch for community extensions; each suggestion has its own switch, which asks once and
-// then installs it from the Marketplace and turns it on (the core's market.installSuggested), or turns it off. A
-// click on a suggestion's name opens the Marketplace on its entry. Offline, the ones not installed can't be turned on.
-// Setup's Pick your AI shows the same group with `folded`: only the master switch until it's on, then the suggestions
-// open under it (and fold away again when it's turned off). What the user did there is remembered (setup-parts.tsx), so
-// Home's first welcome doesn't ask again.
-import { useState } from 'react'
+// A few community extensions to start with (SUGGESTED_EXTENSIONS, shipped with Kothar), so a new user learns that the
+// Marketplace exists and what lives there. Showing them reads nothing from the network.
+// Setup's Pick your AI shows them as a group (SuggestedExtensions, `folded`): the master switch for community
+// extensions, then, once it's on, each suggestion with its own switch, which asks once and then installs it from the
+// Marketplace and turns it on (the core's market.installSuggested), or turns it off. What the user did there is
+// remembered (setup-parts.tsx), so Home doesn't ask again.
+// Home's first welcome shows them as one quiet line (SuggestedLine): each name opens the Marketplace on its entry, where
+// Install asks once and turns it on. A panel of switches made the first screen louder than the message box.
+import { Fragment, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
-import { confirm, ErrorText, GROUP, MOTION, SPRING, Switch, type ConfirmRequest } from '../controls.tsx'
+import { confirm, ErrorText, GROUP, Hint, MOTION, SPRING, Switch, type ConfirmRequest } from '../controls.tsx'
 import { extensionStatus, showInMarketplace, turnOnExtension } from '../marketplace.tsx'
 import { setCommunityExtensions } from '../settings/community.tsx'
 import { More } from '../settings/rows.tsx'
@@ -46,6 +46,37 @@ export function installOnQuestion(s: Suggested, communityExtensions: boolean): C
     'Kothar installs it from the Marketplace now. It starts when Kothar restarts.',
   ]
   return { text: `Turn on ${s.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install and turn on' }
+}
+
+export const SUGGESTED_LINE = 'Community extensions to try:'
+
+/**
+ * Home's first welcome: the suggestions not installed yet, as names in one quiet line, each opening the Marketplace on
+ * its entry (its one-line description in a tooltip). Nothing once they're all installed.
+ */
+export function SuggestedLine({ extensions }: { extensions: readonly ExtensionInfo[] }) {
+  const left = SUGGESTED_EXTENSIONS.filter((s) => !extensions.some((e) => e.id === s.id && e.community))
+  if (!left.length) return null
+  return (
+    <p className="mt-24 text-sm text-pretty text-faint" data-suggested-extensions>
+      {SUGGESTED_LINE}{' '}
+      {left.map((s, i) => (
+        <Fragment key={s.id}>
+          {i > 0 && <span aria-hidden="true"> · </span>}
+          <Hint text={s.line}>
+            <button
+              type="button"
+              className="rounded-sm text-muted transition-colors duration-(--fast) ease-(--ease) hover:text-text focus-visible:text-text"
+              data-suggested={s.id}
+              onClick={() => showInMarketplace('extension', s.id)}
+            >
+              {s.name}
+            </button>
+          </Hint>
+        </Fragment>
+      ))}
+    </p>
+  )
 }
 
 export function SuggestedExtensions(props: SuggestedExtensionsProps) {

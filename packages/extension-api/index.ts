@@ -116,12 +116,23 @@ export type UsageLimit = { label: string; usedFraction?: number; resets?: string
 // What an engine's usage command said: the limits it could read, and its whole text, kept in case a line wasn't read.
 export type LimitsReport = { limits: UsageLimit[]; text: string }
 
+// One run of lines in an edit: each line starts with ' ' (kept), '-' (removed) or '+' (added). oldStart and newStart:
+// the first line's number in the file before and after, when the engine says (an edit given only as old and new text
+// doesn't know where in the file it is).
+export type DiffHunk = { oldStart?: number; newStart?: number; lines: string[] }
+
+// What an edit tool did to one file, as the engine reported it, drawn as the step's diff. change: 'add' for a new file,
+// 'delete' for a deleted one. added and removed count every line, omitted ones too. omitted: lines left out of the hunks
+// to keep a very large edit small. Built by each adapter from its engine's own report: Kothar never reads the file.
+export type EditDiff = { path: string; change?: 'add' | 'delete'; hunks: DiffHunk[]; added: number; removed: number; omitted?: number }
+
 export type EngineEvent =
   | { type: 'turn.started' }
   | { type: 'text.delta'; text: string }
   | { type: 'text.completed'; text: string }
   | { type: 'thinking.delta'; text: string }
   // path: the file an edit or read is about, when the engine names one.
+  // diffs: what an edit call changes, when the engine's input says (its old and new text, or a patch).
   | {
       type: 'tool.started'
       toolId: string
@@ -130,10 +141,13 @@ export type EngineEvent =
       summary: string
       input: unknown
       path?: string
+      diffs?: EditDiff[]
     }
   // stopped: the call was cut short and the engine never reported its result (shown as stopped, not done or failed).
   // images: pictures the result carries (a screenshot, a picture the agent read), shown as thumbnails on the row.
-  | { type: 'tool.completed'; toolId: string; output: string; isError: boolean; stopped?: boolean; images?: ToolImage[] }
+  // diffs: what an edit call changed, when the result says more than its start did (such as line numbers); these
+  // replace the start's.
+  | { type: 'tool.completed'; toolId: string; output: string; isError: boolean; stopped?: boolean; images?: ToolImage[]; diffs?: EditDiff[] }
   | {
       type: 'permission.requested'
       requestId: string
@@ -227,16 +241,23 @@ export type ToolImage = { mimeType: string; data?: string; path?: string }
 
 export type Attachment = { name: string; path: string; mimeType: string; size: number }
 
+// A message between two spaces, carried on a worker.report entry (ChatEntry): reply when it answers one this chat sent.
+export type SpaceMessage = { hops: number; reply?: true }
+
 // One entry of a chat's log, as stored in log.jsonl. Streamed deltas aren't logged; the completed text is.
 export type ChatEntry = { at: string } & (
   // midTurn: sent while a turn ran, and taken in by it at this point (steering).
-  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true }
+  // from: sent by an extension (ExtensionHost.send), by that extension's id, not typed by the user.
+  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string }
   // quiet: a quiet child's report, logged for the user (NewChatSpec.showReport); it didn't start a turn.
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a worker with its own checkouts changed something there, one line per repo; it waits for review.
   // summary: the same in plain words, as the user reads it (its own work only, and where it went).
   // task: a subagent's whole task, when its name is that task cut short (its chat, the only other copy, is gone).
-  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[] }
+  // space: a message between two spaces, not a subagent's report: chatId and name are the other space's. Without reply,
+  // that space's agent sent it (send_message) and this chat's final reply goes back to it; with reply, it's that space's
+  // answer to a message this chat sent. hops: how many space-to-space messages led to it, counting this one.
+  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage }
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.
@@ -515,7 +536,7 @@ export type ExtensionHost = {
   // started over it waits with its first message queued and starts when a slot frees. With quiet, its reply comes to
   // the extension instead (NewChatSpec.quiet).
   createChat(spec: NewChatSpec): { id: string }
-  // Sends a message as if the user typed it, queued behind a running turn.
+  // Sends a message as if the user typed it, queued behind a running turn. It's logged with from, the extension's id.
   send(chatId: string, text: string): void
   // Hands the chat's agent the result of background work it started, as a worker's final reply reaches its lead: shown in
   // the transcript as a report under name, queued for the agent (after a running turn, or at once when the chat is idle)
@@ -1181,7 +1202,7 @@ export type ExtensionListItem = {
   // The detail and excerpt give way first.
   label: string
   // For rows that are prose, such as a plan's steps: in a narrow list (under about 360 px) the row's button and link go
-  // under the label instead of beside it.
+  // under the label instead of beside it. A switch (button.switch) stays beside it, at the row's end, at any width.
   wrap?: boolean
   // One line, for a short list of places such as bookmarks: the label is cut with … after the last word that fits
   // instead of wrapping (the whole label shows on hover, only when it's cut), and the detail stays whole beside it at

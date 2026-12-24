@@ -188,6 +188,8 @@ type PopupFrameProps = {
   content?: React.RefObject<HTMLDivElement | null>
   // Read on close: true when the popup handed focus somewhere itself, so it isn't put back.
   focusTaken?: () => boolean
+  // Read as it opens: what takes focus first (the Inbox's first row), instead of the popup itself.
+  firstFocus?: () => HTMLElement | null | undefined
   // What closing does (×, Esc, a click outside): an extension's popup closes the open popup; Settings and the
   // Marketplace, which keep their own open state, pass their own (Settings asks first about unsaved text).
   onClose?: () => void
@@ -207,7 +209,7 @@ type PopupFrameProps = {
  * maximised popup, then closes it. Opening it puts focus in the popup itself; closing it puts focus back where it was,
  * or in the message box when that's gone.
  */
-export function PopupFrame({ id, title, chatId, content: given, focusTaken, onClose = () => openPopup(null), actions, full = false, compact = false, children }: PopupFrameProps) {
+export function PopupFrame({ id, title, chatId, content: given, focusTaken, firstFocus, onClose = () => openPopup(null), actions, full = false, compact = false, children }: PopupFrameProps) {
   const own = useRef<HTMLDivElement>(null)
   const content = given ?? own
   const saved = usePopupSize(id)
@@ -235,7 +237,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, onCl
               aria-describedby={undefined}
               onOpenAutoFocus={(e) => {
                 e.preventDefault()
-                content.current?.focus()
+                ;(firstFocus?.() ?? content.current)?.focus()
               }}
               onCloseAutoFocus={(e) => {
                 e.preventDefault()

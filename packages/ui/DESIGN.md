@@ -113,6 +113,8 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Composer** | The message box: one calm row under it with Attach, the model's short name, an icon shield for permissions, Research, and one round button that is Send, or Stop while a turn runs and the box is empty. Extras fold into one ⋯ when narrow | Typing adds or removes no button; the round one crossfades between Stop and Send, Esc stops, and Enter's meaning is in Send's hint ([INTERACTIONS.md → Send and Stop](INTERACTIONS.md#17-send-and-stop)). While a turn runs the placeholder says it in plain words ("Working… Type to add to this turn"), never "steers". While an extension waits on the user (a plan to approve, Chrome handed over) nothing is working, so the box reads as the user's turn: no shimmer, Send in place of Stop (Esc still stops), and "Write back, or answer above", with no "when" a narrow box would cut. The shield is the one place that says the chat's permissions: the header shows Allow all only when there's no box. Its menu gives each profile one short line, the full rules in the row's tooltip. Shift+Tab always moves focus; ⌘⇧P (remappable) switches Always ask ⇄ Read only. `/` opens a **tray** out of the box's top edge: the box's width and radius, on the box's own solid `bg-elevated` (never `material`, so the chat can't show through), its bottom tucked 12 px behind the box |
 | **Memory** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
 | **Actions ⌘K** | One searchable list of a view's secondary actions, behind a visible "Actions ⌘K" button | [PATTERNS.md → Actions](PATTERNS.md#actions) |
+| **A chat's Actions** | ⌘K in the open chat: the same list, hanging 8 px under the chat's name in the header, with the space's row entries and the chat's own; Rename in place in the header | [PATTERNS.md → Actions](PATTERNS.md#actions) |
+| **Inbox rows** | One short row per card (who or what, a line cut between words, the wait), opening in place to the card | [PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
 | **Parts of Kothar in Settings** | A core piece (Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Plan, Reconnect…) are sections of Agents. Settings → Extensions lists only what's installed from the Marketplace, with one Category select and one Sort by | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
@@ -253,7 +255,10 @@ placeholders and meta. A subtitle is one size smaller **or** one colour quieter,
 
 - Reading text (messages, documents, notes) is **60–75 characters per line** at most
   ([Bringhurst](https://en.wikipedia.org/wiki/The_Elements_of_Typographic_Style), 45–75 for body text): `max-w-[68ch]`
-  in a wide pane, left-aligned with the pane's padding. The chat's column (`--column`, a user setting) is the exception.
+  in a wide pane, left-aligned with the pane's padding. The chat's column (`--column`, Settings → Appearance → Chat
+  width) is set in pixels and defaults to **560 px**, 80ch of a reply's 13 px Archivo (`COLUMN_PX`, layout.ts), centred
+  in the pane; Archivo is narrow, so that's about 100 letters of prose. At 760 a line ran to about 130. It never
+  grows past the pane, so a 700 px window gets the pane's width less its padding.
 - A Settings hint or row subtitle stays one line (about 90 characters, [PATTERNS.md](PATTERNS.md#settings-rows)).
 
 ### Mono
@@ -278,10 +283,12 @@ follow the user's locale.
 - **When something happened:** `3:40 PM` today, `Yesterday`, `Dec 3`; with the time where it matters.
 - **When something ahead happens:** `Resets at 6:00 PM`, `tomorrow at 9:30 AM`, `on Monday at 6:00 PM`.
 - **How long:** `waiting 5m`, `in 40s`, `1h 30m`.
-- **A time that ticks** (a running step's `12s`, the Inbox's `waiting 4m`) is a `LiveTime` (`live-time.tsx`): the one
+- **A time that ticks** (a running step's `12s`, an Inbox row's `4m`) is a `LiveTime` (`live-time.tsx`): the one
   clock in `elapsed.ts` writes its text straight into its node (`tickText`, a ref callback), so the row, list or chat
   around it never renders again for it. A time drawn from `useNow()` re-renders the whole component each tick; keep
   that for words that age slowly inside a component that's cheap to draw.
+- **A running turn's time reads as a clock** past a minute (`1:05`, `1:02:05`, `workingTime`), not `1m 5s`: it ticks
+  in place beside "Working…", and a clock's figures change one at a time.
 
 
 - **Names never cut.** A space, chat, artifact, note, extension or branch title wraps (`break-words`, `text-wrap:
@@ -358,12 +365,18 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Table head | the table's 13 | 600, sans, as written (no capitals, no mono) | on `--panel` |
 | List item | body | 400 | 4 between items; 20 indent |
 | Inline code | 0.88em mono | 400 | |
-| Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`) |
+| Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`). One line: 6 / 12, one row |
 
 - **No raw marks while a reply streams.** The paragraph being typed hides a mark it opened and hasn't closed yet (a
   trailing `**`, an inline code tick, a `*` or `_` starting emphasis at a word): the words after it show plain, and the
   mark comes back as bold or code once its closer arrives (`withoutOpenMarks`, markdown-blocks.ts). Code and math
   fences are left alone.
+- **Nothing changes shape as a reply streams.** A line still being typed that's only a block's mark (`#`, `-`, `1.`,
+  `>`, a fence's ticks) waits for its first word: drawn, it was a paragraph that turned into a heading or a list, and a
+  lone `-` under a paragraph made that paragraph a heading for a moment. A code fence waits until it's known to hold one
+  line or more (it closes, or its second line begins), so it takes its one-row or labelled shape once, and its closing
+  ticks never draw as a line of code (`withoutUndecided`). The caret is drawn out of the line's flow, so the word being
+  typed never wraps with it and comes back.
 - **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
   views and diffs (styles.css, from `--accent`, `--green`, `--amber`, `--red`, `--muted`, `--faint` and `--text`, so
   every theme, light and dark, gets them for free). The parsers load late (`code-colours.ts`): until they're in, the
@@ -381,6 +394,10 @@ are a document's structure, so they sit **one or two steps above the body, never
 - **Language label.** A block in a language Kothar knows names it as written in the fence (`ts`, `sh`), in a 28 px line
   of its own at the block's top: `text-xs` mono, `--faint`, not selectable. The corner buttons (Run, Wrap lines, Copy
   code) sit in that line, so they never cover the code's first line. An unknown or missing language gets no label.
+- **One line is one row.** A block of a single line (a command, a path) is a compact row, 6 px above and below, about
+  30 px tall in all: its language sits at the row's end in the same quiet style, giving way to the corner buttons on
+  hover or focus, and the code keeps clear of it. A 28 px label line over one line of code made a one-liner three
+  lines tall. Longer blocks keep the label line.
 - **Long blocks fold.** Past 30 lines (`FOLD_LINES`) a block shows its first 30, fading into the well's colour over its
   last 40 px, above a full-width **Show all N lines** (`text-sm`, `--muted`, the ink wash on hover). It opens and closes
   as one height change (`max-height` in the pre's own `lh`, `--base`, `--ease`; instant with Reduce Motion), and **Show
@@ -586,9 +603,19 @@ the one line in `text-body` semibold, one quiet line saying what will show up, t
 or the keys worth knowing (`EmptyKey`, a lifted key cap with what it does, from the live keymap). It rises 4 px once as
 it shows (`empty-rise`; none under Reduce Motion). A popup holding only an empty state is a small sheet sized to it
 (`PopupFrame`'s `compact`: 440 px wide, high in the window like Spotlight, no resize corner or maximise), and takes its
-usual size once something arrives. Today: the Inbox, Home, a new space and the window with no space open. Round chips
-in one (starters, Home's New space…) share `CHIP` (starters.tsx): lifted, accent edge on hover, a shade darker while
-pressed. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
+usual size once something arrives. Today: the Inbox and the window with no space open. Layout rules are in
+[PATTERNS.md → Empty states](PATTERNS.md#empty-states).
+
+**Empty chats are calmer still (2026-12-18, *ours*; Apple, Raycast, Hermès).** A chat with no messages already has its
+message box, the thing to do, so its empty state has no glyph tile and only what the box can't say. **Home:** one
+greeting line ("Ask Home anything.", `text-body` semibold), a few quiet starter questions, and for a new user one faint
+line of community extensions to try. Nothing repeated from elsewhere: New space lives in the sidebar, and the old
+"Including how Kothar works…" line is what the starters show. **A space:** no title (the header names it), one quiet
+`text-sm` line on where agents work (the folder in the code face), and one key, the palette's (`KeyHints max={1}`),
+since ⌘P reaches every other. No starters, no "Drop files" line (dragging shows its own overlay) and no Add a folder
+button: the header's folder button is the one way, and the line points at it. Starters use `CHIP` (starters.tsx), a
+quiet pill: hairline border, `--muted` text, no lift or shadow, so a suggestion never reads louder than the box; hover
+brings the text to `--text` with the accent edge, pressed settles a shade darker.
 
 ## Key caps
 
@@ -809,22 +836,27 @@ install it sent is still followed), so the notice is never shown twice; it's bac
 
 ## Suggesting community extensions
 
-Home's first welcome (an empty Home) names the idea once for a new user (`chat/suggested-extensions.tsx`): one group
-under the starters, its first row the **Community extensions** master switch (with a short ⓘ, and the same confirm as
-Settings), then a few suggestions from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each row is a name over
-one short line, with only its switch turning it on or off; a click on the name opens the Marketplace. Turning one on
-asks once (where it's from, that it runs code, what else turns on), then installs and turns it on in one go, the
-switch held on with **Installing…** as its line, then the extension's status (Starts when Kothar restarts). A failure
-is an error line under it, the switch back off. Under the group, one faint line: "Find more in the Marketplace, in
-Settings or with ⌘⇧X", the keys from the live keymap. Showing it sends nothing: no catalog is read until a switch is
-turned on. Offline, that line says so and only installed ones can be switched. While the Marketplace is off, it
-isn't shown.
+Home's first welcome (an empty Home) names the idea once for a new user, quietly (`SuggestedLine` in
+`chat/suggested-extensions.tsx`): one faint `text-sm` line under the starters, "Community extensions to try: Git ·
+Notes · Research", from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each name is a `--muted` text button
+(its one-line description in a tooltip) that opens the Marketplace on its entry, where Install asks once and turns it
+on. Ones installed already drop out, and the line goes once all are. Showing it sends nothing. While the Marketplace is
+off, or setup dealt with extensions, it isn't shown. (Until 2026-12-18 Home showed setup's whole group of switches;
+on the first screen it read louder than the message box.)
 
-Setup's **Pick your AI** has the same group under the engine cards, folded (`folded`): only the master switch, off,
+The group (`SuggestedExtensions`): its first row the **Community extensions** master switch (with a short ⓘ, and the
+same confirm as Settings), then each suggestion as a name over one short line, with only its switch turning it on or
+off; a click on the name opens the Marketplace. Turning one on asks once (where it's from, that it runs code, what else
+turns on), then installs and turns it on in one go, the switch held on with **Installing…** as its line, then the
+extension's status (Starts when Kothar restarts). A failure is an error line under it, the switch back off. Under the
+group, one faint line: "Find more in the Marketplace, in Settings or with ⌘⇧X", the keys from the live keymap. Offline,
+that line says so and only installed ones can be switched.
+
+Setup's **Pick your AI** has the group under the engine cards, folded (`folded`): only the master switch, off,
 until the user turns it on (the same confirm as Settings); then the suggestions and the line under them open below it
 as a fold does (height with `SPRING.base`, instant under reduced motion), and fold away again when it's turned off.
 Each suggestion keeps its own switch rather than a picker to install several on Continue: one click (and the same
-one confirm) installs it, as on Home, so the two places work alike and setup never installs anything the user didn't
+one confirm) installs it, as the Marketplace's Install does, and setup never installs anything the user didn't
 switch on. It's a section of Pick your AI, not a step of its own, so setup stays one screen long. Turning community
 extensions on there, or installing a suggestion, is remembered (`kothar.setup.extensions` in `setup-parts.tsx`), and
 Home's first welcome then leaves its suggestions out; turned back off with nothing installed, it's forgotten, and Home
@@ -872,7 +904,7 @@ A transcript reads as finished when its turns are evenly spaced: the space says 
 | Between | Space |
 |---|---|
 | Rows of one turn (the message, its steps, texts, cards, an error) | 10 (the feed's gap) |
-| The end of a reply and the next message or report | 36: the reply's end keeps 26 inside its own box (`pb-26` on `ReplyEnd`), plus the gap; the message drops its own 14 there |
+| The end of a reply and the next message or report | 36: the reply's end keeps 26 inside its own box (`--reply-end-room` on `ReplyEnd`, growing with the text size), plus the gap; the message drops its own 14 there |
 
 Every finished reply ends its turn this way, one with no words too (only steps or an error), so the gap never depends on
 whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
@@ -898,9 +930,31 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 - **The fold arrow sits on the letters.** A step row's `›` is centred on its text's lowercase, not its box: `Row` moves
   the `Chevron` down 1.5 px (`--chevron-y`), and 3 px when the row is led by a mono name, since IBM Plex Mono draws
   lower in its box than Archivo. Measured from pixels at 4×; within about half a pixel on quiet and card rows.
+- **A running turn says how long, at its foot.** Under everything the turn has drawn, one quiet `text-sm` row:
+  **Working… 12s** (the composer's sweep on the word, the time `--faint` and tabular), `1:05` past a minute and
+  `1:02:05` past an hour (`workingTime`, as a clock reads, like T3 Code's), counted from the message that started the
+  turn; **Stopping…** while it stops. It stays from start to end, so nothing at the reply's foot comes and goes as text
+  and steps take turns (the working dots did, and the reply jumped). It's one line tall, `--working-row` (16 px at the
+  default text size, growing with it so the words never spill): with the feed's 10 px gap it's the room a finished
+  reply keeps at its end (`--reply-end-room`, 26 px by default), so the turn ending moves nothing at any text size. Cut off from Kothar it keeps its room
+  empty. The time is a `LiveTime`, so it never draws the transcript again.
 - **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
   tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time
   says it's alive and how long it's been. Its open body, with no output yet, keeps the dots.
+- **An edit shows what it changed.** A step that edits or writes a file carries its diff under the row, open or folded
+  (`EditDiffs`, `chat/edit-diff.tsx`), and `+3 −2` at the row's end, in the changes line's style (mono `text-xs`,
+  tabular, green and red, a zero left out). The diff is a code block's sunken well (`--panel`, hairline,
+  `shadow-sunken`, `rounded-lg`) in mono `text-xs` at 1.5: removed lines tinted `red/10` with `−`, added `green/10` with
+  `+`, kept ones `--muted`; the words that changed within a line are marked a shade stronger, and the syntax colours are
+  the code blocks' (plain until they load). Line numbers in `--faint`, one column (the new file's, a removed line's
+  old), only when the engine gave them; hunks apart get a quiet `⋯` between. It's lighter than the Changes review
+  (`DiffView`): no comments, no line links, no unchanged-line folds, and the one file's name isn't repeated over it (the
+  row says it); a step that changed several names each, with its counts. Past 8 lines it shows its first 8, fading
+  into the well, over a full-width **Show all N lines** (`text-sm`, `--muted`, the ink wash on hover), and **Show
+  less**; a diff only two lines over shows whole. Opened, it draws at most 400 lines and counts the rest ("4,600 more
+  lines not shown"), so a huge write never slows the chat. Lines never wrap: a long one scrolls sideways inside the
+  well, never the page. A failed, denied or stopped edit changed nothing, so it shows no diff; one waiting for a yes
+  shows what it would change.
 - **A retry says it once.** A turn continued after the connection dropped (Reconnect) that starts its reply over with
   the same words draws them once: the repeat leaves no row and no gap, and Copy takes the words once
   (`liveFacts(chat).repeats`).

@@ -445,6 +445,27 @@ it('passes on only the events the tools use, unless a call asks for all of a tab
   expect(seen()).toEqual(['Network.requestWillBeSent', 'Network.dataReceived', 'Page.loadEventFired'])
 })
 
+it("passes on a tab's console and response events only once asked to watch them, and never what isn't watchable", async () => {
+  const { relay, agent } = await paired()
+  const sales = await cdpClient(relay, 'sales')
+  await sales.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
+  await sales.send('Target.createTarget', { url: 'https://example.com' })
+  const session = sales.events[0]!.params.sessionId as string
+  const tabId = Number(session.replace('kothar-tab-', ''))
+  const seen = () => sales.events.map((e) => e.method).filter((m) => m !== 'Target.attachedToTarget')
+  agent.events.onDebuggerEvent({ tabId }, 'Runtime.consoleAPICalled', { type: 'log', args: [] })
+  agent.events.onDebuggerEvent({ tabId }, 'Network.responseReceived', { requestId: '1' })
+  agent.events.onDebuggerEvent({ tabId }, 'Page.loadEventFired', {})
+  await until(() => seen().includes('Page.loadEventFired'))
+  expect(seen()).toEqual(['Page.loadEventFired'])
+  await sales.send('Kothar.watchEvents', { methods: ['Runtime.consoleAPICalled', 'Network.responseReceived', 'Network.dataReceived'] }, session)
+  agent.events.onDebuggerEvent({ tabId }, 'Network.dataReceived', { requestId: '2', dataLength: 9 })
+  agent.events.onDebuggerEvent({ tabId }, 'Runtime.consoleAPICalled', { type: 'log', args: [] })
+  agent.events.onDebuggerEvent({ tabId }, 'Network.responseReceived', { requestId: '2' })
+  await until(() => seen().includes('Network.responseReceived'))
+  expect(seen()).toEqual(['Page.loadEventFired', 'Runtime.consoleAPICalled', 'Network.responseReceived'])
+})
+
 it("a popup from an agent's tab is its space's, in the Kothar group, and Chrome's events reach that space's clients only", async () => {
   const { relay, fake, agent } = await paired()
   const sales = await cdpClient(relay, 'sales')

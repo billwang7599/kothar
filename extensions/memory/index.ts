@@ -634,7 +634,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           'calls.',
         type: 'select',
         options: [
-          { value: 'tree', label: 'Summary tree (zoomable)' },
+          { value: 'tree', label: 'Summary tree' },
           { value: 'rolling', label: 'Rolling summary' },
         ],
         default: 'tree',

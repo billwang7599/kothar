@@ -66,10 +66,10 @@ test('shell, diff, Rust, C++, Java, SQL, TOML, Markdown and Swift blocks get syn
 })
 
 test('a code block in a language Kothar knows names it in a quiet label; an unknown or missing one has none (N-B2)', () => {
-  const { host } = draw([fence('ts', 'const a = 1'), fence('brainfuck', '++'), fence('', 'plain')].join('\n\n'))
+  const { host } = draw([fence('ts', 'const a = 1\nconst b = 2'), fence('brainfuck', '++\n--'), fence('', 'plain\ntext')].join('\n\n'))
   const labels = [...host.querySelectorAll('.code-block')].map((b) => b.querySelector('[data-code-label]')?.textContent ?? null)
   expect(labels).toEqual(['ts', null, null])
-  // Its corner buttons sit in the label's line rather than over the code.
+  // Its corner buttons sit in the label's line rather than over the code (a one-line block is a row of its own, below).
   const [ts, unknown] = [...host.querySelectorAll('.code-block')]
   expect(ts!.querySelector('button[aria-label="Copy code"]')!.className).toContain('top-2')
   expect(unknown!.querySelector('button[aria-label="Copy code"]')!.className).toContain('top-6')
@@ -107,4 +107,34 @@ test('a block still streaming folds as it passes FOLD_LINES lines and keeps that
   const height = host.querySelector('pre')!.style.maxHeight
   render(`${open}${lines(FOLD_LINES + 5)}\n\`\`\`\n\nDone.`)
   expect(host.querySelector('pre')!.style.maxHeight).toBe(height)
+})
+
+test('a one-line block is one compact row, its language at the row’s end; a longer block keeps its label line', () => {
+  const { host } = draw([fence('sh', 'npm run dev'), fence('ts', 'const a = 1\nconst b = 2'), fence('', 'plain')].join('\n\n'))
+  const [one, two, plain] = [...host.querySelectorAll<HTMLElement>('.code-block')]
+  expect(one!.hasAttribute('data-one-line')).toBe(true)
+  expect(one!.querySelector('[data-code-label]')!.textContent).toBe('sh')
+  // Its buttons are centred on the row, not in a label line above it.
+  expect(one!.querySelector('button[aria-label="Copy code"]')!.className).toContain('top-3')
+  expect(two!.hasAttribute('data-one-line')).toBe(false)
+  expect(two!.querySelector('button[aria-label="Copy code"]')!.className).toContain('top-2')
+  expect(plain!.hasAttribute('data-one-line')).toBe(true)
+})
+
+test('a code block streaming in takes its final shape once, with its language, and never changes it', () => {
+  // Each character as it arrives: whenever the block shows, it has the label and the one-line or longer shape it
+  // ends with. Before, it showed with no label while its language was half typed, and its closing ticks drew a line.
+  for (const reply of ['Run it:\n\n```sh\nnpm run dev\n```\n\nDone.', 'Then:\n\n```ts\nconst a = 1\nconst b = 2\n```\n\nDone.']) {
+    const { host: last } = draw(reply)
+    const final = last.querySelector('.code-block')!
+    const shape = (block: Element) => [block.querySelector('[data-code-label]')?.textContent, block.hasAttribute('data-one-line')]
+    const { host, render } = draw('', true)
+    for (let at = 1; at <= reply.length; at++) {
+      render(reply.slice(0, at))
+      const block = host.querySelector('.code-block')
+      if (block) expect(shape(block), JSON.stringify(reply.slice(0, at))).toEqual(shape(final))
+      const lines = block?.querySelector('pre')!.textContent!.replace(/\n$/, '').split('\n') ?? []
+      expect(lines.some((line) => /^`+$/.test(line)), JSON.stringify(reply.slice(0, at))).toBe(false)
+    }
+  }
 })

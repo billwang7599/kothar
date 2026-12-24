@@ -17,6 +17,31 @@ Then it works in every space, with nothing to set up per space.
   comes to the front. You do it there and click **Done**, and the agent carries on.
 - Agents never ask you for passwords or codes. You type them yourself, in Chrome.
 
+## What agents can do
+
+Agents read a page as short lines of text, with a ref such as `e12` for each thing they can click or type into. They
+can:
+
+- **Open, read and act on pages:** open an address (or go back, forward, reload), read the page in parts, click,
+  type, pick from lists, press keys, upload a file (it always asks you first), switch and close tabs, and take a
+  screenshot when how it looks matters.
+- **Find text on a page:** the lines that hold it, with the refs to act on.
+- **Read the page's console:** logs, warnings, errors and uncaught exceptions since the page loaded, the way
+  DevTools shows them. Useful when an agent is checking a web app it's building.
+- **Read the page's requests:** each request's method, status, type, address, time and size, only the failed ones, or
+  one request in full with its response body.
+- **Send a DevTools command** to their own tab for anything else. Reading or changing your cookies, and anything
+  past the agent's own tab, is refused; anything out of the ordinary asks you first.
+
+Nothing is recorded until an agent asks. The first time it asks for the console or the requests on a tab, Chrome
+hands over what the page logged so far, and requests the page already made are listed from its own timing records
+(without their bodies). From then on Kothar keeps the newest 200 of each for that tab, in memory, until the tab goes
+to a new page. Nothing is sent anywhere but to the agent that asked.
+
+Agents get a page as soon as it's ready: once its content has loaded and its network has been quiet for a moment. A
+connection the page keeps open (live updates, a chat widget) stops counting after half a second, and a page that keeps
+streaming in is read 3 seconds after it arrived.
+
 ## Connect Chrome
 
 1. Click **Connect Chrome** in **Settings → Browser**. The page shows three steps and waits for Chrome.

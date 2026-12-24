@@ -1,10 +1,11 @@
 // The browser tools agents call, as Kothar extension tools on the Kothar MCP server: a few small ones for the usual
-// jobs (open a page, read it, click, type, tabs, a screenshot) and browser_cdp, the raw DevTools protocol on the chat's
+// jobs (open a page, read it, find text on it, click, type, tabs, a screenshot, its console and requests) and browser_cdp, the raw DevTools protocol on the chat's
 // own tab, for the rest. All of them drive the space's tabs in the user's Chrome over Kothar's own CDP client
 // (client.ts), through the Kothar Chrome extension's relay (relay.ts).
 import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } from '@kothar/extension-api'
-import { CdpClient, CdpError, nextReady, type Page, Pages, settle, unlessDialog } from './client.ts'
-import { ALL_EVENTS } from './relay.ts'
+import { CdpClient, CdpError, nextReady, type Page, Pages, READY_CAP_MS, settle, unlessDialog } from './client.ts'
+import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
+import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
 import { checkCdp } from './safety.ts'
 import { changes, format, paginate, readFrames, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
 
@@ -20,6 +21,8 @@ export type ToolsOptions = {
   ready: () => boolean
   // How long the network must be quiet before a page is read (tests: shorter).
   settleMs?: number
+  // The most a page that arrived waits to count as ready, still streaming in (tests: shorter).
+  readyCapMs?: number
 }
 
 // Once a page is ready, the most to wait for its network to go quiet: a page that keeps fetching is read as it is then.
@@ -36,7 +39,15 @@ const FULL_PAGE_MAX = 8_000
 // A tab as the tools know it: its refs, its last snapshot's lines (for changes), and the read a cursor pages through
 // (paged), kept until the tab goes to a new page or an agent acts on it, so later parts are cut from the same read
 // rather than a new one: quick on a long page, and nothing shifts between parts on a page that keeps changing.
-type Tab = { refs: Refs; last?: string[]; paged?: { lines: string[]; head: string } }
+// console and network: what browser_console and browser_network show, kept from the first time an agent asks on the tab.
+type Tab = { refs: Refs; last?: string[]; paged?: { lines: string[]; head: string }; console?: ConsoleLog; network?: NetworkLog }
+
+// The events browser_console and browser_network need passed on, beyond those every tab passes on (agent.js WATCHABLE).
+const CONSOLE_EVENTS = ['Runtime.consoleAPICalled', 'Runtime.exceptionThrown', 'Log.entryAdded']
+const NETWORK_EVENTS = ['Network.responseReceived', 'Network.webSocketCreated', 'Network.webSocketClosed']
+// How many console messages or requests a list shows unless asked for more, and the most a find shows.
+const LIST_DEFAULT = 50
+const FIND_MAX = 50
 // ids: each tab's short id (t3) by its target id, for browser_tabs. A tab keeps its id while it's open and no id is
 // given twice, so another chat opening or closing a tab never makes an agent's id point somewhere else.
 type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number }
@@ -102,6 +113,7 @@ export function createBrowserTools(options: ToolsOptions) {
   // Each chat's tab (its target id), so chats in one space each keep to their own.
   const current = new Map<string, string>()
   const settleMs = options.settleMs ?? 200
+  const readyCapMs = options.readyCapMs ?? READY_CAP_MS
 
   const connect = async (spaceId: string): Promise<Connection> => {
     const endpoint = await options.endpointOf(spaceId)
@@ -125,8 +137,37 @@ export function createBrowserTools(options: ToolsOptions) {
           tab.refs.clear()
           tab.last = undefined
           tab.paged = undefined
+          // As DevTools' panels do: the console starts over, and the requests keep the new document's own.
+          tab.console?.clear()
+          tab.network?.newDocument(params.frame?.loaderId)
         }
       })
+      // A tab's console and requests, once an agent has asked for them there; only the tab's own page, not its
+      // cross-site frames' sessions.
+      const recorded = (sessionId: string | undefined) => {
+        const page = sessionId ? pages.bySession(sessionId) : undefined
+        const tab = page && tabs.get(page.targetId)
+        return tab && page ? { tab, url: page.url } : undefined
+      }
+      const onConsole = (method: string, add: (log: ConsoleLog, params: any, url: string) => void) =>
+        client.on(method, (params, sessionId) => {
+          const at = recorded(sessionId)
+          if (at?.tab.console) add(at.tab.console, params, at.url)
+        })
+      onConsole('Runtime.consoleAPICalled', (log, params, url) => log.api(params, url))
+      onConsole('Runtime.exceptionThrown', (log, params, url) => log.exception(params, url))
+      onConsole('Log.entryAdded', (log, params, url) => log.entry(params, url))
+      const onNetwork = (method: string, add: (log: NetworkLog, params: any) => void) =>
+        client.on(method, (params, sessionId) => {
+          const log = recorded(sessionId)?.tab.network
+          if (log && typeof params?.requestId === 'string') add(log, params)
+        })
+      onNetwork('Network.requestWillBeSent', (log, params) => log.sent(params))
+      onNetwork('Network.responseReceived', (log, params) => log.response(params))
+      onNetwork('Network.loadingFinished', (log, params) => log.finished(params))
+      onNetwork('Network.loadingFailed', (log, params) => log.failed(params))
+      onNetwork('Network.webSocketCreated', (log, params) => log.socketOpened(params))
+      onNetwork('Network.webSocketClosed', (log, params) => log.socketClosed(params))
       await pages.start()
       return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1 }
     })()
@@ -246,7 +287,7 @@ export function createBrowserTools(options: ToolsOptions) {
     // Made when a navigation starts, so its document's ready events are the ones waited for.
     let ready: Promise<unknown> | undefined
     const started = (params: { frameId?: string }, sessionId: string | undefined) => {
-      if (sessionId === page.sessionId && params.frameId === page.targetId) ready ??= nextReady(client, page, 10_000)
+      if (sessionId === page.sessionId && params.frameId === page.targetId) ready ??= nextReady(client, page, 10_000, readyCapMs)
     }
     const offs = [client.on('Page.frameRequestedNavigation', started), client.on('Page.frameStartedLoading', started)]
     try {
@@ -371,6 +412,78 @@ export function createBrowserTools(options: ToolsOptions) {
   })
 
   const REF = { type: 'string', description: 'An element ref from the snapshot, e.g. e12' }
+  const LIMIT = { type: 'integer', minimum: 1, maximum: LOG_MAX, description: `How many of the newest to show; default ${LIST_DEFAULT}` }
+  const limitOf = (input: Record<string, any>) => Math.max(1, Math.min(LOG_MAX, Math.floor(Number(input.limit)) || LIST_DEFAULT))
+
+  // Asks the tab to pass these events on too (the relay; a plain Chrome sends them anyway once their domain is on).
+  const watch = (connection: Connection, page: Page, methods: string[]) =>
+    connection.client.send(WATCH_EVENTS, { methods }, page.sessionId).catch(() => {})
+
+  // The tab's console, kept from the first ask on: Runtime.enable and Log.enable hand over what the page logged before.
+  const consoleOf = async (connection: Connection, page: Page) => {
+    const tab = tabOf(connection, page)
+    if (tab.console) return tab.console
+    if (page.dialog) throw new Error(dialogText(page))
+    const log = new ConsoleLog()
+    tab.console = log
+    try {
+      await watch(connection, page, CONSOLE_EVENTS)
+      await Promise.all([connection.client.send('Runtime.enable', {}, page.sessionId), connection.client.send('Log.enable', {}, page.sessionId)])
+    } catch (error) {
+      tab.console = undefined
+      throw error
+    }
+    return log
+  }
+
+  // The tab's requests, recorded from the first ask on, after those the page's own timing list already holds.
+  const networkOf = async (connection: Connection, page: Page) => {
+    const tab = tabOf(connection, page)
+    if (tab.network) return tab.network
+    if (page.dialog) throw new Error(dialogText(page))
+    const log = new NetworkLog()
+    await watch(connection, page, NETWORK_EVENTS)
+    const { result } = await connection.client
+      .send<{ result: { value?: unknown } }>('Runtime.evaluate', { expression: EARLIER_REQUESTS, returnByValue: true }, page.sessionId, 5000)
+      .catch(() => ({ result: {} as { value?: unknown } }))
+    log.earlier(result.value)
+    tab.network = log
+    return log
+  }
+
+  // The lines of the tab's page that hold text, each with its ref, or the ref of the control it sits in.
+  const find = async (connection: Connection, page: Page, text: string) => {
+    if (page.dialog) return dialogText(page)
+    const wanted = text.replace(/\s+/g, ' ').trim().toLowerCase()
+    if (!wanted) throw new Error('Give the text to find')
+    const [all, head] = await read(connection, page)
+    const depthOf = (line: string) => line.length - line.trimStart().length
+    const found: string[] = []
+    let total = 0
+    all.forEach((line, i) => {
+      if (!line.replace(/ \[e\d+\]/g, '').toLowerCase().includes(wanted)) return
+      total++
+      if (found.length >= FIND_MAX) return
+      let shown = line.trim()
+      if (!/\[e\d+\]/.test(line)) {
+        // Text on its own: the nearest line it sits in that has a ref, to act on.
+        let depth = depthOf(line)
+        for (let j = i - 1; j >= 0 && depth > 0; j--) {
+          if (depthOf(all[j]!) >= depth) continue
+          depth = depthOf(all[j]!)
+          const ref = /\[(e\d+)\]/.exec(all[j]!)?.[1]
+          if (ref) {
+            shown = `${shown} (in ${ref})`
+            break
+          }
+        }
+      }
+      found.push(shown.length > 300 ? `${shown.slice(0, 299)}…` : shown)
+    })
+    if (!total) return `${head}\nNo ${JSON.stringify(text.trim())} on the page.`
+    const more = total > found.length ? `\n[${total - found.length} more: find something longer]` : ''
+    return `${head}\n${total} line${total === 1 ? '' : 's'} with ${JSON.stringify(text.trim())}:\n${found.join('\n')}${more}`
+  }
 
   const tools: ExtensionTool[] = [
     tool(
@@ -393,7 +506,7 @@ export function createBrowserTools(options: ToolsOptions) {
         if (page.dialog) return dialogText(page)
         const at = page
         const go = async () => {
-          let load: Promise<unknown> | undefined = nextReady(client, at, 30_000)
+          let load: Promise<unknown> | undefined = nextReady(client, at, 30_000, readyCapMs)
           if (url === 'reload') await client.send('Page.reload', {}, at.sessionId)
           else if (url === 'back' || url === 'forward') {
             const { currentIndex, entries } = await client.send<{ currentIndex: number; entries: { id: number }[] }>('Page.getNavigationHistory', {}, at.sessionId)
@@ -426,6 +539,18 @@ export function createBrowserTools(options: ToolsOptions) {
         const { connection, page } = await open(caller.id, false)
         if (input.changes) return changesText(connection, page)
         return snapshotText(connection, page, Number(input.cursor) || 0)
+      },
+      true,
+    ),
+    tool(
+      'browser_find',
+      'Finds text on your tab\'s page: the snapshot lines that hold it, with refs (e12) to act on.',
+      { text: { type: 'string' } },
+      ['text'],
+      (input) => JSON.stringify(String(input.text ?? '')),
+      async (input, { caller }) => {
+        const { connection, page } = await open(caller.id, false)
+        return find(connection, page, String(input.text ?? ''))
       },
       true,
     ),
@@ -653,6 +778,63 @@ export function createBrowserTools(options: ToolsOptions) {
       ),
     },
     tool(
+      'browser_console',
+      "Your tab's console since its page loaded, oldest first: logs, warnings, errors, uncaught exceptions. level: warning (and errors) or error only.",
+      { level: { type: 'string', enum: ['all', 'warning', 'error'] }, limit: LIMIT },
+      [],
+      (input) => (input.level && input.level !== 'all' ? String(input.level) : ''),
+      async (input, { caller }) => {
+        const { connection, page } = await open(caller.id, false)
+        const log = await consoleOf(connection, page)
+        const level = input.level === 'error' || input.level === 'warning' ? input.level : 'all'
+        const { total, lines } = log.lines(level, limitOf(input))
+        const head = await header(connection, page)
+        const what = level === 'all' ? 'messages' : level === 'error' ? 'errors' : 'warnings and errors'
+        if (!total) return `${head}\nNo console ${what} since the page loaded.`
+        const count = lines.length < total ? `the last ${lines.length} of ${total}` : `${total}`
+        return trimmed(`${head}\nConsole ${what} (${count}):\n${lines.join('\n')}`)
+      },
+      true,
+    ),
+    tool(
+      'browser_network',
+      "Your tab's requests since its page loaded, oldest first: id, method, status, type, URL, time, size. filter: part of the URL; failed: only failures and 4xx/5xx. request (an id, e.g. r3): that one in full, with its response body.",
+      { filter: { type: 'string' }, failed: { type: 'boolean' }, request: { type: 'string' }, limit: LIMIT },
+      [],
+      (input) => (input.request ? String(input.request) : [input.filter, input.failed ? 'failed' : ''].filter(Boolean).join(' ')),
+      async (input, { caller }) => {
+        const { connection, page } = await open(caller.id, false)
+        const log = await networkOf(connection, page)
+        const head = await header(connection, page)
+        if (input.request) {
+          const request = log.get(String(input.request))
+          if (!request) throw new Error(`No request ${input.request} on this page: list them for their ids`)
+          let body: string
+          if (request.earlier || !request.requestId) body = 'Not kept: it came before recording began. Reload the page to record it.'
+          else if (!request.done) body = 'Not yet: still loading.'
+          else if (request.failed) body = 'None: it failed.'
+          else {
+            body = await connection.client
+              .send<{ body: string; base64Encoded: boolean }>('Network.getResponseBody', { requestId: request.requestId }, page.sessionId)
+              .then(({ body, base64Encoded }) => (base64Encoded ? `Binary, ${Math.floor((body.length * 3) / 4).toLocaleString()} bytes: not shown.` : body || '(empty)'))
+              .catch((error) => `Not available: ${error instanceof Error ? error.message : String(error)}`)
+          }
+          return `${head}\n${log.details(request)}\nBody:\n${trimmed(body)}`
+        }
+        const { total, earlier, since } = log.lines(page.url, { filter: input.filter ? String(input.filter) : undefined, failed: input.failed === true, limit: limitOf(input) })
+        const which = input.failed ? 'failed requests' : 'requests'
+        if (!total) return `${head}\nNo ${which}${input.filter ? ` with ${JSON.stringify(String(input.filter))}` : ''} since the page loaded.`
+        const count = earlier.length + since.length < total ? `the last ${earlier.length + since.length} of ${total}` : `${total}`
+        const parts = [`${head}\nNetwork ${which} (${count}):`]
+        if (earlier.length) parts.push(`From the page's timing list, before recording began (no method or body):\n${earlier.join('\n')}`)
+        if (earlier.length && since.length) parts.push('Recorded since:')
+        if (since.length) parts.push(since.join('\n'))
+        parts.push('Details and body: browser_network with request and an id.')
+        return trimmed(parts.join('\n'))
+      },
+      true,
+    ),
+    tool(
       'browser_cdp',
       "Sends a Chrome DevTools Protocol command to your tab (or one of its frames' sessions) when the other browser tools can't do it, e.g. Runtime.evaluate or Network.getResponseBody. Returns its result; events: also the events it set off. Browser-wide commands are refused.",
       {
@@ -726,4 +908,15 @@ export function createBrowserTools(options: ToolsOptions) {
   }
 }
 
-export const BROWSER_TOOL_NAMES = ['browser_open', 'browser_snapshot', 'browser_act', 'browser_type', 'browser_tabs', 'browser_screenshot', 'browser_cdp']
+export const BROWSER_TOOL_NAMES = [
+  'browser_open',
+  'browser_snapshot',
+  'browser_find',
+  'browser_act',
+  'browser_type',
+  'browser_tabs',
+  'browser_screenshot',
+  'browser_console',
+  'browser_network',
+  'browser_cdp',
+]

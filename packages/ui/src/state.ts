@@ -43,6 +43,7 @@ import type {
   SearchHit,
   ThemeFile,
   ToolKind,
+  EditDiff,
   ToolFrameRef,
   WorkFolder,
   ChatWait,
@@ -75,7 +76,8 @@ export type Item =
   // from: an extension's report of its own background work (such as a research run), not a worker's.
   // reviewed: what the user did with its changes since (merged, squashed, discarded), from Kothar's note saying so.
   // task: a subagent's whole task when its name is that task cut short (WorkerReport.task).
-  | { kind: 'report'; chatId: string; name: string; task?: string; text: string; error?: string; from?: string; summary?: string[]; reviewed?: WorkerReviewed; entry?: number }
+  // space: a message from another space (chatId, name are that space's), or with reply, its answer to this chat's.
+  | { kind: 'report'; chatId: string; name: string; task?: string; text: string; error?: string; from?: string; summary?: string[]; reviewed?: WorkerReviewed; space?: { reply?: true }; entry?: number }
   | { kind: 'text'; text: string; entry?: number }
   | { kind: 'thinking'; text: string }
   | {
@@ -97,6 +99,8 @@ export type Item =
       images?: string[]
       // The page an extension showed under the call, such as an MCP App.
       frame?: ToolFrameRef
+      // What an edit call changed, as its engine reported it: the start's, replaced by the result's when it has some.
+      diffs?: EditDiff[]
       permission?: Permission
     }
   | ({ kind: 'permission' } & Permission)
@@ -334,12 +338,24 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
       ]
     }
     case 'worker.report': {
-      const { chatId, text, error, from, summary, task } = entry
-      // A subagent's short name, also for reports from before names were cut at a word; an extension's is its own.
-      const name = from === undefined ? subagentName(entry.name).name : entry.name
+      const { chatId, text, error, from, summary, task, space } = entry
+      // A subagent's short name, also for reports from before names were cut at a word; an extension's or a space's
+      // is its own.
+      const name = from === undefined && !space ? subagentName(entry.name).name : entry.name
       return [
         ...items,
-        { kind: 'report', chatId, name, ...(from === undefined && task && { task }), text, ...(error && { error }), ...(from !== undefined && { from }), ...(summary?.length && { summary }), ...at },
+        {
+          kind: 'report',
+          chatId,
+          name,
+          ...(from === undefined && !space && task && { task }),
+          text,
+          ...(error && { error }),
+          ...(from !== undefined && { from }),
+          ...(summary?.length && { summary }),
+          ...(space && { space: space.reply ? { reply: true as const } : {} }),
+          ...at,
+        },
       ]
     }
     case 'text.completed':
@@ -356,6 +372,7 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           ...(entry.path && { path: entry.path }),
           ...(!Number.isNaN(Date.parse(entry.at)) && { since: Date.parse(entry.at) }),
           ...(entry.input !== undefined && { input: entry.input }),
+          ...(entry.diffs?.length && { diffs: entry.diffs }),
           state: 'running',
           output: '',
         },
@@ -371,6 +388,7 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
                 images: entry.images.flatMap((image) => (image.path ? [image.path] : [])),
               }),
               ...(entry.frame && { frame: entry.frame }),
+              ...(entry.diffs?.length && { diffs: entry.diffs }),
             }
           : i,
       )

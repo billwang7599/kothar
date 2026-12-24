@@ -23,7 +23,7 @@ import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
-import { openSubagentItem, SUBAGENT_CLOSED } from './chat/transcript-items.tsx'
+import { openSpaceItem, openSubagentItem, SPACE_GONE, SUBAGENT_CLOSED } from './chat/transcript-items.tsx'
 import {
   PERMISSION_SWITCHES,
   type ChatEntry,
@@ -168,7 +168,7 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
   )
 }
 
-const working = () => container.querySelector('[aria-label="Working"]')
+const working = () => container.querySelector<HTMLElement>('[data-working]')
 
 /** Takes over animation frames and the clock; returns a function that runs `times` frames of 16ms. */
 function driveFrames() {
@@ -226,29 +226,60 @@ test('a reply already streaming when the chat opens shows what has arrived at on
   vi.restoreAllMocks()
 })
 
-test('shows typing dots where the reply will appear while a turn runs and nothing streams yet', () => {
+test('a running turn says Working… and how long, at the foot of the feed, under the message', () => {
   render({ status: 'running', items: [USER] })
-  const dots = working()
-  expect(dots).not.toBeNull()
+  const row = working()
+  expect(row).not.toBeNull()
+  expect(row!.textContent).toMatch(/^Working…\d+s$/)
+  expect(row!.querySelector('[data-working-time]')!.className).toContain('tabular-nums')
   const bubble = [...container.querySelectorAll('div')].find((d) => d.textContent === 'Hi' && !d.children.length)!
-  expect(bubble.compareDocumentPosition(dots!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(bubble.compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(row!.parentElement!.lastElementChild).toBe(row)
 })
 
-test('hides the dots once the reply streams, and when the turn ends', () => {
+test('the Working… row stays put for the whole turn: the same element while text streams, steps run and text comes back', () => {
+  // It used to be dots that went as text began and came back between steps, so the reply's foot jumped each time.
+  render({ status: 'running', items: [USER] })
+  const row = working()!
   render({ status: 'running', items: [USER], draft: 'Hel' })
-  expect(working()).toBeNull()
+  expect(working()).toBe(row)
+  render({ status: 'running', items: [USER, { kind: 'text', text: 'Hello' }, tool('done', 'a.txt')] })
+  expect(working()).toBe(row)
+  render({ status: 'running', items: [USER, { kind: 'text', text: 'Hello' }, tool('running')] })
+  expect(working()).toBe(row)
+  render({ status: 'running', items: [USER, { kind: 'text', text: 'Hello' }, tool('done', 'a.txt')], draft: 'And' })
+  expect(working()).toBe(row)
+  expect(row.parentElement!.lastElementChild).toBe(row)
+})
+
+test('the Working… row goes when the turn ends, and says Stopping… while it stops', () => {
+  render({ status: 'stopping', items: [USER] })
+  expect(working()!.textContent).toMatch(/^Stopping…\d+s$/)
   render({ status: 'idle', items: [USER, { kind: 'text', text: 'Hello' }] })
   expect(working()).toBeNull()
 })
 
-test('shows the dots between tool calls while the turn still runs', () => {
-  render({ status: 'running', items: [USER, tool('done', 'a.txt')] })
-  expect(working()).not.toBeNull()
+test('the streaming caret takes no room in its line, so the word being typed never drops a line and comes back', () => {
+  const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const caret = css.match(/\.streaming[^{]*::after\s*\{([^}]*content:\s*'▍'[^}]*)\}/)?.[1] ?? ''
+  expect(caret).toMatch(/position:\s*var\(--caret-position,\s*absolute\)/)
+  // Its containing block scrolls with the reply; a code block's lines never wrap, so there it stays in the flow.
+  expect(css).toMatch(/\.streaming\s*\{\s*position:\s*relative;?\s*\}/)
+  expect(css).toMatch(/\.streaming pre\s*\{\s*--caret-position:\s*static;?\s*\}/)
 })
 
-test('a running tool shows how long it has run in its row instead of the transcript’s dots', () => {
+test('a streaming reply comes in without a rise: nothing moves its first line as it types', () => {
+  render({ status: 'running', items: [USER] })
+  render({ status: 'running', items: [USER], draft: 'Hello there' })
+  const feed = container.querySelector('[role="feed"]')!
+  for (let el = container.querySelector('.streaming'); el && el !== feed; el = el.parentElement) {
+    expect((el as HTMLElement).style.transform, el.className).toBe('')
+    expect((el as HTMLElement).style.opacity, el.className).toBe('')
+  }
+})
+
+test('a running tool shows how long it has run in its own row, with no dots', () => {
   render({ status: 'running', items: [USER, tool('running')] })
-  expect(working()).toBeNull()
   const row = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Bash'))!
   expect(row.querySelector('[data-running-time]')!.textContent).toMatch(/^Running for \d+s$/)
   expect(row.querySelector('[aria-label="running"]')).toBeNull()
@@ -747,7 +778,7 @@ describe('one Copy and ⋯ row per reply', () => {
     render({ items: [...pieces, ...failed, { kind: 'user', text: 'Once more', entry: 6 }] })
     const ends = [...list().querySelectorAll('[data-reply-end]')]
     expect(ends).toHaveLength(2)
-    expect(ends.every((end) => end.classList.contains('pb-26'))).toBe(true)
+    expect(ends.every((end) => end.classList.contains('pb-(--reply-end-room)'))).toBe(true)
     expect(ends.map((end) => !!end.querySelector('[data-reply-bar]'))).toEqual([true, false])
   })
 
@@ -1018,7 +1049,7 @@ test("a subagent's bar names the model it runs on, as its engine lists it, since
 
 test('while busy, the empty composer shows its status as a sweeping highlight instead of a plain placeholder', () => {
   const box = () => container.querySelector('textarea')!
-  const shimmer = () => container.querySelector('.shimmer')
+  const shimmer = () => container.querySelector('[data-composer] .shimmer')
   render({ status: 'idle' })
   expect(shimmer()).toBeNull()
   expect(box().placeholder).toBe('Message')
@@ -1442,6 +1473,30 @@ test("a report's ⋯ opens the subagent's chat while it's there, and says why no
   expect(openSubagentItem(undefined)).toMatchObject({ label: 'Open subagent chat', disabledReason: SUBAGENT_CLOSED })
 })
 
+// Spaces that see each other: a message another space's agent sent, and the reply to one this space sent.
+test("a message from another space is its own block, From and the space's name, never the user's words; its reply reads Reply from", () => {
+  const selected: string[] = []
+  const asked = { kind: 'report', chatId: 'p2', name: 'Payments', text: 'What does the webhook need?', space: {}, entry: 1 } as const
+  const answered = { kind: 'report', chatId: 'p2', name: 'Payments', text: 'A **signing** secret.', space: { reply: true }, entry: 2 } as const
+  render({ items: [USER, asked, answered] }, () => {}, { chats: [viewOf({ id: 'p2', name: 'Payments' })], select: (id) => selected.push(id) })
+  const from = container.querySelector('[aria-label="Message from space Payments"]')!
+  expect(from.querySelector('[data-report-heading]')!.textContent).toBe('From Payments')
+  expect(from.querySelector('.label-k')!.textContent).toBe('From')
+  expect(from.closest('.self-end')).toBeNull()
+  expect(container.querySelector('[aria-label="Report from subagent Payments"]')).toBeNull()
+  const reply = container.querySelector('[aria-label="Reply from space Payments"]')!
+  expect(reply.querySelector('[data-report-heading]')!.textContent).toBe('Reply from Payments')
+  expect(reply.querySelector('strong')?.textContent).toBe('signing')
+  // The name opens that space, and so does Open space in its ⋯ while the space is there.
+  act(() => [...from.querySelectorAll('button')].find((b) => b.textContent === 'Payments')!.click())
+  expect(selected).toEqual(['p2'])
+  act(() => from.querySelector<HTMLElement>('[aria-label="More for this message"]')!.click())
+  const open = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith('Open space'))!
+  act(() => open.click())
+  expect(selected).toEqual(['p2', 'p2'])
+  expect(openSpaceItem(undefined)).toMatchObject({ label: 'Open space', disabledReason: SPACE_GONE })
+})
+
 // jsdom has no layout, so these check the classes that keep the transcript from scrolling sideways at a narrow width.
 test('the transcript never scrolls sideways, and a long report heading is cut on one line instead of widening it', () => {
   const long = 'Claude Code exited with code 143 while running a very long command'
@@ -1598,7 +1653,7 @@ test('a draft is saved once typing pauses, and a message queued during a turn cl
 
 test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; otherwise Enter queues', () => {
   const sent: ClientMessage[] = []
-  const shimmer = () => container.querySelector('.shimmer')?.textContent
+  const shimmer = () => container.querySelector('[data-composer] .shimmer')?.textContent
   render({ status: 'running', steers: true, items: [USER] }, (m) => sent.push(m), { steering: true })
   expect(shimmer()).toBe('Working… Type to add to this turn')
   type('use y')

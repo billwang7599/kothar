@@ -78,3 +78,17 @@ test('a reload once setup is done opens the app, and a closed setup stays closed
   draw(loaded({ chats: [home] }))
   expect(gate.open).toBe(false)
 })
+
+test('a reload for a returning user whose engine is signed out opens the workspace, not setup', () => {
+  const signedOut = { ...ready, signedIn: false }
+  reloaded()
+  draw(loaded({ engines: [signedOut], chats: [home, space] }))
+  expect(gate.open).toBe(false)
+})
+
+test('a reload for a new user whose engine is signed out still opens setup', () => {
+  const signedOut = { ...ready, signedIn: false }
+  reloaded()
+  draw(loaded({ engines: [signedOut], chats: [home] }))
+  expect(gate).toMatchObject({ open: true, start: 'ai' })
+})

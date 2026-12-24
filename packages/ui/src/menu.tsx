@@ -92,7 +92,7 @@ function KeysOf({ keys, className = '' }: { keys: string; className?: string }) 
  * Whether the last pick moves focus itself (MenuItem.focuses): set as a row runs, read once as the menu closes, so the
  * menu hands focus back to its trigger only when nothing else took it.
  */
-function useKeptFocus() {
+export function useKeptFocus() {
   const kept = useRef(false)
   return {
     pick: (item: MenuItem) => {
@@ -320,8 +320,8 @@ type MoreMenuProps = Placement & {
   onOpenChange?: (open: boolean) => void
 }
 
-// The searchable list's panel, the ⋯'s and a picker's alike.
-const LIST_PANEL =
+// The searchable list's panel, the ⋯'s, a picker's and a chat's ⌘K (chat/chat-actions.tsx) alike.
+export const LIST_PANEL =
   'z-50 flex max-h-[min(360px,var(--radix-popover-content-available-height))] w-[min(280px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border material text-text shadow-floating outline-none'
 
 /**
@@ -370,7 +370,7 @@ export function MoreMenu(props: MoreMenuProps) {
 }
 
 /** The entries as Actions list entries: each one's index is its action, so a pick runs the entry it came from. */
-type MoreListProps = {
+export type MoreListProps = {
   label: string
   items: readonly MenuEntry[]
   keys: ReturnType<typeof useBindings>
@@ -378,7 +378,7 @@ type MoreListProps = {
   pick: (item: MenuItem) => void
   placeholder?: string
 }
-function MoreList({ label, items, keys, close, pick, placeholder }: MoreListProps) {
+export function MoreList({ label, items, keys, close, pick, placeholder }: MoreListProps) {
   const own = items.filter(isItem)
   const { entries, firstDanger } = arrange(
     own.map((item, i) => ({
