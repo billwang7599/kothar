@@ -96,6 +96,7 @@ import { openAcpAgents } from './acp-agents.ts'
 import { openImportProjects } from './import-projects.ts'
 import { openImportSetup } from './import-setup.ts'
 import { openDebugNotices } from './debug-notice.ts'
+import { onStreamError } from './stream-errors.ts'
 import { STREAMED_FILE } from './streamed-text.ts'
 import { openSessionKeys } from './session-keys.ts'
 import { extensionSecrets } from './extension-secrets.ts'
@@ -876,6 +877,9 @@ function assembleCore(options: {
     debug: () => settings.debugMode === true,
     show: (message, link) => broadcast({ type: 'error', message, ...(link && { settings: link }) }),
   })
+  // A line an engine sent that couldn't be handled (stream-errors.ts): the chat goes on, or its turn ends with an error,
+  // so the report itself is a background one.
+  const stopStreamErrors = onStreamError((message) => void notice(message, { retrying: true }))
   const extensionError = (extension: Extension, error: unknown, options?: { retrying?: boolean }) =>
     void notice(`${extension.name}: ${messageOf(error)}`, options)
 
@@ -1952,6 +1956,7 @@ function assembleCore(options: {
       await extensionProcesses
       await machine.stopAll()
       sessionKeys.close()
+      stopStreamErrors()
     },
   }
 }

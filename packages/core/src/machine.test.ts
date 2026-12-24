@@ -21,6 +21,7 @@ import {
   watchSleep,
 } from './machine.ts'
 import { cantPs, cantSandbox, needs } from './test-env.ts'
+import { onStreamError } from './stream-errors.ts'
 import { until } from './test-wait.ts'
 
 const cwd = process.cwd()
@@ -112,6 +113,30 @@ describe('localMachine', () => {
 
   it("keeps the core's UI token from engines, so an agent can't approve its own tool calls", () => {
     expect(STRIPPED_ENV_KEYS).toContain('KOTHAR_TOKEN')
+  })
+
+  it("keeps a listener's throw from escaping, reports it, and still runs the other listeners", async () => {
+    const reports: string[] = []
+    const stop = onStreamError((message) => reports.push(message))
+    try {
+      const proc = fast.spawn(node, ['-e', `process.stdout.write('one line\\n')`], { cwd })
+      let output = ''
+      proc.onStdout(() => {
+        throw new TypeError('a bad line')
+      })
+      proc.onStdout((chunk) => void (output += chunk))
+      proc.onExit(() => {
+        throw new TypeError('a bad exit')
+      })
+      const code = await new Promise<number | null>((resolve) => proc.onExit((code) => resolve(code)))
+      expect(code).toBe(0)
+      expect(output).toBe('one line\n')
+      expect(reports).toHaveLength(2)
+      expect(reports[0]).toMatch(/^Reading an engine's output: TypeError \(machine\.test\.ts:\d+\)$/)
+      expect(reports[1]).toMatch(/^Handling an engine that stopped: TypeError \(machine\.test\.ts:\d+\)$/)
+    } finally {
+      stop()
+    }
   })
 
   it('hands only the tail of stderr to exit listeners', async () => {

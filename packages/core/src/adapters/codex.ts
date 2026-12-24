@@ -15,7 +15,7 @@ import {
 } from '../shared.ts'
 import { cleanUsage } from '../usage.ts'
 import { isoOf, messageOf } from '../util.ts'
-import { onJsonLines } from './jsonl.ts'
+import { onJsonLines, unreadableEnd } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
 import { codexServers, readSetupFiles } from './setup.ts'
 import { rpcClient } from './rpc.ts'
@@ -606,6 +606,12 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
         errorText: (error) => String(error.message ?? 'Codex refused the request'),
         onRequest: (id, method, params) => serverRequest(id, method, params),
         onNotification: (method, params) => notify(method, params),
+        // A lost notification (jsonl.ts reports it) leaves the turn going, unless it was the one that ends the turn.
+        onFailed: (method) => {
+          if (method !== 'turn/completed' || !turnOpen) return
+          turnOpen = false
+          emit({ type: 'turn.completed', error: unreadableEnd('Codex') })
+        },
       })
       const request = (method: string, params: unknown) =>
         exited ? Promise.reject(new Error('Codex has stopped')) : client.request(method, params)

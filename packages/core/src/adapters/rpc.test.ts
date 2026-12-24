@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { onStreamError } from '../stream-errors.ts'
 import { rpcClient } from './rpc.ts'
 import { fakeProc } from './test-machine.ts'
 
@@ -89,5 +90,56 @@ describe('rpcClient', () => {
     c.rpc.abandon('Engine has stopped')
     expect(await answered).toBe('yes')
     await expect(lost).rejects.toThrow('Engine has stopped')
+  })
+})
+
+describe('rpcClient with a message its handler throws on', () => {
+  let reports: string[] = []
+  let stop = () => {}
+  beforeEach(() => {
+    reports = []
+    stop = onStreamError((message) => reports.push(message))
+  })
+  afterEach(() => stop())
+
+  function throwing() {
+    const fake = fakeProc()
+    const heard: string[] = []
+    const failed: string[] = []
+    const rpc = rpcClient(fake.proc, {
+      jsonrpc: true,
+      errorText: (error) => error.message.text.trim(),
+      onRequest: (_id, method, params) => heard.push(`${method} ${params.n}`),
+      onNotification: (method, params) => heard.push(`${method} ${params.n}`),
+      onFailed: (method) => failed.push(method),
+    })
+    const sent = () => fake.written.join('').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    return { ...fake, rpc, heard, failed, sent }
+  }
+
+  it("answers a request it couldn't handle with an error, so the engine never waits on it, and reads on", () => {
+    const c = throwing()
+    expect(() => c.stdout('{"jsonrpc":"2.0","id":7,"method":"ask"}\n{"jsonrpc":"2.0","method":"note","params":{"n":1}}\n')).not.toThrow()
+    expect(c.sent()).toEqual([{ jsonrpc: '2.0', id: 7, error: { code: -32603, message: "Kothar couldn't handle this request" } }])
+    expect(c.heard).toEqual(['note 1'])
+    expect(c.failed).toEqual([])
+    expect(reports).toHaveLength(1)
+  })
+
+  it("hands a notification it couldn't handle to onFailed, and reads on", () => {
+    const c = throwing()
+    c.stdout('{"jsonrpc":"2.0","method":"turn/completed"}\n{"jsonrpc":"2.0","method":"note","params":{"n":2}}\n')
+    expect(c.failed).toEqual(['turn/completed'])
+    expect(c.heard).toEqual(['note 2'])
+    expect(c.sent()).toEqual([])
+  })
+
+  it("fails a request whose answer it couldn't read, and reads on", async () => {
+    const c = throwing()
+    const asked = c.rpc.request('session/prompt', {})
+    c.stdout('{"jsonrpc":"2.0","id":1,"error":{"code":1,"message":5}}\n{"jsonrpc":"2.0","method":"note","params":{"n":3}}\n')
+    await expect(asked).rejects.toThrow("Kothar couldn't read the answer")
+    expect(c.heard).toEqual(['note 3'])
+    expect(c.failed).toEqual([])
   })
 })

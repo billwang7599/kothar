@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { onStreamError } from '../stream-errors.ts'
 import { onJsonLines } from './jsonl.ts'
 import { fakeProc } from './test-machine.ts'
 
@@ -88,5 +89,95 @@ describe('onJsonLines', () => {
     fake.stdout('{"n":1}\n{"n":2}\n{"n":3}\n')
     fake.stdout(':5}\n')
     expect(messages).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }])
+  })
+})
+
+describe('onJsonLines with a line its handler throws on', () => {
+  let reports: string[] = []
+  let stop = () => {}
+  beforeEach(() => {
+    reports = []
+    stop = onStreamError((message) => reports.push(message))
+  })
+  afterEach(() => stop())
+
+  function throwingOn(bad: number) {
+    const fake = fakeProc()
+    const handled: number[] = []
+    const failed: unknown[] = []
+    const lines = onJsonLines(
+      fake.proc,
+      (msg) => {
+        if (msg.n === bad) throw new TypeError('the secret line')
+        handled.push(msg.n)
+      },
+      undefined,
+      (msg) => failed.push(msg),
+    )
+    return { ...fake, handled, failed, flush: lines.flush }
+  }
+
+  it('reads the next lines, in order, in the same chunk and the next ones; the failure goes to onFailed', () => {
+    const r = throwingOn(2)
+    expect(() => r.stdout('{"n":1}\n{"n":2}\n{"n":3}\n{"n"')).not.toThrow()
+    expect(r.handled).toEqual([1, 3])
+    r.stdout(':4}\n{"n":5}\n')
+    expect(r.handled).toEqual([1, 3, 4, 5])
+    expect(r.failed).toEqual([{ n: 2 }])
+  })
+
+  it('reports what threw and where, never the line or the error message', () => {
+    const r = throwingOn(1)
+    r.stdout('{"n":1,"key":"sk-secret"}\n')
+    expect(reports).toHaveLength(1)
+    expect(reports[0]).toMatch(/^Reading a line from an engine: TypeError \(jsonl\.test\.ts:\d+\)$/)
+  })
+
+  it('reads a last line on flush, after one that threw', () => {
+    const r = throwingOn(1)
+    r.stdout('{"n":1}\n{"n":2}')
+    expect(r.handled).toEqual([])
+    expect(() => r.flush()).not.toThrow()
+    expect(r.handled).toEqual([2])
+  })
+
+  it('reads on when the last line, read on flush, is the one that throws', () => {
+    const r = throwingOn(2)
+    r.stdout('{"n":1}\n{"n":2}')
+    expect(() => r.flush()).not.toThrow()
+    expect(r.handled).toEqual([1])
+    expect(r.failed).toEqual([{ n: 2 }])
+  })
+
+  it('keeps reading when onFailed or onOther throws too', () => {
+    const fake = fakeProc()
+    const handled: unknown[] = []
+    onJsonLines(
+      fake.proc,
+      (msg) => {
+        if (msg.bad) throw new Error('bad')
+        handled.push(msg)
+      },
+      () => {
+        throw new Error('log')
+      },
+      () => {
+        throw new Error('failed')
+      },
+    )
+    expect(() => fake.stdout('{"bad":true}\nnoise\n{"ok":1}\n')).not.toThrow()
+    expect(handled).toEqual([{ ok: 1 }])
+    expect(reports).toHaveLength(3)
+  })
+
+  it('hands a bare null, number or string to onOther, never to handle', () => {
+    const fake = fakeProc()
+    const messages: unknown[] = []
+    const others: string[] = []
+    onJsonLines(fake.proc, (msg) => messages.push(msg.ok), (line) => others.push(line))
+    fake.stdout('null\n42\n"text"\n{"ok":1}\n[1]\n')
+    expect(messages).toEqual([1, undefined])
+    expect(others).toEqual(['null', '42', '"text"'])
+    expect(reports).toEqual([])
   })
 })
