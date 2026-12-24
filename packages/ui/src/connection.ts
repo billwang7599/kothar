@@ -15,6 +15,16 @@ const TOKEN_KEY = 'kothar.token'
 const CORE_KEY = 'kothar.core'
 // A phone away this long (asleep, in another app) gets a fresh socket when it's back: the old one is likely dead.
 const STALE_AFTER_MS = 30_000
+// A phone page in front that has heard nothing from the core this long asks (access.ping); no answer within
+// PONG_DEADLINE_MS and its socket is taken for dead and replaced. The computer may have slept under an open socket,
+// which then reads as open for as long as the phone keeps it. Never while hidden: the phone's battery comes first.
+export const QUIET_PING_MS = 20_000
+export const PONG_DEADLINE_MS = 8_000
+// A phone's socket still connecting after this long (the computer asleep or out of reach: the connection waits on the
+// phone's system, which tries again ever more slowly) is given up and tried afresh, so it's quick once the computer is back.
+export const CONNECT_DEADLINE_MS = 10_000
+// Back in front after less than STALE_AFTER_MS, a socket quiet this long is checked at once.
+const CHECK_ON_RETURN_MS = 3_000
 
 export function coreUrl(
   env: { DEV: boolean; VITE_KOTHAR_CORE_URL?: string },
@@ -282,6 +292,10 @@ export function useCore(dispatch: (action: Action) => void) {
       const key = phone ? deviceKey() : ''
       const socket = new WebSocket(coreUrl(ENV, location, token, core), key ? [DEVICE_PROTOCOL, key] : undefined)
       socketRef.current = socket
+      if (phone) {
+        clearTimeout(openBy)
+        openBy = setTimeout(() => socket.readyState === WebSocket.CONNECTING && socket.close(), CONNECT_DEADLINE_MS)
+      }
       serverFrames.send = (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m))
       const batch = frameBatcher<Action>((messages) => {
         for (const message of messages) {
@@ -298,11 +312,14 @@ export function useCore(dispatch: (action: Action) => void) {
       })
       socket.onopen = () => {
         retryMs = MIN_RETRY_MS
+        heard()
         dispatch({ type: 'connection', connected: true })
         reportOnline()
       }
       socket.onmessage = (e) => {
+        heard()
         const message = JSON.parse(e.data)
+        if (message.type === 'access.pong') return
         if (/^(hello|access\.)/.test(message.type)) {
           if (message.type === 'hello' && !speaks((serverFrames.hello = message))) {
             stopped = true
@@ -317,6 +334,7 @@ export function useCore(dispatch: (action: Action) => void) {
         batch.push(message)
       }
       socket.onclose = (e) => {
+        clearTimeout(openBy)
         batch.flush()
         const rejected = e.code === BAD_TOKEN_CLOSE_CODE
         // A phone signed out, or phone access turned off: the page starts again, and says which (phone/start.tsx).
@@ -332,6 +350,58 @@ export function useCore(dispatch: (action: Action) => void) {
     // hidden long enough to have gone stale is replaced.
     const phone = isPhonePage()
     let hiddenAt = 0
+    let openBy: ReturnType<typeof setTimeout> | undefined
+    // When the core last said anything on this socket (phone pages only), and the timers that check it's still there.
+    let heardAt = 0
+    let beat: ReturnType<typeof setTimeout> | undefined
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    // Stops waiting on a socket it can't trust, and starts a new one now. Its close may not come for a long while on a
+    // dead network, so the old one is let go without one.
+    const replace = () => {
+      clearTimeout(timer)
+      clearTimeout(beat)
+      clearTimeout(deadline)
+      beat = undefined
+      retryMs = MIN_RETRY_MS
+      const socket = socketRef.current
+      if (socket && socket.readyState <= WebSocket.OPEN) {
+        socket.onopen = socket.onclose = socket.onmessage = null
+        socket.close()
+        dispatch({ type: 'connection', connected: false, rejected: false })
+      }
+      connect()
+    }
+    // Asks the core now; no answer by the deadline and the socket is replaced.
+    const probe = () => {
+      const socket = socketRef.current
+      if (stopped || !phone || document.hidden || socket?.readyState !== WebSocket.OPEN) return
+      clearTimeout(beat)
+      beat = undefined
+      clearTimeout(deadline)
+      const askedAt = performance.now()
+      socket.send(JSON.stringify({ type: 'access.ping' }))
+      deadline = setTimeout(() => {
+        if (stopped || document.hidden || socketRef.current !== socket) return
+        if (heardAt <= askedAt) replace()
+      }, PONG_DEADLINE_MS)
+    }
+    // Waits for the socket to go quiet, then asks. Streamed words come many times a second, so a message only notes the
+    // time; the one timer looks at it when it's due.
+    const listen = () => {
+      clearTimeout(beat)
+      if (stopped || !phone || document.hidden) return
+      beat = setTimeout(() => {
+        beat = undefined
+        if (performance.now() - heardAt < QUIET_PING_MS) return listen()
+        probe()
+      }, Math.max(0, QUIET_PING_MS - (performance.now() - heardAt)))
+    }
+    function heard() {
+      if (!phone) return
+      heardAt = performance.now()
+      clearTimeout(deadline)
+      if (beat === undefined) listen()
+    }
     const wake = () => {
       if (stopped || document.hidden) {
         hiddenAt ||= performance.now()
@@ -340,16 +410,14 @@ export function useCore(dispatch: (action: Action) => void) {
       const away = hiddenAt ? performance.now() - hiddenAt : 0
       hiddenAt = 0
       const socket = socketRef.current
-      if (socket?.readyState === WebSocket.OPEN && away < STALE_AFTER_MS) return
-      if (socket?.readyState === WebSocket.CONNECTING) return
-      clearTimeout(timer)
-      retryMs = MIN_RETRY_MS
-      if (socket?.readyState === WebSocket.OPEN) {
-        // Its close may not come for a long while on a dead network: a new one starts now, and the old one is let go.
-        socket.onclose = socket.onmessage = null
-        socket.close()
+      if (socket?.readyState === WebSocket.OPEN && away < STALE_AFTER_MS) {
+        // It may have died while hidden all the same (the computer slept): one quiet a while is asked at once.
+        if (performance.now() - heardAt >= CHECK_ON_RETURN_MS) probe()
+        else listen()
+        return
       }
-      connect()
+      if (socket?.readyState === WebSocket.CONNECTING) return
+      replace()
     }
     if (phone) {
       document.addEventListener('visibilitychange', wake)
@@ -366,6 +434,9 @@ export function useCore(dispatch: (action: Action) => void) {
       }
       stopOnline()
       clearTimeout(timer)
+      clearTimeout(beat)
+      clearTimeout(deadline)
+      clearTimeout(openBy)
       socketRef.current?.close()
     }
   }, [dispatch])
