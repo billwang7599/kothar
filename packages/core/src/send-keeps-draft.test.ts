@@ -6,6 +6,7 @@ import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Extension } from '@kothar/extension-api'
 import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
+import { NO_BWRAP_HINT } from './bwrap.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
 import { localMachine } from './machine.ts'
@@ -53,7 +54,8 @@ const streamed = async (core: Core, text = 'big file') => {
 
 describe('a refused draft comes back', () => {
   it('on a machine that cannot sandbox: the text, inline and streamed files, and a message naming the profile', async () => {
-    const t = open({ ...localMachine, canSandbox: false })
+    // No reason known (whyNoSandbox): the refusal comes as it always has, with no detail.
+    const t = open({ ...localMachine, canSandbox: false, whyNoSandbox: undefined })
     const big = await streamed(t.core)
     t.handle({ type: 'chat.send', chatId: 'main', text: 'hello there', attachments: [inline, big], draft: true })
     expect(t.refused()).toEqual([
@@ -65,6 +67,14 @@ describe('a refused draft comes back', () => {
     // The streamed file is staged again under its id, so sending it again works; nothing is left in attachments.
     expect(readdirSync(join(t.garage, 'uploads'))).toEqual([big.uploadId])
     expect(readdirSync(join(t.garage, 'chats', 'main', 'attachments'))).toEqual([])
+  })
+
+  it('on a machine that says why it cannot sandbox: the reason comes beside the same refusal, for each cause', () => {
+    for (const why of Object.values(NO_BWRAP_HINT)) {
+      const t = open({ ...localMachine, canSandbox: false, whyNoSandbox: why })
+      t.handle({ type: 'chat.send', chatId: 'main', text: 'hi', attachments: [], draft: true })
+      expect(t.refused()).toEqual([{ type: 'chat.refused', chatId: 'main', text: 'hi', attachments: [], error: SANDBOX_REFUSAL, detail: why }])
+    }
   })
 
   it('with the engine off', () => {

@@ -5,10 +5,12 @@ import { existsSync, realpathSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import type { Chat } from './chat.ts'
 import type { Machine } from './shared.ts'
+import { missingCommand } from './machine.ts'
 import { openTerminal } from './terminal.ts'
 import { within } from './util.ts'
 
 const REVEAL_TIMEOUT_MS = 10_000
+export const NO_FILE_MANAGER = 'Showing files in a file manager works only on a Mac for now'
 
 // A path with its symlinks resolved, or just made absolute if it doesn't exist.
 export const realOr = (path: string) => {
@@ -82,6 +84,8 @@ export function openFolderAccess(deps: FolderAccessDeps) {
   const show = async (real: string) => {
     if (deps.reveal) return deps.reveal(real)
     const { code, stderr } = await deps.machine.run('open', ['-R', real], { cwd: '/', timeoutMs: REVEAL_TIMEOUT_MS })
+    // No `open` (Linux, a server): say so, rather than "couldn't find open… install it again".
+    if (code !== 0 && stderr.includes(missingCommand('open'))) throw new Error(NO_FILE_MANAGER)
     if (code !== 0) throw new Error(stderr.trim() || `Couldn't show ${real} in Finder`)
   }
 

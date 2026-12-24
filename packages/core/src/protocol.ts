@@ -383,12 +383,14 @@ export function openProtocol(deps: ProtocolDeps) {
       try {
         deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true)
       } catch (error) {
+        const detail = (error as { detail?: unknown }).detail
         reply({
           type: 'chat.refused',
           chatId: String(message.chatId),
           text: typeof message.text === 'string' ? message.text : '',
           attachments: keptUploads(message.attachments, deps.uploadStaged),
           error: messageOf(error),
+          ...(typeof detail === 'string' && { detail }),
         })
       }
     },

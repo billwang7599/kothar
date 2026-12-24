@@ -1,6 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync } from 'node:fs'
+import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { bwrapPlan, bwrapWorks, findBwrap, onPath, type ShieldOptions, socketShields } from './bwrap.ts'
 import type { EngineProcess, Machine, Sandbox, SpawnOptions } from './shared.ts'
 
 const KILL_GRACE_MS = 5000
@@ -64,12 +66,14 @@ export const NO_DIALOG_RULES = `(deny mach-lookup ${NO_DIALOG_SERVICES.map((name
 
 // The sandbox matches real paths (/tmp is /private/tmp), and a writable path may not exist yet.
 export function realPath(path: string): string {
-  try {
-    return realpathSync(path)
-  } catch {
-    const parent = dirname(path)
-    return parent === path ? path : join(realPath(parent), basename(path))
+  // Checked first, as a thrown error costs far more than the check, and the Linux plan resolves dozens of missing paths.
+  if (existsSync(path)) {
+    try {
+      return realpathSync(path)
+    } catch {}
   }
+  const parent = dirname(path)
+  return parent === path ? path : join(realPath(parent), basename(path))
 }
 
 // BSD mktemp and Cocoa tools use the per-user temp folder whatever TMPDIR says; allowing it exposes others' temp files.
@@ -114,7 +118,12 @@ export function keepListFromSandbox(list: () => string[]) {
 /** Every path kept from sandboxes started now: keepFromSandbox's and keepListFromSandbox's, once each. */
 export const keptPaths = () => [...new Set([...keptFromSandbox, ...[...keptLists].flatMap((list) => list())])]
 
-export function sandboxed(command: string, args: string[], sandbox: Sandbox, platform: NodeJS.Platform) {
+// How Linux sandboxes, where it can: bwrap's path, the home and runtime folders it plans around, and the sockets of
+// programs outside it keeps out of reach (bwrap.ts).
+export type LinuxSandbox = { bwrap: string; home: string; runtimeDir?: string; gap?: (text: string) => void } & ShieldOptions
+
+export function sandboxed(command: string, args: string[], sandbox: Sandbox, platform: NodeJS.Platform, linux?: LinuxSandbox) {
+  if (platform === 'linux' && linux) return linuxSandboxed(command, args, sandbox, linux)
   if (platform !== 'darwin') {
     throw new Error(`Kothar can't sandbox engines on ${platform} yet, so it won't start one that should be sandboxed`)
   }
@@ -155,6 +164,41 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   const params = [...allowed.params, ...kept.params, ...hidden.params, ...own.params]
   const env = tmpDir ? tempEnv(tmpDir) : {}
   return { command: '/usr/bin/sandbox-exec', args: ['-p', profile, ...params, command, ...args], env }
+}
+
+function linuxSandboxed(command: string, args: string[], sandbox: Sandbox, linux: LinuxSandbox) {
+  const { tmpDir } = sandbox
+  if (tmpDir) mkdirSync(tmpDir, { recursive: true })
+  const { bwrap: _, gap: __, ...options } = linux
+  const plan = bwrapPlan(command, args, sandbox, { ...options, realPath })
+  for (const gap of plan.gaps) linux.gap?.(gap)
+  return { command: linux.bwrap, args: plan.args, env: tmpDir ? tempEnv(tmpDir) : {} }
+}
+
+// A sandboxed command: what runs instead, with its arguments and environment.
+type Jailed = ReturnType<typeof sandboxed>
+
+/**
+ * Whether Linux can sandbox here, looked up once when first asked: bwrap found and able to make a sandbox. Says why not
+ * once, on the console, so a server's log shows that commands run unsandboxed only with Allow all, and hands why short
+ * to whyNot, for the user (bwrap.ts NO_BWRAP_HINT).
+ */
+export function linuxSandboxOf(env: Record<string, string | undefined>, home: string, uid: number | undefined, user: string, whyNot?: (hint: string) => void) {
+  const bwrap = findBwrap(env)
+  const works = bwrapWorks(bwrap)
+  if (!works.ok) {
+    console.warn(`Kothar can't sandbox agents on this system: ${works.why}. Sends are refused unless a chat uses Allow all.`)
+    whyNot?.(works.hint)
+    return undefined
+  }
+  const said = new Set<string>()
+  const gap = (text: string) => {
+    if (said.has(text)) return
+    said.add(text)
+    console.warn(`Kothar's Linux sandbox: ${text}.`)
+  }
+  const runtimeDir = env.XDG_RUNTIME_DIR || (uid !== undefined ? `/run/user/${uid}` : undefined)
+  return { bwrap: bwrap!, home, gap, ...(runtimeDir && { runtimeDir }), ...socketShields(env, home, uid, user), installed: onPath(env) }
 }
 
 function engineEnv(extra: Record<string, string> = {}) {
@@ -237,7 +281,7 @@ export function spawnFailure(error: NodeJS.ErrnoException, command: string): str
   return error.message
 }
 
-const missingCommand = (command: string) =>
+export const missingCommand = (command: string) =>
   `Kothar couldn't find ${command}. It may have been uninstalled or moved: install it again, then try once more.`
 
 // sandbox-exec's words when the command it should run isn't there (macOS: "sandbox-exec: execvp() of 'claude' failed:
@@ -251,11 +295,88 @@ export function createLocalMachine({
   runTimeoutMs = RUN_TIMEOUT_MS,
   platform = process.platform,
   sleepClock = realSleepClock,
+  // Linux only: how it sandboxes, or undefined where it can't. Looked up on first use unless given (tests pass null).
+  linux,
+}: {
+  killGraceMs?: number
+  runTimeoutMs?: number
+  platform?: NodeJS.Platform
+  sleepClock?: SleepClock
+  linux?: LinuxSandbox | null | ((whyNot?: (hint: string) => void) => LinuxSandbox | undefined)
 } = {}) {
+  let linuxSandbox: LinuxSandbox | undefined | null = typeof linux === 'function' ? null : (linux ?? null)
+  let looked = typeof linux !== 'function' && linux !== undefined
+  let whyNoSandbox: string | undefined
+  const linuxOf = () => {
+    if (platform !== 'linux') return undefined
+    if (!looked) {
+      looked = true
+      const whyNot = (hint: string) => void (whyNoSandbox = hint)
+      linuxSandbox = typeof linux === 'function' ? linux(whyNot) : linuxSandboxOf(process.env, homedir(), process.getuid?.(), userInfo().username, whyNot)
+    }
+    return linuxSandbox ?? undefined
+  }
   const running = new Set<{ kill(): void; settled: Promise<void> }>()
 
   function spawnProcess(command: string, args: string[], options: SpawnOptions): EngineProcess {
-    const jailed = options.sandbox && sandboxed(command, args, options.sandbox, platform)
+    const plan = () => (options.sandbox ? sandboxed(command, args, options.sandbox, platform, linuxOf()) : undefined)
+    const jailed = plan()
+    if (!jailed || jailed.command !== linuxOf()?.bwrap) return spawnOnce(command, args, options, jailed)
+    return startedAgainIfGone(command, args, options, jailed, plan)
+  }
+
+  // bwrap stops before the engine runs when a path it mounts over is gone by then: a covered socket that went away
+  // since the plan (.NET's come and go with every process). Exactly that failure is planned again and started once
+  // more, with the input sent so far; nothing else is retried. pid is the first start's until a second one is made.
+  function startedAgainIfGone(command: string, args: string[], options: SpawnOptions, jailed: Jailed, plan: () => Jailed | undefined): EngineProcess {
+    let proc = spawnOnce(command, args, options, jailed)
+    // The input, kept until the engine is known to run (its first output), to send again.
+    let sent: string[] | undefined = []
+    let stdinClosed = false
+    let killed = false
+    let retried = false
+    const stdoutListeners: ((chunk: string) => void)[] = []
+    const exitListeners: ((code: number | null, stderrTail: string) => void)[] = []
+    const wire = (current: EngineProcess, planned: Jailed) => {
+      current.onStdout((chunk) => {
+        sent = undefined
+        for (const listener of stdoutListeners) listener(chunk)
+      })
+      current.onExit((code, stderr) => {
+        const gone = /^bwrap: Can't create file at (.+): [^:\n]+$/.exec(stderr.trim())?.[1]
+        const covered = planned.args.some((arg, i) => arg === gone && planned.args[i - 1] === '/dev/null')
+        const again = !retried && !killed && sent && code === 1 && covered ? plan() : undefined
+        if (!again) return exitListeners.forEach((listener) => listener(code, stderr))
+        retried = true
+        proc = spawnOnce(command, args, options, again)
+        wire(proc, again)
+        for (const data of sent!) proc.write(data)
+        if (stdinClosed) proc.closeStdin()
+      })
+    }
+    wire(proc, jailed)
+    return {
+      get pid() {
+        return proc.pid
+      },
+      write: (data) => {
+        sent?.push(data)
+        proc.write(data)
+      },
+      closeStdin: () => {
+        stdinClosed = true
+        proc.closeStdin()
+      },
+      kill: () => {
+        killed = true
+        proc.kill()
+      },
+      onStdout: (listener) => stdoutListeners.push(listener),
+      onExit: (listener) => exitListeners.push(listener),
+    }
+  }
+
+  function spawnOnce(command: string, args: string[], options: SpawnOptions, jailed: Jailed | undefined): EngineProcess {
     const child = spawn(jailed ? jailed.command : command, jailed ? jailed.args : args, {
       cwd: options.cwd,
       env: engineEnv({ ...jailed?.env, ...options.env }),
@@ -359,7 +480,17 @@ export function createLocalMachine({
     await Promise.all(stopping.map((proc) => proc.settled))
   }
 
-  return { canSandbox: platform === 'darwin', spawn: spawnProcess, run, stopAll } satisfies Machine
+  return {
+    get canSandbox() {
+      return platform === 'darwin' || linuxOf() !== undefined
+    },
+    get whyNoSandbox() {
+      return linuxOf() === undefined ? whyNoSandbox : undefined
+    },
+    spawn: spawnProcess,
+    run,
+    stopAll,
+  } satisfies Machine
 }
 
 export const localMachine = createLocalMachine()

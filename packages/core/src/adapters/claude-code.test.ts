@@ -1082,6 +1082,13 @@ describe('claudeCode in a sandbox', () => {
     expect(fake.spawned[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
   })
 
+  it('on Linux also lets it rewrite its login file, which is where Claude Code keeps it there', () => {
+    const linux = createClaudeCode({ env: {}, home: '/home/me', platform: 'linux' })
+    const writable = startSession('', { sandbox }, linux).fake.spawned[0]?.sandbox?.writable
+    expect(writable).toContain('/home/me/.claude/.credentials.json*')
+    expect(startSession('', { sandbox }, adapter).fake.spawned[0]?.sandbox?.writable).not.toContain('/Users/me/.claude/.credentials.json*')
+  })
+
   it('lets it take the locks a login refresh needs, and keeps what can run code read-only', () => {
     const accountDir = '/garage/accounts/claude-code/work'
     const writable = startSession('', { sandbox, accountDir }).fake.spawned[0]?.sandbox?.writable ?? []

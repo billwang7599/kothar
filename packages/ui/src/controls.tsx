@@ -1048,7 +1048,8 @@ export function ErrorText({ children, quiet }: { children: ReactNode; quiet?: bo
 export type ToastKind = 'error' | 'info'
 /** A toast's one button. run is a UI function, such as an undo; the toast closes once it's pressed. */
 export type ToastAction = { label: string; run: () => void }
-export type ToastRequest = { message: string; kind?: ToastKind; action?: ToastAction }
+/** detail: a short second line under the message, such as why it happened. */
+export type ToastRequest = { message: string; detail?: string; kind?: ToastKind; action?: ToastAction }
 /** count: how many times the same toast was asked for while it showed (state.ts withToast merges them). */
 export type ToastItem = ToastRequest & { id: number; count?: number }
 
@@ -1068,7 +1069,7 @@ export function showToast(toast: ToastRequest) {
 const toastMs = ({ kind = 'error', action }: ToastRequest) => (action || kind === 'error' ? LONG_TOAST_MS : TOAST_MS)
 
 export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
-  const { id, message, kind = 'error', action, count = 1 } = toast
+  const { id, message, detail, kind = 'error', action, count = 1 } = toast
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const left = useRef(toastMs(toast))
@@ -1103,6 +1104,11 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
           {count > 1 && (
             <span className="ml-6 text-sm text-faint tabular-nums" data-toast-count>
               ×{count}
+            </span>
+          )}
+          {detail && (
+            <span className="mt-2 block text-sm text-muted" data-toast-detail>
+              {detail}
             </span>
           )}
         </span>

@@ -972,7 +972,8 @@ function reduceAll(state: State, action: Action): State {
         restored: { text: action.text, attachments: action.attachments, nonce: (c.restored?.nonce ?? 0) + 1 },
       }))
     // A message the core refused goes back to the composer the same way, and a toast says why. Refused because the
-    // system can't sandbox: the toast offers the shield's Allow all confirm for that chat (only opens it).
+    // system can't sandbox: the toast offers the shield's Allow all confirm for that chat (only opens it), and says why
+    // below when the core knows (detail).
     case 'chat.refused': {
       const offer = refusedForSandbox(action.error) && state.chats.some((c) => c.id === action.chatId)
       return withToast(
@@ -980,7 +981,7 @@ function reduceAll(state: State, action: Action): State {
           ...c,
           restored: { text: action.text, attachments: action.attachments, nonce: (c.restored?.nonce ?? 0) + 1 },
         })),
-        { message: action.error, kind: 'error', ...(offer && { action: allowAllAction(action.chatId) }) },
+        { message: action.error, detail: action.detail, kind: 'error', ...(offer && { action: allowAllAction(action.chatId) }) },
       )
     }
     case 'chat.delta':

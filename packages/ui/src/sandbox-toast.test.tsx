@@ -53,3 +53,29 @@ test('the sandbox refusal toast opens the Allow all confirm for its chat, and sw
   await act(async () => button('Allow all')!.click())
   expect(sent).toEqual([{ type: 'chat.setProfile', chatId: 'a', profile: 'allow-all' }])
 })
+
+const renderToasts = (state: State) =>
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }}>
+          <Toasts toasts={state.toasts} dismiss={() => {}} />
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+
+test('the refusal says why below it, as its own line, and keeps Allow all…', () => {
+  const why = 'bubblewrap is too old here. Update it to 0.5.0 or newer, then restart Kothar.'
+  renderToasts(reduce({ ...initialState, chats: [chat] }, { type: 'chat.refused', chatId: 'a', text: 'hi', attachments: [], error: SANDBOX_REFUSAL, detail: why }))
+  const detail = document.querySelector('[data-toast-detail]')
+  expect(detail?.textContent).toBe(why)
+  expect(detail?.closest('[data-kind]')?.textContent).toContain(SANDBOX_REFUSAL)
+  expect(button('Allow all…')).toBeTruthy()
+})
+
+test('a refusal with no reason shows as before: no second line', () => {
+  renderToasts(reduce({ ...initialState, chats: [chat] }, { type: 'chat.refused', chatId: 'a', text: 'hi', attachments: [], error: SANDBOX_REFUSAL }))
+  expect(document.querySelector('[data-toast-detail]')).toBeNull()
+  expect(document.querySelector('[data-kind]')?.textContent).toBe(`${SANDBOX_REFUSAL}Allow all…×`)
+})

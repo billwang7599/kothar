@@ -967,7 +967,8 @@ export function openTurns(deps: TurnDeps) {
     if (cant) throw new Error(cant)
     const editAnywhere = editsAnywhere(...switchesOf(chat))
     if (!machine.canSandbox && !editAnywhere && UNSANDBOXED_NEEDS_EDIT_ANYWHERE) {
-      throw new Error(SANDBOX_REFUSAL)
+      // Why, beside the same words: refusedForSandbox matches them exactly (protocol.ts sends it as detail).
+      throw Object.assign(new Error(SANDBOX_REFUSAL), machine.whyNoSandbox && { detail: machine.whyNoSandbox })
     }
     return { run, roleRun, editAnywhere }
   }

@@ -582,6 +582,8 @@ keeps four:
   stay solid like a menu, as in every other theme (styles.css, `palette-glass.test.tsx`).
 - **A toast's shadow is never cut.** Toasts grow in with `MOTION.collapse`, which clips only while it moves; once open
   the shadow falls soft past the toast's box (`collapse-unclips.test.tsx`).
+- **A toast's second line** (`detail`) says why, under the message: `text-sm` `--muted`, 2 px below, wrapping at
+  words with the message, never a path or raw error (the sandbox refusal's "bubblewrap is too old here…").
 - **What's read sits in, what's acted on stands up.** A code block is a sunken well; cards, the composer and controls
   are lifted. Never a lifted box inside a lifted box ([Group with space first](#group-with-space-first)).
 - **A row lit on a lifted surface** uses the ink wash, `bg-wash` (the text's colour at 7%): it shows on any surface,
