@@ -101,8 +101,8 @@ async function serve(
       garage,
     },
   })
-  let closed: Promise<unknown> | undefined
-  const close = () => (closed ??= server.close().then(() => core.close()))
+  let closed: Promise<void> | undefined
+  const close = () => (closed ??= server.close().then(async () => void (await core.close())))
   cleanups.push(close)
   return { garage, port: server.port, core, tailscale, access: () => access!, close }
 }
