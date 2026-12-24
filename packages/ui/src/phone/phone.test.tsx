@@ -3,9 +3,11 @@
 // reach), the socket's address carrying no secret, and Settings → Phone access on the computer.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { coreUrl, serverFrames } from '../connection.ts'
+import { ConfirmDialog, resetControlsForTests } from '../controls.tsx'
 import { deviceKey, keepDeviceKey } from './key.ts'
 import { isPhonePage } from './page.ts'
 import { DEVICE_KEY_HEADER } from '@kothar/core/shared'
@@ -32,6 +34,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  act(() => resetControlsForTests())
   reset()
   localStorage.clear()
   sessionStorage.clear()
@@ -228,7 +231,7 @@ describe('Settings → Phone access', () => {
     expect(container.querySelector<HTMLButtonElement>('[role="switch"]')!.getAttribute('aria-checked')).toBe('false')
   })
 
-  test('lists paired devices with Sign out, and a new one clears the used code', () => {
+  test('lists paired devices, and a new one clears the used code', () => {
     render(<PhonePage />)
     frame({ type: 'access.phone', on: true, url: 'https://mac.tail1234.ts.net/', devices: [] })
     frame({ type: 'access.pairing', code: 'KOTHAR-AAAAA-BBBBB', expiresAt: Date.now() + 600_000 })
@@ -236,7 +239,147 @@ describe('Settings → Phone access', () => {
     expect(read().code).toBeUndefined()
     expect(text()).toContain('iPhone')
     expect(text()).toContain('Never connected')
-    expect(container.querySelector('[data-device="d1"]')!.textContent).toBe('Sign out')
+    expect(names()).toEqual(['iPhone'])
+  })
+
+  // The paired devices, renamed in place (PATTERNS.md → Renaming).
+  const list = (...devices: string[]) => ({ devices: devices.map((name, i) => ({ id: `d${i + 1}`, name, createdAt: 1, lastSeenAt: null })), publicOrigins: [] })
+  const names = () => [...container.querySelectorAll('[data-device-name]')].map((el) => el.textContent)
+  const nameOf = (id: string) => container.querySelector<HTMLElement>(`[data-device-name="${id}"]`)!
+  const field = () => container.querySelector<HTMLInputElement>('[data-name-field]')
+  const press = (el: Element, key: string) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))
+  const type = (value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value)
+      field()!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const more = (id: string, entry: string) => {
+    act(() => container.querySelector<HTMLElement>(`[data-device="${id}"]`)!.click())
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === entry)!.click())
+  }
+  const showDevices = (...devices: string[]) => {
+    render(<PhonePage />)
+    frame({ type: 'access.phone', on: true, url: 'https://mac.tail1234.ts.net/', ...list(...devices) })
+    sent.length = 0
+  }
+
+  test('Rename in a device’s ⋯ turns its name into a field; Enter saves, and the new name shows at once', () => {
+    showDevices('iPhone', 'iPad')
+    more('d1', 'Rename')
+    expect(field()!.getAttribute('aria-label')).toBe('Rename iPhone')
+    expect(document.activeElement).toBe(field())
+    type(' Bedside phone ')
+    press(field()!, 'Enter')
+    expect(sent).toEqual([{ type: 'access.device.rename', deviceId: 'd1', name: 'Bedside phone' }])
+    expect(names()).toEqual(['Bedside phone', 'iPad'])
+    expect(document.activeElement).toBe(nameOf('d1'))
+    // A list sent before the core heard of it never flashes the old name.
+    frame({ type: 'access.devices', ...list('iPhone', 'iPad') })
+    expect(names()).toEqual(['Bedside phone', 'iPad'])
+    // Answered: from here the core's names show, another window's rename included.
+    frame({ type: 'access.devices', ...list('Bedside phone', 'iPad'), renamed: 'd1' })
+    frame({ type: 'access.devices', ...list('Hall phone', 'iPad') })
+    expect(names()).toEqual(['Hall phone', 'iPad'])
+  })
+
+  test('F2 or a double-click starts it; clicking away saves; Esc, an empty or an unchanged name saves nothing', () => {
+    showDevices('iPhone')
+    expect(nameOf('d1').getAttribute('aria-keyshortcuts')).toBe('F2')
+    press(nameOf('d1'), 'F2')
+    type('gone')
+    press(field()!, 'Escape')
+    expect(field()).toBeNull()
+    expect(document.activeElement).toBe(nameOf('d1'))
+    act(() => void nameOf('d1').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })))
+    type('   ')
+    press(field()!, 'Enter')
+    press(nameOf('d1'), 'F2')
+    press(field()!, 'Enter')
+    expect(sent).toEqual([])
+    expect(names()).toEqual(['iPhone'])
+    press(nameOf('d1'), 'F2')
+    type('Hall')
+    act(() => field()!.blur())
+    expect(sent).toEqual([{ type: 'access.device.rename', deviceId: 'd1', name: 'Hall' }])
+  })
+
+  test('a refused rename puts the old name back and says why under that device; the next one clears it', () => {
+    showDevices('iPhone', 'iPad')
+    press(nameOf('d2'), 'F2')
+    type('Kitchen')
+    press(field()!, 'Enter')
+    expect(names()).toEqual(['iPhone', 'Kitchen'])
+    const message = 'Kothar couldn\'t save the new name (the disk is full).'
+    frame({ type: 'access.error', request: 'access.device.rename', deviceId: 'd2', message })
+    expect(names()).toEqual(['iPhone', 'iPad'])
+    expect(text()).toContain(message)
+    expect(read().error).toBeUndefined()
+    press(nameOf('d2'), 'F2')
+    type('Kitchen')
+    press(field()!, 'Enter')
+    expect(text()).not.toContain(message)
+  })
+
+  test('two quick renames of one device: the first answer doesn’t bring the first name back', () => {
+    showDevices('iPhone')
+    for (const name of ['One', 'Two']) {
+      press(nameOf('d1'), 'F2')
+      type(name)
+      press(field()!, 'Enter')
+    }
+    frame({ type: 'access.devices', ...list('One'), renamed: 'd1' })
+    expect(names()).toEqual(['Two'])
+    frame({ type: 'access.devices', ...list('Two'), renamed: 'd1' })
+    expect(names()).toEqual(['Two'])
+  })
+
+  test('not connected: the name stays as it was, and says so', () => {
+    showDevices('iPhone')
+    serverFrames.send = () => false
+    press(nameOf('d1'), 'F2')
+    type('Hall')
+    press(field()!, 'Enter')
+    expect(names()).toEqual(['iPhone'])
+    expect(text()).toContain('isn’t connected')
+  })
+
+  test('a rename the connection dropped on is forgotten: the next list’s names show', () => {
+    showDevices('iPhone')
+    press(nameOf('d1'), 'F2')
+    type('Hall')
+    press(field()!, 'Enter')
+    // A new socket, with a send of its own.
+    serverFrames.send = (m) => (sent.push(m), true)
+    frame({ type: 'access.devices', ...list('iPhone') })
+    expect(names()).toEqual(['iPhone'])
+  })
+
+  test('a list that arrives while a name is typed keeps what was typed', () => {
+    showDevices('iPhone', 'iPad')
+    press(nameOf('d1'), 'F2')
+    const input = field()!
+    type('Bedsi')
+    frame({ type: 'access.devices', ...list('Renamed elsewhere', 'iPad', 'Pixel') })
+    expect(field()).toBe(input)
+    expect(input.value).toBe('Bedsi')
+    expect(document.activeElement).toBe(input)
+  })
+
+  test('Sign out… asks with the new name, then signs that device out', async () => {
+    showDevices('iPhone')
+    press(nameOf('d1'), 'F2')
+    type('Hall phone')
+    press(field()!, 'Enter')
+    act(() => root.render(<Tooltip.Provider><LazyMotion features={domAnimation}><PhonePage /><ConfirmDialog /></LazyMotion></Tooltip.Provider>))
+    more('d1', 'Sign out…')
+    const ask = await vi.waitFor(() => {
+      const dialog = document.querySelector('[role="alertdialog"]')
+      expect(dialog).not.toBeNull()
+      return dialog!
+    })
+    expect(ask.textContent).toContain('Sign out Hall phone?')
+    await act(async () => [...ask.querySelectorAll('button')].find((b) => b.textContent === 'Sign out')!.click())
+    expect(sent.at(-1)).toEqual({ type: 'access.device.revoke', deviceId: 'd1' })
   })
 
   test('a code runs out after its time', () => {

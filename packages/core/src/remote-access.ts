@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { closeSync, constants, fchmodSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AccessReply, AccessRequest, DeviceInfo, HelloMessage, KotharDescriptor, PairError } from './shared.ts'
+import { DEVICE_NAME_MAX, type AccessReply, type AccessRequest, type DeviceInfo, type HelloMessage, type KotharDescriptor, type PairError } from './shared.ts'
 
 // The front door of a Kothar core reached from another computer (docs: the self-host design, job A). The core still
 // binds 127.0.0.1 only; something private (Tailscale Serve, or the user's own SSH tunnel) carries other computers to
@@ -48,7 +48,6 @@ const LAST_SEEN_WRITE_MS = MINUTE
 const RETRY_SAVE_MS = MINUTE
 // Used and expired codes are remembered this long, so a late try says "used" or "expired" rather than "bad-code".
 const SPENT_CODE_MS = 60 * MINUTE
-const MAX_DEVICE_NAME = 100
 const MAX_DEVICES = 200
 
 // Crockford base32 (no I, L, O, U): 5 bits a character. 10 of them are 50 bits.
@@ -234,8 +233,8 @@ export function openRemoteAccess(options: {
   const attempts: number[] = []
   const attemptsBy = new Map<string, number[]>()
   const revokeListeners = new Set<(deviceId: string) => void>()
-  // Told after a device is added or signed out, or an address allowed or no longer: the window's lists, and sockets from
-  // an address no longer allowed, follow.
+  // Told after a device is added, renamed or signed out, or an address allowed or no longer: the window's lists, and
+  // sockets from an address no longer allowed, follow.
   const changeListeners = new Set<() => void>()
   const changed = () => {
     for (const listener of changeListeners) {
@@ -272,8 +271,7 @@ export function openRemoteAccess(options: {
       saveFile(file, text(saved), true)
       unsaved = undefined
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
-      unsaved = `Kothar couldn't save the sign-out${code === 'ENOSPC' ? ' (the disk is full)' : code ? ` (${code})` : ''}. The device is signed out now, but if Kothar restarts before the sign-out is saved, it could get back in: sign it out again then.`
+      unsaved = `Kothar couldn't save the sign-out${whyUnsaved(error)}. The device is signed out now, but if Kothar restarts before the sign-out is saved, it could get back in: sign it out again then.`
     }
   }
   const forgetSpentCodes = (at: number) => {
@@ -423,13 +421,31 @@ export function openRemoteAccess(options: {
       changed()
       return true
     },
+    /**
+     * Gives a device another name, cleaned as a new one's is; an empty name keeps the old. Its token and its open
+     * sockets are untouched. Memory changes only once the file is written, so a name that couldn't be saved never
+     * shows. False when there's no such device.
+     */
+    rename(deviceId: string, to: string): boolean {
+      const device = saved.devices.find((d) => d.id === deviceId)
+      if (!device) return false
+      const name = tidyName(to)
+      if (!name || name === device.name) return true
+      try {
+        write({ ...saved, devices: saved.devices.map((d) => (d === device ? { ...d, name } : d)) })
+      } catch (error) {
+        throw new Error(`Kothar couldn't save the new name${whyUnsaved(error)}.`, { cause: error })
+      }
+      changed()
+      return true
+    },
     /** Why a sign-out isn't saved yet (a full disk), in words for the user; undefined once it is. */
     unsaved: () => unsaved,
     onRevoke(listener: (deviceId: string) => void) {
       revokeListeners.add(listener)
       return () => void revokeListeners.delete(listener)
     },
-    /** Called after a device is added or signed out, or an address is allowed or no longer. */
+    /** Called after a device is added, renamed or signed out, or an address is allowed or no longer. */
     onChange(listener: () => void) {
       changeListeners.add(listener)
       return () => void changeListeners.delete(listener)
@@ -444,21 +460,29 @@ export function openRemoteAccess(options: {
   }
 }
 
-function cleanName(text: string) {
+/** A device's name as it's kept: no control characters, no space around it, not too long; '' when nothing is left. */
+function tidyName(text: string) {
   // eslint-disable-next-line no-control-regex
-  const name = String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, MAX_DEVICE_NAME)
-  return name || 'A computer'
+  return String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, DEVICE_NAME_MAX)
+}
+const cleanName = (text: string) => tidyName(text) || 'A computer'
+
+/** Why a save failed, to end a sentence with: " (the disk is full)", " (EACCES)" or nothing. */
+function whyUnsaved(error: unknown) {
+  const code = (error as NodeJS.ErrnoException).code
+  return code === 'ENOSPC' ? ' (the disk is full)' : code ? ` (${code})` : ''
 }
 
 /**
  * Who a socket is, for what it may ask of the front door:
  * - `cli`: the kothar CLI on this computer (cli.json's token, no Origin). Whoever can read cli.json is the user at
  *   this computer, already able to do anything here, so it may do everything: make codes, issue tokens (pairing over
- *   SSH runs this), list and sign out devices, and choose the public addresses.
+ *   SSH runs this), list, rename and sign out devices, and choose the public addresses.
  * - `window`: this computer's own window (its token, its Origin): the same user at the same computer, so the same.
  * - `device`: another computer. It can run agents here anyway, so this isn't its only limit; it keeps a stolen token
  *   from quietly making more ways in or opening the door wider. It may list devices and sign one out (itself
- *   included), but not make codes, issue tokens or change the public addresses: those are done at the server itself.
+ *   included), but not rename one, make codes, issue tokens or change the public addresses: those are done at the
+ *   server itself.
  */
 export type Caller = { kind: 'cli' } | { kind: 'window' } | { kind: 'device'; deviceId: string }
 
@@ -473,7 +497,7 @@ export const isAccessRequest = (message: unknown): message is AccessRequest =>
  */
 export function handleAccessRequest(access: RemoteAccess, caller: Caller, message: AccessRequest): AccessReply {
   const request = message.type
-  const devicesReply = (): AccessReply => {
+  const devicesReply = (): Extract<AccessReply, { type: 'access.devices' }> => {
     const warning = access.unsaved()
     return { type: 'access.devices', devices: access.devices(), publicOrigins: access.publicOrigins(), ...(warning && { warning }) }
   }
@@ -497,6 +521,17 @@ export function handleAccessRequest(access: RemoteAccess, caller: Caller, messag
           return { type: 'access.error', request, message: 'No such device.' }
         }
         return devicesReply()
+      case 'access.device.rename': {
+        const { deviceId, name } = message
+        const refused = (why: string): AccessReply => ({ type: 'access.error', request, message: why, ...(typeof deviceId === 'string' && { deviceId }) })
+        if (typeof deviceId !== 'string') return refused('No such device.')
+        if (typeof name !== 'string') return refused('A name has to be text.')
+        try {
+          return access.rename(deviceId, name) ? { ...devicesReply(), renamed: deviceId } : refused('No such device.')
+        } catch (error) {
+          return refused(error instanceof Error ? error.message : String(error))
+        }
+      }
       case 'access.origin.set':
         access.setPublicOrigin(String(message.origin), message.allowed !== false)
         return devicesReply()

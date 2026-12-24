@@ -201,7 +201,8 @@ export const macPickers = () => (onServer() ? undefined : window.kothar)
 export const serverFrames: {
   hello?: { app: string; protocol: number; min: number }
   on?: (message: { type: string }) => void
-  send?: (message: { type: string; [key: string]: unknown }) => void
+  // Answers false when there's no open socket to send it on.
+  send?: (message: { type: string; [key: string]: unknown }) => unknown
   // Others that read access.* replies too (Settings → Phone access), each until it unsubscribes.
   listeners: Set<(message: { type: string }) => void>
 } = { listeners: new Set() }

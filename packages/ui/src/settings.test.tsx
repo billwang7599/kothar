@@ -18,6 +18,7 @@ import {
   type WorkFolder,
 } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
+import { serverFrames } from './connection.ts'
 import { PERMISSIONS } from './context-panel.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { SPACES_SEE_HINT, WorkFolderDialog } from './settings/work-folder.tsx'
@@ -107,7 +108,7 @@ test('shows a refusal that arrives after choosing, and picks with the desktop pi
 function renderSettings(
   workFolder: WorkFolder,
   sent: ClientMessage[] = [],
-  more: { page?: SettingsPage; workers?: WorkersSettings; corePrompts?: PromptInfo[] } = {},
+  more: { page?: SettingsPage; workers?: WorkersSettings; corePrompts?: PromptInfo[]; close?: () => void } = {},
 ) {
   act(() =>
     root.render(
@@ -120,7 +121,7 @@ function renderSettings(
               workers={more.workers}
               corePrompts={more.corePrompts}
               openPage={() => {}}
-              close={() => {}}
+              close={more.close ?? (() => {})}
               engines={[]}
               accounts={[]}
               extensions={[]}
@@ -379,6 +380,22 @@ test('Settings → General → Open files with adds a row for a file type in pla
     { type: 'openWith.rename', from: '.md', to: '.markdown' },
     { type: 'openWith.remove', ext: '.md' },
   ])
+})
+
+test('Esc while a name is typed in place puts the name back and leaves Settings open; the next Esc closes it', () => {
+  const close = vi.fn()
+  const esc = () => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+  renderSettings(workFolder, [], { page: 'phone', close })
+  act(() => serverFrames.listeners.forEach((l) => l({ type: 'access.phone', on: false, devices: [{ id: 'd1', name: 'iPhone', createdAt: 1, lastSeenAt: null }] } as never)))
+  const name = () => dialog().querySelector<HTMLElement>('[data-device-name="d1"]')
+  act(() => void name()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true })))
+  type(dialog().querySelector('[data-name-field]')!, 'gone')
+  esc()
+  expect(name()!.textContent).toBe('iPhone')
+  expect(document.activeElement).toBe(name())
+  expect(close).not.toHaveBeenCalled()
+  esc()
+  expect(close).toHaveBeenCalledTimes(1)
 })
 
 test('Settings → General picks where agents edit git folders, in the folder or on a separate branch', () => {

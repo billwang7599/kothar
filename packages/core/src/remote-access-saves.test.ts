@@ -133,6 +133,32 @@ describe('devices.json on a full disk', () => {
     expect(readdirSync(garage)).toEqual([DEVICES_FILE])
   })
 
+  it('keeps the old name when a new one cannot be saved, says why, and tells no window', () => {
+    const garage = tempGarage()
+    const access = openRemoteAccess({ garage, app: '0.6.0', name: 'box' })
+    const { deviceId, token } = access.issue('iPhone')
+    const heard = vi.fn()
+    access.onChange(heard)
+    const rename = (name: string) => handleAccessRequest(access, { kind: 'window' }, { type: 'access.device.rename', deviceId, name })
+    disk.full = true
+    expect(rename('Kitchen iPad')).toEqual({
+      type: 'access.error',
+      request: 'access.device.rename',
+      deviceId,
+      message: "Kothar couldn't save the new name (the disk is full).",
+    })
+    expect(access.devices()[0]!.name).toBe('iPhone')
+    expect(heard).not.toHaveBeenCalled()
+    expect(readdirSync(garage)).toEqual([DEVICES_FILE])
+    disk.full = false
+    disk.calls.length = 0
+    expect(rename('Kitchen iPad')).toMatchObject({ renamed: deviceId, devices: [{ name: 'Kitchen iPad' }] })
+    // Flushed before it takes the old file's place, as every write of devices.json is.
+    const file = join(garage, DEVICES_FILE)
+    expect(disk.calls).toEqual([`write ${file}.tmp`, `fsync ${file}.tmp`, `rename ${file}`])
+    expect(access.verify(token)).toBe(deviceId)
+  })
+
   it('flushes devices.json to disk before the rename, and skips that for the last-seen hint', () => {
     const time = clock()
     const garage = tempGarage()

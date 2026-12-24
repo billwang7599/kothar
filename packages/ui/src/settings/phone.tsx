@@ -1,19 +1,21 @@
 // Settings → Phone access: one switch that lets the user's phone or tablet open Kothar from this computer over their
 // own Tailscale network (core phone-access.ts), the code to pair it with, and the devices that can open it. Off until
 // turned on; nothing is shared or sent before. Off again takes down only Kothar's own entry in Tailscale and shuts
-// every phone out at once; signing one out cuts it off for good.
+// every phone out at once; signing one out cuts it off for good. A device's name changes in place.
 //
 // Only this computer's own window may turn it on or make codes. A window showing a server, or a phone, says where to
 // do it instead.
-import { useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { agoSentence, type DeviceInfo } from '@kothar/core/shared'
-import { Button, confirm, CopyButton, ErrorText, Switch } from '../controls.tsx'
+import { Button, confirm, CopyButton, ErrorText, Hint, Switch } from '../controls.tsx'
+import { MoreMenu } from '../menu.tsx'
+import { NameField, renameKeys } from '../name-field.tsx'
 import { onServer } from '../connection.ts'
 import { isPhonePage } from '../phone/page.ts'
 import { lateView } from '../late.ts'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
-import { newCode, pairLink, read, signOutDevice, subscribe, turn, type PhoneState } from './phone-store.ts'
+import { newCode, pairLink, read, renameDevice, signOutDevice, subscribe, turn, type PhoneState } from './phone-store.ts'
 
 // Late code, with Try again in its place if it doesn't load (late.ts).
 const QrCode = lateView(() => import('./phone-qr.tsx').then((m) => m.default), { fallback: () => <div style={{ width: 176, height: 176 }} /> })
@@ -56,7 +58,7 @@ function ThisComputer() {
           <SettingRow id={settingAnchor('phone', 'pair')} name="Pair a phone or tablet" below={<Pairing state={state} url={state.url} />} />
         )}
       </Section>
-      {!!state.devices?.length && <Devices devices={state.devices} />}
+      {!!state.devices?.length && <Devices devices={state.devices} notRenamed={state.notRenamed} />}
     </>
   )
 }
@@ -135,7 +137,15 @@ function Pairing({ state, url }: { state: PhoneState; url: string }) {
   )
 }
 
-function Devices({ devices }: { devices: DeviceInfo[] }) {
+function Devices({ devices, notRenamed }: { devices: DeviceInfo[]; notRenamed: PhoneState['notRenamed'] }) {
+  const [renaming, setRenaming] = useState<string>()
+  // The device whose name takes focus back as it's drawn again after its field closed (a ref, so no effect).
+  const refocus = useRef<string>(undefined)
+  // Enter and Esc close the field while it still has focus; a click away has already moved it.
+  const close = (id: string) => {
+    if (document.activeElement?.hasAttribute('data-name-field')) refocus.current = id
+    setRenaming(undefined)
+  }
   const out = async (device: DeviceInfo) => {
     const ok = await confirm({
       text: `Sign out ${device.name}?`,
@@ -150,12 +160,51 @@ function Devices({ devices }: { devices: DeviceInfo[] }) {
       {devices.map((device) => (
         <SettingRow
           key={device.id}
-          name={device.name}
+          name={
+            renaming === device.id ? (
+              // One line of the name tall, the field centred over it, so nothing in the row moves.
+              <div className="-ml-5 flex h-[1lh] items-center">
+                <NameField
+                  label={`Rename ${device.name}`}
+                  initial={device.name}
+                  className="text-ui"
+                  done={(name) => {
+                    close(device.id)
+                    renameDevice(device.id, name)
+                  }}
+                  cancel={() => close(device.id)}
+                />
+              </div>
+            ) : (
+              <Hint text={device.name} whenCut align="start">
+                <span
+                  tabIndex={0}
+                  aria-keyshortcuts="F2"
+                  className="w-fit max-w-full cursor-default truncate rounded-sm"
+                  data-device-name={device.id}
+                  ref={(el) => {
+                    if (!el || refocus.current !== device.id) return
+                    refocus.current = undefined
+                    el.focus({ preventScroll: true })
+                  }}
+                  {...renameKeys<HTMLSpanElement>(() => setRenaming(device.id), undefined, true)}
+                >
+                  {device.name}
+                </span>
+              </Hint>
+            )
+          }
           description={device.lastSeenAt === null ? 'Never connected' : `Last seen ${agoSentence(device.lastSeenAt)}`}
+          below={notRenamed?.id === device.id && <ErrorText>{notRenamed.message}</ErrorText>}
         >
-          <Button size="small" variant="ghost" onClick={() => void out(device)} data-device={device.id}>
-            Sign out
-          </Button>
+          <MoreMenu
+            label={`More for ${device.name}`}
+            data={{ 'data-device': device.id }}
+            items={[
+              { label: 'Rename', focuses: true, run: () => setRenaming(device.id) },
+              { label: 'Sign out…', danger: true, run: () => void out(device) },
+            ]}
+          />
         </SettingRow>
       ))}
     </Section>
