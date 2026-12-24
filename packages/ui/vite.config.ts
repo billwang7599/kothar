@@ -21,6 +21,9 @@ export default defineConfig({
     // this the stylesheet carried a -webkit- copy of every mask, ~0.8 KB of what the window reads at launch.
     cssTarget: ['chrome120', 'safari17', 'firefox121'],
     rolldownOptions: {
+      // Radix labels each of its functions with __name(fn, 'Name'), for stack traces only. Counted as a side effect, those
+      // calls kept code nothing uses (a whole second collection library), ~12 KB of what the window reads at launch.
+      treeshake: { manualPureFunctions: ['__name'] },
       output: {
         // Big libraries in files of their own. KaTeX and CodeMirror load only when math or a note first needs them
         // (src/late.ts), so they stay out of what the window reads at launch; React is named so it's one stable file.
