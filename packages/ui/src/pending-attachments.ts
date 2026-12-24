@@ -1,8 +1,9 @@
 import { IMAGE_TYPES } from '@kothar/core/shared'
 import type { Pending } from './chat/attachments.tsx'
 import type { FileUpload } from './connection.ts'
+import { computerKey } from './computer-key.ts'
 
-const KEY = 'kothar.pendingAttachments'
+const KEY = computerKey('kothar.pendingAttachments')
 /** The most file contents kept in localStorage across a reload, in bytes of base64. */
 const STORED_BYTES = 2_000_000
 

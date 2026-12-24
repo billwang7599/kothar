@@ -1,3 +1,5 @@
+import { computerKey } from '../computer-key.ts'
+
 /** Files still uploading, held until the core has them, so a reload can start their uploads again. */
 export type UploadKeeper = {
   keep: (id: string, file: Blob) => void
@@ -11,7 +13,7 @@ let opening: Promise<IDBDatabase> | undefined
 /** One connection for the window; requests made in order run in order. */
 function database() {
   opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open('kothar-uploads', 1)
+    const request = indexedDB.open(computerKey('kothar-uploads'), 1)
     request.onupgradeneeded = () => request.result.createObjectStore(STORE)
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)

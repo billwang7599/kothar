@@ -1,7 +1,7 @@
 // What every Settings page is built from: a row (label left, control right), a titled section, the collapsed Advanced
 // part each page keeps its rarely needed settings in, and plain text with its links made clickable.
 import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react'
-import { Info } from 'lucide-react'
+import { InfoIcon } from '../line-icons.tsx'
 import { Chevron, GROUP, Hint } from '../controls.tsx'
 
 /** Hints stay one short line; anything longer goes under ⓘ (`more`). The guard test holds every page to this. */
@@ -22,7 +22,7 @@ export function More({ text, joined }: { text: ReactNode; joined?: boolean }) {
           className="ml-4 inline-flex h-[1lh] w-16 cursor-help items-center justify-center rounded-full align-top text-faint hover:text-text focus-visible:outline-offset-1"
           data-row-more
         >
-          <Info aria-hidden size={13} strokeWidth={1.75} />
+          <InfoIcon size={13} strokeWidth={1.75} />
         </button>
       </Hint>
     </>
